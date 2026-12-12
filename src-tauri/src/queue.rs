@@ -2442,7 +2442,7 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
     use serde_json::{json, Value};
     use std::collections::{HashMap, HashSet};
     use std::path::Path;
@@ -2790,6 +2790,21 @@ mod tests {
         assert!(conversations_turn(&[item(3, "p", "talking"), waits(4, "queued", now - 600)], 3, now));
         // A wait older than half an hour was given up.
         assert!(conversations_turn(&[waits(1, "talking", now - 3600), item(3, "p", "talking")], 3, now));
+    }
+
+    #[test]
+    fn an_agent_is_restarted_at_most_once_a_minute() {
+        let mut restarted = HashMap::new();
+        let start = Instant::now();
+        assert!(restart_due(&mut restarted, 7, start));
+        assert_eq!(restarted.get(&7), Some(&start));
+        let just_before = start + RESTART_AGAIN - std::time::Duration::from_millis(1);
+        assert!(!restart_due(&mut restarted, 7, just_before));
+        assert_eq!(restarted.get(&7), Some(&start));
+        assert!(restart_due(&mut restarted, 8, just_before));
+        let a_minute_on = start + RESTART_AGAIN;
+        assert!(restart_due(&mut restarted, 7, a_minute_on));
+        assert_eq!(restarted.get(&7), Some(&a_minute_on));
     }
 
     #[test]
