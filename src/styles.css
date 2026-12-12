@@ -435,6 +435,11 @@ span.name {
   row-gap: 4px;
 }
 
+.log-steps-label {
+  color: var(--muted);
+  margin-right: 0.4em;
+}
+
 .log-steps .step {
   display: inline-block;
   vertical-align: bottom;
