@@ -349,10 +349,18 @@ pub(crate) fn account_usage(app: AppHandle, db: State<Db>) -> Result<Vec<Account
         .collect())
 }
 
-/// Every release's notes, for the About dialog; asked for when it opens.
+/// Every release's notes, and the version that ran before this one, for the About dialog; asked for when it opens.
+#[derive(serde::Serialize)]
+pub(crate) struct ReleaseHistory {
+    previous: Option<String>,
+    notes: Vec<update::Notes>,
+}
+
 #[tauri::command]
-pub(crate) async fn release_history() -> Result<Vec<update::Notes>, String> {
-    tauri::async_runtime::spawn_blocking(update::history).await.map_err(|e| e.to_string())?
+pub(crate) async fn release_history(db: State<'_, Db>) -> Result<ReleaseHistory, String> {
+    let previous = with_db(&db, update::previous_version)?;
+    let notes = tauri::async_runtime::spawn_blocking(update::history).await.map_err(|e| e.to_string())??;
+    Ok(ReleaseHistory { previous, notes })
 }
 
 /// Downloads and installs the version the upgrade button names, then restarts; off the main thread while it downloads.
