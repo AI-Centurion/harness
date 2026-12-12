@@ -283,141 +283,218 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 
 async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {
     match name {
-        "list_projects" => {
-            let app = app.clone();
-            blocking(move || {
-                let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, true))?;
-                let paused = with_db(&app.state::<Db>(), crate::queue::paused)?;
-                let list: Vec<Value> = projects
-                    .iter()
-                    .map(|p| {
-                        json!({
-                            "id": p.id,
-                            "name": p.name,
-                            "archived": p.archived,
-                            "production": p.production,
-                            "paused": paused.contains(&p.id),
-                            "folders": p.folders.iter().map(|f| &f.path).collect::<Vec<_>>(),
-                        })
-                    })
-                    .collect();
-                Ok(Value::from(list).to_string())
-            })
-            .await
-        }
-        "list_tasks" => {
-            let p = project(app, args)?;
-            let items = with_db(&app.state::<Db>(), |c| db::queue_items(c, &p.id))?;
-            let list: Vec<Value> = items
-                .iter()
-                .map(|i| json!({ "task": i.id, "state": i.state, "first_line": i.text.lines().next().unwrap_or_default() }))
-                .collect();
-            Ok(Value::from(list).to_string())
-        }
-        "move_task" => {
-            let item = task(app, args)?;
-            let p = project(app, args)?;
-            if item.project_id == p.id {
-                return Err(format!("Task {} is already in {}.", item.id, p.name));
-            }
-            if !STATUSES.contains(&item.state.as_str()) {
-                return Err(format!("Task {} is {}: only a queued or held task can be moved.", item.id, item.state));
-            }
-            command(app, "move_queue_item_to_project", json!({ "id": item.id, "project": p.id })).await?;
-            Ok(format!("Moved task {} to the bottom of {}'s queue, on hold.", item.id, p.name))
-        }
-        "set_task_status" => {
-            let item = task(app, args)?;
-            let (to, from) = status(args)?;
-            if item.state == to {
-                return Ok(format!("Task {} is already {to}.", item.id));
-            }
-            if item.state != from {
-                return Err(format!("Task {} is {}: only a {from} task can be set to {to}.", item.id, item.state));
-            }
-            let cmd = if to == "hold" { "hold_queue_item" } else { "unhold_queue_item" };
-            command(app, cmd, json!({ "id": item.id })).await?;
-            Ok(format!("Task {} is now {to}.", item.id))
-        }
-        "set_queue_paused" => {
-            let p = project(app, args)?;
-            let paused = args["paused"].as_bool().ok_or("paused must be true or false.")?;
-            command(app, "set_queue_paused", json!({ "project": p.id, "on": paused })).await?;
-            Ok(String::from(if paused { "Paused the queue." } else { "Resumed the queue." }))
-        }
-        "create_project" => {
-            let name = db::validate_name(text(args, "name", MAX_TITLE)?)?;
-            let p = command(app, "create_project", json!({ "name": name })).await?;
-            Ok(json!({ "id": p["id"], "name": p["name"] }).to_string())
-        }
-        "rename_project" => {
-            let p = project(app, args)?;
-            let name = db::validate_name(text(args, "name", MAX_TITLE)?)?;
-            command(app, "rename_project", json!({ "id": p.id, "name": name })).await?;
-            Ok(format!("Renamed to {name}."))
-        }
-        "set_project_production" => {
-            let p = project(app, args)?;
-            let production = args["production"].as_bool().ok_or("production must be true or false.")?;
-            crate::commands::projects::set_project_production(app.state::<Db>(), p.id, production)?;
-            Ok(String::from(if production { "Set to production quality." } else { "Set to prototype." }))
-        }
-        "add_repository" => {
-            let p = project(app, args)?;
-            let given = text(args, "repository", 4096)?;
-            let path = if given.starts_with('/') || !given.contains('/') {
-                let given = given.to_string();
-                let home = app.path().home_dir().map_err(|e| e.to_string())?;
-                // As Settings shows it, the default included.
-                let saved = with_db(&app.state::<Db>(), crate::commands::projects::folders_location)?;
-                let path = blocking(move || crate::workspace::folder(&home, &saved, &given)).await?;
-                path.to_string_lossy().into_owned()
-            } else {
-                let repo = github_repo(args)?;
-                let cloned = command(app, "clone_repo", json!({ "id": p.id, "repo": repo })).await?;
-                cloned.as_str().ok_or("The clone gave no folder.")?.to_string()
-            };
-            add_folder(app, &p, &path).await
-        }
-        "add_task" | "start_conversation" => {
-            let p = project(app, args)?;
-            let task = text(args, "text", MAX_TEXT)?;
-            let cmd = if name == "add_task" { "add_queue_item" } else { "start_conversation" };
-            command(app, cmd, json!({ "project": p.id, "text": task, "images": [], "agentWritten": true })).await?;
-            Ok(String::from(if name == "add_task" { "Added to the queue." } else { "Started the conversation." }))
-        }
-        "unarchive_project" | "archive_project" => {
-            let p = project(app, args)?;
-            command(app, name, json!({ "id": p.id })).await?;
-            Ok("Done.".into())
-        }
-        "create_repository" => {
-            let p = project(app, args)?;
-            let repo = github_repo(args)?.to_string();
-            let home = app.path().home_dir().map_err(|e| e.to_string())?;
-            let id = p.id.clone();
-            let path = blocking(move || {
-                let dir = crate::workspace::ensure(&home, &id)?;
-                let dest = dir.join(git::repo_name(&repo)?);
-                if dest.exists() {
-                    return Err(format!("{} already exists.", dest.display()));
-                }
-                // Always private; `--clone` clones into a folder named for the repository, in `dir`.
-                gh(&dir, &["repo", "create", &repo, "--private", "--clone"])?;
-                Ok(dest.to_string_lossy().into_owned())
-            })
-            .await?;
-            add_folder(app, &p, &path).await
-        }
-        "request_feature" => {
-            let title = format!("--title={}", text(args, "title", MAX_TITLE)?);
-            let body = format!("--body={}", text(args, "body", MAX_TEXT)?);
-            let home = app.path().home_dir().map_err(|e| e.to_string())?;
-            let url = blocking(move || gh(&home, &["issue", "create", "--repo", FEATURE_REPO, &title, &body])).await?;
-            Ok(format!("Filed {}", url.trim()))
-        }
-        _ => Err(format!("There is no tool named {name}.")),
+        "list_projects" => list_projects(app).await,
+        "list_tasks" => list_tasks(app, args),
+        "move_task" => move_task(app, args).await,
+        "set_task_status" => set_task_status(app, args).await,
+        "set_queue_paused" => set_queue_paused(app, args).await,
+        "create_project" => create_project(app, args).await,
+        "rename_project" => rename_project(app, args).await,
+        "set_project_production" => set_project_production(app, args),
+        "add_repository" => add_repository(app, args).await,
+        "add_task" | "start_conversation" => send_text(app, name, args).await,
+        "unarchive_project" | "archive_project" => set_archived(app, name, args).await,
+        "create_repository" => create_repository(app, args).await,
+        "request_feature" => request_feature(app, args).await,
+        _ => Err(no_such_tool(name)),
     }
+}
+
+fn no_such_tool(name: &str) -> String {
+    format!("There is no tool named {name}.")
+}
+
+async fn list_projects(app: &AppHandle) -> Result<String, String> {
+    let app = app.clone();
+    blocking(move || {
+        let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, true))?;
+        let paused = with_db(&app.state::<Db>(), crate::queue::paused)?;
+        let list: Vec<Value> = projects
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "name": p.name,
+                    "archived": p.archived,
+                    "production": p.production,
+                    "paused": paused.contains(&p.id),
+                    "folders": p.folders.iter().map(|f| &f.path).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        Ok(Value::from(list).to_string())
+    })
+    .await
+}
+
+fn list_tasks(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let items = with_db(&app.state::<Db>(), |c| db::queue_items(c, &p.id))?;
+    let list: Vec<Value> = items
+        .iter()
+        .map(|i| json!({ "task": i.id, "state": i.state, "first_line": i.text.lines().next().unwrap_or_default() }))
+        .collect();
+    Ok(Value::from(list).to_string())
+}
+
+async fn move_task(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let item = task(app, args)?;
+    let p = project(app, args)?;
+    refuse_move(item.id, &item.state, &item.project_id, &p)?;
+    command(app, "move_queue_item_to_project", json!({ "id": item.id, "project": p.id })).await?;
+    Ok(format!("Moved task {} to the bottom of {}'s queue, on hold.", item.id, p.name))
+}
+
+/// Refuses to move task `id`, in `state` and in project `from`, to `to` when it is there already or a worker has it.
+fn refuse_move(id: i64, state: &str, from: &str, to: &db::Project) -> Result<(), String> {
+    if from == to.id {
+        return Err(format!("Task {id} is already in {}.", to.name));
+    }
+    if !STATUSES.contains(&state) {
+        return Err(format!("Task {id} is {state}: only a queued or held task can be moved."));
+    }
+    Ok(())
+}
+
+async fn set_task_status(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let item = task(app, args)?;
+    let (to, from) = status(args)?;
+    let Some(cmd) = status_command(item.id, &item.state, to, from)? else {
+        return Ok(format!("Task {} is already {to}.", item.id));
+    };
+    command(app, cmd, json!({ "id": item.id })).await?;
+    Ok(format!("Task {} is now {to}.", item.id))
+}
+
+/// The window command that takes task `id` from `state` to `to`: none when it is `to` already, an error unless it is `from`.
+fn status_command(id: i64, state: &str, to: &str, from: &str) -> Result<Option<&'static str>, String> {
+    if state == to {
+        return Ok(None);
+    }
+    if state != from {
+        return Err(format!("Task {id} is {state}: only a {from} task can be set to {to}."));
+    }
+    Ok(Some(if to == "hold" { "hold_queue_item" } else { "unhold_queue_item" }))
+}
+
+async fn set_queue_paused(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let paused = args["paused"].as_bool().ok_or("paused must be true or false.")?;
+    command(app, "set_queue_paused", json!({ "project": p.id, "on": paused })).await?;
+    Ok(paused_reply(paused))
+}
+
+fn paused_reply(paused: bool) -> String {
+    String::from(if paused { "Paused the queue." } else { "Resumed the queue." })
+}
+
+async fn create_project(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let name = db::validate_name(text(args, "name", MAX_TITLE)?)?;
+    let p = command(app, "create_project", json!({ "name": name })).await?;
+    Ok(json!({ "id": p["id"], "name": p["name"] }).to_string())
+}
+
+async fn rename_project(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let name = db::validate_name(text(args, "name", MAX_TITLE)?)?;
+    command(app, "rename_project", json!({ "id": p.id, "name": name })).await?;
+    Ok(format!("Renamed to {name}."))
+}
+
+fn set_project_production(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let production = args["production"].as_bool().ok_or("production must be true or false.")?;
+    crate::commands::projects::set_project_production(app.state::<Db>(), p.id, production)?;
+    Ok(production_reply(production))
+}
+
+fn production_reply(production: bool) -> String {
+    String::from(if production { "Set to production quality." } else { "Set to prototype." })
+}
+
+async fn add_repository(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let given = text(args, "repository", 4096)?;
+    let path = if names_folder(given) {
+        local_folder(app, given).await?
+    } else {
+        clone_github_repo(app, &p, args).await?
+    };
+    add_folder(app, &p, &path).await
+}
+
+/// Whether `add_repository` takes `given` as a folder on this Mac (an absolute path or a plain name) rather than `owner/name`.
+fn names_folder(given: &str) -> bool {
+    given.starts_with('/') || !given.contains('/')
+}
+
+/// The folder `given` names, made in the folders location when it does not exist yet.
+async fn local_folder(app: &AppHandle, given: &str) -> Result<String, String> {
+    let given = given.to_string();
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    // As Settings shows it, the default included.
+    let saved = with_db(&app.state::<Db>(), crate::commands::projects::folders_location)?;
+    let path = blocking(move || crate::workspace::folder(&home, &saved, &given)).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Clones the `repository` argument into project `p`'s folder and gives back where it went.
+async fn clone_github_repo(app: &AppHandle, p: &db::Project, args: &Value) -> Result<String, String> {
+    let repo = github_repo(args)?;
+    let cloned = command(app, "clone_repo", json!({ "id": p.id, "repo": repo })).await?;
+    Ok(cloned.as_str().ok_or("The clone gave no folder.")?.to_string())
+}
+
+/// `add_task` or `start_conversation`: sends the `text` argument to a project's queue or to a new conversation.
+async fn send_text(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let task = text(args, "text", MAX_TEXT)?;
+    let (cmd, reply) = send_text_command(name);
+    command(app, cmd, json!({ "project": p.id, "text": task, "images": [], "agentWritten": true })).await?;
+    Ok(String::from(reply))
+}
+
+/// The window command for `add_task` or `start_conversation`, and the reply once it has run.
+fn send_text_command(name: &str) -> (&'static str, &'static str) {
+    if name == "add_task" {
+        ("add_queue_item", "Added to the queue.")
+    } else {
+        ("start_conversation", "Started the conversation.")
+    }
+}
+
+/// `archive_project` or `unarchive_project`, which are also the window commands' names.
+async fn set_archived(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    command(app, name, json!({ "id": p.id })).await?;
+    Ok("Done.".into())
+}
+
+async fn create_repository(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let p = project(app, args)?;
+    let repo = github_repo(args)?.to_string();
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let id = p.id.clone();
+    let path = blocking(move || {
+        let dir = crate::workspace::ensure(&home, &id)?;
+        let dest = dir.join(git::repo_name(&repo)?);
+        if dest.exists() {
+            return Err(format!("{} already exists.", dest.display()));
+        }
+        // Always private; `--clone` clones into a folder named for the repository, in `dir`.
+        gh(&dir, &["repo", "create", &repo, "--private", "--clone"])?;
+        Ok(dest.to_string_lossy().into_owned())
+    })
+    .await?;
+    add_folder(app, &p, &path).await
+}
+
+async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let title = format!("--title={}", text(args, "title", MAX_TITLE)?);
+    let body = format!("--body={}", text(args, "body", MAX_TEXT)?);
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let url = blocking(move || gh(&home, &["issue", "create", "--repo", FEATURE_REPO, &title, &body])).await?;
+    Ok(format!("Filed {}", url.trim()))
 }
 
 async fn add_folder(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {
