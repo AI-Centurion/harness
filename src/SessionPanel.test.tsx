@@ -1,0 +1,902 @@
+// The session panel under a project or session row, rendered through ProjectRow with Tauri's back end mocked.
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { beforeEach, expect, test, vi } from "vitest";
+import { ProjectRow } from "./project";
+import { prCache, type Project, type PullRequest, type Row, type Session, type View, type Worker } from "./util";
+
+type Handler = (args: any) => unknown;
+
+// Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
+function backend(handlers: Record<string, Handler> = {}) {
+  const all: Record<string, Handler> = {
+    git_repo: () => ({ worktrees: [], branches: [] }),
+    pull_requests: () => [],
+    markdown_files: () => [],
+    commented_pull_requests: () => [],
+    pr_verdicts: () => [],
+    ...handlers,
+  };
+  vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => all[cmd]?.(args)) as typeof invoke);
+}
+
+const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+
+// Module state (collapsed groups, the told maps) is keyed by project and folder, so each test gets its own.
+let n = 0;
+let id = "";
+const folder = (name: string) => `/t${n}/${name}`;
+
+beforeEach(() => {
+  n++;
+  id = `proj${n}`;
+  prCache.clear();
+  localStorage.clear();
+  backend();
+});
+
+const pr = (number: number, over: Partial<PullRequest> = {}): PullRequest => ({
+  number,
+  title: `Title ${number}`,
+  headRefName: `b${number}`,
+  baseRefName: "main",
+  url: "",
+  state: "OPEN",
+  checks: { state: "none", failing: [] },
+  involved: true,
+  ...over,
+});
+
+const worker = (wid: number, over: Partial<Worker> = {}): Worker =>
+  ({
+    id: wid,
+    label: `Worker ${wid}`,
+    state: "working",
+    text: `item ${wid}`,
+    description: null,
+    branch: null,
+    worktree: null,
+    worker_pane: `%${wid}`,
+    agent_working: false,
+    agent_asking: false,
+    step: null,
+    waiting: null,
+    deklonk: null,
+    kind: null,
+    merged_prs: [],
+    ...over,
+  }) as Worker;
+
+const project = (over: Partial<Project> = {}): Project => ({
+  id,
+  name: "Proj",
+  archived: false,
+  created_at: "",
+  updated_at: "",
+  session_ids: [],
+  project_contexts: [],
+  files: [],
+  cloud_sessions: [],
+  account: null,
+  automatic: false,
+  production: false,
+  dependabot_prs: false,
+  dependabot_overrides: {},
+  usage: null,
+  queue: 0,
+  ...over,
+});
+
+type Opts = {
+  cwds?: string[];
+  project?: Partial<Project>;
+  session?: Session;
+  view?: View | null;
+  workers?: Worker[];
+  openWorker?: number | null;
+  unread?: Set<string>;
+  worktreePrsOnly?: boolean;
+  selected?: boolean;
+};
+
+function panel(o: Opts = {}) {
+  const cb = {
+    onView: vi.fn(),
+    onPrs: vi.fn(),
+    onWorker: vi.fn(),
+    onAddFile: vi.fn(),
+    onRemoveFile: vi.fn(async () => null),
+    onRemoveProjectContext: vi.fn(async () => null),
+    onSelect: vi.fn(),
+  };
+  const cwds = o.cwds ?? [folder("r")];
+  const rows: Row[] = o.session
+    ? [{ key: "s", session: o.session, tmux: null, cwds }]
+    : [{ key: "p", project: true, tmux: null, cwds }];
+  const view = o.view !== undefined ? o.view : o.session ? { session: "s" } : null;
+  const el = (v: View | null, selected = o.selected ?? true) => (
+    <ul className="sidebar">
+      <ProjectRow
+        project={project(o.project)}
+        selected={selected}
+        rows={rows}
+        waiting={{ questions: 0, prs: 0 }}
+        unread={o.unread ?? new Set()}
+        onSelect={cb.onSelect}
+        onRename={async () => null}
+        onArchive={async () => null}
+        onDelete={() => {}}
+        onAddProjectContext={async () => null}
+        onRemoveProjectContext={cb.onRemoveProjectContext}
+        onAddFile={cb.onAddFile}
+        onRemoveFile={cb.onRemoveFile}
+        onAddRepo={() => {}}
+        onConnect={() => {}}
+        onAddCloud={() => {}}
+        onSettings={() => {}}
+        onMetrics={() => {}}
+        worktreePrsOnly={o.worktreePrsOnly ?? false}
+        sessionsFetches={0}
+        sessionsBusy={false}
+        onToggleAutomatic={() => {}}
+        productionQuality={false}
+        accountTag={null}
+        view={v}
+        onView={cb.onView}
+        onPrs={cb.onPrs}
+        note={null}
+        workers={o.workers}
+        openWorker={o.openWorker}
+        onWorker={cb.onWorker}
+      />
+    </ul>
+  );
+  const r = render(el(view));
+  return { ...cb, ...r, rerender: (v: View | null, selected?: boolean) => r.rerender(el(v, selected)) };
+}
+
+// The pull request rows' labels, with the headings between them, in order.
+const prList = () =>
+  [...document.querySelectorAll(".item.pr .label, .item.pr-branch .label")].map((e) =>
+    e.closest(".pr-branch") ? `[${e.textContent}]` : e.textContent,
+  );
+const prButton = (label: string) => screen.getByText(label).closest("button")!;
+const marks = (label: string) => [...prButton(label).querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
+const heading = (text: string) => screen.getByRole("button", { name: text, expanded: true });
+const settle = () => act(async () => {});
+
+test("shows Loading… until the folder's repository answers", async () => {
+  backend({ git_repo: () => new Promise(() => {}) });
+  panel();
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  await settle();
+  expect(screen.getByText("Loading…")).toBeTruthy();
+});
+
+test("a folder's repository error shows in place of the list, with the folder's name when there are several", async () => {
+  const [a, b] = [folder("alpha"), folder("beta")];
+  backend({
+    git_repo: ({ cwd }) => {
+      if (cwd === b) throw "not a git repository";
+      return { worktrees: [], branches: [] };
+    },
+  });
+  panel({ cwds: [a, b] });
+  expect(await screen.findByText("beta not a git repository")).toBeTruthy();
+  expect(screen.queryByText("Loading…")).toBeNull();
+});
+
+test("lists pull requests ready to merge first, with each row's marks", async () => {
+  const cwd = folder("r");
+  backend({
+    pull_requests: () => [
+      pr(1, { checks: { state: "failed", failing: ["lint"] }, reviewer: true }),
+      pr(2, { readyToMerge: true, checks: { state: "passed", failing: [] }, headRefOid: "h2" }),
+      pr(3, { mergeable: "CONFLICTING" }),
+      pr(4, { checks: { state: "pending", failing: [] }, mergeStateStatus: "BLOCKED" }),
+      pr(5, { state: "MERGED", baseRefName: "b2" }),
+      pr(6, { readyToMerge: true, involved: false }),
+    ],
+    commented_pull_requests: () => [1],
+    pr_verdicts: () => [
+      { folder: cwd, number: 2, head: "h2", yes: true, reason: "small and green" },
+      { folder: cwd, number: 1, head: "x", yes: false, reason: "no" },
+    ],
+  });
+  const { onView, onPrs } = panel({ cwds: [cwd] });
+  await screen.findByText("#2 b2");
+  await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
+  expect(prList()).toEqual(["[Ready to merge]", "#2 b2", "#5 b5", "[Not ready]", "#1 b1", "#3 b3", "#4 b4"]);
+  expect(marks("#2 b2")).toEqual(["Checks passed", "Would merge by itself: small and green", "Ready to merge"]);
+  expect(marks("#5 b5")).toEqual(["Merged"]);
+  expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
+  expect(marks("#3 b3")).toEqual(["Has conflicts"]);
+  expect(marks("#4 b4")).toEqual(["Checks running"]);
+  expect(prButton("#5 b5").style.getPropertyValue("--depth")).toBe("1");
+  expect(prButton("#2 b2").getAttribute("style")).toBeNull();
+  expect(prButton("#2 b2").className).toBe("item pr relevant");
+  expect(prButton("#2 b2").parentElement!.className).toBe("");
+  expect(prButton("#5 b5").parentElement!.className).toBe("stripe");
+  expect(prButton("#2 b2").parentElement!.title).toBe("Title 2");
+  expect(screen.getByText("Ready to merge", { selector: ".pr-branch .label" }).closest("li")!.title).toBe("Ready to merge");
+  // Shown only past the first five rows, and #6 is the sixth.
+  expect(screen.getByText("1 more…")).toBeTruthy();
+  expect(onPrs).toHaveBeenCalledWith(cwd, expect.arrayContaining([expect.objectContaining({ number: 6 })]));
+  fireEvent.click(prButton("#2 b2"));
+  expect(onView).toHaveBeenCalledWith({ session: "p", pr: 2, cwd });
+  expect(prCache.get(cwd)!.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(JSON.parse(localStorage.getItem("pullRequests")!)[cwd]).toHaveLength(6);
+});
+
+test("the open pull request is marked current; with nothing ready there are no headings and no blank marks", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [pr(1), pr(2)] });
+  panel({ cwds: [cwd], view: { session: "p", pr: 2, cwd } });
+  await screen.findByText("#1 b1");
+  expect(prList()).toEqual(["#1 b1", "#2 b2"]);
+  expect(prButton("#2 b2").getAttribute("aria-current")).toBe("true");
+  expect(prButton("#1 b1").getAttribute("aria-current")).toBeNull();
+  expect(prButton("#1 b1").querySelector(".mark")).toBeNull();
+  expect(screen.queryByText(/more…|Show all|Show fewer/)).toBeNull();
+});
+
+test("a row with no checks gets a blank mark when another row has one", async () => {
+  backend({ pull_requests: () => [pr(1), pr(2, { checks: { state: "passed", failing: [] } })] });
+  panel();
+  await screen.findByText("#1 b1");
+  expect(prButton("#1 b1").querySelector("span.mark")).toBeTruthy();
+});
+
+test("agents on a pull request's branch replace its checks mark until its checks are pending", async () => {
+  backend({
+    pull_requests: () => [
+      pr(1, { checks: { state: "passed", failing: [] } }),
+      pr(2),
+      pr(3),
+      pr(4, { checks: { state: "pending", failing: [] } }),
+      pr(5),
+    ],
+  });
+  panel({
+    workers: [
+      worker(1, { branch: "b1", agent_working: true, step: "Running tests" }),
+      worker(2, { branch: "b2", agent_working: true, text: "fix the thing" }),
+      worker(3, { branch: "b3", agent_working: false, state: "checks" }),
+      worker(4, { branch: "b4", agent_working: true }),
+      worker(5, { branch: "b5", agent_working: true }),
+      worker(6, { branch: "b5", agent_working: false }),
+      worker(7, { branch: "b5", worker_pane: null, deklonk: 42, waiting: "all 4 are in use" }),
+    ],
+  });
+  await screen.findByText("#1 b1");
+  expect(marks("#1 b1")).toEqual(["Running tests"]);
+  expect(marks("#2 b2")).toEqual(["fix the thing is working on this"]);
+  expect(marks("#3 b3")).toEqual(["Waiting"]);
+  expect(marks("#4 b4")).toEqual(["Checks running"]);
+  expect(marks("#5 b5")).toEqual(["Agents are working on this", "Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
+  expect(prButton("#1 b1").querySelector(".spinner")!.getAttribute("title")).toBe("Running tests");
+});
+
+test("the grouping is chosen on the heading, saved per project, and read back", async () => {
+  const [a, b] = [folder("alpha"), folder("beta")];
+  backend({
+    pull_requests: ({ cwd }) =>
+      cwd === a ? [pr(1, { headRefName: "shared" }), pr(2)] : [pr(3, { headRefName: "shared", readyToMerge: true }), pr(4)],
+  });
+  const first = panel({ cwds: [a, b] });
+  await screen.findByText("beta #3 shared");
+  await screen.findByText("alpha #1 shared");
+  const choice = (name: string) => screen.getByRole("button", { name });
+  expect(screen.getByRole("group", { name: "Group pull requests by" })).toBeTruthy();
+  expect(choice("Ready").getAttribute("aria-pressed")).toBe("true");
+  expect(choice("Ready").title).toBe("Group by ready to merge");
+  expect(choice("Repo").title).toBe("Group by repo");
+  expect(choice("Branch").title).toBe("Group by branch name");
+  expect(prList()).toEqual(["[Ready to merge]", "beta #3 shared", "[Not ready]", "alpha #1 shared", "alpha #2 b2", "beta #4 b4"]);
+  fireEvent.click(choice("Repo"));
+  expect(choice("Repo").getAttribute("aria-pressed")).toBe("true");
+  expect(choice("Ready").getAttribute("aria-pressed")).toBe("false");
+  expect(prList()).toEqual(["[alpha]", "#1 shared", "#2 b2", "[beta]", "#3 shared", "#4 b4"]);
+  expect(localStorage.getItem(`${id}/prGrouping`)).toBe("repo");
+  fireEvent.click(choice("Branch"));
+  expect(prList()).toEqual(["[shared]", "alpha #1 shared", "beta #3 shared", "[Not grouped]", "alpha #2 b2", "beta #4 b4"]);
+  // The click on a grouping button does not fold the group.
+  expect(heading("Pull requests")).toBeTruthy();
+  first.unmount();
+  panel({ cwds: [a, b] });
+  await screen.findByText("alpha #1 shared");
+  expect(choice("Branch").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("an unknown saved grouping falls back to ready to merge", async () => {
+  localStorage.setItem(`${id}/prGrouping`, "bogus");
+  backend({ pull_requests: () => [pr(1)] });
+  panel();
+  await screen.findByText("#1 b1");
+  expect(screen.getByRole("button", { name: "Ready" }).getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem(`${id}/prGrouping`)).toBe("mergeable");
+});
+
+test("a pull request error shows once when every folder gives it, else with its folder's name", async () => {
+  const [a, b, c] = [folder("alpha"), folder("beta"), folder("gamma")];
+  backend({
+    pull_requests: ({ cwd }) => {
+      throw cwd === c ? "gh failed" : "rate limit";
+    },
+  });
+  panel({ cwds: [a, b, c] });
+  expect(await screen.findByText("rate limit")).toBeTruthy();
+  expect(screen.getByText("gamma gh failed")).toBeTruthy();
+  expect(screen.queryByText("alpha rate limit")).toBeNull();
+  expect(screen.getAllByText(/rate limit/)).toHaveLength(1);
+});
+
+test("an error clears once the folder answers", async () => {
+  let fail = true;
+  backend({
+    pull_requests: () => {
+      if (fail) throw "offline";
+      return [pr(1)];
+    },
+  });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    panel();
+    expect(await screen.findByText("offline")).toBeTruthy();
+    fail = false;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    await screen.findByText("#1 b1");
+    expect(screen.queryByText("offline")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("more than five rows fold behind N more…; Show fewer folds them back", async () => {
+  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { checks: { state: "passed", failing: [] } })) });
+  panel();
+  await screen.findByText("#1 b1");
+  expect(prList()).toHaveLength(5);
+  const more = screen.getByText("2 more…").closest("button")!;
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(more.disabled).toBe(false);
+  expect(more.title).toBe("");
+  expect(more.querySelector("span.mark")).toBeTruthy();
+  fireEvent.click(more);
+  expect(prList()).toHaveLength(7);
+  const fewer = screen.getByText("Show fewer").closest("button")!;
+  expect(fewer.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(fewer);
+  expect(prList()).toHaveLength(5);
+});
+
+test("an open pull request past the first five keeps the list unfolded", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i)) });
+  panel({ cwds: [cwd], view: { session: "p", pr: 7, cwd } });
+  await screen.findByText("#1 b1");
+  expect(prList()).toHaveLength(7);
+  const fewer = screen.getByText("Show fewer").closest("button")!;
+  expect(fewer.disabled).toBe(true);
+  expect(fewer.title).toBe("The open pull request is past the first five");
+  expect(fewer.querySelector("span.mark")).toBeNull();
+});
+
+test("with only my pull requests on, the others come after Show all", async () => {
+  const cwd = folder("r");
+  const wt = folder("wt");
+  backend({
+    git_repo: () => ({ worktrees: [{ path: wt, branch: "b5" }], branches: [] }),
+    pull_requests: () => [
+      pr(1),
+      pr(2, { involved: false }),
+      pr(3, { involved: false, dependabot: true }),
+      pr(4, { involved: false }),
+      pr(5, { involved: false }),
+      pr(6, { involved: false }),
+    ],
+    commented_pull_requests: () => [4],
+  });
+  panel({ cwds: [cwd], worktreePrsOnly: true, view: { session: "p", pr: 6, cwd } });
+  await screen.findByText("#4 b4");
+  // #3 is Dependabot's, which counts only with the project's switch on; #6 is the open one.
+  expect(prList()).toEqual(["#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
+  expect(prButton("#6 b6").className).toBe("item pr");
+  expect(prButton("#4 b4").className).toBe("item pr relevant");
+  const all = screen.getByText("Show all").closest("button")!;
+  expect(all.querySelector("span.mark")).toBeNull();
+  fireEvent.click(all);
+  expect(prList()).toEqual(["#1 b1", "#4 b4", "#5 b5", "#6 b6", "#2 b2", "#3 b3"]);
+  expect(screen.queryByText("Show all")).toBeNull();
+  fireEvent.click(screen.getByText("Show fewer"));
+  expect(prList()).toEqual(["#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
+  expect(screen.getByText("Show all")).toBeTruthy();
+});
+
+test("Dependabot's pull requests count as mine with the project's switch on", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [pr(1, { involved: false, dependabot: true }), pr(2, { involved: false })] });
+  panel({ cwds: [cwd], worktreePrsOnly: true, project: { dependabot_overrides: { [cwd]: true } } });
+  await screen.findByText("#1 b1");
+  expect(prList()).toEqual(["#1 b1"]);
+});
+
+test("Show all shows past N more… and stays until the panel closes", async () => {
+  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: i < 7 })) });
+  const r = panel({ worktreePrsOnly: true });
+  await screen.findByText("#1 b1");
+  expect(screen.queryByText("Show all")).toBeNull();
+  fireEvent.click(screen.getByText("1 more…"));
+  fireEvent.click(screen.getByText("Show all"));
+  expect(prList()).toHaveLength(7);
+  // Folding the project closes the panel, which folds the list back.
+  fireEvent.click(r.container.querySelector("button.name")!);
+  fireEvent.click(r.container.querySelector("button.name")!);
+  await settle();
+  expect(prList()).toHaveLength(5);
+  expect(screen.getByText("1 more…")).toBeTruthy();
+});
+
+test("a closed panel fetches nothing", async () => {
+  panel({ selected: false });
+  await settle();
+  expect(calls("pull_requests")).toEqual([]);
+  expect(calls("git_repo")).toEqual([]);
+});
+
+test("a pull request gone from the list is cleaned up after, and its note shows until dismissed", async () => {
+  const [a, b] = [folder("alpha"), folder("beta")];
+  prCache.set(a, [
+    pr(1),
+    pr(2, { state: "MERGED" }),
+    pr(3),
+    pr(4, { involved: false }),
+    pr(5),
+    pr(6),
+    pr(7),
+  ]);
+  const conflict = { number: 9, title: "Nine", headRefName: "b9", baseRefName: "main" };
+  backend({
+    pull_requests: ({ cwd }) => (cwd === a ? [pr(3), pr(7, { state: "MERGED" })] : []),
+    clean_up_merged: ({ number }) => {
+      if (number === 1) return { note: "could not delete branch b1", conflicts: [conflict] };
+      if (number === 5) return null;
+      if (number === 7) return { note: "", conflicts: [] };
+      throw "clean-up failed";
+    },
+  });
+  panel({ cwds: [a, b] });
+  expect(await screen.findByText("alpha #1: could not delete branch b1")).toBeTruthy();
+  expect(await screen.findByText("alpha clean-up failed")).toBeTruthy();
+  expect(calls("clean_up_merged")).toEqual([
+    { cwd: a, number: 1 },
+    { cwd: a, number: 5 },
+    { cwd: a, number: 6 },
+    { cwd: a, number: 7 },
+  ]);
+  expect(calls("add_finishing_item")).toEqual([{ cwd: a, kind: "conflict", number: 9, title: "Nine", branch: "b9", note: "" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText("alpha #1: could not delete branch b1")).toBeNull();
+});
+
+test("several merge notes dismiss one at a time", async () => {
+  const cwd = folder("r");
+  prCache.set(cwd, [pr(1), pr(2)]);
+  backend({ clean_up_merged: ({ number }) => ({ note: `note ${number}`, conflicts: [] }) });
+  panel({ cwds: [cwd] });
+  await screen.findByText("#2: note 2");
+  fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[1]);
+  expect(screen.getByText("#1: note 1")).toBeTruthy();
+  expect(screen.queryByText("#2: note 2")).toBeNull();
+});
+
+test("my pull requests with failed checks or a conflict add one item each per head commit", async () => {
+  const cwd = folder("r");
+  localStorage.setItem("checksTold", "{}");
+  backend({
+    pull_requests: () => [
+      pr(1, { mine: true, headRefOid: "h1", checks: { state: "failed", failing: ["lint", "test"] } }),
+      pr(2, { mine: true, headRefOid: "h2", mergeable: "CONFLICTING", checks: { state: "failed", failing: ["build"] } }),
+      pr(3, { mine: false, headRefOid: "h3", mergeable: "CONFLICTING", checks: { state: "failed", failing: ["x"] } }),
+      pr(4, { mine: true, mergeable: "CONFLICTING", checks: { state: "failed", failing: ["x"] } }),
+      pr(5, { mine: true, headRefOid: "h5", state: "MERGED", mergeable: "CONFLICTING", checks: { state: "failed", failing: ["x"] } }),
+      pr(6, { mine: true, headRefOid: "h6", checks: { state: "passed", failing: [] } }),
+    ],
+  });
+  const first = panel({ cwds: [cwd] });
+  await screen.findByText("#1 b1");
+  const items = [
+    { cwd, kind: "checks", number: 1, title: "Title 1", branch: "b1", note: "lint, test" },
+    { cwd, kind: "conflict", number: 2, title: "Title 2", branch: "b2", note: "" },
+    { cwd, kind: "checks", number: 2, title: "Title 2", branch: "b2", note: "build" },
+  ];
+  expect(calls("add_finishing_item")).toEqual(items);
+  expect(JSON.parse(localStorage.getItem("checksTold")!)).toMatchObject({ [`${cwd}\n1`]: "h1", [`${cwd}\n2`]: "h2" });
+  expect(JSON.parse(localStorage.getItem("conflictsTold")!)).toMatchObject({ [`${cwd}\n2`]: "h2" });
+  first.unmount();
+  // The same head commits again: nothing new. A pull request gone from the list leaves the record.
+  backend({ pull_requests: () => [pr(2, { mine: true, headRefOid: "h2", mergeable: "CONFLICTING", checks: { state: "failed", failing: ["build"] } })] });
+  panel({ cwds: [cwd] });
+  await screen.findByText("#2 b2");
+  await settle();
+  expect(calls("add_finishing_item")).toEqual(items);
+  const told = JSON.parse(localStorage.getItem("checksTold")!);
+  expect(told[`${cwd}\n2`]).toBe("h2");
+  expect(`${cwd}\n1` in told).toBe(false);
+});
+
+test("a failing add_finishing_item or localStorage is ignored", async () => {
+  const cwd = folder("r");
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+    if (k === "checksTold" || k === "pullRequests") throw new Error("quota");
+    setItem.call(this, k, v);
+  });
+  backend({
+    pull_requests: () => [pr(1, { mine: true, headRefOid: "h1", checks: { state: "failed", failing: ["lint"] } })],
+    add_finishing_item: () => {
+      throw "no queue";
+    },
+  });
+  try {
+    panel({ cwds: [cwd] });
+    await screen.findByText("#1 b1");
+    await settle();
+    expect(screen.queryByText("no queue")).toBeNull();
+  } finally {
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+  }
+});
+
+test("cached pull requests show at once, before the folder answers", async () => {
+  const cwd = folder("r");
+  prCache.set(cwd, [pr(8)]);
+  backend({ pull_requests: () => new Promise(() => {}) });
+  panel({ cwds: [cwd] });
+  expect(await screen.findByText("#8 b8")).toBeTruthy();
+});
+
+test("Agents lists running workers with their state, marks and end buttons", async () => {
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  backend({
+    end_agent: ({ pane }) => {
+      if (pane === "%2") throw "gone";
+    },
+  });
+  const { onWorker } = panel({
+    workers: [
+      worker(1, { agent_working: true, step: "Editing files" }),
+      worker(2, { state: "talking" }),
+      worker(3, { state: "checks" }),
+      worker(4, { agent_asking: true, waiting: "all 4 are in use" }),
+      worker(5),
+      worker(6, { worker_pane: null }),
+    ],
+    openWorker: 3,
+    unread: new Set(["w\n5"]),
+  });
+  await settle();
+  const line = (label: string) => screen.getByText(label).closest("button")!;
+  const lineMarks = (label: string) => [...line(label).querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
+  expect(screen.queryByText("Worker 6")).toBeNull();
+  expect(lineMarks("Worker 1")).toEqual(["Worker", "Working"]);
+  expect(screen.getByText("Editing files")).toBeTruthy();
+  expect(lineMarks("Worker 2")).toEqual(["Chat", "Waiting for your reply"]);
+  expect(lineMarks("Worker 3")).toEqual(["Worker", "Waiting for checks"]);
+  expect(lineMarks("Worker 4")).toEqual(["Worker", "Waiting for a working tree", "Waiting for you"]);
+  expect(lineMarks("Worker 5")).toEqual(["Worker", "Waiting", "Unread"]);
+  expect(line("Worker 3").getAttribute("aria-current")).toBe("true");
+  expect(line("Worker 1").getAttribute("aria-current")).toBeNull();
+  fireEvent.click(line("Worker 5"));
+  expect(onWorker).toHaveBeenCalledWith(5);
+  const end2 = screen.getByRole("button", { name: "End the conversation Worker 2" });
+  expect(end2.title).toBe("End this conversation");
+  const end1 = screen.getByRole("button", { name: "End the worker on Worker 1" });
+  expect(end1.title).toBe("End this worker; its item goes to Stopped");
+  fireEvent.click(end1);
+  fireEvent.click(end2);
+  await settle();
+  expect(calls("end_agent")).toEqual([{ pane: "%1" }, { pane: "%2" }]);
+  expect(err).toHaveBeenCalledWith("Ending a worker:", "gone");
+  err.mockRestore();
+});
+
+test("collapsed groups give their counts and dots", async () => {
+  const cwd = folder("r");
+  backend({
+    git_repo: () => ({ worktrees: [{ path: `${cwd}`, branch: "main" }], branches: [{ name: "main" }, { name: "b1" }, { name: "loose" }] }),
+    pull_requests: () => [pr(1, { readyToMerge: true }), pr(2)],
+    markdown_files: () => [{ label: "README.md", path: `${cwd}/README.md` }],
+  });
+  panel({
+    cwds: [cwd],
+    workers: [worker(1), worker(2, { agent_asking: true })],
+    project: { project_contexts: [{ path: "/ctx", tmux_session: null }], files: ["/elsewhere/x.md"] },
+  });
+  await screen.findByText("#1 b1");
+  await screen.findByText("README.md");
+  for (const g of ["Pull requests", "Agents", "Project context", "Important files", "Artifacts", "Branches", "Working trees"]) {
+    fireEvent.click(heading(g));
+  }
+  const shut = async (name: RegExp) => (await screen.findByRole("button", { name, expanded: false })).getAttribute("aria-label");
+  expect(await shut(/^Pull requests/)).toBe("Pull requests, 2 hidden, something here is waiting for you");
+  expect(await shut(/^Agents/)).toBe("Agents, 2 hidden, something here is waiting for you");
+  expect(await shut(/^Project context/)).toBe("Project context, 1 hidden");
+  expect(await shut(/^Important files/)).toBe("Important files, 2 hidden");
+  expect(await shut(/^Artifacts/)).toBe("Artifacts");
+  expect(await shut(/^Branches/)).toBe("Branches, 2 hidden");
+  expect(await shut(/^Working trees/)).toBe("Working trees, 1 hidden");
+});
+
+test("collapsed Agents shows an unread worker's blue dot, and nothing when there is none", async () => {
+  const first = panel({ workers: [worker(1), worker(2)], unread: new Set(["w\n2"]) });
+  await settle();
+  fireEvent.click(heading("Agents"));
+  expect((await screen.findByRole("button", { name: /^Agents/, expanded: false })).getAttribute("aria-label")).toBe(
+    "Agents, 2 hidden, something here changed",
+  );
+  first.unmount();
+  panel({ workers: [worker(1)] });
+  await settle();
+  expect((await screen.findByRole("button", { name: /^Agents/, expanded: false })).getAttribute("aria-label")).toBe("Agents, 1 hidden");
+});
+
+test("counts wait for every folder to answer", async () => {
+  const [a, b] = [folder("alpha"), folder("beta")];
+  backend({
+    git_repo: ({ cwd }) => (cwd === a ? { worktrees: [], branches: [{ name: "x" }] } : new Promise(() => {})),
+    markdown_files: ({ cwd }) => (cwd === a ? [] : new Promise(() => {})),
+  });
+  panel({ cwds: [a, b] });
+  await settle();
+  for (const g of ["Important files", "Branches", "Working trees"]) fireEvent.click(heading(g));
+  expect((await screen.findByRole("button", { name: /^Branches/, expanded: false })).getAttribute("aria-label")).toBe("Branches");
+  expect(screen.getByRole("button", { name: /^Working trees/, expanded: false }).getAttribute("aria-label")).toBe("Working trees");
+  expect(screen.getByRole("button", { name: /^Important files/, expanded: false }).getAttribute("aria-label")).toBe("Important files");
+});
+
+test("Branches lists those without a pull request, with the folder's name when there are several", async () => {
+  const [a, b] = [folder("alpha"), folder("beta")];
+  backend({
+    git_repo: ({ cwd }) => ({ worktrees: [], branches: cwd === a ? [{ name: "b1" }, { name: "loose" }] : [{ name: "b1" }] }),
+    pull_requests: ({ cwd }) => (cwd === a ? [pr(1)] : []),
+  });
+  panel({ cwds: [a, b] });
+  await screen.findByText("alpha #1 b1");
+  const rows = [...document.querySelectorAll("li.item.branch")];
+  expect(rows.map((r) => [r.textContent, r.getAttribute("title")])).toEqual([
+    ["alpha loose", "loose"],
+    ["beta b1", "b1"],
+  ]);
+});
+
+test("Working trees lists linked trees and held slots, each opening its file tree", async () => {
+  const cwd = folder("r");
+  const slot = folder("wt-1");
+  const free = folder("wt-2");
+  const other = folder("feature");
+  backend({
+    git_repo: () => ({
+      worktrees: [
+        { path: slot, branch: null },
+        { path: free, branch: "x" },
+        { path: other, branch: "f" },
+      ],
+      branches: [],
+    }),
+    browse_files: ({ dir }) => [{ name: "a.md", path: `${dir}/a.md`, dir: false }],
+  });
+  const r = panel({ cwds: [cwd], workers: [worker(1, { worktree: slot, branch: "item-branch" })] });
+  const slotRow = (await screen.findByText("wt-1 item-branch")).closest("li")!;
+  expect(slotRow.className).toBe("item tree");
+  expect(slotRow.title).toBe(slot);
+  expect(slotRow.style.viewTransitionName).toBe(`tree-${slot.replace(/[^\w-]/g, "_")}`);
+  expect(screen.queryByText(/wt-2/)).toBeNull();
+  expect(document.querySelector(".nested-trees")).toBeNull();
+  const show = screen.getByRole("button", { name: "Show the files in feature" });
+  expect(show.getAttribute("aria-expanded")).toBe("false");
+  expect(show.title).toBe("Show the files in feature");
+  fireEvent.click(show);
+  const file = await screen.findByText("a.md");
+  expect(screen.getByRole("button", { name: "Hide the files in feature" }).getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(file);
+  expect(r.onView).toHaveBeenCalledWith({ session: "p", file: `${other}/a.md`, label: "a.md", tree: true });
+  r.rerender({ session: "p", file: `${other}/a.md`, tree: true });
+  expect(screen.getByText("a.md").closest("button")!.getAttribute("aria-current")).toBe("true");
+  r.rerender({ session: "p", file: `${other}/a.md` });
+  expect(screen.getByText("a.md").closest("button")!.getAttribute("aria-current")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hide the files in feature" }));
+  expect(screen.queryByText("a.md")).toBeNull();
+});
+
+test("with several folders, working trees sit under their folder's name", async () => {
+  const [a, b] = [folder("alpha"), folder("beta")];
+  backend({ git_repo: ({ cwd }) => ({ worktrees: cwd === a ? [{ path: `${a}-feature`, branch: "f" }] : [], branches: [] }) });
+  panel({ cwds: [a, b] });
+  const row = (await screen.findByText("alpha-feature")).closest("li")!;
+  expect(row.className).toBe("item tree nested");
+  expect(row.previousElementSibling!.className).toBe("file-context");
+  expect(row.previousElementSibling!.textContent).toBe("alpha");
+  expect(document.querySelector(".nested-trees")).toBeTruthy();
+  expect(screen.queryByText("beta", { selector: ".file-context" })).toBeNull();
+});
+
+test("collapsed Working trees shows each held tree under its agent", async () => {
+  const cwd = folder("r");
+  const slot = folder("wt-1");
+  backend({
+    git_repo: () => ({ worktrees: [{ path: slot, branch: "x" }], branches: [] }),
+    browse_files: () => [],
+  });
+  panel({ cwds: [cwd], workers: [worker(1, { worktree: slot, branch: "x" }), worker(2, { worktree: folder("gone") }), worker(3)] });
+  await screen.findByText("wt-1 x");
+  fireEvent.click(heading("Working trees"));
+  const row = (await screen.findByText("wt-1")).closest("li")!;
+  expect(row.className).toBe("item tree nested-tree");
+  expect(row.title).toBe(slot);
+  expect(row.style.viewTransitionName).toBe(`tree-${slot.replace(/[^\w-]/g, "_")}`);
+  expect(row.previousElementSibling!.className).toBe("agent-row");
+  expect(document.querySelectorAll(".nested-tree")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Show the files in wt-1" }));
+  expect(await screen.findByText("Nothing to show in this folder.")).toBeTruthy();
+});
+
+test("Project context names each folder by its origin, and removes one", async () => {
+  backend({ folder_repos: ({ paths }) => paths.map((p: string) => (p === "/ctx/one" ? "org/one" : null)) });
+  const r = panel({ project: { project_contexts: [{ path: "/ctx/one", tmux_session: null }, { path: "/ctx/two", tmux_session: null }] } });
+  expect(await screen.findByText("org/one")).toBeTruthy();
+  expect(calls("folder_repos")).toEqual([{ paths: ["/ctx/one", "/ctx/two"] }]);
+  expect(screen.getByText("two").closest("li")!.title).toBe("/ctx/two");
+  const remove = screen.getByRole("button", { name: "Remove org/one from this project's context (the folder stays on disk)" });
+  expect(remove.title).toBe("Remove org/one from this project's context (the folder stays on disk)");
+  fireEvent.click(remove);
+  expect(r.onRemoveProjectContext).toHaveBeenCalledWith("/ctx/one");
+  fireEvent.click(screen.getByRole("button", { name: "Show the files in two" }));
+  expect(await screen.findByText("Nothing to show in this folder.")).toBeTruthy();
+});
+
+test("Project context keeps folder names when origins cannot be read, and asks nothing with no folders", async () => {
+  backend({
+    folder_repos: () => {
+      throw "no git";
+    },
+  });
+  const first = panel({ project: { project_contexts: [{ path: "/ctx/one", tmux_session: null }] } });
+  await settle();
+  expect(screen.getByText("one")).toBeTruthy();
+  first.unmount();
+  vi.mocked(invoke).mockClear();
+  panel();
+  await settle();
+  expect(calls("folder_repos")).toEqual([]);
+  expect(heading("Project context")).toBeTruthy();
+});
+
+test("Important files lists the folders' files, then added ones, each opening in the main area", async () => {
+  const cwd = folder("r");
+  backend({
+    markdown_files: () => [
+      { label: "README.md", path: `${cwd}/README.md` },
+      { label: "CLAUDE.md (global)", path: "/home/.claude/CLAUDE.md" },
+    ],
+  });
+  const r = panel({ cwds: [cwd], project: { files: [`${cwd}/README.md`, `${cwd}/docs/x.md`, "/elsewhere/y.md"] } });
+  await screen.findByText("README.md");
+  const labels = [...document.querySelectorAll(".item.file .label")].map((e) => e.textContent);
+  expect(labels).toEqual(["README.md", "CLAUDE.md (global)", "x.md", "y.md"]);
+  expect(document.querySelector(".file-context")).toBeNull();
+  const button = (label: string) => screen.getByText(label, { selector: ".item.file .label" }).closest("button")!;
+  expect(button("README.md").className).toBe("item file");
+  expect(button("README.md").parentElement!.title).toBe(`${cwd}/README.md`);
+  expect(button("x.md").parentElement!.className).toBe("artifact-row");
+  fireEvent.click(button("README.md"));
+  expect(r.onView).toHaveBeenLastCalledWith({ session: "p", file: `${cwd}/README.md`, label: "README.md", cwd });
+  fireEvent.click(button("x.md"));
+  expect(r.onView).toHaveBeenLastCalledWith({ session: "p", file: `${cwd}/docs/x.md`, label: "x.md", cwd });
+  fireEvent.click(button("y.md"));
+  expect(r.onView).toHaveBeenLastCalledWith({ session: "p", file: "/elsewhere/y.md", label: "y.md", cwd });
+  const remove = screen.getByRole("button", { name: "Remove y.md from important files (the file stays on disk)" });
+  expect(remove.title).toBe("Remove y.md from important files (the file stays on disk)");
+  fireEvent.click(remove);
+  expect(r.onRemoveFile).toHaveBeenCalledWith("/elsewhere/y.md");
+  fireEvent.click(screen.getByRole("button", { name: "Add an important file" }));
+  expect(r.onAddFile).toHaveBeenCalled();
+  r.rerender({ session: "p", file: `${cwd}/README.md` });
+  expect(button("README.md").getAttribute("aria-current")).toBe("true");
+  expect(button("x.md").getAttribute("aria-current")).toBeNull();
+  r.rerender({ session: "p", file: "/elsewhere/y.md" });
+  expect(button("y.md").getAttribute("aria-current")).toBe("true");
+  expect(button("README.md").getAttribute("aria-current")).toBeNull();
+});
+
+test("with several folders, important files sit under their folder's name and the global ones come last", async () => {
+  const [a, b, c] = [folder("alpha"), folder("beta"), folder("gamma")];
+  backend({
+    markdown_files: ({ cwd }) => {
+      if (cwd === c) throw "unreadable";
+      return [
+        { label: "README.md", path: `${cwd}/README.md` },
+        { label: "CLAUDE.md (global)", path: "/home/.claude/CLAUDE.md" },
+      ];
+    },
+  });
+  panel({ cwds: [a, b, c], project: { files: [`${b}/notes.md`, "/elsewhere/y.md"] } });
+  await screen.findAllByText("README.md");
+  await settle();
+  const list = [...document.querySelectorAll(".file-context, .item.file")].map((e) =>
+    e.classList.contains("file-context") ? `[${e.textContent}]` : `${e.className}: ${e.textContent}`,
+  );
+  expect(list).toEqual([
+    "[alpha]",
+    "item file nested: README.md",
+    "[beta]",
+    "item file nested: README.md",
+    "item file nested: notes.md",
+    "item file: CLAUDE.md (global)",
+    "item file: y.md",
+  ]);
+});
+
+test("a session row's panel shows its idle note and its artifacts, with no + for files", async () => {
+  backend({ session_artifacts: () => [{ title: "Plan", url: "https://claude.ai/a/1" }] });
+  const session = { sessionId: "sid", cold: { minutes: 120, tokens: 150000 } } as Session;
+  const r = panel({ session });
+  expect(screen.getByText("Idle 2 h; the next message re-sends about 150,000 tokens.")).toBeTruthy();
+  const plan = (await screen.findByText("Plan")).closest("button")!;
+  expect(calls("session_artifacts")).toEqual([{ cwd: "sid", number: undefined, path: undefined, id: undefined }]);
+  expect(plan.parentElement!.title).toBe("https://claude.ai/a/1");
+  expect(plan.getAttribute("aria-current")).toBeNull();
+  fireEvent.click(plan);
+  expect(r.onView).toHaveBeenCalledWith({ session: "s", artifact: "https://claude.ai/a/1", label: "Plan" });
+  fireEvent.click(screen.getByRole("button", { name: "Open in browser" }));
+  expect(calls("open_url")).toEqual([{ url: "https://claude.ai/a/1" }]);
+  r.rerender({ session: "s", artifact: "https://claude.ai/a/1" });
+  expect(screen.getByText("Plan").closest("button")!.getAttribute("aria-current")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Add an important file" })).toBeNull();
+  expect(screen.queryByText("Project context")).toBeNull();
+  fireEvent.click(heading("Artifacts"));
+  expect((await screen.findByRole("button", { name: /^Artifacts/, expanded: false })).getAttribute("aria-label")).toBe("Artifacts, 1 hidden");
+});
+
+test("a session with no id asks for no artifacts", async () => {
+  backend({ session_artifacts: () => [{ title: "Plan", url: "u" }] });
+  panel({ session: { sessionId: null } as Session });
+  await settle();
+  expect(calls("session_artifacts")).toEqual([]);
+  expect(screen.queryByText(/Idle/)).toBeNull();
+});
+
+test("a closed panel is inert", async () => {
+  const r = panel({ selected: false });
+  const slide = r.container.querySelector(".slide .slide") ?? r.container.querySelectorAll(".slide")[1];
+  expect(slide!.getAttribute("data-open")).toBe("false");
+  expect(slide!.hasAttribute("inert")).toBe(true);
+});
+
+test("a project with no folders fetches no pull requests and waits on Loading…", async () => {
+  panel({ cwds: [] });
+  await settle();
+  expect(calls("pull_requests")).toEqual([]);
+  expect(screen.getByText("Loading…")).toBeTruthy();
+});
+
+test("an answer that comes after the panel closed still updates the cache", async () => {
+  const cwd = folder("r");
+  let answer: (prs: PullRequest[]) => void = () => {};
+  backend({ pull_requests: () => new Promise((r) => (answer = r)) });
+  const r = panel({ cwds: [cwd] });
+  await settle();
+  r.unmount();
+  await act(async () => answer([pr(1)]));
+  expect(prCache.get(cwd)!.map((p) => p.number)).toEqual([1]);
+  expect(r.onPrs).toHaveBeenCalledWith(cwd, [expect.objectContaining({ number: 1 })]);
+});
+
+test("Show all keeps the marks' column when a row has a mark", async () => {
+  backend({ pull_requests: () => [pr(1, { checks: { state: "passed", failing: [] } }), pr(2, { involved: false })] });
+  panel({ worktreePrsOnly: true });
+  await screen.findByText("#1 b1");
+  expect(screen.getByText("Show all").closest("button")!.querySelector("span.mark")).toBeTruthy();
+});
