@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, type Session, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark } from "./diff";
 import { Dot, RobotHead } from "./queue";
@@ -339,8 +339,8 @@ function SessionPanel({
   cwds: string[];
   open: boolean;
   worktreePrsOnly: boolean;
-  // Dependabot's pull requests count as ones I am involved in.
-  dependabotPrs: boolean;
+  // Whether Dependabot's pull requests in the repository at a folder count as ones I am involved in.
+  dependabotPrs: (cwd: string) => boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
   view: View | null;
@@ -518,7 +518,7 @@ function SessionPanel({
   const trees = repoList.flatMap((r) => r.worktrees.map((w) => at(r.cwd, w.branch)));
   // Also with the option off, a relevant pull request's title wraps instead of being cut off.
   const relevant = (p: FolderPr) =>
-    p.involved !== false || (dependabotPrs && !!p.dependabot) || commentedOn(p) || trees.includes(at(p.cwd, p.headRefName));
+    p.involved !== false || (dependabotPrs(p.cwd) && !!p.dependabot) || commentedOn(p) || trees.includes(at(p.cwd, p.headRefName));
   // The pull request poll above outlives this render; it reads the latest test through the ref.
   const relevantRef = useRef(relevant);
   const verdicts = useVerdicts();
@@ -1381,7 +1381,7 @@ function ProjectRow({
                 <li key={r.key}>
                   <SessionPanel
                     project={project.id}
-                    dependabotPrs={project.dependabot_prs}
+                    dependabotPrs={(cwd) => showsDependabot(project, cwd)}
                     rowKey={r.key}
                     folders={project.folders.map((f) => f.path)}
                     onRemoveFolder={removeFolder}
@@ -1431,7 +1431,7 @@ function ProjectRow({
                 {s && (
                   <SessionPanel
                     project={project.id}
-                    dependabotPrs={project.dependabot_prs}
+                    dependabotPrs={(cwd) => showsDependabot(project, cwd)}
                     session={s}
                     rowKey={r.key}
                     cwds={r.cwds}
