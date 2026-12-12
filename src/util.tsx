@@ -169,8 +169,12 @@ const unreadKey = {
 
 type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[] };
 
-// The live deklonk item the pull request on `branch` waits for before it may merge (queue.rs `list_all`).
-const deklonkOn = (workers: QueueItem[], branch: string) => workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ?? null;
+// The live deklonk item the pull request on `branch` waits for before it may merge: the one its ticket spawned
+// (queue.rs `list_all`), or one that cleans it (queue.rs `busy_branches`).
+const deklonkOn = (workers: QueueItem[], branch: string) =>
+  workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ??
+  workers.find((i) => i.kind === "deklonk" && i.merged_prs.some((p) => p.branch === branch))?.id ??
+  null;
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.
 // "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the Agents list shows.
@@ -467,6 +471,8 @@ type QueueItem = {
   wait: number | null;
   created_at: string;
   kind: string | null;
+  // The pull requests a conflict item resolves, or the one a deklonk item cleans.
+  merged_prs: { number: number; branch: string }[];
   // The live deklonk item this item's pull request waits for before it may merge (queue.rs `list_all`).
   deklonk: number | null;
   // When it left the queue (finished, failed or discarded); null while it is live.
