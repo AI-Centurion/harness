@@ -1420,51 +1420,58 @@ fn edit_distance(a: &[char], b: &[char]) -> usize {
     d[a.len()][b.len()]
 }
 
-/// The repositories in `repos` that match `query`, best first, ignoring case: the name starts with the
-/// query; owner/name contains it; its letters appear in order with gaps; one typo (two from 5 letters,
-/// none under 3) against owner/name or the name, cut to the query's length give or take one letter.
-/// Ties keep the order of `repos`.
-pub fn rank_repos(query: &str, repos: Vec<String>) -> Vec<String> {
-    let q: Vec<char> = query.to_lowercase().chars().collect();
-    let typos = match q.len() {
+/// How many typos a query of `len` letters may hold and still match: none under 3 letters, one under 5, two from 5.
+fn typos_allowed(len: usize) -> usize {
+    match len {
         0..3 => 0,
         3..5 => 1,
         _ => 2,
-    };
-    let in_order = |s: &[char]| {
-        let mut i = 0;
-        for c in s {
-            if q.get(i) == Some(c) {
-                i += 1;
-            }
-        }
-        i == q.len()
-    };
-    let typo = |s: &[char]| {
-        [q.len().saturating_sub(1), q.len(), q.len() + 1].iter().any(|&n| edit_distance(&q, &s[..n.min(s.len())]) <= typos)
-    };
-    let rank = |repo: &str| {
-        let full = repo.to_lowercase();
-        let name = full.split_once('/').map_or(full.as_str(), |(_, n)| n);
-        let query: String = q.iter().collect();
-        let chars: Vec<char> = full.chars().collect();
-        let name_chars: Vec<char> = name.chars().collect();
-        if name.starts_with(&query) {
-            0
-        } else if full.contains(&query) {
-            1
-        } else if in_order(&chars) {
-            2
-        } else if typos > 0 && (typo(&chars) || typo(&name_chars)) {
-            3
-        } else {
-            4
-        }
-    };
-    let mut ranked: Vec<(u8, String)> = repos.into_iter().map(|r| (rank(&r), r)).filter(|(k, _)| *k < 4).collect();
+    }
+}
+
+/// Whether every letter of `query` appears in `text`, in order, with gaps allowed.
+fn has_letters_in_order(query: &[char], text: &[char]) -> bool {
+    let mut rest = text.iter();
+    query.iter().all(|c| rest.any(|t| t == c))
+}
+
+/// Whether the start of `text`, cut to the length of `query` or one letter either side, is at most
+/// `typos` edits from `query`.
+fn starts_within_typos(query: &[char], text: &[char], typos: usize) -> bool {
+    let n = query.len();
+    [n.saturating_sub(1), n, n + 1].iter().any(|&len| edit_distance(query, &text[..len.min(text.len())]) <= typos)
+}
+
+/// How well `repo` matches the lowercase `query`, 0 best, or `None` when it does not match at all.
+fn match_tier(query: &str, repo: &str) -> Option<u8> {
+    let full = repo.to_lowercase();
+    let name = full.split_once('/').map_or(full.as_str(), |(_, n)| n);
+    let query_chars: Vec<char> = query.chars().collect();
+    let full_chars: Vec<char> = full.chars().collect();
+    if name.starts_with(query) {
+        return Some(0);
+    }
+    if full.contains(query) {
+        return Some(1);
+    }
+    if has_letters_in_order(&query_chars, &full_chars) {
+        return Some(2);
+    }
+    let typos = typos_allowed(query_chars.len());
+    let name_chars: Vec<char> = name.chars().collect();
+    let near = |text: &[char]| starts_within_typos(&query_chars, text, typos);
+    (typos > 0 && (near(&full_chars) || near(&name_chars))).then_some(3)
+}
+
+/// The repositories in `repos` that match `query`, best first, ignoring case: the name starts with the
+/// query; owner/name contains it; its letters appear in order with gaps; or owner/name or the name
+/// starts within a few typos of it (see `typos_allowed`). Ties keep the order of `repos`.
+pub fn rank_repos(query: &str, repos: Vec<String>) -> Vec<String> {
+    let query = query.to_lowercase();
+    let mut ranked: Vec<(u8, String)> = repos.into_iter().filter_map(|repo| Some((match_tier(&query, &repo)?, repo))).collect();
     // Stable, so ties keep the input order.
-    ranked.sort_by_key(|(k, _)| *k);
-    ranked.into_iter().map(|(_, r)| r).collect()
+    ranked.sort_by_key(|(tier, _)| *tier);
+    ranked.into_iter().map(|(_, repo)| repo).collect()
 }
 
 /// The folder name a clone of `repo` gets, if `repo` is `owner/name` or an https, git@ or ssh clone
