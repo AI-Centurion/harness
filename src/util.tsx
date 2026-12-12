@@ -220,6 +220,8 @@ type PullRequest = {
   // Set by the backend from the queue as it was at the fetch (queue.rs `ready_to_merge`); missing from lists stored by
   // an older version of the app, which count as not ready until the next fetch.
   readyToMerge?: boolean;
+  // The paths it changes, at most 100; missing from merged ones and from lists stored by an older version of the app.
+  files?: string[];
 };
 
 // Calls `cmd` for `cwd` now, then again `ms` after each answer while `open`, so calls never overlap
