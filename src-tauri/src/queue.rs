@@ -1651,6 +1651,30 @@ pub fn rename_old_slots(home: &Path, folders: &[String], items: &[QueueItem]) {
     }
 }
 
+/// Removes the free, fully committed slots of every project folder's pool above `agents_at_once` (git.rs `trim_pool`);
+/// a slot is in use as in `take_slot_for`. Items that are done and still point at a removed slot hold none after.
+pub fn trim_pools(app: &AppHandle) {
+    let db = app.state::<Db>();
+    let (Ok(home), Ok(limit)) = (home(app), with_db(&db, agents_at_once)) else { return };
+    let processes = crate::git::process_folders();
+    // Items read inside the pool's lock, at each check, so a slot taken meanwhile counts.
+    let in_use = |p: &Path| if held_by_another(&with_db(&db, db::all_queue_items)?, -1, p) { Ok(true) } else { processes.as_ref().map(|f| crate::git::runs_in(f, p)).map_err(Clone::clone) };
+    for folder in crate::commands::prs::all_folders(&db) {
+        let root = home.join("harness-harness/worktrees").join(Path::new(&folder).file_name().unwrap_or_default());
+        let notes = crate::git::trim_pool(Path::new(&folder), &root, limit, &in_use);
+        notes.iter().for_each(|l| eprintln!("{l}"));
+        if notes.is_empty() {
+            continue;
+        }
+        let items = with_db(&db, db::all_queue_items).unwrap_or_default();
+        for i in items.iter().filter(|i| !matches!(i.state.as_str(), "queued" | "working" | "checks" | "talking")) {
+            if i.worktree.as_deref().is_some_and(|w| Path::new(w).starts_with(&root) && !Path::new(w).exists()) {
+                let _ = with_db(&db, |c| db::set_worktree(c, i.id, None));
+            }
+        }
+    }
+}
+
 /// Whether an item other than `id` that is queued, at work, waiting on its checks or talking holds the working tree `path`:
 /// its own, or one a `conflict` item resolves a pull request's conflicts in.
 fn held_by_another(items: &[QueueItem], id: i64, path: &Path) -> bool {
