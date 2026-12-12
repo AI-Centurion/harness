@@ -3,6 +3,7 @@ import { invoke, isRemote } from "./transport";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
+import { AskCard } from "./ask";
 import { Markdown } from "./markdown";
 import { ArchiveRow } from "./metrics";
 
@@ -857,8 +858,9 @@ function BriefView({
   onArchive: () => void;
   onMoved: () => void;
   onPr: (number: number, cwd: string) => void;
-  // Opens the conversation that answers a clarify item's questions, or settles a brief a worker found wrong.
-  onClarify: () => void;
+  // Opens the conversation that settles a clarify item: with the user's answers to the triager's questions, or about a
+  // brief a worker found wrong. Resolves false when it could not start.
+  onClarify: (answers?: string[]) => Promise<boolean>;
 }) {
   const [brief, setBrief] = useState<string | null>(null);
   const [note, setNote] = useDraft(item.project_id, `brief:${item.id}`);
@@ -935,9 +937,9 @@ function BriefView({
               ))}
           </select>
         )}
-        {item.state === "clarify" && (
-          <button className="primary" onClick={onClarify}>
-            {item.clarify.length > 0 ? "Answer the questions" : "Talk about it"}
+        {item.state === "clarify" && item.clarify.length === 0 && (
+          <button className="primary" onClick={() => onClarify()}>
+            Talk about it
           </button>
         )}
         {item.state === "proposed" && (
@@ -972,12 +974,8 @@ function BriefView({
       {item.state === "clarify" && item.clarify.length > 0 && (
         <>
           <h3>Questions for you</h3>
-          <p className="muted">The triager found this item unclear. Nothing starts until a conversation with you answers these and sends it back to triage.</p>
-          <ol>
-            {item.clarify.map((q) => (
-              <li key={q}>{q}</li>
-            ))}
-          </ol>
+          <p className="muted">The triager found this item unclear. Once you submit your answers, a conversation writes them into the item's text with you and sends it back to triage.</p>
+          <AskCard key={item.id} asked={{ time: "", questions: item.clarify }} onSubmit={onClarify} />
         </>
       )}
       <ItemHistory item={item} />

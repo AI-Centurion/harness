@@ -468,7 +468,28 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
-            "clarify": { "type": "array", "items": { "type": "string" } },
+            "clarify": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "question": { "type": "string" },
+                        "header": { "type": "string" },
+                        "options": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": { "label": { "type": "string" }, "description": { "type": "string" } },
+                                "required": ["label", "description"],
+                                "additionalProperties": false,
+                            },
+                        },
+                        "multiSelect": { "type": "boolean" },
+                    },
+                    "required": ["question", "header", "options", "multiSelect"],
+                    "additionalProperties": false,
+                },
+            },
         },
         "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
         "additionalProperties": false,
@@ -638,7 +659,7 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
-        clarify: &strings(&b["clarify"]),
+        clarify: &sessions::Ask::list(&b["clarify"]),
     };
     let db = app.state::<Db>();
     let kept = with_db(&db, |c| {
@@ -659,11 +680,6 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         });
     }
     kept.map(|_| ())
-}
-
-/// The non-empty strings of a JSON array, trimmed.
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array().into_iter().flatten().filter_map(|q| q.as_str()).map(str::trim).filter(|q| !q.is_empty()).map(String::from).collect()
 }
 
 /// How long a newly briefed item stays out of workers' reach, so the user sees it and can decide on it first.
@@ -1169,7 +1185,7 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     if report.lines().next().is_some_and(|l| l.trim() == "brief wrong") {
         with_db(&db, |c| db::report_brief_wrong(c, item.id, report.trim()))?;
         // The item waits in Clarify either way; if the conversation cannot start, its button starts one.
-        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id) {
+        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id, None) {
             eprintln!("queue: item {}: {e}", item.id);
         }
         return Ok(());
