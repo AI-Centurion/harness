@@ -1421,7 +1421,7 @@ fn edit_distance(a: &[char], b: &[char]) -> usize {
 }
 
 /// How many typos a query of `len` letters may hold and still match: none under 3 letters, one under 5, two from 5.
-fn typos_allowed(len: usize) -> usize {
+fn count_allowed_typos(len: usize) -> usize {
     match len {
         0..3 => 0,
         3..5 => 1,
@@ -1436,14 +1436,14 @@ fn has_letters_in_order(query: &[char], text: &[char]) -> bool {
 }
 
 /// Whether the start of `text`, cut to the length of `query` or one letter either side, is at most
-/// `typos` edits from `query`.
-fn starts_within_typos(query: &[char], text: &[char], typos: usize) -> bool {
+/// `max_typos` edits from `query`.
+fn starts_within_typos(query: &[char], text: &[char], max_typos: usize) -> bool {
     let n = query.len();
-    [n.saturating_sub(1), n, n + 1].iter().any(|&len| edit_distance(query, &text[..len.min(text.len())]) <= typos)
+    [n.saturating_sub(1), n, n + 1].iter().any(|&len| edit_distance(query, &text[..len.min(text.len())]) <= max_typos)
 }
 
 /// How well `repo` matches the lowercase `query`, 0 best, or `None` when it does not match at all.
-fn match_tier(query: &str, repo: &str) -> Option<u8> {
+fn rate_repo(query: &str, repo: &str) -> Option<u8> {
     let full = repo.to_lowercase();
     let name = full.split_once('/').map_or(full.as_str(), |(_, n)| n);
     let query_chars: Vec<char> = query.chars().collect();
@@ -1457,18 +1457,18 @@ fn match_tier(query: &str, repo: &str) -> Option<u8> {
     if has_letters_in_order(&query_chars, &full_chars) {
         return Some(2);
     }
-    let typos = typos_allowed(query_chars.len());
+    let max_typos = count_allowed_typos(query_chars.len());
     let name_chars: Vec<char> = name.chars().collect();
-    let near = |text: &[char]| starts_within_typos(&query_chars, text, typos);
-    (typos > 0 && (near(&full_chars) || near(&name_chars))).then_some(3)
+    let starts_near = |text: &[char]| starts_within_typos(&query_chars, text, max_typos);
+    (max_typos > 0 && (starts_near(&full_chars) || starts_near(&name_chars))).then_some(3)
 }
 
 /// The repositories in `repos` that match `query`, best first, ignoring case: the name starts with the
 /// query; owner/name contains it; its letters appear in order with gaps; or owner/name or the name
-/// starts within a few typos of it (see `typos_allowed`). Ties keep the order of `repos`.
+/// starts within a few typos of it (see `count_allowed_typos`). Ties keep the order of `repos`.
 pub fn rank_repos(query: &str, repos: Vec<String>) -> Vec<String> {
     let query = query.to_lowercase();
-    let mut ranked: Vec<(u8, String)> = repos.into_iter().filter_map(|repo| Some((match_tier(&query, &repo)?, repo))).collect();
+    let mut ranked: Vec<(u8, String)> = repos.into_iter().filter_map(|repo| Some((rate_repo(&query, &repo)?, repo))).collect();
     // Stable, so ties keep the input order.
     ranked.sort_by_key(|(tier, _)| *tier);
     ranked.into_iter().map(|(_, repo)| repo).collect()
