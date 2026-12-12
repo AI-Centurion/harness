@@ -1676,6 +1676,20 @@ mod tests {
     }
 
     #[test]
+    fn take_slot_checks_out_a_local_branch_at_its_own_commit() {
+        let (dir, root) = slot_setup("slot-local-branch");
+        git(&dir, &["branch", "kept"]);
+        let first = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);
+        commit(&first, "kept.txt", "x\n");
+        let tip = git(&first, &["rev-parse", "HEAD"]);
+        git(&first, &["checkout", "-q", "--detach", "origin/main"]);
+        let slot = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);
+        assert_eq!(super::real(&slot), super::real(&first));
+        assert_eq!(git(&slot, &["branch", "--show-current"]), "kept");
+        assert_eq!(git(&slot, &["rev-parse", "HEAD"]), tip);
+    }
+
+    #[test]
     fn take_slot_checks_out_a_pull_request_branch_detached() {
         let (dir, root) = slot_setup("slot-detached");
         git(&dir, &["update-ref", "refs/remotes/origin/pr", "main"]);
