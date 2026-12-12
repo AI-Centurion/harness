@@ -1697,6 +1697,17 @@ fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
 }
 
 /// The checks of item `id`'s pull request, in review, run again (a new push, or a run started again): it waits on them.
+/// A worker reported its brief done without a pull request: its pane is closed, and the item waits in review for the
+/// user to look at it.
+pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(
+        &format!("UPDATE queue_items SET state = 'review', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"),
+        [id],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
 pub fn rerun_checks(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET state = 'checks', updated_at = {NOW} WHERE id = ?1 AND state = 'review'"), [id]).map(|_| ()).map_err(err)
 }

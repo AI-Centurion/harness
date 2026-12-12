@@ -1089,7 +1089,7 @@ fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i
 }
 
 /// Acts on a working item's report: `done` with a pull request number keeps the worker while the checks run
-/// (`check_pr`), `done` without one removes the item, anything else closes the worker and sends the item back to the
+/// (`check_pr`), `done` without one closes the worker and puts the item in review, anything else closes the worker and sends the item back to the
 /// triager with the report. With no report, an item whose pane is gone starts again, up to db::WORK_ATTEMPTS times.
 fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -1122,9 +1122,7 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     }
     let _ = tmux::kill_pane(&pane);
     if done {
-        with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
-        remove_brief(app, item.id);
-        return Ok(());
+        return with_db(&db, |c| db::review_work(c, item.id));
     }
     let session = uuid::Uuid::new_v4().to_string();
     with_db(&db, |c| db::add_event(c, item.id, "report", None))?;
@@ -1139,7 +1137,8 @@ static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Mutex::de
 /// `check_pr` reads a kept worker's pull request. The pure helpers below decide from `gh pr view`'s JSON and the item
 /// (`conflict_event`, `changed_head_branch`, `just_opened_ticket`, `is_deklonk_pr`, `pr_outcome`); `check_pr` and the
 /// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
-/// stops the item; checks passed (or none) close the worker and put the item in review until the merge. Harness merges a
+/// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
+/// item in review until the merge. Harness merges a
 /// deklonk item's pull request, and any whose description passes `deklonk_ready`, once its checks pass
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
@@ -1185,9 +1184,9 @@ enum PrOutcome {
     Archive,
     /// Closed without a merge: close the worker; the item is stopped until the user starts it again.
     Stop,
-    /// Open with its checks passed: close the worker; the item waits in review for the merge.
+    /// Open, checks passed (or none), not a draft and no conflict: close the worker; the item waits in review for the merge.
     Review,
-    /// Checks running, or a failure already told: wait; an item in review goes back to waiting on its checks.
+    /// Checks running, a failure already told, a draft or a conflict: wait; an item in review goes back to checks.
     Wait,
     /// Checks failed on a head not yet told: tell the worker, or requeue the item.
     Failed,
@@ -1198,7 +1197,7 @@ fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutcome {
     match pr["state"].as_str() {
         Some("MERGED") => PrOutcome::Archive,
         Some("CLOSED") => PrOutcome::Stop,
-        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) => PrOutcome::Review,
+        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => PrOutcome::Review,
         _ if checks["state"] == "failed" && item.checks_head.as_deref() != Some(pr["headRefOid"].as_str().unwrap_or_default()) => PrOutcome::Failed,
         _ => PrOutcome::Wait,
     }
@@ -1210,7 +1209,10 @@ fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &
     if !due_for_check(item.id) {
         return Ok(());
     }
-    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else { return Ok(()) };
+    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else {
+        // In review without a pull request: nothing to read, only its working tree to give back.
+        return give_back_slot(app, item);
+    };
     let folder = current_pr_folder(app, projects, item, number, folder)?;
     let pr = view_pr(&folder, number)?;
     let checks = pr_checks(&pr);
@@ -1224,6 +1226,7 @@ fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &
         PrOutcome::Stop => {
             close_worker(app, item, pane);
             CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
+            note_closed_pr(app, item.id, number, &pr)?;
             return with_db(&db, |c| db::stop_checks(c, item.id));
         }
         PrOutcome::Review if item.state != "review" => {
@@ -1268,7 +1271,7 @@ fn current_pr_folder(app: &AppHandle, projects: &[db::Project], item: &QueueItem
 
 /// Pull request `number` in `folder`, with the fields `check_pr` reads, as `gh pr view` gives it.
 fn view_pr(folder: &str, number: i64) -> Result<Value, String> {
-    let fields = "state,url,title,body,headRefName,headRefOid,statusCheckRollup,mergeable";
+    let fields = "state,url,title,body,headRefName,headRefOid,statusCheckRollup,mergeable,isDraft";
     let out = crate::git::run("gh", Path::new(folder), &["pr", "view", &number.to_string(), "--json", fields])?;
     serde_json::from_str(&out).map_err(|e| e.to_string())
 }
@@ -1286,9 +1289,7 @@ fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, 
             eprintln!("queue: item {}: checks: {e}", item.id);
         }
     }
-    if let Some(slot) = item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
-        release_slot(app, item, slot)?;
-    }
+    give_back_slot(app, item)?;
     if let Some(head_branch) = changed_head_branch(pr, item) {
         with_db(&db, |c| db::set_branch(c, item.id, head_branch))?;
     }
@@ -1320,6 +1321,19 @@ fn archive_checked_item(app: &AppHandle, item: &QueueItem, pane: &str) -> Result
     remove_brief(app, item.id);
     CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
     Ok(())
+}
+
+/// Adds to item `id`'s brief that its pull request `number` (`pr`) was closed without a merge, so a retry's worker knows.
+fn note_closed_pr(app: &AppHandle, id: i64, number: i64, pr: &Value) -> Result<(), String> {
+    use std::io::Write;
+    let url = pr["url"].as_str().unwrap_or_default();
+    let note = format!("\n\n## Earlier pull request\nPull request #{number} ({url}) was closed without being merged. Open a new pull request for this work.\n");
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(brief_path(app, id)?)
+        .and_then(|mut f| f.write_all(note.as_bytes()))
+        .map_err(|e| format!("Could not add the closed pull request to the brief: {e}"))
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and records its usage; the caller moves the item on.
@@ -1732,6 +1746,14 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     })?;
     let name = i.name.as_deref().or(i.description.as_deref()).unwrap_or(&i.text);
     Some(format!("#{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
+}
+
+/// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
+fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
+    match item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
+        Some(slot) => release_slot(app, item, slot),
+        None => Ok(()),
+    }
 }
 
 /// Gives back the slot `slot` of item `item`, idle on its checks or review, when git.rs `release_slot` allows: no
@@ -3115,9 +3137,11 @@ mod tests {
             assert_eq!(pr_outcome(&pr("MERGED"), &checks(c), &fresh), Archive, "{c}");
             assert_eq!(pr_outcome(&pr("CLOSED"), &checks(c), &fresh), Stop, "{c}");
         }
-        // Open and passed (or no checks): in review.
+        // Open and passed (or no checks): in review, unless a draft or conflicting.
         for c in ["passed", "none"] {
             assert_eq!(pr_outcome(&pr("OPEN"), &checks(c), &fresh), Review);
+            assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &fresh), Wait);
+            assert_eq!(pr_outcome(&json!({"state": "OPEN", "mergeable": "CONFLICTING"}), &checks(c), &fresh), Wait);
         }
         // Open and not passed: a failure on a head not yet told fails; anything else waits.
         assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &fresh), Wait);

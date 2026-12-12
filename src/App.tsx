@@ -10,7 +10,7 @@ import { AccountUsageRows, Updates } from "./about";
 import { BreakAlert, HandsOnTime, type Settings, SettingsDialog, Setup } from "./settings";
 import { PairPhoneDialog, PhoneWelcome } from "./phone";
 import { MetricsPane } from "./metrics";
-import { BriefView, DeleteItemDialog, itemRank, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
+import { ArchiveItemDialog, BriefView, DeleteItemDialog, itemRank, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
 import { ArchiveDialog, CloudDialog, ConnectDialog, DeleteDialog, FileDialog, FolderDialog, ProjectSettingsDialog, RepoDialog } from "./dialogs";
 import { ArtifactView, FileView } from "./files";
 import { NameField, ProjectRow } from "./project";
@@ -662,6 +662,7 @@ export default function App() {
   const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
   const openTalk = () => (setQueueError(null), setNewItemOpen("talk"));
   const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
+  const [archiveItem, setArchiveItem] = useState<QueueItem | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
   // The brief a queue item link in a terminal opens once its project is selected; otherwise a project or view change closes the brief.
   const briefNext = useRef<number | null>(null);
@@ -1120,12 +1121,12 @@ export default function App() {
     const t = waitingTargets(p);
     return { questions: t.questions.length, prs: t.prs.length };
   };
-  // The one thing a click on project `p` opens: its only red item when nothing is blue, or its only blue item (pull
-  // request rows aside, as the blue count) when nothing is red; a view, or a queue item's id. Null for anything else.
+  // The one thing a click on project `p` opens: its only red item when nothing is blue, or its only blue item when
+  // nothing is red; a view, or a queue item's id. Null for anything else.
   const soleTarget = (p: Project): View | number | null => {
     const t = waitingTargets(p);
     const red = [...t.questions, ...t.prs];
-    const blue = [...unread(p)].filter((k) => !k.startsWith("pr\n"));
+    const blue = [...unread(p)];
     if (red.length === 1 && !blue.length) return red[0];
     if (blue.length !== 1 || red.length) return null;
     const [kind, a] = blue[0].split("\n");
@@ -1177,14 +1178,11 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
-  // What is open now is seen as it changes: the selected session or pull request, and the open queue item.
+  // What is open now is seen as it changes: the selected session and the open queue item. Opening an item's pull
+  // request does not: the two change apart, so the item's dot goes only when the item is opened.
   const opened = new Set<string>();
   if (briefId !== null) opened.add(unreadKey.item(briefId)).add(unreadKey.worker(briefId));
-  if (selectedId && view) {
-    if (view.pr !== undefined)
-      allQueue.filter((i) => i.pr_number === view.pr && i.pr_folder === view.cwd).forEach((i) => opened.add(unreadKey.item(i.id)));
-    else if (view.file === undefined && view.artifact === undefined) opened.add(unreadKey.session(view.session));
-  }
+  if (selectedId && view && view.pr === undefined && view.file === undefined && view.artifact === undefined) opened.add(unreadKey.session(view.session));
   const ranksKey = JSON.stringify([allRanks, [...opened]]);
   useEffect(() => {
     if (!seen) return;
@@ -1199,12 +1197,7 @@ export default function App() {
     );
     setSeen({ ...seen, ...changed });
   }, [ranksKey, seen]);
-  const unread = (p: Project) => {
-    const keys = new Set(ranks(p).flatMap(([k, r]) => (r > 0 && seen?.[k] !== undefined && r > seen[k] ? [k] : [])));
-    // A queue item whose pull request is open marks that pull request's row too.
-    for (const i of allQueue) if ((i.state === "checks" || i.state === "review") && i.pr_folder && i.pr_number && keys.has(unreadKey.item(i.id))) keys.add(unreadKey.pr(i.pr_folder, i.pr_number));
-    return keys;
-  };
+  const unread = (p: Project) => new Set(ranks(p).flatMap(([k, r]) => (r > 0 && seen?.[k] !== undefined && r > seen[k] ? [k] : [])));
   // Every sidebar project's folders, checked one after another every 5 minutes, from when the
   // projects have loaded, for open pull requests (a Dependabot one, and those ready to merge); kept in memory.
   // The open project reads its session panel's own list instead, which it refreshes every 5 s.
@@ -1429,6 +1422,7 @@ export default function App() {
           projects={projects}
           call={queueCall}
           onDelete={() => (setQueueError(null), setDeleteItem(briefItem))}
+          onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
           onPr={(pr, cwd) => (context && setSelectedId(context.id), setView({ session: "project", pr, cwd }))}
         />
@@ -1967,6 +1961,18 @@ export default function App() {
             return ok;
           }}
           onClose={() => setDeleteItem(null)}
+        />
+      )}
+      {archiveItem && (
+        <ArchiveItemDialog
+          item={archiveItem}
+          error={queueError}
+          onArchive={async (closePr) => {
+            const ok = await queueCall("archive_item", { id: archiveItem.id, closePr });
+            if (ok && briefId === archiveItem.id) setBriefId(null);
+            return ok;
+          }}
+          onClose={() => setArchiveItem(null)}
         />
       )}
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
