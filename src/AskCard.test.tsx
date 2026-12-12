@@ -31,6 +31,8 @@ const choice = (name: RegExp | string) => screen.getByRole("button", { name });
 const answerButton = () => screen.getByRole("button", { name: /^(Answer|Answering…)$/ });
 // App.tsx also reports keys and clicks to the Mac (`mac_in_use`); only answers count here.
 const sent = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd !== "mac_in_use");
+const tab = (name: RegExp | string) => fireEvent.click(screen.getByRole("tab", { name }));
+const other = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 // Lets a rejected invoke settle and React re-render.
 const settle = () => act(async () => {});
 
@@ -75,7 +77,7 @@ test("a lone question shown on screen has no Other field and passes screen on", 
 test("a lone question answered in the Other field shows an Answer button that sends the text", async () => {
   card([q()]);
   const other = screen.getByRole("textbox", { name: "Other answer to: Which colour?" });
-  expect(other.getAttribute("placeholder")).toBe("Other");
+  expect(other.getAttribute("placeholder")).toBe("Other (Shift+Enter for a new line)");
   fireEvent.change(other, { target: { value: "  " } });
   expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
   fireEvent.change(other, { target: { value: "Green" } });
@@ -101,20 +103,22 @@ test("Enter in the Other field answers once the answer is ready, except while co
 
 test("typing in the Other field clears that question's choice, and a choice clears its Other field", () => {
   card([q(), q({ question: "Which size?", header: "Size", options: [{ label: "Small", description: "" }] })]);
-  const [colourOther, sizeOther] = screen.getAllByRole("textbox") as HTMLInputElement[];
   fireEvent.click(choice("Red"));
+  tab("Size");
   fireEvent.click(choice("Small"));
-  fireEvent.change(sizeOther, { target: { value: "Huge" } });
+  fireEvent.change(other(), { target: { value: "Huge" } });
   expect(choice("Small").getAttribute("aria-pressed")).toBe("false");
+  tab(/Colour/);
   expect(choice("Red").getAttribute("aria-pressed")).toBe("true");
-  fireEvent.change(colourOther, { target: { value: "Green" } });
+  fireEvent.change(other(), { target: { value: "Green" } });
   expect(choice("Red").getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(choice(/Blue/));
-  expect(colourOther.value).toBe("");
-  expect(sizeOther.value).toBe("Huge");
+  expect(other().value).toBe("");
   expect(choice(/Blue/).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(choice("Red"));
   expect(choice(/Blue/).getAttribute("aria-pressed")).toBe("false");
+  tab(/Size/);
+  expect(other().value).toBe("Huge");
   expect(sent()).toEqual([]);
   fireEvent.click(answerButton());
   expect(sent()).toEqual([
@@ -128,9 +132,10 @@ test("several questions wait for every answer before Answer is enabled", () => {
   expect(answerButton().hasAttribute("disabled")).toBe(true);
   fireEvent.click(choice("Red"));
   expect(answerButton().hasAttribute("disabled")).toBe(true);
-  fireEvent.change(screen.getAllByRole("textbox")[1], { target: { value: " " } });
+  tab("Size");
+  fireEvent.change(other(), { target: { value: " " } });
   expect(answerButton().hasAttribute("disabled")).toBe(true);
-  fireEvent.keyDown(screen.getAllByRole("textbox")[1], { key: "Enter" });
+  fireEvent.keyDown(other(), { key: "Enter" });
   expect(sent()).toEqual([]);
   fireEvent.click(choice("Small"));
   expect(answerButton().hasAttribute("disabled")).toBe(false);
@@ -154,10 +159,12 @@ test("a multiple choice question toggles its boxes and has no Other field", () =
 
 test("a multiple choice question keeps the Other text of another question", () => {
   card([q(), q({ question: "Which sizes?", header: "Sizes", options: [{ label: "Small", description: "" }], multiSelect: true })]);
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Green" } });
+  fireEvent.change(other(), { target: { value: "Green" } });
+  tab("Sizes");
   fireEvent.click(choice("☐ Small"));
-  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Green");
-  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  tab(/Colour/);
+  expect(other().value).toBe("Green");
+  fireEvent.keyDown(other(), { key: "Enter" });
   expect(sent()).toEqual([
     ["answer_question", { pane: "%7", answers: [{ picks: [3], text: "Green" }, { picks: [1], multi: true, screen: undefined }] }],
   ]);
@@ -167,6 +174,7 @@ test("a failed answer shows the error and enables the card again", async () => {
   vi.mocked(invoke).mockRejectedValueOnce("The pane is gone.");
   card([q(), q({ question: "Which size?", header: "Size", options: [{ label: "Small", description: "" }] })]);
   fireEvent.click(choice("Red"));
+  tab("Size");
   fireEvent.click(choice("Small"));
   fireEvent.click(answerButton());
   await settle();
@@ -174,7 +182,7 @@ test("a failed answer shows the error and enables the card again", async () => {
   expect(screen.getByRole("alert").className).toBe("error");
   expect(answerButton().textContent).toBe("Answer");
   expect(answerButton().hasAttribute("disabled")).toBe(false);
-  for (const g of screen.getAllByRole("group")) expect(g.hasAttribute("disabled")).toBe(false);
+  for (const g of screen.getAllByRole("group", { hidden: true })) expect(g.hasAttribute("disabled")).toBe(false);
   fireEvent.click(answerButton());
   expect(screen.queryByRole("alert")).toBeNull();
   expect(sent().length).toBe(2);
@@ -217,4 +225,58 @@ test("several questions with no terminal keep Answer disabled once ready", () =>
   card([q({ multiSelect: true })], null);
   fireEvent.click(choice("☐ Red"));
   expect(answerButton().hasAttribute("disabled")).toBe(true);
+});
+
+test("several questions show one tab each, one question at a time, ticked once answered", () => {
+  card([q(), q({ question: "Which size?", header: "", options: [{ label: "Small", description: "" }] })]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Colour", "Question 2"]);
+  const shown = (text: string) => !screen.getByText(text).closest("fieldset")?.hidden;
+  expect(shown("Which colour?")).toBe(true);
+  expect(shown("Which size?")).toBe(false);
+  fireEvent.click(choice("Red"));
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["✓ Colour", "Question 2"]);
+  fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Question 2");
+  expect(document.activeElement).toBe(screen.getByRole("tab", { selected: true }));
+  expect(shown("Which size?")).toBe(true);
+  expect(shown("Which colour?")).toBe(false);
+  fireEvent.keyDown(screen.getByRole("tab", { selected: true }), { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { selected: true }).textContent).toBe("✓ Colour");
+  expect(choice("Red").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a lone question has no tabs", () => {
+  card([q()]);
+  expect(screen.queryByRole("tablist")).toBeNull();
+});
+
+test("the Other field is a text area where Shift+Enter starts a new line instead of answering", () => {
+  card([q()]);
+  expect(other().tagName).toBe("TEXTAREA");
+  fireEvent.change(other(), { target: { value: "Green" } });
+  fireEvent.keyDown(other(), { key: "Enter", shiftKey: true });
+  expect(sent()).toEqual([]);
+});
+
+test("Dismiss presses Escape in the agent's terminal and locks the card", async () => {
+  card([q()]);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(sent()).toEqual([["interrupt_pane", { pane: "%7" }]]);
+  await settle();
+  expect(screen.getByRole("button", { name: "Dismiss" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("group").hasAttribute("disabled")).toBe(true);
+});
+
+test("a failed Dismiss shows the error and enables the card again", async () => {
+  vi.mocked(invoke).mockRejectedValueOnce("The pane is gone.");
+  card([q()]);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await settle();
+  expect(screen.getByRole("alert").textContent).toBe("The pane is gone.");
+  expect(screen.getByRole("button", { name: "Dismiss" }).hasAttribute("disabled")).toBe(false);
+});
+
+test("an agent with no terminal cannot dismiss", () => {
+  card([q()], null);
+  expect(screen.getByRole("button", { name: "Dismiss" }).hasAttribute("disabled")).toBe(true);
 });

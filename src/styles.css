@@ -35,6 +35,8 @@
   --artifact: #9ddcf0;
   /* Agent log: message blocks, code, and tool names by family (files, edits, shell, search; agents reuse --pr). */
   --log-message-bg: #1f2937;
+  /* What the agent says (its text and its questions), apart from the user's messages in --accent blue; 6.9:1 on --log-message-bg. */
+  --agent-say: #fb923c;
   --code-bg: rgba(255, 255, 255, 0.07);
   --tool-file: #7dd3fc;
   --tool-edit: #f0a8d8;
@@ -1436,6 +1438,8 @@ li.muted,
 
 .log-text {
   margin: 8px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--agent-say);
 }
 
 .log-tool,
@@ -4089,6 +4093,15 @@ body.resizing {
   margin: 0 0 6px;
 }
 
+/* An agent's question (AskCard, and the answered one in the log) is the agent speaking: orange, not the user's blue. */
+.log-message.ask {
+  border-left-color: var(--agent-say);
+}
+
+.ask .log-from {
+  color: var(--agent-say);
+}
+
 /* An agent's unanswered question (AskCard): its choices as a row of buttons, the chosen ones marked. */
 .ask fieldset {
   margin: 0 0 8px;
@@ -4110,8 +4123,40 @@ body.resizing {
 }
 
 .ask-choices button[aria-pressed="true"] {
-  border-color: var(--accent);
+  border-color: var(--agent-say);
   background: var(--hover);
+}
+
+/* Several questions: one tab each, the open one in orange. */
+.ask-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
+.ask-tabs [role="tab"] {
+  padding: 2px 8px;
+  font-size: 12px;
+  border-color: var(--border);
+}
+
+.ask-tabs [aria-selected="true"] {
+  border-color: var(--agent-say);
+  color: var(--agent-say);
+}
+
+/* The Other answer: a box the user can drag taller. */
+.ask-other {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+
+.ask-buttons {
+  display: flex;
+  gap: 6px;
 }
 
 /* Copy buttons over the top and bottom right corners of an entry or a code block (.copy-box): on a desktop they
