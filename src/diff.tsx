@@ -138,7 +138,7 @@ const DiffBody = memo(function DiffBody({ f }: { f: Pick<DiffFile, "path" | "lin
 // `cwd` is its repository's folder; `workers` are the queue's items with a worker, so a change goes to the one kept
 // for this pull request; `multi` names the repository wherever the number is shown, for a project with several folders.
 // `onWorker` opens a queue worker's agent log, as the Agents list does.
-function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWorker }: { project: string; cwd: string; number: number; workers: QueueItem[]; multi: boolean; onMerged: () => void; onSent: () => void; onWorker: (id: number) => void }) {
+function DiffView({ project, cwd, number, workers, production, multi, onMerged, onSent, onWorker }: { project: string; cwd: string; number: number; workers: QueueItem[]; production: boolean; multi: boolean; onMerged: () => void; onSent: () => void; onWorker: (id: number) => void }) {
   const ref = `${multi ? `${baseName(cwd)} ` : ""}#${number}`;
   const [merge, setMerge] = useState<"idle" | "confirm" | "updating" | "waiting" | "merging" | "merged" | "cancelling">("idle");
   // Bumped to reload the pull request at once.
@@ -181,6 +181,7 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   // The head commit conflicts were last asked to be resolved on, so one press sends one request per commit, and where it went.
   const [resolveAsked, setResolveAsked] = useState("");
   const [resolveSent, setResolveSent] = useState("");
+  const [deklonkSent, setDeklonkSent] = useState("");
 
   // Three seconds on the merged screen, then back to the session's terminal; a note (a clean-up step that failed) stays until closed.
   const merged = merge === "merged" || (pr !== null && typeof pr === "object" && pr.state === "MERGED");
@@ -444,6 +445,24 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                   <button className="open" onClick={() => openLink(`${QUEUE_LINK}${deklonk}`)}>
                     Open #{deklonk}
                   </button>
+                )}
+                {!production && !deklonk && (
+                  <button
+                    className="open"
+                    onClick={() => {
+                      setMergeError(null);
+                      invoke<string>("add_finishing_item", { cwd, kind: "deklonk", number, title: pr.title, branch: pr.headRefName, note: "", manual: true })
+                        .then((r) => setDeklonkSent(r === "skipped" ? "This pull request already has a deklonk item." : "Started a deklonk worker."))
+                        .catch((e) => setMergeError(String(e)));
+                    }}
+                  >
+                    Deklonk
+                  </button>
+                )}
+                {deklonkSent && (
+                  <span className="muted" role="status">
+                    {deklonkSent}
+                  </span>
                 )}
                 {blocked === "Has conflicts" && (
                   <button

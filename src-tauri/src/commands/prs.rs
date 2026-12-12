@@ -199,7 +199,7 @@ pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, c
                 Ok(mut r) => {
                     for c in r["conflicts"].as_array().into_iter().flatten() {
                         let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
-                        if let Err(e) = queue::add_finishing(&app, &cwd, "conflict", n, s("title"), s("headRefName"), "") {
+                        if let Err(e) = queue::add_finishing(&app, &cwd, "conflict", n, s("title"), s("headRefName"), "", false) {
                             eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
                         }
                     }
