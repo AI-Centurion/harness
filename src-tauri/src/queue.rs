@@ -450,6 +450,11 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
         rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
     }
+    // From the database at each triage, so the list cannot drift from the project's contexts.
+    let contexts = crate::context_map::section(app, &project)?;
+    if !contexts.is_empty() {
+        rules.push_str(&format!("\n{contexts}"));
+    }
     let names: Vec<&str> = personas.iter().map(|p| p.name.as_str()).chain([""]).collect();
     let schema = json!({
         "type": "object",
@@ -877,6 +882,7 @@ pub fn watch(app: AppHandle) {
 
 fn step(app: &AppHandle) -> Result<(), String> {
     watch_disk(app);
+    crate::context_map::step(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
     // Without tmux's list, every worker would look gone.
@@ -1793,7 +1799,7 @@ fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
 }
 
 /// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking holds the working tree `path`
-/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `#<number> <name>`.
+/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`.
 fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let held = |w: &str| real(Path::new(w)) == real(path);
@@ -1803,7 +1809,7 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
             && (i.worktree.as_deref().is_some_and(held) || i.merged_prs.iter().filter_map(|pr| pr.worktree.as_deref()).any(held))
     })?;
     let name = i.name.as_deref().or(i.description.as_deref()).unwrap_or(&i.text);
-    Some(format!("#{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
+    Some(format!("T{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
 }
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).

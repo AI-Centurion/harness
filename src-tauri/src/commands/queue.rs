@@ -201,7 +201,7 @@ fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String
 /// (queue.rs `tick`), changing nothing else in it. Works on the file, without the app.
 pub(crate) fn item_tick(args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err("Usage: harness item tick <number> \"<box text>\"".into()) };
-    let number: i64 = number.trim_start_matches('#').parse().map_err(|_| format!("{number} is not a queue item number."))?;
+    let number: i64 = number.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{number} is not a queue item number."))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
     let path = Path::new(&home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));

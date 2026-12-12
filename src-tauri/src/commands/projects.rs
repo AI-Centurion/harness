@@ -87,10 +87,12 @@ pub(crate) async fn pick_folder(app: AppHandle) -> Result<Option<String>, String
     Ok(picked.map(|p| p.to_string()))
 }
 
-/// False if the folder was already one of the project's project contexts.
+/// False if the folder was already one of the project's project contexts. The queue's next look maps a new one (context_map.rs).
 #[tauri::command]
 pub(crate) fn add_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
-    with_db(&db, |c| db::add_project_context(c, &id, &path))
+    let added = with_db(&db, |c| db::add_project_context(c, &id, &path))?;
+    crate::queue::nudge();
+    Ok(added)
 }
 
 /// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on disk.
