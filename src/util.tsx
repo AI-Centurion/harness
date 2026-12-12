@@ -467,6 +467,8 @@ type QueueItem = {
   added_by: string | null;
   // Starts only from 3 am, once no other item waits or runs in any project (queue.rs `to_start`).
   overnight: boolean;
+  // Paused by the user: does not start until resumed; items below it still start (queue.rs `to_start`).
+  paused: boolean;
   // Seconds before a newly briefed item may start, so it can be looked at first; null once it may.
   wait: number | null;
   created_at: string;

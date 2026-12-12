@@ -332,22 +332,6 @@ function QueueColumn({
   useEffect(() => () => cancelAnimationFrame(edge.current.frame), []);
   const move = (id: number, before: number | null) => call("move_queue_item", { id, before });
   const working = items.filter(hasWorker);
-  const [held, setHeld] = useState<number | null>(null);
-  useEffect(() => {
-    if (held === null) return;
-    invoke("select_queue_item", { id: held, on: true }).catch(() => {});
-    // Capture phase, so a click in a terminal, which stops its events, still lets the item go.
-    const away = (e: PointerEvent) => !(e.target as Element).closest?.(`li.queue-item[data-id="${held}"]`) && setHeld(null);
-    document.addEventListener("pointerdown", away, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      invoke("select_queue_item", { id: held, on: false }).catch(() => {});
-    };
-  }, [held]);
-  // An item that started, moved to another state, or belongs to another project is no longer held.
-  useEffect(() => {
-    if (held !== null && !items.some((i) => i.id === held && i.state === "queued")) setHeld(null);
-  }, [items, held]);
 
   // The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
   // same part of a file. The back end works this out each time the list is read. Empty when nothing blocks it.
@@ -404,14 +388,14 @@ function QueueColumn({
         {item.waiting && <SadPanda reason={item.waiting} />}
         T{item.id}{" "}
         {item.state === "triaging" && <span className="spinner" aria-hidden="true" />}
-        {item.state === "queued" && held !== item.id && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]}
-        {item.state === "queued" && held === item.id && ": held while selected"}
+        {item.state === "queued" && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]}
         {item.state === "triaging" && item.step && <span className="queue-step">: {item.step}</span>}
         {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
         {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
+        {item.paused && <span className="queue-kind kind-paused">Paused</span>}
       </div>
     );
-    const className = `queue-item ${item.state}${item.model === "fable" ? " fable" : ""}${held === item.id ? " held" : item.state === "queued" && item.wait ? " delayed" : ""}${movable ? " movable" : ""}${drag?.id === item.id ? " dragging" : ""}${drag && drag.id !== item.id && drag.before === item.id ? " drop" : ""}${open === item.id ? " open" : ""}`;
+    const className = `queue-item ${item.state}${item.model === "fable" ? " fable" : ""}${item.paused ? " paused" : item.state === "queued" && item.wait ? " delayed" : ""}${movable ? " movable" : ""}${drag?.id === item.id ? " dragging" : ""}${drag && drag.id !== item.id && drag.before === item.id ? " drop" : ""}${open === item.id ? " open" : ""}`;
     // A tile: the title only; the hover text and the brief carry the rest.
     if (grid)
       return (
@@ -437,12 +421,6 @@ function QueueColumn({
         data-id={item.id}
         data-to={into ? to : undefined}
         data-movable={movable || undefined}
-        onClick={(e) => {
-          if (item.state !== "queued") return;
-          // On the phone a second tap releases; taps on the row's buttons and links do not count.
-          const release = phone && !(e.target as Element).closest("button, a");
-          setHeld((h) => (release && h === item.id ? null : item.id));
-        }}
       >
         {hasWorker(item) ? (
           <div className="queue-meta">
@@ -917,6 +895,7 @@ function BriefView({
         {item.state === "triaging" && item.step && `: ${item.step}`}
         {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
         {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
+        {item.paused && <span className="queue-kind kind-paused">Paused</span>}
       </p>
       {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} />}
       {(item.state === "checks" || item.state === "review") && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
@@ -926,6 +905,11 @@ function BriefView({
         {item.state === "queued" && (
           <button aria-pressed={item.overnight} onClick={() => call("set_queue_item_overnight", { id: item.id, on: !item.overnight })}>
             {item.overnight ? "Overnight: starts after 3 am when the queues are empty" : "Overnight"}
+          </button>
+        )}
+        {item.state === "queued" && (
+          <button aria-pressed={item.paused} onClick={() => call("set_queue_item_paused", { id: item.id, on: !item.paused })}>
+            {item.paused ? "Resume" : "Pause"}
           </button>
         )}
         {item.state === "hold" && (
