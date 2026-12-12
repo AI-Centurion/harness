@@ -115,27 +115,15 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
   );
 }
 
-const COLUMNS = [
-  ["feature", "Features"],
-  ["bug", "Bug fixes"],
-  ["chore", "Chores"],
-] as const;
-
-function KindColumns({ items }: { items: string[] }) {
+// One list: features, then bug fixes, then chores.
+function KindList({ items }: { items: string[] }) {
   const c = byKind(items);
   return (
-    <div className="release-columns">
-      {COLUMNS.map(([kind, title]) => (
-        <div key={kind}>
-          <h4>{title}</h4>
-          <ul>
-            {c[kind].map((item, i) => (
-              <WhatsNewItem key={i} item={item} />
-            ))}
-          </ul>
-        </div>
+    <ul>
+      {[...c.feature, ...c.bug, ...c.chore].map((item, i) => (
+        <WhatsNewItem key={i} item={item} />
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -145,7 +133,7 @@ const releaseLink = (v: string) => (
   </a>
 );
 
-// The About dialog's notes: one section per version, with a link to it, then its items in three columns.
+// The About dialog's notes: one section per version, with a link to it, then its items in one list.
 function ReleaseColumns({ notes }: { notes: ReleaseNotes[] }) {
   return (
     <div className="whats-new">
@@ -159,7 +147,7 @@ function ReleaseColumns({ notes }: { notes: ReleaseNotes[] }) {
               </a>
             )}
           </div>
-          <KindColumns items={n.items} />
+          <KindList items={n.items} />
         </section>
       ))}
     </div>
@@ -188,7 +176,7 @@ function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes
           )}
         </span>
       </div>
-      <KindColumns items={notes.flatMap((n) => n.items)} />
+      <KindList items={notes.flatMap((n) => n.items)} />
     </section>
   );
 }
