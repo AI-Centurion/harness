@@ -260,6 +260,50 @@ export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean):
   return out;
 }
 
+export type PrGrouping = "mergeable" | "repo" | "branch";
+export const PR_GROUPINGS: [PrGrouping, string][] = [["mergeable", "Ready"], ["repo", "Repo"], ["branch", "Branch"]];
+
+// `prs` ordered and nested (`nestPrs`) for the Pull requests list, each row with the heading it sits under; a nested
+// row has its top row's heading. Headings are left out where they would tell nothing (one repo, nothing ready, no
+// shared branch). "mergeable": ready to merge first. "repo": by repo in `cwds` order. "branch": pull requests of
+// different repos on the same branch together under its name, the rest after them under "Not grouped".
+export function groupPrs<T extends Nestable>(
+  prs: T[],
+  mode: PrGrouping,
+  cwds: string[],
+  ready: (p: T) => boolean,
+): { pr: T; depth: number; heading?: string }[] {
+  const multi = cwds.length > 1;
+  const shared = (p: T) => mode === "branch" && multi && prs.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
+  let ordered: T[];
+  let headingOf: (p: T) => string | undefined;
+  if (mode === "mergeable") {
+    const mixed = prs.some(ready) && !prs.every(ready);
+    ordered = [...prs.filter(ready), ...prs.filter((p) => !ready(p))];
+    headingOf = (p) => (mixed ? (ready(p) ? "Ready to merge" : "Not ready") : undefined);
+  } else if (mode === "repo") {
+    ordered = [...prs].sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd));
+    headingOf = (p) => (multi ? baseName(p.cwd) : undefined);
+  } else {
+    const anyShared = prs.some(shared);
+    ordered = [
+      ...prs.flatMap((p, _, all) => {
+        if (!shared(p)) return [];
+        const group = all.filter((q) => q.headRefName === p.headRefName);
+        return group[0] === p ? group : [];
+      }),
+      ...prs.filter((p) => !shared(p)),
+    ];
+    headingOf = (p) => (shared(p) ? p.headRefName : anyShared ? "Not grouped" : undefined);
+  }
+  // Shared-branch groups keep their place under the branch's name; the others nest under the pull request they go into.
+  let top: string | undefined;
+  return nestPrs(ordered, (p) => !shared(p)).map((n) => {
+    if (n.depth === 0) top = headingOf(n.pr);
+    return { ...n, heading: top };
+  });
+}
+
 // usePoll for several folders at once: each folder's last answer under its path, fetch starts summed,
 // busy while any call is in flight.
 function usePolls<T>(cmd: string, cwds: string[], open: boolean, ms: number) {
@@ -534,20 +578,16 @@ function SessionPanel({
   const involvedPrs = prs && worktreePrsOnly && repoList.length ? prs.filter((p) => relevant(p) || isOpen(p)) : prs;
   const otherPrs = prs && involvedPrs ? prs.filter((p) => !involvedPrs.includes(p)) : [];
   const shownPrs = prsAll && involvedPrs ? [...involvedPrs, ...otherPrs] : involvedPrs;
-  // Pull requests of different repositories on the same branch sit together under that branch's name;
-  // the groups come first. The rest follow, under a heading for each repo in the project's folder order.
-  const shared = (p: FolderPr) => multi && !!shownPrs?.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
-  const groupedPrs = shownPrs && [
-    ...shownPrs.flatMap((p, _, all) => {
-      if (!shared(p)) return [];
-      const group = all.filter((q) => q.headRefName === p.headRefName);
-      return group[0] === p ? group : [];
-    }),
-    ...shownPrs.filter((p) => !shared(p)).sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd)),
-  ];
-  // Grouped ones keep their place under the shared branch's name; the others nest under the pull request they go into.
-  const nested = groupedPrs && nestPrs(groupedPrs, (p) => !shared(p));
+  // How the list is grouped, chosen on its heading and kept per project across restarts.
+  const groupingKey = `${project}/prGrouping`;
+  const [grouping, setGrouping] = useState<PrGrouping>(() => {
+    const g = localStorage.getItem(groupingKey);
+    return PR_GROUPINGS.some(([m]) => m === g) ? (g as PrGrouping) : "mergeable";
+  });
+  useEffect(() => localStorage.setItem(groupingKey, grouping), [groupingKey, grouping]);
+  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, (p) => relevant(p) && !!p.readyToMerge);
   const orderedPrs = nested?.map((n) => n.pr);
+  const headingOf = (p: FolderPr) => nested?.find((n) => n.pr === p)?.heading;
   // Rows the list shows: a merged one without its parent is left out.
   const listed = orderedPrs?.length ?? 0;
   const depthOf = (p: FolderPr) => nested?.find((n) => n.pr === p)?.depth ?? 0;
@@ -647,6 +687,23 @@ function SessionPanel({
           busy={prsInFlight > 0}
           count={orderedPrs?.length}
           dot={shownPrs?.some(ready) ? "ready" : undefined}
+          action={
+            <span className="pr-grouping" role="group" aria-label="Group pull requests by">
+              {PR_GROUPINGS.map(([m, label]) => (
+                <button
+                  key={m}
+                  aria-pressed={grouping === m}
+                  title={`Group by ${m === "mergeable" ? "ready to merge" : m === "repo" ? "repo" : "branch name"}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setGrouping(m);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+          }
         >
             {repoList.length === 0 && !repoErrors.length && <p className="muted">Loading…</p>}
             {repoErrors.map((e) => (
@@ -670,17 +727,10 @@ function SessionPanel({
             {repoList.length > 0 && shownPrs && visiblePrs && (
               <ul>
                 {visiblePrs.flatMap((p, i) => [
-                  ...(shared(p) && visiblePrs[i - 1]?.headRefName !== p.headRefName
+                  ...(headingOf(p) !== undefined && (i === 0 || headingOf(visiblePrs[i - 1]) !== headingOf(p))
                     ? [
-                        <li key={`branch:${p.headRefName}`} className="item pr-branch" title={p.headRefName}>
-                          <span className="label">{p.headRefName}</span>
-                        </li>,
-                      ]
-                    : []),
-                  ...(multi && !shared(p) && (i === 0 || shared(visiblePrs[i - 1]) || visiblePrs[i - 1].cwd !== p.cwd)
-                    ? [
-                        <li key={`repo:${p.cwd}`} className="file-context">
-                          {baseName(p.cwd)}
+                        <li key={`heading:${headingOf(p)}`} className="item pr-branch" title={headingOf(p)}>
+                          <span className="label">{headingOf(p)}</span>
                         </li>,
                       ]
                     : []),
@@ -702,7 +752,7 @@ function SessionPanel({
                       ) : (
                         <ChecksMark checks={p.checks} conflict={p.mergeable === "CONFLICTING"} gap={markGap} locked={p.mergeStateStatus === "BLOCKED"} />
                       )}
-                      <span className="label">{`${shared(p) ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
+                      <span className="label">{`${grouping === "repo" ? "" : pre(p.cwd)}#${p.number} ${p.headRefName}`}</span>
                       {(() => {
                         const verdict = verdicts.find((v) => v.yes && v.folder === p.cwd && v.number === p.number && v.head === p.headRefOid);
                         return verdict && <RobotHead title={`Would merge by itself: ${verdict.reason}`} />;

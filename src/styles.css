@@ -648,6 +648,21 @@ span.name {
   outline-offset: 1px;
 }
 
+/* Ready, Repo or Branch: how the Pull requests list is grouped. The chosen one is at full strength. */
+.panel h3 .pr-grouping {
+  display: flex;
+  gap: 6px;
+  margin-left: 10px;
+}
+
+.panel h3 .pr-grouping button {
+  color: color-mix(in srgb, var(--muted) 60%, var(--heading-bg));
+}
+
+.panel h3 .pr-grouping button[aria-pressed="true"] {
+  color: var(--fg);
+}
+
 /* Negative margins keep the spinner from growing the heading's line. */
 .panel h3 .spinner {
   margin: -3px 0 -3px 6px;
