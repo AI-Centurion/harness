@@ -359,7 +359,7 @@ fn a_slot_is_held_by_another_live_item_only() {
     let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), name: Some(format!("item {id}")), ..item(id, "p", state) };
     let slot = Path::new("/nowhere/wt-1");
     let items = [at(1, "talking", "/nowhere/wt-1"), at(2, "done", "/nowhere/wt-2"), at(3, "checks", "/nowhere/wt-3")];
-    assert_eq!(holder(&items, 9, slot).as_deref(), Some("#1 item 1"));
+    assert_eq!(holder(&items, 9, slot).as_deref(), Some("T1 item 1"));
     // An item's own slot does not stop it from taking that slot again.
     assert_eq!(holder(&items, 1, slot), None);
     // A finished item holds nothing.

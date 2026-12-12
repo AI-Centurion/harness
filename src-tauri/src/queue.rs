@@ -1783,7 +1783,7 @@ fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
 }
 
 /// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking holds the working tree `path`
-/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `#<number> <name>`.
+/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`.
 fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let held = |w: &str| real(Path::new(w)) == real(path);
@@ -1793,7 +1793,7 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
             && (i.worktree.as_deref().is_some_and(held) || i.merged_prs.iter().filter_map(|pr| pr.worktree.as_deref()).any(held))
     })?;
     let name = i.name.as_deref().or(i.description.as_deref()).unwrap_or(&i.text);
-    Some(format!("#{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
+    Some(format!("T{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
 }
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
