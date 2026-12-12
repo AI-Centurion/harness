@@ -2422,7 +2422,7 @@ li.muted,
   display: flex;
 }
 
-/* The group's versions on the left, its breaking-changes link on the right. */
+/* The version on the left, its breaking-changes link on the right. */
 .release-versions {
   display: flex;
   justify-content: space-between;
@@ -2432,7 +2432,7 @@ li.muted,
   font-weight: 600;
 }
 
-.release-versions span {
+.release-versions > span {
   display: flex;
   flex-wrap: wrap;
   gap: 0 8px;
@@ -2444,7 +2444,7 @@ li.muted,
 
 .release-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -2595,6 +2595,10 @@ li.muted,
 
 .whats-new-feature svg {
   color: var(--ok);
+}
+
+.whats-new-chore svg {
+  color: var(--muted);
 }
 
 .update-failed {
