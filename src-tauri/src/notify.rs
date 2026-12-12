@@ -106,7 +106,7 @@ fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashM
     now
 }
 
-/// One pass, taking `PR_PASS`: compares each pull request in each project folder's GitHub repository that is marked
+/// One pass, taking `PR_PASS`: compares each pull request in each project context's GitHub repository that is marked
 /// `involved` or has its branch checked out in a linked working tree (as the page's count) with `seen` (by `origin`
 /// URL, then number: whether it was ready to merge), records the new state there, and notifies when it became ready. A
 /// repository missing from `seen` has not been read yet. Each repository is read once, the reads spread across the
@@ -119,7 +119,7 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
     // (origin, a folder of it, its project); folders sharing a repository (worktrees, clones) count once.
     let mut repos: Vec<(String, &str, &db::Project)> = Vec::new();
     for p in &projects {
-        for f in &p.folders {
+        for f in &p.project_contexts {
             let Some(repo) = origin(&f.path).filter(|r| r.contains("github.com")) else { continue };
             if !repos.iter().any(|r| r.0 == repo) {
                 repos.push((repo, f.path.as_str(), p));
