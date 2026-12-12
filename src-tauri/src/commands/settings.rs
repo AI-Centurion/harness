@@ -499,7 +499,7 @@ fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashMap<PathBuf,
             let own = workspace::root(&home).join(&p.id).to_string_lossy().into_owned();
             // The project's first folder and its own one.
             // shortcut: all of a folder's conversations count, those started outside Harness and other projects' in a shared first folder included; add the workers' working trees if the bars read low.
-            let folders = p.folders.first().map(|f| f.path.clone()).into_iter().chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
+            let folders = p.project_contexts.first().map(|f| f.path.clone()).into_iter().chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
             (p.id.clone(), account.unwrap_or_else(|| accounts::MAIN.into()), folders)
         })
         .collect();
@@ -569,7 +569,7 @@ mod tests {
     #[test]
     fn collapsed_groups_have_no_count_limit() {
         // The panel stores `<project id>/` plus `<project id>/<group>` for each of its 8 groups, and "/".
-        let groups = ["", "Workers", "Pull requests", "Agents", "Contexts", "Important files", "Artifacts", "Branches", "Working trees"];
+        let groups = ["", "Workers", "Pull requests", "Agents", "Project context", "Important files", "Artifacts", "Branches", "Working trees"];
         let mut all = vec!["/".to_string()];
         for p in 0..200 {
             let id = format!("{p:08}-0000-0000-0000-000000000000");

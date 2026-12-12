@@ -16,8 +16,8 @@ pub struct Project {
     pub updated_at: String,
     /// Remote Control sessions this project is linked to.
     pub session_ids: Vec<String>,
-    /// Folders added to this project, in the order they were added.
-    pub folders: Vec<Folder>,
+    /// Its project contexts: the repositories and folders added to it, in the order they were added.
+    pub project_contexts: Vec<Folder>,
     /// Files added under Important files, in the order they were added.
     pub files: Vec<String>,
     /// Cloud sessions the app started for this project, oldest first; they may have ended since.
@@ -242,6 +242,8 @@ const MIGRATIONS: &[&str] = &[
     // Why the item waits for a working tree (git.rs `take_slot`), and since when (Unix seconds), for serving the oldest first.
     "ALTER TABLE queue_items ADD COLUMN waiting TEXT;
     ALTER TABLE queue_items ADD COLUMN waiting_since INTEGER;",
+    // A project's folders are called its project contexts; the rename keeps the rows.
+    "ALTER TABLE project_folders RENAME TO project_contexts;",
     // The triager's questions about an unclear item, as a JSON array, while it waits in `clarify` for the user's answers.
     "ALTER TABLE queue_items ADD COLUMN clarify TEXT;",
 ];
@@ -386,7 +388,7 @@ pub fn dependabot_overrides_key(id: &str) -> String {
 pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     // Unchecked because the shared connection is only ever borrowed immutably.
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for table in ["project_sessions", "project_folders", "project_cloud_sessions", "project_files"] {
+    for table in ["project_sessions", "project_contexts", "project_cloud_sessions", "project_files"] {
         tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id]).map_err(err)?;
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.
@@ -425,20 +427,20 @@ pub fn set_project_session(
     with_sessions(conn, project)
 }
 
-/// Adds a folder to a project; returns false if it was already there. Leaves `updated_at` alone.
-pub fn add_folder(conn: &Connection, id: &str, path: &str) -> Result<bool, String> {
+/// Adds a project context (a repository or folder) to a project; returns false if it was already there. Leaves `updated_at` alone.
+pub fn add_project_context(conn: &Connection, id: &str, path: &str) -> Result<bool, String> {
     conn.execute(
-        "INSERT OR IGNORE INTO project_folders (project_id, path) VALUES (?1, ?2)",
+        "INSERT OR IGNORE INTO project_contexts (project_id, path) VALUES (?1, ?2)",
         params![id, path],
     )
     .map(|n| n == 1)
     .map_err(err)
 }
 
-/// Takes a folder off a project, never touching it on disk; returns false if it was not there.
-pub fn remove_folder(conn: &Connection, id: &str, path: &str) -> Result<bool, String> {
+/// Takes a project context off a project, never touching it on disk; returns false if it was not there.
+pub fn remove_project_context(conn: &Connection, id: &str, path: &str) -> Result<bool, String> {
     conn.execute(
-        "DELETE FROM project_folders WHERE project_id = ?1 AND path = ?2",
+        "DELETE FROM project_contexts WHERE project_id = ?1 AND path = ?2",
         params![id, path],
     )
     .map(|n| n == 1)
@@ -2141,9 +2143,9 @@ fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, Str
         .collect::<Result<_, _>>()
         .map_err(err)?;
     let mut stmt = conn
-        .prepare("SELECT path, tmux_session FROM project_folders WHERE project_id = ?1 ORDER BY rowid")
+        .prepare("SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid")
         .map_err(err)?;
-    project.folders = stmt
+    project.project_contexts = stmt
         .query_map([&project.id], |r| Ok(Folder { path: r.get(0)?, tmux_session: r.get(1)? }))
         .map_err(err)?
         .collect::<Result<_, _>>()
@@ -2185,7 +2187,7 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
         created_at: row.get(3)?,
         updated_at: row.get(4)?,
         session_ids: Vec::new(),
-        folders: Vec::new(),
+        project_contexts: Vec::new(),
         files: Vec::new(),
         cloud_sessions: Vec::new(),
         account: None,

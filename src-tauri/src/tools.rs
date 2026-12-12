@@ -55,12 +55,12 @@ const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from li
 const STATUSES: [&str; 2] = ["hold", "queued"];
 
 const TOOLS: &[Tool] = &[
-    Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its folders.", args: &[] },
+    Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its project contexts (the repositories and folders linked to it).", args: &[] },
     Tool { name: "create_project", ask: false, description: "Creates a project and returns its id.", args: &[("name", "string", "The project's name.")] },
     Tool { name: "rename_project", ask: false, description: "Renames a project.", args: &[ID, ("name", "string", "The new name.")] },
     Tool { name: "set_project_production", ask: false, description: "Sets a project to production quality (true) or prototype (false). Queue workers already running keep the rules they started with.", args: &[ID, ("production", "boolean", "True for production quality.")] },
-    Tool { name: "add_repository", ask: false, description: "Adds a folder to a project: a GitHub repository as owner/name is cloned into the project's folder first; an absolute path to an existing folder on this Mac is added as it is. A folder that does not exist yet, as an absolute path or a plain name (no slashes, meaning a folder of that name directly in the folders location), is created first, but only inside the folders location set in Harness's Settings and only one level deep: its parent folder must exist.", args: &[ID, ("repository", "string", "owner/name; an absolute folder path; or a plain folder name for a new folder in the folders location.")] },
-    Tool { name: "add_task", ask: false, description: "Adds a task to a project's queue, where a worker picks it up. Add the project's folders first.", args: &[ID, ("text", "string", "The task, in the user's words.")] },
+    Tool { name: "add_project_context", ask: false, description: "Adds a project context (a repository or folder) to a project: a GitHub repository as owner/name is cloned into the project's folder first; an absolute path to an existing folder on this Mac is added as it is. A folder that does not exist yet, as an absolute path or a plain name (no slashes, meaning a folder of that name directly in the folders location), is created first, but only inside the folders location set in Harness's Settings and only one level deep: its parent folder must exist.", args: &[ID, ("repository", "string", "owner/name; an absolute folder path; or a plain folder name for a new folder in the folders location.")] },
+    Tool { name: "add_task", ask: false, description: "Adds a task to a project's queue, where a worker picks it up. Add the project's project contexts first.", args: &[ID, ("text", "string", "The task, in the user's words.")] },
     Tool { name: "list_tasks", ask: false, description: "Lists a project's queue in order: each task's number, state, title and first line. States: triaging, clarify, queued, hold, failed, working, checks, work_failed, stopped, proposed.", args: &[ID] },
     Tool { name: "move_task", ask: false, description: "Moves a queued or held task to the bottom of another project's queue, on hold. A task a worker has taken cannot be moved.", args: &[TASK, ("id", "string", "The id of the project to move it to, from list_projects.")] },
     Tool { name: "set_task_status", ask: false, description: "Puts a queued task on hold (hold), or a held task back in the queue in the same place (queued).", args: &[TASK, ("status", "string", "hold or queued.")] },
@@ -71,7 +71,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "start_conversation", ask: false, description: "Starts a conversation in a project: a Claude session the user talks to on the project's page, to answer questions or do work.", args: &[ID, ("text", "string", "The first message, in the user's words.")] },
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers, conversations and cloud sessions are stopped; nothing on disk changes.", args: &[ID] },
-    Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
+    Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
     Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
 ];
 
@@ -297,7 +297,7 @@ async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<String, String
         "create_project" => create_project(app, args).await,
         "rename_project" => rename_project(app, args).await,
         "set_project_production" => set_project_production(app, args),
-        "add_repository" => add_repository(app, args).await,
+        "add_project_context" => add_project_context(app, args).await,
         "add_task" | "start_conversation" => send_text(app, name, args).await,
         "unarchive_project" | "archive_project" => set_archived(app, name, args).await,
         "create_repository" => create_repository(app, args).await,
@@ -324,7 +324,7 @@ async fn list_projects(app: &AppHandle) -> Result<String, String> {
                     "archived": p.archived,
                     "production": p.production,
                     "paused": paused.contains(&p.id),
-                    "folders": p.folders.iter().map(|f| &f.path).collect::<Vec<_>>(),
+                    "project_contexts": p.project_contexts.iter().map(|f| &f.path).collect::<Vec<_>>(),
                 })
             })
             .collect();
@@ -442,7 +442,7 @@ fn production_reply(production: bool) -> String {
     String::from(if production { "Set to production quality." } else { "Set to prototype." })
 }
 
-async fn add_repository(app: &AppHandle, args: &Value) -> Result<String, String> {
+async fn add_project_context(app: &AppHandle, args: &Value) -> Result<String, String> {
     let p = project(app, args)?;
     let given = text(args, "repository", 4096)?;
     let path = if names_folder(given) {
@@ -450,10 +450,10 @@ async fn add_repository(app: &AppHandle, args: &Value) -> Result<String, String>
     } else {
         clone_github_repo(app, &p, args).await?
     };
-    add_folder(app, &p, &path).await
+    add_to_project(app, &p, &path).await
 }
 
-/// Whether `add_repository` takes `given` as a folder on this Mac (an absolute path or a plain name) rather than `owner/name`.
+/// Whether `add_project_context` takes `given` as a folder on this Mac (an absolute path or a plain name) rather than `owner/name`.
 fn names_folder(given: &str) -> bool {
     given.starts_with('/') || !given.contains('/')
 }
@@ -516,7 +516,7 @@ async fn create_repository(app: &AppHandle, args: &Value) -> Result<String, Stri
         Ok(dest.to_string_lossy().into_owned())
     })
     .await?;
-    add_folder(app, &p, &path).await
+    add_to_project(app, &p, &path).await
 }
 
 async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String> {
@@ -527,8 +527,8 @@ async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String
     Ok(format!("Filed {}", url.trim()))
 }
 
-async fn add_folder(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {
-    let added = command(app, "add_folder", json!({ "id": p.id, "path": path })).await?;
+async fn add_to_project(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {
+    let added = command(app, "add_project_context", json!({ "id": p.id, "path": path })).await?;
     Ok(if added.as_bool() == Some(true) { format!("Added {path}.") } else { format!("{path} was already in the project.") })
 }
 
