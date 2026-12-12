@@ -386,6 +386,14 @@ pub(crate) fn save_project_settings(db: State<Db>, id: String, instructions: Str
     with_db(&db, |c| db::set_setting(c, &instructions_key(&id), instructions.trim()))
 }
 
+/// Turns on or off whether the project counts Dependabot's pull requests among the ones that concern the user.
+#[tauri::command]
+pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool) -> Result<(), String> {
+    // The id names a settings key, so only a real id may be saved.
+    uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
+    with_db(&db, |c| db::set_setting(c, &db::dependabot_prs_key(&id), if on { "1" } else { "0" }))
+}
+
 /// Names of the saved Claude accounts, oldest first; never their tokens.
 #[tauri::command]
 pub(crate) fn list_claude_accounts(db: State<Db>) -> Result<Vec<String>, String> {

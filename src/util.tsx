@@ -20,6 +20,8 @@ type Project = {
   automatic: boolean;
   // Its workers start with the Production rules; the 💪 on the project heading.
   production: boolean;
+  // Dependabot's open pull requests count among the ones that concern the user: listed and counted when ready.
+  dependabot_prs: boolean;
   // Its estimated percent of its Claude account's 5-hour and weekly limits; null when it has used none.
   usage: [number, number] | null;
   // Items waiting in its queue: triaging or queued.
@@ -169,6 +171,8 @@ type PullRequest = {
   checks: { state: "pending" | "passed" | "failed" | "none"; failing: string[]; running?: string[] };
   // Missing from lists stored by an older version of the app; counted as involved until the first fetch.
   involved?: boolean;
+  // Whether Dependabot opened it; missing from lists stored by an older version of the app.
+  dependabot?: boolean;
   // Whether a review is asked of me or I have reviewed it; missing like `involved`, then no icon shows.
   reviewer?: boolean;
   // Both missing from lists stored by an older version of the app. mergeable: MERGEABLE, CONFLICTING or UNKNOWN.
