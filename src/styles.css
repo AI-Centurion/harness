@@ -2778,9 +2778,17 @@ li.muted,
   font-weight: 600;
 }
 
-/* Each heading in the colour of its rows' dots: red where items wait on the user, blue where they change unseen. */
-.queue-section h3.queue-heading-asking {
-  color: var(--badge);
+/* Working and Review headings match their cards' left edges; Clarify is gray; Next and Overnight are blue. */
+.queue-section h3.queue-heading-clarify {
+  color: var(--muted);
+}
+
+.queue-section h3.queue-heading-working {
+  color: var(--ok);
+}
+
+.queue-section h3.queue-heading-review {
+  color: var(--ok-dark);
 }
 
 .queue-section h3.queue-heading-unread {
