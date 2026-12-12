@@ -206,14 +206,14 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
 
 type FolderOptions = { location: string; folders: { name: string; path: string }[] };
 
-// "Add folder" on the phone, where the Mac's folder picker cannot open: every folder inside the folders location set
-// in Settings is listed at once, and typing filters them. Folders already in the project are left out.
+// "Add project context" on the phone, where the Mac's folder picker cannot open: every folder inside the folders location set
+// in Settings is listed at once, and typing filters them. Folders already among the project's project contexts are left out.
 export function FolderDialog({
-  folders,
+  projectContexts,
   onAdd,
   onClose,
 }: {
-  folders: Folder[];
+  projectContexts: Folder[];
   onAdd: (path: string) => Promise<string | null>;
   onClose: () => void;
 }) {
@@ -237,7 +237,7 @@ export function FolderDialog({
 
   const typed = filter.trim().toLowerCase();
   const matches = (options?.folders ?? []).filter(
-    (o) => !folders.some((f) => f.path === o.path) && o.name.toLowerCase().includes(typed),
+    (o) => !projectContexts.some((f) => f.path === o.path) && o.name.toLowerCase().includes(typed),
   );
   const highlighted = matches[active] ?? (matches.length === 1 ? matches[0] : undefined);
 
@@ -273,7 +273,7 @@ export function FolderDialog({
       // Escape waits for the folder to be added, so its result is not lost.
       onCancel={(e) => adding && e.preventDefault()}
     >
-      <h2 id="folder-title">Add context</h2>
+      <h2 id="folder-title">Add project context</h2>
       {options ? (
         <p id="folder-location" className="muted repo-note">
           Folders in {options.location}
@@ -324,7 +324,7 @@ export function FolderDialog({
           </ul>
           {!matches.length && (
             <p className="muted repo-note">
-              {typed ? "No folders match." : `Every folder in ${options.location} is already in this project.`}
+              {typed ? "No folders match." : `Every folder in ${options.location} is already one of this project's project contexts.`}
             </p>
           )}
         </>
@@ -347,7 +347,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
   // null at the list of contexts.
   const [dir, setDir] = useState<string | null>(null);
   const loaded = useDir(project.id, dir);
-  const entries = dir === null ? project.folders.map((f) => ({ name: baseName(f.path), path: f.path, dir: true })) : Array.isArray(loaded) ? loaded : null;
+  const entries = dir === null ? project.project_contexts.map((f) => ({ name: baseName(f.path), path: f.path, dir: true })) : Array.isArray(loaded) ? loaded : null;
   const [adding, setAdding] = useState(false);
   // Adding's error; cleared on moving to another folder, like the folder's own.
   const [addError, setAddError] = useState<string | null>(null);
@@ -376,7 +376,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
   // Up past a context goes back to the list of contexts.
   function up() {
     const parent = dir?.replace(/\/[^/]*$/, "") || "/";
-    setDir(project.folders.some((f) => parent === f.path || parent.startsWith(`${f.path}/`)) ? parent : null);
+    setDir(project.project_contexts.some((f) => parent === f.path || parent.startsWith(`${f.path}/`)) ? parent : null);
   }
 
   return (
@@ -425,19 +425,19 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
 // here with `claude --teleport` from its claude.ai/code link (a bare session ID also works), or `claude --cloud` for a new one from a task description.
 export function CloudDialog({
   project,
-  folders,
+  projectContexts,
   onStart,
   onClose,
 }: {
   project: string;
-  folders: Folder[];
+  projectContexts: Folder[];
   onStart: (path: string, text: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useDraft(project, "cloud");
-  const [path, setPath] = useState(folders[0]?.path ?? "");
+  const [path, setPath] = useState(projectContexts[0]?.path ?? "");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -489,12 +489,12 @@ export function CloudDialog({
         <p id="cloud-hint" className="muted">
           Or type a task to start a new cloud session.
         </p>
-        {folders.length > 1 && (
+        {projectContexts.length > 1 && (
           <div className="settings-row">
             <label>
               Run in{" "}
               <select value={path} disabled={starting} onChange={(e) => setPath(e.target.value)}>
-                {folders.map((f) => (
+                {projectContexts.map((f) => (
                   <option key={f.path} value={f.path}>
                     {baseName(f.path)}
                   </option>
@@ -557,7 +557,7 @@ export function ProjectSettingsDialog({
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
-  const target = project.folders.find((f) => f.path === choice) ?? project.folders[0];
+  const target = project.project_contexts.find((f) => f.path === choice) ?? project.project_contexts[0];
 
   async function move(settings: ProjectSettings, setSettings: (s: ProjectSettings) => void) {
     if (!target) return;
@@ -601,9 +601,9 @@ export function ProjectSettingsDialog({
       onClose={onClose}
       actions={(settings, setSettings) => (
         <span className="settings-move">
-          {project.folders.length > 1 && (
+          {project.project_contexts.length > 1 && (
             <select aria-label="Folder whose CLAUDE.md gets the text" value={target?.path} onChange={(e) => setChoice(e.target.value)}>
-              {project.folders.map((o) => (
+              {project.project_contexts.map((o) => (
                 <option key={o.path} value={o.path}>
                   {baseName(o.path)}
                 </option>
@@ -638,7 +638,7 @@ export function ProjectSettingsDialog({
             value={settings?.instructions ?? ""}
             onChange={(e) => settings && setSettings({ ...settings, instructions: e.target.value })}
           />
-          {project.folders.length === 0 && <p className="muted">Add a folder to this project to move the text.</p>}
+          {project.project_contexts.length === 0 && <p className="muted">Add a folder to this project to move the text.</p>}
           <p className="muted" role="status">
             {moved && "Added to the queue. Its agent will open a pull request that adds this to CLAUDE.md."}
           </p>
@@ -685,8 +685,8 @@ export function ProjectSettingsDialog({
               Show Dependabot pull requests
             </label>
           </div>
-          {project.folders.length > 1 &&
-            project.folders.map((f) => {
+          {project.project_contexts.length > 1 &&
+            project.project_contexts.map((f) => {
               const own = settings?.dependabotOverrides[f.path];
               return (
                 <div className="settings-row" key={f.path}>
@@ -714,7 +714,7 @@ export function ProjectSettingsDialog({
           <p id="dependabot-help" className="muted">
             Lists Dependabot's pull requests with yours and the ones you review, and counts them beside the project's name
             when they are ready to merge.
-            {project.folders.length > 1 && " Each repository follows the checkbox unless you choose Show or Hide for it."}
+            {project.project_contexts.length > 1 && " Each repository follows the checkbox unless you choose Show or Hide for it."}
           </p>
         </>
       )}
@@ -727,7 +727,7 @@ export function DeleteDialog({ project, onDelete, onClose }: { project: Project;
   const dialog = useRef<HTMLDialogElement>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const folders = project.folders.map((f) => f.path);
+  const folders = project.project_contexts.map((f) => f.path);
 
   useEffect(() => dialog.current?.showModal(), []);
 

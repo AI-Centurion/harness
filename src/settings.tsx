@@ -322,7 +322,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
               </label>
             </div>
             <p id="folders-location-help" className="muted">
-              Add context on your phone lists the folders inside this one.
+              Add project context on your phone lists the folders inside this one.
             </p>
             <div className="settings-row">
               <label className="folders-location">
