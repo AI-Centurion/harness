@@ -432,7 +432,7 @@ pub fn parse_diff(text: &str) -> Vec<DiffFile> {
         } else if !in_hunk {
             header_line(f, l);
             continue;
-        } else if let Some(line) = hunk_line(f, l, &mut old_n, &mut new_n) {
+        } else if let Some(line) = number_hunk_line(f, l, &mut old_n, &mut new_n) {
             line
         } else {
             continue;
@@ -449,7 +449,7 @@ pub fn parse_diff(text: &str) -> Vec<DiffFile> {
 
 /// The added, removed or context line `l` of a hunk in `f`, numbered from `old_n` and `new_n`, which it advances, and
 /// counted in `f`'s `add` and `del`.
-fn hunk_line(f: &mut DiffFile, l: &str, old_n: &mut u32, new_n: &mut u32) -> Option<DiffLine> {
+fn number_hunk_line(f: &mut DiffFile, l: &str, old_n: &mut u32, new_n: &mut u32) -> Option<DiffLine> {
     let text = l.to_string();
     match l.chars().next() {
         Some('+') => {
