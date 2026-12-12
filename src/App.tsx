@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, type View, type Worker, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -412,6 +412,26 @@ function readSelection(): { project: string | null; view: View | null } {
     return { project: null, view: null };
   }
 }
+// The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
+// shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
+const OPEN_KEY = "openDialogs";
+type Open = { dialog: { kind: "repo" | "folder" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
+function readOpen(): Open {
+  const none: Open = { dialog: null, settings: false, pair: false, newItem: null, archived: false, queue: false };
+  try {
+    const o = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null");
+    return {
+      dialog: typeof o?.dialog?.kind === "string" && typeof o.dialog.id === "string" ? o.dialog : null,
+      settings: o?.settings === true,
+      pair: o?.pair === true,
+      newItem: o?.newItem === "item" || o?.newItem === "talk" ? o.newItem : null,
+      archived: o?.archived === true,
+      queue: o?.queue === true,
+    };
+  } catch {
+    return none;
+  }
+}
 // Up to this width (see styles.css) the queue is a drawer from the right, opened from the main area's top bar.
 const queueLayout = matchMedia("(max-width: 1100px)");
 
@@ -453,9 +473,10 @@ export default function App() {
     [],
   );
   const [saved] = useState(readSelection);
+  const [wasOpen] = useState(readOpen);
   const [selectedId, setSelectedId] = useState<string | null>(saved.project);
   const [creating, setCreating] = useState(false);
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState(wasOpen.archived);
   // Close the Archived list on a press anywhere but the list and its toggle. Capture phase: a terminal stops its own events.
   useEffect(() => {
     if (!archivedOpen) return;
@@ -478,14 +499,16 @@ export default function App() {
   const sessionsBusy = sessionsDone < sessionsFetches;
   const [tmuxSessions, setTmuxSessions] = useState<string[]>([]);
   // The project whose "Add repository…", Remote Control, cloud session, project settings or delete dialog is open.
-  const [dialog, setDialog] = useState<{ kind: "repo" | "folder" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string } | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dialog, setDialog] = useState<Open["dialog"]>(wasOpen.dialog);
+  const [settingsOpen, setSettingsOpen] = useState(wasOpen.settings);
   // 0 while the find bar is closed; otherwise counts Cmd/Ctrl+F presses.
   const [findFocus, setFindFocus] = useState(0);
   // First-start setup, Mac window only: the last check while something Harness needs is missing, and `done` once all
   // of it is found. Null when nothing was missing at start. Until it is done, the rest of the window is disabled.
   const [setup, setSetup] = useState<{ check: SetupCheck; done: boolean } | null>(null);
   const setupLocked = !!setup && !setup.done;
+  // Settings put back by a reload close while setup holds the window, as Cmd+, does not open them then.
+  useEffect(() => void (setupLocked && setSettingsOpen(false)), [setupLocked]);
   const setupLockedRef = useRef(setupLocked);
   setupLockedRef.current = setupLocked;
   useEffect(() => {
@@ -513,7 +536,7 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
-  const [pairOpen, setPairOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(wasOpen.pair);
   // The Settings option "Only relevant pull requests"; on until the database answers, as when never saved.
   const [relevantPrsOnly, setRelevantPrsOnly] = useState(true);
   const [personas, setPersonas] = useState<Persona[] | null>(null);
@@ -546,7 +569,7 @@ export default function App() {
   const navNow = useRef(navOpen);
   navNow.current = navOpen;
   // The queue drawer of narrow windows, from the right; a history entry like the sidebar drawer's, so Back closes it.
-  const [queueOpen, setQueueOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(() => wasOpen.queue && queueLayout.matches);
   const [queueAdded, setQueueAdded] = useState(0);
   // Desktop widths of the sidebar and the queue, dragged by their edges; a queue dragged under QUEUE_BREAKS.hide closes (width 0).
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebarWidth")) || 260);
@@ -567,9 +590,12 @@ export default function App() {
     // The saved selection wins over the entry's own page after a reload; they differ only if the selection changed meanwhile.
     // Not again when the drawer's entry is already there: after a reload, or React's second development mount.
     const nav = navOpen && history.state?.nav;
+    // The same for a queue drawer put back open: Back closes it, also after a restart, when its entry is not there.
+    const queue = queueOpen && history.state?.queue;
     entry.current = history.state?.i ?? 0;
-    history.replaceState(nav ? { i: entry.current, page, nav } : { i: entry.current, page }, "");
+    history.replaceState({ i: entry.current, page, ...(nav && { nav }), ...(queue && { queue }) }, "");
     if (navOpen && !nav) history.pushState({ i: ++entry.current, page, nav: true }, "");
+    if (queueOpen && !queue) history.pushState({ i: ++entry.current, page, queue: true }, "");
     const back = (e: PopStateEvent) => {
       const s = e.state;
       if (undoing.current) return void (undoing.current = false);
@@ -622,7 +648,7 @@ export default function App() {
   };
   const openQueue = () => {
     if (queueOpen) return;
-    history.pushState({ i: ++entry.current, page }, "");
+    history.pushState({ i: ++entry.current, page, queue: true }, "");
     setQueueOpen(true);
   };
   const closeQueue = () => {
@@ -658,7 +684,13 @@ export default function App() {
   const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
   const [queuePaused, setQueuePaused] = useState(false);
   const [queueLimit, setQueueLimit] = useState<[number, number] | null>(null);
-  const [newItemOpen, setNewItemOpen] = useState<"item" | "talk" | null>(null);
+  const [newItemOpen, setNewItemOpen] = useState(wasOpen.newItem);
+  useEffect(() => {
+    try {
+      const open: Open = { dialog, settings: settingsOpen, pair: pairOpen, newItem: newItemOpen, archived: archivedOpen, queue: queueOpen && queueLayout.matches };
+      localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+    } catch {}
+  }, [dialog, settingsOpen, pairOpen, newItemOpen, archivedOpen, queueOpen]);
   const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
   const openTalk = () => (setQueueError(null), setNewItemOpen("talk"));
   const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
@@ -821,6 +853,8 @@ export default function App() {
       (p) => {
         if (n !== loads.current) return;
         setProjects(p);
+        // A dialog put back by a reload, for a project deleted or archived meanwhile, does not reopen.
+        setDialog((d) => (d && p.some((x) => x.id === d.id && !x.archived) ? d : null));
         seedCollapsed(p.map((x) => x.id));
         setLoadError(null);
       },
@@ -1019,6 +1053,7 @@ export default function App() {
   const dragStart = useRef<{ id: string; y: number; timer?: ReturnType<typeof setTimeout>; live?: boolean } | null>(null);
   const dragged = useRef(false);
   const projectList = useRef<HTMLUListElement>(null);
+  useSavedScroll(projectList, "sidebarScroll", projects.length > 0);
   // A pointer listener cannot stop the page scrolling under a finger; a non-passive touchmove can.
   useEffect(() => {
     const list = projectList.current;
