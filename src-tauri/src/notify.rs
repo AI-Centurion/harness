@@ -1,7 +1,7 @@
 //! Tells the user, on this Mac and on subscribed phones (push.rs), when a queue worker or conversation stops at a
 //! question or permission prompt, and
-//! when a pull request they wrote or review becomes ready to merge (`ready_to_merge`, the rule the page's "(1)" count
-//! uses): the project's name as the title, the question or the pull request's number and title as the body. State is
+//! when a pull request they wrote or review becomes ready to merge (queue.rs `ready_to_merge`, the rule behind the
+//! page's "(1)" count): the project's name as the title, the question or the pull request's number and title as the body. State is
 //! kept in memory only: the first pass after the app starts, a session seen for the first time and a repository's
 //! first read only record.
 
@@ -81,16 +81,6 @@ fn one_line(text: &str) -> String {
     format!("{}…", flat.chars().take(199).collect::<String>().trim_end())
 }
 
-/// As App.tsx's `readyToMerge`: checks passed (or the repository has none), not a draft, no conflict with the default
-/// branch, no queue worker on its branch, and no live deklonk item for it. `busy` is the branches of the project's
-/// queue workers (App.tsx's `workersOn`) and of its items with a live deklonk item (`deklonkOn`).
-fn ready_to_merge(pr: &serde_json::Value, busy: &[&str]) -> bool {
-    matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
-        && pr["isDraft"] != true
-        && pr["mergeable"] != "CONFLICTING"
-        && !pr["headRefName"].as_str().is_some_and(|b| busy.contains(&b))
-}
-
 /// Compares each running queue worker and conversation (working, checks or talking, with a pane) with `seen` (by item
 /// id and pane: whether its screen showed a question or permission prompt) and returns what it saw now.
 fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashMap<(i64, String), bool> {
@@ -117,7 +107,7 @@ fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashM
 }
 
 /// One pass, taking `PR_PASS`: compares each pull request in each project folder's GitHub repository that is marked
-/// `involved` or has its branch checked out in a linked working tree (as App.tsx's count) with `seen` (by `origin`
+/// `involved` or has its branch checked out in a linked working tree (as the page's count) with `seen` (by `origin`
 /// URL, then number: whether it was ready to merge), records the new state there, and notifies when it became ready. A
 /// repository missing from `seen` has not been read yet. Each repository is read once, the reads spread across the
 /// pass. A repository whose list cannot be read keeps its old entries; when GitHub reports its rate limit, the rest of
@@ -148,16 +138,11 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
                 let trees = git::repo(Path::new(folder)).map(|r| r.worktrees).unwrap_or_default();
                 // Read per repository, not per pass: the pass spreads over `PR_PASS`.
                 let items = with_db(&app.state::<Db>(), db::all_queue_items).unwrap_or_default();
-                let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
-                let busy: Vec<&str> = items
-                    .iter()
-                    .filter(|i| i.project_id == project.id && (matches!(i.state.as_str(), "working" | "checks") || deklonked(i.id)))
-                    .filter_map(|i| i.branch.as_deref())
-                    .collect();
+                let busy = crate::queue::busy_branches(&items, &project.id);
                 let checked_out = |pr: &serde_json::Value| trees.iter().any(|w| w.branch.is_some() && w.branch.as_deref() == pr["headRefName"].as_str());
                 for pr in prs.as_array().into_iter().flatten().filter(|pr| pr["involved"] == true || checked_out(pr)) {
                     let Some(n) = pr["number"].as_u64() else { continue };
-                    let ready = ready_to_merge(pr, &busy);
+                    let ready = crate::queue::ready_to_merge(pr, &busy);
                     let was = known.insert(n, ready);
                     // New since the app started: save its view now, so it opens at once when clicked.
                     if !first && was.is_none() {
@@ -190,14 +175,3 @@ fn origin(folder: &str) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_pull_request_with_a_queue_worker_on_its_branch_is_not_ready() {
-        let pr = serde_json::json!({"headRefName": "q1-fix", "checks": {"state": "passed"}, "isDraft": false, "mergeable": "MERGEABLE"});
-        assert!(ready_to_merge(&pr, &["other"]));
-        assert!(!ready_to_merge(&pr, &["other", "q1-fix"]));
-    }
-}

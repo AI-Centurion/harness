@@ -352,6 +352,37 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     Ok(items)
 }
 
+/// The branches of project `project`'s queue items that hold their pull request back from merging (`ready_to_merge`):
+/// a worker on it (`working`, or `checks` while its checks run), or an item still open (`review` or `talking`) whose
+/// live deklonk item has not finished. `items` is every unarchived item (`db::all_queue_items`).
+pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'a str> {
+    let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
+    let busy = |i: &QueueItem| match i.state.as_str() {
+        "working" | "checks" => true,
+        "review" | "talking" => deklonked(i.id),
+        _ => false,
+    };
+    items.iter().filter(|i| i.project_id == project && busy(i)).filter_map(|i| i.branch.as_deref()).collect()
+}
+
+/// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
+/// none), not a draft, no conflict with the default branch, and its branch not in `busy` (`busy_branches`).
+pub(crate) fn ready_to_merge(pr: &Value, busy: &[&str]) -> bool {
+    pr["state"] != "MERGED"
+        && matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
+        && pr["isDraft"] != true
+        && pr["mergeable"] != "CONFLICTING"
+        && !pr["headRefName"].as_str().is_some_and(|b| busy.contains(&b))
+}
+
+/// Sets `readyToMerge` (`ready_to_merge`) on each pull request in the list `prs`, which the page and the phone read.
+pub(crate) fn mark_ready(prs: &mut Value, busy: &[&str]) {
+    for pr in prs.as_array_mut().into_iter().flatten() {
+        let ready = ready_to_merge(pr, busy);
+        pr["readyToMerge"] = ready.into();
+    }
+}
+
 /// Every project's queue items, each running worker's and conversation's `step` set to the description of its newest
 /// tool call (`sessions::last_intent`), not the command, which
 /// the page shows under its name as what it is doing now.
@@ -2460,7 +2491,7 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
     use serde_json::{json, Value};
     use std::collections::{HashMap, HashSet};
     use std::path::Path;
@@ -2607,6 +2638,43 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work_on_its_branch() {
+        let on = |id, state: &str, branch: &str| QueueItem { branch: Some(branch.into()), ..item(id, "p", state) };
+        let items = [
+            on(1, "working", "worked"),
+            on(2, "checks", "kept"),
+            on(3, "review", "deklonked"),
+            // The deklonk item itself, its worker gone while its own checks run: still on its branch.
+            QueueItem { kind: Some("deklonk".into()), parent_id: Some(3), ..on(4, "checks", "deklonk-3") },
+            on(5, "review", "reviewed"),
+            on(6, "done", "finished"),
+            QueueItem { project_id: "other".into(), ..on(7, "working", "elsewhere") },
+        ];
+        let busy = busy_branches(&items, "p");
+        assert_eq!(busy, ["worked", "kept", "deklonked", "deklonk-3"]);
+        let pr = |branch: &str| json!({"headRefName": branch, "checks": {"state": "passed"}, "isDraft": false, "mergeable": "MERGEABLE"});
+        let with = |branch: &str, key: &str, v: Value| {
+            let mut p = pr(branch);
+            p[key] = v;
+            p
+        };
+        assert!(ready_to_merge(&pr("reviewed"), &busy));
+        assert!(ready_to_merge(&pr("elsewhere"), &busy));
+        assert!(ready_to_merge(&with("x", "checks", json!({"state": "none"})), &busy));
+        assert!(!ready_to_merge(&with("x", "isDraft", json!(true)), &busy));
+        assert!(!ready_to_merge(&with("x", "state", json!("MERGED")), &busy));
+        assert!(!ready_to_merge(&with("x", "mergeable", json!("CONFLICTING")), &busy));
+        assert!(!ready_to_merge(&with("x", "checks", json!({"state": "pending"})), &busy));
+        assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
+        for b in ["worked", "kept", "deklonked", "deklonk-3"] {
+            assert!(!ready_to_merge(&pr(b), &busy), "{b}");
+        }
+        let mut list = json!([pr("reviewed"), pr("worked")]);
+        mark_ready(&mut list, &busy);
+        assert_eq!((&list[0]["readyToMerge"], &list[1]["readyToMerge"]), (&json!(true), &json!(false)));
+    }
 
     #[test]
     fn only_a_fable_worker_is_told_how_to_add_queue_items() {
