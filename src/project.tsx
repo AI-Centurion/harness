@@ -654,15 +654,21 @@ function MergeNotes({ notes, onDismiss }: { notes: string[]; onDismiss: (i: numb
   ));
 }
 
-// What the spinner says of the agents working on a pull request.
+// What the status line says of the agents working on a pull request.
 const describeWorkingAgents = (on: AgentWork[]) => (on.length === 1 ? on[0].text || `${on[0].name} is working on this` : "Agents are working on this");
 
-// The mark before a pull request: merged, an agent working or waiting on it, or its checks.
+// What is spinning on a pull request, for the line under its row: the agents' step, else running checks.
+function prStatus(p: FolderPr, agents: AgentWork[]) {
+  if (p.state === "MERGED") return null;
+  const working = agents.filter((w) => w.working);
+  return working.length ? describeWorkingAgents(working) : p.checks.state === "pending" ? "Running checks" : null;
+}
+
+// The mark before a pull request: merged, an agent waiting on it, or its checks.
 function PrMark({ p, agents, gap }: { p: FolderPr; agents: AgentWork[]; gap: boolean }) {
   if (p.state === "MERGED") return <MergedMark />;
-  if (agents.length === 0 || p.checks.state === "pending")
+  if (agents.length === 0 || p.checks.state === "pending" || agents.some((w) => w.working))
     return <ChecksMark checks={p.checks} conflict={p.mergeable === "CONFLICTING"} gap={gap} locked={p.mergeStateStatus === "BLOCKED"} />;
-  if (agents.some((w) => w.working)) return <span className="spinner" role="img" aria-label={describeWorkingAgents(agents)} title={describeWorkingAgents(agents)} />;
   return <span className="hourglass" role="img" aria-label="Waiting" title="Waiting">⏳</span>;
 }
 
@@ -790,21 +796,29 @@ type PrRowProps = {
   stripe: boolean;
   relevant: boolean;
   current: boolean;
+  status: string | null;
   onOpen: () => void;
   children: ReactNode;
 };
 
-function PrRow({ p, depth, stripe, relevant, current, onOpen, children }: PrRowProps) {
+function PrRow({ p, depth, stripe, relevant, current, status, onOpen, children }: PrRowProps) {
+  const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
     <li className={stripe ? "stripe" : undefined} title={p.title}>
       <button
         className={relevant ? "item pr relevant" : "item pr"}
-        style={depth ? ({ "--depth": depth } as CSSProperties) : undefined}
+        style={style}
         aria-current={current ? "true" : undefined}
         onClick={onOpen}
       >
         {children}
       </button>
+      {status && (
+        <div className="pr-status" style={style}>
+          <span className="spinner" aria-hidden="true" />
+          <span className="pr-status-text" title={status}>{status}</span>
+        </div>
+      )}
     </li>
   );
 }
@@ -860,6 +874,7 @@ function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onVie
           stripe={i % 2 === 1}
           relevant={relevant(p)}
           current={isOpen(p)}
+          status={prStatus(p, workOn(workers, p.headRefName))}
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
