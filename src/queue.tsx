@@ -631,7 +631,7 @@ function QueueColumn({
       </section>
       <section className={drag?.to === "next" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="next">
         {heading("Next", "unread")}
-        {next.length ? list(next, "next") : !archive && <p className="muted queue-empty">Nothing here.</p>}
+        {next.length > 0 && list(next, "next")}
       </section>
       {clarify.length > 0 && (
         <section className="queue-section">
@@ -641,7 +641,7 @@ function QueueColumn({
       )}
       <section className={drag?.to === "overnight" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="overnight">
         {heading("Overnight", "unread")}
-        {overnight.length ? list(overnight, "overnight") : !archive && <p className="muted queue-empty">Nothing here.</p>}
+        {overnight.length > 0 && list(overnight, "overnight")}
       </section>
       <section className="queue-section queue-archive">
         <h3>
