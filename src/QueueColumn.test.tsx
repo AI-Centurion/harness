@@ -1,0 +1,925 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { QueueColumn } from "./queue";
+import type { QueueItem } from "./util";
+
+let nextId = 1;
+const item = (over: Partial<QueueItem> = {}): QueueItem => ({
+  id: nextId++,
+  project_id: "p",
+  state: "queued",
+  text: "Do the thing\nmore",
+  images: [],
+  clarify: [],
+  name: null,
+  description: null,
+  persona: null,
+  model: null,
+  model_reason: null,
+  size: null,
+  overlaps: [],
+  note: null,
+  error: null,
+  updated_at: "",
+  step: null,
+  agent_working: false,
+  agent_asking: false,
+  agent_asked: null,
+  agent_tokens: null,
+  worker_pane: null,
+  agent_kind: null,
+  agent_folder: null,
+  worker_session_id: null,
+  branch: null,
+  worktree: null,
+  worker_report: null,
+  pr_number: null,
+  pr_url: null,
+  pr_folder: null,
+  category: null,
+  added_by: null,
+  overnight: false,
+  paused: false,
+  wait: null,
+  created_at: "",
+  kind: null,
+  merged_prs: [],
+  deklonk: null,
+  archived_at: null,
+  deleted: false,
+  mode: null,
+  group_id: null,
+  parent_id: null,
+  spawn_type: null,
+  spawn_kind: null,
+  waiting: null,
+  waiting_since: null,
+  ...over,
+});
+
+type Props = Parameters<typeof QueueColumn>[0];
+const props = (over: Partial<Props> = {}): Props => ({
+  project: "proj",
+  name: "Harness",
+  items: [],
+  error: null,
+  personas: null,
+  phone: false,
+  width: null,
+  open: null,
+  ahead: null,
+  paused: false,
+  limit: null,
+  call: vi.fn(async () => true),
+  added: 0,
+  onOpen: vi.fn(),
+  onDelete: vi.fn(),
+  onPr: vi.fn(),
+  unread: new Set(),
+  target: null,
+  onTargetShown: vi.fn(),
+  onNewItem: vi.fn(),
+  ...over,
+});
+
+const show = (over: Partial<Props> = {}) => {
+  const p = props(over);
+  const r = render(<QueueColumn {...p} />);
+  return { ...r, p, aside: r.container.querySelector("aside")!, rerender: (more: Partial<Props>) => r.rerender(<QueueColumn {...p} {...more} />) };
+};
+const settle = () => act(async () => {});
+const li = (id: number) => document.querySelector<HTMLLIElement>(`li[data-id="${id}"]`)!;
+const section = (to: string) => document.querySelector<HTMLElement>(`section[data-to="${to}"]`)!;
+const heading = (label: string) => screen.getByRole("heading", { name: label });
+const btn = (name: string | RegExp, el: HTMLElement = document.body) => within(el).getByRole("button", { name });
+
+let frames: FrameRequestCallback[];
+beforeEach(() => {
+  localStorage.clear();
+  frames = [];
+  vi.stubGlobal("requestAnimationFrame", vi.fn((cb: FrameRequestCallback) => frames.push(cb)));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  vi.mocked(invoke).mockImplementation(quiet);
+});
+// Every command resolves to undefined, but the judge's verdicts to none.
+const quiet = async (cmd: string) => (cmd === "pr_verdicts" ? [] : undefined);
+afterEach(() => vi.unstubAllGlobals());
+
+// --- the head ---
+
+test("names the queue and adds an item from New item", () => {
+  const { p, aside } = show();
+  expect(aside.getAttribute("aria-label")).toBe("Queue of Harness");
+  expect(aside.id).toBe("queue");
+  expect(aside.className).toBe("queue");
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Queue");
+  const add = btn("New item");
+  expect(add.title).toBe("Add an item to the project's queue.");
+  fireEvent.click(add);
+  expect(p.onNewItem).toHaveBeenCalledTimes(1);
+});
+
+test("starts on the list on a desktop and saves the grid once chosen", () => {
+  const { aside } = show();
+  expect(btn("List view").getAttribute("aria-pressed")).toBe("true");
+  expect(btn("Grid view").getAttribute("aria-pressed")).toBe("false");
+  expect(localStorage.getItem("queueView")).toBe("list");
+  fireEvent.click(btn("Grid view"));
+  expect(aside.className).toBe("queue grid");
+  expect(btn("Grid view").getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem("queueView")).toBe("grid");
+  fireEvent.click(btn("List view"));
+  expect(aside.className).toBe("queue");
+  expect(localStorage.getItem("queueView")).toBe("list");
+});
+
+test("starts on the grid on the phone, and on the saved view when there is one", () => {
+  const { aside, unmount } = show({ phone: true });
+  expect(aside.className).toBe("queue grid");
+  unmount();
+  localStorage.setItem("queueView", "list");
+  expect(show({ phone: true }).aside.className).toBe("queue");
+});
+
+test("a narrow queue shows the grid without saving it, and a narrower one in one column", () => {
+  const { aside, rerender } = show({ width: 379 });
+  expect(aside.className).toBe("queue grid fit");
+  expect(btn("Grid view").getAttribute("aria-pressed")).toBe("true");
+  expect(btn("List view").getAttribute("aria-pressed")).toBe("false");
+  expect(localStorage.getItem("queueView")).toBe("list");
+  rerender({ width: 259 });
+  expect(aside.className).toBe("queue grid fit one-col");
+  rerender({ width: 260 });
+  expect(aside.className).toBe("queue grid fit");
+  rerender({ width: 380 });
+  expect(aside.className).toBe("queue");
+});
+
+test("a saved grid on a wide queue is not fit", () => {
+  localStorage.setItem("queueView", "grid");
+  expect(show({ width: 400 }).aside.className).toBe("queue grid");
+});
+
+test("pauses a running queue", () => {
+  const { p } = show();
+  const b = btn("Pause the queue");
+  expect(b.title).toBe("Pause the queue");
+  expect(b.getAttribute("aria-pressed")).toBe("false");
+  expect(b.querySelector("svg")).toBeTruthy();
+  fireEvent.click(b);
+  expect(p.call).toHaveBeenCalledWith("set_queue_paused", { project: "proj", on: true });
+  expect(screen.queryByText(/^Paused: /)).toBeNull();
+});
+
+test("resumes a paused queue and says nothing new starts, not who it waits for", () => {
+  const { p } = show({ paused: true, ahead: ["Other", 2] });
+  const b = btn("Resume the queue");
+  expect(b.title).toBe("Resume the queue");
+  expect(b.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(b);
+  expect(p.call).toHaveBeenCalledWith("set_queue_paused", { project: "proj", on: false });
+  expect(screen.getByText("Paused: no new item starts. Items already working carry on.").className).toBe("muted queue-ahead");
+  expect(screen.queryByText(/Waiting for Other/)).toBeNull();
+});
+
+test("says which project it waits for and how many items are ahead", () => {
+  const { rerender } = show({ ahead: ["Other", 2] });
+  expect(screen.getByText("Waiting for Other: 2 items ahead").className).toBe("muted queue-ahead");
+  rerender({ ahead: ["Other", 1] });
+  expect(screen.getByText("Waiting for Other: 1 item ahead")).toBeTruthy();
+  rerender({ ahead: null });
+  expect(screen.queryByText(/Waiting for/)).toBeNull();
+});
+
+test("shows the error as an alert", () => {
+  const { rerender } = show({ error: "It broke" });
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toBe("It broke");
+  expect(alert.className).toBe("error");
+  rerender({ error: null });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// --- sections ---
+
+test("an empty queue has Working, Next, Overnight and Archive, and nothing in them", () => {
+  show();
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Working", "Next", "Overnight", "Archive"]);
+  expect(heading("Working").className).toBe("queue-heading-working");
+  expect(heading("Next").className).toBe("queue-heading-unread");
+  expect(heading("Overnight").className).toBe("queue-heading-unread");
+  expect(within(section("next")).getByText("Nothing here.").className).toBe("muted queue-empty");
+  expect(within(section("overnight")).getByText("Nothing here.")).toBeTruthy();
+  expect(section("working").querySelector("ol")).toBeNull();
+  expect(section("working").className).toBe("queue-section");
+});
+
+test("puts each item in its section", () => {
+  const items = [
+    item({ id: 101, state: "review" }),
+    item({ id: 102, state: "working" }),
+    item({ id: 103, state: "checks" }),
+    item({ id: 104, state: "queued" }),
+    item({ id: 105, state: "clarify" }),
+    item({ id: 106, state: "queued", overnight: true }),
+    item({ id: 107, state: "working", overnight: true }),
+    item({ id: 108, state: "failed" }),
+  ];
+  show({ items });
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Review", "Working", "Next", "Clarify", "Overnight", "Archive"]);
+  expect(heading("Review").className).toBe("queue-heading-review");
+  expect(heading("Clarify").className).toBe("queue-heading-clarify");
+  const ids = (el: Element) => [...el.querySelectorAll("li")].map((l) => Number(l.dataset.id));
+  expect(ids(heading("Review").closest("section")!)).toEqual([101]);
+  expect(ids(section("working"))).toEqual([102, 103, 107]);
+  expect(ids(section("next"))).toEqual([104, 108]);
+  expect(ids(heading("Clarify").closest("section")!)).toEqual([105]);
+  expect(ids(section("overnight"))).toEqual([106]);
+  // Only rows without a worker take a drop, and only in Next and Overnight.
+  expect(li(101).dataset.to).toBeUndefined();
+  expect(li(102).dataset.to).toBeUndefined();
+  expect(li(104).dataset.to).toBe("next");
+  expect(li(105).dataset.to).toBeUndefined();
+  expect(li(106).dataset.to).toBe("overnight");
+  expect(within(section("next")).queryByText("Nothing here.")).toBeNull();
+  expect(within(section("overnight")).queryByText("Nothing here.")).toBeNull();
+});
+
+test("sets how many items are worked on at a time", () => {
+  const { p, rerender } = show({ limit: [2, 4] });
+  const select = screen.getByRole("combobox", { name: "Items worked on at a time" }) as HTMLSelectElement;
+  expect(select.title).toBe("Items worked on at a time");
+  expect([...select.options].map((o) => o.value)).toEqual(["0", "1", "2", "3", "4"]);
+  expect([...select.options].map((o) => o.textContent)).toEqual(["0", "1", "2", "3", "4"]);
+  expect(select.value).toBe("2");
+  fireEvent.change(select, { target: { value: "3" } });
+  expect(p.call).toHaveBeenCalledWith("set_queue_working_limit", { n: 3 });
+  rerender({ limit: null });
+  expect(screen.queryByRole("combobox", { name: "Items worked on at a time" })).toBeNull();
+});
+
+// --- the archive ---
+
+test("opening the archive folds the other sections under headings that close it", async () => {
+  const { aside } = show({ items: [item({ id: 9 })], limit: [1, 2] });
+  const archive = btn("Archive");
+  expect(archive.getAttribute("aria-expanded")).toBe("false");
+  const folds = () => [...aside.querySelectorAll<HTMLElement>(".slide.queue-fold")].map((f) => [f.dataset.open, f.hasAttribute("inert")]);
+  expect(folds()).toEqual([["true", false], ["true", false], ["false", true]]);
+  expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("list_archived_queue", expect.anything());
+  expect(within(heading("Next")).queryByRole("button")).toBeNull();
+  fireEvent.click(archive);
+  await settle();
+  expect(archive.getAttribute("aria-expanded")).toBe("true");
+  expect(aside.className).toBe("queue archive-open");
+  expect(folds()).toEqual([["false", true], ["false", true], ["true", false]]);
+  expect(screen.queryByRole("combobox", { name: "Items worked on at a time" })).toBeNull();
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false });
+  fireEvent.click(btn("Next", heading("Next")));
+  expect(archive.getAttribute("aria-expanded")).toBe("false");
+  expect(aside.className).toBe("queue");
+  expect(folds()).toEqual([["true", false], ["true", false], ["false", true]]);
+  // Reopening keeps the archive it fetched.
+  fireEvent.click(archive);
+  fireEvent.click(archive);
+  await settle();
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_archived_queue")).toHaveLength(1);
+});
+
+test("the archive is a list even in the grid, and the view buttons close it", () => {
+  localStorage.setItem("queueView", "grid");
+  const { aside } = show({ items: [item({ id: 5, state: "review" })] });
+  expect(aside.className).toBe("queue grid");
+  fireEvent.click(btn("Archive"));
+  expect(aside.className).toBe("queue archive-open");
+  fireEvent.click(btn("Review", heading("Review")));
+  expect(aside.className).toBe("queue grid");
+  fireEvent.click(btn("Archive"));
+  fireEvent.click(btn("Grid view"));
+  expect(aside.className).toBe("queue grid");
+  fireEvent.click(btn("Archive"));
+  fireEvent.click(btn("List view"));
+  expect(aside.className).toBe("queue");
+  expect(btn("Archive").getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a link to an archived item opens the archive", async () => {
+  const { aside, rerender } = show();
+  rerender({ target: { id: 3, deleted: true } });
+  await settle();
+  expect(aside.className).toBe("queue archive-open");
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: true });
+});
+
+// --- scrolling to an added item ---
+
+test("scrolls to the bottom once the item the user added arrives", () => {
+  const a = item();
+  const { aside, rerender } = show({ items: [a] });
+  let top = 0;
+  Object.defineProperty(aside, "scrollTop", { get: () => top, set: (v) => (top = v), configurable: true });
+  Object.defineProperty(aside, "scrollHeight", { value: 500, configurable: true });
+  // A new item that the user did not add does not scroll.
+  const b = item();
+  rerender({ items: [a, b] });
+  expect(top).toBe(0);
+  rerender({ items: [a, b], added: 1 });
+  expect(top).toBe(0);
+  rerender({ items: [a, b, item()], added: 1 });
+  expect(top).toBe(500);
+  top = 7;
+  rerender({ items: [a, b, item(), item()], added: 1 });
+  expect(top).toBe(7);
+});
+
+// --- rows ---
+
+test("a queued row shows its number, state, menus and brief", () => {
+  const q = item({ id: 12, description: "Fix it", model: "opus", size: "small" });
+  const { p } = show({ items: [q], personas: [{ name: "dev", description: "", model: "", tools: "", body: "" }] });
+  const row = li(12);
+  expect(row.className).toBe("queue-item queued movable");
+  expect(row.dataset.movable).toBe("true");
+  expect(row.querySelector(".queue-state")!.textContent).toBe("T12 Queued");
+  expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
+  expect(within(row).getByRole("combobox", { name: "Persona" })).toBeTruthy();
+  expect(within(row).getByRole("combobox", { name: "Size" })).toBeTruthy();
+  expect(row.querySelector(".queue-blocked")).toBeNull();
+  fireEvent.click(btn("Brief", row));
+  expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
+  const title = btn("Fix it", row);
+  expect(title.className).toBe("queue-title");
+  expect(title.title).toBe("Show the brief");
+  fireEvent.click(title);
+  expect(p.onOpen).toHaveBeenCalledTimes(2);
+  expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
+});
+
+test("a queued row waiting for running items says which", () => {
+  const w1 = item({ id: 1, state: "working", description: "One" });
+  const w2 = item({ id: 2, state: "working", text: "Two\nrest" });
+  const done = item({ id: 3, state: "checks" });
+  const q = item({ id: 4, overlaps: [1, 2, 3] });
+  const free = item({ id: 5, overlaps: [3] });
+  show({ items: [w1, w2, done, q, free] });
+  const blocked = li(4).querySelector<HTMLElement>(".queue-blocked")!;
+  expect(blocked.title).toBe("Waiting for 1: One; 2: Two");
+  expect(blocked.getAttribute("aria-label")).toBe("Waiting for 1: One; 2: Two");
+  expect(blocked.getAttribute("role")).toBe("img");
+  expect(blocked.textContent).toBe("⏳");
+  expect(li(5).querySelector(".queue-blocked")).toBeNull();
+});
+
+test("a hold row has the menus and a brief button and is not movable", () => {
+  const { p } = show({ items: [item({ id: 6, state: "hold", text: "" })] });
+  const row = li(6);
+  expect(row.className).toBe("queue-item hold");
+  expect(row.dataset.movable).toBeUndefined();
+  expect(row.querySelector(".queue-state")!.textContent).toBe("T6 Changing");
+  expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
+  fireEvent.click(btn("Brief", row));
+  expect(p.onOpen).toHaveBeenLastCalledWith(6, true);
+  expect(btn("Images only", row)).toBeTruthy();
+});
+
+test("the state line marks what waits, what is unread, what waits for a tree, and the item's kind", () => {
+  const items = [
+    item({ id: 1, agent_asking: true, waiting: "all 4 in use", category: "bug", overnight: true }),
+    item({ id: 2, state: "clarify", category: "feature" }),
+    item({ id: 3, category: "chore", paused: true }),
+  ];
+  show({ items, unread: new Set(["q\n2"]) });
+  const s1 = li(1).querySelector(".queue-state")!;
+  expect(s1.querySelector('[aria-label="Waiting for you"]')!.className).toBe("dot");
+  expect(s1.querySelector('[aria-label="Unread"]')).toBeNull();
+  expect(s1.querySelector("svg.sad-panda title")!.textContent).toBe("Waiting for a working tree: all 4 in use");
+  expect(s1.querySelector(".kind-bug")!.textContent).toBe("Bug");
+  expect(s1.querySelector(".kind-overnight")!.textContent).toBe("Overnight");
+  expect(s1.textContent).toBe("Waiting for a working tree: all 4 in useT1 QueuedBugOvernight");
+  const s2 = li(2).querySelector(".queue-state")!;
+  expect(s2.querySelector('[aria-label="Waiting for you"]')).toBeTruthy();
+  expect(s2.querySelector('[aria-label="Unread"]')!.className).toBe("dot unread");
+  expect(s2.querySelector(".kind-feature")!.textContent).toBe("Feature");
+  expect(s2.querySelector(".sad-panda")).toBeNull();
+  const s3 = li(3).querySelector(".queue-state")!;
+  expect(s3.querySelector(".dot")).toBeNull();
+  expect(s3.textContent).toBe("T3 QueuedChorePaused");
+  expect(s3.querySelector(".kind-paused")!.textContent).toBe("Paused");
+  expect(li(3).className).toBe("queue-item queued paused movable");
+});
+
+test("a queued item that may not start yet says how long, unless it is paused", () => {
+  show({ items: [item({ id: 1, wait: 30 }), item({ id: 2, wait: 30, paused: true }), item({ id: 3, state: "hold", wait: 30 })] });
+  expect(li(1).querySelector(".queue-state")!.textContent).toBe("T1 Paused for analysis for 30 s");
+  expect(li(1).className).toBe("queue-item queued delayed movable");
+  expect(li(2).className).toBe("queue-item queued paused movable");
+  expect(li(3).querySelector(".queue-state")!.textContent).toBe("T3 Changing");
+  expect(li(3).className).toBe("queue-item hold");
+});
+
+test("a triaging row spins and says what the triager does", () => {
+  show({ items: [item({ id: 1, state: "triaging", step: "Reading" }), item({ id: 2, state: "triaging" })] });
+  const s1 = li(1).querySelector(".queue-state")!;
+  expect(s1.querySelector(".spinner")!.getAttribute("aria-hidden")).toBe("true");
+  expect(s1.querySelector(".queue-step")!.textContent).toBe(": Reading");
+  expect(s1.textContent).toBe("T1 Triaging: Reading");
+  expect(li(2).querySelector(".queue-step")).toBeNull();
+  expect(li(2).className).toBe("queue-item triaging movable");
+  // Triaging rows are neither queued nor hold: only the state line, no menus.
+  expect(within(li(2)).queryByRole("combobox")).toBeNull();
+  expect(li(2).firstElementChild!.className).toBe("queue-state");
+});
+
+test("marks Fable's rows and the open one", () => {
+  show({ items: [item({ id: 1, model: "fable" }), item({ id: 2, model: "opus" })], open: 2 });
+  expect(li(1).className).toBe("queue-item queued fable movable");
+  expect(li(2).className).toBe("queue-item queued movable open");
+});
+
+test("a working row shows its badges and opens its brief, agent and pull request", () => {
+  const w = item({ id: 7, state: "working", model: "opus", persona: "dev", size: "large", description: "Build" });
+  const { p } = show({ items: [w] });
+  const row = li(7);
+  expect(row.className).toBe("queue-item working");
+  expect(row.dataset.movable).toBeUndefined();
+  const badges = [...row.querySelectorAll(".queue-lead .queue-badge")];
+  expect(badges.map((b) => [b.textContent, b.className])).toEqual([
+    ["opus", "queue-badge model"],
+    ["dev", "queue-badge"],
+    ["large", "queue-badge"],
+  ]);
+  expect(within(row).queryByRole("combobox")).toBeNull();
+  fireEvent.click(btn("Brief", row));
+  expect(p.onOpen).toHaveBeenLastCalledWith(7, true);
+  fireEvent.click(btn("Agent", row));
+  expect(p.onOpen).toHaveBeenLastCalledWith(7);
+  expect(within(row).queryByRole("button", { name: /^PR/ })).toBeNull();
+  const title = btn("Build", row);
+  expect(title.title).toBe("Show the agent");
+  fireEvent.click(title);
+  expect(p.onOpen).toHaveBeenCalledTimes(3);
+  expect(p.onOpen).toHaveBeenLastCalledWith(7);
+});
+
+test("a working row without badges shows none", () => {
+  show({ items: [item({ id: 7, state: "working" })] });
+  expect(li(7).querySelectorAll(".queue-lead .queue-badge")).toHaveLength(0);
+});
+
+test("a pull request on this Mac opens in Harness", () => {
+  const w = item({ id: 8, state: "checks", pr_number: 42, pr_folder: "/repo", pr_url: "https://x/42", description: "PR item" });
+  const { p } = show({ items: [w] });
+  const row = li(8);
+  expect(row.querySelector(".queue-state")!.textContent).toBe("T8 Checks running");
+  fireEvent.click(btn("PR #42", row));
+  expect(p.onPr).toHaveBeenLastCalledWith(42, "/repo");
+  const title = btn("PR item", row);
+  expect(title.title).toBe("Show the pull request");
+  fireEvent.click(title);
+  expect(p.onPr).toHaveBeenCalledTimes(2);
+  expect(p.onOpen).not.toHaveBeenCalled();
+  expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("open_url", expect.anything());
+});
+
+test("a pull request elsewhere opens in the browser, and one with neither does nothing", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "open_url") throw new Error("no");
+    return quiet(cmd);
+  });
+  const { p } = show({ items: [item({ id: 9, state: "working", pr_number: 43, pr_url: "https://x/43" }), item({ id: 10, state: "working", pr_number: 44 })] });
+  fireEvent.click(btn("PR #43", li(9)));
+  await settle();
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_url", { url: "https://x/43" });
+  fireEvent.click(btn("PR #44", li(10)));
+  await settle();
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_url")).toHaveLength(1);
+  expect(p.onPr).not.toHaveBeenCalled();
+});
+
+test("a robot marks items Fable added and pull requests the judge lets merge", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+    cmd === "pr_verdicts"
+      ? [
+          { folder: "/r", number: 1, head: "h", yes: true, reason: "small" },
+          { folder: "/r", number: 2, head: "h", yes: false, reason: "no" },
+          { folder: "/other", number: 3, head: "h", yes: true, reason: "x" },
+        ]
+      : undefined,
+  );
+  show({
+    items: [
+      item({ id: 1, state: "review", pr_number: 1, pr_folder: "/r", added_by: "cleanup" }),
+      item({ id: 2, state: "review", pr_number: 2, pr_folder: "/r" }),
+      item({ id: 3, state: "review", pr_number: 3, pr_folder: "/r" }),
+      item({ id: 4, state: "review", pr_number: 1, pr_folder: "/r" }),
+      item({ id: 5, added_by: "cleanup" }),
+    ],
+  });
+  await settle();
+  const robot = (id: number) => li(id).querySelector<HTMLElement>(".queue-title .robot-head");
+  expect(robot(1)!.title).toBe("Added by Fable. Would merge by itself: small");
+  expect(robot(2)).toBeNull();
+  expect(robot(3)).toBeNull();
+  expect(robot(4)!.title).toBe("Would merge by itself: small");
+  expect(robot(5)!.title).toBe("Added by Fable");
+  expect(li(4).querySelector(".queue-title")!.textContent).toBe("🤖Do the thing");
+});
+
+test("a failed triage shows why and retries or deletes", () => {
+  const f = item({ id: 11, state: "failed", error: "Bad brief" });
+  const { p } = show({ items: [f, item({ id: 12, state: "failed" })] });
+  const row = li(11);
+  expect(row.className).toBe("queue-item failed movable");
+  expect(row.querySelector(".queue-state")!.textContent).toBe("T11 Triage failed");
+  expect(row.querySelector("p.error")!.textContent).toBe("Bad brief");
+  fireEvent.click(btn("Retry", row));
+  expect(p.call).toHaveBeenLastCalledWith("retry_queue_item", { id: 11 });
+  fireEvent.click(btn("Delete", row));
+  expect(p.onDelete).toHaveBeenLastCalledWith(f);
+  expect(li(12).querySelector("p.error")).toBeNull();
+  expect(btn("Retry", li(12))).toBeTruthy();
+});
+
+test("a proposed item is added or discarded", () => {
+  const { p } = show({ items: [item({ id: 13, state: "proposed" })] });
+  const row = li(13);
+  expect(row.className).toBe("queue-item proposed");
+  expect(row.querySelector(".queue-state")!.textContent).toBe("T13 Proposed");
+  fireEvent.click(btn("Add", row));
+  expect(p.call).toHaveBeenLastCalledWith("confirm_queue_item", { id: 13 });
+  fireEvent.click(btn("Discard", row));
+  expect(p.call).toHaveBeenLastCalledWith("delete_queue_item", { id: 13 });
+});
+
+test("failed and stopped work retries or deletes; only failed work shows its error", () => {
+  const wf = item({ id: 14, state: "work_failed", error: "Crashed" });
+  const st = item({ id: 15, state: "stopped", error: "Old" });
+  const { p } = show({ items: [wf, st, item({ id: 16, state: "work_failed" })] });
+  expect(li(14).querySelector(".queue-state")!.textContent).toBe("T14 Work failed");
+  expect(li(14).querySelector("p.error")!.textContent).toBe("Crashed");
+  expect(li(15).querySelector(".queue-state")!.textContent).toBe("T15 Stopped");
+  expect(li(15).querySelector("p.error")).toBeNull();
+  expect(li(16).querySelector("p.error")).toBeNull();
+  fireEvent.click(btn("Retry", li(14)));
+  expect(p.call).toHaveBeenLastCalledWith("retry_work", { id: 14 });
+  fireEvent.click(btn("Delete", li(15)));
+  expect(p.onDelete).toHaveBeenLastCalledWith(st);
+  fireEvent.click(btn("Retry", li(15)));
+  expect(p.call).toHaveBeenLastCalledWith("retry_work", { id: 15 });
+  expect(li(14).className).toBe("queue-item work_failed");
+});
+
+test("the phone moves items to the top or bottom of their section", () => {
+  const items = [item({ id: 21 }), item({ id: 22, state: "triaging" }), item({ id: 23, state: "failed" }), item({ id: 24, state: "hold" })];
+  const { p } = show({ items, phone: true });
+  localStorage.setItem("queueView", "list");
+  fireEvent.click(btn("List view"));
+  expect(li(21).className).toBe("queue-item queued");
+  expect(li(21).dataset.movable).toBeUndefined();
+  expect(btn("Move to top", li(21))).toHaveProperty("disabled", true);
+  expect(btn("Move to bottom", li(21))).toHaveProperty("disabled", false);
+  expect(btn("Move to bottom", li(23))).toHaveProperty("disabled", false);
+  expect(btn("Move to top", li(23))).toHaveProperty("disabled", false);
+  fireEvent.click(btn("Move to top", li(23)));
+  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 23, before: 21 });
+  fireEvent.click(btn("Move to bottom", li(22)));
+  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 22, before: null });
+  expect(within(li(24)).queryByRole("button", { name: "Move to top" })).toBeNull();
+  // The last item that moves is the last of the section only when nothing follows it.
+  expect(btn("Move to bottom", li(23))).toHaveProperty("disabled", false);
+});
+
+test("the phone's last item cannot move to the bottom", () => {
+  show({ items: [item({ id: 31 }), item({ id: 32 })], phone: true });
+  fireEvent.click(btn("List view"));
+  expect(btn("Move to bottom", li(32))).toHaveProperty("disabled", true);
+  expect(btn("Move to top", li(32))).toHaveProperty("disabled", false);
+});
+
+test("a desktop row has no move buttons", () => {
+  show({ items: [item({ id: 33 })] });
+  expect(screen.queryByRole("button", { name: "Move to top" })).toBeNull();
+});
+
+// --- tiles ---
+
+test("a tile shows the title, its marks in the hover text, and opens like the row", () => {
+  localStorage.setItem("queueView", "grid");
+  const items = [
+    item({ id: 41, agent_asking: true, category: "bug", model: "opus", persona: "dev", size: "small", description: "Tile one", waiting: "busy" }),
+    item({ id: 42, state: "clarify" }),
+    item({ id: 43, state: "working", pr_number: 5, pr_folder: "/r" }),
+    item({ id: 44, state: "working" }),
+    item({ id: 45, model: "fable" }),
+  ];
+  const { p } = show({ items, unread: new Set(["q\n42"]) });
+  const t1 = li(41);
+  expect(t1.title).toBe("T41, Waiting for you, Queued, Bug, opus, dev, small");
+  expect(t1.textContent).toBe("Waiting for a working tree: busyTile one");
+  expect(t1.querySelector('.dot[aria-label="Waiting for you"]')).toBeTruthy();
+  expect(t1.querySelector(".queue-state")).toBeNull();
+  expect(t1.dataset.to).toBe("next");
+  expect(t1.dataset.movable).toBe("true");
+  expect(t1.className).toBe("queue-item queued movable");
+  const t2 = li(42);
+  expect(t2.title).toBe("T42, Waiting for you, Unread, Questions for you");
+  expect(t2.querySelector(".dot.unread")).toBeTruthy();
+  expect(t2.querySelector(".sad-panda")).toBeNull();
+  expect(li(45).title).toBe("T45, Queued, fable");
+  expect(li(45).querySelector(".dot")).toBeNull();
+  expect(li(43).dataset.to).toBeUndefined();
+  fireEvent.click(t1);
+  expect(p.onOpen).toHaveBeenLastCalledWith(41, true);
+  fireEvent.click(li(43));
+  expect(p.onPr).toHaveBeenLastCalledWith(5, "/r");
+  fireEvent.click(li(44));
+  expect(p.onOpen).toHaveBeenLastCalledWith(44);
+});
+
+// --- dragging ---
+
+// jsdom lays nothing out: the element under the pointer is whatever the test says.
+const under = (el: Element | null) => (document.elementFromPoint = vi.fn(() => el));
+const capture = vi.fn();
+const down = (el: Element, over: Partial<PointerEventInit> = {}) => fireEvent.pointerDown(el, { button: 0, pointerType: "mouse", clientX: 10, clientY: 10, pointerId: 1, ...over });
+const moveTo = (aside: Element, x: number, y: number, buttons = 1) => fireEvent.pointerMove(aside, { clientX: x, clientY: y, buttons, pointerId: 1 });
+const up = (aside: Element) => fireEvent.pointerUp(aside, { pointerId: 1 });
+beforeEach(() => {
+  HTMLElement.prototype.setPointerCapture = capture;
+});
+
+const dragSetup = (over: Partial<Props> = {}) => {
+  const items = [item({ id: 51, description: "A" }), item({ id: 52, description: "B" }), item({ id: 53, description: "C", overnight: true }), item({ id: 54, state: "working" }), item({ id: 55, state: "failed" })];
+  return { items, ...show({ items, ...over }) };
+};
+
+test("dragging a row onto another moves it before that row", () => {
+  const { aside, p } = dragSetup();
+  under(li(51));
+  down(li(52).querySelector(".queue-title")!);
+  moveTo(aside, 12, 13);
+  expect(document.elementFromPoint).not.toHaveBeenCalled();
+  expect(li(52).className).not.toContain("dragging");
+  moveTo(aside, 10, 20);
+  expect(capture).toHaveBeenCalledTimes(1);
+  expect(document.elementFromPoint).toHaveBeenLastCalledWith(10, 20);
+  expect(li(52).className).toBe("queue-item queued movable dragging");
+  expect(li(51).className).toBe("queue-item queued movable drop");
+  expect(section("next").className).toBe("queue-section");
+  moveTo(aside, 10, 25);
+  expect(capture).toHaveBeenCalledTimes(1);
+  expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+  up(aside);
+  expect(p.call).toHaveBeenCalledTimes(1);
+  expect(p.call).toHaveBeenCalledWith("move_queue_item", { id: 52, before: 51 });
+  expect(li(52).className).toBe("queue-item queued movable");
+  expect(cancelAnimationFrame).toHaveBeenCalled();
+});
+
+test("a drag starts once the pointer goes 5 px in either direction", () => {
+  const { aside } = dragSetup();
+  under(li(51));
+  down(li(52));
+  moveTo(aside, 14, 14);
+  expect(li(52).className).not.toContain("dragging");
+  moveTo(aside, 15, 10);
+  expect(li(52).className).toContain("dragging");
+  fireEvent.pointerCancel(aside);
+  expect(li(52).className).not.toContain("dragging");
+  down(li(52));
+  moveTo(aside, 10, 5);
+  expect(li(52).className).toContain("dragging");
+});
+
+test("dropping a row on itself moves nothing", () => {
+  const { aside, p } = dragSetup();
+  under(li(52));
+  down(li(52));
+  moveTo(aside, 10, 30);
+  expect(li(52).className).toBe("queue-item queued movable dragging");
+  up(aside);
+  expect(p.call).not.toHaveBeenCalled();
+});
+
+test("dropping on Working starts the item, unless its triage failed", () => {
+  const { aside, p } = dragSetup();
+  under(section("working"));
+  down(li(51));
+  moveTo(aside, 10, 30);
+  expect(section("working").className).toBe("queue-section drop");
+  up(aside);
+  expect(p.call).toHaveBeenCalledTimes(1);
+  expect(p.call).toHaveBeenCalledWith("start_queue_item", { id: 51 });
+  down(li(55));
+  moveTo(aside, 10, 30);
+  up(aside);
+  expect(p.call).toHaveBeenCalledTimes(1);
+});
+
+test("dropping into Overnight marks the item overnight, and back into Next unmarks it", () => {
+  const { aside, p } = dragSetup();
+  under(section("overnight"));
+  down(li(51));
+  moveTo(aside, 10, 30);
+  expect(section("overnight").className).toBe("queue-section drop");
+  expect(section("next").className).toBe("queue-section");
+  up(aside);
+  expect(p.call.mock.calls).toEqual([
+    ["set_queue_item_overnight", { id: 51, on: true }],
+    ["move_queue_item", { id: 51, before: null }],
+  ]);
+  vi.mocked(p.call).mockClear();
+  under(section("next"));
+  down(li(53));
+  moveTo(aside, 10, 30);
+  expect(section("next").className).toBe("queue-section drop");
+  up(aside);
+  expect(p.call.mock.calls).toEqual([
+    ["set_queue_item_overnight", { id: 53, on: false }],
+    ["move_queue_item", { id: 53, before: null }],
+  ]);
+  vi.mocked(p.call).mockClear();
+  // Within its own section it only moves.
+  under(section("next"));
+  down(li(51));
+  moveTo(aside, 10, 30);
+  up(aside);
+  expect(p.call.mock.calls).toEqual([["move_queue_item", { id: 51, before: null }]]);
+  vi.mocked(p.call).mockClear();
+  under(section("overnight"));
+  down(li(53));
+  moveTo(aside, 10, 30);
+  up(aside);
+  expect(p.call.mock.calls).toEqual([["move_queue_item", { id: 53, before: null }]]);
+});
+
+test("a row in Next shows the drop on the row, not the section", () => {
+  const { aside } = dragSetup();
+  under(li(51));
+  down(li(52));
+  moveTo(aside, 10, 30);
+  expect(section("next").className).toBe("queue-section");
+  under(li(53));
+  moveTo(aside, 10, 31);
+  expect(section("overnight").className).toBe("queue-section");
+  expect(li(53).className).toBe("queue-item queued movable drop");
+});
+
+test("dropping outside any section, or with nothing under the pointer, does nothing", () => {
+  const { aside, p } = dragSetup();
+  under(document.querySelector(".queue-head"));
+  down(li(51));
+  moveTo(aside, 10, 30);
+  up(aside);
+  under(null);
+  down(li(51));
+  moveTo(aside, 10, 30);
+  up(aside);
+  expect(p.call).not.toHaveBeenCalled();
+});
+
+test("a row under the pointer that takes no drop counts as its section", () => {
+  const { aside, p } = dragSetup();
+  under(li(54));
+  down(li(51));
+  moveTo(aside, 10, 30);
+  expect(section("working").className).toBe("queue-section drop");
+  up(aside);
+  expect(p.call).toHaveBeenCalledWith("start_queue_item", { id: 51 });
+});
+
+test("only a left mouse press on a movable row, outside menus and links, starts a drag", () => {
+  const { aside, p } = dragSetup();
+  under(li(51));
+  const tries: [Element, Partial<PointerEventInit>][] = [
+    [li(52), { button: 2 }],
+    [li(52), { pointerType: "touch" }],
+    [li(54), {}],
+    [li(52).querySelector("select")!, {}],
+    [aside.querySelector(".queue-head")!, {}],
+  ];
+  for (const [el, over] of tries) {
+    down(el, over);
+    moveTo(aside, 10, 40);
+    expect(document.querySelector(".dragging")).toBeNull();
+    up(aside);
+  }
+  expect(p.call).not.toHaveBeenCalled();
+  // A move without a press first does nothing.
+  moveTo(aside, 50, 50);
+  expect(document.querySelector(".dragging")).toBeNull();
+});
+
+test("a press released outside the queue ends the drag on the next move", () => {
+  const { aside, p } = dragSetup();
+  under(li(51));
+  down(li(52));
+  moveTo(aside, 10, 40, 0);
+  expect(document.querySelector(".dragging")).toBeNull();
+  moveTo(aside, 10, 50);
+  expect(document.querySelector(".dragging")).toBeNull();
+  up(aside);
+  expect(p.call).not.toHaveBeenCalled();
+});
+
+test("the click that ends a drag does not open the item; the next one does", async () => {
+  vi.useFakeTimers();
+  try {
+    const { aside, p } = dragSetup();
+    under(li(51));
+    const title = btn("B", li(52));
+    down(title);
+    moveTo(aside, 10, 40);
+    up(aside);
+    fireEvent.click(title);
+    expect(p.onOpen).not.toHaveBeenCalled();
+    act(() => vi.runAllTimers());
+    fireEvent.click(title);
+    expect(p.onOpen).toHaveBeenCalledWith(52, true);
+    // A press without a drag is a click.
+    down(title);
+    up(aside);
+    fireEvent.click(title);
+    expect(p.onOpen).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// The pane scrolls while the pointer is within 40 px of its top or bottom edge, faster the nearer.
+const box = (aside: HTMLElement, height: number) => {
+  let top = 0;
+  Object.defineProperty(aside, "scrollTop", { get: () => top, set: (v) => (top = Math.max(0, Math.min(v, height))), configurable: true });
+  aside.getBoundingClientRect = () => ({ top: 100, bottom: 300, left: 0, right: 200, width: 200, height: 200, x: 0, y: 100, toJSON() {} });
+  return () => top;
+};
+const frame = () => act(() => frames.shift()!(0));
+
+test("the pane scrolls down near its bottom edge and keeps the drop under the pointer", () => {
+  const { aside } = dragSetup();
+  const top = box(aside, 1000);
+  under(li(51));
+  down(li(52));
+  moveTo(aside, 10, 290);
+  expect(frames).toHaveLength(1);
+  frame();
+  expect(top()).toBe(11.25); // 10 px from the edge: (30 / 40) * 15
+  expect(document.elementFromPoint).toHaveBeenLastCalledWith(10, 290);
+  expect(frames).toHaveLength(1);
+  moveTo(aside, 10, 400);
+  frame();
+  expect(top()).toBe(26.25); // past the edge: the full 15 px
+  expect(document.elementFromPoint).toHaveBeenLastCalledWith(10, 299);
+  frame();
+  expect(top()).toBe(41.25);
+});
+
+test("the pane scrolls up near its top edge", () => {
+  const { aside } = dragSetup();
+  const top = box(aside, 1000);
+  aside.scrollTop = 100;
+  under(li(51));
+  down(li(52));
+  moveTo(aside, 10, 120);
+  frame();
+  expect(top()).toBe(92.5); // 20 px from the edge: (20 / 40) * 15 up
+  moveTo(aside, 10, 50);
+  frame();
+  expect(top()).toBe(77.5);
+  expect(document.elementFromPoint).toHaveBeenLastCalledWith(10, 101);
+});
+
+test("the pane stops scrolling away from the edges, at the end, and once the drag ends", () => {
+  const { aside } = dragSetup();
+  const top = box(aside, 10);
+  under(li(51));
+  down(li(52));
+  // 40 px from the edge is outside it.
+  moveTo(aside, 10, 260);
+  frame();
+  expect(top()).toBe(0);
+  expect(frames).toHaveLength(0);
+  // A new frame starts once the last one stopped.
+  moveTo(aside, 10, 299);
+  expect(frames).toHaveLength(1);
+  frame();
+  expect(top()).toBe(10);
+  expect(frames).toHaveLength(1);
+  frame(); // at the end: the pane does not move, so the frames stop
+  expect(top()).toBe(10);
+  expect(frames).toHaveLength(0);
+  moveTo(aside, 10, 299.5);
+  expect(frames).toHaveLength(1);
+  up(aside);
+  aside.scrollTop = 0;
+  frame();
+  expect(top()).toBe(0);
+  expect(frames).toHaveLength(0);
+});
+
+test("unmounting stops the scrolling frame", () => {
+  const { unmount } = show();
+  unmount();
+  expect(cancelAnimationFrame).toHaveBeenCalled();
+});
