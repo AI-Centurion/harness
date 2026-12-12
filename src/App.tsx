@@ -1544,6 +1544,7 @@ export default function App() {
           cwd={view.cwd}
           number={view.pr}
           workers={projectWorkers}
+          production={selected!.production}
           multi={viewRow.cwds.length > 1}
           onMerged={showTerminal}
           onSent={showTerminal}
