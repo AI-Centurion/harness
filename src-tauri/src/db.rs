@@ -1696,7 +1696,6 @@ fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
     .map_err(err)
 }
 
-/// The checks of item `id`'s pull request, in review, run again (a new push, or a run started again): it waits on them.
 /// A worker reported its brief done without a pull request: its pane is closed, and the item waits in review for the
 /// user to look at it.
 pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {
@@ -1708,6 +1707,7 @@ pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {
     .map_err(err)
 }
 
+/// The checks of item `id`'s pull request, in review, run again (a new push, or a run started again): it waits on them.
 pub fn rerun_checks(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET state = 'checks', updated_at = {NOW} WHERE id = ?1 AND state = 'review'"), [id]).map(|_| ()).map_err(err)
 }
@@ -2052,6 +2052,29 @@ mod tests {
         conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
         assert_eq!(move_queue_item_to_project(&conn, id, &a.id), Err("This item can no longer be moved.".into()));
         assert_eq!(queue_item(&conn, id).unwrap().project_id, b.id);
+    }
+
+    #[test]
+    fn review_takes_finished_work_and_passed_checks_and_gives_them_back() {
+        let conn = open(":memory:").unwrap();
+        let p = create_project(&conn, "p").unwrap();
+        let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+        let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%1' WHERE id = ?1", params![id, state]).unwrap();
+        let got = || queue_item(&conn, id).map(|i| (i.state, i.worker_pane)).unwrap();
+        set("working");
+        review_work(&conn, id).unwrap();
+        assert_eq!(got(), ("review".into(), None));
+        rerun_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("checks".into(), None));
+        set("checks");
+        review_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("review".into(), None));
+        stop_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("stopped".into(), None));
+        set("queued");
+        review_work(&conn, id).unwrap();
+        review_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("queued".into(), Some("%1".into())));
     }
 
     #[test]
