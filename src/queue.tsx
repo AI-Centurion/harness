@@ -14,7 +14,7 @@ const Dot = ({ kind }: { kind: keyof typeof DOT_LABELS }) => (
 const SIZES = ["paper cut", "small", "large", "x-large"];
 
 // How far a queue item has come, for its blue dot: 1 once it is briefed, 2 once its pull request is open.
-const itemRank = (i: QueueItem) => (i.state === "checks" ? 2 : ["queued", "working", "work_failed", "stopped"].includes(i.state) ? 1 : 0);
+const itemRank = (i: QueueItem) => (i.state === "checks" || i.state === "review" ? 2 : ["queued", "working", "work_failed", "stopped"].includes(i.state) ? 1 : 0);
 
 // The 🤖 for Fable's work: an item a Fable conversation added, or a pull request the judge lets merge by itself.
 function RobotHead({ title }: { title: string }) {
@@ -34,6 +34,7 @@ const QUEUE_LABEL: Record<QueueItem["state"], string> = {
   failed: "Triage failed",
   working: "Working",
   checks: "Checks running",
+  review: "Waiting to merge",
   work_failed: "Work failed",
   stopped: "Stopped",
   talking: "Chat",
@@ -848,7 +849,7 @@ function BriefView({
         {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
       </p>
       {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} />}
-      {item.state === "checks" && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
+      {(item.state === "checks" || item.state === "review") && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
       {item.error && (item.state === "failed" || item.state === "work_failed") && <p className="error">{item.error}</p>}
       <div className="brief-actions">
         {item.state === "queued" && <button className="primary" onClick={() => call("hold_queue_item", { id: item.id })}>Request changes</button>}

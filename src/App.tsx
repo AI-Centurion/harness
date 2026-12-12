@@ -653,7 +653,7 @@ export default function App() {
   const [showBrief, setShowBrief] = useState(false);
   // Every project's queue items; those being worked on (`workers`) are listed in the Agents panel.
   const [allQueue, setAllQueue] = useState<QueueItem[]>([]);
-  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "talking"].includes(i.state)), [allQueue]);
+  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "review", "talking"].includes(i.state)), [allQueue]);
   // The project higher in the list whose queue must empty before this one's starts, and its item count.
   const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
   const [queuePaused, setQueuePaused] = useState(false);
@@ -1202,7 +1202,7 @@ export default function App() {
   const unread = (p: Project) => {
     const keys = new Set(ranks(p).flatMap(([k, r]) => (r > 0 && seen?.[k] !== undefined && r > seen[k] ? [k] : [])));
     // A queue item whose pull request is open marks that pull request's row too.
-    for (const i of allQueue) if (i.state === "checks" && i.pr_folder && i.pr_number && keys.has(unreadKey.item(i.id))) keys.add(unreadKey.pr(i.pr_folder, i.pr_number));
+    for (const i of allQueue) if ((i.state === "checks" || i.state === "review") && i.pr_folder && i.pr_number && keys.has(unreadKey.item(i.id))) keys.add(unreadKey.pr(i.pr_folder, i.pr_number));
     return keys;
   };
   // Every sidebar project's folders, checked one after another every 5 minutes, from when the

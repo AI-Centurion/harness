@@ -2773,7 +2773,8 @@ li.muted,
 }
 
 .queue-item.working,
-.queue-item.checks {
+.queue-item.checks,
+.queue-item.review {
   border-left-color: var(--ok);
 }
 
