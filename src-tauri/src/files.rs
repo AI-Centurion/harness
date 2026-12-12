@@ -97,7 +97,7 @@ pub fn inside(path: &Path, contexts: &[String]) -> Result<PathBuf, String> {
     if contexts.iter().filter_map(|c| Path::new(c).canonicalize().ok()).any(|c| real.starts_with(c)) {
         Ok(real)
     } else {
-        Err(format!("{} is not inside one of the project's contexts.", path.display()))
+        Err(format!("{} is not inside a folder of the project's context.", path.display()))
     }
 }
 
