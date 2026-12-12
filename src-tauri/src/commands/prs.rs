@@ -246,3 +246,44 @@ pub(crate) async fn open_pull_request(app: AppHandle, cwd: String, number: u32) 
         .map_err(|e| e.to_string())??;
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::marked;
+    use crate::db;
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    fn list() -> serde_json::Value {
+        let pr = |b: &str| json!({"headRefName": b, "checks": {"state": "passed"}, "isDraft": false, "mergeable": "MERGEABLE"});
+        json!([pr("worked"), pr("free")])
+    }
+
+    fn marks(v: &serde_json::Value) -> Vec<serde_json::Value> {
+        v.as_array().unwrap().iter().map(|p| p["readyToMerge"].clone()).collect()
+    }
+
+    #[test]
+    fn marks_each_pull_request_from_the_queue_of_the_project_that_holds_the_folder() {
+        let conn = db::open(":memory:").unwrap();
+        let (a, b) = (db::create_project(&conn, "a").unwrap(), db::create_project(&conn, "b").unwrap());
+        db::add_folder(&conn, &a.id, "/repo-a").unwrap();
+        db::add_folder(&conn, &b.id, "/repo-b").unwrap();
+        let item = db::add_queue_item(&conn, &a.id, "t", &[], "s", false).unwrap().id;
+        conn.execute("UPDATE queue_items SET state = 'working', branch = 'worked' WHERE id = ?1", [item]).unwrap();
+        let db = Mutex::new(conn);
+        assert_eq!(marks(&marked(&db, "/repo-a", list()).unwrap()), [json!(false), json!(true)]);
+        // Another project's worker, or a folder no project holds, holds nothing back.
+        assert_eq!(marks(&marked(&db, "/repo-b", list()).unwrap()), [json!(true), json!(true)]);
+        assert_eq!(marks(&marked(&db, "/elsewhere", list()).unwrap()), [json!(true), json!(true)]);
+    }
+
+    #[test]
+    fn a_database_that_cannot_be_read_is_an_error() {
+        let db = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
+        assert!(marked(&db, "/repo-a", list()).unwrap_err().contains("no such table: projects"));
+        let conn = db::open(":memory:").unwrap();
+        conn.execute("DROP TABLE queue_items", []).unwrap();
+        assert!(marked(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
+    }
+}
