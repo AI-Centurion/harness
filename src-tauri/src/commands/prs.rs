@@ -52,7 +52,7 @@ pub(crate) async fn commented_pull_requests(cwd: String) -> Result<Vec<u64>, Str
 #[tauri::command]
 pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
     let dir = cwd.clone();
-    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests(Path::new(&dir))).await.map_err(|e| e.to_string())??;
+    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_with_merged(Path::new(&dir))).await.map_err(|e| e.to_string())??;
     mark_folder_prs(&db, &cwd, prs)
 }
 

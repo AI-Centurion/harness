@@ -5,7 +5,7 @@ import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
 import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
-import { ChecksMark } from "./diff";
+import { ChecksMark, MergedMark } from "./diff";
 import { Dot, RobotHead } from "./queue";
 import { FileTree, toggled } from "./files";
 
@@ -217,10 +217,11 @@ const conflictsTold = loadTold(CONFLICTS_TOLD_KEY);
 type FolderPr = PullRequest & { cwd: string };
 const prKey = (p: FolderPr) => `${p.cwd}#${p.number}`;
 
-type Nestable = { cwd: string; headRefName: string; baseRefName?: string };
+type Nestable = { cwd: string; headRefName: string; baseRefName?: string; state?: string };
 
 // `prs` in the same order, except that a pull request into another listed one's branch in the same folder comes right
 // after it (after its earlier children), one level deeper, to any depth. Only those `nests` allows are moved or nested.
+// A merged one is listed only under its parent.
 export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean): { pr: T; depth: number }[] {
   // Each pull request's parent and children worked out once: the panel nests on every render, and `nests` scans the list.
   const nesting = prs.filter(nests);
@@ -247,9 +248,10 @@ export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean):
     out.push({ pr: p, depth });
     children.get(p)?.forEach((c) => add(c, depth + 1));
   };
-  prs.filter((p) => !parent.has(p)).forEach((p) => add(p, 0));
+  const roots = prs.filter((p) => p.state !== "MERGED");
+  roots.filter((p) => !parent.has(p)).forEach((p) => add(p, 0));
   // Two pull requests into each other's branches have no root; they stay, unnested.
-  prs.forEach((p) => add(p, 0));
+  roots.forEach((p) => add(p, 0));
   return out;
 }
 
@@ -412,8 +414,9 @@ function SessionPanel({
               // stored for the folder, and only once a panel for it is fetching; a merge from the app's own
               // button also comes through here once and finds nothing left. Only pull requests I am involved in, as the
               // list's filter decides: a colleague's merge is no news to the queue and its branches are not mine to delete.
+              // One merged into its parent's branch stays in the list as merged: it is cleaned up when it turns merged, not again.
               for (const old of prCache.get(cwd) ?? []) {
-                if (r.some((p) => p.number === old.number) || !relevantRef.current({ ...old, cwd })) continue;
+                if (old.state === "MERGED" || r.some((p) => p.number === old.number && p.state !== "MERGED") || !relevantRef.current({ ...old, cwd })) continue;
                 // null: not merged (closed), so no notice.
                 invoke<{ note: string; conflicts: Conflict[] } | null>("clean_up_merged", { cwd, number: old.number }).then(
                   (r) => {
@@ -432,7 +435,7 @@ function SessionPanel({
               for (const told of [checksTold, conflictsTold])
                 for (const k of Object.keys(told)) if (k.startsWith(`${cwd}\n`) && !r.some((p) => key(p.number) === k)) delete told[k];
               for (const p of r) {
-                if (!p.mine || !p.headRefOid) continue;
+                if (!p.mine || !p.headRefOid || p.state === "MERGED") continue;
                 // A conflict with the base branch, however it came (a push to it outside the app, a merge on GitHub), gets
                 // the same item a merge's clean-up adds.
                 if (p.mergeable === "CONFLICTING" && conflictsTold[key(p.number)] !== p.headRefOid) {
@@ -540,6 +543,8 @@ function SessionPanel({
   // Grouped ones keep their place under the shared branch's name; the others nest under the pull request they go into.
   const nested = groupedPrs && nestPrs(groupedPrs, (p) => !shared(p));
   const orderedPrs = nested?.map((n) => n.pr);
+  // Rows the list shows: a merged one without its parent is left out.
+  const listed = orderedPrs?.length ?? 0;
   const depthOf = (p: FolderPr) => nested?.find((n) => n.pr === p)?.depth ?? 0;
   useEffect(() => repoList.forEach((r) => setWorktrees(r.cwd, r.worktrees)), [repos]);
   // An item waiting on checks whose worker Harness closed has no agent to show or message.
@@ -635,7 +640,7 @@ function SessionPanel({
           icon={<PullIcon />}
           fetches={prsFetch}
           busy={prsInFlight > 0}
-          count={shownPrs?.length}
+          count={orderedPrs?.length}
           alert={shownPrs?.some(ready)}
         >
             {repoList.length === 0 && !repoErrors.length && <p className="muted">Loading…</p>}
@@ -681,7 +686,9 @@ function SessionPanel({
                       aria-current={isOpen(p) ? "true" : undefined}
                       onClick={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
                     >
-                      {agentOn(p) && p.checks.state !== "pending" ? (
+                      {p.state === "MERGED" ? (
+                        <MergedMark />
+                      ) : agentOn(p) && p.checks.state !== "pending" ? (
                         agentsOnPr(p).some((w) => w.working) ? (
                           <span className="spinner" role="img" aria-label={spinnerLabel(p)} title={spinnerLabel(p)} />
                         ) : (
@@ -710,7 +717,7 @@ function SessionPanel({
                     </button>
                   </li>,
                 ])}
-                {(shownPrs.length > PR_ROWS || prsAll) && (
+                {(listed > PR_ROWS || prsAll) && (
                   <li>
                     <button
                       className="item muted"
@@ -723,11 +730,11 @@ function SessionPanel({
                       }}
                     >
                       {markGap && <span className="mark" />}
-                      <span className="label">{showAllPrs ? "Show fewer" : `${shownPrs.length - PR_ROWS} more…`}</span>
+                      <span className="label">{showAllPrs ? "Show fewer" : `${listed - PR_ROWS} more…`}</span>
                     </button>
                   </li>
                 )}
-                {(showAllPrs || shownPrs.length <= PR_ROWS) && !prsAll && otherPrs.length > 0 && (
+                {(showAllPrs || listed <= PR_ROWS) && !prsAll && otherPrs.length > 0 && (
                   <li>
                     <button
                       className="item muted"

@@ -197,6 +197,8 @@ type PullRequest = {
   // Whether I opened it.
   mine?: boolean;
   url: string;
+  // OPEN, or MERGED for one merged into the branch of a listed open pull request; missing from older lists.
+  state?: string;
   // `running` names every check still running, even when `state` is "failed"; missing from lists
   // stored by an older version of the app.
   checks: { state: "pending" | "passed" | "failed" | "none"; failing: string[]; running?: string[] };

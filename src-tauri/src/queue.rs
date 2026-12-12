@@ -365,10 +365,11 @@ pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'
     items.iter().filter(|i| i.project_id == project && busy(i)).filter_map(|i| i.branch.as_deref()).collect()
 }
 
-/// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: checks passed (or the repository has
+/// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
 /// none), not a draft, no conflict with the default branch, and its branch not in `busy` (`busy_branches`).
 pub(crate) fn ready_to_merge(pr: &Value, busy: &[&str]) -> bool {
-    matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
+    pr["state"] != "MERGED"
+        && matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
         && pr["isDraft"] != true
         && pr["mergeable"] != "CONFLICTING"
         && !pr["headRefName"].as_str().is_some_and(|b| busy.contains(&b))
@@ -2663,6 +2664,7 @@ mod tests {
         assert!(ready_to_merge(&pr("elsewhere"), &busy));
         assert!(ready_to_merge(&with("x", "checks", json!({"state": "none"})), &busy));
         assert!(!ready_to_merge(&with("x", "isDraft", json!(true)), &busy));
+        assert!(!ready_to_merge(&with("x", "state", json!("MERGED")), &busy));
         assert!(!ready_to_merge(&with("x", "mergeable", json!("CONFLICTING")), &busy));
         assert!(!ready_to_merge(&with("x", "checks", json!({"state": "pending"})), &busy));
         assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
