@@ -553,7 +553,7 @@ export function CloudDialog({
 // The account choice that means Automatic; accounts::AUTO in Rust.
 const AUTO = "@auto";
 // `account` is AUTO, "" for the main login, or a saved account; `accounts` are the saved names to choose from.
-type ProjectSettings = { instructions: string; account: string; accounts: string[]; dependabotPrs: boolean };
+type ProjectSettings = { instructions: string; account: string; accounts: string[]; dependabotPrs: boolean; dependabotOverrides: Record<string, boolean> };
 
 // The queue item that asks a worker to move a project's instructions into its repository's CLAUDE.md.
 const moveToClaudeMdPrompt = (path: string, text: string) => `Please add the standing instructions below to the CLAUDE.md at the root of the repository in ${path}. Create CLAUDE.md if it does not exist.
@@ -570,7 +570,7 @@ The instructions are everything between the BEGIN and END lines:
 ${text}
 ----- END INSTRUCTIONS -----`;
 
-// `onAccount` stores a changed account, `onDependabotPrs` a changed Dependabot switch.
+// `onAccount` stores a changed account, `onDependabotPrs` a changed Dependabot switch or per-folder choice.
 export function ProjectSettingsDialog({
   project,
   onAccount,
@@ -579,7 +579,7 @@ export function ProjectSettingsDialog({
 }: {
   project: Project;
   onAccount: (account: string) => Promise<void>;
-  onDependabotPrs: (on: boolean) => Promise<void>;
+  onDependabotPrs: (on: boolean, overrides: Record<string, boolean>) => Promise<void>;
   onClose: () => void;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
@@ -617,12 +617,15 @@ export function ProjectSettingsDialog({
         Promise.all([
           invoke<{ instructions: string }>("get_project_settings", { id: project.id }),
           invoke<string[]>("list_claude_accounts"),
-        ]).then(([s, accounts]) => ({ ...s, account: project.automatic ? AUTO : project.account ?? "", accounts, dependabotPrs: project.dependabot_prs }))
+        ]).then(([s, accounts]) => ({ ...s, account: project.automatic ? AUTO : project.account ?? "", accounts, dependabotPrs: project.dependabot_prs, dependabotOverrides: project.dependabot_overrides }))
       }
       save={async (s) => {
         await invoke("save_project_settings", { id: project.id, instructions: s.instructions });
         if (s.account !== (project.automatic ? AUTO : project.account ?? "")) await onAccount(s.account);
-        if (s.dependabotPrs !== project.dependabot_prs) await onDependabotPrs(s.dependabotPrs);
+        const sameOverrides = (a: Record<string, boolean>, b: Record<string, boolean>) =>
+          Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
+        if (s.dependabotPrs !== project.dependabot_prs || !sameOverrides(s.dependabotOverrides, project.dependabot_overrides))
+          await onDependabotPrs(s.dependabotPrs, s.dependabotOverrides);
       }}
       onClose={onClose}
       actions={(settings, setSettings) => (
@@ -711,9 +714,36 @@ export function ProjectSettingsDialog({
               Show Dependabot pull requests
             </label>
           </div>
+          {project.folders.length > 1 &&
+            project.folders.map((f) => {
+              const own = settings?.dependabotOverrides[f.path];
+              return (
+                <div className="settings-row" key={f.path}>
+                  <label title={f.path}>
+                    {baseName(f.path)}{" "}
+                    <select
+                      aria-describedby="dependabot-help"
+                      disabled={!settings}
+                      value={own === undefined ? "" : own ? "show" : "hide"}
+                      onChange={(e) => {
+                        if (!settings) return;
+                        const { [f.path]: _, ...rest } = settings.dependabotOverrides;
+                        const v = e.target.value;
+                        setSettings({ ...settings, dependabotOverrides: v ? { ...rest, [f.path]: v === "show" } : rest });
+                      }}
+                    >
+                      <option value="">Use project setting</option>
+                      <option value="show">Show</option>
+                      <option value="hide">Hide</option>
+                    </select>
+                  </label>
+                </div>
+              );
+            })}
           <p id="dependabot-help" className="muted">
             Lists Dependabot's pull requests with yours and the ones you review, and counts them beside the project's name
             when they are ready to merge.
+            {project.folders.length > 1 && " Each repository follows the checkbox unless you choose Show or Hide for it."}
           </p>
         </>
       )}
