@@ -113,19 +113,22 @@ fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added. A
 /// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
 /// A conflict also finds the rest: every other open pull request of the user's that conflicts joins the same item.
+/// `manual`: a deklonk the user asked for with the Deklonk button, which skips the triager and starts its worker at once,
+/// whatever the project's pause and the "Agents at once" limit.
 /// Returns `added`, `started` or `skipped`, for pull request `number`.
-pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str) -> Result<&'static str, String> {
+#[allow(clippy::too_many_arguments)]
+pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
     // Read before the first add, which wakes the queue, so the rest join before its worker can start. A few seconds old
     // will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
     let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10)) } else { Vec::new() };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
     let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());
-    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), true)?;
+    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), true, manual)?;
     for pr in &rest {
         match pr["number"].as_i64() {
             Some(n) if n != number => {
-                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false)?;
+                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false, false)?;
             }
             _ => {}
         }
@@ -135,7 +138,7 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
 
 /// `add_finishing` for the one pull request `number`; a conflict item that has it already is started only when `start`.
 #[allow(clippy::too_many_arguments)]
-fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool) -> Result<&'static str, String> {
+fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool, manual: bool) -> Result<&'static str, String> {
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
@@ -158,7 +161,8 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     };
     // A change is follow-up work in the user's words, and a deklonk item needs a model picked for the code it cleans, so a
     // triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and are queued as written.
-    let triager = matches!(kind, "change" | "deklonk").then(|| uuid::Uuid::new_v4().to_string());
+    // A deklonk the user asked for runs Harness's brief on Opus as written.
+    let triager = (matches!(kind, "change" | "deklonk") && !manual).then(|| uuid::Uuid::new_v4().to_string());
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
         let taken = taken_by(&items, kind, folder, number, branch);
@@ -194,7 +198,9 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
             number,
             folder,
             triager: triager.as_deref(),
-            merged: (kind == "conflict").then_some(&pr),
+            // A deklonk item keeps the pull request it cleans, which waits for it (`busy_branches`): its own branch and
+            // number become its pull request's once it opens one.
+            merged: matches!(kind, "conflict" | "deklonk").then_some(&pr),
         };
         db::add_finishing_item(c, &item).map(|id| Ok(Some((id, md.clone()))))
     })?;
@@ -209,6 +215,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the brief: {e}"))?;
     match &triager {
         Some(session) => crate::commands::queue::start_triager(app, id, session)?,
+        None if manual => return force_start(app, id).map(|_| "started"),
         None => nudge(),
     }
     Ok("added")
@@ -355,7 +362,8 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
 
 /// The branches of project `project`'s queue items that hold their pull request back from merging (`ready_to_merge`):
 /// a worker on it (`working`, or `checks` while its checks run), or an item still open (`review` or `talking`) whose
-/// live deklonk item has not finished. `items` is every unarchived item (`db::all_queue_items`).
+/// live deklonk item has not finished; and the pull request of each live deklonk item, which no queue item may have
+/// opened. `items` is every unarchived item (`db::all_queue_items`).
 pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'a str> {
     let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
     let busy = |i: &QueueItem| match i.state.as_str() {
@@ -363,7 +371,9 @@ pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'
         "review" | "talking" => deklonked(i.id),
         _ => false,
     };
-    items.iter().filter(|i| i.project_id == project && busy(i)).filter_map(|i| i.branch.as_deref()).collect()
+    let ours = items.iter().filter(|i| i.project_id == project);
+    let deklonking = ours.clone().filter(|i| i.kind.as_deref() == Some("deklonk")).flat_map(|i| i.merged_prs.iter().map(|p| p.branch.as_str()));
+    ours.filter(|i| busy(i)).filter_map(|i| i.branch.as_deref()).chain(deklonking).collect()
 }
 
 /// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
@@ -1336,7 +1346,7 @@ fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i6
     let db = app.state::<Db>();
     if just_opened_ticket(item, pr) && with_db(&db, |c| db::get_setting(c, &db::production_key(&item.project_id)))?.as_deref() == Some("1") {
         let s = |k: &str| pr[k].as_str().unwrap_or_default();
-        add_finishing(app, folder, "deklonk", number, s("title"), s("headRefName"), "")?;
+        add_finishing(app, folder, "deklonk", number, s("title"), s("headRefName"), "", false)?;
     }
     if is_deklonk_pr(item, pr, || Ok(with_db(&db, |c| db::deklonk_of(c, item.id, true))?.is_some()))? && pr["state"] == "OPEN" {
         merge_when_ready(app, folder, number, pr)?;
@@ -1427,7 +1437,7 @@ pub fn back_to_work(app: &AppHandle, pane: &str) -> String {
 fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value) -> Result<(), String> {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if pr["mergeable"] == "CONFLICTING" {
-        add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "")?;
+        add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
     } else if matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
         merge_deklonk(app, folder, number, s("headRefOid"));
     }
@@ -1497,7 +1507,7 @@ fn merge_deklonk(app: &AppHandle, folder: &str, number: i64, head: &str) {
     }
     for c in merged["conflicts"].as_array().into_iter().flatten() {
         let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
-        if let Err(e) = add_finishing(app, folder, "conflict", n, s("title"), s("headRefName"), "") {
+        if let Err(e) = add_finishing(app, folder, "conflict", n, s("title"), s("headRefName"), "", false) {
             eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
         }
     }

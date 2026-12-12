@@ -160,9 +160,11 @@ fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work
         on(5, "review", "reviewed"),
         on(6, "done", "finished"),
         QueueItem { project_id: "other".into(), ..on(7, "working", "elsewhere") },
+        // A deklonk item for a pull request no item opened, its own pull request open: it holds the one it cleans.
+        QueueItem { kind: Some("deklonk".into()), merged_prs: vec![merged(9, "orphan")], ..on(8, "review", "deklonk-9") },
     ];
     let busy = busy_branches(&items, "p");
-    assert_eq!(busy, ["worked", "kept", "deklonked", "deklonk-3"]);
+    assert_eq!(busy, ["worked", "kept", "deklonked", "deklonk-3", "orphan"]);
     let pr = |branch: &str| json!({"headRefName": branch, "checks": {"state": "passed"}, "isDraft": false, "mergeable": "MERGEABLE"});
     let with = |branch: &str, key: &str, v: Value| {
         let mut p = pr(branch);
