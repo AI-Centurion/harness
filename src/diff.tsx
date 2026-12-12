@@ -4,7 +4,7 @@ import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest,
 import { AgentIcon, ExternalIcon, GitHubIcon, PullIcon } from "./icons";
 import { highlight, lowlight, Markdown } from "./markdown";
 
-// One pull request with its unified diff, as `pull_request_diff` returns it.
+// One pull request with its diff parsed into files, as `pull_request_diff` returns it.
 type PullRequestDiff = {
   number: number;
   title: string;
@@ -30,7 +30,7 @@ type PullRequestDiff = {
   // `result` tells skipped and cancelled checks apart for their mark; missing from lists stored by an older version.
   checks: PullRequest["checks"] & { runs?: { name: string; state: "running" | "passed" | "failed"; result?: RunResult; step: string; startedAt?: string | null; completedAt?: string | null }[] };
   body: string;
-  diff: string;
+  files: DiffFile[];
   // Missing from views saved by an older version; null when GitHub could not be asked.
   commits?: Commit[] | null;
 };
@@ -80,6 +80,7 @@ function CommitList({ commits }: { commits: Commit[] }) {
 type Person = { login?: string | null; name?: string | null };
 const who = (p: Person) => (p.login && p.name ? `${p.login} (${p.name})` : p.login || p.name || "");
 
+// A diff's lines and files, as src-tauri/src/git.rs `parse_diff` makes them.
 type DiffLine = { kind: "hunk" | "add" | "del" | "ctx"; text: string; old?: number; new?: number };
 type DiffFile = {
   path: string;
@@ -93,91 +94,13 @@ type DiffFile = {
   left: number;
 };
 
-// shortcut: draws at most 500 lines of a file and 3000 in all, so a huge pull request cannot freeze
-// the window (GitHub itself refuses diffs over 20,000 lines); page through the rest if that is needed.
-const FILE_LINES = 500;
-const TOTAL_LINES = 3000;
-
-function newFile(l: string): DiffFile {
-  const m = /^diff --git a\/(.*) b\/(.*)$/.exec(l);
-  return { path: m?.[2] ?? l, from: m?.[1] ?? l, status: "", binary: false, add: 0, del: 0, lines: [], left: 0 };
-}
-
-// The old and new line numbers a hunk header starts at.
-function hunkStart(l: string): { old: number; new: number } {
-  const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
-  return { old: Number(m?.[1] ?? 0), new: Number(m?.[2] ?? 0) };
-}
-
-// The file's header lines, before its first hunk.
-function readHeader(f: DiffFile, l: string) {
-  if (l.startsWith("new file")) f.status = "added";
-  else if (l.startsWith("deleted file")) f.status = "deleted";
-  else if (l.startsWith("rename from ")) {
-    f.status = "renamed";
-    f.from = l.slice(12);
-  } else if (l.startsWith("rename to ")) f.path = l.slice(10);
-  else if (l.startsWith("Binary files ") || l === "GIT binary patch") f.binary = true;
-  else if (l.startsWith("--- a/")) f.from = l.slice(6);
-  else if (l.startsWith("+++ b/")) f.path = l.slice(6);
-}
-
-// A line inside a hunk, counting it into `f` and the old and new line numbers in `n`; null for
-// "\ No newline at end of file", and the empty string after the last newline.
-function bodyLine(f: DiffFile, l: string, n: { old: number; new: number }): DiffLine | null {
-  if (l[0] === "+") {
-    f.add++;
-    return { kind: "add", text: l, new: n.new++ };
-  }
-  if (l[0] === "-") {
-    f.del++;
-    return { kind: "del", text: l, old: n.old++ };
-  }
-  if (l[0] === " ") return { kind: "ctx", text: l, old: n.old++, new: n.new++ };
-  return null;
-}
-
-// Parsed here rather than in Rust: one string crosses from Rust, and the caps and drawing live together.
-// shortcut: paths git quotes (with tabs, quotes or non-ASCII) show as git wrote them.
-export function parseDiff(text: string): DiffFile[] {
-  const files: DiffFile[] = [];
-  let f: DiffFile | undefined;
-  let inHunk = false;
-  let n = { old: 0, new: 0 };
-  let drawn = 0;
-  for (const l of text.split("\n")) {
-    if (l.startsWith("diff --git ")) {
-      f = newFile(l);
-      files.push(f);
-      inHunk = false;
-      continue;
-    }
-    if (!f) continue;
-    let line: DiffLine | null;
-    if (l.startsWith("@@")) {
-      n = hunkStart(l);
-      inHunk = true;
-      line = { kind: "hunk", text: l };
-    } else if (!inHunk) {
-      readHeader(f, l);
-      continue;
-    } else line = bodyLine(f, l, n);
-    if (!line) continue;
-    if (f.lines.length < FILE_LINES && drawn < TOTAL_LINES) {
-      f.lines.push(line);
-      drawn++;
-    } else f.left++;
-  }
-  return files;
-}
-
 const Counts = ({ f }: { f: { add: number; del: number } }) => (
   <span className="counts">
     <span className="added">+{f.add}</span> <span className="removed">−{f.del}</span>
   </span>
 );
 
-// Drawn only while its file is open; memo on the file, which is the same object until the diff text changes,
+// Drawn only while its file is open; memo on the file, which DiffView keeps the same object until the head commit changes,
 // so a refresh never highlights again.
 // shortcut: lines are highlighted one at a time, so a multi-line comment or string is coloured only on lines
 // where its delimiters appear; highlight whole hunks if that matters.
@@ -234,9 +157,11 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const branch = pr !== null && typeof pr === "object" ? pr.headRefName : "";
   const [tokens] = usePoll<[number, number, number, number]>("pull_request_tokens", cwd, branch !== "", 30000, undefined, branch);
-  const diff = pr !== null && typeof pr === "object" ? pr.diff : "";
-  // Keyed on the text, so a refresh that changed nothing keeps the same files and draws nothing new.
-  const files = useMemo(() => parseDiff(diff), [diff]);
+  // Each fetch brings new objects; keeping the files while the head commit is unchanged keeps DiffBody's memo,
+  // so a refresh never highlights again.
+  const kept = useRef<{ head: string; files: DiffFile[] }>({ head: "", files: [] });
+  if (pr !== null && typeof pr === "object" && pr.headRefOid !== kept.current.head) kept.current = { head: pr.headRefOid, files: pr.files };
+  const files = pr !== null && typeof pr === "object" ? kept.current.files : [];
   // HTML comments come from description templates; the renderer would show them as text.
   const body = pr !== null && typeof pr === "object" ? pr.body.replace(/<!--[\s\S]*?-->/g, "").trim() : "";
   const description = useMemo(() => body && <Markdown text={body} html cwd={cwd} />, [body, cwd]);
