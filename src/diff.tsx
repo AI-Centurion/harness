@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "./transport";
-import { baseName, type Conflict, deklonkOn, openLink, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDraft, usePoll, useRefocus, workOn } from "./util";
-import { AgentIcon, ExternalIcon, GitHubIcon } from "./icons";
+import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDraft, usePoll, useRefocus, workOn } from "./util";
+import { AgentIcon, ExternalIcon, GitHubIcon, PullIcon } from "./icons";
 import { highlight, lowlight, Markdown } from "./markdown";
 
 // One pull request with its diff parsed into files, as `pull_request_diff` returns it.
@@ -31,7 +31,50 @@ type PullRequestDiff = {
   checks: PullRequest["checks"] & { runs?: { name: string; state: "running" | "passed" | "failed"; result?: RunResult; step: string; startedAt?: string | null; completedAt?: string | null }[] };
   body: string;
   files: DiffFile[];
+  // Missing from views saved by an older version; null when GitHub could not be asked.
+  commits?: Commit[] | null;
 };
+
+// A commit's first message line and commit date; for a merge commit, the pull request behind the branch merged in, if any.
+type Commit = { oid: string; message: string; date: string; pr: { number: number; title: string; url: string } | null };
+
+// "N commits ▾", opening a list of the pull request's commits, oldest first. Escape or a click outside closes it.
+function CommitList({ commits }: { commits: Commit[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const escape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const outside = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    return () => (document.removeEventListener("keydown", escape), document.removeEventListener("pointerdown", outside));
+  }, [open]);
+  return (
+    <span ref={box} className="pr-commits">
+      <button className="pr-commits-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {plural(commits.length, "commit", "commits")} ▾
+      </button>
+      {open && (
+        <ol className="pr-commits-list">
+          {commits.map((c) => (
+            <li key={c.oid}>
+              <span className="pr-commit-message">{c.message}</span>
+              <time className="muted" dateTime={c.date}>
+                {new Date(c.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+              </time>
+              {c.pr && (
+                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), openLink(e.currentTarget.href))}>
+                  <PullIcon /> #{c.pr.number} {c.pr.title}
+                </a>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </span>
+  );
+}
 
 // A GitHub account (a team has a name and no login); `name` is the real name, empty or missing if it has none.
 type Person = { login?: string | null; name?: string | null };
@@ -504,6 +547,7 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                 {files.length} {files.length === 1 ? "file" : "files"} changed{" "}
                 <Counts f={{ add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0) }} />
               </span>
+              {pr.commits && pr.commits.length > 0 && <CommitList commits={pr.commits} />}
               <span>
                 <span className="muted">Opened</span>{" "}
                 <time dateTime={pr.createdAt}>{new Date(pr.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</time>
