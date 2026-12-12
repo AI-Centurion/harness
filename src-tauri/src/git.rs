@@ -66,7 +66,7 @@ pub fn default_branch(cwd: &Path) -> Option<String> {
 
 /// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
-/// `mine`: whether they wrote it, and `involved`: either (all false if the login can't be read).
+/// `mine`: whether they wrote it, `involved`: either, and `dependabot`: whether Dependabot opened it (all false if the login can't be read).
 /// At most 30 s old, for the page; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))
@@ -95,6 +95,7 @@ fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
             || reviews.as_array().is_some_and(|a| a.iter().any(|r| is_me(&r["author"])));
         pr["reviewer"] = reviewer.into();
         pr["mine"] = is_me(&author).into();
+        pr["dependabot"] = (author["login"] == "app/dependabot").into();
         pr["involved"] = (reviewer || is_me(&author)).into();
         pr["checks"] = checks(rollup.as_array().map_or(&[], |v| v), &pr["headRefOid"]);
     }
