@@ -6,7 +6,8 @@
 //! Queued items then start as workers (`watch`): one `claude` per item in a tmux session of its own, up to the
 //! "Agents at once" setting, taking projects in the order of the left-hand list (`to_start`). A worker reports by
 //! writing a file whose first line is `done`, `failed` or `brief wrong`; Harness reads it, closes the worker, and
-//! either removes the item (its pull request is open) or sends it back to the triager with the report.
+//! either removes the item (its pull request is open), puts it in Clarify with a conversation open on it (`brief wrong`),
+//! or sends it back to the triager with the report.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -1127,7 +1128,8 @@ fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i
 }
 
 /// Acts on a working item's report: `done` with a pull request number keeps the worker while the checks run
-/// (`check_pr`), `done` without one closes the worker and puts the item in review, anything else closes the worker and sends the item back to the
+/// (`check_pr`), `done` without one closes the worker and puts the item in review, `brief wrong` closes the worker, puts the
+/// item in Clarify and opens a conversation with the user on it, anything else closes the worker and sends the item back to the
 /// triager with the report. With no report, an item whose pane is gone starts again, up to db::WORK_ATTEMPTS times.
 fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -1162,8 +1164,16 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     if done {
         return with_db(&db, |c| db::review_work(c, item.id));
     }
-    let session = uuid::Uuid::new_v4().to_string();
     with_db(&db, |c| db::add_event(c, item.id, "report", None))?;
+    if report.lines().next().is_some_and(|l| l.trim() == "brief wrong") {
+        with_db(&db, |c| db::report_brief_wrong(c, item.id, report.trim()))?;
+        // The item waits in Clarify either way; if the conversation cannot start, its button starts one.
+        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id) {
+            eprintln!("queue: item {}: {e}", item.id);
+        }
+        return Ok(());
+    }
+    let session = uuid::Uuid::new_v4().to_string();
     with_db(&db, |c| db::report_work(c, item.id, &session, report.trim()))?;
     crate::commands::queue::start_triager(app, item.id, &session)
 }

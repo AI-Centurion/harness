@@ -226,6 +226,20 @@ fn a_brief_with_questions_waits_in_clarify_until_answered() {
 }
 
 #[test]
+fn a_brief_wrong_report_waits_in_clarify_with_the_report_until_answered() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_proposed_queue_item(&conn, &p.id, "Fix it").unwrap();
+    conn.execute("UPDATE queue_items SET state = 'working', worker_pane = 'w' WHERE id = ?1", [id]).unwrap();
+    report_brief_wrong(&conn, id, "brief wrong\nWrong file.").unwrap();
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.state.as_str(), item.clarify.len(), item.worker_report.as_deref(), item.worker_pane), ("clarify", 0, Some("brief wrong\nWrong file."), None));
+    assert!(answer_clarify(&conn, id, "Fix it in the other file", "s1").unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.state.as_str(), item.worker_report.as_deref()), ("triaging", Some("brief wrong\nWrong file.")));
+}
+
+#[test]
 fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();

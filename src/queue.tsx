@@ -879,7 +879,7 @@ function BriefView({
   onArchive: () => void;
   onMoved: () => void;
   onPr: (number: number, cwd: string) => void;
-  // Opens the conversation that answers a clarify item's questions.
+  // Opens the conversation that answers a clarify item's questions, or settles a brief a worker found wrong.
   onClarify: () => void;
 }) {
   const [brief, setBrief] = useState<string | null>(null);
@@ -953,7 +953,7 @@ function BriefView({
         )}
         {item.state === "clarify" && (
           <button className="primary" onClick={onClarify}>
-            Answer the questions
+            {item.clarify.length > 0 ? "Answer the questions" : "Talk about it"}
           </button>
         )}
         {item.state === "proposed" && (
@@ -979,7 +979,13 @@ function BriefView({
           />
         </div>
       )}
-      {item.state === "clarify" && (
+      {item.state === "clarify" && item.clarify.length === 0 && (
+        <>
+          <h3>The brief was wrong</h3>
+          <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage.</p>
+        </>
+      )}
+      {item.state === "clarify" && item.clarify.length > 0 && (
         <>
           <h3>Questions for you</h3>
           <p className="muted">The triager found this item unclear. Nothing starts until a conversation with you answers these and sends it back to triage.</p>

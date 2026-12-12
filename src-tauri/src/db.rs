@@ -657,7 +657,7 @@ pub struct QueueItem {
     /// `working` (a worker has it), `checks` (its pull request is open and its worker kept while the checks run),
     /// `work_failed` (its worker failed to start or died twice; `error` says why) or
     /// `stopped` (the user ended its worker), or `proposed` (a conversation proposed it; nothing happens until the user
-    /// adds or discards it), or `clarify` (the triager found it unclear; `clarify` holds its questions, and nothing starts
+    /// adds or discards it), or `clarify` (the triager found it unclear, and `clarify` holds its questions; or a worker reported `brief wrong`, and `worker_report` holds the report; nothing starts
     /// until a conversation with the user rewrites it and sends it back to triage).
     pub state: String,
     pub text: String,
@@ -1866,6 +1866,20 @@ pub fn report_work(conn: &Connection, id: i64, triager_session_id: &str, report:
                 updated_at = {NOW} WHERE id = ?1 AND state = 'working'"
         ),
         params![id, triager_session_id, report],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
+/// A worker reported `brief wrong`: the item waits in `clarify`, with the report and no questions, for a conversation
+/// with the user.
+pub fn report_brief_wrong(conn: &Connection, id: i64, report: &str) -> Result<(), String> {
+    conn.execute(
+        &format!(
+            "UPDATE queue_items SET state = 'clarify', clarify = NULL, worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, worker_report = ?2, error = NULL,
+                updated_at = {NOW} WHERE id = ?1 AND state = 'working'"
+        ),
+        params![id, report],
     )
     .map(|_| ())
     .map_err(err)

@@ -1,8 +1,9 @@
 <!--
 Harness reads the report this prompt asks for (src-tauri/src/queue.rs `check_worker` and `report_pr`). Change these
 words here and in the code together:
-- Line one: `done`, `brief wrong` or `failed`. Only `done` is matched; any other first line sends the item back to
-  the triager with the report.
+- Line one: `done`, `brief wrong` or `failed`. `done` and `brief wrong` are matched: `brief wrong` puts the item in
+  Clarify and opens a conversation with the user about it; any other first line sends the item back to the triager
+  with the report.
 - Line two, after `done`: the pull request's number, as `#123`. The first `#<number>` word in the report is taken.
 - Its link, `https://github.com/OWNER/REPO/pull/123`, anywhere in the report: `gh` reads the pull request in the
   project folder whose `origin` is OWNER/REPO (`pr_folder`), else in the working tree's repository.
