@@ -53,12 +53,12 @@ pub(crate) async fn commented_pull_requests(cwd: String) -> Result<Vec<u64>, Str
 pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
     let dir = cwd.clone();
     let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests(Path::new(&dir))).await.map_err(|e| e.to_string())??;
-    marked(&db, &cwd, prs)
+    mark_folder_prs(&db, &cwd, prs)
 }
 
 /// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
-/// hold `cwd`. `prs` is the cache's copy, so the mark never goes stale in the cache.
-fn marked(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
+/// hold `cwd`. `prs` is a copy of git.rs's cached list, so the cache never keeps a mark that the queue has since changed.
+fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
     let project = projects.iter().find(|p| p.folders.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
@@ -78,7 +78,7 @@ pub(crate) async fn swept_pull_requests(db: State<'_, Db>, cwd: String) -> Resul
     let age = std::time::Duration::from_secs(300);
     let dir = cwd.clone();
     let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_within(Path::new(&dir), age)).await.map_err(|e| e.to_string())??;
-    marked(&db, &cwd, prs)
+    mark_folder_prs(&db, &cwd, prs)
 }
 
 // `number` is a u32, so anything but a whole number is refused before `gh` sees it.
@@ -249,7 +249,7 @@ pub(crate) async fn open_pull_request(app: AppHandle, cwd: String, number: u32) 
 
 #[cfg(test)]
 mod tests {
-    use super::marked;
+    use super::mark_folder_prs;
     use crate::db;
     use serde_json::json;
     use std::sync::Mutex;
@@ -272,18 +272,18 @@ mod tests {
         let item = db::add_queue_item(&conn, &a.id, "t", &[], "s", false).unwrap().id;
         conn.execute("UPDATE queue_items SET state = 'working', branch = 'worked' WHERE id = ?1", [item]).unwrap();
         let db = Mutex::new(conn);
-        assert_eq!(marks(&marked(&db, "/repo-a", list()).unwrap()), [json!(false), json!(true)]);
+        assert_eq!(marks(&mark_folder_prs(&db, "/repo-a", list()).unwrap()), [json!(false), json!(true)]);
         // Another project's worker, or a folder no project holds, holds nothing back.
-        assert_eq!(marks(&marked(&db, "/repo-b", list()).unwrap()), [json!(true), json!(true)]);
-        assert_eq!(marks(&marked(&db, "/elsewhere", list()).unwrap()), [json!(true), json!(true)]);
+        assert_eq!(marks(&mark_folder_prs(&db, "/repo-b", list()).unwrap()), [json!(true), json!(true)]);
+        assert_eq!(marks(&mark_folder_prs(&db, "/elsewhere", list()).unwrap()), [json!(true), json!(true)]);
     }
 
     #[test]
     fn a_database_that_cannot_be_read_is_an_error() {
         let db = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
-        assert!(marked(&db, "/repo-a", list()).unwrap_err().contains("no such table: projects"));
+        assert!(mark_folder_prs(&db, "/repo-a", list()).unwrap_err().contains("no such table: projects"));
         let conn = db::open(":memory:").unwrap();
         conn.execute("DROP TABLE queue_items", []).unwrap();
-        assert!(marked(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
+        assert!(mark_folder_prs(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
     }
 }
