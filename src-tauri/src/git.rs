@@ -1129,6 +1129,33 @@ pub fn release_slot(cwd: &Path, slot: &Path, branch: &str, limit: usize, has_pr:
     Ok(())
 }
 
+/// Removes free slots of the pool in `root` (the repository at `cwd`) while it has more than `limit`, newest first. A
+/// slot is free when `in_use` says no (an Err keeps it) and it has nothing uncommitted but `.DS_Store`. Its local branch
+/// stays. Returns a line for each slot removed or that failed to go.
+pub fn trim_pool(cwd: &Path, root: &Path, limit: usize, in_use: &dyn Fn(&Path) -> Result<bool, String>) -> Vec<String> {
+    let Ok(_pool) = lock_pool(root) else { return Vec::new() };
+    let Ok(slots) = slots(cwd, root) else { return Vec::new() };
+    let mut left = slots.len();
+    let mut notes = Vec::new();
+    for (path, branch) in slots.iter().rev() {
+        if left <= limit {
+            break;
+        }
+        if in_use(path) != Ok(false) || dirty(path) {
+            continue;
+        }
+        let name = branch.as_ref().map_or_else(|| format!("The working tree at {}", path.display()), |b| format!("The working tree at {} (branch `{b}`)", path.display()));
+        match remove_worktree(cwd, &path.to_string_lossy()) {
+            Ok(()) => {
+                left -= 1;
+                notes.push(format!("{name} was removed: the pool had more than {limit} working trees, and nothing in it was uncommitted or in use."));
+            }
+            Err(e) => notes.push(e),
+        }
+    }
+    notes
+}
+
 /// Whether merging `tip` into `base` would change nothing: everything on `tip` is already in `base`.
 fn adds_nothing(cwd: &Path, base: &str, tip: &str) -> bool {
     let git = |args: &[&str]| run("git", cwd, args);
@@ -1340,7 +1367,7 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adds_nothing, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_repo, take_slot, Checkout,
+        adds_nothing, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_repo, take_slot, trim_pool, Checkout,
     };
     use serde_json::Value;
     use std::path::{Path, PathBuf};
@@ -1626,6 +1653,24 @@ mod tests {
         assert_eq!(release_slot(&dir, &two, "b2", 1, true, FREE), Ok(()));
         assert!(two.join("target/build").exists());
         assert_eq!(git(&two, &["branch", "--show-current"]), "");
+    }
+
+    #[test]
+    fn trim_pool_removes_only_free_clean_slots_and_keeps_their_branches() {
+        let (dir, root) = slot_setup("slot-trim");
+        let dirty = pushed_slot(&dir, &root, "b1");
+        let held = pushed_slot(&dir, &root, "b2");
+        let free = pushed_slot(&dir, &root, "b3");
+        std::fs::write(dirty.join("notes.txt"), "mine").unwrap();
+        std::fs::write(free.join(".DS_Store"), "x").unwrap();
+        let held_real = super::real(&held);
+        let notes = trim_pool(&dir, &root, 1, &|p| Ok(super::real(p) == held_real));
+        assert!(!free.exists(), "{notes:?}");
+        assert!(dirty.join("notes.txt").exists() && held.exists(), "above the limit, but neither is free");
+        assert!(branch_exists(&dir, "b3"));
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        // An Err from `in_use` keeps a slot too.
+        assert!(trim_pool(&dir, &root, 0, &|_| Err("lsof failed".into())).is_empty() && held.exists());
     }
 
     #[test]

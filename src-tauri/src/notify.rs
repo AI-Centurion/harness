@@ -38,8 +38,17 @@ fn mac(app: &AppHandle, title: &str, body: &str) {
 /// How often each repository's pull requests are read: one `gh pr list` costs 4 of GitHub's 5,000 GraphQL points an hour.
 const PR_PASS: Duration = Duration::from_secs(5 * 60);
 
-/// Starts the loops, each on its own thread: sessions every 5 seconds and pull requests every `PR_PASS`.
+/// How often the pools of working trees are trimmed back to the limit (queue.rs `trim_pools`).
+const POOL_TRIM: Duration = Duration::from_secs(30 * 60);
+
+/// Starts the loops, each on its own thread: sessions every 5 seconds, pull requests every `PR_PASS` and pool trims
+/// every `POOL_TRIM`.
 pub fn watch(app: AppHandle) {
+    let t = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(POOL_TRIM);
+        crate::queue::trim_pools(&t);
+    });
     let a = app.clone();
     std::thread::spawn(move || {
         let mut seen = HashMap::new();
