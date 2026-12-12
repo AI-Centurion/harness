@@ -663,7 +663,7 @@ pub fn update_pull_request_branch(cwd: &Path, number: u32) -> Result<(), String>
 /// and otherwise when the requirements are met, so the merge happens even if the app is closed.
 /// `head` is the head commit the view showed. Returns "merged" with the clean-up note (see
 /// `merge_pull_request`) and conflicts, "scheduled" if GitHub will merge it later, or "wait" if the repository
-/// does not allow auto-merge, so the view waits and merges itself.
+/// does not allow auto-merge, so the view starts `wait_to_merge`.
 pub fn update_and_merge(cwd: &Path, number: u32, head: &str) -> Result<Value, String> {
     let n = number.to_string();
     update_pull_request_branch(cwd, number)?;

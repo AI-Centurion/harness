@@ -284,6 +284,72 @@ pub(crate) async fn retry_queue_item(app: AppHandle, id: i64) -> Result<(), Stri
     .map_err(|e| e.to_string())?
 }
 
+const CLARIFY: &str = crate::prompts::text(include_str!("../../../prompts/messages/clarify.md"));
+const BRIEF_WRONG: &str = crate::prompts::text(include_str!("../../../prompts/messages/brief-wrong.md"));
+
+/// The conversation that resolves `clarify` item `id` with the user: the one already open, or a new Opus conversation
+/// seeded with the item and its questions, or, when a worker found its brief wrong, with the brief and the report.
+/// It answers through the `answer_task_questions` tool.
+#[tauri::command]
+pub(crate) async fn open_clarify(app: AppHandle, id: i64) -> Result<db::QueueItem, String> {
+    tauri::async_runtime::spawn_blocking(move || clarify_talk(&app, id)).await.map_err(|e| e.to_string())?
+}
+
+pub(crate) fn clarify_talk(app: &AppHandle, id: i64) -> Result<db::QueueItem, String> {
+    if app.try_state::<tools::Tools>().is_none() {
+        return Err("The Harness tools are not running, so a conversation could not send the answers back. Restart Harness.".into());
+    }
+    let db = app.state::<Db>();
+    let item = with_db(&db, |c| db::queue_item(c, id))?;
+    if item.state != "clarify" {
+        return Err("This item has no open questions.".into());
+    }
+    let open = with_db(&db, db::all_queue_items)?
+        .into_iter()
+        .find(|i| i.state == "talking" && i.parent_id == Some(id) && i.spawn_kind.as_deref() == Some("clarify"));
+    if let Some(open) = open {
+        return Ok(open);
+    }
+    let task = id.to_string();
+    let text = match (&item.worker_report, item.clarify.is_empty()) {
+        (Some(report), true) => {
+            let brief = format!("Description: {}\n\n{}", item.description.as_deref().unwrap_or_default(), queue::brief(app, id).trim());
+            crate::prompts::fill(BRIEF_WRONG, &[("task", &task), ("text", &item.text), ("brief", &brief), ("report", report)])
+        }
+        _ => {
+            let questions: Vec<String> = item.clarify.iter().map(|q| format!("- {q}")).collect();
+            crate::prompts::fill(CLARIFY, &[("task", &task), ("text", &item.text), ("questions", &questions.join("\n"))])
+        }
+    };
+    let talk = queue::start_conversation(app, &item.project_id, &text, &item.images, Some("opus"), None)?;
+    with_db(&db, |c| db::set_spawn(c, talk.id, id, "clarify"))?;
+    with_db(&db, |c| db::add_event(c, id, "action", Some("clarify")))?;
+    with_db(&db, |c| db::queue_item(c, talk.id))
+}
+
+/// Replaces `clarify` item `id`'s text with `text`, which answers its questions, keeps the old text in its history,
+/// and starts its triager again.
+#[tauri::command]
+pub(crate) async fn answer_clarify(app: AppHandle, id: i64, text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("Write the task's new text.".to_string());
+        }
+        let db = app.state::<Db>();
+        let old = with_db(&db, |c| db::queue_item(c, id))?.text;
+        let session = uuid::Uuid::new_v4().to_string();
+        if !with_db(&db, |c| db::answer_clarify(c, id, text, &session))? {
+            return Err(format!("Task {id} has no open questions."));
+        }
+        with_db(&db, |c| db::add_queue_note(c, id, &format!("Text before the answers to its questions:\n\n{old}")))?;
+        with_db(&db, |c| db::add_event(c, id, "action", Some("answered")))?;
+        start_triager(&app, id, &session)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Starts the worker again on an item whose worker failed or was ended, without a new brief.
 #[tauri::command]
 pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {

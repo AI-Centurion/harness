@@ -187,6 +187,7 @@ fn main() {
             app.manage(Terminals::default());
             app.manage(sessions::ArtifactScans::default());
             app.manage(usage::TokenScans::default());
+            app.manage(commands::prs::PendingMerges::default());
             app.manage(remote::Remote::default());
             remote::watch(app.handle().clone());
             let handle = app.handle().clone();
@@ -295,6 +296,9 @@ fn main() {
             commands::prs::merge_pull_request,
             commands::prs::ready_pull_request,
             commands::prs::update_and_merge,
+            commands::prs::wait_to_merge,
+            commands::prs::cancel_wait_to_merge,
+            commands::prs::pending_merge,
             commands::prs::update_pull_request_branch,
             commands::prs::enable_auto_merge,
             commands::prs::disable_auto_merge,
@@ -340,6 +344,8 @@ fn main() {
             commands::queue::add_queue_item,
             commands::queue::confirm_queue_item,
             commands::queue::retry_queue_item,
+            commands::queue::open_clarify,
+            commands::queue::answer_clarify,
             commands::queue::retry_work,
             commands::queue::revise_queue_item,
             commands::queue::hold_queue_item,

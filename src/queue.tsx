@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
-import { ArchiveIcon, GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
+import { GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
 import { ArchiveRow } from "./metrics";
@@ -40,6 +40,7 @@ const QUEUE_LABEL: Record<QueueItem["state"], string> = {
   stopped: "Stopped",
   talking: "Chat",
   proposed: "Proposed",
+  clarify: "Questions for you",
 };
 
 const TALK_HINT = "A conversation with its own Claude, outside the queue, that answers your questions and, when you ask, edits files, runs commands, commits and opens pull requests. It is listed under Agents until you end it.";
@@ -266,7 +267,7 @@ function QueueColumn({
   onTargetShown,
   onNewItem,
 }: {
-  // An archived item a link was clicked to: the column switches to the archive and opens it there.
+  // An archived item a link was clicked to: the column opens its Archive section and the item in it.
   target: ArchiveTarget | null;
   onTargetShown: () => void;
   // Keys (`unreadKey`) of the items the user has not opened, for the blue dots.
@@ -299,10 +300,12 @@ function QueueColumn({
   // The grid of tiles, remembered per device; the phone starts on the grid, other devices on the list.
   const [gridOn, setGridOn] = useState(() => (localStorage.getItem("queueView") ?? (phone ? "grid" : "list")) === "grid");
   useEffect(() => localStorage.setItem("queueView", gridOn ? "grid" : "list"), [gridOn]);
+  // Whether the Archive section is open, every other section collapsed to its heading above it.
   const [archive, setArchive] = useState(false);
   useEffect(() => void (target && setArchive(true)), [target]);
   // A narrow queue shows the grid without saving it, so the saved view returns when it is widened.
   const fit = width !== null && width < QUEUE_BREAKS.grid;
+  // The archive is a list, whichever view the queue is in.
   const grid = (gridOn || fit) && !archive;
   const verdicts = useVerdicts();
   const dragged = useRef(false);
@@ -393,7 +396,7 @@ function QueueColumn({
     const show = () => (!hasWorker(item) ? onOpen(item.id, true) : item.pr_number ? openPr() : onOpen(item.id));
     const state = (
       <div className="queue-state">
-        {item.agent_asking && <Dot kind="asking" />}
+        {(item.agent_asking || item.state === "clarify") && <Dot kind="asking" />}
         {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
         {item.waiting && <SadPanda reason={item.waiting} />}
         #{item.id}{" "}
@@ -415,10 +418,10 @@ function QueueColumn({
           data-id={item.id}
           data-to={into ? to : undefined}
           data-movable={movable || undefined}
-          title={[`#${item.id}`, item.agent_asking && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], item.category && CATEGORY_LABEL[item.category], item.model, item.persona, item.size].filter(Boolean).join(", ")}
+          title={[`#${item.id}`, (item.agent_asking || item.state === "clarify") && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], item.category && CATEGORY_LABEL[item.category], item.model, item.persona, item.size].filter(Boolean).join(", ")}
           onClick={show}
         >
-          {item.agent_asking && <Dot kind="asking" />}
+          {(item.agent_asking || item.state === "clarify") && <Dot kind="asking" />}
           {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
           {item.waiting && <SadPanda reason={item.waiting} />}
           {itemTitle(item)}
@@ -535,15 +538,23 @@ function QueueColumn({
   }
 
   // An overnight item that has started has a worker, so it is under Working.
+  const clarify = items.filter((i) => i.state === "clarify");
   const review = items.filter((i) => i.state === "review");
-  const overnight = items.filter((i) => i.overnight && !hasWorker(i) && i.state !== "review");
-  const next = items.filter((i) => !i.overnight && !hasWorker(i) && i.state !== "review");
+  const waiting = (i: QueueItem) => !hasWorker(i) && i.state !== "review" && i.state !== "clarify";
+  const overnight = items.filter((i) => i.overnight && waiting(i));
+  const next = items.filter((i) => !i.overnight && waiting(i));
+  // A section's heading, in the colour of its rows' dots; while Archive is open, the only thing the section shows,
+  // and a button that closes Archive.
+  const heading = (label: string, dot: "asking" | "unread") => (
+    <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={() => setArchive(false)}>{label}</button> : label}</h3>
+  );
+  const list = (section: QueueItem[], to?: string) => !archive && <ol className="list">{section.map((i, n) => row(i, section, n, to))}</ol>;
 
   return (
     <aside
       id="queue"
       ref={listEl}
-      className={["queue", grid && "grid", grid && fit && "fit", grid && width !== null && width < QUEUE_BREAKS.oneCol && "one-col"].filter(Boolean).join(" ")}
+      className={["queue", archive && "archive-open", grid && "grid", grid && fit && "fit", grid && width !== null && width < QUEUE_BREAKS.oneCol && "one-col"].filter(Boolean).join(" ")}
       aria-label={`Queue of ${name}`}
       tabIndex={-1}
       // Pointer events, not HTML drag and drop: Tauri's window takes drag events for dropped files. Mouse only.
@@ -590,14 +601,11 @@ function QueueColumn({
         </button>
         <span className="queue-badges">
           <span className="queue-view">
-            <button aria-label="List view" aria-pressed={!gridOn && !archive} onClick={() => (setGridOn(false), setArchive(false))}>
+            <button aria-label="List view" aria-pressed={!(gridOn || fit)} onClick={() => (setGridOn(false), setArchive(false))}>
               <ListIcon />
             </button>
-            <button aria-label="Grid view" aria-pressed={grid} onClick={() => (setGridOn(true), setArchive(false))}>
+            <button aria-label="Grid view" aria-pressed={gridOn || fit} onClick={() => (setGridOn(true), setArchive(false))}>
               <GridIcon />
-            </button>
-            <button aria-label="Archive" title="Archive" aria-pressed={archive} onClick={() => setArchive(true)}>
-              <ArchiveIcon />
             </button>
           </span>
           <button
@@ -622,18 +630,22 @@ function QueueColumn({
           {error}
         </p>
       )}
-      {archive ? (
-        <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />
-      ) : (
-        <>
-      <section className="queue-section">
-        <h3>Review</h3>
-        {review.length ? <ol className="list">{review.map((i, n) => row(i, review, n))}</ol> : <p className="muted queue-empty">Nothing to review.</p>}
-      </section>
+      {clarify.length > 0 && (
+        <section className="queue-section">
+          {heading("Clarify", "asking")}
+          {list(clarify)}
+        </section>
+      )}
+      {review.length > 0 && (
+        <section className="queue-section">
+          {heading("Review", "unread")}
+          {list(review)}
+        </section>
+      )}
       <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
         <div className="queue-section-head">
-          <h3>Working</h3>
-          {limit && (
+          {heading("Working", "asking")}
+          {limit && !archive && (
             <select aria-label="Items worked on at a time" title="Items worked on at a time" value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
               {Array.from({ length: limit[1] + 1 }, (_, n) => (
                 <option key={n} value={n}>
@@ -643,22 +655,25 @@ function QueueColumn({
             </select>
           )}
         </div>
-        {working.length ? <ol className="list">{working.map((i, n) => row(i, working, n))}</ol> : <p className="muted queue-empty">Nothing is being worked on.</p>}
+        {working.length > 0 && list(working)}
       </section>
       <section className={drag?.to === "next" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="next">
-        <h3>Next</h3>
-        {next.length ? <ol className="list">{next.map((i, n) => row(i, next, n, "next"))}</ol> : <p className="muted queue-empty">Nothing here.</p>}
+        {heading("Next", "unread")}
+        {next.length ? list(next, "next") : !archive && <p className="muted queue-empty">Nothing here.</p>}
       </section>
       <section className={drag?.to === "overnight" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="overnight">
-        <h3>Overnight</h3>
-        {overnight.length ? (
-          <ol className="list">{overnight.map((i, n) => row(i, overnight, n, "overnight"))}</ol>
-        ) : (
-          <p className="muted queue-empty">Nothing here.</p>
-        )}
+        {heading("Overnight", "unread")}
+        {overnight.length ? list(overnight, "overnight") : !archive && <p className="muted queue-empty">Nothing here.</p>}
       </section>
-        </>
-      )}
+      <section className="queue-section queue-archive">
+        <h3>
+          <button aria-expanded={archive} onClick={() => setArchive((a) => !a)}>
+            Archive
+          </button>
+        </h3>
+        {/* Mounted only while open, so the archive is fetched only then. */}
+        {archive && <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />}
+      </section>
     </aside>
   );
 }
@@ -762,8 +777,7 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
     return () => void (live = false);
   }, [project, deleted]);
   return (
-    <section className="queue-section queue-archive">
-      <h3>Archive</h3>
+    <>
       <label className="queue-archive-deleted">
         <input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /> Show discarded items
       </label>
@@ -801,7 +815,7 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
             );
           })}
       </ol>
-    </section>
+    </>
   );
 }
 
@@ -854,6 +868,7 @@ function BriefView({
   onArchive,
   onMoved,
   onPr,
+  onClarify,
 }: {
   item: QueueItem;
   error: string | null;
@@ -864,6 +879,8 @@ function BriefView({
   onArchive: () => void;
   onMoved: () => void;
   onPr: (number: number, cwd: string) => void;
+  // Opens the conversation that answers a clarify item's questions, or settles a brief a worker found wrong.
+  onClarify: () => void;
 }) {
   const [brief, setBrief] = useState<string | null>(null);
   const [note, setNote] = useDraft(item.project_id, `brief:${item.id}`);
@@ -934,6 +951,11 @@ function BriefView({
               ))}
           </select>
         )}
+        {item.state === "clarify" && (
+          <button className="primary" onClick={onClarify}>
+            {item.clarify.length > 0 ? "Answer the questions" : "Talk about it"}
+          </button>
+        )}
         {item.state === "proposed" && (
           <button className="primary" onClick={() => call("confirm_queue_item", { id: item.id })}>
             Add
@@ -956,6 +978,23 @@ function BriefView({
             }}
           />
         </div>
+      )}
+      {item.state === "clarify" && item.clarify.length === 0 && (
+        <>
+          <h3>The brief was wrong</h3>
+          <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage.</p>
+        </>
+      )}
+      {item.state === "clarify" && item.clarify.length > 0 && (
+        <>
+          <h3>Questions for you</h3>
+          <p className="muted">The triager found this item unclear. Nothing starts until a conversation with you answers these and sends it back to triage.</p>
+          <ol>
+            {item.clarify.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ol>
+        </>
       )}
       <ItemHistory item={item} />
       <h3>{item.added_by ? "What a conversation added" : "What you asked for"}</h3>
