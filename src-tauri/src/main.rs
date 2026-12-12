@@ -14,6 +14,7 @@ mod prompts;
 mod push;
 mod queue;
 mod remote;
+mod rules;
 mod secrets;
 mod sessions;
 mod setup;
@@ -158,6 +159,17 @@ fn main() {
             if let (Ok(dir), Ok(s)) = (data_dir(app.handle()), personas::sync(&conn)) {
                 let _ = std::fs::write(dir.join(AGENTS_FILE), personas::agents_json(&s.personas));
             }
+            // Best effort too. The conversation about a new default opens in the harness-harness project, else the first.
+            let projects = db::list_projects(&conn, false).unwrap_or_default();
+            let talk_in = projects
+                .iter()
+                .find(|p| p.folders.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
+                .or(projects.first())
+                .map(|p| p.id.clone());
+            let rules_talk = rules::sync(&conn, &dir, talk_in.is_some()).unwrap_or_else(|e| {
+                eprintln!("Could not bring the rules for agents up to date: {e}");
+                None
+            });
             // A triager does not outlive the app (see queue.rs).
             let _ = db::fail_all_triage(&conn);
             app.manage::<Db>(Mutex::new(conn));
@@ -189,6 +201,14 @@ fn main() {
             watch_usage(app.handle().clone());
             notify::watch(app.handle().clone());
             secrets::start(app.handle().clone());
+            if let (Some(project), Some(text)) = (talk_in, rules_talk) {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = queue::start_conversation(&handle, &project, &text, &[], None, Some("chat")) {
+                        eprintln!("Could not open the conversation about the new rules for agents: {e}");
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
