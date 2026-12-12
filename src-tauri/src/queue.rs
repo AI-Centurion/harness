@@ -1658,21 +1658,49 @@ pub fn trim_pools(app: &AppHandle) {
     let (Ok(home), Ok(limit)) = (home(app), with_db(&db, agents_at_once)) else { return };
     let processes = crate::git::process_folders();
     // Items read inside the pool's lock, at each check, so a slot taken meanwhile counts.
-    let in_use = |p: &Path| if held_by_another(&with_db(&db, db::all_queue_items)?, -1, p) { Ok(true) } else { processes.as_ref().map(|f| crate::git::runs_in(f, p)).map_err(Clone::clone) };
+    let in_use = |p: &Path| slot_in_use(with_db(&db, db::all_queue_items), &processes, p);
     for folder in crate::commands::prs::all_folders(&db) {
-        let root = home.join("harness-harness/worktrees").join(Path::new(&folder).file_name().unwrap_or_default());
-        let notes = crate::git::trim_pool(Path::new(&folder), &root, limit, &in_use);
-        notes.iter().for_each(|l| eprintln!("{l}"));
-        if notes.is_empty() {
-            continue;
-        }
-        let items = with_db(&db, db::all_queue_items).unwrap_or_default();
-        for i in items.iter().filter(|i| !matches!(i.state.as_str(), "queued" | "working" | "checks" | "talking")) {
-            if i.worktree.as_deref().is_some_and(|w| Path::new(w).starts_with(&root) && !Path::new(w).exists()) {
-                let _ = with_db(&db, |c| db::set_worktree(c, i.id, None));
-            }
-        }
+        trim_folder_pool(&db, &folder, &pool_root(&home, &folder), limit, &in_use);
     }
+}
+
+/// The folder that holds the pool of working trees of the repository at `folder`.
+fn pool_root(home: &Path, folder: &str) -> PathBuf {
+    home.join("harness-harness/worktrees").join(Path::new(folder).file_name().unwrap_or_default())
+}
+
+/// Whether the slot at `path` is in use: held by an item in `items` (as in `held_by_another`), or the current folder of
+/// one of `processes`. Either list failing to read gives its error.
+fn slot_in_use(items: Result<Vec<QueueItem>, String>, processes: &Result<Vec<PathBuf>, String>, path: &Path) -> Result<bool, String> {
+    if held_by_another(&items?, -1, path) {
+        return Ok(true);
+    }
+    processes.as_ref().map(|f| crate::git::runs_in(f, path)).map_err(Clone::clone)
+}
+
+/// Trims the pool in `root` of the repository at `folder` (git.rs `trim_pool`), logs each line it gives and, when it
+/// removed anything, forgets the removed slots.
+fn trim_folder_pool(db: &Db, folder: &str, root: &Path, limit: usize, in_use: &dyn Fn(&Path) -> Result<bool, String>) {
+    let notes = crate::git::trim_pool(Path::new(folder), root, limit, in_use);
+    notes.iter().for_each(|l| eprintln!("{l}"));
+    if !notes.is_empty() {
+        forget_removed_slots(db, root);
+    }
+}
+
+/// Clears the working tree of each item that held a slot in `root` that is now gone (see `removed_slot_holders`).
+fn forget_removed_slots(db: &Db, root: &Path) {
+    let items = with_db(db, db::all_queue_items).unwrap_or_default();
+    for id in removed_slot_holders(&items, root) {
+        let _ = with_db(db, |c| db::set_worktree(c, id, None));
+    }
+}
+
+/// The ids of the items in `items` that are not queued, at work, waiting on checks or talking and whose working tree
+/// is in `root` but no longer exists.
+fn removed_slot_holders(items: &[QueueItem], root: &Path) -> Vec<i64> {
+    let gone = |w: &str| Path::new(w).starts_with(root) && !Path::new(w).exists();
+    items.iter().filter(|i| !matches!(i.state.as_str(), "queued" | "working" | "checks" | "talking") && i.worktree.as_deref().is_some_and(gone)).map(|i| i.id).collect()
 }
 
 /// Whether an item other than `id` that is queued, at work, waiting on its checks or talking holds the working tree `path`:
@@ -2268,10 +2296,10 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, held_by_another, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, held_by_another, pool_root, removed_slot_holders, slot_in_use, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
     use serde_json::{json, Value};
     use std::collections::{HashMap, HashSet};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::Instant;
     use crate::db::{self, QueueItem};
 
@@ -2591,6 +2619,47 @@ mod tests {
         let conflict = [QueueItem { merged_prs: vec![own], ..item(4, "p", "working") }];
         assert!(held_by_another(&conflict, 9, Path::new("/nowhere/agent-4")));
         assert!(!held_by_another(&conflict, 4, Path::new("/nowhere/agent-4")));
+    }
+
+    #[test]
+    fn a_pool_lives_under_the_home_folder_named_for_the_repository() {
+        assert_eq!(pool_root(Path::new("/Users/me"), "/work/repo"), Path::new("/Users/me/harness-harness/worktrees/repo"));
+        assert_eq!(pool_root(Path::new("/Users/me"), "/"), Path::new("/Users/me/harness-harness/worktrees"));
+    }
+
+    #[test]
+    fn a_slot_is_in_use_when_an_item_holds_it_or_a_process_runs_in_it() {
+        let held = || Ok(vec![QueueItem { worktree: Some("/nowhere/agent-1".into()), ..item(1, "p", "working") }]);
+        let running: Result<Vec<PathBuf>, String> = Ok(vec![PathBuf::from("/nowhere/agent-2/src")]);
+        assert_eq!(slot_in_use(held(), &running, Path::new("/nowhere/agent-1")), Ok(true));
+        assert_eq!(slot_in_use(held(), &running, Path::new("/nowhere/agent-2")), Ok(true));
+        assert_eq!(slot_in_use(held(), &running, Path::new("/nowhere/agent-3")), Ok(false));
+        // A held slot needs no process list; a free one does, and each list's error is the answer when it is needed.
+        assert_eq!(slot_in_use(held(), &Err("lsof failed".into()), Path::new("/nowhere/agent-1")), Ok(true));
+        assert_eq!(slot_in_use(held(), &Err("lsof failed".into()), Path::new("/nowhere/agent-3")), Err("lsof failed".into()));
+        assert_eq!(slot_in_use(Err("no db".into()), &running, Path::new("/nowhere/agent-2")), Err("no db".into()));
+    }
+
+    #[test]
+    fn only_finished_items_whose_slot_in_the_pool_is_gone_lose_it() {
+        let root = std::env::temp_dir().join(format!("harness-removed-slots-{}", std::process::id()));
+        let kept = root.join("agent-1");
+        std::fs::create_dir_all(&kept).unwrap();
+        let gone = root.join("agent-2").to_string_lossy().into_owned();
+        let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), ..item(id, "p", state) };
+        let items = [
+            at(1, "done", &gone),
+            at(2, "failed", &gone),
+            at(3, "queued", &gone),
+            at(4, "working", &gone),
+            at(5, "checks", &gone),
+            at(6, "talking", &gone),
+            at(7, "done", &kept.to_string_lossy()),
+            at(8, "done", "/nowhere/agent-2"),
+            item(9, "p", "done"),
+        ];
+        assert_eq!(removed_slot_holders(&items, &root), vec![1, 2]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn overnight(id: i64, project: &str, state: &str) -> QueueItem {
