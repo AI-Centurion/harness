@@ -661,8 +661,13 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
 /// project's place in the list, none of which `start_worker` looks at (they live in `to_start`).
 pub fn force_start(app: &AppHandle, id: i64) -> Result<(), String> {
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
-    start_worker(app, &projects, id).inspect_err(|_| remove_worker_files(app, id))
+    // Until it starts: one that waits for a working tree is tried again at each `step`, still free to grow the pool.
+    FORCED.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+    start_worker(app, &projects, id, true).inspect_err(|_| remove_worker_files(app, id))
 }
+
+/// The "do it now" items not started yet (`force_start`).
+static FORCED: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
 
 /// Held for the whole of a worker's start, so `step` and `force_start` never start two workers for one item.
 static STARTING: Mutex<()> = Mutex::new(());
@@ -827,6 +832,7 @@ pub fn watch(app: AppHandle) {
 }
 
 fn step(app: &AppHandle) -> Result<(), String> {
+    watch_disk(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
     // Without tmux's list, every worker would look gone.
@@ -880,8 +886,14 @@ fn step(app: &AppHandle) -> Result<(), String> {
         w.clone()
     };
     let held = HELD.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    for id in to_start(&ids, &items, limit, night(), &|id| ready(id, &held, &waits, now), &|id| files(app, id)).0 {
-        if let Err(e) = start_worker(app, &projects, id) {
+    let forced: Vec<i64> = {
+        let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
+        f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
+        f.iter().copied().collect()
+    };
+    let picked = to_start(&ids, &items, limit, night(), &|id| ready(id, &held, &waits, now), &|id| files(app, id)).0;
+    for id in oldest_first(&picked, &forced, &items) {
+        if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
             remove_worker_files(app, id);
             with_db(&db, |c| db::fail_work(c, id, "queued", &format!("The worker could not start: {e}")))?;
         }
@@ -1273,7 +1285,7 @@ fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, 
         }
     }
     if let Some(slot) = item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
-        release_slot(app, folder, item, slot, matches!(pr["state"].as_str(), Some("OPEN" | "MERGED")))?;
+        release_slot(app, item, slot)?;
     }
     if let Some(head_branch) = changed_head_branch(pr, item) {
         with_db(&db, |c| db::set_branch(c, item.id, head_branch))?;
@@ -1349,8 +1361,23 @@ fn retake_slot(app: &AppHandle, folder: &str, item: &QueueItem) -> Result<String
     let fresh = with_db(&app.state::<Db>(), |c| db::queue_item(c, item.id))?;
     let (None, Some(branch)) = (fresh.worktree, item.branch.as_deref()) else { return Ok(String::new()) };
     let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
-    let slot = take_slot(app, folder, item, branch)?;
+    let slot = match take_slot(app, folder, item, branch, false)? {
+        crate::git::Take::Got(slot) => slot.display().to_string(),
+        // The failure is told at a later read, once a slot is free.
+        crate::git::Take::Wait(reason) => return Err(format!("waits for a working tree: {reason}")),
+    };
     Ok(format!(" Your working tree is now {slot}, with `{branch}` checked out; work only there."))
+}
+
+/// What to add to a message the user sends to `pane`: for a worker idle on its checks, which gave its slot back, the
+/// working tree it takes again (`retake_slot`), or that none is free yet.
+// shortcut: a worker that finds none free is not told when one frees, only at its next failed check; queue it if that hurts.
+pub fn back_to_work(app: &AppHandle, pane: &str) -> String {
+    let db = app.state::<Db>();
+    let item = with_db(&db, |c| db::pane_item(c, pane)?.map(|id| db::queue_item(c, id)).transpose());
+    let Ok(Some(item)) = item else { return String::new() };
+    let (true, Some(folder)) = (item.state == "checks", item.pr_folder.clone()) else { return String::new() };
+    retake_slot(app, &folder, &item).unwrap_or_else(|e| format!("\n\nHarness took your working tree back while you were idle, and {e}; change no files until a message gives you one."))
 }
 
 /// Merges open deklonk pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has
@@ -1461,7 +1488,8 @@ fn checks_run(head: &str, runs: &[Value]) -> Option<Value> {
 /// Starts a worker for a queued item: `claude` with the item's persona and model, in the project's main folder, in a
 /// tmux session of its own on the project's account. Its fixed instructions go in a file passed as the system prompt;
 /// what varies (the working tree, the item and its brief) is its first message.
-fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64) -> Result<(), String> {
+/// Starts item `id`'s worker, or leaves it queued, waiting for a working tree (`take_slot`); `now`: "do it now".
+fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -> Result<(), String> {
     let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::queue_item(c, id))?;
@@ -1499,7 +1527,10 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64) -> Result<()
     let worktree = match (legacy, prs.first().and_then(|pr| pr.worktree.clone())) {
         (Some(w), _) => w,
         (None, Some(own)) if prs.iter().all(|pr| pr.worktree.is_some()) => own,
-        _ => take_slot(app, repo, &item, shared)?,
+        _ => match take_slot(app, repo, &item, shared, now)? {
+            crate::git::Take::Got(slot) => slot.to_string_lossy().into_owned(),
+            crate::git::Take::Wait(_) => return Ok(()),
+        },
     };
     let report = report_path(app, id)?;
     std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
@@ -1609,124 +1640,138 @@ fn start_session(app: &AppHandle, json: bool, name: &str, folder: &str, account:
     crate::agent::start(name, folder, account, token, command, Some(prompt))
 }
 
-/// Takes a slot of the repository at `folder` for item `item` (`take_slot_for`) and checks `branch` out there: detached
-/// at GitHub's tip for a pull request's follow-up, which may find the branch checked out elsewhere. Records the slot on
-/// the item before the pool lets go. Call it holding `STARTING`.
-fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str) -> Result<String, String> {
+/// Takes a slot of the workers' pool for item `item` (`take_slot_for`) and checks `branch` out there: detached at
+/// GitHub's tip for a pull request's follow-up, which may find the branch checked out elsewhere. Records the slot on the
+/// item before the pool lets go, or why it waits for one. `now`: a "do it now" start, which may grow the pool. Call it
+/// holding `STARTING`.
+fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now: bool) -> Result<crate::git::Take, String> {
     let db = app.state::<Db>();
     let checkout = if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change" | "deklonk")) {
         crate::git::Checkout::Detached(branch)
     } else {
         crate::git::Checkout::Branch(branch)
     };
-    take_slot_for(&home(app)?, folder, item.id, checkout, &|| with_db(&db, db::all_queue_items), &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))))
+    let take = take_slot_for(&home(app)?, folder, item.id, checkout, false, now, &|| with_db(&db, db::all_queue_items), &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))))?;
+    if let crate::git::Take::Wait(reason) = &take {
+        with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
+    }
+    Ok(take)
 }
 
-/// Takes a slot of the repository at `folder` (git.rs `take_slot`, in `~/harness-harness/worktrees/<folder name>`) for
-/// item `id`, a queue worker or a conversation (main.rs `harness worktree`), and returns its path. A slot is in use while
-/// another item that is queued, at work, waiting on its checks or talking holds it (`items`, read inside the pool's
-/// lock), or a process runs in it. `hold` records the slot on item `id`.
+/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for item `id`: from the workers' pool, or the
+/// conversations' when `conversation` (main.rs `harness worktree`). `grow`: a "do it now" start. A conversation or a
+/// growing take reads the disk first and, when it is below `LOW_DISK`, removes the ignored files of every free slot
+/// (git.rs `clean_pools`) before it decides. A slot is held while another item that is queued, at work, waiting on its
+/// checks or talking has it (`items`, read inside the pool's lock). `hold` records the slot on item `id`.
+#[allow(clippy::too_many_arguments)]
 pub fn take_slot_for(
     home: &Path,
     folder: &str,
     id: i64,
     checkout: crate::git::Checkout,
+    conversation: bool,
+    grow: bool,
     items: &dyn Fn() -> Result<Vec<QueueItem>, String>,
     hold: &dyn Fn(&str) -> Result<(), String>,
-) -> Result<String, String> {
-    let processes = crate::git::process_folders();
-    let in_use = |p: &Path| if held_by_another(&items()?, id, p) { Ok(true) } else { processes.as_ref().map(|f| crate::git::runs_in(f, p)).map_err(Clone::clone) };
-    let root = home.join("harness-harness/worktrees").join(Path::new(folder).file_name().unwrap_or_default());
-    crate::git::take_slot(Path::new(folder), &root, &in_use, checkout, &|p| hold(&p.to_string_lossy())).map(|p| p.to_string_lossy().into_owned())
-}
-
-/// Renames the free `agent-<n>` slots (the pool's old name) of every repository in `folders` to `wt-<m>` (git.rs
-/// `rename_old_slots`); a slot is in use as in `take_slot_for`.
-pub fn rename_old_slots(home: &Path, folders: &[String], items: &[QueueItem]) {
-    let processes = crate::git::process_folders();
-    let in_use = |p: &Path| if held_by_another(items, 0, p) { Ok(true) } else { processes.as_ref().map(|f| crate::git::runs_in(f, p)).map_err(Clone::clone) };
-    for folder in folders {
-        let root = home.join("harness-harness/worktrees").join(Path::new(folder).file_name().unwrap_or_default());
-        crate::git::rename_old_slots(Path::new(folder), &root, &in_use);
+) -> Result<crate::git::Take, String> {
+    let held = |p: &Path| match items() {
+        Ok(items) => holder(&items, id, p),
+        Err(e) => Some(format!("a queue Harness could not read ({e})")),
+    };
+    let mut free = if conversation || grow { crate::git::free_space(home) } else { None };
+    if free.is_some_and(|f| f < crate::git::LOW_DISK) {
+        free = clean_pools(home, &held).1;
     }
+    let root = if conversation { crate::git::conversation_pool(home) } else { crate::git::worker_pool(home) };
+    let need = crate::git::Need { grow, disk: conversation, free };
+    crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| hold(&p.to_string_lossy()))
 }
 
-/// Removes the free, fully committed slots of every project folder's pool above `agents_at_once` (git.rs `trim_pool`);
-/// a slot is in use as in `take_slot_for`. Items that are done and still point at a removed slot hold none after.
-pub fn trim_pools(app: &AppHandle) {
+/// Removes the ignored files of every free slot of both pools (git.rs `clean_pools`); returns the free space before
+/// and after.
+fn clean_pools(home: &Path, held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
+    crate::git::clean_pools(&[crate::git::worker_pool(home), crate::git::conversation_pool(home)], held)
+}
+
+/// Removes the slots that are not to stay in both pools, and the old pools of one repository each (git.rs
+/// `sweep_pools`); a slot is held as in `take_slot_for`. Items that are done and still point at a removed slot hold
+/// none after. Run at start-up and every half hour.
+pub fn sweep_pools(app: &AppHandle) {
     let db = app.state::<Db>();
-    let (Ok(home), Ok(limit)) = (home(app), with_db(&db, agents_at_once)) else { return };
-    let processes = crate::git::process_folders();
-    // Items read inside the pool's lock, at each check, so a slot taken meanwhile counts.
-    let in_use = |p: &Path| slot_in_use(with_db(&db, db::all_queue_items), &processes, p);
-    for folder in crate::commands::prs::all_folders(&db) {
-        trim_folder_pool(&db, &folder, &pool_root(&home, &folder), limit, &in_use);
+    let Ok(home) = home(app) else { return };
+    let held = |p: &Path| match with_db(&db, db::all_queue_items) {
+        Ok(items) => holder(&items, -1, p),
+        Err(e) => Some(e),
+    };
+    for root in [crate::git::worker_pool(&home), crate::git::conversation_pool(&home)] {
+        crate::git::sweep_pools(&root, &held).iter().for_each(|l| eprintln!("{l}"));
     }
+    forget_removed_slots(&db);
 }
 
-/// The folder that holds the pool of working trees of the repository at `folder`.
-fn pool_root(home: &Path, folder: &str) -> PathBuf {
-    home.join("harness-harness/worktrees").join(Path::new(folder).file_name().unwrap_or_default())
-}
-
-/// Whether the slot at `path` is in use: held by an item in `items` (as in `held_by_another`), or the current folder of
-/// one of `processes`. Either list failing to read gives its error.
-fn slot_in_use(items: Result<Vec<QueueItem>, String>, processes: &Result<Vec<PathBuf>, String>, path: &Path) -> Result<bool, String> {
-    if held_by_another(&items?, -1, path) {
-        return Ok(true);
-    }
-    processes.as_ref().map(|f| crate::git::runs_in(f, path)).map_err(Clone::clone)
-}
-
-/// Trims the pool in `root` of the repository at `folder` (git.rs `trim_pool`), logs each line it gives and, when it
-/// removed anything, forgets the removed slots.
-fn trim_folder_pool(db: &Db, folder: &str, root: &Path, limit: usize, in_use: &dyn Fn(&Path) -> Result<bool, String>) {
-    let notes = crate::git::trim_pool(Path::new(folder), root, limit, in_use);
-    notes.iter().for_each(|l| eprintln!("{l}"));
-    if !notes.is_empty() {
-        forget_removed_slots(db, root);
-    }
-}
-
-/// Clears the working tree of each item that held a slot in `root` that is now gone (see `removed_slot_holders`).
-fn forget_removed_slots(db: &Db, root: &Path) {
+/// Clears the working tree of each item that held a slot that is now gone (see `removed_slot_holders`).
+fn forget_removed_slots(db: &Db) {
     let items = with_db(db, db::all_queue_items).unwrap_or_default();
-    for id in removed_slot_holders(&items, root) {
+    for id in removed_slot_holders(&items) {
         let _ = with_db(db, |c| db::set_worktree(c, id, None));
     }
 }
 
 /// The ids of the items in `items` that are not queued, at work, waiting on checks or talking and whose working tree
-/// is in `root` but no longer exists.
-fn removed_slot_holders(items: &[QueueItem], root: &Path) -> Vec<i64> {
-    let gone = |w: &str| Path::new(w).starts_with(root) && !Path::new(w).exists();
+/// is a slot that no longer exists.
+fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
+    let gone = |w: &str| crate::git::is_slot(Path::new(w)) && !Path::new(w).exists();
     items.iter().filter(|i| !matches!(i.state.as_str(), "queued" | "working" | "checks" | "talking") && i.worktree.as_deref().is_some_and(gone)).map(|i| i.id).collect()
 }
 
-/// Whether an item other than `id` that is queued, at work, waiting on its checks or talking holds the working tree `path`:
-/// its own, or one a `conflict` item resolves a pull request's conflicts in.
-fn held_by_another(items: &[QueueItem], id: i64, path: &Path) -> bool {
+/// Which item other than `id` that is queued, at work, waiting on its checks or talking holds the working tree `path`
+/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `#<number> <name>`.
+fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let held = |w: &str| real(Path::new(w)) == real(path);
-    items.iter().any(|i| {
+    let i = items.iter().find(|i| {
         i.id != id
             && matches!(i.state.as_str(), "queued" | "working" | "checks" | "talking")
             && (i.worktree.as_deref().is_some_and(held) || i.merged_prs.iter().filter_map(|pr| pr.worktree.as_deref()).any(held))
-    })
+    })?;
+    let name = i.name.as_deref().or(i.description.as_deref()).unwrap_or(&i.text);
+    Some(format!("#{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
 }
 
-/// Gives back the slot `slot` of item `item`, waiting on the checks of its pull request in `folder` (`has_pr`: open or
-/// merged), when git.rs `release_slot` allows; the item then holds none. A slot that cannot go yet is tried at the next read.
-fn release_slot(app: &AppHandle, folder: &str, item: &QueueItem, slot: &str, has_pr: bool) -> Result<(), String> {
+/// Gives back the slot `slot` of item `item`, idle on its checks or review, when git.rs `release_slot` allows: no
+/// program runs in it and its commits are on a branch (uncommitted files are stashed). The item then holds none, and
+/// takes one again when its agent is sent back to work (`retake_slot`). A slot that cannot go yet is tried at the next read.
+fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Result<(), String> {
     let db = app.state::<Db>();
-    let limit = with_db(&db, agents_at_once)?;
-    let processes = crate::git::process_folders();
-    let in_use = |p: &Path| processes.as_ref().map(|f| crate::git::runs_in(f, p)).map_err(Clone::clone);
-    let branch = item.branch.as_deref().unwrap_or_default();
-    if crate::git::release_slot(Path::new(folder), Path::new(slot), branch, limit, has_pr, &in_use).is_ok() {
-        with_db(&db, |c| db::set_worktree(c, item.id, None))?;
+    let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
+    let root = crate::git::worker_pool(&home(app)?);
+    match crate::git::release_slot(&root, Path::new(slot), in_use) {
+        Ok(()) => {
+            with_db(&db, |c| db::set_worktree(c, item.id, None))?;
+            // A waiting item can take it now.
+            nudge();
+        }
+        Err(e) => eprintln!("queue: item {}: kept {slot}: {e}", item.id),
     }
     Ok(())
+}
+
+/// The items to try to start, in the order they get a free slot: those that have waited for one longest first, then
+/// the rest in `ids`' order. `forced` ("do it now") items that still wait are tried too.
+fn oldest_first(ids: &[i64], forced: &[i64], items: &[QueueItem]) -> Vec<i64> {
+    let since = |id: &i64| items.iter().find(|i| i.id == *id).and_then(|i| i.waiting_since).unwrap_or(i64::MAX);
+    let mut all: Vec<i64> = forced.iter().filter(|f| !ids.contains(f)).chain(ids).copied().collect();
+    all.sort_by_key(since);
+    all
+}
+
+/// Whether conversation `id` may take a slot now: no other conversation has waited for one longer (`waiting_since`).
+// shortcut: a conversation whose `harness worktree` was stopped keeps its place for `ABANDONED` seconds and blocks the
+// others that long; give waiters a heartbeat if that hurts.
+pub fn conversations_turn(items: &[QueueItem], id: i64, now: i64) -> bool {
+    const ABANDONED: i64 = 30 * 60;
+    let mine = items.iter().find(|i| i.id == id).and_then(|i| i.waiting_since).unwrap_or(now);
+    !items.iter().any(|i| i.id != id && i.state == "talking" && i.waiting_since.is_some_and(|s| s < mine && now - s < ABANDONED))
 }
 
 /// The rule a worker on Fable gets after its own: how to add items to the queue when its item asks for that
@@ -1877,7 +1922,8 @@ fn restart_agents(app: &AppHandle) {
     let now = Instant::now();
     for item in items.iter().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
         let (Some(pane), Some(session_id)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref()) else { continue };
-        if !crate::agent::is_json(pane) || crate::agent::alive(pane) || switching(item.id) {
+        // One that ended on a full disk would end again; `restart_disk_stopped` starts it once there is room.
+        if !crate::agent::is_json(pane) || crate::agent::alive(pane) || switching(item.id) || disk_low() {
             continue;
         }
         // A conversation's first seconds belong to `watch_start`; a worker that wrote its report is done.
@@ -1900,6 +1946,86 @@ fn restart_agents(app: &AppHandle) {
             eprintln!("queue: item {}: could not start its agent again: {e}", item.id);
         }
     }
+}
+
+/// Whether the disk had less than `LOW_DISK` free at the last `watch_disk`, and when it last cleaned the free slots.
+static DISK: Mutex<(bool, Option<Instant>)> = Mutex::new((false, None));
+
+/// How often `watch_disk` cleans the free slots while the disk stays low.
+const CLEAN_EVERY: Duration = Duration::from_secs(5 * 60);
+
+fn disk_low() -> bool {
+    DISK.lock().unwrap_or_else(|e| e.into_inner()).0
+}
+
+/// Reads the disk's free space. Below `LOW_DISK`, removes the ignored files of every free slot (`clean_pools`), at most
+/// every `CLEAN_EVERY`; once it is back to `LOW_DISK` or more, starts again the agents the full disk stopped
+/// (`restart_disk_stopped`).
+fn watch_disk(app: &AppHandle) {
+    let Ok(home) = home(app) else { return };
+    let Some(mut free) = crate::git::free_space(&home) else { return };
+    let mut disk = DISK.lock().unwrap_or_else(|e| e.into_inner());
+    if free < crate::git::LOW_DISK && disk.1.is_none_or(|t| t.elapsed() > CLEAN_EVERY) {
+        disk.1 = Some(Instant::now());
+        let db = app.state::<Db>();
+        let held = |p: &Path| with_db(&db, db::all_queue_items).map_or_else(Some, |items| holder(&items, -1, p));
+        free = clean_pools(&home, &held).1.unwrap_or(free);
+    }
+    let was_low = std::mem::replace(&mut disk.0, free < crate::git::LOW_DISK);
+    drop(disk);
+    if was_low && free >= crate::git::LOW_DISK {
+        restart_disk_stopped(app);
+    }
+}
+
+/// What an agent the full disk stopped hears when it is started again.
+const DISK_FREED: &str = "The disk was full, and space has been freed now. Check what failed for lack of space, then go on.";
+
+/// Starts again, telling them `DISK_FREED`, the agents at work, waiting on checks or talking that the full disk stopped:
+/// a transcript that ends on "No space left on device" (`disk_stopped`), or an agent without a terminal that ended while
+/// the disk was low. Leaves alone the ones switching, starting, restarted within `RESTART_AGAIN`, or done with a report.
+fn restart_disk_stopped(app: &AppHandle) {
+    let db = app.state::<Db>();
+    let (Ok(projects), Ok(items), Ok(home)) = (with_db(&db, |c| db::list_projects(c, false)), with_db(&db, db::all_queue_items), home(app)) else { return };
+    for item in items.iter().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
+        let (Some(pane), Some(session), Some(project)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref(), projects.iter().find(|p| p.id == item.project_id)) else { continue };
+        let starting = STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id);
+        if switching(item.id) || starting || item.state == "working" && report_path(app, item.id).is_ok_and(|p| p.exists()) {
+            continue;
+        }
+        let dead = crate::agent::is_json(pane) && !crate::agent::alive(pane);
+        let Ok(folder) = main_folder(app, project) else { continue };
+        let transcript = sessions::records_dir(&home.join(".claude"), &folder).join(format!("{session}.jsonl"));
+        if !dead && !disk_stopped(&transcript) {
+            continue;
+        }
+        let mut restarted = RESTARTED.lock().unwrap_or_else(|e| e.into_inner());
+        if restarted.get(&item.id).is_some_and(|t| t.elapsed() < RESTART_AGAIN) {
+            continue;
+        }
+        restarted.insert(item.id, Instant::now());
+        let done = if dead {
+            let account = crate::agent::account(pane).unwrap_or_else(|| accounts::MAIN.into());
+            resume(app, &projects, item, pane, session, &account, Some(Some(DISK_FREED)))
+        } else {
+            tmux::send(pane, &[], DISK_FREED)
+        };
+        if let Err(e) = done {
+            eprintln!("queue: item {}: could not start its agent again after the disk filled: {e}", item.id);
+        }
+    }
+}
+
+/// Whether the transcript at `transcript` ends on a write that failed for lack of disk space: "No space left on
+/// device" (ENOSPC) in its last few kilobytes.
+fn disk_stopped(transcript: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(transcript) else { return false };
+    let _ = file.seek(SeekFrom::End(-4096)).or_else(|_| file.seek(SeekFrom::Start(0)));
+    let mut tail = Vec::new();
+    let _ = file.read_to_end(&mut tail);
+    let tail = String::from_utf8_lossy(&tail);
+    tail.contains("No space left on device") || tail.contains("ENOSPC")
 }
 
 /// Items switching between a JSON agent and a terminal (`open_in_terminal`, `back_to_json`), and until when: the
@@ -2296,10 +2422,10 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, held_by_another, pool_root, removed_slot_holders, slot_in_use, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
     use serde_json::{json, Value};
     use std::collections::{HashMap, HashSet};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::Instant;
     use crate::db::{self, QueueItem};
 
@@ -2431,6 +2557,8 @@ mod tests {
             agent_folder: None,
             name: None,
             agent_written: false,
+            waiting: None,
+            waiting_since: None,
             step: None,
             agent_working: false,
             agent_asking: false,
@@ -2605,39 +2733,57 @@ mod tests {
 
     #[test]
     fn a_slot_is_held_by_another_live_item_only() {
-        let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), ..item(id, "p", state) };
-        let slot = Path::new("/nowhere/agent-1");
-        let items = [at(1, "talking", "/nowhere/agent-1"), at(2, "done", "/nowhere/agent-2"), at(3, "checks", "/nowhere/agent-3")];
-        assert!(held_by_another(&items, 9, slot));
+        let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), name: Some(format!("item {id}")), ..item(id, "p", state) };
+        let slot = Path::new("/nowhere/wt-1");
+        let items = [at(1, "talking", "/nowhere/wt-1"), at(2, "done", "/nowhere/wt-2"), at(3, "checks", "/nowhere/wt-3")];
+        assert_eq!(holder(&items, 9, slot).as_deref(), Some("#1 item 1"));
         // An item's own slot does not stop it from taking that slot again.
-        assert!(!held_by_another(&items, 1, slot));
+        assert_eq!(holder(&items, 1, slot), None);
         // A finished item holds nothing.
-        assert!(!held_by_another(&items, 9, Path::new("/nowhere/agent-2")));
-        assert!(held_by_another(&items, 9, Path::new("/nowhere/agent-3")));
+        assert_eq!(holder(&items, 9, Path::new("/nowhere/wt-2")), None);
+        assert!(holder(&items, 9, Path::new("/nowhere/wt-3")).is_some());
         // A conflict item holds each pull request's own working tree it resolves in.
-        let own = db::MergedPr { worktree: Some("/nowhere/agent-4".into()), ..merged(5, "b") };
+        let own = db::MergedPr { worktree: Some("/nowhere/wt-4".into()), ..merged(5, "b") };
         let conflict = [QueueItem { merged_prs: vec![own], ..item(4, "p", "working") }];
-        assert!(held_by_another(&conflict, 9, Path::new("/nowhere/agent-4")));
-        assert!(!held_by_another(&conflict, 4, Path::new("/nowhere/agent-4")));
+        assert!(holder(&conflict, 9, Path::new("/nowhere/wt-4")).is_some());
+        assert_eq!(holder(&conflict, 4, Path::new("/nowhere/wt-4")), None);
     }
 
     #[test]
-    fn a_pool_lives_under_the_home_folder_named_for_the_repository() {
-        assert_eq!(pool_root(Path::new("/Users/me"), "/work/repo"), Path::new("/Users/me/harness-harness/worktrees/repo"));
-        assert_eq!(pool_root(Path::new("/Users/me"), "/"), Path::new("/Users/me/harness-harness/worktrees"));
+    fn waiters_are_served_oldest_first() {
+        let waits = |id, since| QueueItem { waiting: Some("all 4 are in use".into()), waiting_since: Some(since), ..item(id, "p", "queued") };
+        let items = [item(1, "p", "queued"), waits(2, 200), waits(3, 100), waits(4, 300)];
+        // `to_start` picked 1, 2 and 3 in queue order; "do it now" item 4 waits too.
+        assert_eq!(oldest_first(&[1, 2, 3], &[4], &items), vec![3, 2, 4, 1]);
+        assert_eq!(oldest_first(&[1, 3], &[3], &items), vec![3, 1]);
     }
 
     #[test]
-    fn a_slot_is_in_use_when_an_item_holds_it_or_a_process_runs_in_it() {
-        let held = || Ok(vec![QueueItem { worktree: Some("/nowhere/agent-1".into()), ..item(1, "p", "working") }]);
-        let running: Result<Vec<PathBuf>, String> = Ok(vec![PathBuf::from("/nowhere/agent-2/src")]);
-        assert_eq!(slot_in_use(held(), &running, Path::new("/nowhere/agent-1")), Ok(true));
-        assert_eq!(slot_in_use(held(), &running, Path::new("/nowhere/agent-2")), Ok(true));
-        assert_eq!(slot_in_use(held(), &running, Path::new("/nowhere/agent-3")), Ok(false));
-        // A held slot needs no process list; a free one does, and each list's error is the answer when it is needed.
-        assert_eq!(slot_in_use(held(), &Err("lsof failed".into()), Path::new("/nowhere/agent-1")), Ok(true));
-        assert_eq!(slot_in_use(held(), &Err("lsof failed".into()), Path::new("/nowhere/agent-3")), Err("lsof failed".into()));
-        assert_eq!(slot_in_use(Err("no db".into()), &running, Path::new("/nowhere/agent-2")), Err("no db".into()));
+    fn a_conversation_takes_a_slot_only_when_no_other_has_waited_longer() {
+        let waits = |id, state: &str, since| QueueItem { waiting_since: Some(since), ..item(id, "p", state) };
+        let now = 10_000;
+        let items = [waits(1, "talking", now - 60), waits(2, "talking", now - 30), item(3, "p", "talking"), waits(4, "queued", now - 600)];
+        assert!(conversations_turn(&items, 1, now));
+        assert!(!conversations_turn(&items, 2, now));
+        // One that has not waited yet goes behind both; a worker's wait is another pool's.
+        assert!(!conversations_turn(&items, 3, now));
+        assert!(conversations_turn(&[item(3, "p", "talking"), waits(4, "queued", now - 600)], 3, now));
+        // A wait older than half an hour was given up.
+        assert!(conversations_turn(&[waits(1, "talking", now - 3600), item(3, "p", "talking")], 3, now));
+    }
+
+    #[test]
+    fn a_transcript_that_ends_on_a_full_disk_is_picked() {
+        let dir = std::env::temp_dir().join(format!("harness-disk-stopped-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (full, fine) = (dir.join("full.jsonl"), dir.join("fine.jsonl"));
+        let filler = "{\"type\":\"assistant\",\"text\":\"working\"}\n".repeat(500);
+        std::fs::write(&full, format!("{filler}{{\"type\":\"user\",\"content\":\"Error: ENOSPC: No space left on device, write\"}}\n")).unwrap();
+        std::fs::write(&fine, format!("{{\"content\":\"No space left on device\"}}\n{filler}")).unwrap();
+        assert!(disk_stopped(&full));
+        assert!(!disk_stopped(&fine), "only the end of the transcript counts");
+        assert!(!disk_stopped(&dir.join("gone.jsonl")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2656,9 +2802,10 @@ mod tests {
             at(6, "talking", &gone),
             at(7, "done", &kept.to_string_lossy()),
             at(8, "done", "/nowhere/agent-2"),
-            item(9, "p", "done"),
+            at(9, "done", "/nowhere/main-checkout"),
+            item(10, "p", "done"),
         ];
-        assert_eq!(removed_slot_holders(&items, &root), vec![1, 2]);
+        assert_eq!(removed_slot_holders(&items), vec![1, 2, 8]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

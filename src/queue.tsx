@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, type Times, timesLine, type ToolCount, unreadKey, type Usage, usageLine, useDraft, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type Times, timesLine, type ToolCount, unreadKey, type Usage, usageLine, useDraft, useVerdicts } from "./util";
 import { ArchiveIcon, GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -350,6 +350,7 @@ function QueueColumn({
       <div className="queue-state">
         {item.agent_asking && <Dot kind="asking" />}
         {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
+        {item.waiting && <SadPanda reason={item.waiting} />}
         #{item.id}{" "}
         {item.state === "triaging" && <span className="spinner" aria-hidden="true" />}
         {item.state === "queued" && held !== item.id && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]}
@@ -374,6 +375,7 @@ function QueueColumn({
         >
           {item.agent_asking && <Dot kind="asking" />}
           {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
+          {item.waiting && <SadPanda reason={item.waiting} />}
           {itemTitle(item)}
         </li>
       );

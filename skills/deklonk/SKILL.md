@@ -46,6 +46,10 @@ Save each target's branch count, coverage and CRAP from those reports: they are 
 
 If Harness gave the run a working tree (a queue worker's message names one, or
 `harness worktree <branch>` printed one), work there and never run `git worktree add`.
+Run `harness worktree` with a Bash timeout of 10 minutes: when all of Harness's working
+trees are in use it waits up to 9 minutes, and if it ends with "Still waiting", run it
+again. Files git ignores (build output, `node_modules`) may be gone from a folder Harness
+gave back; install them before running tests.
 Otherwise create a branch in its own `git worktree`; all later steps run there. Follow
 the repo's own rules for branching and landing where it has them.
 

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager, State};
@@ -260,9 +260,6 @@ pub(crate) struct Warning {
     resets_at: Option<u64>,
 }
 
-/// Free space below this on the home folder's disk is a warning: macOS has quit the VPN app the phone connects
-/// through to free space at a few GB free.
-const LOW_DISK: u64 = 10_000_000_000;
 /// Share of a usage limit at which an account in use is a warning.
 const NEAR_LIMIT: f64 = 90.0;
 
@@ -271,7 +268,7 @@ const NEAR_LIMIT: f64 = 90.0;
 pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     let mut out = Vec::new();
     let warn = |title: String, description: String, resets_at| Warning { title, description, resets_at };
-    if let Some(free) = free_space(&home(&app)?).filter(|&f| f < LOW_DISK) {
+    if let Some(free) = crate::git::free_space(&home(&app)?).filter(|&f| f < crate::git::LOW_DISK) {
         out.push(warn(
             "The Mac's disk is nearly full".into(),
             format!(
@@ -349,15 +346,6 @@ pub(crate) fn account_usage(app: AppHandle, db: State<Db>) -> Result<Vec<Account
             AccountUsage { windows: [pick("five-hour"), pick("weekly")], active: account == active, account }
         })
         .collect())
-}
-
-/// Bytes free to an ordinary user on the disk holding `path`.
-fn free_space(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: a NUL-terminated path, and a zeroed struct that statvfs fills.
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| u64::from(s.f_bavail) * u64::from(s.f_frsize))
 }
 
 /// Every release's notes, for the About dialog; asked for when it opens.
