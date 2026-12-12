@@ -244,6 +244,10 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE queue_items ADD COLUMN waiting_since INTEGER;",
     // A project's folders are called its project contexts; the rename keeps the rows.
     "ALTER TABLE project_folders RENAME TO project_contexts;",
+    // A project context's folders (ending in `/`, `./` for the context itself) and files, as git tracks them, with a
+    // file's line count and a short description where the mapper (context_map.rs) wrote one. The triager's map.
+    "CREATE TABLE context_entries (project_id TEXT NOT NULL, context TEXT NOT NULL, path TEXT NOT NULL, lines INTEGER,
+        description TEXT, PRIMARY KEY (project_id, context, path));",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -386,7 +390,7 @@ pub fn dependabot_overrides_key(id: &str) -> String {
 pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     // Unchecked because the shared connection is only ever borrowed immutably.
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for table in ["project_sessions", "project_contexts", "project_cloud_sessions", "project_files"] {
+    for table in ["project_sessions", "project_contexts", "project_cloud_sessions", "project_files", "context_entries"] {
         tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id]).map_err(err)?;
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.
@@ -435,14 +439,99 @@ pub fn add_project_context(conn: &Connection, id: &str, path: &str) -> Result<bo
     .map_err(err)
 }
 
-/// Takes a project context off a project, never touching it on disk; returns false if it was not there.
+/// Takes a project context and its map off a project, never touching it on disk; returns false if it was not there.
 pub fn remove_project_context(conn: &Connection, id: &str, path: &str) -> Result<bool, String> {
-    conn.execute(
-        "DELETE FROM project_contexts WHERE project_id = ?1 AND path = ?2",
-        params![id, path],
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    tx.execute("DELETE FROM context_entries WHERE project_id = ?1 AND context = ?2", params![id, path]).map_err(err)?;
+    let removed = tx.execute("DELETE FROM project_contexts WHERE project_id = ?1 AND path = ?2", params![id, path]).map_err(err)?;
+    tx.commit().map_err(err)?;
+    Ok(removed == 1)
+}
+
+/// One folder or file of a project context's map (`context_entries`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContextEntry {
+    pub path: String,
+    pub lines: Option<i64>,
+    pub description: Option<String>,
+}
+
+/// The project contexts with no map yet, as (project id, path), oldest first.
+pub fn unmapped_contexts(conn: &Connection) -> Result<Vec<(String, String)>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT project_id, path FROM project_contexts c WHERE NOT EXISTS
+                (SELECT 1 FROM context_entries e WHERE e.project_id = c.project_id AND e.context = c.path) ORDER BY rowid",
+        )
+        .map_err(err)?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// The projects that have `path` as a project context.
+pub fn projects_with_context(conn: &Connection, path: &str) -> Result<Vec<String>, String> {
+    let mut stmt = conn.prepare("SELECT project_id FROM project_contexts WHERE path = ?1").map_err(err)?;
+    let rows = stmt.query_map([path], |r| r.get(0)).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// A project context's map, in path order.
+pub fn context_entries(conn: &Connection, id: &str, context: &str) -> Result<Vec<ContextEntry>, String> {
+    let mut stmt = conn
+        .prepare("SELECT path, lines, description FROM context_entries WHERE project_id = ?1 AND context = ?2 ORDER BY path")
+        .map_err(err)?;
+    let rows = stmt
+        .query_map(params![id, context], |r| Ok(ContextEntry { path: r.get(0)?, lines: r.get(1)?, description: r.get(2)? }))
+        .map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// Makes a project context's map hold exactly `entries` (path, line count): adds the new ones, drops the gone ones and
+/// keeps the descriptions of the rest. Nothing is written if the context was removed meanwhile.
+pub fn sync_context_entries(conn: &Connection, id: &str, context: &str, entries: &[(String, Option<i64>)]) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let exists: bool = tx
+        .query_row("SELECT EXISTS (SELECT 1 FROM project_contexts WHERE project_id = ?1 AND path = ?2)", params![id, context], |r| r.get(0))
+        .map_err(err)?;
+    if !exists {
+        return Ok(());
+    }
+    tx.execute("CREATE TEMP TABLE IF NOT EXISTS listed (path TEXT PRIMARY KEY)", []).map_err(err)?;
+    tx.execute("DELETE FROM temp.listed", []).map_err(err)?;
+    {
+        let mut listed = tx.prepare("INSERT OR IGNORE INTO temp.listed VALUES (?1)").map_err(err)?;
+        let mut upsert = tx
+            .prepare(
+                "INSERT INTO context_entries (project_id, context, path, lines) VALUES (?1, ?2, ?3, ?4)
+                    ON CONFLICT (project_id, context, path) DO UPDATE SET lines = excluded.lines",
+            )
+            .map_err(err)?;
+        for (path, lines) in entries {
+            listed.execute([path]).map_err(err)?;
+            upsert.execute(params![id, context, path, lines]).map_err(err)?;
+        }
+    }
+    tx.execute(
+        "DELETE FROM context_entries WHERE project_id = ?1 AND context = ?2 AND path NOT IN (SELECT path FROM temp.listed)",
+        params![id, context],
     )
-    .map(|n| n == 1)
-    .map_err(err)
+    .map_err(err)?;
+    tx.execute("DELETE FROM temp.listed", []).map_err(err)?;
+    tx.commit().map_err(err)
+}
+
+/// Sets the descriptions of entries already in a project context's map; an empty one clears it. Unknown paths are skipped.
+pub fn set_context_descriptions(conn: &Connection, id: &str, context: &str, descriptions: &[(String, String)]) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    {
+        let mut stmt = tx
+            .prepare("UPDATE context_entries SET description = NULLIF(?4, '') WHERE project_id = ?1 AND context = ?2 AND path = ?3")
+            .map_err(err)?;
+        for (path, description) in descriptions {
+            stmt.execute(params![id, context, path, description.trim()]).map_err(err)?;
+        }
+    }
+    tx.commit().map_err(err)
 }
 
 /// Adds a file under the project's Important files; returns false if it was already there.

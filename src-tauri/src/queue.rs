@@ -439,6 +439,11 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
         rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
     }
+    // From the database at each triage, so the list cannot drift from the project's contexts.
+    let contexts = crate::context_map::section(app, &project)?;
+    if !contexts.is_empty() {
+        rules.push_str(&format!("\n{contexts}"));
+    }
     let names: Vec<&str> = personas.iter().map(|p| p.name.as_str()).chain([""]).collect();
     let schema = json!({
         "type": "object",
@@ -859,6 +864,7 @@ pub fn watch(app: AppHandle) {
 
 fn step(app: &AppHandle) -> Result<(), String> {
     watch_disk(app);
+    crate::context_map::step(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
     // Without tmux's list, every worker would look gone.
