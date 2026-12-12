@@ -725,9 +725,7 @@ function ChecksMark({ checks, conflict, gap, locked = false }: { checks: PullReq
       </svg>
     );
   }
-  if (checks.state === "pending")
-    return <span className="spinner" role="img" aria-label="Checks running" title="Checks running" />;
-  if (checks.state === "none") return gap ? <span className="mark" /> : null;
+  if (checks.state === "pending" || checks.state === "none") return gap ? <span className="mark" /> : null;
   const passed = checks.state === "passed";
   const label = passed ? "Checks passed" : `Checks failed: ${checks.failing.join(", ")}`;
   const mark = (
