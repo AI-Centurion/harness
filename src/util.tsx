@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { flushSync } from "react-dom";
 
@@ -98,6 +98,35 @@ function openLink(url: string) {
 // started, so the app can run it only after a restart.
 type SetupCheck = { items: { name: string; found: boolean }[]; restart: boolean };
 
+// The scroll position of `el`, kept in localStorage under `key` so a reload puts it back: set once per key, on the first
+// render where `ready` (its content has loaded). With `follow` (a list that keeps its end in view while `follow` is
+// true), a list scrolled to the end saves nothing, so it follows the end again after the reload.
+function useSavedScroll(el: RefObject<HTMLElement | null>, key: string, ready: boolean, follow?: { current: boolean }) {
+  const restored = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!ready || restored.current === key || !el.current) return;
+    restored.current = key;
+    const top = Number(localStorage.getItem(key));
+    if (!top) return;
+    el.current.scrollTop = top;
+    if (follow) follow.current = false;
+  }, [key, ready]);
+  useEffect(() => {
+    const e = el.current;
+    if (!e) return;
+    const save = () => {
+      // Not before the restore: content loading or swapped for another key's would save a clamped position over it.
+      if (restored.current !== key) return;
+      try {
+        if (follow && e.scrollHeight - e.scrollTop - e.clientHeight < 8) localStorage.removeItem(key);
+        else localStorage.setItem(key, String(e.scrollTop));
+      } catch {}
+    };
+    e.addEventListener("scroll", save, { passive: true });
+    return () => e.removeEventListener("scroll", save);
+  }, [key]);
+}
+
 // `box`: the message field, given the focus back once images are added, so the user goes on typing.
 // Text typed in a box, saved in the project's state under `draft:<key>` until sent, so a restart or another device
 // opening the project shows it. Without a project (the assistant) it is kept only while the box is open.
@@ -130,24 +159,21 @@ function useDraft(project: string | null, key: string): [string, (text: string) 
   return [text, setText];
 }
 
-// Keys of what can turn blue: a session row, a queue item, a queue worker's row under Agents, a pull
-// request row (`row` is a Row's key).
+// Keys of what can turn blue: a session row, a queue item, a queue worker's row under Agents (`row` is a Row's key).
 // `soleTarget` in App reads the session, item and worker keys back by splitting on the newlines.
 const unreadKey = {
   session: (row: string) => `s\n${row}`,
   item: (id: number) => `q\n${id}`,
   worker: (id: number) => `w\n${id}`,
-  pr: (cwd: string, number: number) => `pr\n${cwd}\n${number}`,
 };
 
 type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[] };
 
 // The queue workers whose item is on `branch`, whatever slot of the pool holds it. "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the
-// Agents list shows. Not a deklonk item whose worker closed: it waits for its pull request to merge, which is not busy.
-const workersOn = (workers: QueueItem[], branch: string) =>
-  workers.filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch && !(i.kind === "deklonk" && i.state === "checks" && !i.worker_pane));
-// The deklonk item the pull request on `branch` waits for before it may merge (queue.rs `check_pr`).
-const deklonkOn = (workers: QueueItem[], branch: string) => workersOn(workers, branch).find((i) => i.deklonk)?.deklonk ?? null;
+// Agents list shows.
+const workersOn = (workers: QueueItem[], branch: string) => workers.filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch);
+// The live deklonk item the pull request on `branch` waits for before it may merge (queue.rs `list_all`).
+const deklonkOn = (workers: QueueItem[], branch: string) => workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ?? null;
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.
 type Work = { name: string; text: string; item: number; working: boolean };
@@ -354,7 +380,7 @@ function confirmCold(pane: string | null | undefined): Promise<boolean> {
 // Running checks, failed checks, a conflict, a draft or a worker on it end it: there is nothing to act on.
 // notify.rs `ready_to_merge` mirrors this.
 const readyToMerge = (p: PullRequest, workers: QueueItem[]) =>
-  !(p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0);
+  !(p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0 || deklonkOn(workers, p.headRefName) !== null);
 
 function useRefocus() {
   const armed = useRef(false);
@@ -387,9 +413,10 @@ type QueueItem = {
   // "working": a worker (its own Claude Code in tmux pane `worker_pane`) is doing the brief;
   // "work_failed": its worker failed to start or stopped without a report too often, `error` says why;
   // "stopped": the user ended its worker; "checks": its pull request is open and its worker is kept while the checks run;
+  // "review": its pull request is open and its checks passed; its worker is closed, and it waits for the merge;
   // "talking": a conversation from the Chat button, never in the queue;
   // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it.
-  state: "triaging" | "queued" | "hold" | "failed" | "working" | "checks" | "work_failed" | "stopped" | "talking" | "proposed";
+  state: "triaging" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
   text: string;
   images: string[];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.
@@ -558,5 +585,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

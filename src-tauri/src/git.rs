@@ -333,7 +333,7 @@ fn run_bytes(program: &str, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String
 /// repository allows auto-merge, `reviewRequested`: whether review is
 /// asked of the `gh` user, `mine`: whether the `gh` user wrote it, `reviewers` as `reviewers` gives it (null if that call failed),
 /// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, and
-/// `diff`: the unified diff `gh pr diff` prints. The diff is parsed by the front end, which draws it.
+/// `files`: the unified diff `gh pr diff` prints, as `parse_diff` parses it.
 pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let n = number.to_string();
     let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,autoMergeRequest,createdAt";
@@ -354,7 +354,8 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     });
     // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
     // The REST form of `gh pr diff`, which first looks the pull request up with a GraphQL call.
-    pr["diff"] = run("gh", cwd, &["api", "-H", "Accept: application/vnd.github.diff", &format!("repos/{{owner}}/{{repo}}/pulls/{n}")])?.into();
+    let diff = run("gh", cwd, &["api", "-H", "Accept: application/vnd.github.diff", &format!("repos/{{owner}}/{{repo}}/pulls/{n}")])?;
+    pr["files"] = files_value(&diff);
     // review-requested also matches a team the user is on; GitHub drops the request once they review.
     // A search for the repository, not this pull request, so a minute's answer serves every one opened.
     let requested = cached(cwd, "requested", Duration::from_secs(60), || {
@@ -371,6 +372,137 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     pr["autoMergeAllowed"] = (allowed.ok() == Some(Value::Bool(true))).into();
     pr["reviewRequested"] = requested.ok().and_then(|v| v.as_array().map(|prs| prs.iter().any(|p| p["number"] == number))).unwrap_or(false).into();
     Ok(pr)
+}
+
+/// One line of a diff as the front end draws it: `kind` is hunk, add, del or ctx; `old` and `new` are its line numbers
+/// in the old and new file, missing where it has none.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct DiffLine {
+    kind: &'static str,
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new: Option<u32>,
+}
+
+/// One file of a diff: `status` is "", added, deleted or renamed; `from` is its old path; `add` and `del` count its
+/// added and removed lines, all of them; `left` counts the lines past the caps, counted but not drawn.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct DiffFile {
+    path: String,
+    from: String,
+    status: &'static str,
+    binary: bool,
+    add: u32,
+    del: u32,
+    lines: Vec<DiffLine>,
+    left: u32,
+}
+
+// shortcut: draws at most 500 lines of a file and 3000 in all, so a huge pull request cannot freeze
+// the window (GitHub itself refuses diffs over 20,000 lines); page through the rest if that is needed.
+const FILE_LINES: usize = 500;
+const TOTAL_LINES: usize = 3000;
+
+/// `parse_diff` of `text` as JSON, for a pull request's view.
+pub fn files_value(text: &str) -> Value {
+    serde_json::to_value(parse_diff(text)).unwrap_or_default()
+}
+
+/// The files of the unified diff `text`, with their lines numbered, as the front end draws them.
+// shortcut: paths git quotes (with tabs, quotes or non-ASCII) show as git wrote them.
+pub fn parse_diff(text: &str) -> Vec<DiffFile> {
+    let mut files: Vec<DiffFile> = Vec::new();
+    let mut in_hunk = false;
+    let (mut old_n, mut new_n) = (0, 0);
+    let mut drawn = 0;
+    for l in text.split('\n') {
+        if l.starts_with("diff --git ") {
+            let (from, path) = l.strip_prefix("diff --git a/").and_then(|r| r.rsplit_once(" b/")).unwrap_or((l, l));
+            files.push(DiffFile { path: path.into(), from: from.into(), status: "", binary: false, add: 0, del: 0, lines: Vec::new(), left: 0 });
+            in_hunk = false;
+            continue;
+        }
+        let Some(f) = files.last_mut() else { continue };
+        let line = if l.starts_with("@@") {
+            (old_n, new_n) = hunk_start(l).unwrap_or((0, 0));
+            in_hunk = true;
+            DiffLine { kind: "hunk", text: l.into(), old: None, new: None }
+        } else if !in_hunk {
+            header_line(f, l);
+            continue;
+        } else if let Some(line) = number_hunk_line(f, l, &mut old_n, &mut new_n) {
+            line
+        } else {
+            continue;
+        };
+        if f.lines.len() < FILE_LINES && drawn < TOTAL_LINES {
+            f.lines.push(line);
+            drawn += 1;
+        } else {
+            f.left += 1;
+        }
+    }
+    files
+}
+
+/// The added, removed or context line `l` of a hunk in `f`, numbered from `old_n` and `new_n`, which it advances, and
+/// counted in `f`'s `add` and `del`.
+fn number_hunk_line(f: &mut DiffFile, l: &str, old_n: &mut u32, new_n: &mut u32) -> Option<DiffLine> {
+    let text = l.to_string();
+    match l.chars().next() {
+        Some('+') => {
+            f.add += 1;
+            Some(DiffLine { kind: "add", text, old: None, new: Some(take_next(new_n)) })
+        }
+        Some('-') => {
+            f.del += 1;
+            Some(DiffLine { kind: "del", text, old: Some(take_next(old_n)), new: None })
+        }
+        Some(' ') => Some(DiffLine { kind: "ctx", text, old: Some(take_next(old_n)), new: Some(take_next(new_n)) }),
+        _ => None, // "\ No newline at end of file", and the empty string after the last newline.
+    }
+}
+
+/// `n`, which then moves on to the next line's number.
+fn take_next(n: &mut u32) -> u32 {
+    *n += 1;
+    *n - 1
+}
+
+/// Applies one of a file's header lines, before its first hunk, to `f`.
+fn header_line(f: &mut DiffFile, l: &str) {
+    if l.starts_with("new file") {
+        f.status = "added";
+    } else if l.starts_with("deleted file") {
+        f.status = "deleted";
+    } else if let Some(from) = l.strip_prefix("rename from ") {
+        f.status = "renamed";
+        f.from = from.into();
+    } else if let Some(to) = l.strip_prefix("rename to ") {
+        f.path = to.into();
+    } else if l.starts_with("Binary files ") || l == "GIT binary patch" {
+        f.binary = true;
+    } else if let Some(from) = l.strip_prefix("--- a/") {
+        f.from = from.into();
+    } else if let Some(to) = l.strip_prefix("+++ b/") {
+        f.path = to.into();
+    }
+}
+
+/// The old and new start lines of a hunk header `@@ -o[,c] +n...`, or None if it is not one.
+fn hunk_start(l: &str) -> Option<(u32, u32)> {
+    let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    let rest = l.strip_prefix("@@ -")?;
+    let (old, rest) = rest.split_at(digits(rest));
+    let rest = match rest.strip_prefix(',') {
+        Some(r) if digits(r) > 0 => r.split_at(digits(r)).1,
+        _ => rest,
+    };
+    let rest = rest.strip_prefix(" +")?;
+    let new = &rest[..digits(rest)];
+    Some((old.parse().ok()?, new.parse().ok()?))
 }
 
 /// Largest image `pull_request_image` returns.
@@ -2200,5 +2332,100 @@ case \"$2\" in -X) f=gh-delete ;; *) f=gh-ref ;; esac\n[ -f \"$d/$f\" ] || { ech
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].starts_with("The local branch `b` was not deleted: "), "{notes:?}");
         assert!(has_branch(&dir, "b"));
+    }
+
+    fn line(kind: &'static str, text: &str, old: Option<u32>, new: Option<u32>) -> super::DiffLine {
+        super::DiffLine { kind, text: text.into(), old, new }
+    }
+
+    #[test]
+    fn parse_diff_numbers_the_lines_of_each_hunk() {
+        let text = "diff --git a/src/a.rs b/src/a.rs\nindex 1..2 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -3,3 +3,3 @@ fn a() {\n keep\n-old\n+new\n\\ No newline at end of file\n@@ -20 +20,2 @@\n x\n+y\n";
+        let files = super::parse_diff(text);
+        assert_eq!(files.len(), 1);
+        let f = &files[0];
+        assert_eq!((f.path.as_str(), f.from.as_str(), f.status, f.binary, f.add, f.del, f.left), ("src/a.rs", "src/a.rs", "", false, 2, 1, 0));
+        assert_eq!(
+            f.lines,
+            [
+                line("hunk", "@@ -3,3 +3,3 @@ fn a() {", None, None),
+                line("ctx", " keep", Some(3), Some(3)),
+                line("del", "-old", Some(4), None),
+                line("add", "+new", None, Some(4)),
+                line("hunk", "@@ -20 +20,2 @@", None, None),
+                line("ctx", " x", Some(20), Some(20)),
+                line("add", "+y", None, Some(21)),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_diff_reads_added_deleted_renamed_and_binary_files() {
+        let text = "diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hi\n\
+diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n\
+diff --git a/old name.rs b/new name.rs\nsimilarity index 90%\nrename from old name.rs\nrename to new name.rs\n\
+diff --git a/logo.png b/logo.png\nindex 1..2 100644\nBinary files a/logo.png and b/logo.png differ\n\
+diff --git a/raw.bin b/raw.bin\nGIT binary patch\n";
+        let files = super::parse_diff(text);
+        let summary: Vec<_> = files.iter().map(|f| (f.path.as_str(), f.from.as_str(), f.status, f.binary, f.add, f.del)).collect();
+        assert_eq!(
+            summary,
+            [
+                ("new.txt", "new.txt", "added", false, 1, 0),
+                ("gone.txt", "gone.txt", "deleted", false, 0, 1),
+                ("new name.rs", "old name.rs", "renamed", false, 0, 0),
+                ("logo.png", "logo.png", "", true, 0, 0),
+                ("raw.bin", "raw.bin", "", true, 0, 0),
+            ]
+        );
+        assert_eq!(files[0].lines[1], line("add", "+hi", None, Some(1)));
+        assert_eq!(files[1].lines[1], line("del", "-bye", Some(1), None));
+    }
+
+    #[test]
+    fn parse_diff_ignores_text_before_the_first_file_and_keeps_an_odd_header_whole() {
+        let files = super::parse_diff("junk\n+not a line\ndiff --git odd\n");
+        assert_eq!(files.len(), 1);
+        assert_eq!((files[0].path.as_str(), files[0].from.as_str()), ("diff --git odd", "diff --git odd"));
+        assert!(files[0].lines.is_empty());
+    }
+
+    #[test]
+    fn parse_diff_reads_header_lines_inside_a_hunk_as_lines_and_starts_each_file_in_its_header() {
+        let files = super::parse_diff("diff --git a/a b/a\n@@ -1 +1 @@\n-new file\ndiff --git a/b b/b\nnew file mode 1\n");
+        assert_eq!((files[0].status, files[0].del), ("", 1));
+        assert_eq!(files[0].lines[1], line("del", "-new file", Some(1), None));
+        assert_eq!((files[1].status, files[1].lines.len()), ("added", 0));
+    }
+
+    #[test]
+    fn parse_diff_counts_a_bad_hunk_header_from_zero() {
+        let f = &super::parse_diff("diff --git a/a b/a\n@@ -x +y @@\n+z\n")[0];
+        assert_eq!(f.lines[1], line("add", "+z", None, Some(0)));
+    }
+
+    #[test]
+    fn parse_diff_caps_lines_per_file_and_in_all() {
+        let file = |name: &str, n: usize| format!("diff --git a/{name} b/{name}\n@@ -1 +1,{n} @@\n{}", "+x\n".repeat(n));
+        // 7 files of 600 lines: each draws 500 (plus its hunk line) until 3000 are drawn in all.
+        let text: String = (0..7).map(|i| file(&format!("f{i}"), 600)).collect();
+        let files = super::parse_diff(&text);
+        let drawn: Vec<_> = files.iter().map(|f| (f.lines.len(), f.left, f.add)).collect();
+        assert_eq!(drawn, [(500, 101, 600), (500, 101, 600), (500, 101, 600), (500, 101, 600), (500, 101, 600), (500, 101, 600), (0, 601, 600)]);
+        let total: usize = files.iter().map(|f| f.lines.len()).sum();
+        assert_eq!(total, super::TOTAL_LINES);
+    }
+
+    #[test]
+    fn parse_diff_serializes_as_the_front_end_reads_it() {
+        let v = super::files_value("diff --git a/a b/a\n@@ -1 +1 @@\n-p\n+q\n");
+        assert_eq!(
+            v,
+            serde_json::json!([{ "path": "a", "from": "a", "status": "", "binary": false, "add": 1, "del": 1, "left": 0, "lines": [
+                { "kind": "hunk", "text": "@@ -1 +1 @@" },
+                { "kind": "del", "text": "-p", "old": 1 },
+                { "kind": "add", "text": "+q", "new": 1 },
+            ] }])
+        );
     }
 }

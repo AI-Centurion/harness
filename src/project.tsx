@@ -704,7 +704,7 @@ function SessionPanel({
                         const waiting = workers.find((w) => w.branch === p.headRefName && w.waiting)?.waiting;
                         return waiting && <SadPanda reason={waiting} />;
                       })()}
-                      {ready(p) && <Dot kind="ready" />}{unread.has(unreadKey.pr(p.cwd, p.number)) && <Dot kind="unread" />}
+                      {ready(p) && <Dot kind="ready" />}
                       {p.reviewer && <ReviewIcon />}
                       {commentedOn(p) && <CommentIcon />}
                     </button>
@@ -1115,7 +1115,7 @@ function ProjectRow({
   }, [menuOpen]);
 
   // A pull request row's dot repeats its queue item's, so it is not counted twice.
-  const unreadCount = [...unread].filter((k) => !k.startsWith("pr\n")).length;
+  const unreadCount = unread.size;
 
   function closeMenu() {
     setMenuOpen(false);

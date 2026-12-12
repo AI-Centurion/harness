@@ -4,7 +4,7 @@ import { baseName, type Conflict, deklonkOn, openLink, type PullRequest, QUEUE_L
 import { AgentIcon, ExternalIcon, GitHubIcon } from "./icons";
 import { highlight, lowlight, Markdown } from "./markdown";
 
-// One pull request with its unified diff, as `pull_request_diff` returns it.
+// One pull request with its diff parsed into files, as `pull_request_diff` returns it.
 type PullRequestDiff = {
   number: number;
   title: string;
@@ -30,13 +30,14 @@ type PullRequestDiff = {
   // `result` tells skipped and cancelled checks apart for their mark; missing from lists stored by an older version.
   checks: PullRequest["checks"] & { runs?: { name: string; state: "running" | "passed" | "failed"; result?: RunResult; step: string; startedAt?: string | null; completedAt?: string | null }[] };
   body: string;
-  diff: string;
+  files: DiffFile[];
 };
 
 // A GitHub account (a team has a name and no login); `name` is the real name, empty or missing if it has none.
 type Person = { login?: string | null; name?: string | null };
 const who = (p: Person) => (p.login && p.name ? `${p.login} (${p.name})` : p.login || p.name || "");
 
+// A diff's lines and files, as src-tauri/src/git.rs `parse_diff` makes them.
 type DiffLine = { kind: "hunk" | "add" | "del" | "ctx"; text: string; old?: number; new?: number };
 type DiffFile = {
   path: string;
@@ -50,73 +51,13 @@ type DiffFile = {
   left: number;
 };
 
-// shortcut: draws at most 500 lines of a file and 3000 in all, so a huge pull request cannot freeze
-// the window (GitHub itself refuses diffs over 20,000 lines); page through the rest if that is needed.
-const FILE_LINES = 500;
-const TOTAL_LINES = 3000;
-
-// Parsed here rather than in Rust: one string crosses from Rust, and the caps and drawing live together.
-// shortcut: paths git quotes (with tabs, quotes or non-ASCII) show as git wrote them.
-function parseDiff(text: string): DiffFile[] {
-  const files: DiffFile[] = [];
-  let f: DiffFile | undefined;
-  let inHunk = false;
-  let oldN = 0;
-  let newN = 0;
-  let drawn = 0;
-  for (const l of text.split("\n")) {
-    if (l.startsWith("diff --git ")) {
-      const m = /^diff --git a\/(.*) b\/(.*)$/.exec(l);
-      f = { path: m?.[2] ?? l, from: m?.[1] ?? l, status: "", binary: false, add: 0, del: 0, lines: [], left: 0 };
-      files.push(f);
-      inHunk = false;
-      continue;
-    }
-    if (!f) continue;
-    let line: DiffLine;
-    if (l.startsWith("@@")) {
-      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
-      oldN = Number(m?.[1] ?? 0);
-      newN = Number(m?.[2] ?? 0);
-      inHunk = true;
-      line = { kind: "hunk", text: l };
-    } else if (!inHunk) {
-      // The file's header lines, before its first hunk.
-      if (l.startsWith("new file")) f.status = "added";
-      else if (l.startsWith("deleted file")) f.status = "deleted";
-      else if (l.startsWith("rename from ")) {
-        f.status = "renamed";
-        f.from = l.slice(12);
-      }
-      else if (l.startsWith("rename to ")) f.path = l.slice(10);
-      else if (l.startsWith("Binary files ") || l === "GIT binary patch") f.binary = true;
-      else if (l.startsWith("--- a/")) f.from = l.slice(6);
-      else if (l.startsWith("+++ b/")) f.path = l.slice(6);
-      continue;
-    } else if (l[0] === "+") {
-      f.add++;
-      line = { kind: "add", text: l, new: newN++ };
-    } else if (l[0] === "-") {
-      f.del++;
-      line = { kind: "del", text: l, old: oldN++ };
-    } else if (l[0] === " ") {
-      line = { kind: "ctx", text: l, old: oldN++, new: newN++ };
-    } else continue; // "\ No newline at end of file", and the empty string after the last newline.
-    if (f.lines.length < FILE_LINES && drawn < TOTAL_LINES) {
-      f.lines.push(line);
-      drawn++;
-    } else f.left++;
-  }
-  return files;
-}
-
 const Counts = ({ f }: { f: { add: number; del: number } }) => (
   <span className="counts">
     <span className="added">+{f.add}</span> <span className="removed">−{f.del}</span>
   </span>
 );
 
-// Drawn only while its file is open; memo on the file, which is the same object until the diff text changes,
+// Drawn only while its file is open; memo on the file, which DiffView keeps the same object until the head commit changes,
 // so a refresh never highlights again.
 // shortcut: lines are highlighted one at a time, so a multi-line comment or string is coloured only on lines
 // where its delimiters appear; highlight whole hunks if that matters.
@@ -173,9 +114,11 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const branch = pr !== null && typeof pr === "object" ? pr.headRefName : "";
   const [tokens] = usePoll<[number, number, number, number]>("pull_request_tokens", cwd, branch !== "", 30000, undefined, branch);
-  const diff = pr !== null && typeof pr === "object" ? pr.diff : "";
-  // Keyed on the text, so a refresh that changed nothing keeps the same files and draws nothing new.
-  const files = useMemo(() => parseDiff(diff), [diff]);
+  // Each fetch brings new objects; keeping the files while the head commit is unchanged keeps DiffBody's memo,
+  // so a refresh never highlights again.
+  const kept = useRef<{ head: string; files: DiffFile[] }>({ head: "", files: [] });
+  if (pr !== null && typeof pr === "object" && pr.headRefOid !== kept.current.head) kept.current = { head: pr.headRefOid, files: pr.files };
+  const files = pr !== null && typeof pr === "object" ? kept.current.files : [];
   // HTML comments come from description templates; the renderer would show them as text.
   const body = pr !== null && typeof pr === "object" ? pr.body.replace(/<!--[\s\S]*?-->/g, "").trim() : "";
   const description = useMemo(() => body && <Markdown text={body} html cwd={cwd} />, [body, cwd]);
@@ -228,6 +171,9 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   useEffect(() => {
     if (merge !== "waiting" || pr === null || typeof pr !== "object" || pr.headRefOid === updatedFrom) return;
     if (pr.state !== "OPEN" || pr.isDraft || pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") {
+      setMergeError(
+        pr.state !== "OPEN" ? "The pull request was closed." : pr.isDraft ? "It was turned back into a draft." : "It has conflicts.",
+      );
       setMerge("idle");
     } else if (pr.checks.state === "failed") {
       setMergeError("Checks are failing.");
@@ -236,6 +182,11 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
       // Still running or still being worked out by GitHub: the next reload decides.
     } else if (pr.mergeStateStatus === "BLOCKED" || pr.mergeStateStatus === "BEHIND") {
       // Checks are done, so this will not change by itself (a dismissed approval, or the base moved again).
+      setMergeError(
+        pr.mergeStateStatus === "BLOCKED"
+          ? "Checks passed, but GitHub's branch rules still block the merge."
+          : "The base branch moved on; update the branch first.",
+      );
       setMerge("idle");
     } else {
       mergeAt(pr.headRefOid);
@@ -305,14 +256,21 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   const ends = runs.flatMap((r) => (r.completedAt ? [Date.parse(r.completedAt)] : []));
   const secs = starts.length ? Math.max(0, Math.round(((anyRunning ? now : Math.max(...ends, ...starts)) - Math.min(...starts)) / 1000)) : null;
   const elapsed = secs === null ? "" : `${secs >= 3600 ? `${Math.floor(secs / 3600)}:` : ""}${String(Math.floor((secs % 3600) / 60)).padStart(secs >= 3600 ? 2 : 1, "0")}:${String(secs % 60).padStart(2, "0")}`;
+  const behind = pr.mergeStateStatus === "BEHIND";
   const checksNote =
-    pr.checks.state === "failed" ? " Checks are failing." : pr.checks.state === "pending" ? " Checks are still running." : "";
+    pr.checks.state === "failed" ? " Checks are failing." : pr.checks.state === "pending" && behind ? " Checks are still running." : "";
+  const waitForChecks = !behind && pr.checks.state === "pending";
+  // Empty updatedFrom so the waiting effect does not hold back for an update that never happened.
+  const startWaiting = () => {
+    setMergeError(null);
+    setUpdatedFrom("");
+    setMerge("waiting");
+  };
   const cancel = () => {
     mergeFocus.arm();
     setMerge("idle");
   };
   // Branch rules that require the branch to be up to date with the base make GitHub refuse the merge until it is.
-  const behind = pr.mergeStateStatus === "BEHIND";
   // GitHub's auto-merge waits only on a base branch rule's requirements (BLOCKED); without one, `gh` merges at once.
   // A branch that is behind gets auto-merge from "Update and merge".
   const canAutoMerge = pr.autoMergeAllowed && blocked === "Blocked by branch rules" && pr.checks.state === "pending";
@@ -464,9 +422,12 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                 )}
               </>
             ) : merge === "updating" || merge === "waiting" ? (
-              <span className="muted" role="status">
-                {merge === "updating" || pr.headRefOid === updatedFrom ? "Updating the branch…" : "Waiting for checks…"}
-              </span>
+              <>
+                <span className="muted" role="status">
+                  {merge === "updating" || pr.headRefOid === updatedFrom ? "Updating the branch…" : "Waiting for checks…"}
+                </span>
+                {merge === "waiting" && <button onClick={cancel}>Cancel</button>}
+              </>
             ) : (
               <div
                 className="confirm"
@@ -475,8 +436,12 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                 }}
               >
                 {checksNote && <span>{checksNote}</span>}
-                <button className="primary" disabled={merge === "merging"} onClick={behind ? updateAndMerge : () => mergeAt(pr.headRefOid)}>
-                  {merge === "merging" ? "Merging…" : behind ? "Update, then squash and merge" : `Squash and merge into ${pr.baseRefName}`}
+                <button className="primary" disabled={merge === "merging"} onClick={behind ? updateAndMerge : waitForChecks ? startWaiting : () => mergeAt(pr.headRefOid)}>
+                  {merge === "merging"
+                    ? "Merging…"
+                    : behind
+                      ? "Update, then squash and merge"
+                      : `Squash and merge into ${pr.baseRefName}${waitForChecks ? " when checks pass" : ""}`}
                 </button>
                 <button autoFocus disabled={merge === "merging"} onClick={cancel}>
                   Cancel

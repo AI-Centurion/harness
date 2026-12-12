@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { ArchiveIcon, GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -13,8 +13,9 @@ const Dot = ({ kind }: { kind: keyof typeof DOT_LABELS }) => (
 );
 const SIZES = ["paper cut", "small", "large", "x-large"];
 
-// How far a queue item has come, for its blue dot: 1 once it is briefed, 2 once its pull request is open.
-const itemRank = (i: QueueItem) => (i.state === "checks" ? 2 : ["queued", "working", "work_failed", "stopped"].includes(i.state) ? 1 : 0);
+// How far a queue item has come, for its blue dot: 1 once it is briefed, 2 once its pull request is open, 3 once it is
+// in review. Going back to checks lowers it, so its next review is blue again.
+const itemRank = (i: QueueItem) => (i.state === "review" ? 3 : i.state === "checks" ? 2 : ["queued", "working", "work_failed", "stopped"].includes(i.state) ? 1 : 0);
 
 // The 🤖 for Fable's work: an item a Fable conversation added, or a pull request the judge lets merge by itself.
 function RobotHead({ title }: { title: string }) {
@@ -34,6 +35,7 @@ const QUEUE_LABEL: Record<QueueItem["state"], string> = {
   failed: "Triage failed",
   working: "Working",
   checks: "Checks running",
+  review: "Waiting to merge",
   work_failed: "Work failed",
   stopped: "Stopped",
   talking: "Chat",
@@ -138,6 +140,48 @@ function DeleteItemDialog({ item, error, onDelete, onClose }: { item: QueueItem;
         >
           {deleting ? "Deleting…" : "Delete item"}
         </button>
+      </div>
+    </dialog>
+  );
+}
+
+// Confirms archiving a queue item in any state. One with a pull request asks whether to close it too. Cancel comes first,
+// so Enter on opening does not archive.
+function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: QueueItem; error: string | null; onArchive: (closePr: boolean) => Promise<boolean>; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [archiving, setArchiving] = useState(false);
+  useEffect(() => dialog.current?.showModal(), []);
+  const archive = async (closePr: boolean) => {
+    setArchiving(true);
+    if (await onArchive(closePr)) dialog.current?.close();
+    else setArchiving(false);
+  };
+  return (
+    <dialog ref={dialog} className="connect" aria-labelledby="archive-item-title" onClose={onClose} onCancel={(e) => archiving && e.preventDefault()}>
+      <h2 id="archive-item-title">Archive “{itemTitle(item)}”?</h2>
+      <p>
+        {hasWorker(item) || item.state === "talking" ? "Its agent is closed. " : ""}It leaves the queue and its working tree goes back to the pool.
+        {item.pr_number ? ` Pull request #${item.pr_number} can stay open or be closed on GitHub.` : ""}
+      </p>
+      {error && !archiving && <p className="error">{error}</p>}
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" disabled={archiving} onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+        {item.pr_number ? (
+          <>
+            <button type="button" className="close" disabled={archiving} onClick={() => archive(true)}>
+              Archive and close #{item.pr_number}
+            </button>
+            <button type="button" className="close" disabled={archiving} data-primary onClick={() => archive(false)}>
+              {archiving ? "Archiving…" : `Archive, keep #${item.pr_number} open`}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="close" disabled={archiving} data-primary onClick={() => archive(false)}>
+            {archiving ? "Archiving…" : "Archive item"}
+          </button>
+        )}
       </div>
     </dialog>
   );
@@ -263,6 +307,7 @@ function QueueColumn({
   const verdicts = useVerdicts();
   const dragged = useRef(false);
   const listEl = useRef<HTMLElement>(null);
+  useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   const seenAdded = useRef(added);
   // The list length when an add happened, until the new item arrives and the list has scrolled to it.
   const pendingLen = useRef<number | null>(null);
@@ -490,8 +535,9 @@ function QueueColumn({
   }
 
   // An overnight item that has started has a worker, so it is under Working.
-  const overnight = items.filter((i) => i.overnight && !hasWorker(i));
-  const next = items.filter((i) => !i.overnight && !hasWorker(i));
+  const review = items.filter((i) => i.state === "review");
+  const overnight = items.filter((i) => i.overnight && !hasWorker(i) && i.state !== "review");
+  const next = items.filter((i) => !i.overnight && !hasWorker(i) && i.state !== "review");
 
   return (
     <aside
@@ -580,6 +626,10 @@ function QueueColumn({
         <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />
       ) : (
         <>
+      <section className="queue-section">
+        <h3>Review</h3>
+        {review.length ? <ol className="list">{review.map((i, n) => row(i, review, n))}</ol> : <p className="muted queue-empty">Nothing to review.</p>}
+      </section>
       <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
         <div className="queue-section-head">
           <h3>Working</h3>
@@ -767,7 +817,7 @@ function QueueImage({ path, n }: { path: string; n: number }) {
   return <p className={shown.error ? "error" : "muted"}>{shown.error ? `Image ${n} not shown: ${shown.error}` : `Loading image ${n}…`}</p>;
 }
 
-// An item in the middle pane: Request changes and Delete, then what the user wrote, then the brief.
+// An item in the middle pane: Request changes, Archive and Delete, then what the user wrote, then the brief.
 function BriefView({
   item,
   error,
@@ -775,6 +825,7 @@ function BriefView({
   projects,
   call,
   onDelete,
+  onArchive,
   onMoved,
   onPr,
 }: {
@@ -784,6 +835,7 @@ function BriefView({
   projects: Project[];
   call: QueueCall;
   onDelete: () => void;
+  onArchive: () => void;
   onMoved: () => void;
   onPr: (number: number, cwd: string) => void;
 }) {
@@ -813,7 +865,7 @@ function BriefView({
         {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
       </p>
       {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} />}
-      {item.state === "checks" && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
+      {(item.state === "checks" || item.state === "review") && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
       {item.error && (item.state === "failed" || item.state === "work_failed") && <p className="error">{item.error}</p>}
       <div className="brief-actions">
         {item.state === "queued" && <button className="primary" onClick={() => call("hold_queue_item", { id: item.id })}>Request changes</button>}
@@ -863,6 +915,7 @@ function BriefView({
         )}
         {item.state === "failed" && <button onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>}
         {(item.state === "work_failed" || item.state === "stopped") && <button onClick={() => call("retry_work", { id: item.id })}>Retry</button>}
+        <button onClick={onArchive}>Archive</button>
         <button className="close" onClick={onDelete}>Delete</button>
       </div>
       {item.state === "hold" && (
@@ -918,4 +971,4 @@ function BriefView({
   );
 }
 
-export { BriefView, DeleteItemDialog, Dot, itemRank, NewItemDialog, QueueColumn, RobotHead, TALK_HINT };
+export { ArchiveItemDialog, BriefView, DeleteItemDialog, Dot, itemRank, NewItemDialog, QueueColumn, RobotHead, TALK_HINT };
