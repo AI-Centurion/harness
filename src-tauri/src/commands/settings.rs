@@ -562,10 +562,10 @@ pub(crate) fn save_seen(db: State<Db>, changed: std::collections::BTreeMap<Strin
     })
 }
 
-/// A key holds a session id, a tmux session or an agent name; ranks run 0 to 2 (itemRank in App.tsx).
+/// A key holds a session id, a tmux session or an agent name; ranks run 0 to 3 (itemRank in queue.tsx).
 fn check_seen(changed: &std::collections::BTreeMap<String, u8>) -> Result<(), String> {
-    if changed.iter().any(|(k, &r)| k.is_empty() || k.len() > 1000 || r > 2) {
-        return Err("Each seen key must be 1 to 1000 bytes, and each rank 0 to 2.".into());
+    if changed.iter().any(|(k, &r)| k.is_empty() || k.len() > 1000 || r > 3) {
+        return Err("Each seen key must be 1 to 1000 bytes, and each rank 0 to 3.".into());
     }
     Ok(())
 }
@@ -592,8 +592,8 @@ mod tests {
     #[test]
     fn seen_rejects_empty_keys_and_unknown_ranks() {
         let one = |k: &str, r: u8| std::collections::BTreeMap::from([(k.to_string(), r)]);
-        assert_eq!(check_seen(&one("q\n1", 2)), Ok(()));
+        assert_eq!(check_seen(&one("q\n1", 3)), Ok(()));
         assert!(check_seen(&one("", 1)).is_err());
-        assert!(check_seen(&one("q\n1", 3)).is_err());
+        assert!(check_seen(&one("q\n1", 4)).is_err());
     }
 }
