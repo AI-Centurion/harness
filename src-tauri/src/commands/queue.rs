@@ -543,7 +543,7 @@ pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: Strin
         let known = match field.as_str() {
             "model" => tmux::MODELS.contains(&value.as_str()),
             "size" => queue::SIZES.contains(&value.as_str()),
-            _ => value.is_empty() || personas::load(c)?.personas.iter().any(|p| p.name == value),
+            _ => value.is_empty() || personas::for_work(&personas::load(c)?.personas).any(|p| p.name == value),
         };
         if !known {
             return Err(format!("There is no {field} named {value}."));

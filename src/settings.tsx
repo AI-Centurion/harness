@@ -120,7 +120,12 @@ type Settings = {
   production_rules: string;
   personas: PersonaStore;
   default_personas: Persona[];
+  // From get_plugins, loaded with the rest; its `allowed` is saved with the rest.
+  plugins: Plugins;
 };
+// Claude Code plugins (plugins.rs). org: turned on by the organization, for every agent. yours: the user's own, each
+// off for an agent unless `allowed` lists it under the agent's persona name.
+type Plugins = { org: string[]; yours: string[]; allowed: Record<string, string[]> };
 // The user's personas as saved. newer: defaults that changed in an update after the user edited their copy,
 // by name, kept until the user chooses.
 type PersonaStore = { personas: Persona[]; newer: Record<string, Persona> };
@@ -201,7 +206,9 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
   return (
     <SettingsForm
       title="Settings"
-      load={() => invoke<Settings>("get_settings")}
+      load={() =>
+        Promise.all([invoke<Omit<Settings, "plugins">>("get_settings"), invoke<Plugins>("get_plugins")]).then(([s, plugins]) => ({ ...s, plugins }))
+      }
       save={(s) =>
         invoke("save_settings", {
           rules: s.rules,
@@ -215,6 +222,8 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
           agentMode: s.agent_mode,
           personas: s.personas.personas,
           newerPending: Object.keys(s.personas.newer),
+          // Only personas that still exist: a deleted one's choices go with it.
+          pluginAllowed: Object.fromEntries(s.personas.personas.map((p) => [p.name, s.plugins.allowed[p.name] ?? []])),
         }).then(() => onSaved(s))
       }
       onClose={onClose}
@@ -495,9 +504,11 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
     <div className="accounts">
       <h3 id="personas-title">Personas</h3>
       <p className="muted">
-        The kinds of agent that work on a project's queue. The agent that sorts a new item picks one for it. Each has its
-        own model, its own instructions and a short list of tools, so it starts with less in its context than an agent
-        with every tool. Changes take effect when an agent next starts.
+        Every kind of agent Harness starts. Most work on a project's queue, and the triager picks one for each new item.
+        Each has its own model, its own instructions and a short list of tools, so it starts with less in its context
+        than an agent with every tool. The ones marked Harness are Harness's own agents: you can change their
+        instructions and model, but not their name or tools, and they cannot be deleted. Changes take effect when an
+        agent next starts.
       </p>
       <ul className="list accounts-list" aria-labelledby="personas-title">
         {list.map((q, i) => (
@@ -524,16 +535,19 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
             ) : (
               <>
                 <span>
-                  <strong>{q.name || "(no name)"}</strong> <span className="muted">{q.description}</span>
+                  <strong>{q.name || "(no name)"}</strong> {q.role && <span className="persona-role">Harness</span>}{" "}
+                  <span className="muted">{q.description}</span>
                   {store.newer[q.name] && <span className="muted"> (a newer default is available)</span>}
                 </span>
                 <span className="accounts-confirm">
                   <button className="close" aria-expanded={open === i} disabled={open === i} onClick={() => openPersona(i, q)}>
                     Open
                   </button>
-                  <button className="close" aria-label={`Delete ${q.name}`} onClick={() => setConfirming(i)}>
-                    Delete
-                  </button>
+                  {!q.role && (
+                    <button className="close" aria-label={`Delete ${q.name}`} onClick={() => setConfirming(i)}>
+                      Delete
+                    </button>
+                  )}
                 </span>
               </>
             )}
@@ -545,12 +559,19 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
           <div className="settings-row">
             <label className="folders-location">
               Name{" "}
-              <input aria-describedby="persona-name-help" autoComplete="off" spellCheck={false} value={p.name} onChange={(e) => edit({ name: e.target.value })} />
+              <input
+                aria-describedby="persona-name-help"
+                autoComplete="off"
+                spellCheck={false}
+                readOnly={!!p.role}
+                value={p.name}
+                onChange={(e) => edit({ name: e.target.value })}
+              />
             </label>
             <label>
               Model{" "}
               <select value={p.model} onChange={(e) => edit({ model: e.target.value })}>
-                <option value="">No model of its own</option>
+                <option value="">{p.role ? "Harness's default" : "No model of its own"}</option>
                 {MODELS.map((m) => (
                   <option key={m} value={m}>
                     {m}
@@ -560,22 +581,31 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
             </label>
           </div>
           <p id="persona-name-help" className="muted">
-            Lower-case letters, digits and hyphens.
+            {p.role ? "Harness's own agents keep their names." : "Lower-case letters, digits and hyphens."}
           </p>
           <div className="settings-row">
             <label className="folders-location">
               Description <input autoComplete="off" value={p.description} onChange={(e) => edit({ description: e.target.value })} />
             </label>
           </div>
-          <div className="settings-row">
-            <label className="folders-location">
-              Tools{" "}
-              <input aria-describedby="persona-tools-help" autoComplete="off" spellCheck={false} value={p.tools} onChange={(e) => edit({ tools: e.target.value })} />
-            </label>
-          </div>
-          <p id="persona-tools-help" className="muted">
-            Claude Code tool names, separated by commas, for example Bash, Read, Edit. Leave empty for every tool.
-          </p>
+          {p.role ? (
+            <p className="muted">
+              Tools: {p.tools || "the Harness tools only"}. Harness sets these, so the agent's answers keep the shape
+              Harness reads.
+            </p>
+          ) : (
+            <>
+              <div className="settings-row">
+                <label className="folders-location">
+                  Tools{" "}
+                  <input aria-describedby="persona-tools-help" autoComplete="off" spellCheck={false} value={p.tools} onChange={(e) => edit({ tools: e.target.value })} />
+                </label>
+              </div>
+              <p id="persona-tools-help" className="muted">
+                Claude Code tool names, separated by commas, for example Bash, Read, Edit. Leave empty for every tool.
+              </p>
+            </>
+          )}
           <textarea
             className="rules"
             aria-label={`Instructions for ${p.name}`}
@@ -601,7 +631,12 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
             <button
               className="close"
               onClick={() => {
-                setList(open >= 0 ? list.map((q, j) => (j === open ? p : q)) : [...list, p]);
+                const personas = open >= 0 ? list.map((q, j) => (j === open ? p : q)) : [...list, p];
+                // A renamed persona keeps the plugins its agents may load.
+                const was = open >= 0 ? list[open].name : null;
+                const { [was ?? ""]: kept, ...rest } = settings.plugins.allowed;
+                const allowed = was !== null && was !== p.name && kept ? { ...rest, [p.name]: kept } : settings.plugins.allowed;
+                setSettings({ ...settings, personas: { ...store, personas }, plugins: { ...settings.plugins, allowed } });
                 close();
               }}
             >
@@ -614,7 +649,7 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
         <button
           className="close"
           onClick={() => {
-            openPersona(-1, { name: "", description: "", model: "opus", tools: "Bash, Read, Edit, Write, SendMessage", body: "" });
+            openPersona(-1, { name: "", description: "", model: "opus", tools: "Bash, Read, Edit, Write, SendMessage", body: "", role: "" });
           }}
         >
           Add persona
@@ -625,7 +660,76 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
           </button>
         )}
       </div>
+      <PluginMatrix settings={settings} setSettings={setSettings} />
     </div>
+  );
+}
+
+// Which Claude Code plugins each persona's agents load: a row per plugin, a column per persona. The organization's
+// load for every agent and cannot be changed here; the user's are off for an agent unless ticked under its persona.
+function PluginMatrix({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
+  const { org, yours, allowed } = settings.plugins;
+  const personas = settings.personas.personas;
+  const toggle = (persona: string, id: string, on: boolean) => {
+    const list = (allowed[persona] ?? []).filter((x) => x !== id);
+    setSettings({ ...settings, plugins: { ...settings.plugins, allowed: { ...allowed, [persona]: on ? [...list, id] : list } } });
+  };
+  return (
+    <>
+      <h3 id="plugins-title">Plugins</h3>
+      <p className="muted">
+        The Claude Code plugins each persona's agents load. A plugin can run code every time an agent starts, so your own
+        plugins are off for Harness's agents unless you tick them here. Plugins your organization turns on load for every
+        agent, and only your organization can turn them off. Plugins a repository turns on load as the repository says.
+      </p>
+      {org.length + yours.length === 0 ? (
+        <p className="muted">No plugins are installed.</p>
+      ) : (
+        <div className="plugin-matrix">
+          <table aria-labelledby="plugins-title">
+            <thead>
+              <tr>
+                <th scope="col">Plugin</th>
+                {personas.map((p) => (
+                  <th scope="col" key={p.name}>
+                    {p.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {org.map((id) => (
+                <tr key={`org-${id}`}>
+                  <th scope="row">
+                    {id} <span className="muted">(your organization)</span>
+                  </th>
+                  {personas.map((p) => (
+                    <td key={p.name}>
+                      <input type="checkbox" checked disabled aria-label={`${id} for ${p.name}: on, set by your organization`} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {yours.map((id) => (
+                <tr key={id}>
+                  <th scope="row">{id}</th>
+                  {personas.map((p) => (
+                    <td key={p.name}>
+                      <input
+                        type="checkbox"
+                        checked={allowed[p.name]?.includes(id) ?? false}
+                        onChange={(e) => toggle(p.name, id, e.target.checked)}
+                        aria-label={`${id} for ${p.name}`}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -749,6 +853,52 @@ function BreakAlert() {
   );
 }
 
+// Opens when an agent's start found a Claude Code plugin of the user's that Harness has not asked about yet
+// (plugins.rs). It stays off for every agent until answered, so it cannot be dismissed without an answer.
+function NewPluginAlert() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pending, setPending] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const load = () => invoke<string[]>("pending_plugins").then(setPending, () => {});
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, []);
+  const id = pending[0];
+  useEffect(() => {
+    if (id && !dialog.current?.open) dialog.current?.showModal();
+    if (!id && dialog.current?.open) dialog.current.close();
+  }, [id]);
+  const answer = (allow: boolean) =>
+    invoke("decide_plugin", { id, allow }).then(
+      () => {
+        setError(null);
+        setPending((p) => p.slice(1));
+      },
+      (e) => setError(String(e)),
+    );
+  return (
+    <dialog ref={dialog} className="connect" aria-labelledby="new-plugin-title" onCancel={(e) => e.preventDefault()}>
+      <h2 id="new-plugin-title">New plugin: {id}</h2>
+      <p>
+        An agent Harness started found a Claude Code plugin you installed, {id}. A plugin can run code every time an agent
+        starts, and a slow one slows every agent, so Harness keeps it off for its agents unless you let it through.
+      </p>
+      <p className="muted">You can change this later for each persona in Settings, under Personas.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" onClick={() => answer(false)}>
+          No, keep it off in Harness
+        </button>
+        <button type="button" className="close" data-primary onClick={() => answer(true)}>
+          Yes, give it to every agent
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 // Tells the Mac app the user is at this window, so it holds phone notifications back (push.rs). Capture phase, so a
 // terminal or input that stops an event still counts; at most once every 5 seconds. Never on the phone.
 if (!isRemote) {
@@ -762,5 +912,5 @@ if (!isRemote) {
   for (const type of ["mousemove", "mousedown", "keydown", "wheel"]) addEventListener(type, using, { capture: true, passive: true });
 }
 
-export { BreakAlert, HandsOnTime, SettingsDialog, SettingsForm, Setup };
+export { BreakAlert, HandsOnTime, NewPluginAlert, SettingsDialog, SettingsForm, Setup };
 export type { Settings };

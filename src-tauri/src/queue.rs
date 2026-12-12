@@ -27,8 +27,6 @@ pub const CATEGORIES: &[&str] = &["bug", "feature", "chore"];
 /// How much of the triager's newest step a row shows.
 const STEP_CHARS: usize = 60;
 
-const RULES: &str = prompts::text(include_str!("../../prompts/triager.md"));
-
 /// The address a queue item's number is linked to, followed by its id; App.tsx `openTerminalLink` opens the item on a
 /// click. It stays http(s) because the terminal drops links in other schemes.
 const QUEUE_LINK: &str = "https://harness.invalid/queue/";
@@ -439,13 +437,17 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         .into_iter()
         .find(|p| p.id == item.project_id)
         .ok_or("This item's project no longer exists.")?;
-    let personas = with_db(&db, personas::load)?.personas;
+    let all = with_db(&db, personas::load)?.personas;
+    let personas: Vec<&personas::Persona> = personas::for_work(&all).collect();
+    let me = with_db(&db, |c| personas::role(c, personas::TRIAGER))?;
+    let home_dir = home(app)?;
+    let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let token = accounts::token_for(&account)?;
     let folder = main_folder(app, &project)?;
     let attachments = data_dir(app)?.join("attachments");
 
-    let mut rules = format!("{RULES}\n\nPersonas (name, own model, what it is for):\n");
+    let mut rules = format!("{}\n\nPersonas (name, own model, what it is for):\n", me.body);
     for p in &personas {
         let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
         rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
@@ -478,13 +480,15 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let transcript = sessions::records_dir(&home(app)?.join(".claude"), &folder).join(format!("{triager_session_id}.jsonl"));
     let schema = schema.to_string();
     let session = triager_session_id.to_string();
-    // Starts the triager on Opus, or on tmux::MODELS[m] after a retry; --fallback-model covers a busy model, and the models below it in order.
+    let tools = me.tool_flag();
+    // Starts the triager on its persona's model (Opus when it has none), or on tmux::MODELS[m] after a retry;
+    // --fallback-model covers a busy model, and the models below it in order.
     let spawn = move |m: usize| {
         let mut cmd = Command::new("claude");
         cmd.current_dir(&folder)
             .args(["-p", "--session-id", &session, "--model", tmux::MODELS[m]])
             .args(["--output-format", "json", "--json-schema", &schema])
-            .args(["--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk"])
+            .args(["--tools", &tools, "--permission-mode", "dontAsk", "--settings", &settings])
             .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
             .args(["--append-system-prompt", &rules])
             .arg("--add-dir")
@@ -500,7 +504,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         }
         cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))
     };
-    let first = tmux::MODELS.iter().position(|m| *m == "opus").unwrap_or(0);
+    let own = if me.model.is_empty() { "opus" } else { me.model.as_str() };
+    let first = tmux::MODELS.iter().position(|m| *m == own).unwrap_or(0);
     let mut child = spawn(first)?;
     let app = app.clone();
     let triager_session_id = triager_session_id.to_string();
@@ -2208,6 +2213,10 @@ fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Opti
     // An absolute path in a rule starts with `//`.
     let mut settings: serde_json::Value = serde_json::from_str(&crate::usage::settings(&data.join("usage"))?).map_err(|e| e.to_string())?;
     settings["permissions"] = serde_json::json!({ "allow": [format!("Read(/{}/**)", data.join("attachments").to_string_lossy())] });
+    // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them.
+    let runs_as = if tools { CONVERSATION_PERSONA } else { persona.unwrap_or_default() };
+    let home_dir = home(app)?;
+    settings["enabledPlugins"] = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?["enabledPlugins"].take();
     // The tools' flags come before another option: `--mcp-config` and `--allowedTools` take every word up to the next one.
     let mut command = format!(
         "exec claude --session-id {session_id} --agents \"$(cat {})\" --settings {}{} --append-system-prompt-file {}",
@@ -2364,11 +2373,6 @@ fn watch_start(app: &AppHandle, id: i64, pane: &str, m: usize) {
     STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
 }
 
-/// The judge's instructions. The criteria are a first set, for the owner to tune.
-const JUDGE_RULES: &str = prompts::text(include_str!("../../prompts/judge.md"));
-
-/// The judge's model.
-const JUDGE_MODEL: &str = "claude-fable-5-2";
 /// How long a pull request's head commit is open before it is judged.
 const JUDGE_AFTER: Duration = Duration::from_secs(60);
 /// A diff longer than this is a no without asking the judge.
@@ -2437,7 +2441,7 @@ fn deklonk_pr(merged: &Value) -> Option<&Value> {
     merged.as_array()?.iter().find(|p| named(p, "headRefName") || named(p, "title"))
 }
 
-/// Asks the judge (`JUDGE_RULES`) about pull request `number` in `folder`: whether it could merge by itself, and why.
+/// Asks the judge (its persona, personas::JUDGE) about pull request `number` in `folder`: whether it could merge by itself, and why.
 /// With no deklonk pull request merged into its branch, the answer is no without asking.
 fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> Result<(bool, String), String> {
     let cwd = Path::new(folder);
@@ -2465,11 +2469,15 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         deklonk["title"].as_str().unwrap_or_default(),
         deklonk["body"].as_str().unwrap_or_default()
     );
+    let db = app.state::<Db>();
     let token = {
-        let db = app.state::<Db>();
         let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
         accounts::token_for(&account)?
     };
+    let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
+    let home_dir = home(app)?;
+    let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
+    let model = if me.model.is_empty() { "fable" } else { me.model.as_str() };
     let schema = json!({
         "type": "object",
         "properties": { "yes": { "type": "boolean" }, "reason": { "type": "string" } },
@@ -2479,11 +2487,11 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
     .to_string();
     let mut cmd = Command::new("claude");
     cmd.current_dir(cwd)
-        .args(["-p", "--no-session-persistence", "--model", JUDGE_MODEL])
+        .args(["-p", "--no-session-persistence", "--model", model])
         .args(["--output-format", "json", "--json-schema", &schema])
-        .args(["--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk"])
+        .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
-        .args(["--append-system-prompt", JUDGE_RULES])
+        .args(["--append-system-prompt", &me.body])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

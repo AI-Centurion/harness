@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::db::{self, instructions_key, state_key};
 use crate::{Db, with_db, home};
 use crate::commands::projects::folders_location;
-use crate::{accounts, notify, personas, push, queue, remote, sessions, tmux, update, usage, workspace};
+use crate::{accounts, notify, personas, plugins, push, queue, remote, sessions, tmux, update, usage, workspace};
 
 /// The personas as JSON for Claude Code's `--agents`, in the app's data folder; written at app start and on each
 /// Settings save, and read by each queue worker's and conversation's start.
@@ -100,6 +100,8 @@ pub(crate) fn save_settings(
     personas: Vec<personas::Persona>,
     // The newer defaults the user has not yet chosen for, by persona name.
     newer_pending: Vec<String>,
+    // By persona name, the user's plugins its agents may load (plugins.rs).
+    plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
     if !model.is_empty() && !tmux::MODELS.contains(&model.as_str()) {
         return Err(format!("Unknown model {model}."));
@@ -116,7 +118,9 @@ pub(crate) fn save_settings(
     }
     std::fs::write(data_dir(&app)?.join(AGENTS_FILE), personas::agents_json(&personas)).map_err(|e| format!("Could not save the personas file: {e}"))?;
     tmux::write_rules(&data_dir(&app)?, "rules.md", &rules)?;
+    let home = home(&app)?;
     with_db(&db, |c| {
+        plugins::set_allowed(c, &home, plugin_allowed)?;
         personas::save(c, personas, &newer_pending)?;
         db::set_setting(c, "rules", &rules)?;
         db::set_setting(c, "model", &model)?;
@@ -130,6 +134,30 @@ pub(crate) fn save_settings(
     })?;
     queue::nudge();
     Ok(())
+}
+
+/// The plugins for the Personas tab: the organization's, the user's, and which persona may load which.
+#[tauri::command]
+pub(crate) fn get_plugins(app: AppHandle, db: State<Db>) -> Result<plugins::View, String> {
+    let home = home(&app)?;
+    with_db(&db, |c| plugins::view(c, &home))
+}
+
+/// The plugins an agent's start found that the user has not answered for yet.
+#[tauri::command]
+pub(crate) fn pending_plugins(app: AppHandle, db: State<Db>) -> Result<Vec<String>, String> {
+    let home = home(&app)?;
+    with_db(&db, |c| plugins::pending(c, &home))
+}
+
+/// The user's answer for a new plugin: `allow` lets every persona's agents load it from now on.
+#[tauri::command]
+pub(crate) fn decide_plugin(app: AppHandle, db: State<Db>, id: String, allow: bool) -> Result<(), String> {
+    let home = home(&app)?;
+    with_db(&db, |c| {
+        let names: Vec<String> = personas::load(c)?.personas.into_iter().map(|p| p.name).collect();
+        plugins::decide(c, &home, &id, allow, &names)
+    })
 }
 
 #[derive(serde::Serialize)]

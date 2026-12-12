@@ -401,8 +401,12 @@ function useRefocus() {
   };
 }
 
-// An agent type queue workers and conversations run as (see personas.rs). tools: comma-separated, empty for all.
-type Persona = { name: string; description: string; model: string; tools: string; body: string };
+// A kind of agent Harness starts (see personas.rs). tools: comma-separated, empty for all. role: empty for an agent type
+// queue workers and conversations run as; otherwise the Harness agent it is (triager, context-mapper, judge, assistant).
+type Persona = { name: string; description: string; model: string; tools: string; body: string; role: string };
+
+// The personas a queue item or a conversation can run as: all but Harness's own agents.
+const workPersonas = (all: Persona[]) => all.filter((p) => !p.role);
 
 const MODELS = ["fable", "opus", "sonnet", "haiku"];
 
@@ -596,5 +600,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
