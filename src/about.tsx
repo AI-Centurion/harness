@@ -38,12 +38,11 @@ export function byMinor(notes: ReleaseNotes[]): ReleaseNotes[] {
 const REPO = "https://github.com/codeallthethingz/harness-harness";
 const openLink = (e: MouseEvent<HTMLAnchorElement>) => (e.preventDefault(), invoke("open_url", { url: e.currentTarget.href }).catch(() => {}));
 
-type Kind = "bug" | "feature";
-// An item is a pull request title: its Conventional Commit prefix's kind and the title without it. Null for chores
-// and titles with no prefix: the dialogs do not show those.
+type Kind = "bug" | "feature" | "chore";
+// An item is a pull request title: its Conventional Commit prefix's kind and the title without it; null with no prefix.
 function kindOf(item: string): { kind: Kind; text: string } | null {
   const m = /^(\w+)(?:\([^)]*\))?!?:\s*(.*)$/.exec(item);
-  return m && (m[1] === "fix" || m[1] === "feat") ? { kind: m[1] === "fix" ? "bug" : "feature", text: m[2] } : null;
+  return m && { kind: m[1] === "fix" ? "bug" : m[1] === "feat" ? "feature" : "chore", text: m[2] };
 }
 const isBreaking = (item: string) => /^\w+(?:\([^)]*\))?!:/.test(item) || item.includes("BREAKING CHANGE");
 
@@ -56,26 +55,24 @@ export function byColumns(notes: ReleaseNotes[]): Columns[] {
   let g: Columns | null = null;
   for (const n of notes) {
     const breaking = n.items.some(isBreaking);
-    if (!g || breaking) groups.push((g = { versions: [], feature: [], bug: [] }));
+    if (!g || breaking) groups.push((g = { versions: [], feature: [], bug: [], chore: [] }));
     if (breaking) g.breaking = n.version;
     g.versions.push(n.version);
-    for (const item of n.items) {
-      const k = kindOf(item)?.kind;
-      if (k) g[k].push(item);
-    }
-    if (g.feature.length >= 10 || g.bug.length >= 10) g = null;
+    for (const item of n.items) g[kindOf(item)?.kind ?? "chore"].push(item);
+    if (g.feature.length >= 10 || g.bug.length >= 10 || g.chore.length >= 10) g = null;
   }
   return groups;
 }
 
-// Its prefix picks the icon.
+// Its prefix picks the icon. No prefix: no icon.
 const KIND_ICONS = {
   bug: { label: "Bug fix", d: "M4 4l1 1M8 4L7 5M3 7h6M6 5v6M4 9l-1 1M8 9l1 1M4.5 5h3a1 1 0 011 1v2a2.5 2.5 0 01-5 0V6a1 1 0 011-1z" },
   feature: { label: "Feature", d: "M6 1.5l1.3 3 3.2.3-2.4 2.1.7 3.1L6 8.4 3.2 10l.7-3.1L1.5 4.8l3.2-.3z" },
+  chore: { label: "Chore", d: "M2 3h8M2 6h8M2 9h8" },
 };
 function WhatsNewItem({ item }: { item: string }) {
   const k = kindOf(item);
-  if (!k) return null;
+  if (!k) return <li>{item}</li>;
   const { label, d } = KIND_ICONS[k.kind];
   return (
     <li className={`whats-new-item whats-new-${k.kind}`}>
@@ -114,12 +111,7 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
   );
 }
 
-const COLUMNS = [
-  ["feature", "Features"],
-  ["bug", "Bug fixes"],
-] as const;
-
-// The About dialog's notes: per group, links to its releases, then its items in two columns.
+// The About dialog's notes: per group, links to its releases, then its items in one list: features, then bug fixes, then chores.
 function ReleaseColumns({ groups }: { groups: Columns[] }) {
   return (
     <div className="whats-new">
@@ -139,18 +131,11 @@ function ReleaseColumns({ groups }: { groups: Columns[] }) {
               </a>
             )}
           </div>
-          <div className="release-columns">
-            {COLUMNS.map(([kind, title]) => (
-              <div key={kind}>
-                <h4>{title}</h4>
-                <ul>
-                  {g[kind].map((item, i) => (
-                    <WhatsNewItem key={i} item={item} />
-                  ))}
-                </ul>
-              </div>
+          <ul>
+            {[...g.feature, ...g.bug, ...g.chore].map((item, i) => (
+              <WhatsNewItem key={i} item={item} />
             ))}
-          </div>
+          </ul>
         </section>
       ))}
     </div>
