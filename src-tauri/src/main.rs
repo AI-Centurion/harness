@@ -343,6 +343,8 @@ fn main() {
             commands::queue::add_queue_item,
             commands::queue::confirm_queue_item,
             commands::queue::retry_queue_item,
+            commands::queue::open_clarify,
+            commands::queue::answer_clarify,
             commands::queue::retry_work,
             commands::queue::revise_queue_item,
             commands::queue::hold_queue_item,

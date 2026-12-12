@@ -452,6 +452,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
+            "clarify": { "type": "array", "items": { "type": "string" } },
         },
         "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
         "additionalProperties": false,
@@ -621,6 +622,7 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
+        clarify: &strings(&b["clarify"]),
     };
     let db = app.state::<Db>();
     let kept = with_db(&db, |c| {
@@ -641,6 +643,11 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         });
     }
     kept.map(|_| ())
+}
+
+/// The non-empty strings of a JSON array, trimmed.
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|q| q.as_str()).map(str::trim).filter(|q| !q.is_empty()).map(String::from).collect()
 }
 
 /// How long a newly briefed item stays out of workers' reach, so the user sees it and can decide on it first.
@@ -746,7 +753,7 @@ pub fn set_working_limit(c: &rusqlite::Connection, n: usize, max: usize) -> Resu
 /// that the user has not added yet. Overnight items do not, so that a running one does not stop the next one at night.
 fn holds(i: &QueueItem) -> bool {
     // A `merged` clean-up saved before Harness cleaned up after merges itself never starts, so it holds nothing.
-    !matches!(i.state.as_str(), "talking" | "proposed") && !i.overnight && i.kind.as_deref() != Some("merged")
+    !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged")
 }
 
 /// The local hours, from `NIGHT_START` up to `NIGHT_END`, in which an overnight item may start.
@@ -796,9 +803,9 @@ pub fn to_start(
     let at = projects.iter().position(|p| p == first).unwrap_or(0);
     let mut picked: Vec<&QueueItem> = Vec::new();
     for project in projects.iter().skip(at).take(2) {
-        // A conversation, an item it proposed that the user has not added yet, and an overnight item not yet running
-        // take no place in the order.
-        for i in items.iter().filter(|i| &i.project_id == project && !matches!(i.state.as_str(), "talking" | "proposed") && !(i.overnight && i.state != "working")) {
+        // A conversation, an item it proposed that the user has not added yet, an item waiting for the user's answers,
+        // and an overnight item not yet running take no place in the order.
+        for i in items.iter().filter(|i| &i.project_id == project && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !(i.overnight && i.state != "working")) {
             if matches!(i.state.as_str(), "triaging" | "hold") {
                 break;
             }
@@ -2635,6 +2642,7 @@ mod tests {
             agent_tokens: None,
             wait: None,
             deklonk: None,
+            clarify: Vec::new(),
         }
     }
 
@@ -2827,6 +2835,15 @@ mod tests {
         assert_eq!(to_start(&projects, &only, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
         let above = vec![item(1, "a", "proposed"), item(2, "a", "queued"), item(3, "a", "queued")];
         assert_eq!(to_start(&projects, &above, 2, false, &|_| true, &|_| Vec::new()), (vec![2, 3], Some(("a".into(), 2))));
+    }
+
+    #[test]
+    fn a_clarify_item_neither_starts_nor_counts_nor_holds_lower_items() {
+        let projects = vec!["a".to_string(), "b".to_string()];
+        let only = vec![item(1, "a", "clarify"), item(2, "b", "queued")];
+        assert_eq!(to_start(&projects, &only, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
+        let above = vec![item(1, "a", "clarify"), item(2, "a", "queued")];
+        assert_eq!(to_start(&projects, &above, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))));
     }
 
     #[test]

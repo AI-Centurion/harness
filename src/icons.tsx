@@ -170,13 +170,6 @@ const GridIcon = () => (
   </Icon>
 );
 
-const ArchiveIcon = () => (
-  <Icon>
-    <rect x="1" y="1.5" width="10" height="3" rx="0.5" />
-    <path d="M2 4.5v6h8v-6M4.5 7h3" />
-  </Icon>
-);
-
 const BranchIcon = () => (
   <Icon>
     <circle cx="3" cy="2.5" r="1.2" />
@@ -186,4 +179,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArchiveIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, TalkIcon, TrashIcon, TreeIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, TalkIcon, TrashIcon, TreeIcon };
