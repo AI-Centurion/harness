@@ -413,6 +413,8 @@ enum Kind {
     Answered { questions: Vec<Answered> },
     /// Records left out between the task and the tail.
     Gap,
+    /// Claude Code's "[Request interrupted by user…]" line: the user stopped the agent's turn.
+    Interrupted,
 }
 
 /// One question of an answered AskUserQuestion and the answer chosen.
@@ -770,6 +772,9 @@ fn diff(call: &Value, result: Option<&Value>) -> Option<Value> {
 
 /// A prompt; None for system reminders, slash-command records and other text in angle brackets.
 fn message(text: &str) -> Option<Kind> {
+    if text.starts_with("[Request interrupted") {
+        return Some(Kind::Interrupted);
+    }
     (!text.starts_with('<')).then(|| Kind::Message { text: unwrap_pastes(text).trim().to_string() })
 }
 
@@ -1285,6 +1290,16 @@ mod tests {
         assert_eq!(got, serde_json::json!([
             {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task"},
             {"key": "s:0", "time": null, "kind": "text", "text": "On it."},
+        ]));
+    }
+
+    #[test]
+    fn an_interrupt_is_its_own_entry_not_a_message() {
+        let records = [prompt("p", false, "Do it"), prompt("i", false, "[Request interrupted by user]\n")];
+        let got = log_of("log-interrupt", LOG_ID, &records, None);
+        assert_eq!(got, serde_json::json!([
+            {"key": "p:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do it"},
+            {"key": "i:0", "time": "2026-01-02T00:00:00Z", "kind": "interrupted"},
         ]));
     }
 
