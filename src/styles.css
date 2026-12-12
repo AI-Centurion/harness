@@ -2772,6 +2772,7 @@ li.muted,
 
 .queue-section {
   padding: 8px 0;
+  transition: padding 250ms ease;
 }
 
 .queue-section h3 {
@@ -2819,9 +2820,46 @@ li.muted,
   content: " ▾";
 }
 
-/* Archive sits at the bottom of the column; open, the other sections pack above it as headings only. */
+/* Archive sits at the bottom of the column; open, the other sections fold up to their headings above it.
+   Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest. */
 .queue-archive {
   margin-top: auto;
+  transition: flex-grow 250ms ease;
+}
+
+/* A section's content folding to its heading, or the archive's rising into place. */
+.queue-fold {
+  opacity: 0;
+  transition:
+    grid-template-rows 250ms ease,
+    opacity 250ms ease;
+}
+
+.queue-fold[data-open="true"] {
+  opacity: 1;
+}
+
+.queue-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.queue-archive .queue-fold > div {
+  transform: translateY(24px);
+  transition: transform 250ms ease;
+}
+
+.queue-archive .queue-fold[data-open="true"] > div {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .queue-section,
+  .queue-archive,
+  .queue-fold,
+  .queue-archive .queue-fold > div {
+    transition: none;
+  }
 }
 
 .queue.archive-open .queue-section:not(.queue-archive) {
@@ -2834,8 +2872,7 @@ li.muted,
 }
 
 .queue.archive-open .queue-archive {
-  flex: 1;
-  margin-top: 0;
+  flex-grow: 1;
   border-top: 1px solid var(--border);
 }
 
@@ -2999,6 +3036,29 @@ li.muted,
 .queue-archive-item details > :not(summary) {
   padding: 0 12px;
   font-size: 12px;
+}
+
+/* In the queue's Archive, a row is a card like a live item's, gray whatever state it ended in, with no disclosure triangle. */
+.queue-item.archived {
+  border-left-color: var(--border);
+}
+
+.queue-item.archived summary {
+  padding: 0;
+  font-size: inherit;
+  list-style: none;
+}
+
+.queue-item.archived summary::-webkit-details-marker {
+  display: none;
+}
+
+.queue-item.archived summary .muted {
+  font-size: 11px;
+}
+
+.queue-archive-item .queue-item.archived > :not(summary) {
+  padding: 0;
 }
 
 .queue-archive-tag {
@@ -3290,7 +3350,7 @@ li.muted,
 /* A group's sums under its first item, and the items it spawned indented below. */
 .queue-archive-group {
   margin: 0;
-  padding: 0 12px 2px;
+  padding: 0 20px 2px;
   font-size: 10px;
 }
 

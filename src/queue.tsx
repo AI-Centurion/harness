@@ -303,6 +303,9 @@ function QueueColumn({
   // Whether the Archive section is open, every other section collapsed to its heading above it.
   const [archive, setArchive] = useState(false);
   useEffect(() => void (target && setArchive(true)), [target]);
+  // The archive stays mounted once opened, so closing and reopening it animates without fetching it again.
+  const [archiveMounted, setArchiveMounted] = useState(false);
+  if (archive && !archiveMounted) setArchiveMounted(true);
   // A narrow queue shows the grid without saving it, so the saved view returns when it is widened.
   const fit = width !== null && width < QUEUE_BREAKS.grid;
   // The archive is a list, whichever view the queue is in.
@@ -548,7 +551,13 @@ function QueueColumn({
   const heading = (label: string, dot: "clarify" | "working" | "review" | "unread") => (
     <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={() => setArchive(false)}>{label}</button> : label}</h3>
   );
-  const list = (section: QueueItem[], to?: string) => !archive && <ol className="list">{section.map((i, n) => row(i, section, n, to))}</ol>;
+  // A section's content, folded away under its heading while Archive is open.
+  const fold = (content: ReactNode, open = !archive) => (
+    <div className="slide queue-fold" data-open={open} inert={!open}>
+      <div>{content}</div>
+    </div>
+  );
+  const list = (section: QueueItem[], to?: string) => fold(<ol className="list">{section.map((i, n) => row(i, section, n, to))}</ol>);
 
   return (
     <aside
@@ -653,7 +662,7 @@ function QueueColumn({
       </section>
       <section className={drag?.to === "next" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="next">
         {heading("Next", "unread")}
-        {next.length ? list(next, "next") : !archive && <p className="muted queue-empty">Nothing here.</p>}
+        {next.length ? list(next, "next") : fold(<p className="muted queue-empty">Nothing here.</p>)}
       </section>
       {clarify.length > 0 && (
         <section className="queue-section">
@@ -663,7 +672,7 @@ function QueueColumn({
       )}
       <section className={drag?.to === "overnight" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="overnight">
         {heading("Overnight", "unread")}
-        {overnight.length ? list(overnight, "overnight") : !archive && <p className="muted queue-empty">Nothing here.</p>}
+        {overnight.length ? list(overnight, "overnight") : fold(<p className="muted queue-empty">Nothing here.</p>)}
       </section>
       <section className="queue-section queue-archive">
         <h3>
@@ -671,8 +680,8 @@ function QueueColumn({
             Archive
           </button>
         </h3>
-        {/* Mounted only while open, so the archive is fetched only then. */}
-        {archive && <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />}
+        {/* Mounted when first opened, so the archive is fetched only then. */}
+        {fold(archiveMounted && <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />, archive)}
       </section>
     </aside>
   );
@@ -765,7 +774,9 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
     const row = target && list.current?.querySelector<HTMLDetailsElement>(`details[data-id="${target.id}"]`);
     if (!row) return;
     row.open = true;
-    row.scrollIntoView({ block: "center" });
+    // Scroll once the archive has finished opening, so the row is centred where it comes to rest.
+    const opening = (row.closest(".queue")?.getAnimations({ subtree: true }) ?? []).filter((a) => a instanceof CSSTransition);
+    Promise.allSettled(opening.map((a) => a.finished)).then(() => row.scrollIntoView({ block: "center" }));
     onTargetShown();
   }, [items, target]);
   useEffect(() => {
@@ -794,7 +805,7 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
             const spawned = head.spawned ?? {};
             return (
               <li key={head.id} className="queue-archive-item">
-                <ArchiveRow i={head} />
+                <ArchiveRow i={head} className="queue-item archived" />
                 {rest.length > 0 && (
                   <>
                     <p className="muted queue-archive-group">
@@ -805,7 +816,7 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
                     <ol className="list queue-archive-spawned">
                       {rest.map((i) => (
                         <li key={i.id} className="queue-archive-item">
-                          <ArchiveRow i={i} />
+                          <ArchiveRow i={i} className="queue-item archived" />
                         </li>
                       ))}
                     </ol>
