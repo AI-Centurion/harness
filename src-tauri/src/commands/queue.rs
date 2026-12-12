@@ -348,7 +348,12 @@ pub(crate) async fn start_queue_item_now(app: AppHandle, id: i64) -> Result<(), 
 /// Marks an item to start overnight (queue.rs `to_start`), or clears the mark.
 #[tauri::command]
 pub(crate) fn set_queue_item_overnight(db: State<Db>, id: i64, on: bool) -> Result<(), String> {
-    with_db(&db, |c| db::set_queue_overnight(c, id, on))?;
+    with_db(&db, |c| {
+        db::set_queue_overnight(c, id, on)?;
+        // A stopped item never starts overnight, so marking it puts it back in the queue.
+        if on { db::retry_work(c, id)?; }
+        Ok(())
+    })?;
     queue::nudge();
     Ok(())
 }
