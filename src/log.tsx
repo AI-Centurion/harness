@@ -568,7 +568,7 @@ const ASSISTANT_INTRO = (
   <div className="md">
     <p>
       Tell Harness what to do in your own words. It can create, rename and archive projects, add folders and GitHub
-      repositories to them as contexts, make new folders inside the folders location set in Settings, add tasks to a
+      repositories to their project context, make new folders inside the folders location set in Settings, add tasks to a
       project's queue and start conversations.
     </p>
     <p>For example:</p>

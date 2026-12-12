@@ -159,7 +159,7 @@ with "Add repository…" are cloned into the project folder.
   Harness installs the `/deklonk` skill into `~/.claude/skills` when it starts, unless a copy is already
   there. The skill needs two command-line tools, `crapper` and `mutator`, and asks before installing them.
 - Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
-  contexts, files, branches and working trees.
+  project context, files, branches and working trees.
 
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
@@ -215,7 +215,7 @@ with "Add repository…" are cloned into the project folder.
 - New item and Conversation buttons above every page of the project. New item opens the same box as the queue
   column and adds the item to the project's queue. Conversation starts a conversation with its own Claude, outside
   the queue; its page opens by itself.
-- Contexts: the project's folders.
+- Project context: the project's folders.
 - Open pull requests with their CI state and marks for your reviews and comments.
 - Important files: the Markdown files in each folder and the `CLAUDE.md` files, shown rendered. With several folders they are grouped under a heading per folder.
 - Local branches and linked git working trees.
@@ -225,7 +225,7 @@ with "Add repository…" are cloned into the project folder.
 - Click a heading to collapse its group in every session of the project: it shrinks to its icon and count, such as
   "(3)", in a row at the bottom of the panel, and turns red when something in it waits for you (a question from an
   agent, or a pull request ready to merge). Click it to open the group again.
-- A new project starts with only Pull requests, Agents and Contexts open; the other groups start collapsed.
+- A new project starts with only Pull requests, Agents and Project context open; the other groups start collapsed.
 
 ![The page of a research agent: its question, an answer with a table of card decline codes, a follow-up message and its answer, and a message field at the bottom](docs/screenshots/research-agent.png)
 

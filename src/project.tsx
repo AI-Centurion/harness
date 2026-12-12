@@ -372,7 +372,7 @@ function SessionPanel({
   const [prsFetch, setPrsFetch] = useState(0);
   const [prsInFlight, setPrsInFlight] = useState(0);
   const cwdsKey = cwds.join("\n");
-  // owner/name of each context folder's origin remote, for its row in Contexts.
+  // owner/name of each context folder's origin remote, for its row in Project context.
   const [folderRepos, setFolderRepos] = useState<Record<string, string>>({});
   const foldersKey = folders?.join("\n") ?? "";
   useEffect(() => {
@@ -806,11 +806,11 @@ function SessionPanel({
           </ul>
         </Group>
         {folders && (
-          <Group project={project} text="Contexts" icon={<ContextIcon />} fetches={0} busy={false} count={folders.length}>
+          <Group project={project} text="Project context" icon={<ContextIcon />} fetches={0} busy={false} count={folders.length}>
             <ul>
               {folders.flatMap((f) => {
                 const name = folderRepos[f] ?? baseName(f);
-                const label = `Remove ${name} from this project's contexts (the folder stays on disk)`;
+                const label = `Remove ${name} from this project's context (the folder stays on disk)`;
                 return [
                   <li key={f} className="item tree" title={f}>
                     {expandLabel(f, name)}
