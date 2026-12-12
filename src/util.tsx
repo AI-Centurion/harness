@@ -197,6 +197,8 @@ type PullRequest = {
   // Whether I opened it.
   mine?: boolean;
   url: string;
+  // OPEN, or MERGED for one merged into the branch of a listed open pull request; missing from older lists.
+  state?: string;
   // `running` names every check still running, even when `state` is "failed"; missing from lists
   // stored by an older version of the app.
   checks: { state: "pending" | "passed" | "failed" | "none"; failing: string[]; running?: string[] };
@@ -380,7 +382,7 @@ function confirmCold(pane: string | null | undefined): Promise<boolean> {
 // Running checks, failed checks, a conflict, a draft or a worker on it end it: there is nothing to act on.
 // notify.rs `ready_to_merge` mirrors this.
 const readyToMerge = (p: PullRequest, workers: QueueItem[]) =>
-  !(p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0 || deklonkOn(workers, p.headRefName) !== null);
+  !(p.state === "MERGED" || p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0 || deklonkOn(workers, p.headRefName) !== null);
 
 function useRefocus() {
   const armed = useRef(false);

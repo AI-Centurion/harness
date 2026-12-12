@@ -51,7 +51,7 @@ pub(crate) async fn commented_pull_requests(cwd: String) -> Result<Vec<u64>, Str
 
 #[tauri::command]
 pub(crate) async fn pull_requests(cwd: String) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || git::pull_requests(Path::new(&cwd))).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::pull_requests_with_merged(Path::new(&cwd))).await.map_err(|e| e.to_string())?
 }
 
 /// The judge's verdicts on open pull requests (queue.rs `judge_prs`), for the 🤖 on those it may merge.

@@ -863,6 +863,10 @@ button.item.nested {
   color: var(--warn);
 }
 
+.mark.merged {
+  color: var(--icon);
+}
+
 .icon {
   flex: none;
   color: var(--icon); /* set on the svg itself, so it wins over the colour each row or button passes down */

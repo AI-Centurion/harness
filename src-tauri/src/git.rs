@@ -64,23 +64,35 @@ pub fn default_branch(cwd: &Path) -> Option<String> {
         .and_then(|r| r.trim().strip_prefix("origin/").map(String::from))
 }
 
-/// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, isDraft, mergeable, mergeStateStatus), with `checks` in
+/// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
 /// `mine`: whether they wrote it, `involved`: either, and `dependabot`: whether Dependabot opened it (all false if the login can't be read).
-/// At most 30 s old, for the page; see `pull_requests_within`.
+/// At most 30 s old; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))
 }
 
 /// `pull_requests`, answered without a call if the repository's last answer is younger than `max_age`.
 /// Every caller (the Mac window, the phone page, a loop on the Mac) and every folder of the repository
-/// share that answer. A call costs 4 of GitHub's 5,000 GraphQL points an hour.
+/// share that answer. A call costs 4 of GitHub's 5,000 GraphQL points an hour, plus 1 for the merged list.
 pub fn pull_requests_within(cwd: &Path, max_age: Duration) -> Result<Value, String> {
-    cached(cwd, "prs", max_age, || fetch_pull_requests(cwd))
+    let all = cached(cwd, "prs", max_age, || fetch_pull_requests(cwd))?;
+    Ok(all.as_array().map_or(all.clone(), |a| a.iter().filter(|p| p["state"] != "MERGED").cloned().collect()))
+}
+
+/// `pull_requests`, followed by the pull requests merged into the branch of one still open (`state` MERGED), for
+/// the page's list, which nests them under it. Those have `checks` state none and `reviewer` false.
+pub fn pull_requests_with_merged(cwd: &Path) -> Result<Value, String> {
+    cached(cwd, "prs", Duration::from_secs(30), || fetch_pull_requests(cwd))
+}
+
+/// Those of the merged pull requests `merged` whose base branch is the head branch of one of the open pull requests `open`.
+fn merged_into_open(open: &[Value], merged: Vec<Value>) -> Vec<Value> {
+    merged.into_iter().filter(|m| open.iter().any(|o| o["headRefName"] == m["baseRefName"])).collect()
 }
 
 fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
-    let fields = "number,title,headRefName,headRefOid,baseRefName,url,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews";
+    let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
     let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
@@ -98,6 +110,23 @@ fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         pr["dependabot"] = (author["login"] == "app/dependabot").into();
         pr["involved"] = (reviewer || is_me(&author)).into();
         pr["checks"] = checks(rollup.as_array().map_or(&[], |v| v), &pr["headRefOid"]);
+    }
+    if !prs.is_empty() {
+        // shortcut: only the 100 latest merges are searched; a sub pull request merged before those drops out of the list.
+        // A failure leaves the open list as it is.
+        let merged = run("gh", cwd, &["pr", "list", "--state", "merged", "--limit", "100", "--json", "number,title,headRefName,headRefOid,baseRefName,url,state,author"])
+            .ok()
+            .and_then(|out| serde_json::from_str::<Vec<Value>>(&out).ok())
+            .unwrap_or_default();
+        for mut pr in merged_into_open(&prs, merged) {
+            let author = pr.as_object_mut().and_then(|o| o.remove("author")).unwrap_or(Value::Null);
+            pr["reviewer"] = false.into();
+            pr["mine"] = is_me(&author).into();
+            pr["dependabot"] = (author["login"] == "app/dependabot").into();
+            pr["involved"] = is_me(&author).into();
+            pr["checks"] = serde_json::json!({ "state": "none", "failing": [], "running": [] });
+            prs.push(pr);
+        }
     }
     Ok(Value::Array(prs))
 }
@@ -1632,12 +1661,24 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adds_nothing, clean_pools, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+        adds_nothing, clean_pools, merged_into_open, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
     };
     use serde_json::Value;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn merged_into_open_keeps_those_into_an_open_branch() {
+        let open = vec![serde_json::json!({ "headRefName": "parent", "baseRefName": "main" })];
+        let merged = vec![
+            serde_json::json!({ "number": 2, "headRefName": "child", "baseRefName": "parent" }),
+            serde_json::json!({ "number": 3, "headRefName": "other", "baseRefName": "main" }),
+            serde_json::json!({ "number": 4, "headRefName": "orphan", "baseRefName": "gone" }),
+        ];
+        let kept: Vec<_> = merged_into_open(&open, merged).iter().map(|p| p["number"].as_u64()).collect();
+        assert_eq!(kept, [Some(2)]);
+    }
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
