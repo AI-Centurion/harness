@@ -169,16 +169,16 @@ const unreadKey = {
 
 type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[] };
 
-// The queue workers whose item is on `branch`, whatever slot of the pool holds it. "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the
-// Agents list shows.
-const workersOn = (workers: QueueItem[], branch: string) => workers.filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch);
 // The live deklonk item the pull request on `branch` waits for before it may merge (queue.rs `list_all`).
 const deklonkOn = (workers: QueueItem[], branch: string) => workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ?? null;
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.
+// "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the Agents list shows.
 type Work = { name: string; text: string; item: number; working: boolean };
 const workOn = (workers: QueueItem[], branch: string): Work[] =>
-  workersOn(workers, branch).filter((i) => i.worker_pane).map((i) => ({ name: itemTitle(i), text: i.step ?? "", item: i.id, working: !!i.agent_working }));
+  workers
+    .filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch && i.worker_pane)
+    .map((i) => ({ name: itemTitle(i), text: i.step ?? "", item: i.id, working: !!i.agent_working }));
 
 // Each repository's working trees as the open session panel last polled them, so the project's ready count can tell
 // which pull requests are on a working tree without polling git a second time.
@@ -211,6 +211,9 @@ type PullRequest = {
   mergeable?: string;
   // BLOCKED once checks pass means a required review or branch rule; missing from older lists.
   mergeStateStatus?: string;
+  // Set by the backend from the queue as it was at the fetch (queue.rs `ready_to_merge`); missing from lists stored by
+  // an older version of the app, which count as not ready until the next fetch.
+  readyToMerge?: boolean;
 };
 
 // Calls `cmd` for `cwd` now, then again `ms` after each answer while `open`, so calls never overlap
@@ -375,12 +378,6 @@ function confirmCold(pane: string | null | undefined): Promise<boolean> {
   });
 }
 
-
-// Checks passed (or the repository has none), not a draft, no conflict with the default branch, and no queue worker working on it.
-// Running checks, failed checks, a conflict, a draft or a worker on it end it: there is nothing to act on.
-// notify.rs `ready_to_merge` mirrors this.
-const readyToMerge = (p: PullRequest, workers: QueueItem[]) =>
-  !(p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0 || deklonkOn(workers, p.headRefName) !== null);
 
 function useRefocus() {
   const armed = useRef(false);
@@ -585,5 +582,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
