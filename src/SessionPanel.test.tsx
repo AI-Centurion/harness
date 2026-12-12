@@ -15,6 +15,7 @@ function backend(handlers: Record<string, Handler> = {}) {
     markdown_files: () => [],
     commented_pull_requests: () => [],
     pr_verdicts: () => [],
+    clean_up_merged: () => null,
     ...handlers,
   };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => all[cmd]?.(args)) as typeof invoke);
