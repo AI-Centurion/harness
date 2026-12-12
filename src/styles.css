@@ -2397,23 +2397,47 @@ li.muted,
   margin: -8px 0 12px;
 }
 
-/* Shown, not edited or selected: Copy link is the way to take it. Wraps on a phone rather than running off. */
-.about-url {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  -webkit-user-select: none;
-  user-select: none;
+.about-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.about-link button {
-  flex: none;
+.about-github {
+  display: flex;
 }
 
-/* Kept in the layout when empty, so "Copied" does not push the notes down. */
-.about-copied {
-  min-height: 1.5em;
-  margin: 4px 0 0;
+/* The group's versions on the left, its breaking-changes link on the right. */
+.release-versions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.release-versions span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.release-versions a {
+  color: inherit;
+}
+
+.release-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.release-columns h4 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .about h3 {
@@ -3685,6 +3709,10 @@ body.resizing {
   .whats-new-popover {
     right: 8px;
     width: auto;
+  }
+
+  .release-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .app:not(.nav-open) .sidebar {
