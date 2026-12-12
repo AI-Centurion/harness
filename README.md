@@ -1,7 +1,7 @@
 # Harness
 
 A desktop app for keeping a list of projects and the Claude Code sessions that work on them. Each
-project has folders and a queue of tasks. Harness writes a brief for each task you add, then starts a
+project has project contexts (the repositories and folders linked to it) and a queue of tasks. Harness writes a brief for each task you add, then starts a
 Claude Code worker for it inside tmux, in its own git working tree, and shows the queue, the workers,
 and the repositories' pull requests, branches and files.
 
@@ -143,7 +143,7 @@ with "Add repository…" are cloned into the project folder.
 
 **Sidebar**
 - Create, rename (F2 or double-click), archive and unarchive projects.
-- Each project's ☰ menu: Add context… (a folder), Add repository… (clone from GitHub), Add Remote Control
+- Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Add Remote Control
   session… (link a session you started yourself), Add Claude cloud session…, Project settings…,
   Archive.
 - A project with nothing in it shows the four Add buttons in the main area.
@@ -190,7 +190,7 @@ with "Add repository…" are cloned into the project folder.
 **Meta** (the button at the top of the sidebar: perform workspace actions, report bugs, ask for features)
 - Opens a conversation page: type what you want, and Meta's answers appear above the field. It can list, create,
   rename, archive and unarchive projects, add or create repositories, create a new folder inside the folders location set
-  in Settings and add it to a project, switch Production on or off, add a task to a project's queue, start a
+  in Settings and add it to a project's project contexts, switch Production on or off, add a task to a project's queue, start a
   conversation, and file a
   feature request for Harness. Archiving, creating a GitHub repository and filing a request ask you first, in its
   terminal, which "Show terminal" opens.
@@ -215,11 +215,11 @@ with "Add repository…" are cloned into the project folder.
 - New item and Conversation buttons above every page of the project. New item opens the same box as the queue
   column and adds the item to the project's queue. Conversation starts a conversation with its own Claude, outside
   the queue; its page opens by itself.
-- Project context: the project's folders.
+- Project context: the repositories and folders linked to the project.
 - Open pull requests with their CI state and marks for your reviews and comments.
-- Important files: the Markdown files in each folder and the `CLAUDE.md` files, shown rendered. With several folders they are grouped under a heading per folder.
+- Important files: the Markdown files in each project context and the `CLAUDE.md` files, shown rendered. With several project contexts they are grouped under a heading per project context.
 - Local branches and linked git working trees.
-- With several folders, each of these lists covers all of them, and each row starts with its
+- With several project contexts, each of these lists covers all of them, and each row starts with its
   repository's folder name. Pull requests of different repositories on the same branch are shown
   together under the branch name.
 - Click a heading to collapse its group in every session of the project: it shrinks to its icon and count, such as
@@ -266,8 +266,8 @@ with "Add repository…" are cloned into the project folder.
   the app can resize the window in your other terminal.
 - Rules and project instructions are read when a session starts; changes do not reach running
   sessions. Sessions linked with "Add Remote Control session…" never get them.
-- Folders cannot be removed from a project, and the app never stops or renames a tmux session.
-- Folder paths are compared as text, so a path reached through a symlink does not match.
+- The app never stops or renames a tmux session.
+- Project context paths are compared as text, so a path reached through a symlink does not match.
 - Cloud sessions show only their terminal: no working mark, agents or panel.
 - Session and transcript details come from Claude Code's undocumented files under `~/.claude`, so a
   Claude Code update can break them.

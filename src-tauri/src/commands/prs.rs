@@ -18,9 +18,9 @@ pub(crate) async fn pull_request_tokens(app: AppHandle, cwd: String, path: Strin
     let sessions = with_db(&app.state::<Db>(), |c| db::branch_sessions(c, &path))?;
     tauri::async_runtime::spawn_blocking(move || {
         let tree = git::repo(Path::new(&cwd))?.worktrees.into_iter().find(|w| w.branch.as_ref() == Some(&path)).map(|w| w.path);
-        let project = projects.iter().find(|p| p.folders.iter().any(|f| f.path == cwd));
+        let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd));
         let own = project.map(|p| workspace::root(&home).join(&p.id).to_string_lossy().into_owned());
-        let first = project.and_then(|p| p.folders.first()).map(|f| f.path.clone());
+        let first = project.and_then(|p| p.project_contexts.first()).map(|f| f.path.clone());
         // Both pools, shared by every repository; the branch tells this pull request's sessions apart.
         let trees = home.join("harness-harness").to_string_lossy().into_owned();
         let dirs: Vec<PathBuf> = [Some(cwd.clone()), tree, first, own].into_iter().flatten().map(|f| sessions::records_dir(&claude, &f)).collect();
@@ -61,7 +61,7 @@ pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serd
 fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
-    let project = projects.iter().find(|p| p.folders.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
+    let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
     queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     Ok(prs)
 }
@@ -159,7 +159,7 @@ pub(crate) fn pane_action(app: &AppHandle, pane: &str, action: &str) {
 
 /// Every folder of every project, archived ones too, for `git::sweep`. Empty if the database cannot be read.
 pub(crate) fn all_folders(db: &Db) -> Vec<String> {
-    with_db(db, |c| db::list_projects(c, true)).unwrap_or_default().into_iter().flat_map(|p| p.folders.into_iter().map(|f| f.path)).collect()
+    with_db(db, |c| db::list_projects(c, true)).unwrap_or_default().into_iter().flat_map(|p| p.project_contexts.into_iter().map(|f| f.path)).collect()
 }
 
 /// A merge clean-up's `note` with the lines of a sweep of every project's working trees (see `git::sweep`) added.
@@ -267,8 +267,8 @@ mod tests {
     fn marks_each_pull_request_from_the_queue_of_the_project_that_holds_the_folder() {
         let conn = db::open(":memory:").unwrap();
         let (a, b) = (db::create_project(&conn, "a").unwrap(), db::create_project(&conn, "b").unwrap());
-        db::add_folder(&conn, &a.id, "/repo-a").unwrap();
-        db::add_folder(&conn, &b.id, "/repo-b").unwrap();
+        db::add_project_context(&conn, &a.id, "/repo-a").unwrap();
+        db::add_project_context(&conn, &b.id, "/repo-b").unwrap();
         let item = db::add_queue_item(&conn, &a.id, "t", &[], "s", false).unwrap().id;
         conn.execute("UPDATE queue_items SET state = 'working', branch = 'worked' WHERE id = ?1", [item]).unwrap();
         let db = Mutex::new(conn);

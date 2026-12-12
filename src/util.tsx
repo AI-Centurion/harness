@@ -9,7 +9,7 @@ type Project = {
   created_at: string;
   updated_at: string;
   session_ids: string[];
-  folders: Folder[];
+  project_contexts: Folder[];
   // Files the user added under Important files, in the order added.
   files: string[];
   // Cloud sessions the app started, each with its folder and tmux session (they may have ended).
