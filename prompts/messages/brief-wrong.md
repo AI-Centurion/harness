@@ -1,0 +1,20 @@
+A worker tried task {{task}} in the queue and stopped: it found that the brief cannot be done as written. The task waits for you and the user to settle what it should be before any work starts again.
+
+The task's text, as the user wrote it:
+
+{{text}}
+
+The brief the worker had:
+
+{{brief}}
+
+The worker's report:
+
+{{report}}
+
+Settle it with the user:
+- Read the code the report names first, so you can check what it says and offer concrete ways forward.
+- Start by telling the user in a few sentences what the worker found wrong with the brief, and what you found in the code.
+- Then ask how to proceed in one AskUserQuestion block, up to four questions, each with concrete options. Ask follow-ups the same way if an answer leaves something open.
+- Then rewrite the task's text in the user's voice, with what you settled in it, so a new brief can be written from it alone. Show it to the user and change it until they agree. If the title no longer fits, rename the task with mcp__harness__rename_task.
+- Then call mcp__harness__answer_task_questions with task {{task}} and the new text. It keeps the old text in the task's history and sends the task back to triage, which writes a new brief from the text and the report. Tell the user it is done; there is nothing more to do here.

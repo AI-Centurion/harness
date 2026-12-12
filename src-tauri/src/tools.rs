@@ -55,28 +55,34 @@ const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from li
 const STATUSES: [&str; 2] = ["hold", "queued"];
 
 const TOOLS: &[Tool] = &[
-    Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its folders.", args: &[] },
+    Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its project contexts (the repositories and folders linked to it).", args: &[] },
     Tool { name: "create_project", ask: false, description: "Creates a project and returns its id.", args: &[("name", "string", "The project's name.")] },
     Tool { name: "rename_project", ask: false, description: "Renames a project.", args: &[ID, ("name", "string", "The new name.")] },
     Tool { name: "set_project_production", ask: false, description: "Sets a project to production quality (true) or prototype (false). Queue workers already running keep the rules they started with.", args: &[ID, ("production", "boolean", "True for production quality.")] },
-    Tool { name: "add_repository", ask: false, description: "Adds a folder to a project: a GitHub repository as owner/name is cloned into the project's folder first; an absolute path to an existing folder on this Mac is added as it is. A folder that does not exist yet, as an absolute path or a plain name (no slashes, meaning a folder of that name directly in the folders location), is created first, but only inside the folders location set in Harness's Settings and only one level deep: its parent folder must exist.", args: &[ID, ("repository", "string", "owner/name; an absolute folder path; or a plain folder name for a new folder in the folders location.")] },
-    Tool { name: "add_task", ask: false, description: "Adds a task to a project's queue, where a worker picks it up. Add the project's folders first.", args: &[ID, ("text", "string", "The task, in the user's words.")] },
-    Tool { name: "list_tasks", ask: false, description: "Lists a project's queue in order: each task's number, state, title and first line. States: triaging, queued, hold, failed, working, checks, work_failed, stopped, proposed.", args: &[ID] },
+    Tool { name: "add_project_context", ask: false, description: "Adds a project context (a repository or folder) to a project: a GitHub repository as owner/name is cloned into the project's folder first; an absolute path to an existing folder on this Mac is added as it is. A folder that does not exist yet, as an absolute path or a plain name (no slashes, meaning a folder of that name directly in the folders location), is created first, but only inside the folders location set in Harness's Settings and only one level deep: its parent folder must exist.", args: &[ID, ("repository", "string", "owner/name; an absolute folder path; or a plain folder name for a new folder in the folders location.")] },
+    Tool { name: "add_task", ask: false, description: "Adds a task to a project's queue, where a worker picks it up. Add the project's project contexts first.", args: &[ID, ("text", "string", "The task, in the user's words.")] },
+    Tool { name: "list_tasks", ask: false, description: "Lists a project's queue in order: each task's number, state, title and first line. States: triaging, clarify, queued, hold, failed, working, checks, work_failed, stopped, proposed.", args: &[ID] },
     Tool { name: "move_task", ask: false, description: "Moves a queued or held task to the bottom of another project's queue, on hold. A task a worker has taken cannot be moved.", args: &[TASK, ("id", "string", "The id of the project to move it to, from list_projects.")] },
     Tool { name: "set_task_status", ask: false, description: "Puts a queued task on hold (hold), or a held task back in the queue in the same place (queued).", args: &[TASK, ("status", "string", "hold or queued.")] },
     Tool { name: "rename_task", ask: false, description: "Sets the title a task shows in the queue. The old title is kept in the task's history.", args: &[TASK, ("name", "string", "The new title, one short line.")] },
     Tool { name: "add_task_note", ask: false, description: "Adds a note, with the time, to a task's history, shown in the task's History section.", args: &[TASK, ("text", "string", "The note.")] },
+    Tool { name: "answer_task_questions", ask: false, description: "For a task in state clarify, whose triager had questions or whose worker found its brief wrong: replaces its text with one that answers them, keeps the old text in the task's history, and sends the task back to triage.", args: &[TASK, ("text", "string", "The task's new text, in the user's words, with the answers in it.")] },
     Tool { name: "set_queue_paused", ask: false, description: "Pauses (true) or resumes (false) a project's queue: while paused no new worker starts in it; workers already running carry on.", args: &[ID, ("paused", "boolean", "True to pause.")] },
     Tool { name: "start_conversation", ask: false, description: "Starts a conversation in a project: a Claude session the user talks to on the project's page, to answer questions or do work.", args: &[ID, ("text", "string", "The first message, in the user's words.")] },
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers, conversations and cloud sessions are stopped; nothing on disk changes.", args: &[ID] },
-    Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
+    Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
     Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
 ];
 
 /// The `--allowedTools` value: every tool that does not ask first.
 pub fn allowed() -> String {
     TOOLS.iter().filter(|t| !t.ask).map(|t| format!("mcp__{SERVER}__{}", t.name)).collect::<Vec<_>>().join(",")
+}
+
+/// Every tool's full name, including those that ask first: a persona's tool list must name them for a session to have them.
+pub fn names() -> Vec<String> {
+    TOOLS.iter().map(|t| format!("mcp__{SERVER}__{}", t.name)).collect()
 }
 
 /// The `claude` flags that give a session these tools, or nothing when the server did not start.
@@ -291,11 +297,12 @@ async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<String, String
         "set_task_status" => set_task_status(app, args).await,
         "rename_task" => rename_task(app, args).await,
         "add_task_note" => add_task_note(app, args).await,
+        "answer_task_questions" => answer_task_questions(app, args).await,
         "set_queue_paused" => set_queue_paused(app, args).await,
         "create_project" => create_project(app, args).await,
         "rename_project" => rename_project(app, args).await,
         "set_project_production" => set_project_production(app, args),
-        "add_repository" => add_repository(app, args).await,
+        "add_project_context" => add_project_context(app, args).await,
         "add_task" | "start_conversation" => send_text(app, name, args).await,
         "unarchive_project" | "archive_project" => set_archived(app, name, args).await,
         "create_repository" => create_repository(app, args).await,
@@ -322,7 +329,7 @@ async fn list_projects(app: &AppHandle) -> Result<String, String> {
                     "archived": p.archived,
                     "production": p.production,
                     "paused": paused.contains(&p.id),
-                    "folders": p.folders.iter().map(|f| &f.path).collect::<Vec<_>>(),
+                    "project_contexts": p.project_contexts.iter().map(|f| &f.path).collect::<Vec<_>>(),
                 })
             })
             .collect();
@@ -387,6 +394,13 @@ async fn add_task_note(app: &AppHandle, args: &Value) -> Result<String, String> 
     Ok(format!("Added the note to task {}.", item.id))
 }
 
+async fn answer_task_questions(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let item = task(app, args)?;
+    let new = text(args, "text", MAX_TEXT)?;
+    command(app, "answer_clarify", json!({ "id": item.id, "text": new })).await?;
+    Ok(format!("Task {} has its new text and is being triaged again.", item.id))
+}
+
 /// The window command that takes task `id` from `state` to `to`: none when it is `to` already, an error unless it is `from`.
 fn status_command(id: i64, state: &str, to: &str, from: &str) -> Result<Option<&'static str>, String> {
     if state == to {
@@ -433,7 +447,7 @@ fn production_reply(production: bool) -> String {
     String::from(if production { "Set to production quality." } else { "Set to prototype." })
 }
 
-async fn add_repository(app: &AppHandle, args: &Value) -> Result<String, String> {
+async fn add_project_context(app: &AppHandle, args: &Value) -> Result<String, String> {
     let p = project(app, args)?;
     let given = text(args, "repository", 4096)?;
     let path = if names_folder(given) {
@@ -441,10 +455,10 @@ async fn add_repository(app: &AppHandle, args: &Value) -> Result<String, String>
     } else {
         clone_github_repo(app, &p, args).await?
     };
-    add_folder(app, &p, &path).await
+    add_to_project(app, &p, &path).await
 }
 
-/// Whether `add_repository` takes `given` as a folder on this Mac (an absolute path or a plain name) rather than `owner/name`.
+/// Whether `add_project_context` takes `given` as a folder on this Mac (an absolute path or a plain name) rather than `owner/name`.
 fn names_folder(given: &str) -> bool {
     given.starts_with('/') || !given.contains('/')
 }
@@ -507,7 +521,7 @@ async fn create_repository(app: &AppHandle, args: &Value) -> Result<String, Stri
         Ok(dest.to_string_lossy().into_owned())
     })
     .await?;
-    add_folder(app, &p, &path).await
+    add_to_project(app, &p, &path).await
 }
 
 async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String> {
@@ -518,8 +532,8 @@ async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String
     Ok(format!("Filed {}", url.trim()))
 }
 
-async fn add_folder(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {
-    let added = command(app, "add_folder", json!({ "id": p.id, "path": path })).await?;
+async fn add_to_project(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {
+    let added = command(app, "add_project_context", json!({ "id": p.id, "path": path })).await?;
     Ok(if added.as_bool() == Some(true) { format!("Added {path}.") } else { format!("{path} was already in the project.") })
 }
 
@@ -545,90 +559,4 @@ fn gh(cwd: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn task_number_takes_a_positive_integer_only() {
-        assert_eq!(task_number(&json!({ "task": 12 })), Ok(12));
-        for bad in [json!({}), json!({ "task": "12" }), json!({ "task": 0 }), json!({ "task": -3 }), json!({ "task": 1.5 })] {
-            assert!(task_number(&bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn status_takes_hold_or_queued_and_the_state_it_comes_from() {
-        assert_eq!(status(&json!({ "status": "hold" })), Ok(("hold", "queued")));
-        assert_eq!(status(&json!({ "status": "queued" })), Ok(("queued", "hold")));
-        for bad in [json!({}), json!({ "status": "working" }), json!({ "status": "Hold" }), json!({ "status": true })] {
-            assert!(status(&bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn an_unknown_tool_is_named_in_the_error() {
-        assert_eq!(no_such_tool("delete_everything"), "There is no tool named delete_everything.");
-    }
-
-    #[test]
-    fn refuse_move_keeps_a_task_out_of_its_own_project_and_away_from_workers() {
-        let to = db::create_project(&db::open(":memory:").unwrap(), "Beta").unwrap();
-        assert_eq!(refuse_move(7, "queued", &to.id, &to), Err("Task 7 is already in Beta.".into()));
-        assert_eq!(refuse_move(7, "working", &to.id, &to), Err("Task 7 is already in Beta.".into()));
-        assert_eq!(refuse_move(7, "queued", "other", &to), Ok(()));
-        assert_eq!(refuse_move(7, "hold", "other", &to), Ok(()));
-        for state in ["triaging", "working", "checks", "failed", "proposed"] {
-            assert_eq!(
-                refuse_move(7, state, "other", &to),
-                Err(format!("Task 7 is {state}: only a queued or held task can be moved.")),
-            );
-        }
-    }
-
-    #[test]
-    fn status_command_holds_unholds_or_does_nothing() {
-        assert_eq!(status_command(3, "queued", "hold", "queued"), Ok(Some("hold_queue_item")));
-        assert_eq!(status_command(3, "hold", "queued", "hold"), Ok(Some("unhold_queue_item")));
-        assert_eq!(status_command(3, "hold", "hold", "queued"), Ok(None));
-        assert_eq!(status_command(3, "queued", "queued", "hold"), Ok(None));
-        assert_eq!(
-            status_command(3, "working", "hold", "queued"),
-            Err("Task 3 is working: only a queued task can be set to hold.".into()),
-        );
-        assert_eq!(
-            status_command(3, "working", "queued", "hold"),
-            Err("Task 3 is working: only a hold task can be set to queued.".into()),
-        );
-    }
-
-    #[test]
-    fn names_folder_takes_paths_and_plain_names_and_leaves_owner_name_to_github() {
-        for folder in ["/Users/me/code/app", "/", "app", "my app"] {
-            assert!(names_folder(folder), "{folder}");
-        }
-        for repo in ["owner/name", "owner/name/extra", "github.com/owner/name"] {
-            assert!(!names_folder(repo), "{repo}");
-        }
-    }
-
-    #[test]
-    fn replies_say_what_was_done() {
-        assert_eq!(paused_reply(true), "Paused the queue.");
-        assert_eq!(paused_reply(false), "Resumed the queue.");
-        assert_eq!(production_reply(true), "Set to production quality.");
-        assert_eq!(production_reply(false), "Set to prototype.");
-        assert_eq!(send_text_command("add_task"), ("add_queue_item", "Added to the queue."));
-        assert_eq!(send_text_command("start_conversation"), ("start_conversation", "Started the conversation."));
-    }
-
-    #[test]
-    fn previous_reads_back_the_port_and_token_start_wrote() {
-        let config = json!({ "mcpServers": { (SERVER): {
-            "type": "http", "url": "http://127.0.0.1:4321/mcp", "headers": { "Authorization": "Bearer abc" },
-        }}});
-        assert_eq!(previous(&config.to_string()), Some((4321, "abc".into())));
-        assert_eq!(previous("not json"), None);
-        assert_eq!(previous(&json!({ "mcpServers": { (SERVER): { "url": "http://example.com:1/mcp", "headers": { "Authorization": "Bearer abc" } } } }).to_string()), None);
-        assert_eq!(previous(&json!({ "mcpServers": { (SERVER): { "url": "http://127.0.0.1:1/mcp", "headers": { "Authorization": "Bearer " } } } }).to_string()), None);
-    }
-}
+mod tests;

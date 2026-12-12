@@ -224,7 +224,8 @@ function SessionTerminal({
       },
       fail,
     );
-    const data = t.onData((d) => invoke("write_terminal", { id, data: d }).catch(fail));
+    // Ctrl+End before Enter scrolls Claude Code's view to the bottom, so the reply is in sight. Not for the setup shells.
+    const data = t.onData((d) => invoke("write_terminal", { id, data: setup ? d : d.replace("\r", "\x1b[1;5F\r") }).catch(fail));
     const resize = t.onResize(({ rows, cols }) => invoke("resize_terminal", { id, rows, cols }).catch(() => {}));
     // Before xterm's own paste handler, which would paste only the clipboard's text.
     const onPaste = (e: globalThis.ClipboardEvent) => {

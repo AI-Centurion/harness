@@ -39,40 +39,46 @@ const REPO = "https://github.com/codeallthethingz/harness-harness";
 const openLink = (e: MouseEvent<HTMLAnchorElement>) => (e.preventDefault(), invoke("open_url", { url: e.currentTarget.href }).catch(() => {}));
 
 type Kind = "bug" | "feature" | "chore";
-// An item is a pull request title: its Conventional Commit prefix's kind and the title without it; null with no prefix.
+// An item is a pull request title: its Conventional Commit prefix's kind and the title without it. Any prefix but fix
+// and feat is a chore. Null for titles with no prefix: the dialogs do not show those.
 function kindOf(item: string): { kind: Kind; text: string } | null {
   const m = /^(\w+)(?:\([^)]*\))?!?:\s*(.*)$/.exec(item);
   return m && { kind: m[1] === "fix" ? "bug" : m[1] === "feat" ? "feature" : "chore", text: m[2] };
 }
 const isBreaking = (item: string) => /^\w+(?:\([^)]*\))?!:/.test(item) || item.includes("BREAKING CHANGE");
 
-type Columns = { versions: string[]; breaking?: string } & Record<Kind, string[]>;
+type Columns = Record<Kind, string[]>;
 
-// For the About dialog, newest first in and out: releases are added to a group until one of its columns holds 10
-// items. A breaking release always starts a group.
-export function byColumns(notes: ReleaseNotes[]): Columns[] {
-  const groups: Columns[] = [];
-  let g: Columns | null = null;
-  for (const n of notes) {
-    const breaking = n.items.some(isBreaking);
-    if (!g || breaking) groups.push((g = { versions: [], feature: [], bug: [], chore: [] }));
-    if (breaking) g.breaking = n.version;
-    g.versions.push(n.version);
-    for (const item of n.items) g[kindOf(item)?.kind ?? "chore"].push(item);
-    if (g.feature.length >= 10 || g.bug.length >= 10 || g.chore.length >= 10) g = null;
+// For the About dialog: items sorted into their columns, in the order given.
+function byKind(items: string[]): Columns {
+  const c: Columns = { feature: [], bug: [], chore: [] };
+  for (const item of items) {
+    const k = kindOf(item)?.kind;
+    if (k) c[k].push(item);
   }
-  return groups;
+  return c;
 }
 
-// Its prefix picks the icon. No prefix: no icon.
+// Positive when version a is newer than b.
+const compareVersions = (a: string, b: string) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  return x.map((n, i) => n - (y[i] ?? 0)).find((d) => d !== 0) ?? 0;
+};
+
+// For "Changes since last install", newest first: the releases newer than previous, up to the running one. Empty with no previous.
+function sinceInstall(notes: ReleaseNotes[], previous: string | null, running: string): ReleaseNotes[] {
+  return previous ? notes.filter((n) => compareVersions(n.version, previous) > 0 && compareVersions(n.version, running) <= 0) : [];
+}
+
+// Its prefix picks the icon.
 const KIND_ICONS = {
   bug: { label: "Bug fix", d: "M4 4l1 1M8 4L7 5M3 7h6M6 5v6M4 9l-1 1M8 9l1 1M4.5 5h3a1 1 0 011 1v2a2.5 2.5 0 01-5 0V6a1 1 0 011-1z" },
   feature: { label: "Feature", d: "M6 1.5l1.3 3 3.2.3-2.4 2.1.7 3.1L6 8.4 3.2 10l.7-3.1L1.5 4.8l3.2-.3z" },
-  chore: { label: "Chore", d: "M2 3h8M2 6h8M2 9h8" },
+  chore: { label: "Chore", d: "M6 4a2 2 0 100 4 2 2 0 000-4zM6 1.5v1.5M6 9v1.5M1.5 6H3M9 6h1.5M2.8 2.8l1 1M8.2 8.2l1 1M2.8 9.2l1-1M8.2 3.8l1-1" },
 };
 function WhatsNewItem({ item }: { item: string }) {
   const k = kindOf(item);
-  if (!k) return <li>{item}</li>;
+  if (!k) return null;
   const { label, d } = KIND_ICONS[k.kind];
   return (
     <li className={`whats-new-item whats-new-${k.kind}`}>
@@ -101,9 +107,7 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
             </span>
           </h3>
           <ul>
-            {n.items.map((item, i) => (
-              <WhatsNewItem key={i} item={item} />
-            ))}
+            {n.items.map((item, i) => kindOf(item)?.kind !== "chore" && <WhatsNewItem key={i} item={item} />)}
           </ul>
         </section>
       ))}
@@ -111,34 +115,69 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
   );
 }
 
-// The About dialog's notes: per group, links to its releases, then its items in one list: features, then bug fixes, then chores.
-function ReleaseColumns({ groups }: { groups: Columns[] }) {
+// One list: features, then bug fixes, then chores.
+function KindList({ items }: { items: string[] }) {
+  const c = byKind(items);
+  return (
+    <ul>
+      {[...c.feature, ...c.bug, ...c.chore].map((item, i) => (
+        <WhatsNewItem key={i} item={item} />
+      ))}
+    </ul>
+  );
+}
+
+const releaseLink = (v: string) => (
+  <a href={`${REPO}/releases/tag/v${v}`} onClick={openLink}>
+    {v}
+  </a>
+);
+
+// The About dialog's notes: one section per version, with a link to it, then its items in one list.
+function ReleaseColumns({ notes }: { notes: ReleaseNotes[] }) {
   return (
     <div className="whats-new">
-      {groups.map((g) => (
-        <section key={g.versions[0]} aria-label={`Versions ${g.versions.join(", ")}`}>
+      {notes.map((n) => (
+        <section key={n.version} aria-label={`Version ${n.version}`}>
           <div className="release-versions">
-            <span>
-              {g.versions.map((v) => (
-                <a key={v} href={`${REPO}/releases/tag/v${v}`} onClick={openLink}>
-                  {v}
-                </a>
-              ))}
-            </span>
-            {g.breaking && (
-              <a href={`${REPO}/releases/tag/v${g.breaking}`} onClick={openLink}>
+            <span>{releaseLink(n.version)}</span>
+            {n.items.some(isBreaking) && (
+              <a href={`${REPO}/releases/tag/v${n.version}`} onClick={openLink}>
                 Breaking changes
               </a>
             )}
           </div>
-          <ul>
-            {[...g.feature, ...g.bug, ...g.chore].map((item, i) => (
-              <WhatsNewItem key={i} item={item} />
-            ))}
-          </ul>
+          <KindList items={n.items} />
         </section>
       ))}
     </div>
+  );
+}
+
+// Above the per-version list: the items of every version since the one that ran before, together.
+function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes[] }) {
+  const skipped = notes.map((n) => n.version).filter((v) => v !== running);
+  return (
+    <section className="whats-new" aria-labelledby="since-install">
+      <h3 id="since-install">Changes since last install</h3>
+      <div className="release-versions">
+        <span>
+          Version {releaseLink(running)}
+          {skipped.length > 0 && (
+            <span className="muted">
+              skipped{" "}
+              {skipped.map((v, i) => (
+                <span key={v}>
+                  {i > 0 && ", "}
+                  {releaseLink(v)}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
+      </div>
+      <KindList items={notes.flatMap((n) => n.items)} />
+    </section>
   );
 }
 
@@ -146,7 +185,7 @@ function ReleaseColumns({ groups }: { groups: Columns[] }) {
 // Restart is off while an update is under way, which restarts by itself.
 function AboutDialog({ version, updating, onClose }: { version: string; updating: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [notes, setNotes] = useState<ReleaseNotes[] | null>(null);
+  const [history, setHistory] = useState<{ previous: string | null; notes: ReleaseNotes[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
@@ -154,10 +193,11 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
     dialog.current?.showModal();
-    invoke<ReleaseNotes[]>("release_history").then(setNotes, (e) => setError(String(e)));
+    invoke<{ previous: string | null; notes: ReleaseNotes[] }>("release_history").then(setHistory, (e) => setError(String(e)));
     return () => before?.focus();
   }, [before]);
-  const shown = notes && byColumns(notes.filter((n) => n.items.length > 0));
+  const shown = history?.notes.filter((n) => n.items.length > 0);
+  const since = history && shown ? sinceInstall(shown, history.previous, version) : [];
   return (
     <dialog ref={dialog} className="connect about" aria-labelledby="about-title" onClose={onClose}>
       <h2 id="about-title" className="about-title">
@@ -167,11 +207,12 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
         </a>
       </h2>
       <p className="muted about-tagline">Your projects and their Claude Code sessions in one window, on your Mac and your phone.</p>
+      {since.length > 0 && <SinceInstall running={version} notes={since} />}
       <h3>Release notes</h3>
       {error ? (
         <p className="error">Could not load the release notes: {error}</p>
       ) : shown?.length ? (
-        <ReleaseColumns groups={shown} />
+        <ReleaseColumns notes={shown} />
       ) : shown ? (
         <p className="muted">No release notes yet.</p>
       ) : (

@@ -981,7 +981,7 @@ export default function App() {
     }
   }
 
-  async function addFolder(p: Project): Promise<string | null> {
+  async function addProjectContext(p: Project): Promise<string | null> {
     // The folder picker would open on the Mac's screen, so the phone lists the folders location instead.
     if (isRemote) return setDialog({ kind: "folder", id: p.id }), null;
     try {
@@ -1002,7 +1002,7 @@ export default function App() {
 
   // Adds the folder to the project; a folder already there is left alone. Workers started from then on get it.
   async function addPath(p: Project, path: string): Promise<string | null> {
-    await invoke<boolean>("add_folder", { id: p.id, path });
+    await invoke<boolean>("add_project_context", { id: p.id, path });
     await load();
     return null;
   }
@@ -1010,7 +1010,7 @@ export default function App() {
   // Takes the folder off the project only; nothing on disk changes, and running workers keep it.
   async function removePath(p: Project, path: string): Promise<string | null> {
     try {
-      const removed = await invoke<boolean>("remove_folder", { id: p.id, path });
+      const removed = await invoke<boolean>("remove_project_context", { id: p.id, path });
       await load();
       if (!removed) return null;
       // A pull request or file of the folder open from the project's panel would stay on screen.
@@ -1109,7 +1109,7 @@ export default function App() {
       return session;
     };
     const live = (t: string | null) => (t && tmuxSessions.includes(t) ? t : null);
-    const old = p.folders.flatMap((f): Row[] => {
+    const old = p.project_contexts.flatMap((f): Row[] => {
       const alive = live(f.tmux_session);
       return alive ? [{ key: `old:${alive}`, old: f, session: claim((s) => s.tmuxSession === alive), tmux: alive, cwds: [f.path] }] : [];
     });
@@ -1119,7 +1119,7 @@ export default function App() {
         const session = claim((s) => s.tmuxSession === c.tmux_session);
         return { key: `cloud:${c.tmux_session}`, cloud: c, session, tmux: c.tmux_session, cwds: session ? [session.cwd] : [] };
       });
-    const own: Row = { key: "project", project: true, tmux: null, cwds: p.folders.map((f) => f.path) };
+    const own: Row = { key: "project", project: true, tmux: null, cwds: p.project_contexts.map((f) => f.path) };
     const linked = sessions
       .flatMap((s): Row[] =>
         !claimed.has(s) && s.bridgeSessionId && p.session_ids.includes(s.bridgeSessionId)
@@ -1129,9 +1129,14 @@ export default function App() {
     return [own, ...old, ...cloud, ...linked];
   }
   // What the project's red count counts: each session and each queue worker waiting on the user (a question, a
-  // permission prompt, a secret request), as the view or item id that opens it, and each pull request ready to merge.
+  // permission prompt, a secret request), and each item whose triager has questions for the user, as the view or item
+  // id that opens it, and each pull request ready to merge.
   const waitingTargets = (p: Project) => {
     const asking = workers.filter((w) => w.project_id === p.id && w.agent_asking);
+    // An item whose questions conversation is asking already counts once, as that conversation.
+    const clarify = allQueue.filter(
+      (i) => i.project_id === p.id && i.state === "clarify" && !asking.some((w) => w.parent_id === i.id && w.spawn_kind === "clarify"),
+    );
     // A worker's session listed as a row too counts once, as the worker.
     const rows = projectRows(p).flatMap((r) =>
       r.session && !asking.some((w) => w.worker_session_id && w.worker_session_id === r.session!.sessionId) ? [{ key: r.key, session: r.session }] : [],
@@ -1148,7 +1153,7 @@ export default function App() {
         .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
     });
     return {
-      questions: [...rows.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id)],
+      questions: [...rows.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id), ...clarify.map((i) => i.id)],
       prs,
     };
   };
@@ -1281,7 +1286,7 @@ export default function App() {
       if (p) {
         const cwd =
           Number.isSafeInteger(pr) && pr > 0 && /^[\w.-]+\/[\w.-]+$/.test(repo)
-            ? await invoke<string | null>("checkout_folder", { paths: p.folders.map((f) => f.path), repo }).catch(() => null)
+            ? await invoke<string | null>("checkout_folder", { paths: p.project_contexts.map((f) => f.path), repo }).catch(() => null)
             : null;
         setSelectedId(p.id);
         if (Number.isSafeInteger(item) && item > 0) {
@@ -1358,7 +1363,7 @@ export default function App() {
     if (openQueueLink(url)) return;
     const pr = url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#]|$)/);
     if (pr && selected && viewRow) {
-      const paths = [...viewRow.cwds, ...selected.folders.map((f) => f.path)];
+      const paths = [...viewRow.cwds, ...selected.project_contexts.map((f) => f.path)];
       const cwd = await invoke<string | null>("checkout_folder", { paths, repo: pr[1] }).catch(() => null);
       if (cwd) return setView({ session: viewRow.key, pr: Number(pr[2]), cwd });
     }
@@ -1389,6 +1394,18 @@ export default function App() {
       return false;
     }
   }
+  // Opens the conversation that answers clarify item `id`'s questions, starting it on Opus the first time.
+  async function openClarify(id: number) {
+    try {
+      const item = await invoke<QueueItem>("open_clarify", { id });
+      setQueueError(null);
+      setAllQueue((w) => (w.some((i) => i.id === item.id) ? w : [...w, item]));
+      setBriefId(item.id);
+      setShowBrief(false);
+    } catch (e) {
+      setQueueError(String(e));
+    }
+  }
   // The tmux session shown below an agent's tab bar (its Terminal tab); null shows the transcript.
   const [paneTerminal, setPaneTerminal] = useState<string | null>(null);
   useEffect(() => setPaneTerminal(null), [view, briefId, showBrief, selectedId]);
@@ -1398,7 +1415,7 @@ export default function App() {
   // The project menu's Add items, shared with the buttons shown for an empty project.
   function adds(p: Project) {
     return {
-      onAddFolder: () => addFolder(p),
+      onAddProjectContext: () => addProjectContext(p),
       onAddRepo: () => setDialog({ kind: "repo", id: p.id }),
       onConnect: () => {
         loadSessions();
@@ -1460,6 +1477,7 @@ export default function App() {
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
           onPr={(pr, cwd) => (context && setSelectedId(context.id), setView({ session: "project", pr, cwd }))}
+          onClarify={() => openClarify(briefItem.id)}
         />
       ) : (
         <p className="muted">This item is no longer in the queue.</p>
@@ -1478,7 +1496,7 @@ export default function App() {
         />
       );
     // Nothing in it: no folder and no session running.
-    if (selected && !selected.folders.length && projectRows(selected).every((r) => r.project)) {
+    if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);
       const id = selected.id;
       return (
@@ -1487,11 +1505,11 @@ export default function App() {
           <div>
             <button
               onClick={async () => {
-                const message = await a.onAddFolder();
+                const message = await a.onAddProjectContext();
                 setAddError(message ? { id, message } : null);
               }}
             >
-              Add context…
+              Add project context…
             </button>
             <button onClick={a.onAddRepo}>Add repository…</button>
             <button onClick={a.onConnect}>Add Remote Control session…</button>
@@ -1526,6 +1544,7 @@ export default function App() {
           cwd={view.cwd}
           number={view.pr}
           workers={projectWorkers}
+          production={selected!.production}
           multi={viewRow.cwds.length > 1}
           onMerged={showTerminal}
           onSent={showTerminal}
@@ -1687,7 +1706,7 @@ export default function App() {
               }}
               onDelete={() => setDialog({ kind: "delete", id: p.id })}
               {...adds(p)}
-              onRemoveFolder={(path) => removePath(p, path)}
+              onRemoveProjectContext={(path) => removePath(p, path)}
               onAddFile={() => setDialog({ kind: "file", id: p.id })}
               onRemoveFile={async (path) => {
                 try {
@@ -1832,7 +1851,7 @@ export default function App() {
         )}
         {dialog?.kind === "folder" && dialogProject && (
           <FolderDialog
-            folders={dialogProject.folders}
+            projectContexts={dialogProject.project_contexts}
             onAdd={async (path) => {
               try {
                 return await addPath(dialogProject, path);
@@ -1861,7 +1880,7 @@ export default function App() {
         {dialog?.kind === "cloud" && dialogProject && (
           <CloudDialog
             project={dialogProject.id}
-            folders={dialogProject.folders}
+            projectContexts={dialogProject.project_contexts}
             onStart={(path, text) => startCloud(dialogProject, path, text)}
             onClose={closeDialog}
           />

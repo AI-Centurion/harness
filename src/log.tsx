@@ -26,6 +26,7 @@ type Entry = { key: string; time: string | null } & (
   | { kind: "tool"; name: string; arg: string; diff?: Hunk[]; result?: string }
   | { kind: "answered"; questions: { header: string; question: string; answer: string }[] }
   | { kind: "gap" }
+  | { kind: "interrupted" }
 );
 
 // Claude Code's `structuredPatch` hunk; the fallback built from an Edit's arguments has no line numbers.
@@ -114,6 +115,8 @@ const LogEntry = memo(function LogEntry({ e, newest }: { e: Entry; newest?: bool
       );
     case "gap":
       return <div className="log-gap">…</div>;
+    case "interrupted":
+      return <div className="log-gap">Stopped</div>;
   }
 }, (a, b) => a.e.key === b.e.key && a.newest === b.newest);
 
@@ -231,6 +234,8 @@ function LogView({
   const pictures = useImages(box);
   const [log, setLog] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The log's length when Escape stopped the agent: hides the spinner until a message is sent after it.
+  const [stopped, setStopped] = useState<number | null>(null);
   // shortcut: same localStorage store as the selection.
   const [times, setTimes] = useState<boolean>(() => JSON.parse(localStorage.getItem(TIMESTAMPS_KEY) ?? "false"));
   const [trail, setTrail] = useTrail(project, `log:${sessionId}`);
@@ -278,7 +283,12 @@ function LogView({
   // A research agent's first row is its question.
   const research = agent.name.startsWith("research-") || !!assistant || !!conversation;
   // A conversation is always passed working: derive it from the log: working until the agent's text arrives.
-  const working = conversation ? !!log?.length && log[log.length - 1].kind !== "text" : agent.working;
+  const last = log?.[log.length - 1]?.kind;
+  const working =
+    (conversation ? last !== undefined && last !== "text" && last !== "interrupted" : agent.working) &&
+    (stopped === null || !!log?.slice(stopped).some((e) => e.kind === "message"));
+  // What was sent to the agent, oldest first, for Up/Down and for Escape to put back.
+  const sentMessages = () => (log ?? []).flatMap((x) => (x.kind === "task" || x.kind === "message" ? [x.text] : []));
   const who = assistant ? "Meta" : "the agent";
   // Trailing on: each run of tool calls between other rows is one line of boxes; while the agent works, the newest call
   // of the log's last run is also written out under its boxes.
@@ -328,6 +338,7 @@ function LogView({
       else if (await confirmCold(pane)) {
         await invoke("send_to_pane", { pane, text: withImages(text, pictures.images) });
         setText("");
+        setStopped(null);
         recall.current = null;
         pictures.clear();
         atBottom.current = true;
@@ -348,7 +359,23 @@ function LogView({
     if ((e.target as Element).closest("dialog, [role=menu]")) return;
     e.preventDefault();
     setSendError(null);
-    invoke("interrupt_pane", { pane }).catch((err) => setSendError(`Not stopped: ${String(err)}`));
+    setStopped(log?.length ?? 0);
+    const message = sentMessages().pop();
+    invoke("interrupt_pane", { pane }).then(
+      () => {
+        // Puts the last message back to edit and resend, unless a draft is there.
+        const t = box.current;
+        if (!t || t.value || !message) return;
+        setText(message);
+        recall.current = null;
+        t.focus();
+        requestAnimationFrame(() => t.setSelectionRange(message.length, message.length));
+      },
+      (err) => {
+        setStopped(null);
+        setSendError(`Not stopped: ${String(err)}`);
+      },
+    );
   }
 
   return (
@@ -465,6 +492,7 @@ function LogView({
                 return e.length ? (
                   <div key={e[0].key} className="log-row">
                     <span className="log-steps">
+                      <span className="log-steps-label">Tool calls:</span>
                       {e.map((t) => (
                         <span key={t.key} className={`step ${TOOL_FAMILY[t.name] ?? ""}`} title={`${toolName(t.name)} ${t.arg}`}>
                           {toolMark(t.name)}
@@ -474,7 +502,7 @@ function LogView({
                   </div>
                 ) : null;
               const copy =
-                e.kind === "gap" ? null
+                e.kind === "gap" || e.kind === "interrupted" ? null
                 : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
                 : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
                 : e.text;
@@ -526,7 +554,7 @@ function LogView({
                 onKeyDown={(e) => {
                   const up = e.key === "ArrowUp";
                   if ((up || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.nativeEvent.isComposing) {
-                    const sent = (log ?? []).flatMap((x) => (x.kind === "task" || x.kind === "message" ? [x.text] : []));
+                    const sent = sentMessages();
                     const at = recall.current;
                     const t = e.currentTarget;
                     const next = up ? (at ?? sent.length) - 1 : at === null ? null : at + 1;
@@ -568,7 +596,7 @@ const ASSISTANT_INTRO = (
   <div className="md">
     <p>
       Tell Harness what to do in your own words. It can create, rename and archive projects, add folders and GitHub
-      repositories to them as contexts, make new folders inside the folders location set in Settings, add tasks to a
+      repositories to their project context, make new folders inside the folders location set in Settings, add tasks to a
       project's queue and start conversations.
     </p>
     <p>For example:</p>

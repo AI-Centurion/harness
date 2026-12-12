@@ -201,7 +201,7 @@ fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String
 /// (queue.rs `tick`), changing nothing else in it. Works on the file, without the app.
 pub(crate) fn item_tick(args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err("Usage: harness item tick <number> \"<box text>\"".into()) };
-    let number: i64 = number.trim_start_matches('#').parse().map_err(|_| format!("{number} is not a queue item number."))?;
+    let number: i64 = number.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{number} is not a queue item number."))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
     let path = Path::new(&home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));
@@ -284,6 +284,72 @@ pub(crate) async fn retry_queue_item(app: AppHandle, id: i64) -> Result<(), Stri
     .map_err(|e| e.to_string())?
 }
 
+const CLARIFY: &str = crate::prompts::text(include_str!("../../../prompts/messages/clarify.md"));
+const BRIEF_WRONG: &str = crate::prompts::text(include_str!("../../../prompts/messages/brief-wrong.md"));
+
+/// The conversation that resolves `clarify` item `id` with the user: the one already open, or a new Opus conversation
+/// seeded with the item and its questions, or, when a worker found its brief wrong, with the brief and the report.
+/// It answers through the `answer_task_questions` tool.
+#[tauri::command]
+pub(crate) async fn open_clarify(app: AppHandle, id: i64) -> Result<db::QueueItem, String> {
+    tauri::async_runtime::spawn_blocking(move || clarify_talk(&app, id)).await.map_err(|e| e.to_string())?
+}
+
+pub(crate) fn clarify_talk(app: &AppHandle, id: i64) -> Result<db::QueueItem, String> {
+    if app.try_state::<tools::Tools>().is_none() {
+        return Err("The Harness tools are not running, so a conversation could not send the answers back. Restart Harness.".into());
+    }
+    let db = app.state::<Db>();
+    let item = with_db(&db, |c| db::queue_item(c, id))?;
+    if item.state != "clarify" {
+        return Err("This item has no open questions.".into());
+    }
+    let open = with_db(&db, db::all_queue_items)?
+        .into_iter()
+        .find(|i| i.state == "talking" && i.parent_id == Some(id) && i.spawn_kind.as_deref() == Some("clarify"));
+    if let Some(open) = open {
+        return Ok(open);
+    }
+    let task = id.to_string();
+    let text = match (&item.worker_report, item.clarify.is_empty()) {
+        (Some(report), true) => {
+            let brief = format!("Description: {}\n\n{}", item.description.as_deref().unwrap_or_default(), queue::brief(app, id).trim());
+            crate::prompts::fill(BRIEF_WRONG, &[("task", &task), ("text", &item.text), ("brief", &brief), ("report", report)])
+        }
+        _ => {
+            let questions: Vec<String> = item.clarify.iter().map(|q| format!("- {q}")).collect();
+            crate::prompts::fill(CLARIFY, &[("task", &task), ("text", &item.text), ("questions", &questions.join("\n"))])
+        }
+    };
+    let talk = queue::start_conversation(app, &item.project_id, &text, &item.images, Some("opus"), None)?;
+    with_db(&db, |c| db::set_spawn(c, talk.id, id, "clarify"))?;
+    with_db(&db, |c| db::add_event(c, id, "action", Some("clarify")))?;
+    with_db(&db, |c| db::queue_item(c, talk.id))
+}
+
+/// Replaces `clarify` item `id`'s text with `text`, which answers its questions, keeps the old text in its history,
+/// and starts its triager again.
+#[tauri::command]
+pub(crate) async fn answer_clarify(app: AppHandle, id: i64, text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("Write the task's new text.".to_string());
+        }
+        let db = app.state::<Db>();
+        let old = with_db(&db, |c| db::queue_item(c, id))?.text;
+        let session = uuid::Uuid::new_v4().to_string();
+        if !with_db(&db, |c| db::answer_clarify(c, id, text, &session))? {
+            return Err(format!("Task {id} has no open questions."));
+        }
+        with_db(&db, |c| db::add_queue_note(c, id, &format!("Text before the answers to its questions:\n\n{old}")))?;
+        with_db(&db, |c| db::add_event(c, id, "action", Some("answered")))?;
+        start_triager(&app, id, &session)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Starts the worker again on an item whose worker failed or was ended, without a new brief.
 #[tauri::command]
 pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
@@ -359,12 +425,13 @@ pub(crate) fn set_queue_item_overnight(db: State<Db>, id: i64, on: bool) -> Resu
 }
 
 /// Adds an item at the front of a project's queue for pull request `number` in folder `cwd`: `kind` `checks` fixes its
-/// failed checks, `conflict` resolves its conflicts, `change` makes the change `note` asks for (queue.rs `add_finishing`).
-/// Returns `added`, `started` or `skipped`.
+/// failed checks, `conflict` resolves its conflicts, `change` makes the change `note` asks for, `deklonk` runs `/deklonk`
+/// on it; `manual` for the Deklonk button (queue.rs `add_finishing`). Returns `added`, `started` or `skipped`.
 #[tauri::command]
-pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String, number: i64, title: String, branch: String, note: String) -> Result<String, String> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String, number: i64, title: String, branch: String, note: String, manual: Option<bool>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let done = queue::add_finishing(&app, &cwd, &kind, number, &title, &branch, &note)?;
+        let done = queue::add_finishing(&app, &cwd, &kind, number, &title, &branch, &note, manual.unwrap_or(false))?;
         // A requested change, a checks fix or a conflict fix touches the item that opened the pull request.
         pr_action(&app, &cwd, number, if kind == "change" { "request change" } else { &kind });
         Ok(done.to_string())
@@ -455,10 +522,12 @@ pub(crate) fn move_queue_item(db: State<Db>, id: i64, before: Option<i64>) -> Re
     Ok(())
 }
 
-/// Keeps a queue item from starting while the user has it selected (`on`), or lets it go (see queue::hold).
+/// Pauses a queue item so it does not start (queue.rs `to_start`), or resumes it.
 #[tauri::command]
-pub(crate) fn select_queue_item(id: i64, on: bool) {
-    queue::hold(id, on);
+pub(crate) fn set_queue_item_paused(db: State<Db>, id: i64, on: bool) -> Result<(), String> {
+    with_db(&db, |c| db::set_queue_paused(c, id, on))?;
+    queue::nudge();
+    Ok(())
 }
 
 /// Ends a queue item's hold and its wait after its brief, so it starts as soon as a place is free (queue::start_now).

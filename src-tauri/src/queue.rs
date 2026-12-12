@@ -6,7 +6,8 @@
 //! Queued items then start as workers (`watch`): one `claude` per item in a tmux session of its own, up to the
 //! "Agents at once" setting, taking projects in the order of the left-hand list (`to_start`). A worker reports by
 //! writing a file whose first line is `done`, `failed` or `brief wrong`; Harness reads it, closes the worker, and
-//! either removes the item (its pull request is open) or sends it back to the triager with the report.
+//! either removes the item (its pull request is open), puts it in Clarify with a conversation open on it (`brief wrong`),
+//! or sends it back to the triager with the report.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -112,19 +113,22 @@ fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added. A
 /// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
 /// A conflict also finds the rest: every other open pull request of the user's that conflicts joins the same item.
+/// `manual`: a deklonk the user asked for with the Deklonk button, which skips the triager and starts its worker at once,
+/// whatever the project's pause and the "Agents at once" limit.
 /// Returns `added`, `started` or `skipped`, for pull request `number`.
-pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str) -> Result<&'static str, String> {
+#[allow(clippy::too_many_arguments)]
+pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
     // Read before the first add, which wakes the queue, so the rest join before its worker can start. A few seconds old
     // will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
     let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10)) } else { Vec::new() };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
     let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());
-    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), true)?;
+    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), true, manual)?;
     for pr in &rest {
         match pr["number"].as_i64() {
             Some(n) if n != number => {
-                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false)?;
+                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false, false)?;
             }
             _ => {}
         }
@@ -134,10 +138,10 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
 
 /// `add_finishing` for the one pull request `number`; a conflict item that has it already is started only when `start`.
 #[allow(clippy::too_many_arguments)]
-fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool) -> Result<&'static str, String> {
+fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool, manual: bool) -> Result<&'static str, String> {
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
-    let Some(project) = projects.iter().find(|p| p.folders.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
+    let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
     // The working tree is a slot taken when the worker starts (`start_worker`).
     let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None };
     let (text, md, model) = match kind {
@@ -157,7 +161,8 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     };
     // A change is follow-up work in the user's words, and a deklonk item needs a model picked for the code it cleans, so a
     // triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and are queued as written.
-    let triager = matches!(kind, "change" | "deklonk").then(|| uuid::Uuid::new_v4().to_string());
+    // A deklonk the user asked for runs Harness's brief on Opus as written.
+    let triager = (matches!(kind, "change" | "deklonk") && !manual).then(|| uuid::Uuid::new_v4().to_string());
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
         let taken = taken_by(&items, kind, folder, number, branch);
@@ -193,7 +198,9 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
             number,
             folder,
             triager: triager.as_deref(),
-            merged: (kind == "conflict").then_some(&pr),
+            // A deklonk item keeps the pull request it cleans, which waits for it (`busy_branches`): its own branch and
+            // number become its pull request's once it opens one.
+            merged: matches!(kind, "conflict" | "deklonk").then_some(&pr),
         };
         db::add_finishing_item(c, &item).map(|id| Ok(Some((id, md.clone()))))
     })?;
@@ -208,6 +215,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the brief: {e}"))?;
     match &triager {
         Some(session) => crate::commands::queue::start_triager(app, id, session)?,
+        None if manual => return force_start(app, id).map(|_| "started"),
         None => nudge(),
     }
     Ok("added")
@@ -256,7 +264,7 @@ fn covers(i: &QueueItem, folder: &str, number: i64) -> bool {
 
 /// The project's main folder, where its triagers start: its first folder, else its own folder under the home folder.
 fn main_folder(app: &AppHandle, project: &db::Project) -> Result<String, String> {
-    match project.folders.first() {
+    match project.project_contexts.first() {
         Some(f) => Ok(f.path.clone()),
         None => Ok(workspace::ensure(&home(app)?, &project.id)?.to_string_lossy().into_owned()),
     }
@@ -354,7 +362,8 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
 
 /// The branches of project `project`'s queue items that hold their pull request back from merging (`ready_to_merge`):
 /// a worker on it (`working`, or `checks` while its checks run), or an item still open (`review` or `talking`) whose
-/// live deklonk item has not finished. `items` is every unarchived item (`db::all_queue_items`).
+/// live deklonk item has not finished; and the pull request of each live deklonk item, which no queue item may have
+/// opened. `items` is every unarchived item (`db::all_queue_items`).
 pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'a str> {
     let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
     let busy = |i: &QueueItem| match i.state.as_str() {
@@ -362,7 +371,9 @@ pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'
         "review" | "talking" => deklonked(i.id),
         _ => false,
     };
-    items.iter().filter(|i| i.project_id == project && busy(i)).filter_map(|i| i.branch.as_deref()).collect()
+    let ours = items.iter().filter(|i| i.project_id == project);
+    let deklonking = ours.clone().filter(|i| i.kind.as_deref() == Some("deklonk")).flat_map(|i| i.merged_prs.iter().map(|p| p.branch.as_str()));
+    ours.filter(|i| busy(i)).filter_map(|i| i.branch.as_deref()).chain(deklonking).collect()
 }
 
 /// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
@@ -439,6 +450,11 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
         rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
     }
+    // From the database at each triage, so the list cannot drift from the project's contexts.
+    let contexts = crate::context_map::section(app, &project)?;
+    if !contexts.is_empty() {
+        rules.push_str(&format!("\n{contexts}"));
+    }
     let names: Vec<&str> = personas.iter().map(|p| p.name.as_str()).chain([""]).collect();
     let schema = json!({
         "type": "object",
@@ -452,6 +468,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
+            "clarify": { "type": "array", "items": { "type": "string" } },
         },
         "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
         "additionalProperties": false,
@@ -621,6 +638,7 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
+        clarify: &strings(&b["clarify"]),
     };
     let db = app.state::<Db>();
     let kept = with_db(&db, |c| {
@@ -643,32 +661,22 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
     kept.map(|_| ())
 }
 
+/// The non-empty strings of a JSON array, trimmed.
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|q| q.as_str()).map(str::trim).filter(|q| !q.is_empty()).map(String::from).collect()
+}
+
 /// How long a newly briefed item stays out of workers' reach, so the user sees it and can decide on it first.
 pub const WAIT: Duration = Duration::from_secs(30);
 /// When each newly briefed item may start. In memory: after a restart, every item has been on screen long enough.
 static WAITS: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Default::default);
-/// The items the user has selected in the queue, which no worker takes until let go. In memory, so a quit or a
-/// closed window never leaves an item held for good.
-static HELD: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
 
-/// Whether a worker may take item `id` now: it is not held and its wait (`WAIT`) has ended.
-fn ready(id: i64, held: &HashSet<i64>, waits: &HashMap<i64, Instant>, now: Instant) -> bool {
-    !held.contains(&id) && waits.get(&id).map_or(true, |&t| t <= now)
+/// Whether a worker may take item `id` now: its wait (`WAIT`) has ended.
+fn ready(id: i64, waits: &HashMap<i64, Instant>, now: Instant) -> bool {
+    waits.get(&id).map_or(true, |&t| t <= now)
 }
 
-/// Holds item `id` out of workers' reach while the user has it selected, or lets it go; the rest of its wait still runs.
-pub fn hold(id: i64, on: bool) {
-    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-    if on {
-        held.insert(id);
-    } else {
-        held.remove(&id);
-    }
-    drop(held);
-    nudge();
-}
-
-/// The user dragged item `id` to Working: it ends its hold and wait, goes to the top of its project's queue to run
+/// The user dragged item `id` to Working: it ends its pause and wait, goes to the top of its project's queue to run
 /// now, and starts as soon as a place is free.
 pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -676,10 +684,11 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
         let item = db::queue_item(c, id)?;
         let first = db::queue_items(c, &item.project_id)?.first().map(|i| i.id).filter(|&f| f != id);
         db::set_queue_overnight(c, id, false)?;
+        db::set_queue_paused(c, id, false)?;
         db::move_queue_item(c, id, first)
     })?;
     WAITS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-    hold(id, false);
+    nudge();
     Ok(())
 }
 
@@ -746,7 +755,7 @@ pub fn set_working_limit(c: &rusqlite::Connection, n: usize, max: usize) -> Resu
 /// that the user has not added yet. Overnight items do not, so that a running one does not stop the next one at night.
 fn holds(i: &QueueItem) -> bool {
     // A `merged` clean-up saved before Harness cleaned up after merges itself never starts, so it holds nothing.
-    !matches!(i.state.as_str(), "talking" | "proposed") && !i.overnight && i.kind.as_deref() != Some("merged")
+    !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged")
 }
 
 /// The local hours, from `NIGHT_START` up to `NIGHT_END`, in which an overnight item may start.
@@ -764,9 +773,9 @@ fn night() -> bool {
 /// left-hand list, and the limit on workers. Only the first project with an item that `holds` and the project directly
 /// below it in `projects` (whether or not it has items) start any, until every such item of the first has left its
 /// queue: spare places do not pass to a project lower than those two. The first project's items take free places
-/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is `ready` (not held, nor newly briefed) and
+/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is `ready` (not newly briefed), not paused, and
 /// changes no part of a file that a running item or one started in this pass does; one that cannot is passed over. A
-/// draft (`triaging`) or paused (`hold`) item stops every item below it; others do not. An overnight item takes no place
+/// draft (`triaging`) or held (`hold`) item stops every item below it; others, paused ones included, do not. An overnight item takes no place
 /// in the order until it runs: when `night` is true and no project has an item that holds, the first overnight queued
 /// item (project order, then queue order) starts instead. Also returns that first project and its count of items that hold.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
@@ -781,7 +790,7 @@ pub fn to_start(
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
     let can_start = |i: &QueueItem, picked: &[&QueueItem]| {
-        i.state == "queued" && busy.len() + picked.len() < limit && ready(i.id) && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
+        i.state == "queued" && !i.paused && busy.len() + picked.len() < limit && ready(i.id) && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
             // A clean-up item saved before Harness cleaned up after merges itself never starts.
             && i.kind.as_deref() != Some("merged")
     };
@@ -796,9 +805,9 @@ pub fn to_start(
     let at = projects.iter().position(|p| p == first).unwrap_or(0);
     let mut picked: Vec<&QueueItem> = Vec::new();
     for project in projects.iter().skip(at).take(2) {
-        // A conversation, an item it proposed that the user has not added yet, and an overnight item not yet running
-        // take no place in the order.
-        for i in items.iter().filter(|i| &i.project_id == project && !matches!(i.state.as_str(), "talking" | "proposed") && !(i.overnight && i.state != "working")) {
+        // A conversation, an item it proposed that the user has not added yet, an item waiting for the user's answers,
+        // and an overnight item not yet running take no place in the order.
+        for i in items.iter().filter(|i| &i.project_id == project && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !(i.overnight && i.state != "working")) {
             if matches!(i.state.as_str(), "triaging" | "hold") {
                 break;
             }
@@ -859,6 +868,7 @@ pub fn watch(app: AppHandle) {
 
 fn step(app: &AppHandle) -> Result<(), String> {
     watch_disk(app);
+    crate::context_map::step(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
     // Without tmux's list, every worker would look gone.
@@ -911,13 +921,12 @@ fn step(app: &AppHandle) -> Result<(), String> {
         w.retain(|_, t| *t > now);
         w.clone()
     };
-    let held = HELD.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let forced: Vec<i64> = {
         let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
         f.iter().copied().collect()
     };
-    let picked = to_start(&ids, &items, limit, night(), &|id| ready(id, &held, &waits, now), &|id| files(app, id)).0;
+    let picked = to_start(&ids, &items, limit, night(), &|id| ready(id, &waits, now), &|id| files(app, id)).0;
     for id in oldest_first(&picked, &forced, &items) {
         if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
             remove_worker_files(app, id);
@@ -1110,17 +1119,18 @@ fn report_repo(report: &str, number: i64) -> Option<String> {
     })
 }
 
-/// Where `gh` finds the item's pull request `number`: the project folder whose `origin` is the repository a link in the
+/// Where `gh` finds the item's pull request `number`: the project context whose `origin` is the repository a link in the
 /// report names, since a worker can open it in a repository other than its working tree's; else `repo_folder`.
 fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i64) -> Option<String> {
-    let folders = projects.iter().filter(|p| p.id == item.project_id).flat_map(|p| &p.folders);
+    let folders = projects.iter().filter(|p| p.id == item.project_id).flat_map(|p| &p.project_contexts);
     report_repo(report, number)
         .and_then(|repo| folders.map(|f| &f.path).find(|f| crate::git::origin_is(Path::new(f), &repo)).cloned())
         .or_else(|| repo_folder(item))
 }
 
 /// Acts on a working item's report: `done` with a pull request number keeps the worker while the checks run
-/// (`check_pr`), `done` without one closes the worker and puts the item in review, anything else closes the worker and sends the item back to the
+/// (`check_pr`), `done` without one closes the worker and puts the item in review, `brief wrong` closes the worker, puts the
+/// item in Clarify and opens a conversation with the user on it, anything else closes the worker and sends the item back to the
 /// triager with the report. With no report, an item whose pane is gone starts again, up to db::WORK_ATTEMPTS times.
 fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -1155,8 +1165,16 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     if done {
         return with_db(&db, |c| db::review_work(c, item.id));
     }
-    let session = uuid::Uuid::new_v4().to_string();
     with_db(&db, |c| db::add_event(c, item.id, "report", None))?;
+    if report.lines().next().is_some_and(|l| l.trim() == "brief wrong") {
+        with_db(&db, |c| db::report_brief_wrong(c, item.id, report.trim()))?;
+        // The item waits in Clarify either way; if the conversation cannot start, its button starts one.
+        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id) {
+            eprintln!("queue: item {}: {e}", item.id);
+        }
+        return Ok(());
+    }
+    let session = uuid::Uuid::new_v4().to_string();
     with_db(&db, |c| db::report_work(c, item.id, &session, report.trim()))?;
     crate::commands::queue::start_triager(app, item.id, &session)
 }
@@ -1334,7 +1352,7 @@ fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i6
     let db = app.state::<Db>();
     if just_opened_ticket(item, pr) && with_db(&db, |c| db::get_setting(c, &db::production_key(&item.project_id)))?.as_deref() == Some("1") {
         let s = |k: &str| pr[k].as_str().unwrap_or_default();
-        add_finishing(app, folder, "deklonk", number, s("title"), s("headRefName"), "")?;
+        add_finishing(app, folder, "deklonk", number, s("title"), s("headRefName"), "", false)?;
     }
     if is_deklonk_pr(item, pr, || Ok(with_db(&db, |c| db::deklonk_of(c, item.id, true))?.is_some()))? && pr["state"] == "OPEN" {
         merge_when_ready(app, folder, number, pr)?;
@@ -1425,7 +1443,7 @@ pub fn back_to_work(app: &AppHandle, pane: &str) -> String {
 fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value) -> Result<(), String> {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if pr["mergeable"] == "CONFLICTING" {
-        add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "")?;
+        add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
     } else if matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
         merge_deklonk(app, folder, number, s("headRefOid"));
     }
@@ -1495,7 +1513,7 @@ fn merge_deklonk(app: &AppHandle, folder: &str, number: i64, head: &str) {
     }
     for c in merged["conflicts"].as_array().into_iter().flatten() {
         let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
-        if let Err(e) = add_finishing(app, folder, "conflict", n, s("title"), s("headRefName"), "") {
+        if let Err(e) = add_finishing(app, folder, "conflict", n, s("title"), s("headRefName"), "", false) {
             eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
         }
     }
@@ -1766,7 +1784,7 @@ fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
 }
 
 /// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking holds the working tree `path`
-/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `#<number> <name>`.
+/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`.
 fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let held = |w: &str| real(Path::new(w)) == real(path);
@@ -1776,7 +1794,7 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
             && (i.worktree.as_deref().is_some_and(held) || i.merged_prs.iter().filter_map(|pr| pr.worktree.as_deref()).any(held))
     })?;
     let name = i.name.as_deref().or(i.description.as_deref()).unwrap_or(&i.text);
-    Some(format!("#{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
+    Some(format!("T{} {}", i.id, name.chars().take(40).collect::<String>().trim()))
 }
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
@@ -2379,7 +2397,7 @@ fn judge_step(app: &AppHandle) -> Result<(), String> {
     let mut heads = HashSet::new();
     let mut seen = HashSet::new();
     for project in &projects {
-        for folder in project.folders.iter().map(|f| f.path.as_str()) {
+        for folder in project.project_contexts.iter().map(|f| f.path.as_str()) {
             // Not a GitHub repository, or GitHub did not answer: its verdicts stay until it does.
             let Ok(prs) = crate::git::pull_requests(Path::new(folder)) else { continue };
             let prs = prs.as_array().map_or(&[][..], |v| v);
@@ -2490,746 +2508,4 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
-    use serde_json::{json, Value};
-    use std::collections::{HashMap, HashSet};
-    use std::path::Path;
-    use std::time::Instant;
-    use crate::db::{self, QueueItem};
-
-    #[test]
-    fn deklonk_pr_picks_the_newest_named_by_branch_or_title() {
-        let merged = json!([
-            {"number": 9, "title": "fix: typo", "headRefName": "typo"},
-            {"number": 8, "title": "refactor: Split run", "headRefName": "Deklonk-run"},
-            {"number": 7, "title": "DEKLONK: older", "headRefName": "x"},
-        ]);
-        assert_eq!(deklonk_pr(&merged).map(|p| p["number"].clone()), Some(json!(8)));
-        assert_eq!(deklonk_pr(&json!([{"number": 7, "title": "a DEKLONK pass", "headRefName": "x"}])).map(|p| p["number"].clone()), Some(json!(7)));
-        assert!(deklonk_pr(&json!([{"number": 9, "title": "fix", "headRefName": "typo"}])).is_none());
-        assert!(deklonk_pr(&json!([])).is_none());
-    }
-
-    #[test]
-    fn prompt_sections_lists_the_sources_in_the_order_claude_code_reads_them() {
-        let root = std::env::temp_dir().join(format!("harness-raw-prompt-{}", std::process::id()));
-        let (home, data, folder) = (root.join("home"), root.join("data"), root.join("work/repo"));
-        for d in [home.join(".claude/rules"), data.clone(), folder.join(".claude")] {
-            std::fs::create_dir_all(&d).unwrap();
-        }
-        let f = folder.to_string_lossy().into_owned();
-        let records = super::sessions::records_dir(&home.join(".claude"), &f);
-        std::fs::create_dir_all(records.join("memory")).unwrap();
-        for (p, t) in [
-            (data.join("launch-7.sh"), "exec claude --session-id s"),
-            (data.join("worker-rules-7.md"), "rules"),
-            (data.join("agents.json"), r#"{"coder":{"prompt":"persona"}}"#),
-            (home.join(".claude/CLAUDE.md"), "global"),
-            (home.join(".claude/rules/b.md"), "rule b"),
-            (home.join(".claude/rules/a.md"), "rule a"),
-            (root.join("work/CLAUDE.md"), "parent"),
-            (folder.join("CLAUDE.md"), "project"),
-            (records.join("memory/MEMORY.md"), "memory"),
-            (records.join("s.jsonl"), "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"first\"}]}}\n"),
-        ] {
-            std::fs::write(p, t).unwrap();
-        }
-        let out = prompt_sections(&home, &data, 7, Some("coder"), &f, Some("s"));
-        let _ = std::fs::remove_dir_all(&root);
-        let at = |t: &str| out.find(&format!("\n\n{t}\n")).unwrap_or_else(|| panic!("{t} missing from {out}"));
-        let order = ["exec claude --session-id s", "rules", "persona", "global", "rule a", "rule b", "parent", "project", "memory", "first"].map(at);
-        assert!(order.windows(2).all(|w| w[0] < w[1]), "{out}");
-        assert!(out.starts_with("===== Command line: "));
-    }
-
-    #[test]
-    fn first_message_takes_a_plain_or_a_block_message() {
-        assert_eq!(first_message("{\"type\":\"summary\"}\n{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}").as_deref(), Some("hi"));
-        assert_eq!(first_message("{\"type\":\"assistant\"}"), None);
-    }
-
-    #[test]
-    fn free_branch_adds_a_number_past_local_and_remote_branches() {
-        let root = std::env::temp_dir().join(format!("harness-queue-test-{}-free-branch", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let (dir, origin) = (root.join("repo"), root.join("origin.git"));
-        std::fs::create_dir_all(&dir).unwrap();
-        let git = |d: &Path, args: &[&str]| {
-            let out = std::process::Command::new("git")
-                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
-                .args(args)
-                .current_dir(d)
-                .output()
-                .unwrap();
-            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-        };
-        git(&dir, &["init", "-q"]);
-        git(&dir, &["commit", "-q", "--allow-empty", "-m", "a"]);
-        assert_eq!(free_branch(&dir, "add-charts"), "add-charts");
-        git(&root, &["init", "-q", "--bare", "origin.git"]);
-        git(&dir, &["remote", "add", "origin", origin.to_str().unwrap()]);
-        git(&dir, &["branch", "add-charts"]);
-        // Only on GitHub: pushed, then deleted here.
-        git(&dir, &["branch", "add-charts-2"]);
-        git(&dir, &["push", "-q", "origin", "add-charts-2"]);
-        git(&dir, &["branch", "-D", "add-charts-2"]);
-        // A longer branch that ends the same does not count.
-        git(&dir, &["push", "-q", "origin", "main:x/add-charts-3"]);
-        assert_eq!(free_branch(&dir, "add-charts"), "add-charts-3");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    fn item(id: i64, project: &str, state: &str) -> QueueItem {
-        QueueItem {
-            id,
-            project_id: project.into(),
-            position: id,
-            state: state.into(),
-            text: String::new(),
-            images: vec![],
-            description: None,
-            persona: None,
-            model: None,
-            model_reason: None,
-            size: None,
-            overlaps: vec![],
-            note: None,
-            triager_session_id: None,
-            error: None,
-            created_at: String::new(),
-            updated_at: String::new(),
-            worker_pane: None,
-            worker_session_id: None,
-            branch: None,
-            worktree: None,
-            attempts: 0,
-            worker_report: None,
-            kind: None,
-            pr_number: None,
-            pr_url: None,
-            category: None,
-            pr_folder: None,
-            checks_head: None,
-            pr_failure: None,
-            added_by: None,
-            overnight: false,
-            merged_prs: vec![],
-            archived_at: None,
-            deleted: false,
-            mode: None,
-            group_id: None,
-            parent_id: None,
-            spawn_type: None,
-            spawn_kind: None,
-            agent_kind: None,
-            agent_folder: None,
-            name: None,
-            agent_written: false,
-            waiting: None,
-            waiting_since: None,
-            step: None,
-            agent_working: false,
-            agent_asking: false,
-            agent_asked: None,
-            agent_tokens: None,
-            wait: None,
-            deklonk: None,
-        }
-    }
-
-
-    #[test]
-    fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work_on_its_branch() {
-        let on = |id, state: &str, branch: &str| QueueItem { branch: Some(branch.into()), ..item(id, "p", state) };
-        let items = [
-            on(1, "working", "worked"),
-            on(2, "checks", "kept"),
-            on(3, "review", "deklonked"),
-            // The deklonk item itself, its worker gone while its own checks run: still on its branch.
-            QueueItem { kind: Some("deklonk".into()), parent_id: Some(3), ..on(4, "checks", "deklonk-3") },
-            on(5, "review", "reviewed"),
-            on(6, "done", "finished"),
-            QueueItem { project_id: "other".into(), ..on(7, "working", "elsewhere") },
-        ];
-        let busy = busy_branches(&items, "p");
-        assert_eq!(busy, ["worked", "kept", "deklonked", "deklonk-3"]);
-        let pr = |branch: &str| json!({"headRefName": branch, "checks": {"state": "passed"}, "isDraft": false, "mergeable": "MERGEABLE"});
-        let with = |branch: &str, key: &str, v: Value| {
-            let mut p = pr(branch);
-            p[key] = v;
-            p
-        };
-        assert!(ready_to_merge(&pr("reviewed"), &busy));
-        assert!(ready_to_merge(&pr("elsewhere"), &busy));
-        assert!(ready_to_merge(&with("x", "checks", json!({"state": "none"})), &busy));
-        assert!(!ready_to_merge(&with("x", "isDraft", json!(true)), &busy));
-        assert!(!ready_to_merge(&with("x", "state", json!("MERGED")), &busy));
-        assert!(!ready_to_merge(&with("x", "mergeable", json!("CONFLICTING")), &busy));
-        assert!(!ready_to_merge(&with("x", "checks", json!({"state": "pending"})), &busy));
-        assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
-        for b in ["worked", "kept", "deklonked", "deklonk-3"] {
-            assert!(!ready_to_merge(&pr(b), &busy), "{b}");
-        }
-        let mut list = json!([pr("reviewed"), pr("worked")]);
-        mark_ready(&mut list, &busy);
-        assert_eq!((&list[0]["readyToMerge"], &list[1]["readyToMerge"]), (&json!(true), &json!(false)));
-    }
-
-    #[test]
-    fn only_a_fable_worker_is_told_how_to_add_queue_items() {
-        let rules = worker_cleanup_rules(Some("fable"));
-        assert!(rules.contains("queue cleanup <file>") && rules.contains("Only when your item asks"));
-        for model in [Some("opus"), Some("sonnet"), None] {
-            assert_eq!(worker_cleanup_rules(model), "");
-        }
-    }
-
-    #[test]
-    fn a_saved_merged_clean_up_never_starts_or_holds_the_queue() {
-        let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        let merged = |id, project| QueueItem { kind: Some("merged".into()), pr_folder: Some("/r".into()), ..item(id, project, "queued") };
-        let items = vec![merged(1, "a"), merged(2, "b"), item(3, "b", "queued"), item(4, "c", "queued")];
-        // Project a has only the old clean-up, so b comes first and c, below it, also starts.
-        assert_eq!(to_start(&projects, &items, 5, false, &|_| true, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
-    }
-
-    #[test]
-    fn starts_the_first_waiting_project_and_the_one_below_it() {
-        let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "b", "queued"), item(4, "c", "queued")];
-        // a's items take places first, then b's; spare places do not pass down to c.
-        assert_eq!(to_start(&projects, &items, 5, false, &|_| true, &|_| Vec::new()), (vec![1, 2, 3], Some(("a".into(), 2))));
-        assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()), (vec![1, 2], Some(("a".into(), 2))));
-        // With a empty, b and c share the places.
-        assert_eq!(to_start(&projects, &items[2..], 5, false, &|_| true, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
-        // The project directly below counts even with no items: c still waits.
-        let gap = vec![item(1, "a", "queued"), item(4, "c", "queued")];
-        assert_eq!(to_start(&projects, &gap, 5, false, &|_| true, &|_| Vec::new()), (vec![1], Some(("a".into(), 1))));
-    }
-
-    #[test]
-    fn the_working_cap_limits_how_many_items_start() {
-        let c = db::open(":memory:").unwrap();
-        assert_eq!(working_limit(&c, 4).unwrap(), 4);
-        set_working_limit(&c, 9, 4).unwrap();
-        assert_eq!(working_limit(&c, 4).unwrap(), 4);
-        set_working_limit(&c, 3, 4).unwrap();
-        // "Agents at once" lowered below the cap wins.
-        assert_eq!(working_limit(&c, 2).unwrap(), 2);
-        let projects = vec!["a".to_string()];
-        let items = vec![item(1, "a", "queued"), item(2, "a", "queued")];
-        set_working_limit(&c, 1, 4).unwrap();
-        assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| true, &|_| Vec::new()).0, vec![1]);
-        set_working_limit(&c, 0, 4).unwrap();
-        assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
-    }
-
-    #[test]
-    fn running_workers_take_places_and_an_item_waits_for_the_ones_above_it() {
-        let projects = vec!["a".to_string()];
-        let items = vec![item(1, "b", "working"), item(2, "a", "queued")];
-        assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()).0, vec![2]);
-        assert_eq!(to_start(&projects, &items, 1, false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
-        let below = vec![item(1, "a", "working"), item(2, "a", "queued")];
-        assert_eq!(to_start(&projects, &below, 4, false, &|_| true, &|_| Vec::new()).0, vec![2]);
-    }
-
-    #[test]
-    fn a_working_item_does_not_stop_the_items_below_it() {
-        let projects = vec!["a".to_string()];
-        let items = vec![item(1, "a", "working"), item(2, "a", "queued"), item(3, "a", "queued"), item(4, "a", "queued")];
-        assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()), (vec![2, 3, 4], Some(("a".into(), 4))));
-        assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()).0, vec![2]);
-    }
-
-    #[test]
-    fn two_queued_items_that_overlap_start_one_at_a_time() {
-        let projects = vec!["a".to_string()];
-        let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "a", "queued")];
-        let files = |id: i64| match id {
-            1 | 2 => vec!["src/queue.rs (to_start)".to_string()],
-            _ => vec!["src/queue.rs (message)".to_string()],
-        };
-        assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &files).0, vec![1, 3]);
-        // Once the first runs, the second still waits; when it has gone, the second starts.
-        let running = vec![item(1, "a", "working"), item(2, "a", "queued")];
-        assert_eq!(to_start(&projects, &running, 4, false, &|_| true, &files).0, Vec::<i64>::new());
-        assert_eq!(to_start(&projects, &running[1..], 4, false, &|_| true, &files).0, vec![2]);
-    }
-
-    #[test]
-    fn same_part_matches_a_shared_path_and_part_name() {
-        let f = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert!(!same_part(&f(&["src/a.rs (one)"]), &f(&["src/a.rs (two)"])));
-        assert!(same_part(&f(&["src/a.rs (one, two)"]), &f(&["src/a.rs (two)"])));
-        assert!(same_part(&f(&["src/a.rs"]), &f(&["src/a.rs (two)"])));
-        assert!(!same_part(&f(&["src/a.rs"]), &f(&["src/b.rs"])));
-        assert!(!same_part(&[], &f(&["src/a.rs"])));
-    }
-
-    #[test]
-    fn any_item_left_in_a_project_holds_lower_projects() {
-        let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        for state in ["triaging", "working", "checks", "hold", "failed"] {
-            let items = vec![item(1, "a", state), item(2, "c", "queued")];
-            assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()), (vec![], Some(("a".into(), 1))), "{state}");
-        }
-        let idle = vec![item(1, "a", "hold"), item(4, "a", "failed"), item(2, "c", "queued")];
-        assert_eq!(to_start(&projects, &idle, 4, false, &|_| true, &|_| Vec::new()), (vec![], Some(("a".into(), 2))));
-    }
-
-    #[test]
-    fn a_new_item_waits_and_a_held_one_waits_at_any_age() {
-        let now = Instant::now();
-        let waits = HashMap::from([(1, now + WAIT), (2, now - WAIT)]);
-        let none = HashSet::new();
-        assert!(!ready(1, &none, &waits, now), "briefed under 30 seconds ago");
-        assert!(ready(2, &none, &waits, now), "briefed over 30 seconds ago");
-        assert!(ready(3, &none, &waits, now), "briefed before Harness started");
-        let held = HashSet::from([2, 3]);
-        assert!(!ready(2, &held, &waits, now) && !ready(3, &held, &waits, now));
-        // An item that is not ready is passed over, and it still holds lower projects back.
-        let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-        let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(4, "c", "queued")];
-        assert_eq!(to_start(&projects, &items, 4, false, &|id| ready(id, &none, &waits, now), &|_| Vec::new()), (vec![2], Some(("a".into(), 2))));
-    }
-
-    #[test]
-    fn an_untriaged_item_stops_the_items_below_it_and_lower_projects() {
-        let projects = vec!["a".to_string(), "b".to_string()];
-        let untriaged = vec![item(1, "a", "triaging"), item(2, "a", "queued"), item(3, "b", "queued")];
-        // The project directly below a is not stopped.
-        assert_eq!(to_start(&projects, &untriaged, 4, false, &|_| true, &|_| Vec::new()), (vec![3], Some(("a".into(), 2))));
-        let triaged = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "b", "queued")];
-        assert_eq!(to_start(&projects, &triaged, 1, false, &|_| true, &|_| Vec::new()).0, vec![1]);
-        // Items above it still start.
-        let below = vec![item(1, "a", "queued"), item(2, "a", "triaging"), item(3, "a", "queued")];
-        assert_eq!(to_start(&projects, &below, 4, false, &|_| true, &|_| Vec::new()).0, vec![1]);
-    }
-
-    #[test]
-    fn a_held_item_stops_every_item_below_it_and_an_overlapping_one_does_not() {
-        let projects = vec!["a".to_string()];
-        let overlap = vec![item(9, "b", "working"), item(1, "a", "queued"), item(2, "a", "queued"), item(3, "a", "queued")];
-        let files = |id: i64| if id == 9 || id == 1 { vec!["src/App.tsx (QueueRow)".to_string()] } else { Vec::new() };
-        assert_eq!(to_start(&projects, &overlap, 4, false, &|_| true, &files).0, vec![2, 3]);
-        let held = vec![item(1, "a", "hold"), item(2, "a", "queued"), item(3, "a", "queued")];
-        assert_eq!(to_start(&projects, &held, 4, false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
-        // Once the held item leaves the queue, the items below it start.
-        assert_eq!(to_start(&projects, &held[1..], 4, false, &|_| true, &|_| Vec::new()).0, vec![2, 3]);
-    }
-
-    #[test]
-    fn a_proposed_item_neither_starts_nor_counts_nor_holds_lower_items() {
-        let projects = vec!["a".to_string(), "b".to_string()];
-        let only = vec![item(1, "a", "proposed"), item(2, "b", "queued")];
-        assert_eq!(to_start(&projects, &only, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
-        let above = vec![item(1, "a", "proposed"), item(2, "a", "queued"), item(3, "a", "queued")];
-        assert_eq!(to_start(&projects, &above, 2, false, &|_| true, &|_| Vec::new()), (vec![2, 3], Some(("a".into(), 2))));
-    }
-
-    #[test]
-    fn a_project_left_out_of_to_start_neither_starts_nor_holds_lower_projects() {
-        // A paused project is left out of `projects`; its running worker still takes a place.
-        let projects = vec!["b".to_string()];
-        let items = vec![item(1, "a", "queued"), item(2, "a", "working"), item(3, "b", "queued"), item(4, "b", "queued")];
-        assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()), (vec![3], Some(("b".into(), 2))));
-    }
-
-    #[test]
-    fn a_slot_is_held_by_another_live_item_only() {
-        let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), name: Some(format!("item {id}")), ..item(id, "p", state) };
-        let slot = Path::new("/nowhere/wt-1");
-        let items = [at(1, "talking", "/nowhere/wt-1"), at(2, "done", "/nowhere/wt-2"), at(3, "checks", "/nowhere/wt-3")];
-        assert_eq!(holder(&items, 9, slot).as_deref(), Some("#1 item 1"));
-        // An item's own slot does not stop it from taking that slot again.
-        assert_eq!(holder(&items, 1, slot), None);
-        // A finished item holds nothing.
-        assert_eq!(holder(&items, 9, Path::new("/nowhere/wt-2")), None);
-        assert!(holder(&items, 9, Path::new("/nowhere/wt-3")).is_some());
-        // A conflict item holds each pull request's own working tree it resolves in.
-        let own = db::MergedPr { worktree: Some("/nowhere/wt-4".into()), ..merged(5, "b") };
-        let conflict = [QueueItem { merged_prs: vec![own], ..item(4, "p", "working") }];
-        assert!(holder(&conflict, 9, Path::new("/nowhere/wt-4")).is_some());
-        assert_eq!(holder(&conflict, 4, Path::new("/nowhere/wt-4")), None);
-    }
-
-    #[test]
-    fn waiters_are_served_oldest_first() {
-        let waits = |id, since| QueueItem { waiting: Some("all 4 are in use".into()), waiting_since: Some(since), ..item(id, "p", "queued") };
-        let items = [item(1, "p", "queued"), waits(2, 200), waits(3, 100), waits(4, 300)];
-        // `to_start` picked 1, 2 and 3 in queue order; "do it now" item 4 waits too.
-        assert_eq!(oldest_first(&[1, 2, 3], &[4], &items), vec![3, 2, 4, 1]);
-        assert_eq!(oldest_first(&[1, 3], &[3], &items), vec![3, 1]);
-    }
-
-    #[test]
-    fn a_conversation_takes_a_slot_only_when_no_other_has_waited_longer() {
-        let waits = |id, state: &str, since| QueueItem { waiting_since: Some(since), ..item(id, "p", state) };
-        let now = 10_000;
-        let items = [waits(1, "talking", now - 60), waits(2, "talking", now - 30), item(3, "p", "talking"), waits(4, "queued", now - 600)];
-        assert!(conversations_turn(&items, 1, now));
-        assert!(!conversations_turn(&items, 2, now));
-        // One that has not waited yet goes behind both; a worker's wait is another pool's.
-        assert!(!conversations_turn(&items, 3, now));
-        assert!(conversations_turn(&[item(3, "p", "talking"), waits(4, "queued", now - 600)], 3, now));
-        // A wait older than half an hour was given up.
-        assert!(conversations_turn(&[waits(1, "talking", now - 3600), item(3, "p", "talking")], 3, now));
-    }
-
-    #[test]
-    fn an_agent_is_restarted_at_most_once_a_minute() {
-        let mut restarted = HashMap::new();
-        let start = Instant::now();
-        assert!(restart_due(&mut restarted, 7, start));
-        assert_eq!(restarted.get(&7), Some(&start));
-        let just_before = start + RESTART_AGAIN - std::time::Duration::from_millis(1);
-        assert!(!restart_due(&mut restarted, 7, just_before));
-        assert_eq!(restarted.get(&7), Some(&start));
-        assert!(restart_due(&mut restarted, 8, just_before));
-        let a_minute_on = start + RESTART_AGAIN;
-        assert!(restart_due(&mut restarted, 7, a_minute_on));
-        assert_eq!(restarted.get(&7), Some(&a_minute_on));
-    }
-
-    #[test]
-    fn a_transcript_that_ends_on_a_full_disk_is_picked() {
-        let dir = std::env::temp_dir().join(format!("harness-disk-stopped-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (full, fine) = (dir.join("full.jsonl"), dir.join("fine.jsonl"));
-        let filler = "{\"type\":\"assistant\",\"text\":\"working\"}\n".repeat(500);
-        std::fs::write(&full, format!("{filler}{{\"type\":\"user\",\"content\":\"Error: ENOSPC: No space left on device, write\"}}\n")).unwrap();
-        std::fs::write(&fine, format!("{{\"content\":\"No space left on device\"}}\n{filler}")).unwrap();
-        assert!(disk_stopped(&full));
-        assert!(!disk_stopped(&fine), "only the end of the transcript counts");
-        assert!(!disk_stopped(&dir.join("gone.jsonl")));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn only_finished_items_whose_slot_in_the_pool_is_gone_lose_it() {
-        let root = std::env::temp_dir().join(format!("harness-removed-slots-{}", std::process::id()));
-        let kept = root.join("agent-1");
-        std::fs::create_dir_all(&kept).unwrap();
-        let gone = root.join("agent-2").to_string_lossy().into_owned();
-        let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), ..item(id, "p", state) };
-        let items = [
-            at(1, "done", &gone),
-            at(2, "failed", &gone),
-            at(3, "queued", &gone),
-            at(4, "working", &gone),
-            at(5, "checks", &gone),
-            at(6, "talking", &gone),
-            at(7, "done", &kept.to_string_lossy()),
-            at(8, "done", "/nowhere/agent-2"),
-            at(9, "done", "/nowhere/main-checkout"),
-            item(10, "p", "done"),
-        ];
-        assert_eq!(removed_slot_holders(&items), vec![1, 2, 8]);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    fn overnight(id: i64, project: &str, state: &str) -> QueueItem {
-        QueueItem { overnight: true, ..item(id, project, state) }
-    }
-
-    #[test]
-    fn an_overnight_item_does_not_block_the_item_below_it() {
-        let projects = vec!["a".to_string(), "b".to_string()];
-        let items = vec![overnight(1, "a", "queued"), item(2, "a", "queued")];
-        assert_eq!(to_start(&projects, &items, 4, true, &|_| true, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))));
-        // Nor does it hold a lower project.
-        let lower = vec![overnight(1, "a", "queued"), item(2, "b", "queued")];
-        assert_eq!(to_start(&projects, &lower, 4, true, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
-    }
-
-    #[test]
-    fn an_overnight_item_waits_while_another_item_is_queued_or_working() {
-        let projects = vec!["a".to_string(), "b".to_string()];
-        let queued = vec![overnight(1, "a", "queued"), item(2, "b", "queued")];
-        assert!(!to_start(&projects, &queued, 4, true, &|_| false, &|_| Vec::new()).0.contains(&1));
-        let working = vec![overnight(1, "a", "queued"), item(2, "b", "working")];
-        assert_eq!(to_start(&projects, &working, 4, true, &|_| true, &|_| Vec::new()), (vec![], Some(("b".into(), 1))));
-        let triaging = vec![overnight(1, "a", "queued"), item(2, "b", "triaging")];
-        assert_eq!(to_start(&projects, &triaging, 4, true, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
-    }
-
-    #[test]
-    fn an_overnight_item_starts_at_night_once_the_queues_are_empty() {
-        let projects = vec!["a".to_string(), "b".to_string()];
-        let items = vec![item(1, "a", "proposed"), overnight(2, "b", "queued"), overnight(3, "b", "queued")];
-        assert_eq!(to_start(&projects, &items, 4, true, &|_| true, &|_| Vec::new()), (vec![2], None));
-        assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()), (vec![], None));
-        assert_eq!(to_start(&projects, &items, 4, true, &|_| false, &|_| Vec::new()), (vec![], None));
-        // A running overnight item does not stop the next one.
-        let next = vec![overnight(2, "b", "working"), overnight(3, "b", "queued")];
-        assert_eq!(to_start(&projects, &next, 4, true, &|_| true, &|_| Vec::new()), (vec![3], None));
-        assert_eq!(to_start(&projects, &next, 1, true, &|_| true, &|_| Vec::new()), (vec![], None));
-    }
-
-    #[test]
-    fn finishing_items_go_below_the_front_run_and_above_the_rest() {
-        assert_eq!(front_position(&[]), 1);
-        assert_eq!(front_position(&[(1, false), (2, false)]), 1);
-        assert_eq!(front_position(&[(1, true), (2, true), (3, false)]), 3);
-        assert_eq!(front_position(&[(1, true), (2, true)]), 3);
-        // One dragged down the queue is not part of the front run.
-        assert_eq!(front_position(&[(1, true), (2, false), (3, true)]), 2);
-    }
-
-    fn merged(number: i64, branch: &str) -> db::MergedPr {
-        db::MergedPr { number, title: format!("Title {number}"), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None }
-    }
-
-    fn conflicting(number: i64, branch: &str) -> db::MergedPr {
-        db::MergedPr { note: "main".into(), ..merged(number, branch) }
-    }
-
-    #[test]
-    fn one_conflict_item_waits_per_repository() {
-        let waiting_item = |id, kind: &str, state, folder: &str, pane: Option<&str>| QueueItem {
-            kind: Some(kind.into()),
-            pr_folder: Some(folder.into()),
-            worker_pane: pane.map(Into::into),
-            merged_prs: vec![conflicting(id, "b")],
-            ..item(id, "a", state)
-        };
-        let items = vec![
-            waiting_item(1, "conflict", "working", "/r", Some("%1")),
-            waiting_item(2, "merged", "queued", "/r", None),
-            waiting_item(3, "conflict", "queued", "/other", None),
-            waiting_item(4, "conflict", "queued", "/r", None),
-        ];
-        assert_eq!(waiting(&items, "conflict", "/r").map(|i| i.id), Some(4));
-        // Once its worker started, a new conflict gets an item of its own; old merged items and checks are never joined.
-        assert_eq!(waiting(&items, "merged", "/r").map(|i| i.id), None);
-        assert_eq!(waiting(&items[..3], "conflict", "/r").map(|i| i.id), None);
-        assert_eq!(waiting(&items, "checks", "/r").map(|i| i.id), None);
-    }
-
-    #[test]
-    fn a_combined_conflict_item_names_each_pull_request() {
-        let prs = [conflicting(328, "fix-a"), db::MergedPr { note: "fix-a".into(), ..conflicting(329, "feat-b") }];
-        let brief = conflict_brief(&prs);
-        assert!(brief.contains("- #328 (Title 328): branch `fix-a`, base branch `main`, in your working tree"));
-        assert!(brief.contains("- #329 (Title 329): branch `feat-b`, base branch `fix-a`, in your working tree"));
-        assert!(brief.contains("`origin/fix-a` checked out") && brief.contains("report `done` with #328"));
-        // One with a working tree of its own is resolved there; the shared tree has the first without one checked out.
-        let own = [db::MergedPr { worktree: Some("/wt/wt-3".into()), ..prs[0].clone() }, prs[1].clone()];
-        let brief = conflict_brief(&own);
-        assert!(brief.contains("- #328 (Title 328): branch `fix-a`, base branch `main`, in its own working tree `/wt/wt-3`"));
-        assert!(brief.contains("`origin/feat-b` checked out") && !brief.contains("`origin/fix-a` checked out"));
-        let all = [own[0].clone(), db::MergedPr { worktree: Some("/wt/wt-4".into()), ..prs[1].clone() }];
-        assert!(!conflict_brief(&all).contains("checked out, detached"));
-        // The Resolve conflicts button sends no base branch when GitHub's list lacks it.
-        let unknown = [prs[0].clone(), db::MergedPr { note: String::new(), ..prs[1].clone() }];
-        assert!(conflict_brief(&unknown).contains("- #329 (Title 329): branch `feat-b`, in your working tree"));
-        assert_eq!(prs_text(&prs), "Resolve the conflicts of pull requests #328, #329: Title 328; Title 329");
-        assert_eq!(prs_text(&prs[..1]), "Resolve the conflicts of pull request #328: Title 328");
-        let combined = QueueItem { kind: Some("conflict".into()), pr_number: Some(328), pr_folder: Some("/repo".into()), merged_prs: prs.to_vec(), ..item(1, "p", "queued") };
-        assert!(covers(&combined, "/repo", 329));
-    }
-
-    #[test]
-    fn a_pull_request_inside_a_combined_clean_up_counts_as_taken() {
-        let combined = QueueItem {
-            kind: Some("merged".into()),
-            pr_number: Some(328),
-            pr_folder: Some("/repo".into()),
-            merged_prs: vec![merged(328, "a"), merged(329, "b")],
-            ..item(1, "p", "queued")
-        };
-        assert!(covers(&combined, "/repo", 329));
-        assert!(covers(&combined, "/repo", 328));
-        assert!(!covers(&combined, "/repo", 330));
-        assert!(!covers(&combined, "/other", 329));
-    }
-
-    #[test]
-    fn only_a_conflict_item_for_the_pull_request_takes_a_conflict() {
-        let pr = |id: i64, kind: Option<&str>| QueueItem {
-            kind: kind.map(Into::into),
-            pr_number: Some(7),
-            pr_folder: Some("/repo".into()),
-            branch: Some("feat-a".into()),
-            ..item(id, "p", "queued")
-        };
-        // The ticket that opened the pull request, on its branch, takes a checks fix but not a conflict.
-        let ticket = [pr(1, None)];
-        assert!(super::taken_by(&ticket, "conflict", "/repo", 7, "feat-a").is_none());
-        assert_eq!(super::taken_by(&ticket, "checks", "/repo", 7, "feat-a").map(|i| i.id), Some(1));
-        let both = [pr(1, None), pr(2, Some("conflict"))];
-        assert_eq!(super::taken_by(&both, "conflict", "/repo", 7, "feat-a").map(|i| i.id), Some(2));
-        assert!(super::taken_by(&both, "conflict", "/repo", 8, "feat-b").is_none());
-        assert!(super::taken_by(&both, "change", "/repo", 7, "feat-a").is_none());
-        assert!(super::conflict_brief(&[conflicting(7, "feat-a")]).trim_end().ends_with("## Approach\nResolve the conflicts in pull request #7."));
-    }
-
-    #[test]
-    fn ticks_the_one_box_that_matches_and_nothing_else() {
-        let brief = "## Approach\n### Phase 1: base\n- [ ] Add the command\n- [ ] Add the command's tests\n  - [x] Done before\nText - [ ] not a box\n- [ x] not a box\n";
-        assert_eq!(
-            super::tick(brief, "Add the command").unwrap(),
-            "## Approach\n### Phase 1: base\n- [x] Add the command\n- [ ] Add the command's tests\n  - [x] Done before\nText - [ ] not a box\n- [ x] not a box\n"
-        );
-        assert_eq!(super::tick(brief, " tests ").unwrap(), brief.replacen("- [ ] Add the command's", "- [x] Add the command's", 1));
-        assert!(super::tick(brief, "Add the").unwrap_err().starts_with("2 unticked boxes match"));
-        assert_eq!(super::tick(brief, "Missing").unwrap_err(), "No unticked box matches \"Missing\".");
-        assert_eq!(super::tick(brief, "Done before").unwrap_err(), "The box \"Done before\" is ticked already.");
-        assert!(super::tick(brief, "").is_err());
-        // A file without a final newline keeps it that way.
-        assert_eq!(super::tick("- [ ] one", "one").unwrap(), "- [x] one");
-    }
-
-    #[test]
-    fn a_change_goes_on_the_same_pull_request() {
-        let same = super::change_brief(7, "Title", "feat-a", "Fix the label");
-        assert!(same.contains("git push origin HEAD:feat-a") && same.contains("gh pr edit 7") && same.contains("Open no new pull request"));
-        assert!(!same.contains("gh pr create"));
-    }
-
-    #[test]
-    fn reads_the_pull_request_number_from_a_done_report() {
-        assert_eq!(report_prs("done\n#273\nChecked with cargo test."), [273]);
-        assert_eq!(report_prs("done\nOpened #41, then #42."), [41, 42]);
-        assert!(report_prs("done\nNo number here, # 5, [#207](https://harness.invalid/queue/207)").is_empty());
-    }
-
-    #[test]
-    fn a_pull_request_is_deklonk_work_when_its_table_is_all_green() {
-        let table = |rows: &str| format!("Intro.\n\n## Before and after\n| Function | Branches | Coverage | CRAP |\n|---|---|---|---|\n| `f` (before) | 14 | 0% | 210.0 |\n{rows}\n## Next\n");
-        assert!(deklonk_ready(&table("| `f` | 6 | 100% | 6.0 |\n| `g` | 9 | 100% | 9.0 |")));
-        assert!(!deklonk_ready(&table("| `f` | 6 | 100% | 6.0 |\n| `g` | 9 | 99% | 9.0 |")));
-        assert!(!deklonk_ready(&table("| `f` | 10 | 100% | 10.0 |")));
-        assert!(!deklonk_ready(&table("")), "only a before row");
-        assert!(!deklonk_ready("A pull request with no table.\n| a | b |\n|---|---|\n| 1 | 2 |"));
-        // Columns found by name, in any order, with others between; arrows and before/after columns give the after value.
-        assert!(deklonk_ready("| crap | Mutation | function | coverage | branches |\n|-|-|-|-|-|\n| 12 → 6 | 5/5 | `f` | 0% -> 100% | 6 |"));
-        assert!(!deklonk_ready("| Function | Branches | Coverage | CRAP |\n|-|-|-|-|\n| `f` | 6 | 100% → 80% | 6 |"));
-        assert!(deklonk_ready("| Function | Branches | Coverage before | Coverage after | CRAP before | CRAP after |\n|-|-|-|-|-|-|\n| `f` | 6 | 0% | 100% | 42 | 6 |"));
-        assert!(!deklonk_ready("| Function | Branches | Coverage before | Coverage after | CRAP before | CRAP after |\n|-|-|-|-|-|-|\n| `f` | 6 | 100% | 100% | 6 | 12 |"));
-    }
-
-    #[test]
-    fn reads_the_pull_request_repository_from_a_link_in_the_report() {
-        let report = "done\n#297\n- See [PR #12](https://github.com/A/b/pull/12) and [PR #297](https://github.com/AdeptMind/ai-agents/pull/297).";
-        assert_eq!(report_repo(report, 297).as_deref(), Some("AdeptMind/ai-agents"));
-        assert_eq!(report_repo(report, 29), None);
-        assert_eq!(report_repo("done\n#297", 297), None);
-    }
-
-    #[test]
-    fn moves_on_only_when_the_model_cannot_be_used() {
-        assert!(model_unavailable("The triager failed: You're out of usage credits. Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue."));
-        assert!(model_unavailable("The triager stopped: [claude-code:unrecognized_model] {\"model\":\"fable\"}"));
-        assert!(!model_unavailable("The triager failed: it returned no brief"));
-        assert!(!model_unavailable("The triager stopped: it gave no answer"));
-    }
-
-    #[test]
-    fn a_heads_check_runs_count_once_all_have_finished() {
-        let run = |a: &str, b: Option<&str>, c: &str| json!({ "started_at": a, "completed_at": b, "conclusion": c });
-        let done = [run("2026-01-01T10:01:00Z", Some("2026-01-01T10:09:00Z"), "success"), run("2026-01-01T10:00:00Z", Some("2026-01-01T10:05:00Z"), "failure")];
-        assert_eq!(
-            checks_run("h", &done),
-            Some(json!({ "head": "h", "started": "2026-01-01T10:00:00Z", "finished": "2026-01-01T10:09:00Z", "passed": false }))
-        );
-        assert_eq!(checks_run("h", &[run("2026-01-01T10:00:00Z", None, "")]), None);
-        assert_eq!(checks_run("h", &[]), None);
-    }
-
-
-    #[test]
-    fn conflict_event_is_added_only_when_the_conflict_changes() {
-        use super::conflict_event;
-        let conflicting = json!({"mergeable": "CONFLICTING"});
-        let clean = json!({"mergeable": "MERGEABLE"});
-        assert_eq!(conflict_event(&conflicting, None), Some("conflict"));
-        assert_eq!(conflict_event(&conflicting, Some("conflict_cleared")), Some("conflict"));
-        assert_eq!(conflict_event(&conflicting, Some("conflict")), None);
-        assert_eq!(conflict_event(&clean, Some("conflict")), Some("conflict_cleared"));
-        assert_eq!(conflict_event(&clean, Some("conflict_cleared")), None);
-        assert_eq!(conflict_event(&clean, None), None);
-        assert_eq!(conflict_event(&json!({}), Some("conflict")), Some("conflict_cleared"));
-    }
-
-    #[test]
-    fn changed_head_branch_is_a_nonempty_branch_other_than_the_items() {
-        use super::changed_head_branch;
-        let on = |b: Option<&str>| QueueItem { branch: b.map(Into::into), ..item(1, "p", "checks") };
-        let pr = json!({"headRefName": "theirs"});
-        assert_eq!(changed_head_branch(&pr, &on(Some("mine"))), Some("theirs"));
-        assert_eq!(changed_head_branch(&pr, &on(None)), Some("theirs"));
-        assert_eq!(changed_head_branch(&pr, &on(Some("theirs"))), None);
-        assert_eq!(changed_head_branch(&json!({"headRefName": ""}), &on(Some("mine"))), None);
-        assert_eq!(changed_head_branch(&json!({}), &on(Some("mine"))), None);
-    }
-
-    #[test]
-    fn just_opened_ticket_is_a_users_open_pull_request_not_yet_seen() {
-        use super::just_opened_ticket;
-        let open = json!({"state": "OPEN"});
-        let ticket = item(1, "p", "checks");
-        assert!(just_opened_ticket(&ticket, &open));
-        assert!(!just_opened_ticket(&QueueItem { kind: Some("conflict".into()), ..item(1, "p", "checks") }, &open));
-        assert!(!just_opened_ticket(&QueueItem { pr_url: Some("u".into()), ..item(1, "p", "checks") }, &open));
-        assert!(!just_opened_ticket(&ticket, &json!({"state": "MERGED"})));
-    }
-
-    #[test]
-    fn is_deklonk_pr_takes_the_kind_or_a_ready_description_without_a_live_deklonk_item() {
-        use super::is_deklonk_pr;
-        let ready = json!({"body": "| Function | Branches | Coverage | CRAP |\n|-|-|-|-|\n| `f` (before) | 20 | 0% | 420 |\n| `f` | 6 | 100% | 6.0 |"});
-        let plain = json!({"body": "no table"});
-        let deklonk = QueueItem { kind: Some("deklonk".into()), ..item(1, "p", "checks") };
-        let ticket = item(1, "p", "checks");
-        let unread = || -> Result<bool, String> { panic!("read the db") };
-        assert_eq!(is_deklonk_pr(&deklonk, &plain, unread), Ok(true));
-        assert_eq!(is_deklonk_pr(&ticket, &plain, unread), Ok(false));
-        assert_eq!(is_deklonk_pr(&ticket, &json!({}), unread), Ok(false));
-        assert_eq!(is_deklonk_pr(&ticket, &ready, || Ok(false)), Ok(true));
-        assert_eq!(is_deklonk_pr(&ticket, &ready, || Ok(true)), Ok(false));
-        assert_eq!(is_deklonk_pr(&ticket, &ready, || Err("db".into())), Err("db".to_string()));
-    }
-
-    #[test]
-    fn pr_outcome_archives_stops_reviews_waits_or_fails() {
-        use super::{pr_outcome, PrOutcome::*};
-        let pr = |state: &str| json!({"state": state, "headRefOid": "h2"});
-        let checks = |state: &str| json!({"state": state});
-        let told = |head: Option<&str>| QueueItem { checks_head: head.map(Into::into), ..item(1, "p", "checks") };
-        let fresh = told(None);
-        // Merged: archived; closed: stopped; whatever the checks.
-        for c in ["passed", "none", "failed", "pending"] {
-            assert_eq!(pr_outcome(&pr("MERGED"), &checks(c), &fresh), Archive, "{c}");
-            assert_eq!(pr_outcome(&pr("CLOSED"), &checks(c), &fresh), Stop, "{c}");
-        }
-        // Open and passed (or no checks): in review, unless a draft or conflicting.
-        for c in ["passed", "none"] {
-            assert_eq!(pr_outcome(&pr("OPEN"), &checks(c), &fresh), Review);
-            assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &fresh), Wait);
-            assert_eq!(pr_outcome(&json!({"state": "OPEN", "mergeable": "CONFLICTING"}), &checks(c), &fresh), Wait);
-        }
-        // Open and not passed: a failure on a head not yet told fails; anything else waits.
-        assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &fresh), Wait);
-        assert_eq!(pr_outcome(&pr("OPEN"), &json!({}), &fresh), Wait);
-        assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &fresh), Failed);
-        assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &told(Some("h1"))), Failed);
-        assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &told(Some("h2"))), Wait);
-        // No head in the view reads as an empty one.
-        assert_eq!(pr_outcome(&json!({"state": "OPEN"}), &checks("failed"), &told(Some(""))), Wait);
-        assert_eq!(pr_outcome(&json!({"state": "OPEN"}), &checks("failed"), &fresh), Failed);
-    }
-
-    #[test]
-    fn pr_checks_reads_the_rollup_on_the_head() {
-        use super::pr_checks;
-        let pr = |rollup: Value| json!({"headRefOid": "h", "statusCheckRollup": rollup});
-        let run = |name: &str, conclusion: &str| json!({"name": name, "status": "COMPLETED", "conclusion": conclusion});
-        assert_eq!(pr_checks(&pr(json!([run("a", "SUCCESS")])))["state"], "passed");
-        assert_eq!(pr_checks(&pr(json!([run("a", "SUCCESS"), run("b", "FAILURE")])))["failing"], json!(["b"]));
-        assert_eq!(pr_checks(&pr(json!([{"name": "a", "status": "IN_PROGRESS"}])))["state"], "pending");
-        assert_eq!(pr_checks(&json!({"headRefOid": "pr-checks-new-head"}))["state"], "pending", "no checks yet on a new head");
-    }
-}
+mod tests;

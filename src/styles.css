@@ -435,6 +435,11 @@ span.name {
   row-gap: 4px;
 }
 
+.log-steps-label {
+  color: var(--muted);
+  margin-right: 0.4em;
+}
+
 .log-steps .step {
   display: inline-block;
   vertical-align: bottom;
@@ -590,6 +595,12 @@ span.name {
   color: color-mix(in srgb, var(--icon) 70%, var(--heading-bg));
 }
 
+.panel > .shut .dot {
+  display: inline-block;
+  margin: 0 0 0 3px;
+  vertical-align: middle;
+}
+
 .panel > .shut:hover {
   color: var(--muted);
 }
@@ -635,6 +646,21 @@ span.name {
 /* The sidebar draws focus inside its controls; these words have no padding, so draw it outside. */
 .panel h3 button:focus-visible {
   outline-offset: 1px;
+}
+
+/* Ready, Repo or Branch: how the Pull requests list is grouped. The chosen one is at full strength. */
+.panel h3 .pr-grouping {
+  display: flex;
+  gap: 6px;
+  margin-left: 10px;
+}
+
+.panel h3 .pr-grouping button {
+  color: color-mix(in srgb, var(--muted) 60%, var(--heading-bg));
+}
+
+.panel h3 .pr-grouping button[aria-pressed="true"] {
+  color: var(--fg);
 }
 
 /* Negative margins keep the spinner from growing the heading's line. */
@@ -2411,7 +2437,7 @@ li.muted,
   display: flex;
 }
 
-/* The group's versions on the left, its breaking-changes link on the right. */
+/* The version on the left, its breaking-changes link on the right. */
 .release-versions {
   display: flex;
   justify-content: space-between;
@@ -2421,7 +2447,7 @@ li.muted,
   font-weight: 600;
 }
 
-.release-versions span {
+.release-versions > span {
   display: flex;
   flex-wrap: wrap;
   gap: 0 8px;
@@ -2752,12 +2778,110 @@ li.muted,
 
 .queue-section {
   padding: 8px 0;
+  transition: padding 250ms ease;
 }
 
 .queue-section h3 {
-  padding: 0 12px 4px;
+  padding: 4px 12px;
   color: var(--muted);
+  /* A band in the heading's own colour at 20%. */
+  background: color-mix(in srgb, currentColor 20%, transparent);
   font-weight: 600;
+}
+
+/* Working and Review headings match their cards' left edges; Clarify is gray; Next and Overnight are blue. */
+.queue-section h3.queue-heading-clarify {
+  color: var(--muted);
+}
+
+.queue-section h3.queue-heading-working {
+  color: var(--ok);
+}
+
+.queue-section h3.queue-heading-review {
+  color: var(--ok-dark);
+}
+
+.queue-section h3.queue-heading-unread {
+  color: var(--unread);
+}
+
+/* A heading that is a button (Archive, and the others while Archive is open) still reads as a heading. */
+.queue-section h3 button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.queue-section h3 button:hover {
+  text-decoration: underline;
+}
+
+.queue-archive h3 button::after {
+  content: " ▸";
+}
+
+.queue-archive h3 button[aria-expanded="true"]::after {
+  content: " ▾";
+}
+
+/* Archive sits at the bottom of the column; open, the other sections fold up to their headings above it.
+   Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest. */
+.queue-archive {
+  margin-top: auto;
+  transition: flex-grow 250ms ease;
+}
+
+/* A section's content folding to its heading, or the archive's rising into place. */
+.queue-fold {
+  opacity: 0;
+  transition:
+    grid-template-rows 250ms ease,
+    opacity 250ms ease;
+}
+
+.queue-fold[data-open="true"] {
+  opacity: 1;
+}
+
+.queue-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.queue-archive .queue-fold > div {
+  transform: translateY(24px);
+  transition: transform 250ms ease;
+}
+
+.queue-archive .queue-fold[data-open="true"] > div {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .queue-section,
+  .queue-archive,
+  .queue-fold,
+  .queue-archive .queue-fold > div {
+    transition: none;
+  }
+}
+
+.queue.archive-open .queue-section:not(.queue-archive) {
+  padding: 0;
+}
+
+.queue.archive-open .queue-section:not(.queue-archive) h3,
+.queue.archive-open .queue-section-head {
+  padding-bottom: 0;
+}
+
+.queue.archive-open .queue-archive {
+  flex-grow: 1;
+  border-top: 1px solid var(--border);
 }
 
 .queue-section-head {
@@ -2827,13 +2951,13 @@ li.muted,
 
 /* Newly briefed (no worker takes it for its first 30 seconds) or selected (no worker takes it until a click elsewhere): paused. */
 .queue-item.delayed,
-.queue-item.held {
+.queue-item.paused {
   border-left-color: var(--warn);
   outline: 1px dashed var(--warn);
 }
 
 .queue-item.delayed .queue-state,
-.queue-item.held .queue-state {
+.queue-item.paused .queue-state {
   color: var(--warn);
 }
 
@@ -2844,6 +2968,10 @@ li.muted,
 
 .queue-item.stopped {
   border-left-color: var(--warn);
+}
+
+.queue-item.clarify {
+  border-left-color: var(--muted);
 }
 
 .queue-item.working,
@@ -2916,6 +3044,29 @@ li.muted,
 .queue-archive-item details > :not(summary) {
   padding: 0 12px;
   font-size: 12px;
+}
+
+/* In the queue's Archive, a row is a card like a live item's, gray whatever state it ended in, with no disclosure triangle. */
+.queue-item.archived {
+  border-left-color: var(--border);
+}
+
+.queue-item.archived summary {
+  padding: 0;
+  font-size: inherit;
+  list-style: none;
+}
+
+.queue-item.archived summary::-webkit-details-marker {
+  display: none;
+}
+
+.queue-item.archived summary .muted {
+  font-size: 11px;
+}
+
+.queue-archive-item .queue-item.archived > :not(summary) {
+  padding: 0;
 }
 
 .queue-archive-tag {
@@ -3207,7 +3358,7 @@ li.muted,
 /* A group's sums under its first item, and the items it spawned indented below. */
 .queue-archive-group {
   margin: 0;
-  padding: 0 12px 2px;
+  padding: 0 20px 2px;
   font-size: 10px;
 }
 
@@ -3331,6 +3482,11 @@ li.muted,
 /* An item that waits for the night and empty queues. White text: 10:1 on this indigo. */
 .kind-overnight {
   background: #3730a3;
+}
+
+.kind-paused {
+  background: var(--warn);
+  color: #000;
 }
 
 .queue-title {
@@ -4111,7 +4267,8 @@ body.resizing {
 
 .ask-choices button[aria-pressed="true"] {
   border-color: var(--agent-say);
-  background: var(--hover);
+  background: color-mix(in srgb, var(--agent-say) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--agent-say);
 }
 
 /* Several questions: one tab each, the open one in orange. */
@@ -4144,6 +4301,23 @@ body.resizing {
 .ask-buttons {
   display: flex;
   gap: 6px;
+}
+
+/* Submit is the main button, Dismiss the secondary one. */
+.ask-buttons .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.ask-buttons .primary:disabled {
+  opacity: 0.5;
+}
+
+.ask-buttons .secondary {
+  background: transparent;
+  color: var(--muted);
 }
 
 /* Copy buttons over the top and bottom right corners of an entry or a code block (.copy-box): on a desktop they

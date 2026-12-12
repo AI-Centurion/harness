@@ -1,4 +1,8 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager, State};
 
@@ -18,9 +22,9 @@ pub(crate) async fn pull_request_tokens(app: AppHandle, cwd: String, path: Strin
     let sessions = with_db(&app.state::<Db>(), |c| db::branch_sessions(c, &path))?;
     tauri::async_runtime::spawn_blocking(move || {
         let tree = git::repo(Path::new(&cwd))?.worktrees.into_iter().find(|w| w.branch.as_ref() == Some(&path)).map(|w| w.path);
-        let project = projects.iter().find(|p| p.folders.iter().any(|f| f.path == cwd));
+        let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd));
         let own = project.map(|p| workspace::root(&home).join(&p.id).to_string_lossy().into_owned());
-        let first = project.and_then(|p| p.folders.first()).map(|f| f.path.clone());
+        let first = project.and_then(|p| p.project_contexts.first()).map(|f| f.path.clone());
         // Both pools, shared by every repository; the branch tells this pull request's sessions apart.
         let trees = home.join("harness-harness").to_string_lossy().into_owned();
         let dirs: Vec<PathBuf> = [Some(cwd.clone()), tree, first, own].into_iter().flatten().map(|f| sessions::records_dir(&claude, &f)).collect();
@@ -61,7 +65,7 @@ pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serd
 fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
-    let project = projects.iter().find(|p| p.folders.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
+    let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
     queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     Ok(prs)
 }
@@ -123,20 +127,139 @@ pub(crate) async fn pull_request_image(cwd: String, url: String) -> Result<Strin
 }
 
 #[tauri::command]
-pub(crate) async fn merge_pull_request(app: AppHandle, db: State<'_, Db>, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
-    let folders = all_folders(&db);
-    tauri::async_runtime::spawn_blocking(move || {
-        git::merge_pull_request(Path::new(&cwd), number, &head).map(|mut r| {
-            pr_action(&app, &cwd, number.into(), "merge");
-            if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, &cwd, number.into())) {
-                eprintln!("pull request #{number}: could not delete its saved view: {e}");
-            }
-            r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
-            r
-        })
+pub(crate) async fn merge_pull_request(app: AppHandle, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || merge_and_clean(&app, &cwd, number, &head)).await.map_err(|e| e.to_string())?
+}
+
+/// Squash-merges pull request `number` in `cwd` at `head` (see `git::merge_pull_request`), records it on the queue item
+/// that opened it, deletes its saved view and adds a sweep of every project's working trees to the note.
+fn merge_and_clean(app: &AppHandle, cwd: &str, number: u32, head: &str) -> Result<serde_json::Value, String> {
+    let folders = all_folders(&app.state::<Db>());
+    git::merge_pull_request(Path::new(cwd), number, head).map(|mut r| {
+        pr_action(app, cwd, number.into(), "merge");
+        if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, cwd, number.into())) {
+            eprintln!("pull request #{number}: could not delete its saved view: {e}");
+        }
+        r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
+        r
     })
-    .await
-    .map_err(|e| e.to_string())?
+}
+
+/// A merge waiting for its pull request's checks (`wait_to_merge`): the number of the wait that runs it, then its outcome
+/// until `pending_merge` hands it over.
+enum Pending {
+    Waiting(u64),
+    Done(serde_json::Value),
+}
+
+/// The merges `wait_to_merge` started, by repository folder and pull request number.
+#[derive(Default)]
+pub(crate) struct PendingMerges(Mutex<HashMap<(String, u32), Pending>>);
+
+impl PendingMerges {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(String, u32), Pending>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn waiting(&self, key: &(String, u32), wait: u64) -> bool {
+        matches!(self.lock().get(key), Some(Pending::Waiting(w)) if *w == wait)
+    }
+}
+
+/// Merges pull request `number` in `cwd` once GitHub allows it with its checks done, on a thread of its own, so the wait
+/// goes on when the view closes. Every 5 seconds it fetches the pull request as `pull_request_diff` does and applies
+/// `merge_head`; a failed fetch waits for the next one. `after_head` is the head commit before "Update and merge"
+/// updated the branch, empty if it did not: until GitHub shows a newer one, the state it shows is stale.
+/// Conflicts the merge leaves are queued here, as the view may be closed.
+#[tauri::command]
+pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32, after_head: String) {
+    static WAITS: AtomicU64 = AtomicU64::new(0);
+    let wait = WAITS.fetch_add(1, Ordering::Relaxed);
+    let key = (cwd.clone(), number);
+    pending.lock().insert(key.clone(), Pending::Waiting(wait));
+    std::thread::spawn(move || {
+        let pending = app.state::<PendingMerges>();
+        let outcome = loop {
+            if !pending.waiting(&key, wait) {
+                return;
+            }
+            let head = match fetch_pr_view(&app, &cwd, number).map(|pr| merge_head(&pr, &after_head)) {
+                Ok(Ok(Some(head))) => head,
+                Ok(Err(e)) => break serde_json::json!({ "state": "failed", "error": e }),
+                Ok(Ok(None)) | Err(_) => {
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
+            // Cancelled while the fetch ran.
+            if !pending.waiting(&key, wait) {
+                return;
+            }
+            break match merge_and_clean(&app, &cwd, number, &head) {
+                Ok(mut r) => {
+                    for c in r["conflicts"].as_array().into_iter().flatten() {
+                        let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
+                        if let Err(e) = queue::add_finishing(&app, &cwd, "conflict", n, s("title"), s("headRefName"), "", false) {
+                            eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
+                        }
+                    }
+                    r["state"] = "merged".into();
+                    r
+                }
+                Err(e) => serde_json::json!({ "state": "failed", "error": e }),
+            };
+        };
+        pending.lock().insert(key, Pending::Done(outcome));
+    });
+}
+
+/// What a wait to merge does with the pull request `pr` as `pull_request_diff` shows it: merge at the head commit it
+/// returns, wait (None), or stop with the reason it returns. Checks that are done leave a BLOCKED or BEHIND state as it is.
+fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>, String> {
+    let s = |k: &str| pr[k].as_str().unwrap_or_default();
+    let head = s("headRefOid");
+    if head == after_head {
+        return Ok(None);
+    }
+    if s("state") != "OPEN" {
+        return Err("The pull request was closed.".into());
+    }
+    if pr["isDraft"] == true {
+        return Err("It was turned back into a draft.".into());
+    }
+    if s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY" {
+        return Err("It has conflicts.".into());
+    }
+    match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
+        ("failed", _) => Err("Checks are failing.".into()),
+        ("pending", _) | (_, "UNKNOWN") => Ok(None),
+        (_, "BLOCKED") => Err("Checks passed, but GitHub's branch rules still block the merge.".into()),
+        (_, "BEHIND") => Err("The base branch moved on; update the branch first.".into()),
+        _ => Ok(Some(head.to_string())),
+    }
+}
+
+/// Stops the wait to merge pull request `number` in `cwd`; its thread ends on its next check.
+#[tauri::command]
+pub(crate) fn cancel_wait_to_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) {
+    let mut pending = pending.lock();
+    if let Some(Pending::Waiting(_)) = pending.get(&(cwd.clone(), number)) {
+        pending.remove(&(cwd, number));
+    }
+}
+
+/// The wait to merge pull request `number` in `cwd`: null if there is none, `{state: "waiting"}`, or once it has ended,
+/// `{state: "merged", reviewer, note, conflicts}` or `{state: "failed", error}`, handed over once.
+#[tauri::command]
+pub(crate) fn pending_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) -> Option<serde_json::Value> {
+    let mut pending = pending.lock();
+    match pending.get(&(cwd.clone(), number))? {
+        Pending::Waiting(_) => Some(serde_json::json!({ "state": "waiting" })),
+        Pending::Done(_) => match pending.remove(&(cwd, number)) {
+            Some(Pending::Done(outcome)) => Some(outcome),
+            _ => None,
+        },
+    }
 }
 
 /// Records what the user did to pull request `number` in `cwd` on the queue item that opened it, if one did.
@@ -159,7 +282,7 @@ pub(crate) fn pane_action(app: &AppHandle, pane: &str, action: &str) {
 
 /// Every folder of every project, archived ones too, for `git::sweep`. Empty if the database cannot be read.
 pub(crate) fn all_folders(db: &Db) -> Vec<String> {
-    with_db(db, |c| db::list_projects(c, true)).unwrap_or_default().into_iter().flat_map(|p| p.folders.into_iter().map(|f| f.path)).collect()
+    with_db(db, |c| db::list_projects(c, true)).unwrap_or_default().into_iter().flat_map(|p| p.project_contexts.into_iter().map(|f| f.path)).collect()
 }
 
 /// A merge clean-up's `note` with the lines of a sweep of every project's working trees (see `git::sweep`) added.
@@ -267,8 +390,8 @@ mod tests {
     fn marks_each_pull_request_from_the_queue_of_the_project_that_holds_the_folder() {
         let conn = db::open(":memory:").unwrap();
         let (a, b) = (db::create_project(&conn, "a").unwrap(), db::create_project(&conn, "b").unwrap());
-        db::add_folder(&conn, &a.id, "/repo-a").unwrap();
-        db::add_folder(&conn, &b.id, "/repo-b").unwrap();
+        db::add_project_context(&conn, &a.id, "/repo-a").unwrap();
+        db::add_project_context(&conn, &b.id, "/repo-b").unwrap();
         let item = db::add_queue_item(&conn, &a.id, "t", &[], "s", false).unwrap().id;
         conn.execute("UPDATE queue_items SET state = 'working', branch = 'worked' WHERE id = ?1", [item]).unwrap();
         let db = Mutex::new(conn);

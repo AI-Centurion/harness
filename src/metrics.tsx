@@ -366,12 +366,12 @@ function MetricsPane({ project, onClose }: { project: Project; onClose: () => vo
 }
 
 // One archived item: what it was, how and when it ended, its times, and its report when opened.
-function ArchiveRow({ i }: { i: ArchivedItem }) {
+function ArchiveRow({ i, className }: { i: ArchivedItem; className?: string }) {
   return (
-    <details data-id={i.id}>
+    <details data-id={i.id} className={className}>
       <summary>
         <span className="queue-archive-title">
-          #{i.id} {i.kind === "conversation" && <span className="queue-archive-tag">Chat</span>}
+          T{i.id} {i.kind === "conversation" && <span className="queue-archive-tag">Chat</span>}
           {i.deleted && <span className="queue-archive-tag">Discarded</span>}
           {i.spawn_kind && (
             <span className="queue-archive-tag">

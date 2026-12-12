@@ -159,10 +159,12 @@ pub fn agents_json(personas: &[Persona]) -> String {
             if !p.model.is_empty() {
                 a["model"] = p.model.clone().into();
             }
-            let mut tools: Vec<&str> = p.tools.split(',').map(str::trim).filter(|t| !t.is_empty()).collect();
+            let mut tools: Vec<String> = p.tools.split(',').map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect();
             if !tools.is_empty() {
-                // A tools list is the agent's whole tool set; question blocks and skills are always available.
-                for t in ["AskUserQuestion", "Skill"] {
+                // A tools list is the agent's whole tool set; question blocks, skills and the Harness tools are always
+                // available. Only conversations are started with the Harness tools' server, so workers do not get them.
+                let always = ["AskUserQuestion".to_string(), "Skill".to_string()].into_iter().chain(crate::tools::names());
+                for t in always {
                     if !tools.contains(&t) {
                         tools.push(t);
                     }
@@ -199,93 +201,4 @@ pub fn validate(personas: &[Persona], models: &[&str]) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn named(name: &str, body: &str) -> Persona {
-        Persona { name: name.into(), description: "d".into(), model: String::new(), tools: String::new(), body: body.into() }
-    }
-
-    #[test]
-    fn defaults_parse_and_validate() {
-        let all = defaults();
-        assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat"]);
-        validate(&all, crate::tmux::MODELS).unwrap();
-    }
-
-    #[test]
-    fn agents_json_leaves_out_empty_model_and_tools() {
-        let mut p = named("a", "Do it.");
-        p.tools = "Bash, Read".into();
-        let v: serde_json::Value = serde_json::from_str(&agents_json(&[p, named("b", "x")])).unwrap();
-        assert_eq!(v["a"], serde_json::json!({ "description": "d", "prompt": "Do it.", "tools": ["Bash", "Read", "AskUserQuestion", "Skill"] }));
-        assert_eq!(v["b"], serde_json::json!({ "description": "d", "prompt": "x" }));
-    }
-
-    #[test]
-    fn agents_json_does_not_add_ask_user_question_twice() {
-        let mut p = named("a", "x");
-        p.tools = "Bash, AskUserQuestion".into();
-        let v: serde_json::Value = serde_json::from_str(&agents_json(&[p])).unwrap();
-        assert_eq!(v["a"]["tools"], serde_json::json!(["Bash", "AskUserQuestion", "Skill"]));
-    }
-
-    #[test]
-    fn agents_json_does_not_add_skill_twice() {
-        let mut p = named("a", "x");
-        p.tools = "Bash, Skill".into();
-        let v: serde_json::Value = serde_json::from_str(&agents_json(&[p])).unwrap();
-        assert_eq!(v["a"]["tools"], serde_json::json!(["Bash", "Skill", "AskUserQuestion"]));
-    }
-
-    #[test]
-    fn first_load_seeds_the_defaults_with_their_bases() {
-        let s = reconcile(&[named("a", "1")], None);
-        assert_eq!(s.personas, [named("a", "1")]);
-        assert_eq!(s.bases["a"], named("a", "1"));
-    }
-
-    #[test]
-    fn an_update_replaces_unchanged_copies_and_waits_on_changed_ones() {
-        let old = reconcile(&[named("a", "1"), named("b", "1")], None);
-        let mut mine = old.clone();
-        mine.personas[1].body = "mine".into();
-        let s = reconcile(&[named("a", "2"), named("b", "2")], Some(mine));
-        assert_eq!(s.personas, [named("a", "2"), named("b", "mine")]);
-        assert_eq!(s.bases["a"], named("a", "2"));
-        assert_eq!(s.bases["b"], named("b", "1"));
-        assert_eq!(s.newer.keys().collect::<Vec<_>>(), ["b"]);
-        // The same version again changes nothing.
-        assert_eq!(reconcile(&[named("a", "2"), named("b", "2")], Some(s.clone())), s);
-    }
-
-    #[test]
-    fn a_deleted_default_stays_deleted_and_a_new_one_is_added() {
-        let mut s = reconcile(&[named("a", "1"), named("b", "1")], None);
-        s.personas.remove(0);
-        let s = reconcile(&[named("a", "2"), named("b", "1"), named("c", "1")], Some(s));
-        assert_eq!(s.personas, [named("b", "1"), named("c", "1")]);
-        assert!(s.newer.is_empty());
-        assert_eq!(s.bases["c"], named("c", "1"));
-    }
-
-    #[test]
-    fn a_copy_edited_to_match_the_new_default_takes_it_as_its_base() {
-        let mut s = reconcile(&[named("a", "1")], None);
-        s.personas[0].body = "2".into();
-        let s = reconcile(&[named("a", "2")], Some(s));
-        assert!(s.newer.is_empty());
-        assert_eq!(s.bases["a"], named("a", "2"));
-    }
-
-    #[test]
-    fn retired_defaults_go_unless_the_user_changed_them() {
-        let mut s = reconcile(&[named("researcher", "1"), named("actor", "1"), named("chat", "1")], None);
-        s.personas[1].body = "mine".into();
-        s.newer.insert("actor".into(), named("actor", "2"));
-        let s = reconcile(&[named("chat", "1")], Some(s));
-        assert_eq!(s.personas, [named("actor", "mine"), named("chat", "1")]);
-        assert_eq!(s.bases.keys().collect::<Vec<_>>(), ["chat"]);
-        assert!(s.newer.is_empty());
-    }
-}
+mod tests;

@@ -5,6 +5,7 @@ mod accounts;
 mod agent;
 mod attachments;
 mod commands;
+mod context_map;
 mod db;
 mod files;
 mod git;
@@ -163,7 +164,7 @@ fn main() {
             let projects = db::list_projects(&conn, false).unwrap_or_default();
             let talk_in = projects
                 .iter()
-                .find(|p| p.folders.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
+                .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
                 .or(projects.first())
                 .map(|p| p.id.clone());
             let rules_talk = rules::sync(&conn, &dir, talk_in.is_some()).unwrap_or_else(|e| {
@@ -172,6 +173,9 @@ fn main() {
             });
             // A triager does not outlive the app (see queue.rs).
             let _ = db::fail_all_triage(&conn);
+            if let Err(e) = update::record_version(&conn) {
+                eprintln!("Could not record the running version: {e}");
+            }
             app.manage::<Db>(Mutex::new(conn));
             let handle = app.handle().clone();
             std::thread::spawn(move || queue::retry_failed(&handle));
@@ -186,6 +190,7 @@ fn main() {
             app.manage(Terminals::default());
             app.manage(sessions::ArtifactScans::default());
             app.manage(usage::TokenScans::default());
+            app.manage(commands::prs::PendingMerges::default());
             app.manage(remote::Remote::default());
             remote::watch(app.handle().clone());
             let handle = app.handle().clone();
@@ -221,8 +226,8 @@ fn main() {
             commands::projects::delete_project,
             commands::projects::set_project_session,
             commands::projects::pick_folder,
-            commands::projects::add_folder,
-            commands::projects::remove_folder,
+            commands::projects::add_project_context,
+            commands::projects::remove_project_context,
             commands::projects::repo_suggestions,
             commands::projects::rank_repos,
             commands::projects::folder_options,
@@ -294,6 +299,9 @@ fn main() {
             commands::prs::merge_pull_request,
             commands::prs::ready_pull_request,
             commands::prs::update_and_merge,
+            commands::prs::wait_to_merge,
+            commands::prs::cancel_wait_to_merge,
+            commands::prs::pending_merge,
             commands::prs::update_pull_request_branch,
             commands::prs::enable_auto_merge,
             commands::prs::disable_auto_merge,
@@ -339,6 +347,8 @@ fn main() {
             commands::queue::add_queue_item,
             commands::queue::confirm_queue_item,
             commands::queue::retry_queue_item,
+            commands::queue::open_clarify,
+            commands::queue::answer_clarify,
             commands::queue::retry_work,
             commands::queue::revise_queue_item,
             commands::queue::hold_queue_item,
@@ -359,7 +369,7 @@ fn main() {
             commands::queue::add_queue_note,
             commands::queue::queue_image,
             commands::queue::move_queue_item,
-            commands::queue::select_queue_item,
+            commands::queue::set_queue_item_paused,
             commands::queue::start_queue_item,
             commands::queue::set_queue_item
         ])

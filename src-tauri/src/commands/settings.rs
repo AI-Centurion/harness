@@ -349,10 +349,18 @@ pub(crate) fn account_usage(app: AppHandle, db: State<Db>) -> Result<Vec<Account
         .collect())
 }
 
-/// Every release's notes, for the About dialog; asked for when it opens.
+/// Every release's notes, and the version that ran before this one, for the About dialog; asked for when it opens.
+#[derive(serde::Serialize)]
+pub(crate) struct ReleaseHistory {
+    previous: Option<String>,
+    notes: Vec<update::Notes>,
+}
+
 #[tauri::command]
-pub(crate) async fn release_history() -> Result<Vec<update::Notes>, String> {
-    tauri::async_runtime::spawn_blocking(update::history).await.map_err(|e| e.to_string())?
+pub(crate) async fn release_history(db: State<'_, Db>) -> Result<ReleaseHistory, String> {
+    let previous = with_db(&db, update::previous_version)?;
+    let notes = tauri::async_runtime::spawn_blocking(update::history).await.map_err(|e| e.to_string())??;
+    Ok(ReleaseHistory { previous, notes })
 }
 
 /// Downloads and installs the version the upgrade button names, then restarts; off the main thread while it downloads.
@@ -499,7 +507,7 @@ fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashMap<PathBuf,
             let own = workspace::root(&home).join(&p.id).to_string_lossy().into_owned();
             // The project's first folder and its own one.
             // shortcut: all of a folder's conversations count, those started outside Harness and other projects' in a shared first folder included; add the workers' working trees if the bars read low.
-            let folders = p.folders.first().map(|f| f.path.clone()).into_iter().chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
+            let folders = p.project_contexts.first().map(|f| f.path.clone()).into_iter().chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
             (p.id.clone(), account.unwrap_or_else(|| accounts::MAIN.into()), folders)
         })
         .collect();
@@ -554,10 +562,10 @@ pub(crate) fn save_seen(db: State<Db>, changed: std::collections::BTreeMap<Strin
     })
 }
 
-/// A key holds a session id, a tmux session or an agent name; ranks run 0 to 2 (itemRank in App.tsx).
+/// A key holds a session id, a tmux session or an agent name; ranks run 0 to 3 (itemRank in queue.tsx).
 fn check_seen(changed: &std::collections::BTreeMap<String, u8>) -> Result<(), String> {
-    if changed.iter().any(|(k, &r)| k.is_empty() || k.len() > 1000 || r > 2) {
-        return Err("Each seen key must be 1 to 1000 bytes, and each rank 0 to 2.".into());
+    if changed.iter().any(|(k, &r)| k.is_empty() || k.len() > 1000 || r > 3) {
+        return Err("Each seen key must be 1 to 1000 bytes, and each rank 0 to 3.".into());
     }
     Ok(())
 }
@@ -569,7 +577,7 @@ mod tests {
     #[test]
     fn collapsed_groups_have_no_count_limit() {
         // The panel stores `<project id>/` plus `<project id>/<group>` for each of its 8 groups, and "/".
-        let groups = ["", "Workers", "Pull requests", "Agents", "Contexts", "Important files", "Artifacts", "Branches", "Working trees"];
+        let groups = ["", "Workers", "Pull requests", "Agents", "Project context", "Important files", "Artifacts", "Branches", "Working trees"];
         let mut all = vec!["/".to_string()];
         for p in 0..200 {
             let id = format!("{p:08}-0000-0000-0000-000000000000");
@@ -584,8 +592,8 @@ mod tests {
     #[test]
     fn seen_rejects_empty_keys_and_unknown_ranks() {
         let one = |k: &str, r: u8| std::collections::BTreeMap::from([(k.to_string(), r)]);
-        assert_eq!(check_seen(&one("q\n1", 2)), Ok(()));
+        assert_eq!(check_seen(&one("q\n1", 3)), Ok(()));
         assert!(check_seen(&one("", 1)).is_err());
-        assert!(check_seen(&one("q\n1", 3)).is_err());
+        assert!(check_seen(&one("q\n1", 4)).is_err());
     }
 }

@@ -87,16 +87,18 @@ pub(crate) async fn pick_folder(app: AppHandle) -> Result<Option<String>, String
     Ok(picked.map(|p| p.to_string()))
 }
 
-/// False if the folder was already in the project.
+/// False if the folder was already one of the project's project contexts. The queue's next look maps a new one (context_map.rs).
 #[tauri::command]
-pub(crate) fn add_folder(db: State<Db>, id: String, path: String) -> Result<bool, String> {
-    with_db(&db, |c| db::add_folder(c, &id, &path))
+pub(crate) fn add_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
+    let added = with_db(&db, |c| db::add_project_context(c, &id, &path))?;
+    crate::queue::nudge();
+    Ok(added)
 }
 
-/// False if the folder was not in the project. Only the database row goes; the folder stays on disk.
+/// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on disk.
 #[tauri::command]
-pub(crate) fn remove_folder(db: State<Db>, id: String, path: String) -> Result<bool, String> {
-    with_db(&db, |c| db::remove_folder(c, &id, &path))
+pub(crate) fn remove_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
+    with_db(&db, |c| db::remove_project_context(c, &id, &path))
 }
 
 #[tauri::command]
@@ -240,7 +242,7 @@ pub(crate) fn teleport_repo(name: String) -> Result<Option<(String, String)>, St
 #[tauri::command]
 pub(crate) async fn repo_folder(db: State<'_, Db>, id: String, repo: String) -> Result<Option<String>, String> {
     let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id);
-    let paths: Vec<String> = project.map(|p| p.folders.into_iter().map(|f| f.path).collect()).unwrap_or_default();
+    let paths: Vec<String> = project.map(|p| p.project_contexts.into_iter().map(|f| f.path).collect()).unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || paths.into_iter().find(|p| git::origin_is(Path::new(p), &repo)))
         .await
         .map_err(|e| e.to_string())

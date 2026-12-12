@@ -9,7 +9,7 @@ type Project = {
   created_at: string;
   updated_at: string;
   session_ids: string[];
-  folders: Folder[];
+  project_contexts: Folder[];
   // Files the user added under Important files, in the order added.
   files: string[];
   // Cloud sessions the app started, each with its folder and tmux session (they may have ended).
@@ -169,8 +169,12 @@ const unreadKey = {
 
 type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[] };
 
-// The live deklonk item the pull request on `branch` waits for before it may merge (queue.rs `list_all`).
-const deklonkOn = (workers: QueueItem[], branch: string) => workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ?? null;
+// The live deklonk item the pull request on `branch` waits for before it may merge: the one its ticket spawned
+// (queue.rs `list_all`), or one that cleans it (queue.rs `busy_branches`).
+const deklonkOn = (workers: QueueItem[], branch: string) =>
+  workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ??
+  workers.find((i) => i.kind === "deklonk" && i.merged_prs.some((p) => p.branch === branch))?.id ??
+  null;
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.
 // "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the Agents list shows.
@@ -277,8 +281,8 @@ function saveCollapsed() {
 }
 const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
   (saved) => {
-    // An older version named the Agents group "Sub-agents"; the next save stores the new name.
-    if (saved) setCollapsed(saved.map((n) => n.replace(/(^|\/)Sub-agents$/, "$1Agents")));
+    // Older versions named the Agents group "Sub-agents" and Project context "Contexts"; the next save stores the new names.
+    if (saved) setCollapsed(saved.map((n) => n.replace(/(^|\/)Sub-agents$/, "$1Agents").replace(/(^|\/)Contexts$/, "$1Project context")));
     return true;
   },
   (e) => {
@@ -295,7 +299,7 @@ async function toggleCollapsed(name: string) {
   else change();
   saveCollapsed();
 }
-// A new project shows its Pull requests, Agents and Contexts; its other groups start collapsed.
+// A new project shows its Pull requests, Agents and Project context; its other groups start collapsed.
 const NEW_PROJECT_SHUT = ["Important files", "Artifacts", "Branches", "Working trees"];
 // Sets up the groups of projects not seen before: the first time, every project keeps the names an older version
 // shared between projects; after that, a project is new and gets NEW_PROJECT_SHUT.
@@ -307,7 +311,7 @@ async function seedCollapsed(ids: string[]) {
   if (migrated && !fresh.length) return;
   const names = migrated
     ? NEW_PROJECT_SHUT
-    : collapsed.filter((n) => !n.includes("/")).map((n) => (n === "Folders" ? "Contexts" : n));
+    : collapsed.filter((n) => !n.includes("/")).map((n) => (n === "Folders" ? "Project context" : n));
   setCollapsed([
     ...collapsed.filter((n) => n.includes("/")),
     ...(migrated ? [] : ["/"]),
@@ -414,10 +418,14 @@ type QueueItem = {
   // "stopped": the user ended its worker; "checks": its pull request is open and its worker is kept while the checks run;
   // "review": its pull request is open and its checks passed; its worker is closed, and it waits for the merge;
   // "talking": a conversation from the Chat button, never in the queue;
-  // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it.
-  state: "triaging" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
+  // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it;
+  // "clarify": the triager found it unclear (questions in `clarify`), or a worker reported "brief wrong" (`clarify` empty,
+  // report in `worker_report`); nothing starts until a conversation with the user settles it.
+  state: "triaging" | "clarify" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
   text: string;
   images: string[];
+  // The triager's questions while in "clarify"; empty otherwise.
+  clarify: string[];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.
   name: string | null;
   description: string | null;
@@ -459,10 +467,14 @@ type QueueItem = {
   added_by: string | null;
   // Starts only from 3 am, once no other item waits or runs in any project (queue.rs `to_start`).
   overnight: boolean;
+  // Paused by the user: does not start until resumed; items below it still start (queue.rs `to_start`).
+  paused: boolean;
   // Seconds before a newly briefed item may start, so it can be looked at first; null once it may.
   wait: number | null;
   created_at: string;
   kind: string | null;
+  // The pull requests a conflict item resolves, or the one a deklonk item cleans.
+  merged_prs: { number: number; branch: string }[];
   // The live deklonk item this item's pull request waits for before it may merge (queue.rs `list_all`).
   deklonk: number | null;
   // When it left the queue (finished, failed or discarded); null while it is live.

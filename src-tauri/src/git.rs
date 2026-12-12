@@ -663,7 +663,7 @@ pub fn update_pull_request_branch(cwd: &Path, number: u32) -> Result<(), String>
 /// and otherwise when the requirements are met, so the merge happens even if the app is closed.
 /// `head` is the head commit the view showed. Returns "merged" with the clean-up note (see
 /// `merge_pull_request`) and conflicts, "scheduled" if GitHub will merge it later, or "wait" if the repository
-/// does not allow auto-merge, so the view waits and merges itself.
+/// does not allow auto-merge, so the view starts `wait_to_merge`.
 pub fn update_and_merge(cwd: &Path, number: u32, head: &str) -> Result<Value, String> {
     let n = number.to_string();
     update_pull_request_branch(cwd, number)?;
@@ -842,6 +842,14 @@ static CLEAN_UP: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// request list, which both clean up after the same merge, update the others once.
 static UPDATED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
+/// Pull requests merged since `take_merges` last ran (folder and number), once each, for the context map to update.
+static MERGES: Mutex<Vec<(PathBuf, u32)>> = Mutex::new(Vec::new());
+
+/// The pull requests merged since the last call, oldest first (context_map.rs `step`).
+pub fn take_merges() -> Vec<(PathBuf, u32)> {
+    std::mem::take(&mut *MERGES.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 /// `clean_up` for pull request `number` as `gh pr view` gives headRefName, baseRefName and isCrossRepository, then
 /// `update_open` for its base branch, once per merge. Returns the note and the conflicting pull requests.
 fn clean_up_pull_request(cwd: &Path, number: u32, pr: &Value, head: &str) -> (String, Vec<Value>) {
@@ -854,6 +862,9 @@ fn clean_up_pull_request(cwd: &Path, number: u32, pr: &Value, head: &str) -> (St
     let mut notes = clean_up(cwd, &s("headRefName"), &default, &into, head, pr["isCrossRepository"] == true);
     let mut conflicts = Vec::new();
     let first = UPDATED.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("{}\n{number}", repo_key(cwd)));
+    if first {
+        MERGES.lock().unwrap_or_else(|e| e.into_inner()).push((cwd.to_path_buf(), number));
+    }
     if first && !s("baseRefName").is_empty() {
         conflicts = update_open(cwd, &s("baseRefName"), &mut notes);
     }

@@ -133,12 +133,12 @@ const DiffBody = memo(function DiffBody({ f }: { f: Pick<DiffFile, "path" | "lin
   );
 });
 
-// A pull request's diff, one column, refreshed every 30 seconds (5 while waiting to merge), with a
+// A pull request's diff, one column, refreshed every 30 seconds (5 while waiting to merge, so the checks stay current), with a
 // button to squash-merge it, first updating its branch with the base branch if GitHub requires that.
 // `cwd` is its repository's folder; `workers` are the queue's items with a worker, so a change goes to the one kept
 // for this pull request; `multi` names the repository wherever the number is shown, for a project with several folders.
 // `onWorker` opens a queue worker's agent log, as the Agents list does.
-function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWorker }: { project: string; cwd: string; number: number; workers: QueueItem[]; multi: boolean; onMerged: () => void; onSent: () => void; onWorker: (id: number) => void }) {
+function DiffView({ project, cwd, number, workers, production, multi, onMerged, onSent, onWorker }: { project: string; cwd: string; number: number; workers: QueueItem[]; production: boolean; multi: boolean; onMerged: () => void; onSent: () => void; onWorker: (id: number) => void }) {
   const ref = `${multi ? `${baseName(cwd)} ` : ""}#${number}`;
   const [merge, setMerge] = useState<"idle" | "confirm" | "updating" | "waiting" | "merging" | "merged" | "cancelling">("idle");
   // Bumped to reload the pull request at once.
@@ -181,6 +181,7 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   // The head commit conflicts were last asked to be resolved on, so one press sends one request per commit, and where it went.
   const [resolveAsked, setResolveAsked] = useState("");
   const [resolveSent, setResolveSent] = useState("");
+  const [deklonkSent, setDeklonkSent] = useState("");
 
   // Three seconds on the merged screen, then back to the session's terminal; a note (a clean-up step that failed) stays until closed.
   const merged = merge === "merged" || (pr !== null && typeof pr === "object" && pr.state === "MERGED");
@@ -207,34 +208,28 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
     );
   };
 
-  // After "Update and merge" in a repository that does not allow auto-merge: merges once GitHub
-  // allows it with checks done, else stops and the view shows why. shortcut: for repositories
-  // without auto-merge only, the wait lives in this view, so leaving it stops the wait and nothing
-  // is merged; move it to the backend if those merges should carry on in the background.
+  // A merge waiting for checks runs in the back end (prs.rs `wait_to_merge`), so it goes on when this view closes.
+  // On opening, a wait still going shows as waiting; each 5 s reload while waiting asks how it ended.
+  const pendingMerge = (opening: boolean) =>
+    invoke<{ state: "waiting" | "merged" | "failed"; reviewer?: string; note?: string; error?: string } | null>("pending_merge", { cwd, number }).then(
+      (r) => {
+        if (r?.state === "waiting") {
+          if (opening) setMerge((m) => (m === "idle" ? "waiting" : m));
+        } else if (r?.state === "merged") {
+          setMergeNote([r.reviewer, r.note].filter(Boolean).join(" "));
+          setMerge("merged");
+        } else if (r?.state === "failed") {
+          setMergeError(r.error ?? "");
+          mergeFocus.arm();
+          setMerge("idle");
+        }
+      },
+      () => {},
+    );
+  useEffect(() => void pendingMerge(true), [cwd, number]);
   useEffect(() => {
-    if (merge !== "waiting" || pr === null || typeof pr !== "object" || pr.headRefOid === updatedFrom) return;
-    if (pr.state !== "OPEN" || pr.isDraft || pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") {
-      setMergeError(
-        pr.state !== "OPEN" ? "The pull request was closed." : pr.isDraft ? "It was turned back into a draft." : "It has conflicts.",
-      );
-      setMerge("idle");
-    } else if (pr.checks.state === "failed") {
-      setMergeError("Checks are failing.");
-      setMerge("idle");
-    } else if (pr.checks.state === "pending" || pr.mergeStateStatus === "UNKNOWN") {
-      // Still running or still being worked out by GitHub: the next reload decides.
-    } else if (pr.mergeStateStatus === "BLOCKED" || pr.mergeStateStatus === "BEHIND") {
-      // Checks are done, so this will not change by itself (a dismissed approval, or the base moved again).
-      setMergeError(
-        pr.mergeStateStatus === "BLOCKED"
-          ? "Checks passed, but GitHub's branch rules still block the merge."
-          : "The base branch moved on; update the branch first.",
-      );
-      setMerge("idle");
-    } else {
-      mergeAt(pr.headRefOid);
-    }
-  }, [merge, pr]);
+    if (merge === "waiting") void pendingMerge(false);
+  }, [fetched]);
 
   // Hooks stay above the early returns below: React needs the same hooks on every render.
   const anyRunning = pr !== null && typeof pr !== "string" && (pr.checks.runs ?? []).some((r) => r.state === "running");
@@ -303,13 +298,23 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   const checksNote =
     pr.checks.state === "failed" ? " Checks are failing." : pr.checks.state === "pending" && behind ? " Checks are still running." : "";
   const waitForChecks = !behind && pr.checks.state === "pending";
-  // Empty updatedFrom so the waiting effect does not hold back for an update that never happened.
+  // `afterHead`: the head commit before "Update and merge", so the wait holds back until GitHub shows the update.
+  const waitToMerge = (afterHead: string) =>
+    invoke("wait_to_merge", { cwd, number, afterHead }).then(
+      () => setMerge("waiting"),
+      (e) => {
+        setMergeError(String(e));
+        mergeFocus.arm();
+        setMerge("idle");
+      },
+    );
   const startWaiting = () => {
     setMergeError(null);
     setUpdatedFrom("");
-    setMerge("waiting");
+    void waitToMerge("");
   };
   const cancel = () => {
+    if (merge === "waiting") void invoke("cancel_wait_to_merge", { cwd, number }).catch(() => {});
     mergeFocus.arm();
     setMerge("idle");
   };
@@ -320,15 +325,16 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   const updateAndMerge = () => {
     setMerge("updating");
     setMergeError(null);
-    setUpdatedFrom(pr.headRefOid);
-    invoke<{ state: "merged" | "scheduled" | "wait"; note?: string; conflicts?: Conflict[] }>("update_and_merge", { cwd, number, head: pr.headRefOid }).then(
+    const head = pr.headRefOid;
+    setUpdatedFrom(head);
+    invoke<{ state: "merged" | "scheduled" | "wait"; note?: string; conflicts?: Conflict[] }>("update_and_merge", { cwd, number, head }).then(
       (r) => {
         if (r.state === "merged") {
           queueConflicts(cwd, r.conflicts);
           setMergeNote(r.note ?? "");
           setMerge("merged");
         } else if (r.state === "wait") {
-          setMerge("waiting");
+          void waitToMerge(head);
         } else {
           setMerge("idle");
           setReload((n) => n + 1);
@@ -439,6 +445,24 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                   <button className="open" onClick={() => openLink(`${QUEUE_LINK}${deklonk}`)}>
                     Open #{deklonk}
                   </button>
+                )}
+                {!production && !deklonk && (
+                  <button
+                    className="open"
+                    onClick={() => {
+                      setMergeError(null);
+                      invoke<string>("add_finishing_item", { cwd, kind: "deklonk", number, title: pr.title, branch: pr.headRefName, note: "", manual: true })
+                        .then((r) => setDeklonkSent(r === "skipped" ? "This pull request already has a deklonk item." : "Started a deklonk worker."))
+                        .catch((e) => setMergeError(String(e)));
+                    }}
+                  >
+                    Deklonk
+                  </button>
+                )}
+                {deklonkSent && (
+                  <span className="muted" role="status">
+                    {deklonkSent}
+                  </span>
                 )}
                 {blocked === "Has conflicts" && (
                   <button
