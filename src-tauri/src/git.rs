@@ -1591,6 +1591,74 @@ pub fn repo_suggestions(home: &Path) -> Result<Vec<String>, String> {
     Ok(out.lines().map(String::from).collect())
 }
 
+/// Restricted edit distance: insertions, deletions, substitutions and swaps of neighbours.
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut d: Vec<Vec<usize>> = (0..=a.len()).map(|i| (0..=b.len()).map(|j| if i == 0 { j } else if j == 0 { i } else { 0 }).collect()).collect();
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
+/// How many typos a query of `len` letters may hold and still match: none under 3 letters, one under 5, two from 5.
+fn count_allowed_typos(len: usize) -> usize {
+    match len {
+        0..3 => 0,
+        3..5 => 1,
+        _ => 2,
+    }
+}
+
+/// Whether every letter of `query` appears in `text`, in order, with gaps allowed.
+fn has_letters_in_order(query: &[char], text: &[char]) -> bool {
+    let mut rest = text.iter();
+    query.iter().all(|c| rest.any(|t| t == c))
+}
+
+/// Whether the start of `text`, cut to the length of `query` or one letter either side, is at most
+/// `max_typos` edits from `query`.
+fn starts_within_typos(query: &[char], text: &[char], max_typos: usize) -> bool {
+    let n = query.len();
+    [n.saturating_sub(1), n, n + 1].iter().any(|&len| edit_distance(query, &text[..len.min(text.len())]) <= max_typos)
+}
+
+/// How well `repo` matches the lowercase `query`, 0 best, or `None` when it does not match at all.
+fn rate_repo(query: &str, repo: &str) -> Option<u8> {
+    let full = repo.to_lowercase();
+    let name = full.split_once('/').map_or(full.as_str(), |(_, n)| n);
+    let query_chars: Vec<char> = query.chars().collect();
+    let full_chars: Vec<char> = full.chars().collect();
+    if name.starts_with(query) {
+        return Some(0);
+    }
+    if full.contains(query) {
+        return Some(1);
+    }
+    if has_letters_in_order(&query_chars, &full_chars) {
+        return Some(2);
+    }
+    let max_typos = count_allowed_typos(query_chars.len());
+    let name_chars: Vec<char> = name.chars().collect();
+    let starts_near = |text: &[char]| starts_within_typos(&query_chars, text, max_typos);
+    (max_typos > 0 && (starts_near(&full_chars) || starts_near(&name_chars))).then_some(3)
+}
+
+/// The repositories in `repos` that match `query`, best first, ignoring case: the name starts with the
+/// query; owner/name contains it; its letters appear in order with gaps; or owner/name or the name
+/// starts within a few typos of it (see `count_allowed_typos`). Ties keep the order of `repos`.
+pub fn rank_repos(query: &str, repos: Vec<String>) -> Vec<String> {
+    let query = query.to_lowercase();
+    let mut ranked: Vec<(u8, String)> = repos.into_iter().filter_map(|repo| Some((rate_repo(&query, &repo)?, repo))).collect();
+    // Stable, so ties keep the input order.
+    ranked.sort_by_key(|(tier, _)| *tier);
+    ranked.into_iter().map(|(_, repo)| repo).collect()
+}
+
 /// The folder name a clone of `repo` gets, if `repo` is `owner/name` or an https, git@ or ssh clone
 /// URL. Anything else, including text starting with `-` or holding whitespace, is refused.
 pub fn repo_name(repo: &str) -> Result<&str, String> {
@@ -1661,7 +1729,7 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adds_nothing, clean_pools, merged_into_open, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+        adds_nothing, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
     };
     use serde_json::Value;
     use std::path::{Path, PathBuf};
@@ -2397,6 +2465,60 @@ case \"$2\" in -X) f=gh-delete ;; *) f=gh-ref ;; esac\n[ -f \"$d/$f\" ] || { ech
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].starts_with("The local branch `b` was not deleted: "), "{notes:?}");
         assert!(has_branch(&dir, "b"));
+    }
+
+    fn rank(query: &str, repos: &[&str]) -> Vec<String> {
+        rank_repos(query, repos.iter().map(|r| r.to_string()).collect())
+    }
+
+    #[test]
+    fn rank_repos_orders_by_tier() {
+        let repos = ["acme/widgets", "acme/harness-ui", "will/my-harness", "will/hxarxnxexsxs", "will/harnes", "will/other"];
+        // Name prefix, then owner/name substring, then letters in order, then a typo.
+        assert_eq!(rank("harness", &repos), ["acme/harness-ui", "will/my-harness", "will/hxarxnxexsxs", "will/harnes"]);
+    }
+
+    #[test]
+    fn rank_repos_ignores_case_and_matches_the_owner() {
+        assert_eq!(rank("ACME/W", &["will/x", "Acme/Widgets"]), ["Acme/Widgets"]);
+        assert_eq!(rank("acme", &["will/x", "acme/x"]), ["acme/x"]);
+    }
+
+    #[test]
+    fn rank_repos_typo_thresholds() {
+        // Under 3 letters: no typos.
+        assert!(rank("xb", &["o/ab"]).is_empty());
+        // 3 and 4 letters: one typo, not two.
+        assert_eq!(rank("hxrn", &["o/harness"]), ["o/harness"]);
+        assert!(rank("hxxn", &["o/harness"]).is_empty());
+        // From 5 letters: two typos, not three.
+        assert_eq!(rank("hxxness", &["o/harness"]), ["o/harness"]);
+        assert!(rank("hxxxess", &["o/harness"]).is_empty());
+    }
+
+    #[test]
+    fn rank_repos_typo_allows_a_length_change_of_one() {
+        // A dropped letter and an extra letter, each against the name cut a letter longer or shorter.
+        assert_eq!(rank("hrness", &["o/harness"]), ["o/harness"]);
+        assert_eq!(rank("hazrnesq", &["o/harness"]), ["o/harness"]);
+    }
+
+    #[test]
+    fn rank_repos_counts_a_swap_as_one_edit() {
+        assert_eq!(edit_distance(&['a', 'b'], &['b', 'a']), 1);
+        // "ahrn" is "harn" with its first two letters swapped: one edit, within a 4-letter query's one typo.
+        assert_eq!(rank("ahrn", &["o/harness"]), ["o/harness"]);
+    }
+
+    #[test]
+    fn rank_repos_ties_keep_input_order() {
+        assert_eq!(rank("a", &["o/ab", "o/aa", "o/ac"]), ["o/ab", "o/aa", "o/ac"]);
+    }
+
+    #[test]
+    fn rank_repos_handles_non_ascii() {
+        assert_eq!(rank("élan", &["o/élanx", "o/ëlan"]), ["o/élanx", "o/ëlan"]);
+        assert!(rank("日本語の", &["o/日本"]).is_empty());
     }
 
     fn line(kind: &'static str, text: &str, old: Option<u32>, new: Option<u32>) -> super::DiffLine {

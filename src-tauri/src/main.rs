@@ -224,6 +224,7 @@ fn main() {
             commands::projects::add_folder,
             commands::projects::remove_folder,
             commands::projects::repo_suggestions,
+            commands::projects::rank_repos,
             commands::projects::folder_options,
             commands::projects::clone_repo,
             commands::terminals::start_assistant,
