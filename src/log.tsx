@@ -492,6 +492,7 @@ function LogView({
                 return e.length ? (
                   <div key={e[0].key} className="log-row">
                     <span className="log-steps">
+                      <span className="log-steps-label">Tool calls:</span>
                       {e.map((t) => (
                         <span key={t.key} className={`step ${TOOL_FAMILY[t.name] ?? ""}`} title={`${toolName(t.name)} ${t.arg}`}>
                           {toolMark(t.name)}
