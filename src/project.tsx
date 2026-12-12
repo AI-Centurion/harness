@@ -308,6 +308,7 @@ function SessionPanel({
   cwds,
   open,
   worktreePrsOnly,
+  dependabotPrs,
   sessionsFetches,
   sessionsBusy,
   view,
@@ -338,6 +339,8 @@ function SessionPanel({
   cwds: string[];
   open: boolean;
   worktreePrsOnly: boolean;
+  // Dependabot's pull requests count as ones I am involved in.
+  dependabotPrs: boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
   view: View | null;
@@ -508,13 +511,14 @@ function SessionPanel({
   const isOpen = (p: FolderPr) => view?.session === rowKey && view.pr === p.number && view.cwd === p.cwd;
   // A branch in its own repository, as working trees and pull requests are matched by both.
   const at = (cwd: string, branch: string | null) => `${cwd}\n${branch}`;
-  // With the option on, only pull requests I am involved in (author, reviewer, commenter, or branch checked
-  // out in a linked working tree), plus the open one, until "Show all" appends the others;
+  // With the option on, only pull requests I am involved in (author, reviewer, commenter, branch checked
+  // out in a linked working tree, or Dependabot's when the project's setting is on), plus the open one, until "Show all" appends the others;
   // unfiltered until a repository loads. The Branches group still uses the full list.
   const [prsAll, setPrsAll] = useState(false);
   const trees = repoList.flatMap((r) => r.worktrees.map((w) => at(r.cwd, w.branch)));
   // Also with the option off, a relevant pull request's title wraps instead of being cut off.
-  const relevant = (p: FolderPr) => p.involved !== false || commentedOn(p) || trees.includes(at(p.cwd, p.headRefName));
+  const relevant = (p: FolderPr) =>
+    p.involved !== false || (dependabotPrs && !!p.dependabot) || commentedOn(p) || trees.includes(at(p.cwd, p.headRefName));
   // The pull request poll above outlives this render; it reads the latest test through the ref.
   const relevantRef = useRef(relevant);
   const verdicts = useVerdicts();
@@ -1371,6 +1375,7 @@ function ProjectRow({
                 <li key={r.key}>
                   <SessionPanel
                     project={project.id}
+                    dependabotPrs={project.dependabot_prs}
                     rowKey={r.key}
                     folders={project.folders.map((f) => f.path)}
                     onRemoveFolder={removeFolder}
@@ -1420,6 +1425,7 @@ function ProjectRow({
                 {s && (
                   <SessionPanel
                     project={project.id}
+                    dependabotPrs={project.dependabot_prs}
                     session={s}
                     rowKey={r.key}
                     cwds={r.cwds}

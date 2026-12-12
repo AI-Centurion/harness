@@ -553,7 +553,7 @@ export function CloudDialog({
 // The account choice that means Automatic; accounts::AUTO in Rust.
 const AUTO = "@auto";
 // `account` is AUTO, "" for the main login, or a saved account; `accounts` are the saved names to choose from.
-type ProjectSettings = { instructions: string; account: string; accounts: string[] };
+type ProjectSettings = { instructions: string; account: string; accounts: string[]; dependabotPrs: boolean };
 
 // The queue item that asks a worker to move a project's instructions into its repository's CLAUDE.md.
 const moveToClaudeMdPrompt = (path: string, text: string) => `Please add the standing instructions below to the CLAUDE.md at the root of the repository in ${path}. Create CLAUDE.md if it does not exist.
@@ -570,14 +570,16 @@ The instructions are everything between the BEGIN and END lines:
 ${text}
 ----- END INSTRUCTIONS -----`;
 
-// `onAccount` stores a changed account.
+// `onAccount` stores a changed account, `onDependabotPrs` a changed Dependabot switch.
 export function ProjectSettingsDialog({
   project,
   onAccount,
+  onDependabotPrs,
   onClose,
 }: {
   project: Project;
   onAccount: (account: string) => Promise<void>;
+  onDependabotPrs: (on: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
@@ -615,11 +617,12 @@ export function ProjectSettingsDialog({
         Promise.all([
           invoke<{ instructions: string }>("get_project_settings", { id: project.id }),
           invoke<string[]>("list_claude_accounts"),
-        ]).then(([s, accounts]) => ({ ...s, account: project.automatic ? AUTO : project.account ?? "", accounts }))
+        ]).then(([s, accounts]) => ({ ...s, account: project.automatic ? AUTO : project.account ?? "", accounts, dependabotPrs: project.dependabot_prs }))
       }
       save={async (s) => {
         await invoke("save_project_settings", { id: project.id, instructions: s.instructions });
         if (s.account !== (project.automatic ? AUTO : project.account ?? "")) await onAccount(s.account);
+        if (s.dependabotPrs !== project.dependabot_prs) await onDependabotPrs(s.dependabotPrs);
       }}
       onClose={onClose}
       actions={(settings, setSettings) => (
@@ -695,6 +698,22 @@ export function ProjectSettingsDialog({
             Automatic starts sessions on the first account with usage left and moves to the next when one reaches its
             limit; the project's menu turns it on or off too. Agents already running keep their account; the ones started
             after saving use the new one. Sessions on an added account cannot use Remote Control or the claude.ai connectors.
+          </p>
+          <div className="settings-row">
+            <label>
+              <input
+                type="checkbox"
+                aria-describedby="dependabot-help"
+                disabled={!settings}
+                checked={settings?.dependabotPrs ?? true}
+                onChange={(e) => settings && setSettings({ ...settings, dependabotPrs: e.target.checked })}
+              />{" "}
+              Show Dependabot pull requests
+            </label>
+          </div>
+          <p id="dependabot-help" className="muted">
+            Lists Dependabot's pull requests with yours and the ones you review, and counts them beside the project's name
+            when they are ready to merge.
           </p>
         </>
       )}

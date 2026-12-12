@@ -1105,7 +1105,8 @@ export default function App() {
       const list = (p.id === selectedId ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [];
       const trees = worktreesOf[c] ?? swept[c]?.worktrees ?? [];
       // As SessionPanel's `relevant`, less "commented on", which the sweep does not fetch.
-      const involved = (pr: PullRequest) => pr.involved !== false || trees.some((w) => w.branch === pr.headRefName);
+      const involved = (pr: PullRequest) =>
+        pr.involved !== false || (p.dependabot_prs && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
       return list
         .filter((pr) => involved(pr) && readyToMerge(pr, workers.filter((w) => w.project_id === p.id)))
         .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
@@ -1850,6 +1851,10 @@ export default function App() {
             onAccount={async (account) => {
               await invoke("set_project_account", { id: dialogProject.id, account });
               await Promise.all([load(), loadTmux()]);
+            }}
+            onDependabotPrs={async (on) => {
+              await invoke("set_project_dependabot_prs", { id: dialogProject.id, on });
+              await load();
             }}
             onClose={closeDialog}
           />

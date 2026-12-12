@@ -27,6 +27,8 @@ pub struct Project {
     pub automatic: bool,
     /// Its queue workers and conversations start with the Production rules (tmux::PRODUCTION_RULES).
     pub production: bool,
+    /// Dependabot's open pull requests count among the ones that concern the user: listed and counted when ready.
+    pub dependabot_prs: bool,
     /// Its estimated percent of its account's five-hour and weekly limits (see `usage::shares`); set by `list_projects` only.
     pub usage: Option<[f64; 2]>,
     /// Its queue items in every section (working and Next): the rows `queue_items` returns.
@@ -362,6 +364,11 @@ pub fn production_key(id: &str) -> String {
     format!("project_production:{id}")
 }
 
+/// The settings key of a project's Dependabot pull requests switch: "0" when off, on when never saved.
+pub fn dependabot_prs_key(id: &str) -> String {
+    format!("project_dependabot_prs:{id}")
+}
+
 /// Removes the project's rows and its instructions in one transaction; nothing on disk changes.
 pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     // Unchecked because the shared connection is only ever borrowed immutably.
@@ -371,7 +378,7 @@ pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.
     tx.execute(&format!("UPDATE queue_items SET archived_at = {NOW}, deleted = 1 WHERE project_id = ?1 AND archived_at IS NULL"), [id]).map_err(err)?;
-    for key in [instructions_key(id), state_key(id), account_key(id), automatic_key(id), production_key(id)] {
+    for key in [instructions_key(id), state_key(id), account_key(id), automatic_key(id), production_key(id), dependabot_prs_key(id)] {
         tx.execute("DELETE FROM settings WHERE key = ?1", [key]).map_err(err)?;
     }
     if tx.execute("DELETE FROM projects WHERE id = ?1", [id]).map_err(err)? == 0 {
@@ -1882,6 +1889,7 @@ fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, Str
         None => get_setting(conn, AUTOMATIC)?.as_deref() != Some("false"),
     };
     project.production = get_setting(conn, &production_key(&project.id))?.as_deref() == Some("1");
+    project.dependabot_prs = get_setting(conn, &dependabot_prs_key(&project.id))?.as_deref() != Some("0");
     project.queue = conn
         .query_row("SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL", [&project.id], |r| r.get::<_, i64>(0))
         .map_err(err)? as usize;
@@ -1902,6 +1910,7 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
         account: None,
         automatic: false,
         production: false,
+        dependabot_prs: true,
         usage: None,
         queue: 0,
     })
