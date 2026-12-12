@@ -60,47 +60,6 @@ export function ConnectDialog({
 // Kept for the app run, so the dialog suggests at once when opened again; refreshed on each open.
 let repoCache: string[] = [];
 
-// Restricted edit distance: insertions, deletions, substitutions and swaps of neighbours.
-function editDistance(a: string, b: string): number {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-  return d[a.length][b.length];
-}
-
-// Best first, ignoring case: the name starts with the query; owner/name contains it; its letters
-// appear in order with gaps; one typo (two from 5 letters, none under 3) against owner/name or
-// the name, cut to the query's length give or take one letter. Ties keep gh's order.
-function rankRepos(query: string, repos: string[]): string[] {
-  const q = query.toLowerCase();
-  const typos = q.length < 3 ? 0 : q.length < 5 ? 1 : 2;
-  const inOrder = (s: string) => {
-    let i = 0;
-    for (const c of s) if (c === q[i]) i++;
-    return i === q.length;
-  };
-  const typo = (s: string) =>
-    [-1, 0, 1].some((n) => editDistance(q, s.slice(0, q.length + n)) <= typos);
-  const rank = (repo: string) => {
-    const full = repo.toLowerCase();
-    const name = full.slice(full.indexOf("/") + 1);
-    if (name.startsWith(q)) return 0;
-    if (full.includes(q)) return 1;
-    if (inOrder(full)) return 2;
-    if (typos && (typo(full) || typo(name))) return 3;
-    return 4;
-  };
-  return repos
-    .map((repo) => ({ repo, rank: rank(repo) }))
-    .filter((r) => r.rank < 4)
-    .sort((a, b) => a.rank - b.rank)
-    .map((r) => r.repo);
-}
-
 // Clones a GitHub repository into the project's folder. Suggests the repositories `gh` can see;
 // any owner/name or clone URL can be typed instead.
 export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promise<string | null>; onClose: () => void }) {
@@ -124,10 +83,22 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
 
   const typed = repo.trim().toLowerCase();
   // Nothing for a clone URL, nor once the text is a suggestion exactly.
-  const matches =
-    listOpen && !cloning && typed && !/^(https?:|git@|ssh:)/.test(typed) && !repos.some((r) => r.toLowerCase() === typed)
-      ? rankRepos(typed, repos).slice(0, 8)
-      : [];
+  const suggest =
+    listOpen && !cloning && !!typed && !/^(https?:|git@|ssh:)/.test(typed) && !repos.some((r) => r.toLowerCase() === typed);
+  const [ranked, setRanked] = useState<string[]>([]);
+  useEffect(() => {
+    if (!suggest) return;
+    let current = true;
+    invoke<string[]>("rank_repos", { query: typed, repos }).then(
+      (r) => current && setRanked(r.slice(0, 8)),
+      () => current && setRanked([]),
+    );
+    // A reply to earlier text is dropped.
+    return () => {
+      current = false;
+    };
+  }, [suggest, typed, repos]);
+  const matches = suggest ? ranked : [];
   const highlighted = matches[active];
 
   function pick(r: string) {

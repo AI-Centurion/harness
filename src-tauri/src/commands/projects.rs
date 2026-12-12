@@ -105,6 +105,12 @@ pub(crate) async fn repo_suggestions(app: AppHandle) -> Result<Vec<String>, Stri
     tauri::async_runtime::spawn_blocking(move || git::repo_suggestions(&home)).await.map_err(|e| e.to_string())?
 }
 
+/// The repositories in `repos` that match what was typed, best first, for the clone dialog.
+#[tauri::command]
+pub(crate) fn rank_repos(query: String, repos: Vec<String>) -> Vec<String> {
+    git::rank_repos(&query, repos)
+}
+
 /// Clones `repo` into `<project folder>/<repository name>` and returns that path; a folder already
 /// there that is a git repository is used as it is. Adding and starting it is left to the caller.
 #[tauri::command]

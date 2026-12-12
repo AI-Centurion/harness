@@ -1406,6 +1406,67 @@ pub fn repo_suggestions(home: &Path) -> Result<Vec<String>, String> {
     Ok(out.lines().map(String::from).collect())
 }
 
+/// Restricted edit distance: insertions, deletions, substitutions and swaps of neighbours.
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut d: Vec<Vec<usize>> = (0..=a.len()).map(|i| (0..=b.len()).map(|j| if i == 0 { j } else if j == 0 { i } else { 0 }).collect()).collect();
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
+/// The repositories in `repos` that match `query`, best first, ignoring case: the name starts with the
+/// query; owner/name contains it; its letters appear in order with gaps; one typo (two from 5 letters,
+/// none under 3) against owner/name or the name, cut to the query's length give or take one letter.
+/// Ties keep the order of `repos`.
+pub fn rank_repos(query: &str, repos: Vec<String>) -> Vec<String> {
+    let q: Vec<char> = query.to_lowercase().chars().collect();
+    let typos = match q.len() {
+        0..3 => 0,
+        3..5 => 1,
+        _ => 2,
+    };
+    let in_order = |s: &[char]| {
+        let mut i = 0;
+        for c in s {
+            if q.get(i) == Some(c) {
+                i += 1;
+            }
+        }
+        i == q.len()
+    };
+    let typo = |s: &[char]| {
+        [q.len().saturating_sub(1), q.len(), q.len() + 1].iter().any(|&n| edit_distance(&q, &s[..n.min(s.len())]) <= typos)
+    };
+    let rank = |repo: &str| {
+        let full = repo.to_lowercase();
+        let name = full.split_once('/').map_or(full.as_str(), |(_, n)| n);
+        let query: String = q.iter().collect();
+        let chars: Vec<char> = full.chars().collect();
+        let name_chars: Vec<char> = name.chars().collect();
+        if name.starts_with(&query) {
+            0
+        } else if full.contains(&query) {
+            1
+        } else if in_order(&chars) {
+            2
+        } else if typos > 0 && (typo(&chars) || typo(&name_chars)) {
+            3
+        } else {
+            4
+        }
+    };
+    let mut ranked: Vec<(u8, String)> = repos.into_iter().map(|r| (rank(&r), r)).filter(|(k, _)| *k < 4).collect();
+    // Stable, so ties keep the input order.
+    ranked.sort_by_key(|(k, _)| *k);
+    ranked.into_iter().map(|(_, r)| r).collect()
+}
+
 /// The folder name a clone of `repo` gets, if `repo` is `owner/name` or an https, git@ or ssh clone
 /// URL. Anything else, including text starting with `-` or holding whitespace, is refused.
 pub fn repo_name(repo: &str) -> Result<&str, String> {
@@ -1476,7 +1537,7 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adds_nothing, clean_pools, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+        adds_nothing, clean_pools, origin_is, origin_owner_name, rank_repos, edit_distance, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
     };
     use serde_json::Value;
     use std::path::{Path, PathBuf};
@@ -2200,5 +2261,59 @@ case \"$2\" in -X) f=gh-delete ;; *) f=gh-ref ;; esac\n[ -f \"$d/$f\" ] || { ech
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].starts_with("The local branch `b` was not deleted: "), "{notes:?}");
         assert!(has_branch(&dir, "b"));
+    }
+
+    fn rank(query: &str, repos: &[&str]) -> Vec<String> {
+        rank_repos(query, repos.iter().map(|r| r.to_string()).collect())
+    }
+
+    #[test]
+    fn rank_repos_orders_by_tier() {
+        let repos = ["acme/widgets", "acme/harness-ui", "will/my-harness", "will/hxarxnxexsxs", "will/harnes", "will/other"];
+        // Name prefix, then owner/name substring, then letters in order, then a typo.
+        assert_eq!(rank("harness", &repos), ["acme/harness-ui", "will/my-harness", "will/hxarxnxexsxs", "will/harnes"]);
+    }
+
+    #[test]
+    fn rank_repos_ignores_case_and_matches_the_owner() {
+        assert_eq!(rank("ACME/W", &["will/x", "Acme/Widgets"]), ["Acme/Widgets"]);
+        assert_eq!(rank("acme", &["will/x", "acme/x"]), ["acme/x"]);
+    }
+
+    #[test]
+    fn rank_repos_typo_thresholds() {
+        // Under 3 letters: no typos.
+        assert!(rank("xb", &["o/ab"]).is_empty());
+        // 3 and 4 letters: one typo, not two.
+        assert_eq!(rank("hxrn", &["o/harness"]), ["o/harness"]);
+        assert!(rank("hxxn", &["o/harness"]).is_empty());
+        // From 5 letters: two typos, not three.
+        assert_eq!(rank("hxxness", &["o/harness"]), ["o/harness"]);
+        assert!(rank("hxxxess", &["o/harness"]).is_empty());
+    }
+
+    #[test]
+    fn rank_repos_typo_allows_a_length_change_of_one() {
+        // A dropped letter and an extra letter, each against the name cut a letter longer or shorter.
+        assert_eq!(rank("hrness", &["o/harness"]), ["o/harness"]);
+        assert_eq!(rank("hazrnesq", &["o/harness"]), ["o/harness"]);
+    }
+
+    #[test]
+    fn rank_repos_counts_a_swap_as_one_edit() {
+        assert_eq!(edit_distance(&['a', 'b'], &['b', 'a']), 1);
+        // "ahrn" is "harn" with its first two letters swapped: one edit, within a 4-letter query's one typo.
+        assert_eq!(rank("ahrn", &["o/harness"]), ["o/harness"]);
+    }
+
+    #[test]
+    fn rank_repos_ties_keep_input_order() {
+        assert_eq!(rank("a", &["o/ab", "o/aa", "o/ac"]), ["o/ab", "o/aa", "o/ac"]);
+    }
+
+    #[test]
+    fn rank_repos_handles_non_ascii() {
+        assert_eq!(rank("élan", &["o/élanx", "o/ëlan"]), ["o/élanx", "o/ëlan"]);
+        assert!(rank("日本語の", &["o/日本"]).is_empty());
     }
 }
