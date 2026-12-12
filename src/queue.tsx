@@ -521,9 +521,9 @@ function QueueColumn({
   const waiting = (i: QueueItem) => !hasWorker(i) && i.state !== "review" && i.state !== "clarify";
   const overnight = items.filter((i) => i.overnight && waiting(i));
   const next = items.filter((i) => !i.overnight && waiting(i));
-  // A section's heading, in the colour of its rows' dots; while Archive is open, the only thing the section shows,
+  // A section's heading, coloured by its class; while Archive is open, the only thing the section shows,
   // and a button that closes Archive.
-  const heading = (label: string, dot: "asking" | "unread") => (
+  const heading = (label: string, dot: "clarify" | "working" | "review" | "unread") => (
     <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={() => setArchive(false)}>{label}</button> : label}</h3>
   );
   const list = (section: QueueItem[], to?: string) => !archive && <ol className="list">{section.map((i, n) => row(i, section, n, to))}</ol>;
@@ -608,21 +608,15 @@ function QueueColumn({
           {error}
         </p>
       )}
-      {clarify.length > 0 && (
-        <section className="queue-section">
-          {heading("Clarify", "asking")}
-          {list(clarify)}
-        </section>
-      )}
       {review.length > 0 && (
         <section className="queue-section">
-          {heading("Review", "unread")}
+          {heading("Review", "review")}
           {list(review)}
         </section>
       )}
       <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
         <div className="queue-section-head">
-          {heading("Working", "asking")}
+          {heading("Working", "working")}
           {limit && !archive && (
             <select aria-label="Items worked on at a time" title="Items worked on at a time" value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
               {Array.from({ length: limit[1] + 1 }, (_, n) => (
@@ -639,6 +633,12 @@ function QueueColumn({
         {heading("Next", "unread")}
         {next.length ? list(next, "next") : !archive && <p className="muted queue-empty">Nothing here.</p>}
       </section>
+      {clarify.length > 0 && (
+        <section className="queue-section">
+          {heading("Clarify", "clarify")}
+          {list(clarify)}
+        </section>
+      )}
       <section className={drag?.to === "overnight" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="overnight">
         {heading("Overnight", "unread")}
         {overnight.length ? list(overnight, "overnight") : !archive && <p className="muted queue-empty">Nothing here.</p>}
