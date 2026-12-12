@@ -414,10 +414,13 @@ type QueueItem = {
   // "stopped": the user ended its worker; "checks": its pull request is open and its worker is kept while the checks run;
   // "review": its pull request is open and its checks passed; its worker is closed, and it waits for the merge;
   // "talking": a conversation from the Chat button, never in the queue;
-  // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it.
-  state: "triaging" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
+  // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it;
+  // "clarify": the triager found it unclear; nothing starts until a conversation with the user answers `clarify`.
+  state: "triaging" | "clarify" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
   text: string;
   images: string[];
+  // The triager's questions while in "clarify"; empty otherwise.
+  clarify: string[];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.
   name: string | null;
   description: string | null;

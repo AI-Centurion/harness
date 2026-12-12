@@ -2769,6 +2769,57 @@ li.muted,
   font-weight: 600;
 }
 
+/* Each heading in the colour of its rows' dots: red where items wait on the user, blue where they change unseen. */
+.queue-section h3.queue-heading-asking {
+  color: var(--badge);
+}
+
+.queue-section h3.queue-heading-unread {
+  color: var(--unread);
+}
+
+/* A heading that is a button (Archive, and the others while Archive is open) still reads as a heading. */
+.queue-section h3 button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.queue-section h3 button:hover {
+  text-decoration: underline;
+}
+
+.queue-archive h3 button::after {
+  content: " ▸";
+}
+
+.queue-archive h3 button[aria-expanded="true"]::after {
+  content: " ▾";
+}
+
+/* Archive sits at the bottom of the column; open, the other sections pack above it as headings only. */
+.queue-archive {
+  margin-top: auto;
+}
+
+.queue.archive-open .queue-section:not(.queue-archive) {
+  padding: 0;
+}
+
+.queue.archive-open .queue-section:not(.queue-archive) h3,
+.queue.archive-open .queue-section-head {
+  padding-bottom: 0;
+}
+
+.queue.archive-open .queue-archive {
+  flex: 1;
+  margin-top: 0;
+  border-top: 1px solid var(--border);
+}
+
 .queue-section-head {
   display: flex;
   align-items: center;
@@ -2853,6 +2904,10 @@ li.muted,
 
 .queue-item.stopped {
   border-left-color: var(--warn);
+}
+
+.queue-item.clarify {
+  border-left-color: var(--badge);
 }
 
 .queue-item.working,

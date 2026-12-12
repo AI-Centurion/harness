@@ -1129,9 +1129,14 @@ export default function App() {
     return [own, ...old, ...cloud, ...linked];
   }
   // What the project's red count counts: each session and each queue worker waiting on the user (a question, a
-  // permission prompt, a secret request), as the view or item id that opens it, and each pull request ready to merge.
+  // permission prompt, a secret request), and each item whose triager has questions for the user, as the view or item
+  // id that opens it, and each pull request ready to merge.
   const waitingTargets = (p: Project) => {
     const asking = workers.filter((w) => w.project_id === p.id && w.agent_asking);
+    // An item whose questions conversation is asking already counts once, as that conversation.
+    const clarify = allQueue.filter(
+      (i) => i.project_id === p.id && i.state === "clarify" && !asking.some((w) => w.parent_id === i.id && w.spawn_kind === "clarify"),
+    );
     // A worker's session listed as a row too counts once, as the worker.
     const rows = projectRows(p).flatMap((r) =>
       r.session && !asking.some((w) => w.worker_session_id && w.worker_session_id === r.session!.sessionId) ? [{ key: r.key, session: r.session }] : [],
@@ -1148,7 +1153,7 @@ export default function App() {
         .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
     });
     return {
-      questions: [...rows.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id)],
+      questions: [...rows.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id), ...clarify.map((i) => i.id)],
       prs,
     };
   };
@@ -1389,6 +1394,18 @@ export default function App() {
       return false;
     }
   }
+  // Opens the conversation that answers clarify item `id`'s questions, starting it on Opus the first time.
+  async function openClarify(id: number) {
+    try {
+      const item = await invoke<QueueItem>("open_clarify", { id });
+      setQueueError(null);
+      setAllQueue((w) => (w.some((i) => i.id === item.id) ? w : [...w, item]));
+      setBriefId(item.id);
+      setShowBrief(false);
+    } catch (e) {
+      setQueueError(String(e));
+    }
+  }
   // The tmux session shown below an agent's tab bar (its Terminal tab); null shows the transcript.
   const [paneTerminal, setPaneTerminal] = useState<string | null>(null);
   useEffect(() => setPaneTerminal(null), [view, briefId, showBrief, selectedId]);
@@ -1460,6 +1477,7 @@ export default function App() {
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
           onPr={(pr, cwd) => (context && setSelectedId(context.id), setView({ session: "project", pr, cwd }))}
+          onClarify={() => openClarify(briefItem.id)}
         />
       ) : (
         <p className="muted">This item is no longer in the queue.</p>

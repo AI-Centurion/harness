@@ -61,11 +61,12 @@ const TOOLS: &[Tool] = &[
     Tool { name: "set_project_production", ask: false, description: "Sets a project to production quality (true) or prototype (false). Queue workers already running keep the rules they started with.", args: &[ID, ("production", "boolean", "True for production quality.")] },
     Tool { name: "add_repository", ask: false, description: "Adds a folder to a project: a GitHub repository as owner/name is cloned into the project's folder first; an absolute path to an existing folder on this Mac is added as it is. A folder that does not exist yet, as an absolute path or a plain name (no slashes, meaning a folder of that name directly in the folders location), is created first, but only inside the folders location set in Harness's Settings and only one level deep: its parent folder must exist.", args: &[ID, ("repository", "string", "owner/name; an absolute folder path; or a plain folder name for a new folder in the folders location.")] },
     Tool { name: "add_task", ask: false, description: "Adds a task to a project's queue, where a worker picks it up. Add the project's folders first.", args: &[ID, ("text", "string", "The task, in the user's words.")] },
-    Tool { name: "list_tasks", ask: false, description: "Lists a project's queue in order: each task's number, state, title and first line. States: triaging, queued, hold, failed, working, checks, work_failed, stopped, proposed.", args: &[ID] },
+    Tool { name: "list_tasks", ask: false, description: "Lists a project's queue in order: each task's number, state, title and first line. States: triaging, clarify, queued, hold, failed, working, checks, work_failed, stopped, proposed.", args: &[ID] },
     Tool { name: "move_task", ask: false, description: "Moves a queued or held task to the bottom of another project's queue, on hold. A task a worker has taken cannot be moved.", args: &[TASK, ("id", "string", "The id of the project to move it to, from list_projects.")] },
     Tool { name: "set_task_status", ask: false, description: "Puts a queued task on hold (hold), or a held task back in the queue in the same place (queued).", args: &[TASK, ("status", "string", "hold or queued.")] },
     Tool { name: "rename_task", ask: false, description: "Sets the title a task shows in the queue. The old title is kept in the task's history.", args: &[TASK, ("name", "string", "The new title, one short line.")] },
     Tool { name: "add_task_note", ask: false, description: "Adds a note, with the time, to a task's history, shown in the task's History section.", args: &[TASK, ("text", "string", "The note.")] },
+    Tool { name: "answer_task_questions", ask: false, description: "For a task in state clarify, whose triager had questions: replaces its text with one that answers them, keeps the old text in the task's history, and sends the task back to triage.", args: &[TASK, ("text", "string", "The task's new text, in the user's words, with the answers in it.")] },
     Tool { name: "set_queue_paused", ask: false, description: "Pauses (true) or resumes (false) a project's queue: while paused no new worker starts in it; workers already running carry on.", args: &[ID, ("paused", "boolean", "True to pause.")] },
     Tool { name: "start_conversation", ask: false, description: "Starts a conversation in a project: a Claude session the user talks to on the project's page, to answer questions or do work.", args: &[ID, ("text", "string", "The first message, in the user's words.")] },
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
@@ -291,6 +292,7 @@ async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<String, String
         "set_task_status" => set_task_status(app, args).await,
         "rename_task" => rename_task(app, args).await,
         "add_task_note" => add_task_note(app, args).await,
+        "answer_task_questions" => answer_task_questions(app, args).await,
         "set_queue_paused" => set_queue_paused(app, args).await,
         "create_project" => create_project(app, args).await,
         "rename_project" => rename_project(app, args).await,
@@ -385,6 +387,13 @@ async fn add_task_note(app: &AppHandle, args: &Value) -> Result<String, String> 
     let note = text(args, "text", MAX_TEXT)?;
     command(app, "add_queue_note", json!({ "id": item.id, "text": note })).await?;
     Ok(format!("Added the note to task {}.", item.id))
+}
+
+async fn answer_task_questions(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let item = task(app, args)?;
+    let new = text(args, "text", MAX_TEXT)?;
+    command(app, "answer_clarify", json!({ "id": item.id, "text": new })).await?;
+    Ok(format!("Task {} has its new text and is being triaged again.", item.id))
 }
 
 /// The window command that takes task `id` from `state` to `to`: none when it is `to` already, an error unless it is `from`.
