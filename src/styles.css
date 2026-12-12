@@ -4189,7 +4189,8 @@ body.resizing {
 
 .ask-choices button[aria-pressed="true"] {
   border-color: var(--agent-say);
-  background: var(--hover);
+  background: color-mix(in srgb, var(--agent-say) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--agent-say);
 }
 
 /* Several questions: one tab each, the open one in orange. */
@@ -4222,6 +4223,23 @@ body.resizing {
 .ask-buttons {
   display: flex;
   gap: 6px;
+}
+
+/* Submit is the main button, Dismiss the secondary one. */
+.ask-buttons .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.ask-buttons .primary:disabled {
+  opacity: 0.5;
+}
+
+.ask-buttons .secondary {
+  background: transparent;
+  color: var(--muted);
 }
 
 /* Copy buttons over the top and bottom right corners of an entry or a code block (.copy-box): on a desktop they
