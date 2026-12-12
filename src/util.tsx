@@ -540,49 +540,19 @@ type Usage = { models: string[]; input: number; output: number; cache_read: numb
 // An archived item a queue item link points at, and whether it was discarded.
 type ArchiveTarget = { id: number; deleted: boolean };
 
-type ArchivedItem = QueueItem & { times: Times; spawned: { before_pr?: number; follow_up?: number }; usage: Usage };
-
-// A count of tokens as a short number: 950, 12k, 3.4M.
-const tokens = (n: number) => (n < 1000 ? `${n}` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`);
-
-// What an item or group used, as one line; empty when nothing was recorded.
-function usageLine(u: Usage) {
-  if (!u.sessions) return "";
-  return [
-    u.models.join(", "),
-    `agent ${span(u.agent_secs)} over ${plural(u.sessions, "session", "sessions")}`,
-    `tokens in ${tokens(u.input)}, out ${tokens(u.output)}, cache read ${tokens(u.cache_read)}, cache write ${tokens(u.cache_write)}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
+// `times_line`, `usage_line`: the item's times and usage as the archive shows them; `group_times_line`, `group_usage_line`:
+// on a group's first item, the same for the group's items added together (db.rs `times_line`, `usage_line`).
+type ArchivedItem = QueueItem & {
+  times: Times;
+  spawned: { before_pr?: number; follow_up?: number };
+  usage: Usage;
+  times_line: string;
+  usage_line: string;
+  group_times_line?: string;
+  group_usage_line?: string;
+};
 
 type ToolCount = { tool: string; program: string; calls: number; items: number };
-
-// A number of seconds as a short span: 40 s, 12 min, 3 h 5 min, 2 d 3 h.
-function span(s: number) {
-  const m = Math.round(s / 60);
-  if (s < 60) return `${Math.round(s)} s`;
-  if (m < 60) return `${m} min`;
-  if (m < 24 * 60) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
-  const h = Math.round(m / 60);
-  return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ""}`;
-}
-
-// The parts of an item's times that are not zero, as one line.
-function timesLine(t: Times) {
-  const parts = [`total ${span(t.total)}`];
-  if (t.queued) parts.push(`queued ${span(t.queued)}`);
-  if (t.working) parts.push(`working ${span(t.working)}`);
-  if (t.waiting) parts.push(`waiting for you ${span(t.waiting)}`);
-  if (t.questions.length) parts.push(`${plural(t.questions.length, "question", "questions")} (${t.questions.map(span).join(", ")})`);
-  if (t.conflict) parts.push(`in conflict ${span(t.conflict)}`);
-  if (t.checks_runs) parts.push(`checks ${span(t.checks)} over ${plural(t.checks_runs, "run", "runs")}${t.checks_failed ? `, ${t.checks_failed} failed` : ""}`);
-  if (t.fixing) parts.push(`fixing checks ${span(t.fixing)}`);
-  const touches = Object.entries(t.touches);
-  if (touches.length) parts.push(`your actions: ${touches.map(([k, n]) => `${k} ${n}`).join(", ")}`);
-  return parts.join(" · ");
-}
 
 // The phone layout (see styles.css) shows the main area full-screen, with the sidebar as a drawer over it.
 const phoneLayout = matchMedia("(max-width: 700px)");
@@ -615,5 +585,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

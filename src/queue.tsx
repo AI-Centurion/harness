@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type Times, timesLine, type ToolCount, unreadKey, type Usage, usageLine, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { ArchiveIcon, GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -663,41 +663,6 @@ function QueueColumn({
   );
 }
 
-// The usage of a group's items added together.
-function sumUsage(us: Usage[]): Usage {
-  const sum = (k: "input" | "output" | "cache_read" | "cache_write" | "agent_secs" | "sessions") => us.reduce((n, u) => n + u[k], 0);
-  return {
-    models: [...new Set(us.flatMap((u) => u.models))],
-    input: sum("input"),
-    output: sum("output"),
-    cache_read: sum("cache_read"),
-    cache_write: sum("cache_write"),
-    agent_secs: sum("agent_secs"),
-    sessions: sum("sessions"),
-  };
-}
-
-// The times of a group's items added together.
-function sumTimes(ts: Times[]): Times {
-  const sum = (k: "total" | "queued" | "working" | "waiting" | "conflict" | "checks" | "checks_runs" | "checks_failed" | "fixing") =>
-    ts.reduce((n, t) => n + t[k], 0);
-  const touches: Record<string, number> = {};
-  for (const t of ts) for (const [k, n] of Object.entries(t.touches)) touches[k] = (touches[k] ?? 0) + n;
-  return {
-    total: sum("total"),
-    queued: sum("queued"),
-    working: sum("working"),
-    waiting: sum("waiting"),
-    conflict: sum("conflict"),
-    questions: ts.flatMap((t) => t.questions),
-    checks: sum("checks"),
-    checks_runs: sum("checks_runs"),
-    checks_failed: sum("checks_failed"),
-    fixing: sum("fixing"),
-    touches,
-  };
-}
-
 // Archived items by group, in the order of each group's newest item; the group's first item leads it.
 function archiveGroups(items: ArchivedItem[]) {
   const groups = new Map<number, ArchivedItem[]>();
@@ -820,8 +785,8 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
                   <>
                     <p className="muted queue-archive-group">
                       Group of {rest.length + 1}: spawned {spawned.before_pr ?? 0} before the pull request and {spawned.follow_up ?? 0} after it ·{" "}
-                      {timesLine(sumTimes([head, ...rest].map((i) => i.times)))}
-                      {usageLine(sumUsage([head, ...rest].map((i) => i.usage))) && <> · {usageLine(sumUsage([head, ...rest].map((i) => i.usage)))}</>}
+                      {head.group_times_line}
+                      {head.group_usage_line && <> · {head.group_usage_line}</>}
                     </p>
                     <ol className="list queue-archive-spawned">
                       {rest.map((i) => (

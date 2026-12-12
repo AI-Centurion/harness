@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { invoke } from "./transport";
-import { type ArchivedItem, plural, type Project, span, timesLine, type ToolCount, usageLine } from "./util";
+import { type ArchivedItem, plural, type Project, type ToolCount } from "./util";
 import { Markdown } from "./markdown";
 
 // When an ISO time was, as a short local date and time.
@@ -21,12 +21,13 @@ type Metrics = {
   discarded: number;
   conversations: number;
   times: Record<string, number>;
+  time_texts: Record<string, string>;
   touches: { kind: string; count: number; items: number }[];
   tokens: { model: string; input: number; output: number; cache_read: number; cache_write: number }[];
   tools: ToolCount[];
   spawned: { before_pr?: number; follow_up?: number };
   models: string[];
-  daily: { day: string; finished: number; queued: number; checks: number }[];
+  daily: { day: string; finished: number; queued: number; checks: number; queued_text: string; checks_text: string }[];
 };
 
 const timeLabels: [string, string][] = [
@@ -123,16 +124,17 @@ function Bars({ rows, open }: { rows: (Slice & { text: string })[]; open: (key: 
 }
 
 // One vertical bar per day, sized to the largest value, with the first and last days under it; a bar opens that day's items.
-function Timeline({ days, value, text, series, open }: { days: Metrics["daily"]; value: (d: Metrics["daily"][number]) => number; text: (n: number) => string; series: number; open: (key: string, label: string) => void }) {
-  const max = Math.max(...days.map(value), 0);
+function Timeline({ days, value, text, series, open }: { days: Metrics["daily"]; value: (d: Metrics["daily"][number]) => number; text: (d: Metrics["daily"][number]) => string; series: number; open: (key: string, label: string) => void }) {
+  const top = days.reduce((a, d) => (value(d) > value(a) ? d : a));
+  const max = value(top);
   return (
     <div className="metrics-timeline">
-      <span className="metrics-timeline-max">{text(max)}</span>
+      <span className="metrics-timeline-max">{text(top)}</span>
       {/* One unit of width per day; the bars stretch to the card. */}
       <svg viewBox={`0 0 ${days.length} 100`} preserveAspectRatio="none">
         {days.map((d, i) => {
           const v = value(d);
-          const label = `${d.day}: ${text(v)}`;
+          const label = `${d.day}: ${text(d)}`;
           return (
             <g key={d.day} aria-label={label} {...press(() => open(`day:${d.day}`, `Finished ${d.day}`))}>
               <rect x={i} y={0} width={1} height={100} className="metrics-timeline-hit" />
@@ -273,21 +275,21 @@ function MetricsPane({ project, onClose }: { project: Project; onClose: () => vo
                 open={open}
                 rows={timeLabels.map(([k, label]) => {
                   const t = m.times[k] ?? 0;
-                  return { key: `time:${k}`, label, value: t, text: `${span(t)} · ${span(per(t))} per item` };
+                  return { key: `time:${k}`, label, value: t, text: m.time_texts[k] };
                 })}
               />
             </div>
             <div className="metrics-card wide">
               <h3>Completed per day</h3>
-              {m.daily.length === 0 ? none : <Timeline days={m.daily} value={(d) => d.finished} text={num} series={1} open={open} />}
+              {m.daily.length === 0 ? none : <Timeline days={m.daily} value={(d) => d.finished} text={(d) => num(d.finished)} series={1} open={open} />}
             </div>
             <div className="metrics-card wide">
               <h3>Time in queue per day</h3>
-              {m.daily.length === 0 ? none : <Timeline days={m.daily} value={(d) => d.queued} text={span} series={2} open={open} />}
+              {m.daily.length === 0 ? none : <Timeline days={m.daily} value={(d) => d.queued} text={(d) => d.queued_text} series={2} open={open} />}
             </div>
             <div className="metrics-card wide">
               <h3>GitHub Actions time per pull request</h3>
-              {m.daily.length === 0 ? none : <Timeline days={m.daily} value={(d) => d.checks} text={span} series={3} open={open} />}
+              {m.daily.length === 0 ? none : <Timeline days={m.daily} value={(d) => d.checks} text={(d) => d.checks_text} series={3} open={open} />}
             </div>
             <div className="metrics-card">
               <h3>Your touch points</h3>
@@ -382,8 +384,8 @@ function ArchiveRow({ i }: { i: ArchivedItem }) {
           Added {at(i.created_at)} · archived {at(i.archived_at)}
           {i.mode && <> · {i.mode}</>}
         </span>
-        <span className="muted">{timesLine(i.times)}</span>
-        {i.usage.sessions > 0 && <span className="muted">{usageLine(i.usage)}</span>}
+        <span className="muted">{i.times_line}</span>
+        {i.usage.sessions > 0 && <span className="muted">{i.usage_line}</span>}
       </summary>
       {i.worker_report ? <Markdown text={i.worker_report} /> : <p className="muted">No report.</p>}
     </details>
