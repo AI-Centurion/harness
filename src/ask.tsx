@@ -4,11 +4,13 @@ import { type Asked } from "./util";
 import { Markdown } from "./markdown";
 
 // An agent's unanswered question at the end of its log: a button per choice and, for a single choice, a field for
-// another answer. Answering presses the keys in its terminal (`answer_question`); a lone single choice answers on click.
+// another answer, with several questions in tabs. Answering presses the keys in its terminal (`answer_question`); a
+// lone single choice answers on click. Dismiss presses Escape there (`interrupt_pane`), which turns the question down.
 export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | undefined }) {
   const questions = asked.questions;
   const [picks, setPicks] = useState<number[][]>(() => questions.map(() => []));
   const [other, setOther] = useState<string[]>(() => questions.map(() => ""));
+  const [tab, setTab] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sendAnswers = (chosen: number[][], typed: string[]) => {
@@ -33,13 +35,25 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
     setOther(replaceAt(other, i, text));
     setPicks(replaceAt(picks, i, []));
   };
+  const dismiss = () => {
+    if (!pane) return;
+    setSending(true);
+    setError(null);
+    invoke("interrupt_pane", { pane }).catch((e) => {
+      setError(String(e));
+      setSending(false);
+    });
+  };
   const ready = isAllAnswered(questions, picks, other);
   const locked = sending || !pane;
+  const tabbed = questions.length > 1;
   return (
     <div className="log-message ask">
+      {tabbed && <AskTabs questions={questions} answered={questions.map((q, i) => isAllAnswered([q], [picks[i]], [other[i]]))} tab={tab} onTab={setTab} />}
       {questions.map((q, i) => (
         <AskFieldset
           key={i}
+          hidden={tabbed && i !== tab}
           question={q}
           picked={picks[i]}
           other={other[i]}
@@ -50,7 +64,12 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
           onEnter={() => ready && sendAnswers(picks, other)}
         />
       ))}
-      <AskAnswerButton lone={lone} typed={other[0]} ready={ready} sending={sending} locked={locked} onClick={() => sendAnswers(picks, other)} />
+      <div className="ask-buttons">
+        <AskAnswerButton lone={lone} typed={other[0]} ready={ready} sending={sending} locked={locked} onClick={() => sendAnswers(picks, other)} />
+        <button className="close" disabled={locked} title="Close the question without answering it" onClick={dismiss}>
+          Dismiss
+        </button>
+      </div>
       {!pane && <p className="muted">This agent has no terminal of its own, so the question cannot be answered here.</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
@@ -99,8 +118,37 @@ function pickChoice(picked: number[], n: number, multi: boolean) {
   return picked.includes(n) ? picked.filter((c) => c !== n) : [...picked, n];
 }
 
+// The tabs of a card with several questions, one per question, each ticked once it has an answer. Left and Right move
+// between them.
+function AskTabs({ questions, answered, tab, onTab }: { questions: AskQuestion[]; answered: boolean[]; tab: number; onTab: (i: number) => void }) {
+  return (
+    <div className="ask-tabs" role="tablist" aria-label="Questions">
+      {questions.map((q, i) => (
+        <button
+          key={i}
+          role="tab"
+          aria-selected={i === tab}
+          tabIndex={i === tab ? 0 : -1}
+          onClick={() => onTab(i)}
+          onKeyDown={(e) => {
+            const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            if (!step) return;
+            const next = (i + step + questions.length) % questions.length;
+            onTab(next);
+            (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+          }}
+        >
+          {answered[i] && "✓ "}
+          {q.header || `Question ${i + 1}`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // One question of an AskCard: its choices and, for a single choice not shown on screen, the field for another answer.
-function AskFieldset({ question, picked, other, disabled, screen, onPick, onOther, onEnter }: {
+function AskFieldset({ hidden, question, picked, other, disabled, screen, onPick, onOther, onEnter }: {
+  hidden: boolean;
   question: AskQuestion;
   picked: number[];
   other: string;
@@ -111,7 +159,7 @@ function AskFieldset({ question, picked, other, disabled, screen, onPick, onOthe
   onEnter: () => void;
 }) {
   return (
-    <fieldset disabled={disabled}>
+    <fieldset disabled={disabled} hidden={hidden}>
       <legend className="log-from">{question.header || "Question"}</legend>
       <Markdown text={question.question} />
       <div className="ask-choices">
@@ -120,13 +168,18 @@ function AskFieldset({ question, picked, other, disabled, screen, onPick, onOthe
         ))}
       </div>
       {!question.multiSelect && !screen && (
-        <input
+        <textarea
+          className="ask-other"
+          rows={2}
           aria-label={`Other answer to: ${question.question}`}
-          placeholder="Other"
+          placeholder="Other (Shift+Enter for a new line)"
           value={other}
           onChange={(e) => onOther(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter();
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              onEnter();
+            }
           }}
         />
       )}
