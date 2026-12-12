@@ -802,6 +802,32 @@ function QueueImage({ path, n }: { path: string; n: number }) {
   return <p className={shown.error ? "error" : "muted"}>{shown.error ? `Image ${n} not shown: ${shown.error}` : `Loading image ${n}…`}</p>;
 }
 
+type HistoryEntry = { at: string; kind: "note" | "renamed"; text: string };
+
+// The item's notes and renames, closed until opened; nothing when it has none.
+function ItemHistory({ item }: { item: QueueItem }) {
+  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  useEffect(() => {
+    let live = true;
+    invoke<HistoryEntry[]>("queue_history", { id: item.id }).then((h) => live && setEntries(h), () => live && setEntries([]));
+    return () => void (live = false);
+  }, [item.id, item.updated_at]);
+  if (!entries.length) return null;
+  return (
+    <details className="brief-history">
+      <summary>History ({entries.length})</summary>
+      <ol>
+        {entries.map((e, n) => (
+          <li key={n}>
+            <time dateTime={e.at}>{new Date(e.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</time>
+            <p className="brief-text">{e.kind === "renamed" ? `Renamed. It was titled: ${e.text}` : e.text}</p>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 // An item in the middle pane: Request changes and Delete, then what the user wrote, then the brief.
 function BriefView({
   item,
@@ -913,6 +939,7 @@ function BriefView({
           />
         </div>
       )}
+      <ItemHistory item={item} />
       <h3>{item.added_by ? "What a conversation added" : "What you asked for"}</h3>
       {item.added_by && <p className="muted">Added without asking you, by the conversation “{item.added_by}”.</p>}
       {item.text && <Markdown text={item.text} />}

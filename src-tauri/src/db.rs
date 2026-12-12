@@ -983,6 +983,37 @@ pub fn add_event(conn: &Connection, id: i64, kind: &str, detail: Option<&str>) -
     conn.execute(&format!("INSERT INTO queue_events VALUES (?1, {NOW}, ?2, ?3)"), params![id, kind, detail]).map(|_| ()).map_err(err)
 }
 
+/// Sets item `id`'s title (the short description the queue shows) and records the old one in its history.
+pub fn rename_queue_item(conn: &Connection, id: i64, name: &str) -> Result<(), String> {
+    let item = queue_item(conn, id)?;
+    let old = item.description.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| item.text.lines().next().unwrap_or_default().to_string());
+    conn.execute(&format!("UPDATE queue_items SET description = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, name]).map_err(err)?;
+    add_event(conn, id, "renamed", Some(&old))
+}
+
+/// Adds a note to item `id`'s history; `updated_at` moves so an open item reloads its history.
+pub fn add_queue_note(conn: &Connection, id: i64, text: &str) -> Result<(), String> {
+    add_event(conn, id, "note", Some(text))?;
+    conn.execute(&format!("UPDATE queue_items SET updated_at = {NOW} WHERE id = ?1"), [id]).map(|_| ()).map_err(err)
+}
+
+/// One entry in an item's history: a note, or a rename with the title it had before.
+#[derive(Serialize)]
+pub struct HistoryEntry {
+    pub at: String,
+    pub kind: String,
+    pub text: String,
+}
+
+/// Item `id`'s notes and renames, oldest first.
+pub fn queue_history(conn: &Connection, id: i64) -> Result<Vec<HistoryEntry>, String> {
+    let mut stmt = conn
+        .prepare("SELECT at, kind, COALESCE(detail, '') FROM queue_events WHERE item_id = ?1 AND kind IN ('note', 'renamed') ORDER BY at, rowid")
+        .map_err(err)?;
+    let rows = stmt.query_map([id], |r| Ok(HistoryEntry { at: r.get(0)?, kind: r.get(1)?, text: r.get(2)? })).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
 /// The newest of item `id`'s events whose kind is one of `kinds`.
 pub fn last_event(conn: &Connection, id: i64, kinds: &[&str]) -> Result<Option<String>, String> {
     let kinds = serde_json::to_string(kinds).map_err(|e| e.to_string())?;
@@ -1431,7 +1462,7 @@ pub fn times(events: &[Event], now: f64) -> Times {
     let (mut asked, mut conflict, mut failed_at) = (None, None, None::<f64>);
     for e in events {
         match e.kind.as_str() {
-            "created" | "report" => {}
+            "created" | "report" | "note" | "renamed" => {}
             "asked" => asked = asked.or(Some(e.at)),
             "answered" => {
                 if let Some(a) = asked.take() {
