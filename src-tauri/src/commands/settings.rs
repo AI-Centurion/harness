@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use rusqlite::Connection;
@@ -374,12 +375,17 @@ pub(crate) fn save_project_settings(db: State<Db>, id: String, instructions: Str
     with_db(&db, |c| db::set_setting(c, &instructions_key(&id), instructions.trim()))
 }
 
-/// Turns on or off whether the project counts Dependabot's pull requests among the ones that concern the user.
+/// Turns on or off whether the project counts Dependabot's pull requests among the ones that concern the user,
+/// and saves the folders whose own choice overrides that.
 #[tauri::command]
-pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool) -> Result<(), String> {
+pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool, overrides: HashMap<String, bool>) -> Result<(), String> {
     // The id names a settings key, so only a real id may be saved.
     uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
-    with_db(&db, |c| db::set_setting(c, &db::dependabot_prs_key(&id), if on { "1" } else { "0" }))
+    let overrides = serde_json::to_string(&overrides).map_err(|e| e.to_string())?;
+    with_db(&db, |c| {
+        db::set_setting(c, &db::dependabot_prs_key(&id), if on { "1" } else { "0" })?;
+        db::set_setting(c, &db::dependabot_overrides_key(&id), &overrides)
+    })
 }
 
 /// Names of the saved Claude accounts, oldest first; never their tokens.

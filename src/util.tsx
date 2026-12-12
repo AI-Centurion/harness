@@ -22,11 +22,16 @@ type Project = {
   production: boolean;
   // Dependabot's open pull requests count among the ones that concern the user: listed and counted when ready.
   dependabot_prs: boolean;
+  // Folder paths whose own choice overrides `dependabot_prs` for that repository.
+  dependabot_overrides: Record<string, boolean>;
   // Its estimated percent of its Claude account's 5-hour and weekly limits; null when it has used none.
   usage: [number, number] | null;
   // Items waiting in its queue: triaging or queued.
   queue: number;
 };
+
+// Whether Dependabot's pull requests in the repository at `cwd` count: that folder's override, else the project's switch.
+const showsDependabot = (p: Project, cwd: string) => p.dependabot_overrides[cwd] ?? p.dependabot_prs;
 
 // A folder added to a project, with the tmux session an older version of the app last started in it (it may have ended).
 type Folder = { path: string; tmux_session: string | null };
@@ -583,5 +588,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useVerdicts, workOn, worktreesOf };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
