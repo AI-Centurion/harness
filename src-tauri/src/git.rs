@@ -332,7 +332,7 @@ fn run_bytes(program: &str, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String
 /// mergeStateStatus, createdAt and author (`{login, name}`) as `gh pr view` returns them, with `autoMergeAllowed`: whether the
 /// repository allows auto-merge, `reviewRequested`: whether review is
 /// asked of the `gh` user, `mine`: whether the `gh` user wrote it, `reviewers` as `reviewers` gives it (null if that call failed),
-/// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, and
+/// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, `commits` as `commits` gives it (null if that failed), and
 /// `diff`: the unified diff `gh pr diff` prints. The diff is parsed by the front end, which draws it.
 pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let n = number.to_string();
@@ -344,6 +344,7 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     // If the login can't be read, `mine` is false and GitHub's refusal shows instead.
     pr["mine"] = viewer(cwd).is_ok_and(|me| pr["author"]["login"] == me.as_str()).into();
     pr["reviewers"] = reviewers(cwd, &n).unwrap_or(Value::Null);
+    pr["commits"] = commits(cwd, &n).unwrap_or(Value::Null);
     let rollup = rollup.as_ref().and_then(Value::as_array).map_or(&[][..], |v| v);
     pr["checks"] = checks(rollup, &pr["headRefOid"]);
     // One REST call per running Actions job, for its current step; only here, not in the list poll.
@@ -371,6 +372,29 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     pr["autoMergeAllowed"] = (allowed.ok() == Some(Value::Bool(true))).into();
     pr["reviewRequested"] = requested.ok().and_then(|v| v.as_array().map(|prs| prs.iter().any(|p| p["number"] == number))).unwrap_or(false).into();
     Ok(pr)
+}
+
+/// The pull request's commits, oldest first: `[{oid, message, date, pr}]`, with the message's first line and the commit date.
+/// For a merge commit, `pr` is `{number, title, url}` of the pull request behind the branch merged in (its second parent),
+/// as GitHub finds it, which for a squash commit on the base branch is the pull request squashed; null if there is none or
+/// the lookup fails. REST, not `gh pr view`'s commits, which lack the parents.
+fn commits(cwd: &Path, n: &str) -> Result<Value, String> {
+    let jq = r#".[] | {oid: .sha, message: (.commit.message | split("\n")[0]), date: .commit.committer.date, merged: .parents[1].sha}"#;
+    let out = run("gh", cwd, &["api", "--paginate", &format!("repos/{{owner}}/{{repo}}/pulls/{n}/commits"), "--jq", jq])?;
+    out.lines()
+        .map(|line| {
+            let mut c: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+            let merged = c.as_object_mut().and_then(|o| o.remove("merged"));
+            // One call per merge commit; a pull request rarely has more than a few.
+            c["pr"] = merged.as_ref().and_then(Value::as_str).and_then(|sha| {
+                let jq = ".[0] | select(.) | {number, title, url: .html_url}";
+                let out = run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/commits/{sha}/pulls"), "--jq", jq]).ok()?;
+                serde_json::from_str(out.trim()).ok()
+            }).unwrap_or(Value::Null);
+            Ok(c)
+        })
+        .collect::<Result<Vec<_>, String>>()
+        .map(Value::from)
 }
 
 /// Largest image `pull_request_image` returns.
