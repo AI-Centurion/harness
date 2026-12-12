@@ -1082,35 +1082,41 @@ fn span(s: f64) -> String {
 
 /// The parts of an item's times that are not zero, as one line.
 pub fn times_line(t: &Times) -> String {
-    let mut parts = vec![format!("total {}", span(t.total))];
-    if t.queued != 0.0 {
-        parts.push(format!("queued {}", span(t.queued)));
-    }
-    if t.working != 0.0 {
-        parts.push(format!("working {}", span(t.working)));
-    }
-    if t.waiting != 0.0 {
-        parts.push(format!("waiting for you {}", span(t.waiting)));
-    }
-    if !t.questions.is_empty() {
-        let each: Vec<String> = t.questions.iter().map(|&q| span(q)).collect();
-        parts.push(format!("{} ({})", plural(t.questions.len(), "question", "questions"), each.join(", ")));
-    }
-    if t.conflict != 0.0 {
-        parts.push(format!("in conflict {}", span(t.conflict)));
-    }
-    if t.checks_runs != 0 {
-        let failed = if t.checks_failed != 0 { format!(", {} failed", t.checks_failed) } else { String::new() };
-        parts.push(format!("checks {} over {}{failed}", span(t.checks), plural(t.checks_runs as usize, "run", "runs")));
-    }
-    if t.fixing != 0.0 {
-        parts.push(format!("fixing checks {}", span(t.fixing)));
-    }
-    if !t.touches.is_empty() {
-        let each: Vec<String> = t.touches.iter().map(|(k, n)| format!("{k} {n}")).collect();
-        parts.push(format!("your actions: {}", each.join(", ")));
-    }
-    parts.join(" · ")
+    let parts = [
+        Some(format!("total {}", span(t.total))),
+        span_unless_zero("queued", t.queued),
+        span_unless_zero("working", t.working),
+        span_unless_zero("waiting for you", t.waiting),
+        questions_part(&t.questions),
+        span_unless_zero("in conflict", t.conflict),
+        checks_part(t),
+        span_unless_zero("fixing checks", t.fixing),
+        actions_part(&t.touches),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// `label` and the span of `secs`, unless `secs` is zero.
+fn span_unless_zero(label: &str, secs: f64) -> Option<String> {
+    (secs != 0.0).then(|| format!("{label} {}", span(secs)))
+}
+
+/// How many questions, and the span of each: `2 questions (30 s, 10 min)`; none without questions.
+fn questions_part(questions: &[f64]) -> Option<String> {
+    let each: Vec<String> = questions.iter().map(|&q| span(q)).collect();
+    (!each.is_empty()).then(|| format!("{} ({})", plural(each.len(), "question", "questions"), each.join(", ")))
+}
+
+/// The GitHub Actions time over its runs, and how many failed; none without runs.
+fn checks_part(t: &Times) -> Option<String> {
+    let failed = if t.checks_failed != 0 { format!(", {} failed", t.checks_failed) } else { String::new() };
+    (t.checks_runs != 0).then(|| format!("checks {} over {}{failed}", span(t.checks), plural(t.checks_runs as usize, "run", "runs")))
+}
+
+/// The user's actions by kind, `your actions: add 1, merge 1`; none without actions.
+fn actions_part(touches: &std::collections::BTreeMap<String, i64>) -> Option<String> {
+    let each: Vec<String> = touches.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    (!each.is_empty()).then(|| format!("your actions: {}", each.join(", ")))
 }
 
 /// What an item or group used, as one line; empty when nothing was recorded.
