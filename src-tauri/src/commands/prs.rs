@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::db;
 use crate::{Db, with_db, home};
-use crate::{git, sessions, usage, workspace};
+use crate::{git, queue, sessions, usage, workspace};
 
 /// The tokens spent on the pull request whose branch is `path` (usePoll's name for it) in the repository at `cwd`, as
 /// `usage::pull_request_tokens` counts them, in the transcript folders of that repository, its working tree for the branch,
@@ -50,8 +50,20 @@ pub(crate) async fn commented_pull_requests(cwd: String) -> Result<Vec<u64>, Str
 }
 
 #[tauri::command]
-pub(crate) async fn pull_requests(cwd: String) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || git::pull_requests(Path::new(&cwd))).await.map_err(|e| e.to_string())?
+pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
+    let dir = cwd.clone();
+    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests(Path::new(&dir))).await.map_err(|e| e.to_string())??;
+    marked(&db, &cwd, prs)
+}
+
+/// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
+/// hold `cwd`. `prs` is the cache's copy, so the mark never goes stale in the cache.
+fn marked(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
+    let projects = with_db(db, |c| db::list_projects(c, true))?;
+    let items = with_db(db, db::all_queue_items)?;
+    let project = projects.iter().find(|p| p.folders.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
+    queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
+    Ok(prs)
 }
 
 /// The judge's verdicts on open pull requests (queue.rs `judge_prs`), for the 🤖 on those it may merge.
@@ -62,9 +74,11 @@ pub(crate) fn pr_verdicts(db: State<'_, Db>) -> Result<Vec<db::Verdict>, String>
 
 // For the sidebar's sweep of every project: one answer per repository shared for 5 minutes by the Mac and the phone.
 #[tauri::command]
-pub(crate) async fn swept_pull_requests(cwd: String) -> Result<serde_json::Value, String> {
+pub(crate) async fn swept_pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
     let age = std::time::Duration::from_secs(300);
-    tauri::async_runtime::spawn_blocking(move || git::pull_requests_within(Path::new(&cwd), age)).await.map_err(|e| e.to_string())?
+    let dir = cwd.clone();
+    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_within(Path::new(&dir), age)).await.map_err(|e| e.to_string())??;
+    marked(&db, &cwd, prs)
 }
 
 // `number` is a u32, so anything but a whole number is refused before `gh` sees it.

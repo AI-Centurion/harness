@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -1144,7 +1144,7 @@ export default function App() {
       const involved = (pr: PullRequest) =>
         pr.involved !== false || (showsDependabot(p, c) && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
       return list
-        .filter((pr) => involved(pr) && readyToMerge(pr, workers.filter((w) => w.project_id === p.id)))
+        .filter((pr) => involved(pr) && pr.readyToMerge)
         .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
     });
     return {
