@@ -365,7 +365,11 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
             {closed && <span className="pr-state muted"> {pr.state === "MERGED" ? "Merged" : "Closed"}</span>}
           </h2>
           <div className="actions">
-            {closed ? null : pr.autoMergeRequest ? (
+            {closed ? (
+              <span className="muted" role="status">
+                {pr.state === "MERGED" ? `Merged into ${pr.baseRefName}` : "Closed"}
+              </span>
+            ) : pr.autoMergeRequest ? (
               <>
                 <span className="muted" role="status">
                   GitHub will merge this when its checks pass.
