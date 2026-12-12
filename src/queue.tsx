@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type Times, timesLine, type ToolCount, unreadKey, type Usage, usageLine, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { ArchiveIcon, GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -663,41 +663,6 @@ function QueueColumn({
   );
 }
 
-// The usage of a group's items added together.
-function sumUsage(us: Usage[]): Usage {
-  const sum = (k: "input" | "output" | "cache_read" | "cache_write" | "agent_secs" | "sessions") => us.reduce((n, u) => n + u[k], 0);
-  return {
-    models: [...new Set(us.flatMap((u) => u.models))],
-    input: sum("input"),
-    output: sum("output"),
-    cache_read: sum("cache_read"),
-    cache_write: sum("cache_write"),
-    agent_secs: sum("agent_secs"),
-    sessions: sum("sessions"),
-  };
-}
-
-// The times of a group's items added together.
-function sumTimes(ts: Times[]): Times {
-  const sum = (k: "total" | "queued" | "working" | "waiting" | "conflict" | "checks" | "checks_runs" | "checks_failed" | "fixing") =>
-    ts.reduce((n, t) => n + t[k], 0);
-  const touches: Record<string, number> = {};
-  for (const t of ts) for (const [k, n] of Object.entries(t.touches)) touches[k] = (touches[k] ?? 0) + n;
-  return {
-    total: sum("total"),
-    queued: sum("queued"),
-    working: sum("working"),
-    waiting: sum("waiting"),
-    conflict: sum("conflict"),
-    questions: ts.flatMap((t) => t.questions),
-    checks: sum("checks"),
-    checks_runs: sum("checks_runs"),
-    checks_failed: sum("checks_failed"),
-    fixing: sum("fixing"),
-    touches,
-  };
-}
-
 // Archived items by group, in the order of each group's newest item; the group's first item leads it.
 function archiveGroups(items: ArchivedItem[]) {
   const groups = new Map<number, ArchivedItem[]>();
@@ -820,8 +785,8 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
                   <>
                     <p className="muted queue-archive-group">
                       Group of {rest.length + 1}: spawned {spawned.before_pr ?? 0} before the pull request and {spawned.follow_up ?? 0} after it ·{" "}
-                      {timesLine(sumTimes([head, ...rest].map((i) => i.times)))}
-                      {usageLine(sumUsage([head, ...rest].map((i) => i.usage))) && <> · {usageLine(sumUsage([head, ...rest].map((i) => i.usage)))}</>}
+                      {head.group_times_line}
+                      {head.group_usage_line && <> · {head.group_usage_line}</>}
                     </p>
                     <ol className="list queue-archive-spawned">
                       {rest.map((i) => (
@@ -850,6 +815,32 @@ function QueueImage({ path, n }: { path: string; n: number }) {
   }, [path]);
   if (shown.url) return <ZoomImage src={shown.url} alt={`Image ${n}`} />;
   return <p className={shown.error ? "error" : "muted"}>{shown.error ? `Image ${n} not shown: ${shown.error}` : `Loading image ${n}…`}</p>;
+}
+
+type HistoryEntry = { at: string; kind: "note" | "renamed"; text: string };
+
+// The item's notes and renames, closed until opened; nothing when it has none.
+function ItemHistory({ item }: { item: QueueItem }) {
+  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  useEffect(() => {
+    let live = true;
+    invoke<HistoryEntry[]>("queue_history", { id: item.id }).then((h) => live && setEntries(h), () => live && setEntries([]));
+    return () => void (live = false);
+  }, [item.id, item.updated_at]);
+  if (!entries.length) return null;
+  return (
+    <details className="brief-history">
+      <summary>History ({entries.length})</summary>
+      <ol>
+        {entries.map((e, n) => (
+          <li key={n}>
+            <time dateTime={e.at}>{new Date(e.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</time>
+            <p className="brief-text">{e.kind === "renamed" ? `Renamed. It was titled: ${e.text}` : e.text}</p>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 // An item in the middle pane: Request changes, Archive and Delete, then what the user wrote, then the brief.
@@ -966,6 +957,7 @@ function BriefView({
           />
         </div>
       )}
+      <ItemHistory item={item} />
       <h3>{item.added_by ? "What a conversation added" : "What you asked for"}</h3>
       {item.added_by && <p className="muted">Added without asking you, by the conversation “{item.added_by}”.</p>}
       {item.text && <Markdown text={item.text} />}

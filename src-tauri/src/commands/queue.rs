@@ -415,6 +415,24 @@ pub(crate) fn queue_brief(app: AppHandle, id: i64) -> String {
     queue::brief(&app, id)
 }
 
+/// The item's notes and renames, oldest first (db::queue_history).
+#[tauri::command]
+pub(crate) fn queue_history(db: State<Db>, id: i64) -> Result<Vec<db::HistoryEntry>, String> {
+    with_db(&db, |c| db::queue_history(c, id))
+}
+
+/// Sets the item's title and records the old one in its history.
+#[tauri::command]
+pub(crate) fn rename_queue_item(db: State<Db>, id: i64, name: String) -> Result<(), String> {
+    with_db(&db, |c| db::rename_queue_item(c, id, &name))
+}
+
+/// Adds a note to the item's history.
+#[tauri::command]
+pub(crate) fn add_queue_note(db: State<Db>, id: i64, text: String) -> Result<(), String> {
+    with_db(&db, |c| db::add_queue_note(c, id, &text))
+}
+
 /// One of an item's images, as a `data:` URL.
 #[tauri::command]
 pub(crate) fn queue_image(app: AppHandle, path: String) -> Result<String, String> {

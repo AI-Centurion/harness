@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { checkConnection, connection, invoke, isRemote, poll } from "./transport";
-import { copyText } from "./clipboard";
-import { CopyIcon } from "./CopyIcon";
+import { GitHubIcon } from "./icons";
 
 type UpdateReport = {
   // The running version.
@@ -36,24 +35,52 @@ export function byMinor(notes: ReleaseNotes[]): ReleaseNotes[] {
   return [...groups.values()];
 }
 
-// Each item is a pull request title; its Conventional Commit prefix picks the icon. No prefix: no icon.
+const REPO = "https://github.com/codeallthethingz/harness-harness";
+const openLink = (e: MouseEvent<HTMLAnchorElement>) => (e.preventDefault(), invoke("open_url", { url: e.currentTarget.href }).catch(() => {}));
+
+type Kind = "bug" | "feature" | "chore";
+// An item is a pull request title: its Conventional Commit prefix's kind and the title without it; null with no prefix.
+function kindOf(item: string): { kind: Kind; text: string } | null {
+  const m = /^(\w+)(?:\([^)]*\))?!?:\s*(.*)$/.exec(item);
+  return m && { kind: m[1] === "fix" ? "bug" : m[1] === "feat" ? "feature" : "chore", text: m[2] };
+}
+const isBreaking = (item: string) => /^\w+(?:\([^)]*\))?!:/.test(item) || item.includes("BREAKING CHANGE");
+
+type Columns = { versions: string[]; breaking?: string } & Record<Kind, string[]>;
+
+// For the About dialog, newest first in and out: releases are added to a group until one of its columns holds 10
+// items. A breaking release always starts a group.
+export function byColumns(notes: ReleaseNotes[]): Columns[] {
+  const groups: Columns[] = [];
+  let g: Columns | null = null;
+  for (const n of notes) {
+    const breaking = n.items.some(isBreaking);
+    if (!g || breaking) groups.push((g = { versions: [], feature: [], bug: [], chore: [] }));
+    if (breaking) g.breaking = n.version;
+    g.versions.push(n.version);
+    for (const item of n.items) g[kindOf(item)?.kind ?? "chore"].push(item);
+    if (g.feature.length >= 10 || g.bug.length >= 10 || g.chore.length >= 10) g = null;
+  }
+  return groups;
+}
+
+// Its prefix picks the icon. No prefix: no icon.
 const KIND_ICONS = {
   bug: { label: "Bug fix", d: "M4 4l1 1M8 4L7 5M3 7h6M6 5v6M4 9l-1 1M8 9l1 1M4.5 5h3a1 1 0 011 1v2a2.5 2.5 0 01-5 0V6a1 1 0 011-1z" },
   feature: { label: "Feature", d: "M6 1.5l1.3 3 3.2.3-2.4 2.1.7 3.1L6 8.4 3.2 10l.7-3.1L1.5 4.8l3.2-.3z" },
   chore: { label: "Chore", d: "M2 3h8M2 6h8M2 9h8" },
 };
 function WhatsNewItem({ item }: { item: string }) {
-  const m = /^(\w+)(?:\([^)]*\))?!?:\s*(.*)$/.exec(item);
-  if (!m) return <li>{item}</li>;
-  const kind = m[1] === "fix" ? "bug" : m[1] === "feat" ? "feature" : "chore";
-  const { label, d } = KIND_ICONS[kind];
+  const k = kindOf(item);
+  if (!k) return <li>{item}</li>;
+  const { label, d } = KIND_ICONS[k.kind];
   return (
-    <li className={`whats-new-item whats-new-${kind}`}>
+    <li className={`whats-new-item whats-new-${k.kind}`}>
       <svg viewBox="0 0 12 12" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}>
         <title>{label}</title>
         <path d={d} />
       </svg>
-      <span>{m[2]}</span>
+      <span>{k.text}</span>
     </li>
   );
 }
@@ -68,10 +95,7 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
             Version {n.version}
             <span className="whats-new-meta muted">
               {n.published && <> · {new Date(n.published).toLocaleDateString()}</>} ·{" "}
-              <a
-                href={`https://github.com/codeallthethingz/harness-harness/releases/tag/v${n.latest ?? n.version}`}
-                onClick={(e) => (e.preventDefault(), invoke("open_url", { url: e.currentTarget.href }).catch(() => {}))}
-              >
+              <a href={`${REPO}/releases/tag/v${n.latest ?? n.version}`} onClick={openLink}>
                 Release notes on GitHub
               </a>
             </span>
@@ -87,8 +111,49 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
   );
 }
 
-// The page people are sent to; it always shows the newest release and its download.
-const SHARE_LINK = "https://github.com/codeallthethingz/harness-harness/releases/latest";
+const COLUMNS = [
+  ["feature", "Features"],
+  ["bug", "Bug fixes"],
+  ["chore", "Chores"],
+] as const;
+
+// The About dialog's notes: per group, links to its releases, then its items in three columns.
+function ReleaseColumns({ groups }: { groups: Columns[] }) {
+  return (
+    <div className="whats-new">
+      {groups.map((g) => (
+        <section key={g.versions[0]} aria-label={`Versions ${g.versions.join(", ")}`}>
+          <div className="release-versions">
+            <span>
+              {g.versions.map((v) => (
+                <a key={v} href={`${REPO}/releases/tag/v${v}`} onClick={openLink}>
+                  {v}
+                </a>
+              ))}
+            </span>
+            {g.breaking && (
+              <a href={`${REPO}/releases/tag/v${g.breaking}`} onClick={openLink}>
+                Breaking changes
+              </a>
+            )}
+          </div>
+          <div className="release-columns">
+            {COLUMNS.map(([kind, title]) => (
+              <div key={kind}>
+                <h4>{title}</h4>
+                <ul>
+                  {g[kind].map((item, i) => (
+                    <WhatsNewItem key={i} item={item} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
 
 // Opened from the version line. The notes are fetched from GitHub each time it opens (see history in update.rs).
 // Restart is off while an update is under way, which restarts by itself.
@@ -96,7 +161,6 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
   const dialog = useRef<HTMLDialogElement>(null);
   const [notes, setNotes] = useState<ReleaseNotes[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   // Focus goes back here on close, as in SettingsForm.
@@ -106,31 +170,21 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
     invoke<ReleaseNotes[]>("release_history").then(setNotes, (e) => setError(String(e)));
     return () => before?.focus();
   }, [before]);
-  async function copy() {
-    if (!(await copyText(SHARE_LINK, dialog.current!))) return setCopied("Could not copy the link.");
-    setCopied("Copied");
-    setTimeout(() => setCopied(null), 2000);
-  }
-  const shown = notes && byMinor(notes.filter((n) => n.items.length > 0));
+  const shown = notes && byColumns(notes.filter((n) => n.items.length > 0));
   return (
     <dialog ref={dialog} className="connect about" aria-labelledby="about-title" onClose={onClose}>
-      <h2 id="about-title">Harness {version}</h2>
+      <h2 id="about-title" className="about-title">
+        Harness {version}
+        <a className="about-github" href={REPO} aria-label="Harness on GitHub" title="Harness on GitHub" onClick={openLink}>
+          <GitHubIcon />
+        </a>
+      </h2>
       <p className="muted about-tagline">Your projects and their Claude Code sessions in one window, on your Mac and your phone.</p>
-      <label id="share-link-label">Share link</label>
-      <div className="settings-row about-link" role="group" aria-labelledby="share-link-label">
-        <span className="about-url">{SHARE_LINK}</span>
-        <button className="close" aria-label="Copy link" title="Copy link" onClick={copy}>
-          <CopyIcon done={copied === "Copied"} />
-        </button>
-      </div>
-      <p role="status" className="muted about-copied">
-        {copied}
-      </p>
       <h3>Release notes</h3>
       {error ? (
         <p className="error">Could not load the release notes: {error}</p>
       ) : shown?.length ? (
-        <WhatsNewList notes={shown} />
+        <ReleaseColumns groups={shown} />
       ) : shown ? (
         <p className="muted">No release notes yet.</p>
       ) : (
