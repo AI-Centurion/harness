@@ -163,6 +163,7 @@ const prList = () =>
   );
 const prButton = (label: string) => screen.getByText(label).closest("button")!;
 const marks = (label: string) => [...prButton(label).querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
+const status = (label: string) => prButton(label).closest("li")!.querySelector(".pr-status")?.textContent ?? null;
 const heading = (text: string) => screen.getByRole("button", { name: text, expanded: true });
 const settle = () => act(async () => {});
 
@@ -212,7 +213,8 @@ test("lists pull requests ready to merge first, with each row's marks", async ()
   expect(marks("#5 b5")).toEqual(["Merged"]);
   expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
   expect(marks("#3 b3")).toEqual(["Has conflicts"]);
-  expect(marks("#4 b4")).toEqual(["Checks running"]);
+  expect(marks("#4 b4")).toEqual([]);
+  expect(status("#4 b4")).toBe("Running checks");
   expect(prButton("#5 b5").style.getPropertyValue("--depth")).toBe("1");
   expect(prButton("#2 b2").getAttribute("style")).toBeNull();
   expect(prButton("#2 b2").className).toBe("item pr relevant");
@@ -248,7 +250,7 @@ test("a row with no checks gets a blank mark when another row has one", async ()
   expect(prButton("#1 b1").querySelector("span.mark")).toBeTruthy();
 });
 
-test("agents on a pull request's branch replace its checks mark until its checks are pending", async () => {
+test("agents on a pull request's branch show their step under the row, and an idle agent shows a waiting mark", async () => {
   backend({
     pull_requests: () => [
       pr(1, { checks: { state: "passed", failing: [] } }),
@@ -270,12 +272,15 @@ test("agents on a pull request's branch replace its checks mark until its checks
     ],
   });
   await screen.findByText("#1 b1");
-  expect(marks("#1 b1")).toEqual(["Running tests"]);
-  expect(marks("#2 b2")).toEqual(["fix the thing is working on this"]);
+  expect(marks("#1 b1")).toEqual(["Checks passed"]);
+  expect(status("#1 b1")).toBe("Running tests");
+  expect(status("#2 b2")).toBe("fix the thing is working on this");
   expect(marks("#3 b3")).toEqual(["Waiting"]);
-  expect(marks("#4 b4")).toEqual(["Checks running"]);
-  expect(marks("#5 b5")).toEqual(["Agents are working on this", "Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
-  expect(prButton("#1 b1").querySelector(".spinner")!.getAttribute("title")).toBe("Running tests");
+  expect(status("#3 b3")).toBeNull();
+  expect(marks("#4 b4")).toEqual([]);
+  expect(status("#4 b4")).toBe("item 4 is working on this");
+  expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
+  expect(status("#5 b5")).toBe("item 5 is working on this");
 });
 
 test("the grouping is chosen on the heading, saved per project, and read back", async () => {
