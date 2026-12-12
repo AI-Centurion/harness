@@ -948,6 +948,14 @@ pub struct Archived {
     /// On a group's first item: how many items the group spawned, by spawn type (`before_pr`, `follow_up`).
     pub spawned: std::collections::BTreeMap<String, i64>,
     pub usage: ItemUsage,
+    /// `times` and `usage` as the archive shows them (`times_line`, `usage_line`).
+    pub times_line: String,
+    pub usage_line: String,
+    /// On a group's first item: the lines for the group's items in this list added together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_times_line: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_usage_line: Option<String>,
 }
 
 /// A project's archived items and conversations, newest first; discarded ones only with `deleted`.
@@ -968,19 +976,194 @@ pub fn archived_queue_items(conn: &Connection, project: &str, deleted: bool) -> 
         .map_err(err)?;
     let now: f64 = conn.query_row("SELECT unixepoch('now', 'subsec')", [], |r| r.get(0)).map_err(err)?;
     let counts = spawn_counts(conn, project)?;
-    items
+    let mut list = items
         .into_iter()
         .map(|item| {
             let list: Vec<Event> = events.query_map([item.id], |r| Ok(Event { kind: r.get(0)?, detail: r.get(1)?, at: r.get(2)?, started: r.get(3)?, finished: r.get(4)? })).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
             let spawned = counts.iter().filter(|(g, ..)| Some(*g) == item.group_id && *g == item.id).map(|(_, t, n)| (t.clone(), *n)).collect();
-            Ok(Archived { times: times(&list, now), spawned, usage: item_usage(conn, item.id)?, item })
+            let (times, usage) = (times(&list, now), item_usage(conn, item.id)?);
+            let (times_line, usage_line) = (times_line(&times), usage_line(&usage));
+            Ok(Archived { times, spawned, usage, times_line, usage_line, group_times_line: None, group_usage_line: None, item })
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    add_group_lines(&mut list);
+    Ok(list)
+}
+
+/// Gives each group's first item (lowest id, as the archive lists it) the lines for the group's items added together.
+fn add_group_lines(list: &mut [Archived]) {
+    let key = |a: &Archived| a.item.group_id.unwrap_or(a.item.id);
+    let mut groups: std::collections::BTreeMap<i64, Vec<usize>> = std::collections::BTreeMap::new();
+    for (n, a) in list.iter().enumerate() {
+        groups.entry(key(a)).or_default().push(n);
+    }
+    for mut g in groups.into_values().filter(|g| g.len() > 1) {
+        g.sort_by_key(|&n| list[n].item.id);
+        let times = sum_times(g.iter().map(|&n| &list[n].times));
+        let usage = sum_usage(g.iter().map(|&n| &list[n].usage));
+        let head = &mut list[g[0]];
+        head.group_times_line = Some(times_line(&times));
+        head.group_usage_line = Some(usage_line(&usage));
+    }
+}
+
+/// The times of a group's items added together.
+fn sum_times<'a>(ts: impl Iterator<Item = &'a Times>) -> Times {
+    let mut s = Times::default();
+    for t in ts {
+        s.total += t.total;
+        s.queued += t.queued;
+        s.working += t.working;
+        s.waiting += t.waiting;
+        s.conflict += t.conflict;
+        s.questions.extend(&t.questions);
+        s.checks += t.checks;
+        s.checks_runs += t.checks_runs;
+        s.checks_failed += t.checks_failed;
+        s.fixing += t.fixing;
+        for (k, n) in &t.touches {
+            *s.touches.entry(k.clone()).or_default() += n;
+        }
+    }
+    s
+}
+
+/// The usage of a group's items added together; each model once, in the order first seen.
+fn sum_usage<'a>(us: impl Iterator<Item = &'a ItemUsage>) -> ItemUsage {
+    let mut s = ItemUsage::default();
+    for u in us {
+        for m in u.models.iter().filter(|m| !s.models.contains(m)).collect::<Vec<_>>() {
+            s.models.push(m.clone());
+        }
+        s.input += u.input;
+        s.output += u.output;
+        s.cache_read += u.cache_read;
+        s.cache_write += u.cache_write;
+        s.agent_secs += u.agent_secs;
+        s.sessions += u.sessions;
+    }
+    s
+}
+
+/// `n` and the noun for it: 1 run, 2 runs.
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// A count of tokens as a short number: 950, 12k, 3.4M.
+fn tokens(n: i64) -> String {
+    match n {
+        ..1000 => n.to_string(),
+        1000..1_000_000 => format!("{}k", (n as f64 / 1000.0).round() as i64),
+        _ => {
+            let m = n as f64 / 1e6;
+            // A tie (1.25, 1.75) rounds up, as JavaScript's toFixed does; `{:.1}` alone rounds it to even.
+            let tie = (m * 4.0).fract() == 0.0;
+            format!("{:.1}M", if tie { (m * 10.0).round() / 10.0 } else { m })
+        }
+    }
+}
+
+/// A number of seconds as a short span: 40 s, 12 min, 3 h 5 min, 2 d 3 h.
+fn span(s: f64) -> String {
+    let m = (s / 60.0).round() as i64;
+    if s < 60.0 {
+        return format!("{} s", s.round() as i64);
+    }
+    if m < 60 {
+        return format!("{m} min");
+    }
+    if m < 24 * 60 {
+        return if m % 60 > 0 { format!("{} h {} min", m / 60, m % 60) } else { format!("{} h", m / 60) };
+    }
+    let h = (m as f64 / 60.0).round() as i64;
+    if h % 24 > 0 { format!("{} d {} h", h / 24, h % 24) } else { format!("{} d", h / 24) }
+}
+
+/// The parts of an item's times that are not zero, as one line.
+pub fn times_line(t: &Times) -> String {
+    let parts = [
+        Some(format!("total {}", span(t.total))),
+        format_nonzero_span("queued", t.queued),
+        format_nonzero_span("working", t.working),
+        format_nonzero_span("waiting for you", t.waiting),
+        format_questions(&t.questions),
+        format_nonzero_span("in conflict", t.conflict),
+        format_checks(t),
+        format_nonzero_span("fixing checks", t.fixing),
+        format_actions(&t.touches),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// `label` and the span of `secs`, unless `secs` is zero.
+fn format_nonzero_span(label: &str, secs: f64) -> Option<String> {
+    (secs != 0.0).then(|| format!("{label} {}", span(secs)))
+}
+
+/// How many questions, and the span of each: `2 questions (30 s, 10 min)`; none without questions.
+fn format_questions(questions: &[f64]) -> Option<String> {
+    let each: Vec<String> = questions.iter().map(|&q| span(q)).collect();
+    (!each.is_empty()).then(|| format!("{} ({})", plural(each.len(), "question", "questions"), each.join(", ")))
+}
+
+/// The GitHub Actions time over its runs, and how many failed; none without runs.
+fn format_checks(t: &Times) -> Option<String> {
+    let runs = plural(t.checks_runs as usize, "run", "runs");
+    let failed = if t.checks_failed != 0 { format!(", {} failed", t.checks_failed) } else { String::new() };
+    (t.checks_runs != 0).then(|| format!("checks {} over {runs}{failed}", span(t.checks)))
+}
+
+/// The user's actions by kind, `your actions: add 1, merge 1`; none without actions.
+fn format_actions(touches: &std::collections::BTreeMap<String, i64>) -> Option<String> {
+    let each: Vec<String> = touches.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    (!each.is_empty()).then(|| format!("your actions: {}", each.join(", ")))
+}
+
+/// What an item or group used, as one line; empty when nothing was recorded.
+pub fn usage_line(u: &ItemUsage) -> String {
+    if u.sessions == 0 {
+        return String::new();
+    }
+    let t = format!("tokens in {}, out {}, cache read {}, cache write {}", tokens(u.input), tokens(u.output), tokens(u.cache_read), tokens(u.cache_write));
+    let parts = [u.models.join(", "), format!("agent {} over {}", span(u.agent_secs), plural(u.sessions as usize, "session", "sessions")), t];
+    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
 /// Records a touch point on item `id`; see the `queue_events` table.
 pub fn add_event(conn: &Connection, id: i64, kind: &str, detail: Option<&str>) -> Result<(), String> {
     conn.execute(&format!("INSERT INTO queue_events VALUES (?1, {NOW}, ?2, ?3)"), params![id, kind, detail]).map(|_| ()).map_err(err)
+}
+
+/// Sets item `id`'s title (the short description the queue shows) and records the old one in its history.
+pub fn rename_queue_item(conn: &Connection, id: i64, name: &str) -> Result<(), String> {
+    let item = queue_item(conn, id)?;
+    let old = item.description.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| item.text.lines().next().unwrap_or_default().to_string());
+    conn.execute(&format!("UPDATE queue_items SET description = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, name]).map_err(err)?;
+    add_event(conn, id, "renamed", Some(&old))
+}
+
+/// Adds a note to item `id`'s history; `updated_at` moves so an open item reloads its history.
+pub fn add_queue_note(conn: &Connection, id: i64, text: &str) -> Result<(), String> {
+    add_event(conn, id, "note", Some(text))?;
+    conn.execute(&format!("UPDATE queue_items SET updated_at = {NOW} WHERE id = ?1"), [id]).map(|_| ()).map_err(err)
+}
+
+/// One entry in an item's history: a note, or a rename with the title it had before.
+#[derive(Serialize)]
+pub struct HistoryEntry {
+    pub at: String,
+    pub kind: String,
+    pub text: String,
+}
+
+/// Item `id`'s notes and renames, oldest first.
+pub fn queue_history(conn: &Connection, id: i64) -> Result<Vec<HistoryEntry>, String> {
+    let mut stmt = conn
+        .prepare("SELECT at, kind, COALESCE(detail, '') FROM queue_events WHERE item_id = ?1 AND kind IN ('note', 'renamed') ORDER BY at, rowid")
+        .map_err(err)?;
+    let rows = stmt.query_map([id], |r| Ok(HistoryEntry { at: r.get(0)?, kind: r.get(1)?, text: r.get(2)? })).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
 }
 
 /// The newest of item `id`'s events whose kind is one of `kinds`.
@@ -1144,6 +1327,8 @@ pub struct Metrics {
     pub conversations: i64,
     /// Seconds summed over the items, by figure (`time_figures`).
     pub times: std::collections::BTreeMap<String, f64>,
+    /// Each figure of `times` as the Times chart shows it: the sum, and the sum over `items`.
+    pub time_texts: std::collections::BTreeMap<String, String>,
     pub touches: Vec<TouchCount>,
     pub tokens: Vec<ModelTokens>,
     pub tools: Vec<ToolCount>,
@@ -1162,6 +1347,9 @@ pub struct DayFigures {
     pub finished: i64,
     pub queued: f64,
     pub checks: f64,
+    /// `queued` and `checks` as the charts show them.
+    pub queued_text: String,
+    pub checks_text: String,
 }
 
 /// The archive day (`YYYY-MM-DD`) of an item, from `archived_at` as `NOW` writes it.
@@ -1186,7 +1374,8 @@ fn daily_figures(conn: &Connection, kept: &[Archived]) -> Result<Vec<DayFigures>
         .map(|day| {
             let d = days.remove(&day).unwrap_or_default();
             let avg = |sum: f64| if d.finished > 0 { sum / d.finished as f64 } else { 0.0 };
-            DayFigures { queued: avg(d.queued), checks: avg(d.checks), finished: d.finished, day }
+            let (queued, checks) = (avg(d.queued), avg(d.checks));
+            DayFigures { queued_text: span(queued), checks_text: span(checks), queued, checks, finished: d.finished, day }
         })
         .collect())
 }
@@ -1195,17 +1384,11 @@ fn daily_figures(conn: &Connection, kept: &[Archived]) -> Result<Vec<DayFigures>
 /// answered, GitHub Actions, resolving conflicts.
 fn time_figures(a: &Archived) -> [(&'static str, f64); 8] {
     let t = &a.times;
-    [
-        ("queued", t.queued),
-        ("working", t.working),
-        ("total", t.total),
-        ("agent", a.usage.agent_secs),
-        ("waiting", t.waiting),
-        ("questions", t.questions.iter().sum()),
-        ("checks", t.checks),
-        ("conflict", t.conflict),
-    ]
+    let v = [t.queued, t.working, t.total, a.usage.agent_secs, t.waiting, t.questions.iter().sum(), t.checks, t.conflict];
+    std::array::from_fn(|n| (TIME_FIGURES[n], v[n]))
 }
+
+const TIME_FIGURES: [&str; 8] = ["queued", "working", "total", "agent", "waiting", "questions", "checks", "conflict"];
 
 /// The archived items the filters keep and not discarded, with their times.
 fn kept_items(conn: &Connection, project: &str, f: &MetricFilters) -> Result<Vec<Archived>, String> {
@@ -1223,6 +1406,11 @@ pub fn project_metrics(conn: &Connection, project: &str, f: &MetricFilters) -> R
         for (k, v) in time_figures(a) {
             *m.times.entry(k.into()).or_default() += v;
         }
+    }
+    for k in TIME_FIGURES {
+        let t = m.times.get(k).copied().unwrap_or_default();
+        let per = if m.items > 0 { t / m.items as f64 } else { 0.0 };
+        m.time_texts.insert(k.into(), format!("{} · {} per item", span(t), span(per)));
     }
     m.daily = daily_figures(conn, &kept)?;
     (m.finished, m.discarded, m.conversations) = metric_rows(
@@ -1396,7 +1584,8 @@ pub struct Times {
     pub queued: f64,
     /// A worker running, summed over its attempts.
     pub working: f64,
-    /// Waiting for the user: proposed, on hold, failed or stopped, and each question until it was answered.
+    /// Waiting for the user: proposed, on hold, failed, stopped or in review (its pull request waiting for a merge), and
+    /// each question until it was answered.
     pub waiting: f64,
     /// The pull request in conflict with its base until the conflict cleared.
     pub conflict: f64,
@@ -1417,7 +1606,7 @@ fn add_span(t: &mut Times, state: Option<&str>, span: f64) {
     match state {
         Some("queued") => t.queued += span,
         Some("working") => t.working += span,
-        Some("proposed" | "hold" | "failed" | "work_failed" | "stopped") => t.waiting += span,
+        Some("proposed" | "hold" | "failed" | "work_failed" | "stopped" | "review") => t.waiting += span,
         _ => {}
     }
 }
@@ -1431,7 +1620,7 @@ pub fn times(events: &[Event], now: f64) -> Times {
     let (mut asked, mut conflict, mut failed_at) = (None, None, None::<f64>);
     for e in events {
         match e.kind.as_str() {
-            "created" | "report" => {}
+            "created" | "report" | "note" | "renamed" => {}
             "asked" => asked = asked.or(Some(e.at)),
             "answered" => {
                 if let Some(a) = asked.take() {
@@ -1666,10 +1855,49 @@ pub fn save_report(conn: &Connection, id: i64, report: &str) -> Result<(), Strin
     conn.execute("UPDATE queue_items SET worker_report = ?2 WHERE id = ?1", params![id, report]).map(|_| ()).map_err(err)
 }
 
-/// The checks of item `id`'s pull request passed with boxes of its brief still unticked: its worker is closed, and the
-/// item stays, waiting on its checks.
+/// The user ended the worker kept on item `id` while its checks run: the worker is gone, and the item waits on the checks.
 pub fn close_checks_worker(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"), [id]).map(|_| ()).map_err(err)
+}
+
+/// The checks of item `id`'s open pull request passed: its worker is closed, and the item waits for the merge in `review`.
+pub fn review_checks(conn: &Connection, id: i64) -> Result<(), String> {
+    leave_checks(conn, id, "review")
+}
+
+/// Item `id`'s pull request was closed without a merge: its worker is closed, and the item is `stopped` until the user
+/// starts it again.
+pub fn stop_checks(conn: &Connection, id: i64) -> Result<(), String> {
+    leave_checks(conn, id, "stopped")
+}
+
+/// Item `id`, waiting on its checks or in review, goes to `state` with its worker closed.
+fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
+    conn.execute(
+        &format!(
+            "UPDATE queue_items SET state = ?2, worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW}
+             WHERE id = ?1 AND state IN ('checks', 'review')"
+        ),
+        params![id, state],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
+/// A worker reported its brief done without a pull request: its pane is closed, and the item waits in review for the
+/// user to look at it.
+pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(
+        &format!("UPDATE queue_items SET state = 'review', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"),
+        [id],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
+/// The checks of item `id`'s pull request, in review, run again (a new push, or a run started again): it waits on them.
+pub fn rerun_checks(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(&format!("UPDATE queue_items SET state = 'checks', updated_at = {NOW} WHERE id = ?1 AND state = 'review'"), [id]).map(|_| ()).map_err(err)
 }
 
 /// Item `id`'s branch is now `branch`: the head of the pull request its worker opened.
@@ -1730,13 +1958,13 @@ pub fn saw_checks(conn: &Connection, id: i64, url: &str, head: &str) -> Result<(
     conn.execute("UPDATE queue_items SET pr_url = ?2, checks_head = ?3 WHERE id = ?1", params![id, url, head]).map(|_| ()).map_err(err)
 }
 
-/// The checks failed and the kept worker's pane is gone: queued again in the same place, for a new worker to fix
-/// `failure`.
+/// The checks failed and no worker is kept on the item (its pane is gone, or the item was in review): queued again in
+/// the same place, for a new worker to fix `failure`.
 pub fn requeue_checks(conn: &Connection, id: i64, head: &str, failure: &str) -> Result<(), String> {
     conn.execute(
         &format!(
             "UPDATE queue_items SET state = 'queued', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, checks_head = ?2, pr_failure = ?3, attempts = 0,
-                updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"
+                updated_at = {NOW} WHERE id = ?1 AND state IN ('checks', 'review')"
         ),
         params![id, head, failure],
     )
@@ -1957,6 +2185,59 @@ fn err(e: rusqlite::Error) -> String {
 mod tests {
     use super::*;
 
+    // Expected outputs are what the TypeScript `span`, `tokens`, `timesLine` and `usageLine` gave for the same input.
+    #[test]
+    fn span_reads_as_the_largest_units() {
+        let cases = [(0.0, "0 s"), (0.4, "0 s"), (40.0, "40 s"), (59.6, "60 s"), (89.0, "1 min"), (720.0, "12 min"), (3600.0, "1 h"), (3629.0, "1 h"), (3631.0, "1 h 1 min"), (11100.0, "3 h 5 min"), (86370.0, "1 d"), (86400.0, "1 d"), (183600.0, "2 d 3 h"), (185000.0, "2 d 3 h")];
+        for (s, want) in cases {
+            assert_eq!(span(s), want, "{s}");
+        }
+    }
+
+    #[test]
+    fn tokens_read_as_short_numbers_and_ties_round_up() {
+        let cases = [(0, "0"), (950, "950"), (999, "999"), (1000, "1k"), (1499, "1k"), (1500, "2k"), (12345, "12k"), (999499, "999k"), (999500, "1000k"), (1000000, "1.0M"), (1150000, "1.1M"), (1250000, "1.3M"), (1750000, "1.8M"), (3449999, "3.4M"), (3450000, "3.5M")];
+        for (n, want) in cases {
+            assert_eq!(tokens(n), want, "{n}");
+        }
+    }
+
+    fn sample_times() -> (Times, Times) {
+        let touches = |t: &[(&str, i64)]| t.iter().map(|(k, n)| (k.to_string(), *n)).collect();
+        let a = Times { total: 7300.0, queued: 90.0, working: 1800.0, waiting: 400.0, questions: vec![30.0, 600.0], conflict: 120.0, checks: 900.0, checks_runs: 2, checks_failed: 1, fixing: 300.0, touches: touches(&[("add", 1), ("merge", 1)]) };
+        let b = Times { total: 3000.0, working: 2000.0, questions: vec![45.0], checks: 200.0, checks_runs: 1, touches: touches(&[("add", 2), ("answer", 1)]), ..Times::default() };
+        (a, b)
+    }
+
+    #[test]
+    fn times_line_lists_the_parts_that_are_not_zero() {
+        let (a, b) = sample_times();
+        assert_eq!(times_line(&Times::default()), "total 0 s");
+        assert_eq!(
+            times_line(&a),
+            "total 2 h 2 min · queued 2 min · working 30 min · waiting for you 7 min · 2 questions (30 s, 10 min) · in conflict 2 min · checks 15 min over 2 runs, 1 failed · fixing checks 5 min · your actions: add 1, merge 1"
+        );
+        assert_eq!(times_line(&b), "total 50 min · working 33 min · 1 question (45 s) · checks 3 min over 1 run · your actions: add 2, answer 1");
+        // The TypeScript listed a group's actions in the order first seen ("add 3, merge 1, answer 1"); here they are sorted, as on each item.
+        assert_eq!(
+            times_line(&sum_times([a, b].iter())),
+            "total 2 h 52 min · queued 2 min · working 1 h 3 min · waiting for you 7 min · 3 questions (30 s, 10 min, 45 s) · in conflict 2 min · checks 18 min over 3 runs, 1 failed · fixing checks 5 min · your actions: add 3, answer 1, merge 1"
+        );
+    }
+
+    #[test]
+    fn usage_line_is_empty_without_sessions_and_sums_over_a_group() {
+        let u1 = ItemUsage { models: vec!["opus".into()], input: 950, output: 12345, cache_read: 3450000, cache_write: 1250000, agent_secs: 1500.0, sessions: 1 };
+        let u2 = ItemUsage { models: vec!["fable".into(), "opus".into()], input: 100, output: 400, agent_secs: 200.0, sessions: 2, ..ItemUsage::default() };
+        let u3 = ItemUsage { agent_secs: 10.0, sessions: 1, ..ItemUsage::default() };
+        assert_eq!(usage_line(&ItemUsage::default()), "");
+        assert_eq!(usage_line(&u1), "opus · agent 25 min over 1 session · tokens in 950, out 12k, cache read 3.5M, cache write 1.3M");
+        assert_eq!(usage_line(&u2), "fable, opus · agent 3 min over 2 sessions · tokens in 100, out 400, cache read 0, cache write 0");
+        assert_eq!(usage_line(&u3), "agent 10 s over 1 session · tokens in 0, out 0, cache read 0, cache write 0");
+        let sum = sum_usage([u1, u2, ItemUsage::default()].iter());
+        assert_eq!(usage_line(&sum), "opus, fable · agent 28 min over 3 sessions · tokens in 1k, out 13k, cache read 3.5M, cache write 1.3M");
+    }
+
     #[test]
     fn saved_rules_for_an_orchestrator_are_deleted_and_others_kept() {
         let conn = open(":memory:").unwrap();
@@ -2012,6 +2293,29 @@ mod tests {
         conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
         assert_eq!(move_queue_item_to_project(&conn, id, &a.id), Err("This item can no longer be moved.".into()));
         assert_eq!(queue_item(&conn, id).unwrap().project_id, b.id);
+    }
+
+    #[test]
+    fn review_takes_finished_work_and_passed_checks_and_gives_them_back() {
+        let conn = open(":memory:").unwrap();
+        let p = create_project(&conn, "p").unwrap();
+        let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+        let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%1' WHERE id = ?1", params![id, state]).unwrap();
+        let got = || queue_item(&conn, id).map(|i| (i.state, i.worker_pane)).unwrap();
+        set("working");
+        review_work(&conn, id).unwrap();
+        assert_eq!(got(), ("review".into(), None));
+        rerun_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("checks".into(), None));
+        set("checks");
+        review_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("review".into(), None));
+        stop_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("stopped".into(), None));
+        set("queued");
+        review_work(&conn, id).unwrap();
+        review_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("queued".into(), Some("%1".into())));
     }
 
     #[test]
@@ -2270,6 +2574,29 @@ mod tests {
         assert_eq!(metric_items(&conn, &p.id, &MetricFilters::default(), "day:2026-01-01").unwrap().len(), 2);
         let to = MetricFilters { to: Some("2026-01-02".into()), ..Default::default() };
         assert_eq!(project_metrics(&conn, &p.id, &to).unwrap().daily.len(), 1);
+    }
+
+    #[test]
+    fn a_groups_first_archived_item_carries_the_groups_lines() {
+        let conn = open(":memory:").unwrap();
+        let p = create_project(&conn, "p").unwrap();
+        let root = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
+        let child = add_queue_item(&conn, &p.id, "b", &[], "s", false).unwrap().id;
+        let lone = add_queue_item(&conn, &p.id, "c", &[], "s", false).unwrap().id;
+        set_spawn(&conn, child, root, "proposed").unwrap();
+        let u = crate::sessions::Usage { model: Some("m".into()), tokens: [1, 2, 3, 4], agent_secs: 5.0, tools: Default::default() };
+        save_usage(&conn, root, "worker", "s1", &u).unwrap();
+        save_usage(&conn, child, "worker", "s2", &u).unwrap();
+        for id in [root, child, lone] {
+            archive_queue_item(&conn, id, false).unwrap();
+        }
+        let list = archived_queue_items(&conn, &p.id, false).unwrap();
+        let get = |id| list.iter().find(|a| a.item.id == id).unwrap();
+        assert_eq!(get(root).usage_line, "m · agent 5 s over 1 session · tokens in 1, out 2, cache read 3, cache write 4");
+        assert_eq!(get(root).group_usage_line.as_deref(), Some("m · agent 10 s over 2 sessions · tokens in 2, out 4, cache read 6, cache write 8"));
+        assert!(get(root).group_times_line.as_deref().is_some_and(|l| l.starts_with("total ")));
+        assert_eq!((get(child).group_times_line.clone(), get(lone).group_usage_line.clone()), (None, None));
+        assert_eq!(get(lone).usage_line, "");
     }
 
     #[test]

@@ -14,6 +14,7 @@
   --menu-bg: #2c2c2e;
   --ok: #4ade80;
   --ok-light: #bbf7d0;
+  --ok-dark: #16a34a; /* a queue item in review, set apart from working */
   --error-light: #fecaca;
   --badge: #dc2626; /* white text on it is 4.8:1; --error is too light for that */
   --unread: #2563eb; /* white text on it is 5.2:1 */
@@ -862,6 +863,10 @@ button.item.nested {
   color: var(--warn);
 }
 
+.mark.merged {
+  color: var(--icon);
+}
+
 .icon {
   flex: none;
   color: var(--icon); /* set on the svg itself, so it wins over the colour each row or button passes down */
@@ -1645,6 +1650,60 @@ li.muted,
   font-size: 12px;
 }
 
+/* "N commits ▾" and the list it opens below it, over the description. */
+.pr-head .pr-commits {
+  position: relative;
+}
+
+.pr-head .pr-commits-toggle {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.pr-head .pr-commits-toggle:hover {
+  color: var(--accent);
+}
+
+.pr-head .pr-commits-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  width: 480px;
+  max-width: calc(100vw - 64px);
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+.pr-head .pr-commits-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 12px;
+}
+
+.pr-head .pr-commit-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.pr-head .pr-commit-pr {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .pr-head .pr-tokens {
   cursor: help;
 }
@@ -2338,23 +2397,47 @@ li.muted,
   margin: -8px 0 12px;
 }
 
-/* Shown, not edited or selected: Copy link is the way to take it. Wraps on a phone rather than running off. */
-.about-url {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  -webkit-user-select: none;
-  user-select: none;
+.about-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.about-link button {
-  flex: none;
+.about-github {
+  display: flex;
 }
 
-/* Kept in the layout when empty, so "Copied" does not push the notes down. */
-.about-copied {
-  min-height: 1.5em;
-  margin: 4px 0 0;
+/* The group's versions on the left, its breaking-changes link on the right. */
+.release-versions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.release-versions span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.release-versions a {
+  color: inherit;
+}
+
+.release-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.release-columns h4 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .about h3 {
@@ -2775,6 +2858,10 @@ li.muted,
 .queue-item.working,
 .queue-item.checks {
   border-left-color: var(--ok);
+}
+
+.queue-item.review {
+  border-left-color: var(--ok-dark);
 }
 
 .queue-pr {
@@ -3382,6 +3469,35 @@ li.muted,
   white-space: pre-wrap;
 }
 
+.brief-history {
+  margin-top: 16px;
+}
+
+.brief-history summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.brief-history ol {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.brief-history li + li {
+  margin-top: 8px;
+}
+
+.brief-history time {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.brief-history p {
+  margin: 2px 0 0;
+}
+
 .brief-images img {
   max-width: 100%;
   max-height: 320px;
@@ -3593,6 +3709,10 @@ body.resizing {
   .whats-new-popover {
     right: 8px;
     width: auto;
+  }
+
+  .release-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .app:not(.nav-open) .sidebar {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, type View, type Worker, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -10,7 +10,7 @@ import { AccountUsageRows, Updates } from "./about";
 import { BreakAlert, HandsOnTime, type Settings, SettingsDialog, Setup } from "./settings";
 import { PairPhoneDialog, PhoneWelcome } from "./phone";
 import { MetricsPane } from "./metrics";
-import { BriefView, DeleteItemDialog, itemRank, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
+import { ArchiveItemDialog, BriefView, DeleteItemDialog, itemRank, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
 import { ArchiveDialog, CloudDialog, ConnectDialog, DeleteDialog, FileDialog, FolderDialog, ProjectSettingsDialog, RepoDialog } from "./dialogs";
 import { ArtifactView, FileView } from "./files";
 import { NameField, ProjectRow } from "./project";
@@ -412,6 +412,26 @@ function readSelection(): { project: string | null; view: View | null } {
     return { project: null, view: null };
   }
 }
+// The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
+// shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
+const OPEN_KEY = "openDialogs";
+type Open = { dialog: { kind: "repo" | "folder" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
+function readOpen(): Open {
+  const none: Open = { dialog: null, settings: false, pair: false, newItem: null, archived: false, queue: false };
+  try {
+    const o = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null");
+    return {
+      dialog: typeof o?.dialog?.kind === "string" && typeof o.dialog.id === "string" ? o.dialog : null,
+      settings: o?.settings === true,
+      pair: o?.pair === true,
+      newItem: o?.newItem === "item" || o?.newItem === "talk" ? o.newItem : null,
+      archived: o?.archived === true,
+      queue: o?.queue === true,
+    };
+  } catch {
+    return none;
+  }
+}
 // Up to this width (see styles.css) the queue is a drawer from the right, opened from the main area's top bar.
 const queueLayout = matchMedia("(max-width: 1100px)");
 
@@ -453,9 +473,10 @@ export default function App() {
     [],
   );
   const [saved] = useState(readSelection);
+  const [wasOpen] = useState(readOpen);
   const [selectedId, setSelectedId] = useState<string | null>(saved.project);
   const [creating, setCreating] = useState(false);
-  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState(wasOpen.archived);
   // Close the Archived list on a press anywhere but the list and its toggle. Capture phase: a terminal stops its own events.
   useEffect(() => {
     if (!archivedOpen) return;
@@ -478,14 +499,16 @@ export default function App() {
   const sessionsBusy = sessionsDone < sessionsFetches;
   const [tmuxSessions, setTmuxSessions] = useState<string[]>([]);
   // The project whose "Add repository…", Remote Control, cloud session, project settings or delete dialog is open.
-  const [dialog, setDialog] = useState<{ kind: "repo" | "folder" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string } | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dialog, setDialog] = useState<Open["dialog"]>(wasOpen.dialog);
+  const [settingsOpen, setSettingsOpen] = useState(wasOpen.settings);
   // 0 while the find bar is closed; otherwise counts Cmd/Ctrl+F presses.
   const [findFocus, setFindFocus] = useState(0);
   // First-start setup, Mac window only: the last check while something Harness needs is missing, and `done` once all
   // of it is found. Null when nothing was missing at start. Until it is done, the rest of the window is disabled.
   const [setup, setSetup] = useState<{ check: SetupCheck; done: boolean } | null>(null);
   const setupLocked = !!setup && !setup.done;
+  // Settings put back by a reload close while setup holds the window, as Cmd+, does not open them then.
+  useEffect(() => void (setupLocked && setSettingsOpen(false)), [setupLocked]);
   const setupLockedRef = useRef(setupLocked);
   setupLockedRef.current = setupLocked;
   useEffect(() => {
@@ -513,7 +536,7 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
-  const [pairOpen, setPairOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(wasOpen.pair);
   // The Settings option "Only relevant pull requests"; on until the database answers, as when never saved.
   const [relevantPrsOnly, setRelevantPrsOnly] = useState(true);
   const [personas, setPersonas] = useState<Persona[] | null>(null);
@@ -546,7 +569,7 @@ export default function App() {
   const navNow = useRef(navOpen);
   navNow.current = navOpen;
   // The queue drawer of narrow windows, from the right; a history entry like the sidebar drawer's, so Back closes it.
-  const [queueOpen, setQueueOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(() => wasOpen.queue && queueLayout.matches);
   const [queueAdded, setQueueAdded] = useState(0);
   // Desktop widths of the sidebar and the queue, dragged by their edges; a queue dragged under QUEUE_BREAKS.hide closes (width 0).
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebarWidth")) || 260);
@@ -567,9 +590,12 @@ export default function App() {
     // The saved selection wins over the entry's own page after a reload; they differ only if the selection changed meanwhile.
     // Not again when the drawer's entry is already there: after a reload, or React's second development mount.
     const nav = navOpen && history.state?.nav;
+    // The same for a queue drawer put back open: Back closes it, also after a restart, when its entry is not there.
+    const queue = queueOpen && history.state?.queue;
     entry.current = history.state?.i ?? 0;
-    history.replaceState(nav ? { i: entry.current, page, nav } : { i: entry.current, page }, "");
+    history.replaceState({ i: entry.current, page, ...(nav && { nav }), ...(queue && { queue }) }, "");
     if (navOpen && !nav) history.pushState({ i: ++entry.current, page, nav: true }, "");
+    if (queueOpen && !queue) history.pushState({ i: ++entry.current, page, queue: true }, "");
     const back = (e: PopStateEvent) => {
       const s = e.state;
       if (undoing.current) return void (undoing.current = false);
@@ -622,7 +648,7 @@ export default function App() {
   };
   const openQueue = () => {
     if (queueOpen) return;
-    history.pushState({ i: ++entry.current, page }, "");
+    history.pushState({ i: ++entry.current, page, queue: true }, "");
     setQueueOpen(true);
   };
   const closeQueue = () => {
@@ -653,15 +679,22 @@ export default function App() {
   const [showBrief, setShowBrief] = useState(false);
   // Every project's queue items; those being worked on (`workers`) are listed in the Agents panel.
   const [allQueue, setAllQueue] = useState<QueueItem[]>([]);
-  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "talking"].includes(i.state)), [allQueue]);
+  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "review", "talking"].includes(i.state)), [allQueue]);
   // The project higher in the list whose queue must empty before this one's starts, and its item count.
   const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
   const [queuePaused, setQueuePaused] = useState(false);
   const [queueLimit, setQueueLimit] = useState<[number, number] | null>(null);
-  const [newItemOpen, setNewItemOpen] = useState<"item" | "talk" | null>(null);
+  const [newItemOpen, setNewItemOpen] = useState(wasOpen.newItem);
+  useEffect(() => {
+    try {
+      const open: Open = { dialog, settings: settingsOpen, pair: pairOpen, newItem: newItemOpen, archived: archivedOpen, queue: queueOpen && queueLayout.matches };
+      localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+    } catch {}
+  }, [dialog, settingsOpen, pairOpen, newItemOpen, archivedOpen, queueOpen]);
   const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
   const openTalk = () => (setQueueError(null), setNewItemOpen("talk"));
   const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
+  const [archiveItem, setArchiveItem] = useState<QueueItem | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
   // The brief a queue item link in a terminal opens once its project is selected; otherwise a project or view change closes the brief.
   const briefNext = useRef<number | null>(null);
@@ -821,6 +854,8 @@ export default function App() {
       (p) => {
         if (n !== loads.current) return;
         setProjects(p);
+        // A dialog put back by a reload, for a project deleted or archived meanwhile, does not reopen.
+        setDialog((d) => (d && p.some((x) => x.id === d.id && !x.archived) ? d : null));
         seedCollapsed(p.map((x) => x.id));
         setLoadError(null);
       },
@@ -1019,6 +1054,7 @@ export default function App() {
   const dragStart = useRef<{ id: string; y: number; timer?: ReturnType<typeof setTimeout>; live?: boolean } | null>(null);
   const dragged = useRef(false);
   const projectList = useRef<HTMLUListElement>(null);
+  useSavedScroll(projectList, "sidebarScroll", projects.length > 0);
   // A pointer listener cannot stop the page scrolling under a finger; a non-passive touchmove can.
   useEffect(() => {
     const list = projectList.current;
@@ -1108,7 +1144,7 @@ export default function App() {
       const involved = (pr: PullRequest) =>
         pr.involved !== false || (showsDependabot(p, c) && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
       return list
-        .filter((pr) => involved(pr) && readyToMerge(pr, workers.filter((w) => w.project_id === p.id)))
+        .filter((pr) => involved(pr) && pr.readyToMerge)
         .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
     });
     return {
@@ -1120,12 +1156,12 @@ export default function App() {
     const t = waitingTargets(p);
     return { questions: t.questions.length, prs: t.prs.length };
   };
-  // The one thing a click on project `p` opens: its only red item when nothing is blue, or its only blue item (pull
-  // request rows aside, as the blue count) when nothing is red; a view, or a queue item's id. Null for anything else.
+  // The one thing a click on project `p` opens: its only red item when nothing is blue, or its only blue item when
+  // nothing is red; a view, or a queue item's id. Null for anything else.
   const soleTarget = (p: Project): View | number | null => {
     const t = waitingTargets(p);
     const red = [...t.questions, ...t.prs];
-    const blue = [...unread(p)].filter((k) => !k.startsWith("pr\n"));
+    const blue = [...unread(p)];
     if (red.length === 1 && !blue.length) return red[0];
     if (blue.length !== 1 || red.length) return null;
     const [kind, a] = blue[0].split("\n");
@@ -1177,14 +1213,11 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
-  // What is open now is seen as it changes: the selected session or pull request, and the open queue item.
+  // What is open now is seen as it changes: the selected session and the open queue item. Opening an item's pull
+  // request does not: the two change apart, so the item's dot goes only when the item is opened.
   const opened = new Set<string>();
   if (briefId !== null) opened.add(unreadKey.item(briefId)).add(unreadKey.worker(briefId));
-  if (selectedId && view) {
-    if (view.pr !== undefined)
-      allQueue.filter((i) => i.pr_number === view.pr && i.pr_folder === view.cwd).forEach((i) => opened.add(unreadKey.item(i.id)));
-    else if (view.file === undefined && view.artifact === undefined) opened.add(unreadKey.session(view.session));
-  }
+  if (selectedId && view && view.pr === undefined && view.file === undefined && view.artifact === undefined) opened.add(unreadKey.session(view.session));
   const ranksKey = JSON.stringify([allRanks, [...opened]]);
   useEffect(() => {
     if (!seen) return;
@@ -1199,12 +1232,7 @@ export default function App() {
     );
     setSeen({ ...seen, ...changed });
   }, [ranksKey, seen]);
-  const unread = (p: Project) => {
-    const keys = new Set(ranks(p).flatMap(([k, r]) => (r > 0 && seen?.[k] !== undefined && r > seen[k] ? [k] : [])));
-    // A queue item whose pull request is open marks that pull request's row too.
-    for (const i of allQueue) if (i.state === "checks" && i.pr_folder && i.pr_number && keys.has(unreadKey.item(i.id))) keys.add(unreadKey.pr(i.pr_folder, i.pr_number));
-    return keys;
-  };
+  const unread = (p: Project) => new Set(ranks(p).flatMap(([k, r]) => (r > 0 && seen?.[k] !== undefined && r > seen[k] ? [k] : [])));
   // Every sidebar project's folders, checked one after another every 5 minutes, from when the
   // projects have loaded, for open pull requests (a Dependabot one, and those ready to merge); kept in memory.
   // The open project reads its session panel's own list instead, which it refreshes every 5 s.
@@ -1429,6 +1457,7 @@ export default function App() {
           projects={projects}
           call={queueCall}
           onDelete={() => (setQueueError(null), setDeleteItem(briefItem))}
+          onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
           onPr={(pr, cwd) => (context && setSelectedId(context.id), setView({ session: "project", pr, cwd }))}
         />
@@ -1967,6 +1996,18 @@ export default function App() {
             return ok;
           }}
           onClose={() => setDeleteItem(null)}
+        />
+      )}
+      {archiveItem && (
+        <ArchiveItemDialog
+          item={archiveItem}
+          error={queueError}
+          onArchive={async (closePr) => {
+            const ok = await queueCall("archive_item", { id: archiveItem.id, closePr });
+            if (ok && briefId === archiveItem.id) setBriefId(null);
+            return ok;
+          }}
+          onClose={() => setArchiveItem(null)}
         />
       )}
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}

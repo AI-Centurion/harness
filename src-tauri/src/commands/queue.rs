@@ -370,15 +370,42 @@ pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String
 
 /// Discards an item: archives it as deleted, closing its worker if it has one. The name stays for older phone clients.
 #[tauri::command]
-pub(crate) fn delete_queue_item(app: AppHandle, db: State<Db>, id: i64) -> Result<(), String> {
-    let pane = with_db(&db, |c| db::queue_item(c, id))?.worker_pane;
-    with_db(&db, |c| db::add_event(c, id, "action", Some("discard")))?;
-    with_db(&db, |c| db::archive_queue_item(c, id, true))?;
-    if let Some(p) = pane {
-        let _ = tmux::kill_pane(&p);
+pub(crate) fn delete_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
+    end_item(&app, id, true, "discard")
+}
+
+/// Archives an item in any state, closing its worker if it has one; with `close_pr`, closes its open pull request first.
+/// Archived, it holds no working tree, and the pool takes the tree back.
+#[tauri::command]
+pub(crate) async fn archive_item(app: AppHandle, id: i64, close_pr: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
+        if let (true, Some(n), Some(folder)) = (close_pr, item.pr_number, item.pr_folder.as_deref()) {
+            let n = n.to_string();
+            let state = git::run("gh", Path::new(folder), &["pr", "view", &n, "--json", "state", "--jq", ".state"])?;
+            if state.trim() == "OPEN" {
+                git::run("gh", Path::new(folder), &["pr", "close", &n])?;
+            }
+        }
+        end_item(&app, id, false, "archive")
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Archives item `id` (`deleted`: discarded), recording `action`, and closes its worker.
+fn end_item(app: &AppHandle, id: i64, deleted: bool, action: &str) -> Result<(), String> {
+    let db = app.state::<Db>();
+    let item = with_db(&db, |c| db::queue_item(c, id))?;
+    with_db(&db, |c| db::add_event(c, id, "action", Some(action)))?;
+    with_db(&db, |c| db::archive_queue_item(c, id, deleted))?;
+    if let Some(p) = &item.worker_pane {
+        let _ = tmux::kill_pane(p);
+        queue::record_usage(app, &item);
     }
-    queue::remove_worker_files(&app, id);
-    queue::remove_brief(&app, id);
+    queue::remove_worker_files(app, id);
+    queue::remove_brief(app, id);
+    queue::nudge();
     Ok(())
 }
 
@@ -386,6 +413,24 @@ pub(crate) fn delete_queue_item(app: AppHandle, db: State<Db>, id: i64) -> Resul
 #[tauri::command]
 pub(crate) fn queue_brief(app: AppHandle, id: i64) -> String {
     queue::brief(&app, id)
+}
+
+/// The item's notes and renames, oldest first (db::queue_history).
+#[tauri::command]
+pub(crate) fn queue_history(db: State<Db>, id: i64) -> Result<Vec<db::HistoryEntry>, String> {
+    with_db(&db, |c| db::queue_history(c, id))
+}
+
+/// Sets the item's title and records the old one in its history.
+#[tauri::command]
+pub(crate) fn rename_queue_item(db: State<Db>, id: i64, name: String) -> Result<(), String> {
+    with_db(&db, |c| db::rename_queue_item(c, id, &name))
+}
+
+/// Adds a note to the item's history.
+#[tauri::command]
+pub(crate) fn add_queue_note(db: State<Db>, id: i64, text: String) -> Result<(), String> {
+    with_db(&db, |c| db::add_queue_note(c, id, &text))
 }
 
 /// One of an item's images, as a `data:` URL.

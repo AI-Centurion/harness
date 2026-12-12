@@ -24,3 +24,9 @@ test("asks nests once per pull request, not once per pair", () => {
   expect(asked).toBeLessThanOrEqual(prs.length);
   expect(nested.slice(0, 4).map((n) => `${n.depth} ${n.pr.name}`)).toEqual(["0 0", "1 1", "2 2", "0 3"]);
 });
+
+test("a merged pull request shows only under its open parent", () => {
+  const merged = (name: string, head: string, base: string) => ({ ...pr(name, head, base), state: "MERGED" });
+  const prs = [pr("parent", "a", "main"), pr("open child", "b", "a"), merged("merged child", "c", "a"), merged("orphan", "d", "gone")];
+  expect(nestPrs(prs, () => true).map((n) => `${n.depth} ${n.pr.name}`)).toEqual(["0 parent", "1 open child", "1 merged child"]);
+});
