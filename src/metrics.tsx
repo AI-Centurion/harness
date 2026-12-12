@@ -371,7 +371,7 @@ function ArchiveRow({ i }: { i: ArchivedItem }) {
     <details data-id={i.id}>
       <summary>
         <span className="queue-archive-title">
-          #{i.id} {i.kind === "conversation" && <span className="queue-archive-tag">Chat</span>}
+          T{i.id} {i.kind === "conversation" && <span className="queue-archive-tag">Chat</span>}
           {i.deleted && <span className="queue-archive-tag">Discarded</span>}
           {i.spawn_kind && (
             <span className="queue-archive-tag">

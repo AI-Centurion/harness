@@ -383,7 +383,7 @@ function QueueColumn({
         {(item.agent_asking || item.state === "clarify") && <Dot kind="asking" />}
         {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
         {item.waiting && <SadPanda reason={item.waiting} />}
-        #{item.id}{" "}
+        T{item.id}{" "}
         {item.state === "triaging" && <span className="spinner" aria-hidden="true" />}
         {item.state === "queued" && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]}
         {item.state === "triaging" && item.step && <span className="queue-step">: {item.step}</span>}
@@ -402,7 +402,7 @@ function QueueColumn({
           data-id={item.id}
           data-to={into ? to : undefined}
           data-movable={movable || undefined}
-          title={[`#${item.id}`, (item.agent_asking || item.state === "clarify") && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], item.category && CATEGORY_LABEL[item.category], item.model, item.persona, item.size].filter(Boolean).join(", ")}
+          title={[`T${item.id}`, (item.agent_asking || item.state === "clarify") && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], item.category && CATEGORY_LABEL[item.category], item.model, item.persona, item.size].filter(Boolean).join(", ")}
           onClick={show}
         >
           {(item.agent_asking || item.state === "clarify") && <Dot kind="asking" />}

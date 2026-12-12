@@ -5,6 +5,7 @@ mod accounts;
 mod agent;
 mod attachments;
 mod commands;
+mod context_map;
 mod db;
 mod files;
 mod git;
