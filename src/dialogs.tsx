@@ -391,7 +391,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
     >
       <h2 id="file-title">Add an important file</h2>
       <p id="file-location" className="muted repo-note">
-        {dir ?? "Project contexts"}
+        {dir ?? "Project context"}
       </p>
       {dir !== null && (
         <button type="button" className="close" disabled={adding} onClick={up}>
@@ -399,7 +399,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
         </button>
       )}
       {entries && entries.length > 0 && (
-        <ul aria-label={dir === null ? "Project contexts" : "Files and folders"} className="repo-options folder-options file-options">
+        <ul aria-label={dir === null ? "Project context" : "Files and folders"} className="repo-options folder-options file-options">
           {entries.map((e) => (
             <li key={e.path}>
               <button type="button" disabled={adding} onClick={() => pick(e)}>
@@ -409,7 +409,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
           ))}
         </ul>
       )}
-      {entries && !entries.length && <p className="muted">{dir === null ? "This project has no contexts yet." : "Nothing to show in this folder."}</p>}
+      {entries && !entries.length && <p className="muted">{dir === null ? "This project's context has no folders yet." : "Nothing to show in this folder."}</p>}
       {!entries && !error && <p className="muted">Loading…</p>}
       {error && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
