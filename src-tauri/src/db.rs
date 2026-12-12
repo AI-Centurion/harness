@@ -244,6 +244,8 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE queue_items ADD COLUMN waiting_since INTEGER;",
     // A project's folders are called its project contexts; the rename keeps the rows.
     "ALTER TABLE project_folders RENAME TO project_contexts;",
+    // The triager's questions about an unclear item, as a JSON array, while it waits in `clarify` for the user's answers.
+    "ALTER TABLE queue_items ADD COLUMN clarify TEXT;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -655,7 +657,8 @@ pub struct QueueItem {
     /// `working` (a worker has it), `checks` (its pull request is open and its worker kept while the checks run),
     /// `work_failed` (its worker failed to start or died twice; `error` says why) or
     /// `stopped` (the user ended its worker), or `proposed` (a conversation proposed it; nothing happens until the user
-    /// adds or discards it).
+    /// adds or discards it), or `clarify` (the triager found it unclear; `clarify` holds its questions, and nothing starts
+    /// until a conversation with the user rewrites it and sends it back to triage).
     pub state: String,
     pub text: String,
     pub images: Vec<String>,
@@ -742,9 +745,11 @@ pub struct QueueItem {
     pub wait: Option<u64>,
     /// The live deklonk item this item's pull request waits for before it may merge (`list_all_queue`).
     pub deklonk: Option<i64>,
+    /// The triager's questions while the item is in `clarify`; empty otherwise.
+    pub clarify: Vec<String>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify";
 
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
@@ -795,6 +800,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         agent_written: r.get(43)?,
         waiting: r.get(44)?,
         waiting_since: r.get(45)?,
+        clarify: r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
         step: None,
         agent_working: false,
         agent_asking: false,
@@ -1695,6 +1701,18 @@ pub fn start_triage(conn: &Connection, id: i64, triager_session_id: &str, note: 
     .map_err(err)
 }
 
+/// Replaces a `clarify` item's text with `text`, which answers its questions, and sends it back to triage under
+/// session `triager_session_id`. False when the item is no longer waiting in `clarify`.
+pub fn answer_clarify(conn: &Connection, id: i64, text: &str, triager_session_id: &str) -> Result<bool, String> {
+    let n = conn
+        .execute(
+            &format!("UPDATE queue_items SET text = ?2, clarify = NULL, state = 'triaging', triager_session_id = ?3, error = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'clarify'"),
+            params![id, text, triager_session_id],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 /// The brief a triager wrote, saved unless a later run (Retry or Request changes) has taken the item since.
 /// A brief rewritten at the user's request goes to the bottom of the queue; one rewritten from a worker's report
 /// keeps its place. Either way the worker's attempts start again from 0.
@@ -1706,11 +1724,13 @@ pub struct Brief<'a> {
     pub model_reason: &'a str,
     pub size: &'a str,
     pub category: &'a str,
+    /// Questions about an unclear item: when any, the item goes to `clarify` instead of `queued`.
+    pub clarify: &'a [String],
 }
 
 pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &Brief) -> Result<bool, String> {
     let sql = format!(
-        "UPDATE queue_items SET state = 'queued', name = NULLIF(?9, ''),
+        "UPDATE queue_items SET state = CASE WHEN ?10 IS NULL THEN 'queued' ELSE 'clarify' END, clarify = ?10, name = NULLIF(?9, ''),
             description = ?3, persona = ?4, model = ?5, model_reason = ?6, size = ?7,
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
@@ -1718,8 +1738,9 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
             note = NULL, worker_report = NULL, attempts = 0
          WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"
     );
+    let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());
     let n = conn
-        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name])
+        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify])
         .map_err(err)?;
     Ok(n > 0)
 }
@@ -2394,6 +2415,25 @@ mod tests {
     }
 
     #[test]
+    fn a_brief_with_questions_waits_in_clarify_until_answered() {
+        let conn = open(":memory:").unwrap();
+        let p = create_project(&conn, "p").unwrap();
+        let id = add_proposed_queue_item(&conn, &p.id, "Vague").unwrap();
+        confirm_proposed(&conn, id, "s0").unwrap();
+        let questions = ["Which list?".to_string()];
+        let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &questions };
+        assert!(finish_triage(&conn, id, "s0", &brief).unwrap());
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.clarify), ("clarify", questions.to_vec()));
+        assert!(answer_clarify(&conn, id, "The archive list", "s1").unwrap());
+        assert!(!answer_clarify(&conn, id, "again", "s2").unwrap());
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.text.as_str(), item.clarify.len()), ("triaging", "The archive list", 0));
+        assert!(finish_triage(&conn, id, "s1", &Brief { clarify: &[], ..brief }).unwrap());
+        assert_eq!(queue_item(&conn, id).unwrap().state, "queued");
+    }
+
+    #[test]
     fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
         let conn = open(":memory:").unwrap();
         let p = create_project(&conn, "p").unwrap();
@@ -2406,7 +2446,7 @@ mod tests {
         start_triage(&conn, id, "s1", None).unwrap();
         assert!(untriaged(&conn).unwrap().is_empty());
         // The triager cannot make it anything but a chore; the user's items keep the triager's category.
-        let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature" };
+        let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &[] };
         assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
         assert!(finish_triage(&conn, mine, "s0", &brief).unwrap());
         assert_eq!(queue_item(&conn, id).unwrap().category.as_deref(), Some("chore"));
