@@ -57,6 +57,7 @@ With no command, opens the Harness app. Commands:
   queue cleanup <file>                         Add the file's text to this project's queue as a chore.
   item tick <number> \"<box text>\"             Tick the one box in queue item <number>'s brief whose text matches.
   worktree <branch>                            Take a working tree of this repository with the branch checked out; prints its path.
+                                               Waits up to 9 minutes for one to be free; run it again if it is still waiting.
   -h, --help                                   Show this text.
 ";
 
@@ -165,12 +166,9 @@ fn main() {
             // Working trees left from merges while the app was closed; on a thread, as it fetches and asks GitHub.
             // shortcut: its lines go to stderr only, as no notice exists before a window shows; after a merge they join the merge note.
             let folders = all_folders(&app.state::<Db>());
-            let items = with_db(&app.state::<Db>(), db::all_queue_items).unwrap_or_default();
-            let home_dir = home(app.handle());
+            let sweeper = app.handle().clone();
             std::thread::spawn(move || {
-                if let Ok(h) = home_dir {
-                    queue::rename_old_slots(&h, &folders, &items);
-                }
+                queue::sweep_pools(&sweeper);
                 git::sweep(&folders).iter().for_each(|l| eprintln!("{l}"));
             });
             app.manage(Terminals::default());

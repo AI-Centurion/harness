@@ -218,9 +218,11 @@ fn app_db() -> Result<Connection, String> {
     db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
 }
 
-/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of that
-/// repository's pool (queue.rs `take_slot_for`) with `<branch>` checked out, made from the default branch if it does
-/// not exist, records it on the conversation found from `caller_pane`, and returns its path.
+/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
+/// conversations' pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
+/// branch if it does not exist, records it on the conversation found from `caller_pane`, and returns its path. While
+/// none is free, or the disk is too full, or an older conversation waits, it records why and tries again every 5
+/// seconds for 9 minutes.
 // shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
 // be taken while its agent still works there. Store several per item if conversations run parallel agents.
 pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
@@ -236,7 +238,26 @@ pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
     // The main checkout, also when run inside a linked working tree, so the pool is the repository's.
     let folder = git::main_checkout(&cwd).ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), &|| db::all_queue_items(&conn), &|slot| db::set_worktree(&conn, item.id, Some(slot)))
+    // Under the 10 minutes a Bash call may run; the caller runs it again to keep its place in the line.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(9 * 60);
+    loop {
+        let items = db::all_queue_items(&conn)?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let reason = if queue::conversations_turn(&items, item.id, now) {
+            match queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), true, false, &|| db::all_queue_items(&conn), &|slot| db::set_worktree(&conn, item.id, Some(slot)))? {
+                git::Take::Got(slot) => return Ok(slot.display().to_string()),
+                git::Take::Wait(reason) => reason,
+            }
+        } else {
+            "another conversation has waited longer".to_string()
+        };
+        db::set_waiting(&conn, item.id, Some(&reason))?;
+        if std::time::Instant::now() >= until {
+            db::pause_waiting(&conn, item.id)?;
+            return Err(format!("Still waiting for a working tree ({reason}). Run `harness worktree {branch}` again to keep waiting."));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
 }
 
 /// The tmux pane, or the `json:` handle of the agent without a terminal (agent.rs `start`), this command runs in.

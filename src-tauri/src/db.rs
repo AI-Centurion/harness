@@ -236,6 +236,9 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE queue_items ADD COLUMN name TEXT;",
     // An agent, not the user, wrote the item's text: triage keeps its text and does not reword it, but still writes the short description.
     "ALTER TABLE queue_items ADD COLUMN agent_written INTEGER NOT NULL DEFAULT 0;",
+    // Why the item waits for a working tree (git.rs `take_slot`), and since when (Unix seconds), for serving the oldest first.
+    "ALTER TABLE queue_items ADD COLUMN waiting TEXT;
+    ALTER TABLE queue_items ADD COLUMN waiting_since INTEGER;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -711,6 +714,10 @@ pub struct QueueItem {
     /// An agent wrote the item's text (a conversation, a worker, the orchestrator, or Harness for a pull request), so
     /// triage keeps it as the description.
     pub agent_written: bool,
+    /// Why it waits for a working tree: "all 4 are in use: …" or "the disk is too full: …" (git.rs `take_slot`).
+    pub waiting: Option<String>,
+    /// When it started waiting (Unix seconds); the oldest waiter is served first.
+    pub waiting_since: Option<i64>,
     /// While triaging, the triager's newest step (`list_queue`); while a worker or conversation runs, its newest tool call's description (`list_all_queue`).
     pub step: Option<String>,
     /// While a worker or conversation runs, whether its agent is mid-turn, and whether its last turn asks the user
@@ -727,7 +734,7 @@ pub struct QueueItem {
     pub deklonk: Option<i64>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since";
 
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
@@ -776,6 +783,8 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         agent_folder: r.get(41)?,
         name: r.get(42)?,
         agent_written: r.get(43)?,
+        waiting: r.get(44)?,
+        waiting_since: r.get(45)?,
         step: None,
         agent_working: false,
         agent_asking: false,
@@ -1692,7 +1701,20 @@ pub fn branch_sessions(conn: &Connection, branch: &str) -> Result<Vec<String>, S
 
 /// Sets the working tree item `id` holds: a slot it took, or None once it gave the slot back.
 pub fn set_worktree(conn: &Connection, id: i64, worktree: Option<&str>) -> Result<(), String> {
-    conn.execute("UPDATE queue_items SET worktree = ?2 WHERE id = ?1", params![id, worktree]).map(|_| ()).map_err(err)
+    // A working tree taken ends the wait for one.
+    let sql = "UPDATE queue_items SET worktree = ?2, waiting = CASE WHEN ?2 IS NULL THEN waiting END, waiting_since = CASE WHEN ?2 IS NULL THEN waiting_since END WHERE id = ?1";
+    conn.execute(sql, params![id, worktree]).map(|_| ()).map_err(err)
+}
+
+/// Records why item `id` waits for a working tree, keeping when it started waiting; None ends the wait.
+pub fn set_waiting(conn: &Connection, id: i64, reason: Option<&str>) -> Result<(), String> {
+    let sql = "UPDATE queue_items SET waiting = ?2, waiting_since = CASE WHEN ?2 IS NULL THEN NULL ELSE COALESCE(waiting_since, CAST(strftime('%s', 'now') AS INTEGER)) END WHERE id = ?1";
+    conn.execute(sql, params![id, reason]).map(|_| ()).map_err(err)
+}
+
+/// Item `id` stopped waiting for now but keeps its place in the line (`waiting_since`), so the panda goes until it waits again.
+pub fn pause_waiting(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute("UPDATE queue_items SET waiting = NULL WHERE id = ?1", params![id]).map(|_| ()).map_err(err)
 }
 
 /// Records the pull request's link and the head whose failed checks went to the worker.

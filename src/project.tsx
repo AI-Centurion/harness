@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, readyToMerge, type Repo, type Row, type Session, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, type Session, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark } from "./diff";
 import { Dot, RobotHead } from "./queue";
@@ -699,6 +699,11 @@ function SessionPanel({
                         const deklonk = deklonkOn(workers, p.headRefName);
                         return deklonk && <DeklonkMark item={deklonk} />;
                       })()}
+                      {(() => {
+                        // Its item's wait: a checks item brought back while every working tree was held.
+                        const waiting = workers.find((w) => w.branch === p.headRefName && w.waiting)?.waiting;
+                        return waiting && <SadPanda reason={waiting} />;
+                      })()}
                       {ready(p) && <Dot kind="ready" />}{unread.has(unreadKey.pr(p.cwd, p.number)) && <Dot kind="unread" />}
                       {p.reviewer && <ReviewIcon />}
                       {commentedOn(p) && <CommentIcon />}
@@ -757,6 +762,7 @@ function SessionPanel({
                   intent={w.step ?? undefined}
                   working={w.agent_working}
                   kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" />}
+                  mark={w.waiting ? <SadPanda reason={w.waiting} /> : undefined}
                   waiting={!w.agent_working}
                   waitingLabel={
                     w.state === "talking" || w.agent_asking

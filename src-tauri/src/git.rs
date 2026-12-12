@@ -936,63 +936,287 @@ pub fn main_checkout(path: &Path) -> Option<String> {
     Some(Path::new(common.trim()).parent()?.to_string_lossy().into_owned())
 }
 
-/// Whether `path` is a slot of the pool (`take_slot`): its folder is named `wt-<n>`, or `agent-<n>` as before (`old_slot`).
+/// Whether `path` is a slot of a pool (`take_slot`): its folder is named `wt-<n>` or `wtc-<n>`, or `agent-<n>` as
+/// in the old pools of one repository each (`sweep_pools`).
 pub fn is_slot(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    ["wt-", "agent-"].iter().filter_map(|p| name.strip_prefix(p)).any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    slot_number(path).is_some()
 }
 
-/// Whether the slot at `path` still has the pool's old name, `agent-<n>`, and is to be renamed `wt-<m>` once free.
-fn old_slot(path: &Path) -> bool {
-    is_slot(path) && path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("agent-"))
+/// The `<n>` of a slot's name (`is_slot`).
+fn slot_number(path: &Path) -> Option<usize> {
+    let name = path.file_name()?.to_str()?;
+    ["wt-", "wtc-", "agent-"].iter().filter_map(|p| name.strip_prefix(p)).find(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()
 }
 
-/// The lowest `wt-<n>` in `root` that is neither on disk nor a slot git lists.
-fn next_slot(root: &Path, slots: &[(PathBuf, Option<String>)]) -> PathBuf {
-    (1..).map(|n| root.join(format!("wt-{n}"))).find(|p| !p.exists() && !slots.iter().any(|(s, _)| s == p)).unwrap_or_default()
+/// How many working trees each pool keeps; only a "do it now" item adds more, while the disk has `LOW_DISK` free.
+pub const POOL_SIZE: usize = 4;
+
+/// Free disk space below which Settings warn (macOS has quit the VPN app the phone connects through to free space at a
+/// few GB free), conversations wait for a working tree and a pool grows no further.
+pub const LOW_DISK: u64 = 10_000_000_000;
+
+/// Bytes free to an ordinary user on the disk holding `path`.
+pub fn free_space(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a NUL-terminated path, and a zeroed struct that statvfs fills.
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| u64::from(s.f_bavail) * u64::from(s.f_frsize))
 }
 
-/// Renames the slot at `slot` in `root` to the lowest free `wt-<n>` with `git worktree move`, which keeps its build
-/// folders. Call it holding the pool's lock.
-fn rename_slot(cwd: &Path, root: &Path, slot: &Path) -> Result<PathBuf, String> {
-    let to = next_slot(root, &slots(cwd, root)?);
-    run("git", cwd, &["worktree", "move", &slot.to_string_lossy(), &to.to_string_lossy()])?;
-    Ok(to)
+/// The pool of the queue's workers, shared by every repository: `wt-<n>` folders.
+pub fn worker_pool(home: &Path) -> PathBuf {
+    home.join("harness-harness/worktrees")
 }
 
-/// Renames every free slot of the pool in `root` still named `agent-<n>` (`old_slot`) to `wt-<m>`; `in_use` as in
-/// `take_slot`. Call it holding the pool's lock.
-fn rename_free_slots(cwd: &Path, root: &Path, in_use: &dyn Fn(&Path) -> Result<bool, String>) {
-    for (path, _) in slots(cwd, root).unwrap_or_default() {
-        if old_slot(&path) && path.is_dir() && in_use(&path) == Ok(false) {
-            if let Err(e) = rename_slot(cwd, root, &path) {
-                eprintln!("Could not rename the working tree {}: {e}", path.display());
+/// The pool of conversations (`harness worktree`), shared by every repository: `wtc-<n>` folders.
+pub fn conversation_pool(home: &Path) -> PathBuf {
+    home.join("harness-harness/conversation-worktrees")
+}
+
+/// The name of the slot numbered `n` in pool `root`.
+fn slot_name(root: &Path, n: usize) -> PathBuf {
+    let prefix = if root.ends_with("conversation-worktrees") { "wtc" } else { "wt" };
+    root.join(format!("{prefix}-{n}"))
+}
+
+/// The slots in pool `root`, lowest number first.
+fn pool_slots(root: &Path) -> Vec<PathBuf> {
+    let mut slots: Vec<PathBuf> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir() && is_slot(p)).collect();
+    slots.sort_by_key(|p| slot_number(p));
+    slots
+}
+
+/// Whether HEAD of the working tree at `path` is on a branch, local or GitHub's (`origin/…`): its commits are not
+/// lost when the folder goes.
+fn head_on_a_branch(path: &Path) -> bool {
+    run("git", path, &["branch", "-a", "--contains", "HEAD", "--format=%(refname)"]).is_ok_and(|o| o.lines().any(|l| l.starts_with("refs/")))
+}
+
+/// Who or what keeps the slot at `slot` from being free, or None when it is free: a session `held` names, a process
+/// running in it (`folders`, from `process_folders`), uncommitted files, or commits on no branch.
+fn busy(slot: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> Option<String> {
+    let name = slot.file_name().unwrap_or_default().to_string_lossy();
+    if let Some(who) = held(slot) {
+        return Some(who);
+    }
+    if runs_in(folders, slot) {
+        return Some(format!("a program running in {name}"));
+    }
+    if dirty(slot) {
+        return Some(format!("uncommitted files in {name}"));
+    }
+    (!head_on_a_branch(slot)).then(|| format!("commits on no branch in {name}"))
+}
+
+/// What a take may do besides use a free slot.
+#[derive(Clone, Copy)]
+pub struct Need {
+    /// "Do it now": add a slot above `POOL_SIZE` when none is free, if the disk has `LOW_DISK` free.
+    pub grow: bool,
+    /// A conversation: wait while the disk has less than `LOW_DISK` free.
+    pub disk: bool,
+    /// The disk's free bytes now; None when unknown, which counts as enough.
+    pub free: Option<u64>,
+}
+
+/// What a take gives: a slot, or why there is none yet.
+#[derive(Debug, PartialEq)]
+pub enum Take {
+    Got(PathBuf),
+    Wait(String),
+}
+
+/// Why a take waits for disk space, with `free` bytes left.
+fn too_full(free: Option<u64>) -> String {
+    format!("the disk is too full: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000)
+}
+
+/// Takes a slot of pool `root` (shared by every repository) for the repository at `cwd`, checks `checkout` out there
+/// and calls `hold` with it while the pool is still locked, so that `held` in the next take sees it. In order: a free
+/// slot that last held this repository (the one with the wanted branch first), cleared with its build folders kept
+/// (`clear_slot`); a new slot while the pool has fewer than `POOL_SIZE`; a free slot of another repository, removed
+/// there and added here; a slot above `POOL_SIZE` when `need.grow` and the disk has room. Otherwise it waits, saying
+/// who holds the slots or that the disk is too full. A slot is free when `busy` finds nothing.
+pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
+    let room = need.free.is_none_or(|f| f >= LOW_DISK);
+    if need.disk && !room {
+        return Ok(Take::Wait(too_full(need.free)));
+    }
+    let _pool = lock_pool(root)?;
+    let (slots, holders) = pool_holders(root, held)?;
+    let default = default_branch(cwd).ok_or("The repository has no `origin/HEAD`, so its default branch is unknown.")?;
+    let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, need.grow && room)? else {
+        return Ok(Take::Wait(if need.grow { too_full(need.free) } else { all_in_use(&holders) }));
+    };
+    check_out_and_hold(slot, checkout, &format!("origin/{default}"), hold)
+}
+
+/// Checks `checkout` out in `slot` (`check_out_in_slot`) and calls `hold` with it.
+fn check_out_and_hold(slot: PathBuf, checkout: Checkout, base: &str, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
+    check_out_in_slot(&slot, checkout, base)?;
+    hold(&slot)?;
+    Ok(Take::Got(slot))
+}
+
+/// The slots of pool `root`, lowest number first, and who or what keeps each from being free (`busy`), None when free.
+fn pool_holders(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Result<(Vec<PathBuf>, Vec<Option<String>>), String> {
+    let folders = process_folders()?;
+    let slots = pool_slots(root);
+    let holders = slots.iter().map(|s| busy(s, &folders, held)).collect();
+    Ok((slots, holders))
+}
+
+/// Why a take waits when every slot is held, naming who or what holds each (`holders`, from `busy`).
+fn all_in_use(holders: &[Option<String>]) -> String {
+    let names: Vec<&str> = holders.iter().flatten().map(String::as_str).collect();
+    format!("all {} are in use: {}", holders.len(), names.join(", "))
+}
+
+/// Picks and readies the slot of pool `root` a take of the repository at `cwd` gets, in `take_slot`'s order, or None
+/// when it must wait. `holders` is `busy`'s answer for each of `slots`; `grow`: a slot above `POOL_SIZE` may be added.
+fn choose_slot(cwd: &Path, root: &Path, slots: &[PathBuf], holders: &[Option<String>], checkout: Checkout, default: &str, grow: bool) -> Result<Option<PathBuf>, String> {
+    let free: Vec<&PathBuf> = slots.iter().zip(holders).filter(|(_, h)| h.is_none()).map(|(s, _)| s).collect();
+    if let Some(s) = own_free_slot(cwd, &free, checkout) {
+        fetch_default(cwd, default);
+        clear_slot(s, &format!("origin/{default}"))?;
+        return Ok(Some(s.to_path_buf()));
+    }
+    if let Some(s) = free.first().filter(|_| slots.len() >= POOL_SIZE) {
+        move_slot_here(cwd, s, default)?;
+        return Ok(Some(s.to_path_buf()));
+    }
+    if slots.len() >= POOL_SIZE && !grow {
+        return Ok(None);
+    }
+    let path = (1..).map(|n| slot_name(root, n)).find(|p| !p.exists()).unwrap_or_default();
+    add_slot(cwd, &path, default)?;
+    Ok(Some(path))
+}
+
+/// The slot of `free` whose repository is the one at `cwd`, the one with `checkout`'s branch checked out first.
+fn own_free_slot<'a>(cwd: &Path, free: &[&'a PathBuf], checkout: Checkout) -> Option<&'a PathBuf> {
+    let repo = real(cwd);
+    let wanted = match checkout {
+        Checkout::Branch(b) => Some(b),
+        Checkout::Detached(_) => None,
+    };
+    let current = |s: &Path| run("git", s, &["branch", "--show-current"]).ok().map(|b| b.trim().to_string());
+    free.iter().copied().filter(|s| main_checkout(s).is_some_and(|m| real(Path::new(&m)) == repo)).min_by_key(|s| current(s).as_deref() != wanted)
+}
+
+/// Removes the free slot `slot` from the repository it holds and adds it again to the one at `cwd`; its ignored files
+/// (build folders) go with it.
+fn move_slot_here(cwd: &Path, slot: &Path, default: &str) -> Result<(), String> {
+    let other = main_checkout(slot).ok_or_else(|| format!("The repository of {} is gone.", slot.display()))?;
+    remove_worktree(Path::new(&other), &slot.to_string_lossy())?;
+    add_slot(cwd, slot, default)
+}
+
+/// Adds a working tree of the repository at `cwd` at `path`, detached at GitHub's tip of its `default` branch.
+fn add_slot(cwd: &Path, path: &Path, default: &str) -> Result<(), String> {
+    fetch_default(cwd, default);
+    let _ = run("git", cwd, &["worktree", "prune"]);
+    run("git", cwd, &["worktree", "add", "--quiet", "--detach", &path.to_string_lossy(), &format!("origin/{default}")]).map(drop)
+}
+
+/// Fetches the `default` branch of the repository at `cwd`; failing is fine. Only once a slot is chosen: a waiting take
+/// tries again every few seconds.
+fn fetch_default(cwd: &Path, default: &str) {
+    let _ = run("git", cwd, &["fetch", "--quiet", "origin", default]);
+}
+
+/// Checks `checkout` out in `slot`: a pull request's branch detached at GitHub's tip; a local branch as it is; a new
+/// branch from GitHub's of that name, or from `base` when GitHub has none.
+fn check_out_in_slot(slot: &Path, checkout: Checkout, base: &str) -> Result<(), String> {
+    let git = |args: &[&str]| run("git", slot, args);
+    match checkout {
+        Checkout::Detached(b) => {
+            let _ = git(&["fetch", "--quiet", "origin", b]);
+            git(&["checkout", "--quiet", "--detach", &format!("origin/{b}")])?;
+        }
+        Checkout::Branch(b) if git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok() => {
+            git(&["checkout", "--quiet", b])?;
+        }
+        Checkout::Branch(b) => {
+            let _ = git(&["fetch", "--quiet", "origin", b]);
+            let remote = format!("refs/remotes/origin/{b}");
+            let from = if git(&["rev-parse", "--verify", "--quiet", &remote]).is_ok() { remote.as_str() } else { base };
+            git(&["checkout", "--quiet", "--no-track", "-b", b, from])?;
+        }
+    }
+    Ok(())
+}
+
+/// Gives back the slot at `slot` for the next take, when no process runs in it (`in_use`) and its commits are on a
+/// branch. Uncommitted files are stashed first (`clear_slot`, at the commit it is on). A slot numbered above
+/// `POOL_SIZE`, or not in pool `root` (an old pool's), is removed. Err says why it was kept.
+pub fn release_slot(root: &Path, slot: &Path, in_use: bool) -> Result<(), String> {
+    if in_use {
+        return Err("a program is running in it, or Harness could not tell".into());
+    }
+    if dirty(slot) {
+        clear_slot(slot, "HEAD")?;
+    }
+    if !head_on_a_branch(slot) {
+        return Err("its commits are on no branch".into());
+    }
+    let parent = slot.parent().ok_or("A slot has a parent folder.")?;
+    if stays_in_pool(root, parent, slot) {
+        return Ok(());
+    }
+    remove_slot(parent, slot)
+}
+
+/// Whether the slot at `slot`, in folder `parent`, is one of the first `POOL_SIZE` slots of pool `root`.
+fn stays_in_pool(root: &Path, parent: &Path, slot: &Path) -> bool {
+    real(parent) == real(root) && slot_number(slot).is_some_and(|n| n <= POOL_SIZE)
+}
+
+/// Removes the slot at `slot` of the pool in `parent` from its repository, holding that pool.
+fn remove_slot(parent: &Path, slot: &Path) -> Result<(), String> {
+    let _pool = lock_pool(parent)?;
+    let repo = main_checkout(slot).ok_or("Its repository is gone.")?;
+    remove_worktree(Path::new(&repo), &slot.to_string_lossy())
+}
+
+/// Runs `git clean -fdX` (ignored files only: build folders) in every free slot of the pools `roots`. Returns the
+/// disk's free bytes before and after.
+pub fn clean_pools(roots: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
+    let disk = roots.first().and_then(|r| r.ancestors().find(|a| a.exists())).map(Path::to_path_buf).unwrap_or_default();
+    let before = free_space(&disk);
+    let folders = process_folders().unwrap_or_default();
+    for root in roots {
+        let Ok(_pool) = lock_pool(root) else { continue };
+        for slot in pool_slots(root).iter().filter(|s| busy(s, &folders, held).is_none()) {
+            let _ = run("git", slot, &["clean", "-fdXq"]);
+        }
+    }
+    (before, free_space(&disk))
+}
+
+/// Removes the free slots that are not to stay: in pool `root`, those numbered above `POOL_SIZE`; and every free slot
+/// of the old pools of one repository each (`root/<repository>/wt-<n>` or `agent-<n>`), with the old pool's folder once
+/// empty. A held one goes when it is given back (`release_slot`). Returns a line for each slot that failed to go.
+pub fn sweep_pools(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
+    let folders = process_folders().unwrap_or_default();
+    let old: Vec<PathBuf> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir() && !is_slot(p)).collect();
+    let mut notes = Vec::new();
+    let mut sweep = |pool: &Path, slots: Vec<PathBuf>| {
+        let Ok(_pool) = lock_pool(pool) else { return };
+        for slot in slots.iter().filter(|s| busy(s, &folders, held).is_none()) {
+            if let Err(e) = main_checkout(slot).ok_or("Its repository is gone.".to_string()).and_then(|r| remove_worktree(Path::new(&r), &slot.to_string_lossy())) {
+                notes.push(e);
             }
         }
+    };
+    sweep(root, pool_slots(root).into_iter().filter(|s| slot_number(s).is_some_and(|n| n > POOL_SIZE)).collect());
+    for dir in old {
+        sweep(&dir, pool_slots(&dir));
+        let _ = std::fs::remove_file(dir.join(".slots.lock"));
+        let _ = std::fs::remove_dir(&dir);
     }
-}
-
-/// `rename_free_slots` for the pool of the repository at `cwd` in `root`, if it has one; for the app's start.
-pub fn rename_old_slots(cwd: &Path, root: &Path, in_use: &dyn Fn(&Path) -> Result<bool, String>) {
-    if root.is_dir() {
-        if let Ok(_pool) = lock_pool(root) {
-            rename_free_slots(cwd, root, in_use);
-        }
-    }
-}
-
-/// The slots of the repository at `cwd` in `root` (`~/harness-harness/worktrees/<repository>`), with the branch each
-/// has checked out, in the order git lists them.
-fn slots(cwd: &Path, root: &Path) -> Result<Vec<(PathBuf, Option<String>)>, String> {
-    let root = real(root);
-    Ok(run("git", cwd, &["worktree", "list", "--porcelain"])?
-        .split("\n\n")
-        .filter_map(|e| {
-            let path = PathBuf::from(e.lines().find_map(|l| l.strip_prefix("worktree "))?);
-            let branch = e.lines().find_map(|l| l.strip_prefix("branch refs/heads/")).map(String::from);
-            (is_slot(&path) && path.parent().is_some_and(|p| real(p) == root)).then_some((path, branch))
-        })
-        .collect())
+    notes
 }
 
 /// Holds the pool of `root` for one take or release at a time, across processes (the app and `harness` commands);
@@ -1039,122 +1263,6 @@ fn clear_slot(slot: &Path, base: &str) -> Result<(), String> {
 pub enum Checkout<'a> {
     Branch(&'a str),
     Detached(&'a str),
-}
-
-/// Takes a slot of the pool in `root` (`wt-<n>`) for the repository at `cwd` and checks `checkout` out there; returns
-/// its path. A slot is free when `in_use` says no session holds it and no process runs in it (an Err counts as in
-/// use); among free ones, the one with the branch already checked out goes first. A free slot is cleared
-/// (`clear_slot`) before use. With none free, the pool grows by one. `hold` records who holds the slot while the pool
-/// is still locked, so that `in_use` in the next take sees it.
-pub fn take_slot(
-    cwd: &Path,
-    root: &Path,
-    in_use: &dyn Fn(&Path) -> Result<bool, String>,
-    checkout: Checkout,
-    hold: &dyn Fn(&Path) -> Result<(), String>,
-) -> Result<PathBuf, String> {
-    let _pool = lock_pool(root)?;
-    let default = default_branch(cwd).ok_or("The repository has no `origin/HEAD`, so its default branch is unknown.")?;
-    let _ = run("git", cwd, &["fetch", "--quiet", "origin", &default]);
-    let base = format!("origin/{default}");
-    rename_free_slots(cwd, root, in_use);
-    let slots = slots(cwd, root)?;
-    let wanted = match checkout {
-        Checkout::Branch(b) => Some(b),
-        Checkout::Detached(_) => None,
-    };
-    let free = slots.iter().filter(|(p, _)| p.is_dir() && in_use(p) == Ok(false)).min_by_key(|(_, b)| b.as_deref() != wanted);
-    let slot = match free {
-        Some((path, _)) => {
-            clear_slot(path, &base)?;
-            path.clone()
-        }
-        None => {
-            let path = next_slot(root, &slots);
-            run("git", cwd, &["worktree", "add", "--quiet", "--detach", &path.to_string_lossy(), &base])?;
-            path
-        }
-    };
-    let git = |args: &[&str]| run("git", &slot, args);
-    match checkout {
-        Checkout::Detached(b) => {
-            let _ = git(&["fetch", "--quiet", "origin", b]);
-            git(&["checkout", "--quiet", "--detach", &format!("origin/{b}")])?;
-        }
-        Checkout::Branch(b) if git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok() => {
-            git(&["checkout", "--quiet", b])?;
-        }
-        Checkout::Branch(b) => {
-            let _ = git(&["fetch", "--quiet", "origin", b]);
-            let remote = format!("refs/remotes/origin/{b}");
-            let from = if git(&["rev-parse", "--verify", "--quiet", &remote]).is_ok() { remote } else { base };
-            git(&["checkout", "--quiet", "--no-track", "-b", b, &from])?;
-        }
-    }
-    hold(&slot)?;
-    Ok(slot)
-}
-
-/// Gives back the slot at `slot` once its work is safe: `has_pr` (its branch `branch` has a pull request, open or
-/// merged), its commit is `origin/<branch>`, nothing but `.DS_Store` is uncommitted, and `in_use` says no process runs
-/// in it. With more than `limit` slots in the pool, it is removed, build folders and all; otherwise cleared for the next
-/// session (`clear_slot`). Err says why it was kept.
-pub fn release_slot(cwd: &Path, slot: &Path, branch: &str, limit: usize, has_pr: bool, in_use: &dyn Fn(&Path) -> Result<bool, String>) -> Result<(), String> {
-    let root = slot.parent().ok_or("A slot has a parent folder.")?;
-    let _pool = lock_pool(root)?;
-    let git = |args: &[&str]| run("git", slot, args);
-    if !has_pr {
-        return Err(format!("its branch `{branch}` has no pull request"));
-    }
-    let _ = git(&["fetch", "--quiet", "origin", branch]);
-    let head = git(&["rev-parse", "HEAD"])?.trim().to_string();
-    if git(&["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{branch}")]).ok().as_deref().map(str::trim) != Some(head.as_str()) {
-        return Err(format!("its commit is not the tip of `{branch}` on GitHub"));
-    }
-    if dirty(slot) {
-        return Err("it has uncommitted changes or untracked files".into());
-    }
-    if in_use(slot) != Ok(false) {
-        return Err("a program is running in it, or Harness could not tell".into());
-    }
-    let default = default_branch(cwd).ok_or("The repository has no `origin/HEAD`, so its default branch is unknown.")?;
-    if slots(cwd, root)?.len() > limit {
-        // Ignored files (build folders) do not stop `git worktree remove`.
-        return remove_worktree(cwd, &slot.to_string_lossy());
-    }
-    clear_slot(slot, &format!("origin/{default}"))?;
-    // Given back, it is free: an old `agent-<n>` slot takes its new name now. Best effort; the next take tries again.
-    if old_slot(slot) {
-        let _ = rename_slot(cwd, root, slot);
-    }
-    Ok(())
-}
-
-/// Removes free slots of the pool in `root` (the repository at `cwd`) while it has more than `limit`, newest first. A
-/// slot is free when `in_use` says no (an Err keeps it) and it has nothing uncommitted but `.DS_Store`. Its local branch
-/// stays. Returns a line for each slot removed or that failed to go.
-pub fn trim_pool(cwd: &Path, root: &Path, limit: usize, in_use: &dyn Fn(&Path) -> Result<bool, String>) -> Vec<String> {
-    let Ok(_pool) = lock_pool(root) else { return Vec::new() };
-    let Ok(slots) = slots(cwd, root) else { return Vec::new() };
-    let mut left = slots.len();
-    let mut notes = Vec::new();
-    for (path, branch) in slots.iter().rev() {
-        if left <= limit {
-            break;
-        }
-        if in_use(path) != Ok(false) || dirty(path) {
-            continue;
-        }
-        let name = branch.as_ref().map_or_else(|| format!("The working tree at {}", path.display()), |b| format!("The working tree at {} (branch `{b}`)", path.display()));
-        match remove_worktree(cwd, &path.to_string_lossy()) {
-            Ok(()) => {
-                left -= 1;
-                notes.push(format!("{name} was removed: the pool had more than {limit} working trees, and nothing in it was uncommitted or in use."));
-            }
-            Err(e) => notes.push(e),
-        }
-    }
-    notes
 }
 
 /// Whether merging `tip` into `base` would change nothing: everything on `tip` is already in `base`.
@@ -1368,7 +1476,7 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adds_nothing, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_repo, take_slot, trim_pool, Checkout,
+        adds_nothing, clean_pools, origin_is, origin_owner_name, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
     };
     use serde_json::Value;
     use std::path::{Path, PathBuf};
@@ -1505,20 +1613,32 @@ mod tests {
         (dir, root)
     }
 
-    const FREE: &dyn Fn(&Path) -> Result<bool, String> = &|_| Ok(false);
+    const NONE_HELD: &dyn Fn(&Path) -> Option<String> = &|_| None;
+    const PLAIN: Need = Need { grow: false, disk: false, free: None };
 
-    /// A slot on branch `branch` with one commit pushed (`origin/<branch>` at its tip), as after a worker opened its pull request.
-    fn pushed_slot(dir: &Path, root: &Path, branch: &str) -> PathBuf {
-        let slot = take_slot(dir, root, &|_| Ok(true), Checkout::Branch(branch), &|_| Ok(())).unwrap();
-        commit(&slot, &format!("{branch}.txt"), "work\n");
-        git(&slot, &["update-ref", &format!("refs/remotes/origin/{branch}"), "HEAD"]);
-        slot
+    /// Takes a slot of `root` for `dir` with `checkout`, where `held` names the slots sessions hold; panics on a wait.
+    fn take(dir: &Path, root: &Path, checkout: Checkout, held: &dyn Fn(&Path) -> Option<String>) -> PathBuf {
+        match take_slot(dir, root, checkout, PLAIN, held, &|_| Ok(())).unwrap() {
+            Take::Got(p) => p,
+            Take::Wait(why) => panic!("waits: {why}"),
+        }
+    }
+
+    /// Holds every slot taken through it, as the queue does.
+    struct Holds(std::cell::RefCell<Vec<PathBuf>>);
+    impl Holds {
+        fn held(&self, p: &Path) -> Option<String> {
+            self.0.borrow().contains(&super::real(p)).then(|| format!("#{}", p.display()))
+        }
+        fn take(&self, dir: &Path, root: &Path, branch: &str, need: Need) -> Take {
+            take_slot(dir, root, Checkout::Branch(branch), need, &|p| self.held(p), &|p| Ok(self.0.borrow_mut().push(super::real(p)))).unwrap()
+        }
     }
 
     #[test]
     fn on_branch_needs_the_branch_checked_out_and_nothing_uncommitted() {
         let (dir, root) = slot_setup("on-branch");
-        let slot = pushed_slot(&dir, &root, "one");
+        let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
         assert!(super::on_branch(&slot, "one"));
         assert!(!super::on_branch(&slot, "two"));
         std::fs::write(slot.join("loose.txt"), "x").unwrap();
@@ -1529,155 +1649,143 @@ mod tests {
     #[test]
     fn main_checkout_of_a_slot_is_its_repository() {
         let (dir, root) = slot_setup("main-checkout");
-        let slot = take_slot(&dir, &root, FREE, Checkout::Branch("one"), &|_| Ok(())).unwrap();
+        let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
         assert_eq!(super::main_checkout(&slot).map(|p| super::real(Path::new(&p))), Some(super::real(&dir)));
         assert_eq!(super::main_checkout(&dir).map(|p| super::real(Path::new(&p))), Some(super::real(&dir)));
         assert_eq!(super::main_checkout(&root.join("gone")), None);
     }
 
     #[test]
-    fn take_slot_grows_the_pool_then_reuses_a_free_slot() {
-        let (dir, root) = slot_setup("slot-take");
-        let one = super::real(&take_slot(&dir, &root, FREE, Checkout::Branch("one"), &|_| Ok(())).unwrap());
-        assert!(one.ends_with("wt-1"));
-        assert_eq!(git(&one, &["branch", "--show-current"]), "one");
-        // Held by a session: the pool grows.
-        let held = one.clone();
-        let two = super::real(&take_slot(&dir, &root, &|p| Ok(super::real(p) == held), Checkout::Branch("two"), &|_| Ok(())).unwrap());
-        assert!(two.ends_with("wt-2"));
-        // Both free: the first is reused, and its branch keeps its commit.
-        commit(&one, "one.txt", "one\n");
-        let again = take_slot(&dir, &root, FREE, Checkout::Branch("three"), &|_| Ok(())).unwrap();
-        assert_eq!(super::real(&again), one);
-        assert_eq!(git(&again, &["branch", "--show-current"]), "three");
-        assert!(branch_exists(&dir, "one"));
-        // A branch already in a free slot gets that slot.
-        assert_eq!(super::real(&take_slot(&dir, &root, FREE, Checkout::Branch("two"), &|_| Ok(())).unwrap()), two);
+    fn a_fifth_take_waits_and_names_the_holders() {
+        let (dir, root) = slot_setup("slot-fifth");
+        let holds = Holds(Default::default());
+        for n in 1..=4 {
+            assert!(matches!(holds.take(&dir, &root, &format!("b{n}"), PLAIN), Take::Got(p) if p.ends_with(format!("wt-{n}"))));
+        }
+        let Take::Wait(why) = holds.take(&dir, &root, "b5", PLAIN) else { panic!("a fifth slot") };
+        assert!(why.starts_with("all 4 are in use") && why.contains("wt-4"), "{why}");
+        assert!(!root.join("wt-5").exists());
+        // Once one is given back, the next take gets it, with the branch it had kept.
+        holds.0.borrow_mut().remove(1);
+        let two = super::real(&root.join("wt-2"));
+        assert_eq!(release_slot(&root, &two, false), Ok(()));
+        assert!(matches!(holds.take(&dir, &root, "b5", PLAIN), Take::Got(p) if super::real(&p) == two));
+        assert!(branch_exists(&dir, "b2"));
     }
 
     #[test]
-    fn old_agent_slots_are_renamed_when_free_or_given_back() {
-        let (dir, root) = slot_setup("slot-rename");
-        std::fs::create_dir_all(&root).unwrap();
-        let (free, held) = (root.join("agent-1"), root.join("agent-2"));
-        git(&dir, &["worktree", "add", "-q", "--detach", free.to_str().unwrap(), "main"]);
-        git(&dir, &["worktree", "add", "-q", "-b", "b2", held.to_str().unwrap(), "main"]);
-        git(&held, &["update-ref", "refs/remotes/origin/b2", "HEAD"]);
-        let held_real = super::real(&held);
-        // A take renames the free one and may then use it; the held one keeps its name.
-        let one = take_slot(&dir, &root, &|p| Ok(super::real(p) == held_real), Checkout::Branch("one"), &|_| Ok(())).unwrap();
-        assert!(one.ends_with("wt-1") && !free.exists(), "{one:?}");
-        assert!(held.exists());
-        // Given back, the held one takes the next free name.
-        assert_eq!(release_slot(&dir, &held, "b2", 5, true, FREE), Ok(()));
-        assert!(!held.exists() && root.join("wt-2").is_dir());
+    fn do_it_now_grows_above_four_only_with_ten_gb_free() {
+        let (dir, root) = slot_setup("slot-grow");
+        let holds = Holds(Default::default());
+        for n in 1..=4 {
+            holds.take(&dir, &root, &format!("b{n}"), PLAIN);
+        }
+        let low = Need { grow: true, disk: false, free: Some(9_000_000_000) };
+        let Take::Wait(why) = holds.take(&dir, &root, "now", low) else { panic!("grew on a full disk") };
+        assert!(why.starts_with("the disk is too full"), "{why}");
+        let room = Need { grow: true, disk: false, free: Some(LOW_DISK) };
+        let Take::Got(five) = holds.take(&dir, &root, "now", room) else { panic!("did not grow") };
+        assert!(five.ends_with("wt-5"));
+        // Given back, a slot above four goes; its branch stays.
+        assert_eq!(release_slot(&root, &five, false), Ok(()));
+        assert!(!five.exists() && branch_exists(&dir, "now"));
+        // A conversation waits on a full disk even with slots free.
+        let talk = Need { grow: false, disk: true, free: Some(1) };
+        assert!(matches!(holds.take(&dir, &root, "talk", talk), Take::Wait(w) if w.starts_with("the disk is too full")));
     }
 
     #[test]
-    fn take_slot_records_the_hold_so_the_next_take_skips_the_slot() {
-        let (dir, root) = slot_setup("slot-hold");
-        let holds = std::cell::RefCell::new(Vec::new());
-        let in_use = |p: &Path| Ok(holds.borrow().contains(&super::real(p)));
-        let hold = |p: &Path| {
-            holds.borrow_mut().push(super::real(p));
-            Ok(())
-        };
-        let one = take_slot(&dir, &root, &in_use, Checkout::Branch("one"), &hold).unwrap();
-        let two = take_slot(&dir, &root, &in_use, Checkout::Branch("two"), &hold).unwrap();
-        assert_ne!(super::real(&one), super::real(&two));
-        assert_eq!(*holds.borrow(), [super::real(&one), super::real(&two)]);
+    fn another_repositorys_free_slot_is_made_again_for_this_one() {
+        let (one, root) = slot_setup("slot-other-a");
+        let (two, _) = sweep_repo_setup("slot-other-b");
+        let holds = Holds(Default::default());
+        for n in 1..=4 {
+            holds.take(&one, &root, &format!("a{n}"), PLAIN);
+        }
+        let slot = take(&two, &root, Checkout::Branch("fresh"), NONE_HELD);
+        assert!(slot.ends_with("wt-1"), "{slot:?}");
+        assert_eq!(super::main_checkout(&slot).map(|p| super::real(Path::new(&p))), Some(super::real(&two)));
+        assert_eq!(git(&slot, &["branch", "--show-current"]), "fresh");
+        assert!(branch_exists(&one, "a1"));
+        assert!(!git(&one, &["worktree", "list"]).contains("wt-1"));
+    }
+
+    #[test]
+    fn a_detached_head_with_commits_on_no_branch_is_not_free() {
+        let (dir, root) = slot_setup("slot-detached-work");
+        let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
+        git(&slot, &["checkout", "-q", "--detach"]);
+        commit(&slot, "lost.txt", "x\n");
+        let next = take(&dir, &root, Checkout::Branch("two"), NONE_HELD);
+        assert!(next.ends_with("wt-2"), "{next:?}");
+        assert!(slot.join("lost.txt").exists());
+        assert_eq!(release_slot(&root, &slot, false), Err("its commits are on no branch".into()));
+        // Detached on a branch's commit, it is free.
+        git(&slot, &["checkout", "-q", "--detach", "one"]);
+        assert_eq!(super::real(&take(&dir, &root, Checkout::Branch("three"), NONE_HELD)), super::real(&slot));
+    }
+
+    #[test]
+    fn take_slot_checks_out_a_local_branch_at_its_own_commit() {
+        let (dir, root) = slot_setup("slot-local-branch");
+        git(&dir, &["branch", "kept"]);
+        let first = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);
+        commit(&first, "kept.txt", "x\n");
+        let tip = git(&first, &["rev-parse", "HEAD"]);
+        git(&first, &["checkout", "-q", "--detach", "origin/main"]);
+        let slot = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);
+        assert_eq!(super::real(&slot), super::real(&first));
+        assert_eq!(git(&slot, &["branch", "--show-current"]), "kept");
+        assert_eq!(git(&slot, &["rev-parse", "HEAD"]), tip);
     }
 
     #[test]
     fn take_slot_checks_out_a_pull_request_branch_detached() {
         let (dir, root) = slot_setup("slot-detached");
         git(&dir, &["update-ref", "refs/remotes/origin/pr", "main"]);
-        let slot = take_slot(&dir, &root, FREE, Checkout::Detached("pr"), &|_| Ok(())).unwrap();
+        let slot = take(&dir, &root, Checkout::Detached("pr"), NONE_HELD);
         assert_eq!(git(&slot, &["branch", "--show-current"]), "");
         assert!(!branch_exists(&dir, "pr"));
     }
 
     #[test]
-    fn take_slot_stashes_a_dirty_slot_then_clears_it() {
+    fn release_stashes_uncommitted_files_and_keeps_build_folders() {
         let (dir, root) = slot_setup("slot-dirty");
         commit(&dir, ".gitignore", "target\n");
         git(&dir, &["update-ref", "refs/remotes/origin/main", "main"]);
-        let slot = take_slot(&dir, &root, FREE, Checkout::Branch("left"), &|_| Ok(())).unwrap();
+        let slot = take(&dir, &root, Checkout::Branch("left"), NONE_HELD);
         std::fs::write(slot.join("a.txt"), "changed\n").unwrap();
         std::fs::write(slot.join("new.txt"), "new\n").unwrap();
         std::fs::create_dir_all(slot.join("target")).unwrap();
         std::fs::write(slot.join("target/build"), "x").unwrap();
-        assert_eq!(super::real(&take_slot(&dir, &root, FREE, Checkout::Branch("next"), &|_| Ok(())).unwrap()), super::real(&slot));
+        assert!(release_slot(&root, &slot, true).is_err(), "a program runs in it");
+        assert_eq!(release_slot(&root, &slot, false), Ok(()));
         assert_eq!(git(&slot, &["status", "--porcelain"]), "");
-        assert_eq!(std::fs::read_to_string(slot.join("a.txt")).unwrap(), "a\n");
-        assert!(!slot.join("new.txt").exists());
         assert!(slot.join("target/build").exists(), "ignored files stay");
         assert!(git(&dir, &["stash", "list"]).contains("on branch left"));
-        assert!(branch_exists(&dir, "left"));
+        assert_eq!(super::real(&take(&dir, &root, Checkout::Branch("next"), NONE_HELD)), super::real(&slot));
+        assert!(slot.join("target/build").exists());
+        // Cleaning the free slots for disk space takes the build folders.
+        clean_pools(std::slice::from_ref(&root), NONE_HELD);
+        assert!(!slot.join("target").exists());
     }
 
     #[test]
-    fn release_slot_is_refused_until_the_work_is_safe() {
-        let (dir, root) = slot_setup("slot-refused");
-        let slot = pushed_slot(&dir, &root, "b1");
-        assert!(release_slot(&dir, &slot, "b1", 5, false, FREE).unwrap_err().contains("no pull request"));
-        commit(&slot, "unpushed.txt", "x\n");
-        assert!(release_slot(&dir, &slot, "b1", 5, true, FREE).unwrap_err().contains("not the tip"));
-        git(&slot, &["update-ref", "refs/remotes/origin/b1", "HEAD"]);
-        std::fs::write(slot.join("notes.txt"), "mine").unwrap();
-        assert!(release_slot(&dir, &slot, "b1", 5, true, FREE).unwrap_err().contains("uncommitted"));
-        std::fs::remove_file(slot.join("notes.txt")).unwrap();
-        std::fs::write(slot.join(".DS_Store"), "x").unwrap();
-        assert!(release_slot(&dir, &slot, "b1", 5, true, &|_| Ok(true)).unwrap_err().contains("running"));
-        assert!(release_slot(&dir, &slot, "b1", 5, true, &|_| Err("lsof failed".into())).is_err());
-        assert_eq!(git(&slot, &["branch", "--show-current"]), "b1");
-        assert_eq!(release_slot(&dir, &slot, "b1", 5, true, FREE), Ok(()));
-        assert_eq!(git(&slot, &["branch", "--show-current"]), "");
-    }
-
-    #[test]
-    fn release_slot_removes_above_the_limit_and_keeps_build_folders_at_it() {
-        let (dir, root) = slot_setup("slot-limit");
-        commit(&dir, ".gitignore", "target\n");
-        git(&dir, &["update-ref", "refs/remotes/origin/main", "main"]);
-        let one = pushed_slot(&dir, &root, "b1");
-        let two = pushed_slot(&dir, &root, "b2");
-        assert!(two.ends_with("wt-2"));
-        for s in [&one, &two] {
-            std::fs::create_dir_all(s.join("target")).unwrap();
-            std::fs::write(s.join("target/build"), "x").unwrap();
-        }
-        // Two slots, limit 1: the first released goes, the second stays with its build folder.
-        assert_eq!(release_slot(&dir, &one, "b1", 1, true, FREE), Ok(()));
-        assert!(!one.exists());
-        assert!(branch_exists(&dir, "b1"));
-        assert_eq!(release_slot(&dir, &two, "b2", 1, true, FREE), Ok(()));
-        assert!(two.join("target/build").exists());
-        assert_eq!(git(&two, &["branch", "--show-current"]), "");
-    }
-
-    #[test]
-    fn trim_pool_removes_only_free_clean_slots_and_keeps_their_branches() {
-        let (dir, root) = slot_setup("slot-trim");
-        let dirty = pushed_slot(&dir, &root, "b1");
-        let held = pushed_slot(&dir, &root, "b2");
-        let free = pushed_slot(&dir, &root, "b3");
-        std::fs::write(dirty.join("notes.txt"), "mine").unwrap();
-        std::fs::write(free.join(".DS_Store"), "x").unwrap();
+    fn sweep_pools_removes_old_per_repository_slots_that_are_free() {
+        let (dir, root) = slot_setup("slot-sweep");
+        let old = root.join("repo");
+        let holds = Holds(Default::default());
+        let (Take::Got(free), Take::Got(held)) = (holds.take(&dir, &old, "f", PLAIN), holds.take(&dir, &old, "h", PLAIN)) else { panic!("waits") };
         let held_real = super::real(&held);
-        let notes = trim_pool(&dir, &root, 1, &|p| Ok(super::real(p) == held_real));
-        assert!(!free.exists(), "{notes:?}");
-        assert!(dirty.join("notes.txt").exists() && held.exists(), "above the limit, but neither is free");
-        assert!(branch_exists(&dir, "b3"));
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        // An Err from `in_use` keeps a slot too.
-        assert!(trim_pool(&dir, &root, 0, &|_| Err("lsof failed".into())).is_empty() && held.exists());
+        let notes = sweep_pools(&root, &|p| (super::real(p) == held_real).then(|| "#1".into()));
+        assert!(notes.is_empty(), "{notes:?}");
+        assert!(!free.exists() && held.exists() && branch_exists(&dir, "f"));
     }
 
     #[test]
     fn sweep_skips_a_slot() {
         let (dir, root) = slot_setup("sweep-slot");
-        let slot = take_slot(&dir, &root, FREE, Checkout::Branch("s"), &|_| Ok(())).unwrap();
+        let slot = take(&dir, &root, Checkout::Branch("s"), NONE_HELD);
         let notes = sweep_after(&dir, DAY, false, false);
         assert!(slot.exists() && branch_exists(&dir, "s"), "{notes:?}");
         assert!(!notes.iter().any(|n| n.contains("wt-1")), "{notes:?}");

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, seedCollapsed, type Session, type SetupCheck, subscribeCollapsed, unreadKey, useRefocus, type View, type Worker, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, subscribeCollapsed, unreadKey, useRefocus, type View, type Worker, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -1398,19 +1398,26 @@ export default function App() {
     // A working item shows its worker's page instead of its brief; an open brief switches when the worker starts.
     if (openWorker?.worker_session_id)
       return agentPage(
-        <LogView
-          key={`worker-${openWorker.id}`}
-          sessionId={openWorker.worker_session_id}
-          transcript={openWorker.worker_session_id}
-          agent={{ name: itemTitle(openWorker), working: openWorker.agent_working, pane: openWorker.worker_pane, persona: openWorker.persona, model: openWorker.model, tokens: openWorker.agent_tokens, asked: openWorker.agent_asked ?? workerAsked }}
-          conversation={openWorker.state === "talking"}
-          onTerminal={showPane}
-          handoff={{ id: openWorker.id, kind: openWorker.agent_kind, folder: openWorker.agent_folder }}
-          terminal={!!paneTerminal}
-          onTranscript={() => setPaneTerminal(null)}
-          itemId={openWorker.id}
-          project={openWorker.project_id}
-        />
+        <>
+          {openWorker.waiting && (
+            <p className="waiting-tree">
+              <SadPanda reason={openWorker.waiting} /> Waiting for a working tree: {openWorker.waiting}
+            </p>
+          )}
+          <LogView
+            key={`worker-${openWorker.id}`}
+            sessionId={openWorker.worker_session_id}
+            transcript={openWorker.worker_session_id}
+            agent={{ name: itemTitle(openWorker), working: openWorker.agent_working, pane: openWorker.worker_pane, persona: openWorker.persona, model: openWorker.model, tokens: openWorker.agent_tokens, asked: openWorker.agent_asked ?? workerAsked }}
+            conversation={openWorker.state === "talking"}
+            onTerminal={showPane}
+            handoff={{ id: openWorker.id, kind: openWorker.agent_kind, folder: openWorker.agent_folder }}
+            terminal={!!paneTerminal}
+            onTranscript={() => setPaneTerminal(null)}
+            itemId={openWorker.id}
+            project={openWorker.project_id}
+          />
+        </>
       );
     if (briefId !== null)
       return briefItem ? (

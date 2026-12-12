@@ -446,6 +446,10 @@ type QueueItem = {
   parent_id: number | null;
   spawn_type: "before_pr" | "follow_up" | null;
   spawn_kind: string | null;
+  // Why it waits for a working tree ("all 4 are in use: …" or "the disk is too full: …"), and since when (Unix
+  // seconds); null while it does not wait (git.rs `take_slot`).
+  waiting: string | null;
+  waiting_since: number | null;
 };
 
 // The judge's verdict on an open pull request at head commit `head` (queue.rs `judge_prs`); `yes` merges it by itself.
@@ -559,5 +563,25 @@ function focusMessageBox() {
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".log-send textarea")?.focus());
 }
 
-export { baseName, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useVerdicts, workOn, worktreesOf };
+// A sad panda on an item that waits for a working tree; its hover text says why.
+function SadPanda({ reason }: { reason: string }) {
+  return (
+    <svg className="sad-panda" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="Waiting for a working tree">
+      <title>{`Waiting for a working tree: ${reason}`}</title>
+      <circle cx="3.5" cy="4" r="2.2" fill="#222" />
+      <circle cx="12.5" cy="4" r="2.2" fill="#222" />
+      <circle cx="8" cy="9" r="6" fill="#fff" stroke="#222" strokeWidth="0.8" />
+      <ellipse cx="5.6" cy="8.4" rx="1.5" ry="1.9" fill="#222" transform="rotate(25 5.6 8.4)" />
+      <ellipse cx="10.4" cy="8.4" rx="1.5" ry="1.9" fill="#222" transform="rotate(-25 10.4 8.4)" />
+      <circle cx="5.8" cy="8.6" r="0.5" fill="#fff" />
+      <circle cx="10.2" cy="8.6" r="0.5" fill="#fff" />
+      <path d="M4.6 6.4l1.6-0.7M11.4 6.4l-1.6-0.7" stroke="#222" strokeWidth="0.6" strokeLinecap="round" />
+      <ellipse cx="8" cy="10.6" rx="0.8" ry="0.5" fill="#222" />
+      <path d="M6.6 13c0.8-0.8 2-0.8 2.8 0" fill="none" stroke="#222" strokeWidth="0.7" strokeLinecap="round" />
+      <path d="M5.4 10.2v1.2" stroke="#4a90d9" strokeWidth="0.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export { baseName, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useVerdicts, workOn, worktreesOf };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
