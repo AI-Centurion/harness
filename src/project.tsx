@@ -530,7 +530,7 @@ function SessionPanel({
   const otherPrs = prs && involvedPrs ? prs.filter((p) => !involvedPrs.includes(p)) : [];
   const shownPrs = prsAll && involvedPrs ? [...involvedPrs, ...otherPrs] : involvedPrs;
   // Pull requests of different repositories on the same branch sit together under that branch's name;
-  // the groups come first, and the rest follow under "Not grouped".
+  // the groups come first. The rest follow, under a heading for each repo in the project's folder order.
   const shared = (p: FolderPr) => multi && !!shownPrs?.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
   const groupedPrs = shownPrs && [
     ...shownPrs.flatMap((p, _, all) => {
@@ -538,7 +538,7 @@ function SessionPanel({
       const group = all.filter((q) => q.headRefName === p.headRefName);
       return group[0] === p ? group : [];
     }),
-    ...shownPrs.filter((p) => !shared(p)),
+    ...shownPrs.filter((p) => !shared(p)).sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd)),
   ];
   // Grouped ones keep their place under the shared branch's name; the others nest under the pull request they go into.
   const nested = groupedPrs && nestPrs(groupedPrs, (p) => !shared(p));
@@ -672,10 +672,10 @@ function SessionPanel({
                         </li>,
                       ]
                     : []),
-                  ...(!shared(p) && i > 0 && shared(visiblePrs[i - 1])
+                  ...(multi && !shared(p) && (i === 0 || shared(visiblePrs[i - 1]) || visiblePrs[i - 1].cwd !== p.cwd)
                     ? [
-                        <li key="not-grouped" className="item pr-branch">
-                          <span className="label">Not grouped</span>
+                        <li key={`repo:${p.cwd}`} className="file-context">
+                          {baseName(p.cwd)}
                         </li>,
                       ]
                     : []),
@@ -697,7 +697,7 @@ function SessionPanel({
                       ) : (
                         <ChecksMark checks={p.checks} conflict={p.mergeable === "CONFLICTING"} gap={markGap} locked={p.mergeStateStatus === "BLOCKED"} />
                       )}
-                      <span className="label">{`${pre(p.cwd)}#${p.number} ${p.headRefName}`}</span>
+                      <span className="label">{`${shared(p) ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
                       {(() => {
                         const verdict = verdicts.find((v) => v.yes && v.folder === p.cwd && v.number === p.number && v.head === p.headRefOid);
                         return verdict && <RobotHead title={`Would merge by itself: ${verdict.reason}`} />;
