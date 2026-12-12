@@ -2391,6 +2391,14 @@ diff --git a/raw.bin b/raw.bin\nGIT binary patch\n";
     }
 
     #[test]
+    fn parse_diff_reads_header_lines_inside_a_hunk_as_lines_and_starts_each_file_in_its_header() {
+        let files = super::parse_diff("diff --git a/a b/a\n@@ -1 +1 @@\n-new file\ndiff --git a/b b/b\nnew file mode 1\n");
+        assert_eq!((files[0].status, files[0].del), ("", 1));
+        assert_eq!(files[0].lines[1], line("del", "-new file", Some(1), None));
+        assert_eq!((files[1].status, files[1].lines.len()), ("added", 0));
+    }
+
+    #[test]
     fn parse_diff_counts_a_bad_hunk_header_from_zero() {
         let f = &super::parse_diff("diff --git a/a b/a\n@@ -x +y @@\n+z\n")[0];
         assert_eq!(f.lines[1], line("add", "+z", None, Some(0)));

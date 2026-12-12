@@ -70,7 +70,6 @@ Up to ten per file, of those scoring over 30. `(arrow function)` is an unnamed f
 | `PhoneWelcome` | 4729 | 36 | 0% | 1332 |
 | `paneContent` | 8308 | 35 | 0% | 1260 |
 | `(arrow function)` | 7267 | 32 | 0% | 1056 |
-| `parseDiff` | 1434 | 27 | 0% | 756 |
 
 ### `src/transport.ts`
 

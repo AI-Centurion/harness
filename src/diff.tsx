@@ -171,6 +171,9 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   useEffect(() => {
     if (merge !== "waiting" || pr === null || typeof pr !== "object" || pr.headRefOid === updatedFrom) return;
     if (pr.state !== "OPEN" || pr.isDraft || pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") {
+      setMergeError(
+        pr.state !== "OPEN" ? "The pull request was closed." : pr.isDraft ? "It was turned back into a draft." : "It has conflicts.",
+      );
       setMerge("idle");
     } else if (pr.checks.state === "failed") {
       setMergeError("Checks are failing.");
@@ -179,6 +182,11 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
       // Still running or still being worked out by GitHub: the next reload decides.
     } else if (pr.mergeStateStatus === "BLOCKED" || pr.mergeStateStatus === "BEHIND") {
       // Checks are done, so this will not change by itself (a dismissed approval, or the base moved again).
+      setMergeError(
+        pr.mergeStateStatus === "BLOCKED"
+          ? "Checks passed, but GitHub's branch rules still block the merge."
+          : "The base branch moved on; update the branch first.",
+      );
       setMerge("idle");
     } else {
       mergeAt(pr.headRefOid);
@@ -248,14 +256,21 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
   const ends = runs.flatMap((r) => (r.completedAt ? [Date.parse(r.completedAt)] : []));
   const secs = starts.length ? Math.max(0, Math.round(((anyRunning ? now : Math.max(...ends, ...starts)) - Math.min(...starts)) / 1000)) : null;
   const elapsed = secs === null ? "" : `${secs >= 3600 ? `${Math.floor(secs / 3600)}:` : ""}${String(Math.floor((secs % 3600) / 60)).padStart(secs >= 3600 ? 2 : 1, "0")}:${String(secs % 60).padStart(2, "0")}`;
+  const behind = pr.mergeStateStatus === "BEHIND";
   const checksNote =
-    pr.checks.state === "failed" ? " Checks are failing." : pr.checks.state === "pending" ? " Checks are still running." : "";
+    pr.checks.state === "failed" ? " Checks are failing." : pr.checks.state === "pending" && behind ? " Checks are still running." : "";
+  const waitForChecks = !behind && pr.checks.state === "pending";
+  // Empty updatedFrom so the waiting effect does not hold back for an update that never happened.
+  const startWaiting = () => {
+    setMergeError(null);
+    setUpdatedFrom("");
+    setMerge("waiting");
+  };
   const cancel = () => {
     mergeFocus.arm();
     setMerge("idle");
   };
   // Branch rules that require the branch to be up to date with the base make GitHub refuse the merge until it is.
-  const behind = pr.mergeStateStatus === "BEHIND";
   // GitHub's auto-merge waits only on a base branch rule's requirements (BLOCKED); without one, `gh` merges at once.
   // A branch that is behind gets auto-merge from "Update and merge".
   const canAutoMerge = pr.autoMergeAllowed && blocked === "Blocked by branch rules" && pr.checks.state === "pending";
@@ -407,9 +422,12 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                 )}
               </>
             ) : merge === "updating" || merge === "waiting" ? (
-              <span className="muted" role="status">
-                {merge === "updating" || pr.headRefOid === updatedFrom ? "Updating the branch…" : "Waiting for checks…"}
-              </span>
+              <>
+                <span className="muted" role="status">
+                  {merge === "updating" || pr.headRefOid === updatedFrom ? "Updating the branch…" : "Waiting for checks…"}
+                </span>
+                {merge === "waiting" && <button onClick={cancel}>Cancel</button>}
+              </>
             ) : (
               <div
                 className="confirm"
@@ -418,8 +436,12 @@ function DiffView({ project, cwd, number, workers, multi, onMerged, onSent, onWo
                 }}
               >
                 {checksNote && <span>{checksNote}</span>}
-                <button className="primary" disabled={merge === "merging"} onClick={behind ? updateAndMerge : () => mergeAt(pr.headRefOid)}>
-                  {merge === "merging" ? "Merging…" : behind ? "Update, then squash and merge" : `Squash and merge into ${pr.baseRefName}`}
+                <button className="primary" disabled={merge === "merging"} onClick={behind ? updateAndMerge : waitForChecks ? startWaiting : () => mergeAt(pr.headRefOid)}>
+                  {merge === "merging"
+                    ? "Merging…"
+                    : behind
+                      ? "Update, then squash and merge"
+                      : `Squash and merge into ${pr.baseRefName}${waitForChecks ? " when checks pass" : ""}`}
                 </button>
                 <button autoFocus disabled={merge === "merging"} onClick={cancel}>
                   Cancel

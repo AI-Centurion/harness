@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, subscribeCollapsed, unreadKey, useRefocus, type View, type Worker, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, type View, type Worker, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -1106,7 +1106,7 @@ export default function App() {
       const trees = worktreesOf[c] ?? swept[c]?.worktrees ?? [];
       // As SessionPanel's `relevant`, less "commented on", which the sweep does not fetch.
       const involved = (pr: PullRequest) =>
-        pr.involved !== false || (p.dependabot_prs && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
+        pr.involved !== false || (showsDependabot(p, c) && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
       return list
         .filter((pr) => involved(pr) && readyToMerge(pr, workers.filter((w) => w.project_id === p.id)))
         .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
@@ -1859,8 +1859,8 @@ export default function App() {
               await invoke("set_project_account", { id: dialogProject.id, account });
               await Promise.all([load(), loadTmux()]);
             }}
-            onDependabotPrs={async (on) => {
-              await invoke("set_project_dependabot_prs", { id: dialogProject.id, on });
+            onDependabotPrs={async (on, overrides) => {
+              await invoke("set_project_dependabot_prs", { id: dialogProject.id, on, overrides });
               await load();
             }}
             onClose={closeDialog}
