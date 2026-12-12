@@ -432,19 +432,10 @@ pub fn parse_diff(text: &str) -> Vec<DiffFile> {
         } else if !in_hunk {
             header_line(f, l);
             continue;
-        } else if l.starts_with('+') {
-            f.add += 1;
-            new_n += 1;
-            DiffLine { kind: "add", text: l.into(), old: None, new: Some(new_n - 1) }
-        } else if l.starts_with('-') {
-            f.del += 1;
-            old_n += 1;
-            DiffLine { kind: "del", text: l.into(), old: Some(old_n - 1), new: None }
-        } else if l.starts_with(' ') {
-            (old_n, new_n) = (old_n + 1, new_n + 1);
-            DiffLine { kind: "ctx", text: l.into(), old: Some(old_n - 1), new: Some(new_n - 1) }
+        } else if let Some(line) = hunk_line(f, l, &mut old_n, &mut new_n) {
+            line
         } else {
-            continue; // "\ No newline at end of file", and the empty string after the last newline.
+            continue;
         };
         if f.lines.len() < FILE_LINES && drawn < TOTAL_LINES {
             f.lines.push(line);
@@ -454,6 +445,30 @@ pub fn parse_diff(text: &str) -> Vec<DiffFile> {
         }
     }
     files
+}
+
+/// The added, removed or context line `l` of a hunk in `f`, numbered from `old_n` and `new_n`, which it advances, and
+/// counted in `f`'s `add` and `del`.
+fn hunk_line(f: &mut DiffFile, l: &str, old_n: &mut u32, new_n: &mut u32) -> Option<DiffLine> {
+    let text = l.to_string();
+    match l.chars().next() {
+        Some('+') => {
+            f.add += 1;
+            Some(DiffLine { kind: "add", text, old: None, new: Some(take_next(new_n)) })
+        }
+        Some('-') => {
+            f.del += 1;
+            Some(DiffLine { kind: "del", text, old: Some(take_next(old_n)), new: None })
+        }
+        Some(' ') => Some(DiffLine { kind: "ctx", text, old: Some(take_next(old_n)), new: Some(take_next(new_n)) }),
+        _ => None, // "\ No newline at end of file", and the empty string after the last newline.
+    }
+}
+
+/// `n`, which then moves on to the next line's number.
+fn take_next(n: &mut u32) -> u32 {
+    *n += 1;
+    *n - 1
 }
 
 /// Applies one of a file's header lines, before its first hunk, to `f`.
