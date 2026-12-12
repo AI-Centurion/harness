@@ -1174,6 +1174,29 @@ pub fn conversation_pool(home: &Path) -> PathBuf {
     home.join("harness-harness/conversation-worktrees")
 }
 
+/// Where triagers read repository `main`: a detached working tree of it under `home`, named for its path.
+pub fn triage_copy(home: &Path, main: &Path) -> PathBuf {
+    home.join("harness-harness/triage").join(main.to_string_lossy().trim_start_matches('/').replace('/', "-"))
+}
+
+/// Puts the triage copy of repository `main` (`triage_copy`) at GitHub's default branch, making it first. Locked, so
+/// `sweep_repo` never removes it. Nothing when `main` is no git repository with an `origin`.
+pub fn update_triage_copy(home: &Path, main: &Path) -> Result<(), String> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let Some(default) = default_branch(main) else { return Ok(()) };
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let copy = triage_copy(home, main);
+    let target = format!("origin/{default}");
+    run("git", main, &["fetch", "--quiet", "origin", &default])?;
+    if copy.join(".git").exists() {
+        run("git", &copy, &["checkout", "--quiet", "--force", "--detach", &target]).map(drop)
+    } else {
+        // A folder left from a removed working tree would make `worktree add` fail.
+        let _ = run("git", main, &["worktree", "prune"]);
+        run("git", main, &["worktree", "add", "--quiet", "--lock", "--detach", &copy.to_string_lossy(), &target]).map(drop)
+    }
+}
+
 /// The name of the slot numbered `n` in pool `root`.
 fn slot_name(root: &Path, n: usize) -> PathBuf {
     let prefix = if root.ends_with("conversation-worktrees") { "wtc" } else { "wt" };
