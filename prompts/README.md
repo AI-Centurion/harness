@@ -22,6 +22,11 @@ The system prompt files are joined in this order, with a blank line between them
 | Conversation | Persona (`personas/chat.md`); then appended: the rules from Settings, the project's instructions and `production.md` as for a worker, then `secrets.md`, `queue-links.md`, `conversation.md`, `conversation-harness.md` (when the Harness tools are running), `conversation-cleanup.md` (Fable only) | The user's text |
 | Assistant | `assistant.md`, appended to Claude Code's own | The user's instruction |
 
+A conversation Harness opens itself at start, when the default rules changed and the user saved rules of their own,
+has `rules-talk.md` as its first message (src-tauri/src/rules.rs). `past-rules/` holds every earlier text of
+`default-rules.md`: saved rules equal to one of them are replaced with the new default without asking. When you
+change `default-rules.md`, copy its old text there as the next file and add it to `PAST` in rules.rs.
+
 ## Briefs for follow-up work
 
 `briefs/` holds the briefs Harness writes itself when a pull request merged, its checks failed, it conflicts with its
