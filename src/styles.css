@@ -14,6 +14,7 @@
   --menu-bg: #2c2c2e;
   --ok: #4ade80;
   --ok-light: #bbf7d0;
+  --ok-dark: #16a34a; /* a queue item in review, set apart from working */
   --error-light: #fecaca;
   --badge: #dc2626; /* white text on it is 4.8:1; --error is too light for that */
   --unread: #2563eb; /* white text on it is 5.2:1 */
@@ -2829,6 +2830,10 @@ li.muted,
 .queue-item.working,
 .queue-item.checks {
   border-left-color: var(--ok);
+}
+
+.queue-item.review {
+  border-left-color: var(--ok-dark);
 }
 
 .queue-pr {

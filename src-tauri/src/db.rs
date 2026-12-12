@@ -1396,7 +1396,8 @@ pub struct Times {
     pub queued: f64,
     /// A worker running, summed over its attempts.
     pub working: f64,
-    /// Waiting for the user: proposed, on hold, failed or stopped, and each question until it was answered.
+    /// Waiting for the user: proposed, on hold, failed, stopped or in review (its pull request waiting for a merge), and
+    /// each question until it was answered.
     pub waiting: f64,
     /// The pull request in conflict with its base until the conflict cleared.
     pub conflict: f64,
@@ -1417,7 +1418,7 @@ fn add_span(t: &mut Times, state: Option<&str>, span: f64) {
     match state {
         Some("queued") => t.queued += span,
         Some("working") => t.working += span,
-        Some("proposed" | "hold" | "failed" | "work_failed" | "stopped") => t.waiting += span,
+        Some("proposed" | "hold" | "failed" | "work_failed" | "stopped" | "review") => t.waiting += span,
         _ => {}
     }
 }
@@ -1666,10 +1667,49 @@ pub fn save_report(conn: &Connection, id: i64, report: &str) -> Result<(), Strin
     conn.execute("UPDATE queue_items SET worker_report = ?2 WHERE id = ?1", params![id, report]).map(|_| ()).map_err(err)
 }
 
-/// The checks of item `id`'s pull request passed with boxes of its brief still unticked: its worker is closed, and the
-/// item stays, waiting on its checks.
+/// The user ended the worker kept on item `id` while its checks run: the worker is gone, and the item waits on the checks.
 pub fn close_checks_worker(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"), [id]).map(|_| ()).map_err(err)
+}
+
+/// The checks of item `id`'s open pull request passed: its worker is closed, and the item waits for the merge in `review`.
+pub fn review_checks(conn: &Connection, id: i64) -> Result<(), String> {
+    leave_checks(conn, id, "review")
+}
+
+/// Item `id`'s pull request was closed without a merge: its worker is closed, and the item is `stopped` until the user
+/// starts it again.
+pub fn stop_checks(conn: &Connection, id: i64) -> Result<(), String> {
+    leave_checks(conn, id, "stopped")
+}
+
+/// Item `id`, waiting on its checks or in review, goes to `state` with its worker closed.
+fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
+    conn.execute(
+        &format!(
+            "UPDATE queue_items SET state = ?2, worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW}
+             WHERE id = ?1 AND state IN ('checks', 'review')"
+        ),
+        params![id, state],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
+/// A worker reported its brief done without a pull request: its pane is closed, and the item waits in review for the
+/// user to look at it.
+pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(
+        &format!("UPDATE queue_items SET state = 'review', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"),
+        [id],
+    )
+    .map(|_| ())
+    .map_err(err)
+}
+
+/// The checks of item `id`'s pull request, in review, run again (a new push, or a run started again): it waits on them.
+pub fn rerun_checks(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute(&format!("UPDATE queue_items SET state = 'checks', updated_at = {NOW} WHERE id = ?1 AND state = 'review'"), [id]).map(|_| ()).map_err(err)
 }
 
 /// Item `id`'s branch is now `branch`: the head of the pull request its worker opened.
@@ -1730,13 +1770,13 @@ pub fn saw_checks(conn: &Connection, id: i64, url: &str, head: &str) -> Result<(
     conn.execute("UPDATE queue_items SET pr_url = ?2, checks_head = ?3 WHERE id = ?1", params![id, url, head]).map(|_| ()).map_err(err)
 }
 
-/// The checks failed and the kept worker's pane is gone: queued again in the same place, for a new worker to fix
-/// `failure`.
+/// The checks failed and no worker is kept on the item (its pane is gone, or the item was in review): queued again in
+/// the same place, for a new worker to fix `failure`.
 pub fn requeue_checks(conn: &Connection, id: i64, head: &str, failure: &str) -> Result<(), String> {
     conn.execute(
         &format!(
             "UPDATE queue_items SET state = 'queued', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, checks_head = ?2, pr_failure = ?3, attempts = 0,
-                updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"
+                updated_at = {NOW} WHERE id = ?1 AND state IN ('checks', 'review')"
         ),
         params![id, head, failure],
     )
@@ -2012,6 +2052,29 @@ mod tests {
         conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
         assert_eq!(move_queue_item_to_project(&conn, id, &a.id), Err("This item can no longer be moved.".into()));
         assert_eq!(queue_item(&conn, id).unwrap().project_id, b.id);
+    }
+
+    #[test]
+    fn review_takes_finished_work_and_passed_checks_and_gives_them_back() {
+        let conn = open(":memory:").unwrap();
+        let p = create_project(&conn, "p").unwrap();
+        let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+        let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%1' WHERE id = ?1", params![id, state]).unwrap();
+        let got = || queue_item(&conn, id).map(|i| (i.state, i.worker_pane)).unwrap();
+        set("working");
+        review_work(&conn, id).unwrap();
+        assert_eq!(got(), ("review".into(), None));
+        rerun_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("checks".into(), None));
+        set("checks");
+        review_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("review".into(), None));
+        stop_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("stopped".into(), None));
+        set("queued");
+        review_work(&conn, id).unwrap();
+        review_checks(&conn, id).unwrap();
+        assert_eq!(got(), ("queued".into(), Some("%1".into())));
     }
 
     #[test]
