@@ -1,4 +1,8 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager, State};
 
@@ -123,20 +127,139 @@ pub(crate) async fn pull_request_image(cwd: String, url: String) -> Result<Strin
 }
 
 #[tauri::command]
-pub(crate) async fn merge_pull_request(app: AppHandle, db: State<'_, Db>, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
-    let folders = all_folders(&db);
-    tauri::async_runtime::spawn_blocking(move || {
-        git::merge_pull_request(Path::new(&cwd), number, &head).map(|mut r| {
-            pr_action(&app, &cwd, number.into(), "merge");
-            if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, &cwd, number.into())) {
-                eprintln!("pull request #{number}: could not delete its saved view: {e}");
-            }
-            r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
-            r
-        })
+pub(crate) async fn merge_pull_request(app: AppHandle, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || merge_and_clean(&app, &cwd, number, &head)).await.map_err(|e| e.to_string())?
+}
+
+/// Squash-merges pull request `number` in `cwd` at `head` (see `git::merge_pull_request`), records it on the queue item
+/// that opened it, deletes its saved view and adds a sweep of every project's working trees to the note.
+fn merge_and_clean(app: &AppHandle, cwd: &str, number: u32, head: &str) -> Result<serde_json::Value, String> {
+    let folders = all_folders(&app.state::<Db>());
+    git::merge_pull_request(Path::new(cwd), number, head).map(|mut r| {
+        pr_action(app, cwd, number.into(), "merge");
+        if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, cwd, number.into())) {
+            eprintln!("pull request #{number}: could not delete its saved view: {e}");
+        }
+        r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
+        r
     })
-    .await
-    .map_err(|e| e.to_string())?
+}
+
+/// A merge waiting for its pull request's checks (`wait_to_merge`): the number of the wait that runs it, then its outcome
+/// until `pending_merge` hands it over.
+enum Pending {
+    Waiting(u64),
+    Done(serde_json::Value),
+}
+
+/// The merges `wait_to_merge` started, by repository folder and pull request number.
+#[derive(Default)]
+pub(crate) struct PendingMerges(Mutex<HashMap<(String, u32), Pending>>);
+
+impl PendingMerges {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(String, u32), Pending>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn waiting(&self, key: &(String, u32), wait: u64) -> bool {
+        matches!(self.lock().get(key), Some(Pending::Waiting(w)) if *w == wait)
+    }
+}
+
+/// Merges pull request `number` in `cwd` once GitHub allows it with its checks done, on a thread of its own, so the wait
+/// goes on when the view closes. Every 5 seconds it fetches the pull request as `pull_request_diff` does and applies
+/// `merge_head`; a failed fetch waits for the next one. `after_head` is the head commit before "Update and merge"
+/// updated the branch, empty if it did not: until GitHub shows a newer one, the state it shows is stale.
+/// Conflicts the merge leaves are queued here, as the view may be closed.
+#[tauri::command]
+pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32, after_head: String) {
+    static WAITS: AtomicU64 = AtomicU64::new(0);
+    let wait = WAITS.fetch_add(1, Ordering::Relaxed);
+    let key = (cwd.clone(), number);
+    pending.lock().insert(key.clone(), Pending::Waiting(wait));
+    std::thread::spawn(move || {
+        let pending = app.state::<PendingMerges>();
+        let outcome = loop {
+            if !pending.waiting(&key, wait) {
+                return;
+            }
+            let head = match fetch_pr_view(&app, &cwd, number).map(|pr| merge_head(&pr, &after_head)) {
+                Ok(Ok(Some(head))) => head,
+                Ok(Err(e)) => break serde_json::json!({ "state": "failed", "error": e }),
+                Ok(Ok(None)) | Err(_) => {
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
+            // Cancelled while the fetch ran.
+            if !pending.waiting(&key, wait) {
+                return;
+            }
+            break match merge_and_clean(&app, &cwd, number, &head) {
+                Ok(mut r) => {
+                    for c in r["conflicts"].as_array().into_iter().flatten() {
+                        let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
+                        if let Err(e) = queue::add_finishing(&app, &cwd, "conflict", n, s("title"), s("headRefName"), "") {
+                            eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
+                        }
+                    }
+                    r["state"] = "merged".into();
+                    r
+                }
+                Err(e) => serde_json::json!({ "state": "failed", "error": e }),
+            };
+        };
+        pending.lock().insert(key, Pending::Done(outcome));
+    });
+}
+
+/// What a wait to merge does with the pull request `pr` as `pull_request_diff` shows it: merge at the head commit it
+/// returns, wait (None), or stop with the reason it returns. Checks that are done leave a BLOCKED or BEHIND state as it is.
+fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>, String> {
+    let s = |k: &str| pr[k].as_str().unwrap_or_default();
+    let head = s("headRefOid");
+    if head == after_head {
+        return Ok(None);
+    }
+    if s("state") != "OPEN" {
+        return Err("The pull request was closed.".into());
+    }
+    if pr["isDraft"] == true {
+        return Err("It was turned back into a draft.".into());
+    }
+    if s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY" {
+        return Err("It has conflicts.".into());
+    }
+    match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
+        ("failed", _) => Err("Checks are failing.".into()),
+        ("pending", _) | (_, "UNKNOWN") => Ok(None),
+        (_, "BLOCKED") => Err("Checks passed, but GitHub's branch rules still block the merge.".into()),
+        (_, "BEHIND") => Err("The base branch moved on; update the branch first.".into()),
+        _ => Ok(Some(head.to_string())),
+    }
+}
+
+/// Stops the wait to merge pull request `number` in `cwd`; its thread ends on its next check.
+#[tauri::command]
+pub(crate) fn cancel_wait_to_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) {
+    let mut pending = pending.lock();
+    if let Some(Pending::Waiting(_)) = pending.get(&(cwd.clone(), number)) {
+        pending.remove(&(cwd, number));
+    }
+}
+
+/// The wait to merge pull request `number` in `cwd`: null if there is none, `{state: "waiting"}`, or once it has ended,
+/// `{state: "merged", reviewer, note, conflicts}` or `{state: "failed", error}`, handed over once.
+#[tauri::command]
+pub(crate) fn pending_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) -> Option<serde_json::Value> {
+    let mut pending = pending.lock();
+    match pending.get(&(cwd.clone(), number))? {
+        Pending::Waiting(_) => Some(serde_json::json!({ "state": "waiting" })),
+        Pending::Done(_) => match pending.remove(&(cwd, number)) {
+            Some(Pending::Done(outcome)) => Some(outcome),
+            _ => None,
+        },
+    }
 }
 
 /// Records what the user did to pull request `number` in `cwd` on the queue item that opened it, if one did.
