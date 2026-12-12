@@ -172,6 +172,9 @@ fn main() {
             });
             // A triager does not outlive the app (see queue.rs).
             let _ = db::fail_all_triage(&conn);
+            if let Err(e) = update::record_version(&conn) {
+                eprintln!("Could not record the running version: {e}");
+            }
             app.manage::<Db>(Mutex::new(conn));
             let handle = app.handle().clone();
             std::thread::spawn(move || queue::retry_failed(&handle));
