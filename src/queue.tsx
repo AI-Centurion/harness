@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
@@ -241,6 +241,524 @@ function QueuePrLink({ item, onPr }: { item: QueueItem; onPr: (number: number, c
   );
 }
 
+// An item that asks the user something: its agent asks, or the triager has questions.
+const asksUser = (item: QueueItem) => item.agent_asking || item.state === "clarify";
+
+// The marks before a row's or tile's text: red where it waits on the user, blue where it is unread, a panda where it
+// waits for a working tree.
+function ItemDots({ item, unread }: { item: QueueItem; unread: Set<string> }) {
+  return (
+    <>
+      {asksUser(item) && <Dot kind="asking" />}
+      {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
+      {item.waiting && <SadPanda reason={item.waiting} />}
+    </>
+  );
+}
+
+const stateLabel = (item: QueueItem) => (item.state === "queued" && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]);
+
+// A row's number, state and kinds, and what its triager is doing.
+function ItemStateLine({ item, unread }: { item: QueueItem; unread: Set<string> }) {
+  const triaging = item.state === "triaging";
+  return (
+    <div className="queue-state">
+      <ItemDots item={item} unread={unread} />
+      T{item.id}{" "}
+      {triaging && <span className="spinner" aria-hidden="true" />}
+      {stateLabel(item)}
+      {triaging && item.step && <span className="queue-step">: {item.step}</span>}
+      {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
+      {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
+      {item.paused && <span className="queue-kind kind-paused">Paused</span>}
+    </div>
+  );
+}
+
+// The item being dragged and where it would land: before the row `before`, or at the bottom of section `to`.
+type QueueDrag = { id: number; before: number | null; to: string };
+
+function pauseClass(item: QueueItem) {
+  if (item.paused) return "paused";
+  return item.state === "queued" && item.wait ? "delayed" : "";
+}
+
+function dragClass(id: number, drag: QueueDrag | null) {
+  if (drag?.id === id) return "dragging";
+  return drag?.before === id ? "drop" : "";
+}
+
+function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | null, open: number | null) {
+  return ["queue-item", item.state, item.model === "fable" && "fable", pauseClass(item), movable && "movable", dragClass(item.id, drag), open === item.id && "open"].filter(Boolean).join(" ");
+}
+
+function tileTitle(item: QueueItem, unread: Set<string>) {
+  const kind = item.category && CATEGORY_LABEL[item.category];
+  return [`T${item.id}`, asksUser(item) && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
+}
+
+// An item's pull request: in Harness when its folder is on this Mac, else in the browser.
+function openItemPr(item: QueueItem, onPr: (number: number, cwd: string) => void) {
+  if (item.pr_folder && !isRemote) onPr(item.pr_number!, item.pr_folder);
+  else if (item.pr_url) invoke("open_url", { url: item.pr_url }).catch(() => {});
+}
+
+// A click on the card: a working item shows its pull request, or its agent until it has one; any other item its brief.
+function showItem(item: QueueItem, env: RowEnv) {
+  if (!hasWorker(item)) env.onOpen(item.id, true);
+  else if (item.pr_number) openItemPr(item, env.onPr);
+  else env.onOpen(item.id);
+}
+
+function showItemHint(item: QueueItem) {
+  if (!hasWorker(item)) return "Show the brief";
+  return item.pr_number ? "Show the pull request" : "Show the agent";
+}
+
+// The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
+// same part of a file. The back end works this out each time the list is read. Empty when nothing blocks it.
+function waitingFor(item: QueueItem, items: QueueItem[]) {
+  if (item.state !== "queued") return "";
+  const by = items.filter((b) => item.overlaps.includes(b.id) && b.state === "working");
+  return by.length ? `Waiting for ${by.map((b) => `${b.id}: ${itemTitle(b)}`).join("; ")}` : "";
+}
+
+// Only Fable conversations get `harness queue cleanup`, the one way an item gets added_by.
+function fableReason(item: QueueItem, verdicts: Verdict[]) {
+  const verdict = verdicts.find((v) => v.yes && v.number === item.pr_number && v.folder === item.pr_folder);
+  return [item.added_by && "Added by Fable", verdict && `Would merge by itself: ${verdict.reason}`].filter(Boolean).join(". ");
+}
+
+type Verdict = ReturnType<typeof useVerdicts>[number];
+
+// What every row of the queue needs from the column.
+type RowEnv = {
+  items: QueueItem[];
+  phone: boolean;
+  grid: boolean;
+  open: number | null;
+  drag: QueueDrag | null;
+  unread: Set<string>;
+  personas: Persona[] | null;
+  verdicts: Verdict[];
+  call: QueueCall;
+  onOpen: (id: number, brief?: boolean) => void;
+  onDelete: (item: QueueItem) => void;
+  onPr: (number: number, cwd: string) => void;
+};
+
+// The model, persona and size of an item whose worker runs, and its brief, agent and pull request.
+function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowEnv; state: ReactNode }) {
+  return (
+    <div className="queue-meta">
+      <span className="queue-lead">
+        {state}
+        <span className="queue-badges">
+          {[item.model, item.persona, item.size].filter(Boolean).map((t) => (
+            <span key={t} className={t === item.model ? "queue-badge model" : "queue-badge"}>
+              {t}
+            </span>
+          ))}
+        </span>
+      </span>
+      <span className="queue-badges">
+        <button className="queue-brief" onClick={() => env.onOpen(item.id, true)}>
+          Brief
+        </button>
+        <button className="queue-brief" onClick={() => env.onOpen(item.id)}>
+          Agent
+        </button>
+        {item.pr_number && (
+          <button className="queue-brief" onClick={() => openItemPr(item, env.onPr)}>
+            PR #{item.pr_number}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+// The menus of a queued or held item, what it waits for, and its brief.
+function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowEnv; state: ReactNode }) {
+  const blocked = waitingFor(item, env.items);
+  return (
+    <div className="queue-meta">
+      <span className="queue-lead">
+        {state}
+        <ItemBadges item={item} personas={env.personas} call={env.call}>
+          {blocked && (
+            <span className="queue-blocked" title={blocked} aria-label={blocked} role="img">
+              ⏳
+            </span>
+          )}
+        </ItemBadges>
+      </span>
+      <button className="queue-brief" onClick={() => env.onOpen(item.id, true)}>
+        Brief
+      </button>
+    </div>
+  );
+}
+
+function RowMeta({ item, env }: { item: QueueItem; env: RowEnv }) {
+  const state = <ItemStateLine item={item} unread={env.unread} />;
+  if (hasWorker(item)) return <WorkerMeta item={item} env={env} state={state} />;
+  if (item.state === "queued" || item.state === "hold") return <WaitingMeta item={item} env={env} state={state} />;
+  return state;
+}
+
+function RetryOrDelete({ error, onRetry, onDelete }: { error: string | null; onRetry: () => void; onDelete: () => void }) {
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      <div className="queue-actions">
+        <button onClick={onRetry}>Retry</button>
+        <button onClick={onDelete}>Delete</button>
+      </div>
+    </>
+  );
+}
+
+// What can be done with an item that stopped: a failed triage or failed or stopped work, retried or deleted; a
+// proposed item, added or discarded.
+function RowActions({ item, env }: { item: QueueItem; env: RowEnv }) {
+  const { call, onDelete } = env;
+  if (item.state === "failed") return <RetryOrDelete error={item.error} onRetry={() => call("retry_queue_item", { id: item.id })} onDelete={() => onDelete(item)} />;
+  if (item.state === "work_failed") return <RetryOrDelete error={item.error} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
+  if (item.state === "stopped") return <RetryOrDelete error={null} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
+  if (item.state !== "proposed") return null;
+  return (
+    <div className="queue-actions">
+      <button onClick={() => call("confirm_queue_item", { id: item.id })}>Add</button>
+      <button onClick={() => call("delete_queue_item", { id: item.id })}>Discard</button>
+    </div>
+  );
+}
+
+// On the phone, where nothing is dragged, Move to top and Move to bottom.
+function MoveButtons({ item, section, n, call }: { item: QueueItem; section: QueueItem[]; n: number; call: QueueCall }) {
+  return (
+    <div className="queue-actions">
+      <button disabled={n === 0} onClick={() => call("move_queue_item", { id: item.id, before: section[0].id })}>
+        Move to top
+      </button>
+      <button disabled={n === section.length - 1} onClick={() => call("move_queue_item", { id: item.id, before: null })}>
+        Move to bottom
+      </button>
+    </div>
+  );
+}
+
+// A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
+const canMove = (item: QueueItem) => item.state === "queued" || item.state === "triaging" || item.state === "failed";
+
+// An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
+// row in the list. `to` is the section a drop on it lands in.
+function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowEnv }) {
+  const movable = !env.phone && canMove(item);
+  const shared = { className: rowClass(item, movable, env.drag, env.open), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined };
+  if (env.grid)
+    return (
+      <li {...shared} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
+        <ItemDots item={item} unread={env.unread} />
+        {itemTitle(item)}
+      </li>
+    );
+  const why = fableReason(item, env.verdicts);
+  return (
+    <li {...shared}>
+      <RowMeta item={item} env={env} />
+      <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
+        {why && <RobotHead title={why} />}
+        {itemTitle(item)}
+      </button>
+      <RowActions item={item} env={env} />
+      {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} />}
+    </li>
+  );
+}
+
+// A row of Next under the pointer puts the item before it; the rest of a section, at its bottom.
+function dropAt(x: number, y: number, id: number): QueueDrag {
+  const el = document.elementFromPoint(x, y);
+  const li = el?.closest<HTMLElement>("li.queue-item[data-to]");
+  if (li) return { id, before: Number(li.dataset.id), to: li.dataset.to! };
+  const sec = el?.closest<HTMLElement>(".queue-section[data-to]");
+  return { id, before: null, to: sec ? sec.dataset.to! : "" };
+}
+
+// How far to scroll a pane with box `r` in one frame for a pointer at `y`: down near its bottom edge, up near its top,
+// faster the nearer.
+function edgeStep(r: DOMRect, y: number) {
+  const close = (d: number) => Math.min(40, Math.max(0, 40 - d)); // 0 at 40 px from the edge, 40 at it or past it
+  return ((close(r.bottom - y) - close(y - r.top)) / 40) * 15;
+}
+
+// The press a drag starts from, and the pointer and frame that scroll the pane while it is near the top or bottom edge.
+type DragRefs = {
+  start: { current: { id: number; x: number; y: number } | null };
+  edge: { current: { el: HTMLElement; x: number; y: number; frame: number } };
+  setDrag: (drag: QueueDrag | null) => void;
+};
+
+// Pointer capture stops the browser scrolling the pane, so scroll it here, one step a frame.
+function scrollEdge(refs: DragRefs) {
+  const e = refs.edge.current;
+  const start = refs.start.current;
+  const r = e.el.getBoundingClientRect();
+  const step = edgeStep(r, e.y);
+  if (!start || !step) return (e.frame = 0);
+  const before = e.el.scrollTop;
+  e.el.scrollTop += step;
+  if (e.el.scrollTop === before) return (e.frame = 0);
+  refs.setDrag(dropAt(e.x, Math.min(Math.max(e.y, r.top + 1), r.bottom - 1), start.id));
+  e.frame = requestAnimationFrame(() => scrollEdge(refs));
+}
+
+// A left mouse press on a movable row, outside its menus and links, may start a drag.
+function pressedRow(e: PointerEvent) {
+  const target = e.target as Element;
+  const li = target.closest<HTMLElement>("li.queue-item[data-movable]");
+  if (e.button !== 0 || e.pointerType !== "mouse" || !li || target.closest("select, input, a")) return null;
+  return { id: Number(li.dataset.id), x: e.clientX, y: e.clientY };
+}
+
+// The drag starts once the pointer has gone 5 px from the press.
+const pastSlop = (e: PointerEvent, start: { x: number; y: number }) => Math.abs(e.clientX - start.x) >= 5 || Math.abs(e.clientY - start.y) >= 5;
+
+// What a drop does. A failed item has no brief to start: dropping it on Working does nothing. Dropping into Overnight
+// marks the item overnight; dropping it from there into Next unmarks it.
+function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
+  const item = items.find((i) => i.id === drag.id);
+  if (drag.to === "working") {
+    if (item?.state !== "failed") call("start_queue_item", { id: drag.id });
+  } else if (drag.to) placeItem(drag, !!item?.overnight, call);
+}
+
+// A drop into Next or Overnight: marks or unmarks the item overnight as it changes section, and moves it.
+function placeItem(drag: QueueDrag, wasOvernight: boolean, call: QueueCall) {
+  if (drag.to === "overnight" && !wasOvernight) call("set_queue_item_overnight", { id: drag.id, on: true });
+  if (drag.to === "next" && wasOvernight) call("set_queue_item_overnight", { id: drag.id, on: false });
+  if (drag.before !== drag.id) call("move_queue_item", { id: drag.id, before: drag.before });
+}
+
+// A pointer move: starts the drag once past the slop, then follows the pointer with the drop and the edge scrolling.
+function dragMove(e: PointerEvent<HTMLElement>, refs: DragRefs, drag: QueueDrag | null, endDrag: () => void) {
+  const start = refs.start.current;
+  if (start && !(e.buttons & 1)) return endDrag(); // released outside the queue before the drag began
+  if (!start || (!drag && !pastSlop(e, start))) return;
+  if (!drag) e.currentTarget.setPointerCapture(e.pointerId);
+  refs.setDrag(dropAt(e.clientX, e.clientY, start.id));
+  Object.assign(refs.edge.current, { el: e.currentTarget, x: e.clientX, y: e.clientY });
+  if (!refs.edge.current.frame) refs.edge.current.frame = requestAnimationFrame(() => scrollEdge(refs));
+}
+
+// Dragging rows of the queue with the mouse. Pointer events, not HTML drag and drop: Tauri's window takes drag events
+// for dropped files. Returns the drag under way and the handlers for the pane.
+function useQueueDrag(items: QueueItem[], call: QueueCall) {
+  const [drag, setDrag] = useState<QueueDrag | null>(null);
+  const refs: DragRefs = {
+    start: useRef(null),
+    edge: useRef({ el: null!, x: 0, y: 0, frame: 0 }),
+    setDrag,
+  };
+  const dragged = useRef(false);
+  useEffect(() => () => cancelAnimationFrame(refs.edge.current.frame), []);
+  const endDrag = () => {
+    cancelAnimationFrame(refs.edge.current.frame);
+    refs.edge.current.frame = 0;
+    refs.start.current = null;
+    setDrag(null);
+  };
+  const onPointerUp = () => {
+    dragged.current = !!drag;
+    setTimeout(() => (dragged.current = false));
+    if (drag) dropItem(drag, items, call);
+    endDrag();
+  };
+  return {
+    drag,
+    handlers: {
+      onPointerDown: (e: PointerEvent) => void (refs.start.current = pressedRow(e) ?? refs.start.current),
+      onPointerMove: (e: PointerEvent<HTMLElement>) => dragMove(e, refs, drag, endDrag),
+      onPointerUp,
+      onPointerCancel: endDrag,
+      // The click that ends a drag does not open the item.
+      onClickCapture: (e: MouseEvent) => void (dragged.current && e.stopPropagation()),
+    },
+  };
+}
+
+// The items of each section. An overnight item that has started has a worker, so it is under Working.
+function queueSections(items: QueueItem[]) {
+  const waiting = (i: QueueItem) => !hasWorker(i) && i.state !== "review" && i.state !== "clarify";
+  return {
+    review: items.filter((i) => i.state === "review"),
+    working: items.filter(hasWorker),
+    next: items.filter((i) => !i.overnight && waiting(i)),
+    clarify: items.filter((i) => i.state === "clarify"),
+    overnight: items.filter((i) => i.overnight && waiting(i)),
+  };
+}
+
+// A section's content, folded away under its heading while Archive is open.
+function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div className="slide queue-fold" data-open={open} inert={!open}>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+// A section's heading, coloured by its class; while Archive is open, the only thing the section shows, and a button
+// that closes Archive.
+function SectionHeading({ label, dot, archive, onClose }: { label: string; dot: "clarify" | "working" | "review" | "unread"; archive: boolean; onClose: () => void }) {
+  return <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={onClose}>{label}</button> : label}</h3>;
+}
+
+function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: string; archive: boolean; env: RowEnv }) {
+  return (
+    <Fold open={!archive}>
+      <ol className="list">
+        {section.map((i, n) => (
+          <QueueRow key={i.id} item={i} section={section} n={n} to={to} env={env} />
+        ))}
+      </ol>
+    </Fold>
+  );
+}
+
+// A section that takes a drop, Next or Overnight, and its rows.
+function DropSection({ to, label, section, drag, archive, onClose, env }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowEnv }) {
+  const drop = drag?.to === to && drag.before === null;
+  return (
+    <section className={drop ? "queue-section drop" : "queue-section"} data-to={to}>
+      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} />
+      {section.length > 0 && <ItemList section={section} to={to} archive={archive} env={env} />}
+    </section>
+  );
+}
+
+// A section shown only while it has items, Review or Clarify.
+function ShownSection({ label, dot, section, archive, onClose, env }: { label: string; dot: "clarify" | "review"; section: QueueItem[]; archive: boolean; onClose: () => void; env: RowEnv }) {
+  if (!section.length) return null;
+  return (
+    <section className="queue-section">
+      <SectionHeading label={label} dot={dot} archive={archive} onClose={onClose} />
+      <ItemList section={section} archive={archive} env={env} />
+    </section>
+  );
+}
+
+// How many items may be worked on at a time, up to the "Agents at once" setting.
+function WorkingLimit({ limit, call }: { limit: [number, number]; call: QueueCall }) {
+  return (
+    <select aria-label="Items worked on at a time" title="Items worked on at a time" value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
+      {Array.from({ length: limit[1] + 1 }, (_, n) => (
+        <option key={n} value={n}>
+          {n}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function WorkingSection({ section, limit, drag, archive, onClose, env }: { section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowEnv }) {
+  return (
+    <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
+      <div className="queue-section-head">
+        <SectionHeading label="Working" dot="working" archive={archive} onClose={onClose} />
+        {limit && !archive && <WorkingLimit limit={limit} call={env.call} />}
+      </div>
+      {section.length > 0 && <ItemList section={section} archive={archive} env={env} />}
+    </section>
+  );
+}
+
+// The queue's title, New item, the list and grid views, and Pause or Resume.
+function QueueHead({ gridShown, paused, onView, onPause, onNewItem }: { gridShown: boolean; paused: boolean; onView: (grid: boolean) => void; onPause: () => void; onNewItem: () => void }) {
+  const pause = paused ? "Resume the queue" : "Pause the queue";
+  return (
+    <div className="queue-head">
+      <h2>Queue</h2>
+      <button className="queue-new" title="Add an item to the project's queue." onClick={onNewItem}>
+        New item
+      </button>
+      <span className="queue-badges">
+        <span className="queue-view">
+          <button aria-label="List view" aria-pressed={!gridShown} onClick={() => onView(false)}>
+            <ListIcon />
+          </button>
+          <button aria-label="Grid view" aria-pressed={gridShown} onClick={() => onView(true)}>
+            <GridIcon />
+          </button>
+        </span>
+        <button className="queue-brief" aria-label={pause} title={pause} aria-pressed={paused} onClick={onPause}>
+          {paused ? <PlayIcon /> : <PauseIcon />}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+// Whether the queue is paused, else which project it waits for, and the last error.
+function QueueNotices({ paused, ahead, error }: { paused: boolean; ahead: [string, number] | null; error: string | null }) {
+  return (
+    <>
+      {paused && <p className="muted queue-ahead">Paused: no new item starts. Items already working carry on.</p>}
+      {!paused && ahead && (
+        <p className="muted queue-ahead">
+          Waiting for {ahead[0]}: {plural(ahead[1], "item", "items")} ahead
+        </p>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function queueClass(archive: boolean, grid: boolean, fit: boolean, width: number | null) {
+  const oneCol = grid && width !== null && width < QUEUE_BREAKS.oneCol;
+  return ["queue", archive && "archive-open", grid && "grid", grid && fit && "fit", oneCol && "one-col"].filter(Boolean).join(" ");
+}
+
+// Scrolls `listEl` to the bottom once the item the user added (`added` bumped) arrives in a list of `length` items.
+function useScrollToAdded(listEl: { current: HTMLElement | null }, added: number, length: number) {
+  const seenAdded = useRef(added);
+  // The list length when an add happened, until the new item arrives and the list has scrolled to it.
+  const pendingLen = useRef<number | null>(null);
+  useEffect(() => {
+    if (seenAdded.current !== added) {
+      seenAdded.current = added;
+      pendingLen.current = length;
+    }
+    if (pendingLen.current !== null && length > pendingLen.current && listEl.current) {
+      listEl.current.scrollTop = listEl.current.scrollHeight;
+      pendingLen.current = null;
+    }
+  }, [added, length]);
+}
+
+// The grid of tiles, remembered per device; the phone starts on the grid, other devices on the list.
+function useGridView(phone: boolean) {
+  const [gridOn, setGridOn] = useState(() => (localStorage.getItem("queueView") ?? (phone ? "grid" : "list")) === "grid");
+  useEffect(() => localStorage.setItem("queueView", gridOn ? "grid" : "list"), [gridOn]);
+  return [gridOn, setGridOn] as const;
+}
+
+// Whether the Archive section is open, opened by a link to an archived item, and whether it was ever opened: it stays
+// mounted once opened, so closing and reopening it animates without fetching it again.
+function useArchiveOpen(target: ArchiveTarget | null) {
+  const [archive, setArchive] = useState(false);
+  useEffect(() => void (target && setArchive(true)), [target]);
+  const [archiveMounted, setArchiveMounted] = useState(false);
+  if (archive && !archiveMounted) setArchiveMounted(true);
+  return { archive, setArchive, archiveMounted };
+}
+
 // The project's queue, at the right of the window, or a panel from the right on the phone. Queued, triaging and failed items move by
 // dragging within Next, or on the phone by Move to top and Move to bottom. Dragging
 // one to Working starts it as soon as a place is free. A selected (clicked) queued item does not start until a click
@@ -294,364 +812,37 @@ function QueueColumn({
   // The dragged desktop width, or null where the queue is an overlay.
   width: number | null;
 }) {
-  // The item being dragged and where it would land: before the row `before`, or at the bottom of section `to`.
-  const [drag, setDrag] = useState<{ id: number; before: number | null; to: string } | null>(null);
-  const dragStart = useRef<{ id: number; x: number; y: number } | null>(null);
-  // The grid of tiles, remembered per device; the phone starts on the grid, other devices on the list.
-  const [gridOn, setGridOn] = useState(() => (localStorage.getItem("queueView") ?? (phone ? "grid" : "list")) === "grid");
-  useEffect(() => localStorage.setItem("queueView", gridOn ? "grid" : "list"), [gridOn]);
-  // Whether the Archive section is open, every other section collapsed to its heading above it.
-  const [archive, setArchive] = useState(false);
-  useEffect(() => void (target && setArchive(true)), [target]);
-  // The archive stays mounted once opened, so closing and reopening it animates without fetching it again.
-  const [archiveMounted, setArchiveMounted] = useState(false);
-  if (archive && !archiveMounted) setArchiveMounted(true);
+  const { drag, handlers } = useQueueDrag(items, call);
+  const [gridOn, setGridOn] = useGridView(phone);
+  const { archive, setArchive, archiveMounted } = useArchiveOpen(target);
   // A narrow queue shows the grid without saving it, so the saved view returns when it is widened.
   const fit = width !== null && width < QUEUE_BREAKS.grid;
   // The archive is a list, whichever view the queue is in.
   const grid = (gridOn || fit) && !archive;
   const verdicts = useVerdicts();
-  const dragged = useRef(false);
   const listEl = useRef<HTMLElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
-  const seenAdded = useRef(added);
-  // The list length when an add happened, until the new item arrives and the list has scrolled to it.
-  const pendingLen = useRef<number | null>(null);
-  useEffect(() => {
-    if (seenAdded.current !== added) {
-      seenAdded.current = added;
-      pendingLen.current = items.length;
-    }
-    if (pendingLen.current !== null && items.length > pendingLen.current && listEl.current) {
-      listEl.current.scrollTop = listEl.current.scrollHeight;
-      pendingLen.current = null;
-    }
-  }, [added, items.length]);
-  // The pointer during a drag and the frame that scrolls the pane while it is near the top or bottom edge.
-  const edge = useRef<{ el: HTMLElement; x: number; y: number; frame: number }>({ el: null!, x: 0, y: 0, frame: 0 });
-  useEffect(() => () => cancelAnimationFrame(edge.current.frame), []);
-  const move = (id: number, before: number | null) => call("move_queue_item", { id, before });
-  const working = items.filter(hasWorker);
-
-  // The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
-  // same part of a file. The back end works this out each time the list is read. Empty when nothing blocks it.
-  function blockers(item: QueueItem) {
-    const by = items.filter((b) => item.overlaps.includes(b.id) && b.state === "working");
-    return by.length ? `Waiting for ${by.map((b) => `${b.id}: ${itemTitle(b)}`).join("; ")}` : "";
-  }
-
-  // A row of Next under the pointer puts the item before it; the rest of a section, at its bottom.
-  function dropAt(x: number, y: number, id: number) {
-    const el = document.elementFromPoint(x, y);
-    const li = el?.closest<HTMLElement>("li.queue-item[data-to]");
-    if (li) return { id, before: Number(li.dataset.id), to: li.dataset.to! };
-    const sec = el?.closest<HTMLElement>(".queue-section[data-to]");
-    return sec ? { id, before: null, to: sec.dataset.to! } : { id, before: null, to: "" };
-  }
-  // Pointer capture stops the browser scrolling the pane, so scroll it here, faster the nearer the edge.
-  function scrollEdge() {
-    const e = edge.current;
-    const start = dragStart.current;
-    const r = e.el.getBoundingClientRect();
-    const close = (d: number) => Math.min(40, Math.max(0, 40 - d)); // 0 at 40 px from the edge, 40 at it or past it
-    const near = close(r.bottom - e.y) - close(e.y - r.top);
-    if (!start || !near) return (e.frame = 0);
-    const before = e.el.scrollTop;
-    e.el.scrollTop += (near / 40) * 15;
-    if (e.el.scrollTop === before) return (e.frame = 0);
-    setDrag(dropAt(e.x, Math.min(Math.max(e.y, r.top + 1), r.bottom - 1), start.id));
-    e.frame = requestAnimationFrame(scrollEdge);
-  }
-  function endDrag() {
-    cancelAnimationFrame(edge.current.frame);
-    edge.current.frame = 0;
-    dragStart.current = null;
-    setDrag(null);
-  }
-
-  function row(item: QueueItem, section: QueueItem[], n: number, to?: string) {
-    // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
-    const canMove = item.state === "queued" || item.state === "triaging" || item.state === "failed";
-    const movable = !phone && canMove;
-    const into = !hasWorker(item);
-    const blocked = item.state === "queued" ? blockers(item) : "";
-    const openPr = () => {
-      if (item.pr_folder && !isRemote) onPr(item.pr_number!, item.pr_folder);
-      else if (item.pr_url) invoke("open_url", { url: item.pr_url }).catch(() => {});
-    };
-    // A click on the card: a working item shows its pull request, or its agent until it has one; any other item its brief.
-    const show = () => (!hasWorker(item) ? onOpen(item.id, true) : item.pr_number ? openPr() : onOpen(item.id));
-    const state = (
-      <div className="queue-state">
-        {(item.agent_asking || item.state === "clarify") && <Dot kind="asking" />}
-        {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
-        {item.waiting && <SadPanda reason={item.waiting} />}
-        T{item.id}{" "}
-        {item.state === "triaging" && <span className="spinner" aria-hidden="true" />}
-        {item.state === "queued" && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]}
-        {item.state === "triaging" && item.step && <span className="queue-step">: {item.step}</span>}
-        {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
-        {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
-        {item.paused && <span className="queue-kind kind-paused">Paused</span>}
-      </div>
-    );
-    const className = `queue-item ${item.state}${item.model === "fable" ? " fable" : ""}${item.paused ? " paused" : item.state === "queued" && item.wait ? " delayed" : ""}${movable ? " movable" : ""}${drag?.id === item.id ? " dragging" : ""}${drag && drag.id !== item.id && drag.before === item.id ? " drop" : ""}${open === item.id ? " open" : ""}`;
-    // A tile: the title only; the hover text and the brief carry the rest.
-    if (grid)
-      return (
-        <li
-          key={item.id}
-          className={className}
-          data-id={item.id}
-          data-to={into ? to : undefined}
-          data-movable={movable || undefined}
-          title={[`T${item.id}`, (item.agent_asking || item.state === "clarify") && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], item.category && CATEGORY_LABEL[item.category], item.model, item.persona, item.size].filter(Boolean).join(", ")}
-          onClick={show}
-        >
-          {(item.agent_asking || item.state === "clarify") && <Dot kind="asking" />}
-          {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
-          {item.waiting && <SadPanda reason={item.waiting} />}
-          {itemTitle(item)}
-        </li>
-      );
-    return (
-      <li
-        key={item.id}
-        className={className}
-        data-id={item.id}
-        data-to={into ? to : undefined}
-        data-movable={movable || undefined}
-      >
-        {hasWorker(item) ? (
-          <div className="queue-meta">
-            <span className="queue-lead">
-              {state}
-              <span className="queue-badges">
-                {[item.model, item.persona, item.size].filter(Boolean).map((t) => (
-                  <span key={t} className={t === item.model ? "queue-badge model" : "queue-badge"}>
-                    {t}
-                  </span>
-                ))}
-              </span>
-            </span>
-            <span className="queue-badges">
-              <button className="queue-brief" onClick={() => onOpen(item.id, true)}>
-                Brief
-              </button>
-              <button className="queue-brief" onClick={() => onOpen(item.id)}>
-                Agent
-              </button>
-              {item.pr_number && (
-                <button className="queue-brief" onClick={openPr}>
-                  PR #{item.pr_number}
-                </button>
-              )}
-            </span>
-          </div>
-        ) : item.state === "queued" || item.state === "hold" ? (
-          <div className="queue-meta">
-            <span className="queue-lead">
-              {state}
-              <ItemBadges item={item} personas={personas} call={call}>
-                {blocked && (
-                  <span className="queue-blocked" title={blocked} aria-label={blocked} role="img">
-                    ⏳
-                  </span>
-                )}
-              </ItemBadges>
-            </span>
-            <button className="queue-brief" onClick={() => onOpen(item.id, true)}>
-              Brief
-            </button>
-          </div>
-        ) : (
-          state
-        )}
-        <button
-          className="queue-title"
-          onClick={show}
-          title={!hasWorker(item) ? "Show the brief" : item.pr_number ? "Show the pull request" : "Show the agent"}
-        >
-          {/* Only Fable conversations get `harness queue cleanup`, the one way an item gets added_by. */}
-          {(() => {
-            const verdict = verdicts.find((v) => v.yes && v.number === item.pr_number && v.folder === item.pr_folder);
-            const why = [item.added_by && "Added by Fable", verdict && `Would merge by itself: ${verdict.reason}`].filter(Boolean).join(". ");
-            return why && <RobotHead title={why} />;
-          })()}
-          {itemTitle(item)}
-        </button>
-        {item.state === "failed" && (
-          <>
-            {item.error && <p className="error">{item.error}</p>}
-            <div className="queue-actions">
-              <button onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>
-              <button onClick={() => onDelete(item)}>Delete</button>
-            </div>
-          </>
-        )}
-        {item.state === "proposed" && (
-          <div className="queue-actions">
-            <button onClick={() => call("confirm_queue_item", { id: item.id })}>Add</button>
-            <button onClick={() => call("delete_queue_item", { id: item.id })}>Discard</button>
-          </div>
-        )}
-        {(item.state === "work_failed" || item.state === "stopped") && (
-          <>
-            {item.error && item.state === "work_failed" && <p className="error">{item.error}</p>}
-            <div className="queue-actions">
-              <button onClick={() => call("retry_work", { id: item.id })}>Retry</button>
-              <button onClick={() => onDelete(item)}>Delete</button>
-            </div>
-          </>
-        )}
-        {phone && canMove && (
-          <div className="queue-actions">
-            <button disabled={n === 0} onClick={() => move(item.id, section[0].id)}>
-              Move to top
-            </button>
-            <button disabled={n === section.length - 1} onClick={() => move(item.id, null)}>
-              Move to bottom
-            </button>
-          </div>
-        )}
-      </li>
-    );
-  }
-
-  // An overnight item that has started has a worker, so it is under Working.
-  const clarify = items.filter((i) => i.state === "clarify");
-  const review = items.filter((i) => i.state === "review");
-  const waiting = (i: QueueItem) => !hasWorker(i) && i.state !== "review" && i.state !== "clarify";
-  const overnight = items.filter((i) => i.overnight && waiting(i));
-  const next = items.filter((i) => !i.overnight && waiting(i));
-  // A section's heading, coloured by its class; while Archive is open, the only thing the section shows,
-  // and a button that closes Archive.
-  const heading = (label: string, dot: "clarify" | "working" | "review" | "unread") => (
-    <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={() => setArchive(false)}>{label}</button> : label}</h3>
-  );
-  // A section's content, folded away under its heading while Archive is open.
-  const fold = (content: ReactNode, open = !archive) => (
-    <div className="slide queue-fold" data-open={open} inert={!open}>
-      <div>{content}</div>
-    </div>
-  );
-  const list = (section: QueueItem[], to?: string) => fold(<ol className="list">{section.map((i, n) => row(i, section, n, to))}</ol>);
+  useScrollToAdded(listEl, added, items.length);
+  const { review, working, next, clarify, overnight } = queueSections(items);
+  const env: RowEnv = { items, phone, grid, open, drag, unread, personas, verdicts, call, onOpen, onDelete, onPr };
+  const closeArchive = () => setArchive(false);
+  const shared = { archive, onClose: closeArchive, env };
 
   return (
-    <aside
-      id="queue"
-      ref={listEl}
-      className={["queue", archive && "archive-open", grid && "grid", grid && fit && "fit", grid && width !== null && width < QUEUE_BREAKS.oneCol && "one-col"].filter(Boolean).join(" ")}
-      aria-label={`Queue of ${name}`}
-      tabIndex={-1}
-      // Pointer events, not HTML drag and drop: Tauri's window takes drag events for dropped files. Mouse only.
-      onPointerDown={(e) => {
-        const li = (e.target as Element).closest<HTMLElement>("li.queue-item[data-movable]");
-        if (e.button === 0 && e.pointerType === "mouse" && li && !(e.target as Element).closest("select, input, a"))
-          dragStart.current = { id: Number(li.dataset.id), x: e.clientX, y: e.clientY };
-      }}
-      onPointerMove={(e) => {
-        const start = dragStart.current;
-        if (start && !(e.buttons & 1)) return endDrag(); // released outside the queue before the drag began
-        if (!start || (!drag && Math.abs(e.clientX - start.x) < 5 && Math.abs(e.clientY - start.y) < 5)) return;
-        if (!drag) e.currentTarget.setPointerCapture(e.pointerId);
-        setDrag(dropAt(e.clientX, e.clientY, start.id));
-        Object.assign(edge.current, { el: e.currentTarget, x: e.clientX, y: e.clientY });
-        if (!edge.current.frame) edge.current.frame = requestAnimationFrame(scrollEdge);
-      }}
-      onPointerUp={() => {
-        dragged.current = !!drag;
-        setTimeout(() => (dragged.current = false));
-        // A failed item has no brief to start: dropping it on Working does nothing.
-        if (drag?.to === "working") {
-          if (items.find((i) => i.id === drag.id)?.state !== "failed") call("start_queue_item", { id: drag.id });
-        }
-        else if (drag?.to) {
-          // Dropping into Overnight marks the item overnight; dropping it from there into Next unmarks it.
-          const was = items.find((i) => i.id === drag.id)?.overnight;
-          if (drag.to === "overnight" && !was) call("set_queue_item_overnight", { id: drag.id, on: true });
-          if (drag.to === "next" && was) call("set_queue_item_overnight", { id: drag.id, on: false });
-          if (drag.before !== drag.id) move(drag.id, drag.before);
-        }
-        endDrag();
-      }}
-      onPointerCancel={endDrag}
-      // The click that ends a drag does not open the item.
-      onClickCapture={(e) => {
-        if (dragged.current) e.stopPropagation();
-      }}
-    >
-      <div className="queue-head">
-        <h2>Queue</h2>
-        <button className="queue-new" title="Add an item to the project's queue." onClick={onNewItem}>
-          New item
-        </button>
-        <span className="queue-badges">
-          <span className="queue-view">
-            <button aria-label="List view" aria-pressed={!(gridOn || fit)} onClick={() => (setGridOn(false), setArchive(false))}>
-              <ListIcon />
-            </button>
-            <button aria-label="Grid view" aria-pressed={gridOn || fit} onClick={() => (setGridOn(true), setArchive(false))}>
-              <GridIcon />
-            </button>
-          </span>
-          <button
-            className="queue-brief"
-            aria-label={paused ? "Resume the queue" : "Pause the queue"}
-            title={paused ? "Resume the queue" : "Pause the queue"}
-            aria-pressed={paused}
-            onClick={() => call("set_queue_paused", { project, on: !paused })}
-          >
-            {paused ? <PlayIcon /> : <PauseIcon />}
-          </button>
-        </span>
-      </div>
-      {paused && <p className="muted queue-ahead">Paused: no new item starts. Items already working carry on.</p>}
-      {!paused && ahead && (
-        <p className="muted queue-ahead">
-          Waiting for {ahead[0]}: {plural(ahead[1], "item", "items")} ahead
-        </p>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {review.length > 0 && (
-        <section className="queue-section">
-          {heading("Review", "review")}
-          {list(review)}
-        </section>
-      )}
-      <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
-        <div className="queue-section-head">
-          {heading("Working", "working")}
-          {limit && !archive && (
-            <select aria-label="Items worked on at a time" title="Items worked on at a time" value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
-              {Array.from({ length: limit[1] + 1 }, (_, n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        {working.length > 0 && list(working)}
-      </section>
-      <section className={drag?.to === "next" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="next">
-        {heading("Next", "unread")}
-        {next.length > 0 && list(next, "next")}
-      </section>
-      {clarify.length > 0 && (
-        <section className="queue-section">
-          {heading("Clarify", "clarify")}
-          {list(clarify)}
-        </section>
-      )}
-      <section className={drag?.to === "overnight" && drag.before === null ? "queue-section drop" : "queue-section"} data-to="overnight">
-        {heading("Overnight", "unread")}
-        {overnight.length > 0 && list(overnight, "overnight")}
-      </section>
+    <aside id="queue" ref={listEl} className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1} {...handlers}>
+      <QueueHead
+        gridShown={gridOn || fit}
+        paused={paused}
+        onView={(on) => (setGridOn(on), setArchive(false))}
+        onPause={() => call("set_queue_paused", { project, on: !paused })}
+        onNewItem={onNewItem}
+      />
+      <QueueNotices paused={paused} ahead={ahead} error={error} />
+      <ShownSection label="Review" dot="review" section={review} {...shared} />
+      <WorkingSection section={working} limit={limit} drag={drag} {...shared} />
+      <DropSection to="next" label="Next" section={next} drag={drag} {...shared} />
+      <ShownSection label="Clarify" dot="clarify" section={clarify} {...shared} />
+      <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...shared} />
       <section className="queue-section queue-archive">
         <h3>
           <button aria-expanded={archive} onClick={() => setArchive((a) => !a)}>
@@ -659,7 +850,7 @@ function QueueColumn({
           </button>
         </h3>
         {/* Mounted when first opened, so the archive is fetched only then. */}
-        {fold(archiveMounted && <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />, archive)}
+        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />}</Fold>
       </section>
     </aside>
   );
