@@ -1981,39 +1981,59 @@ fn watch_disk(app: &AppHandle) {
 /// What an agent the full disk stopped hears when it is started again.
 const DISK_FREED: &str = "The disk was full, and space has been freed now. Check what failed for lack of space, then go on.";
 
-/// Starts again, telling them `DISK_FREED`, the agents at work, waiting on checks or talking that the full disk stopped:
-/// a transcript that ends on "No space left on device" (`disk_stopped`), or an agent without a terminal that ended while
-/// the disk was low. Leaves alone the ones switching, starting, restarted within `RESTART_AGAIN`, or done with a report.
+/// Starts again, telling them `DISK_FREED`, the agents at work, waiting on checks or talking that the full disk stopped
+/// (`restart_if_disk_stopped`).
 fn restart_disk_stopped(app: &AppHandle) {
     let db = app.state::<Db>();
     let (Ok(projects), Ok(items), Ok(home)) = (with_db(&db, |c| db::list_projects(c, false)), with_db(&db, db::all_queue_items), home(app)) else { return };
     for item in items.iter().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
-        let (Some(pane), Some(session), Some(project)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref(), projects.iter().find(|p| p.id == item.project_id)) else { continue };
-        let starting = STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id);
-        if switching(item.id) || starting || item.state == "working" && report_path(app, item.id).is_ok_and(|p| p.exists()) {
-            continue;
-        }
-        let dead = crate::agent::is_json(pane) && !crate::agent::alive(pane);
-        let Ok(folder) = main_folder(app, project) else { continue };
-        let transcript = sessions::records_dir(&home.join(".claude"), &folder).join(format!("{session}.jsonl"));
-        if !dead && !disk_stopped(&transcript) {
-            continue;
-        }
-        let mut restarted = RESTARTED.lock().unwrap_or_else(|e| e.into_inner());
-        if restarted.get(&item.id).is_some_and(|t| t.elapsed() < RESTART_AGAIN) {
-            continue;
-        }
-        restarted.insert(item.id, Instant::now());
-        let done = if dead {
-            let account = crate::agent::account(pane).unwrap_or_else(|| accounts::MAIN.into());
-            resume(app, &projects, item, pane, session, &account, Some(Some(DISK_FREED)))
-        } else {
-            tmux::send(pane, &[], DISK_FREED)
-        };
-        if let Err(e) = done {
+        if let Err(e) = restart_if_disk_stopped(app, &projects, &home, item) {
             eprintln!("queue: item {}: could not start its agent again after the disk filled: {e}", item.id);
         }
     }
+}
+
+/// Starts item `item`'s agent again, telling it `DISK_FREED`, when the full disk stopped it: its transcript ends on "No
+/// space left on device" (`disk_stopped`), or it has no terminal and ended while the disk was low. Leaves it alone when
+/// it is switching, starting, restarted within `RESTART_AGAIN` (`restart_due`), or done with a report.
+fn restart_if_disk_stopped(app: &AppHandle, projects: &[db::Project], home: &Path, item: &QueueItem) -> Result<(), String> {
+    let (Some(pane), Some(session), Some(project)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref(), projects.iter().find(|p| p.id == item.project_id)) else { return Ok(()) };
+    if left_alone(app, item) {
+        return Ok(());
+    }
+    let dead = crate::agent::is_json(pane) && !crate::agent::alive(pane);
+    let Ok(folder) = main_folder(app, project) else { return Ok(()) };
+    let transcript = sessions::records_dir(&home.join(".claude"), &folder).join(format!("{session}.jsonl"));
+    if !dead && !disk_stopped(&transcript) {
+        return Ok(());
+    }
+    // Held until the agent is started, as in `restart_agents`.
+    let mut restarted = RESTARTED.lock().unwrap_or_else(|e| e.into_inner());
+    if !restart_due(&mut restarted, item.id, Instant::now()) {
+        return Ok(());
+    }
+    if !dead {
+        return tmux::send(pane, &[], DISK_FREED);
+    }
+    let account = crate::agent::account(pane).unwrap_or_else(|| accounts::MAIN.into());
+    resume(app, projects, item, pane, session, &account, Some(Some(DISK_FREED)))
+}
+
+/// Whether the queue leaves item `item`'s agent alone: it is switching to or from a terminal, a conversation in its
+/// first seconds, or a worker that wrote its report.
+fn left_alone(app: &AppHandle, item: &QueueItem) -> bool {
+    let starting = STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id);
+    switching(item.id) || starting || item.state == "working" && report_path(app, item.id).is_ok_and(|p| p.exists())
+}
+
+/// Whether item `id` may be restarted at `now`: not restarted within `RESTART_AGAIN` (`restarted`). When it may, records
+/// `now` as its restart.
+fn restart_due(restarted: &mut HashMap<i64, Instant>, id: i64, now: Instant) -> bool {
+    if restarted.get(&id).is_some_and(|t| now.duration_since(*t) < RESTART_AGAIN) {
+        return false;
+    }
+    restarted.insert(id, now);
+    true
 }
 
 /// Whether the transcript at `transcript` ends on a write that failed for lack of disk space: "No space left on
