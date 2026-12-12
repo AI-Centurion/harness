@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, readyToMerge, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { Dot, RobotHead } from "./queue";
@@ -551,7 +551,7 @@ function SessionPanel({
   const running = workers.filter((w) => w.worker_pane);
   const agentsOnPr = (p: FolderPr) => workOn(workers, p.headRefName);
   const agentOn = (p: FolderPr) => agentsOnPr(p).length > 0;
-  const ready = (p: FolderPr) => relevant(p) && readyToMerge(p, workers);
+  const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
   const spinnerLabel = (p: FolderPr) => {
     const on = agentsOnPr(p);
     return on.length === 1 ? on[0].text || `${on[0].name} is working on this` : "Agents are working on this";
