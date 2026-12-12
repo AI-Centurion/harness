@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, UNREACHABLE } from "./transport";
-import { type Asked, confirmCold, phoneLayout, useDraft } from "./util";
+import { type Asked, confirmCold, phoneLayout, useDraft, useSavedScroll } from "./util";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, CopyBox, Markdown, splitImages } from "./markdown";
 import { AskCard } from "./ask";
@@ -294,6 +294,8 @@ function LogView({
 
   // Follow new lines unless the reader has scrolled up.
   const atBottom = useRef(true);
+  // A log scrolled up comes back at the same place after a reload; one at its end goes on following it.
+  useSavedScroll(el, `logScroll:${sessionId}`, log !== null, atBottom);
   useEffect(() => {
     if (atBottom.current && el.current) el.current.scrollTop = el.current.scrollHeight;
   }, [log]);

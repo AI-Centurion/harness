@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { flushSync } from "react-dom";
 
@@ -97,6 +97,35 @@ function openLink(url: string) {
 // What `setup_check` returns: each thing Harness needs on the Mac, and whether some of it was installed after the app
 // started, so the app can run it only after a restart.
 type SetupCheck = { items: { name: string; found: boolean }[]; restart: boolean };
+
+// The scroll position of `el`, kept in localStorage under `key` so a reload puts it back: set once per key, on the first
+// render where `ready` (its content has loaded). With `follow` (a list that keeps its end in view while `follow` is
+// true), a list scrolled to the end saves nothing, so it follows the end again after the reload.
+function useSavedScroll(el: RefObject<HTMLElement | null>, key: string, ready: boolean, follow?: { current: boolean }) {
+  const restored = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!ready || restored.current === key || !el.current) return;
+    restored.current = key;
+    const top = Number(localStorage.getItem(key));
+    if (!top) return;
+    el.current.scrollTop = top;
+    if (follow) follow.current = false;
+  }, [key, ready]);
+  useEffect(() => {
+    const e = el.current;
+    if (!e) return;
+    const save = () => {
+      // Not before the restore: content loading or swapped for another key's would save a clamped position over it.
+      if (restored.current !== key) return;
+      try {
+        if (follow && e.scrollHeight - e.scrollTop - e.clientHeight < 8) localStorage.removeItem(key);
+        else localStorage.setItem(key, String(e.scrollTop));
+      } catch {}
+    };
+    e.addEventListener("scroll", save, { passive: true });
+    return () => e.removeEventListener("scroll", save);
+  }, [key]);
+}
 
 // `box`: the message field, given the focus back once images are added, so the user goes on typing.
 // Text typed in a box, saved in the project's state under `draft:<key>` until sent, so a restart or another device
@@ -586,5 +615,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, readyToMerge, SadPanda, seedCollapsed, setWorktrees, span, subscribeCollapsed, timesLine, toggleCollapsed, unreadKey, usageLine, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

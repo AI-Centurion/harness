@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type Times, timesLine, type ToolCount, unreadKey, type Usage, usageLine, useDraft, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type Times, timesLine, type ToolCount, unreadKey, type Usage, usageLine, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { ArchiveIcon, GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -307,6 +307,7 @@ function QueueColumn({
   const verdicts = useVerdicts();
   const dragged = useRef(false);
   const listEl = useRef<HTMLElement>(null);
+  useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   const seenAdded = useRef(added);
   // The list length when an add happened, until the new item arrives and the list has scrolled to it.
   const pendingLen = useRef<number | null>(null);
