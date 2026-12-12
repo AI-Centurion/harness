@@ -102,10 +102,10 @@ pub(crate) async fn read_markdown(app: AppHandle, db: State<'_, Db>, cwd: String
     tauri::async_runtime::spawn_blocking(move || files::read(Path::new(&cwd), &home, &added, &path)).await.map_err(|e| e.to_string())?
 }
 
-fn project_folders(db: &Db, id: &str) -> Result<Vec<String>, String> {
+fn project_contexts(db: &Db, id: &str) -> Result<Vec<String>, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let p = projects.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
-    Ok(p.folders.into_iter().map(|f| f.path).collect())
+    Ok(p.project_contexts.into_iter().map(|f| f.path).collect())
 }
 
 /// `folders` and the working trees of their repositories, which can sit outside them: where the file trees in the
@@ -121,7 +121,7 @@ fn with_worktrees(mut folders: Vec<String>) -> Vec<String> {
 /// inside one of the project's folders or their working trees.
 #[tauri::command]
 pub(crate) async fn browse_files(db: State<'_, Db>, id: String, dir: String) -> Result<Vec<files::DirEntry>, String> {
-    let contexts = project_folders(&db, &id)?;
+    let contexts = project_contexts(&db, &id)?;
     tauri::async_runtime::spawn_blocking(move || files::browse(Path::new(&dir), &with_worktrees(contexts))).await.map_err(|e| e.to_string())?
 }
 
@@ -129,14 +129,14 @@ pub(crate) async fn browse_files(db: State<'_, Db>, id: String, dir: String) -> 
 /// working trees.
 #[tauri::command]
 pub(crate) async fn read_file(db: State<'_, Db>, id: String, path: String) -> Result<files::File, String> {
-    let contexts = project_folders(&db, &id)?;
+    let contexts = project_contexts(&db, &id)?;
     tauri::async_runtime::spawn_blocking(move || files::read_inside(Path::new(&path), &with_worktrees(contexts))).await.map_err(|e| e.to_string())?
 }
 
 /// False if the file was already added. Only a file inside one of the project's folders can be added.
 #[tauri::command]
 pub(crate) fn add_important_file(db: State<Db>, id: String, path: String) -> Result<bool, String> {
-    if !files::inside(Path::new(&path), &project_folders(&db, &id)?)?.is_file() {
+    if !files::inside(Path::new(&path), &project_contexts(&db, &id)?)?.is_file() {
         return Err(format!("{path} is not a file."));
     }
     with_db(&db, |c| db::add_file(c, &id, &path))

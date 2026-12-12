@@ -163,7 +163,7 @@ fn main() {
             let projects = db::list_projects(&conn, false).unwrap_or_default();
             let talk_in = projects
                 .iter()
-                .find(|p| p.folders.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
+                .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
                 .or(projects.first())
                 .map(|p| p.id.clone());
             let rules_talk = rules::sync(&conn, &dir, talk_in.is_some()).unwrap_or_else(|e| {
@@ -221,8 +221,8 @@ fn main() {
             commands::projects::delete_project,
             commands::projects::set_project_session,
             commands::projects::pick_folder,
-            commands::projects::add_folder,
-            commands::projects::remove_folder,
+            commands::projects::add_project_context,
+            commands::projects::remove_project_context,
             commands::projects::repo_suggestions,
             commands::projects::rank_repos,
             commands::projects::folder_options,

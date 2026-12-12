@@ -302,8 +302,8 @@ function SessionPanel({
   project,
   session,
   rowKey,
-  folders,
-  onRemoveFolder,
+  projectContexts,
+  onRemoveProjectContext,
   addedFiles,
   onAddFile,
   onRemoveFile,
@@ -331,9 +331,9 @@ function SessionPanel({
   // None for the project row.
   session?: Session;
   rowKey: string;
-  // The project's folders, listed for the project row.
-  folders?: string[];
-  onRemoveFolder?: (path: string) => void;
+  // The project's project contexts, listed for the project row.
+  projectContexts?: string[];
+  onRemoveProjectContext?: (path: string) => void;
   // The files added under Important files, listed after the ones found in the folders.
   addedFiles?: string[];
   onAddFile?: () => void;
@@ -374,7 +374,7 @@ function SessionPanel({
   const cwdsKey = cwds.join("\n");
   // owner/name of each context folder's origin remote, for its row in Project context.
   const [folderRepos, setFolderRepos] = useState<Record<string, string>>({});
-  const foldersKey = folders?.join("\n") ?? "";
+  const foldersKey = projectContexts?.join("\n") ?? "";
   useEffect(() => {
     const list = foldersKey ? foldersKey.split("\n") : [];
     if (!list.length) return;
@@ -805,16 +805,16 @@ function SessionPanel({
             ))}
           </ul>
         </Group>
-        {folders && (
-          <Group project={project} text="Project context" icon={<ContextIcon />} fetches={0} busy={false} count={folders.length}>
+        {projectContexts && (
+          <Group project={project} text="Project context" icon={<ContextIcon />} fetches={0} busy={false} count={projectContexts.length}>
             <ul>
-              {folders.flatMap((f) => {
+              {projectContexts.flatMap((f) => {
                 const name = folderRepos[f] ?? baseName(f);
                 const label = `Remove ${name} from this project's context (the folder stays on disk)`;
                 return [
                   <li key={f} className="item tree" title={f}>
                     {expandLabel(f, name)}
-                    <button className="remove" aria-label={label} title={label} onClick={() => onRemoveFolder?.(f)}>
+                    <button className="remove" aria-label={label} title={label} onClick={() => onRemoveProjectContext?.(f)}>
                       <TrashIcon />
                     </button>
                   </li>,
@@ -1024,8 +1024,8 @@ function ProjectRow({
   onRename,
   onArchive,
   onDelete,
-  onAddFolder,
-  onRemoveFolder,
+  onAddProjectContext,
+  onRemoveProjectContext,
   onAddFile,
   onRemoveFile,
   onAddRepo,
@@ -1069,8 +1069,8 @@ function ProjectRow({
   onRename: Submit;
   onArchive: () => Promise<string | null>;
   onDelete: () => void;
-  onAddFolder: () => Promise<string | null>;
-  onRemoveFolder: (path: string) => Promise<string | null>;
+  onAddProjectContext: () => Promise<string | null>;
+  onRemoveProjectContext: (path: string) => Promise<string | null>;
   onAddFile: () => void;
   onRemoveFile: (path: string) => Promise<string | null>;
   onAddRepo: () => void;
@@ -1162,13 +1162,13 @@ function ProjectRow({
     setError(await onArchive());
   }
 
-  async function addFolder() {
+  async function addProjectContext() {
     setMenuOpen(false);
-    setError(await onAddFolder());
+    setError(await onAddProjectContext());
   }
 
-  async function removeFolder(path: string) {
-    setError(await onRemoveFolder(path));
+  async function removeProjectContext(path: string) {
+    setError(await onRemoveProjectContext(path));
   }
 
   return (
@@ -1284,8 +1284,8 @@ function ProjectRow({
               if (!menu.current?.contains(e.relatedTarget as Node | null)) setMenuOpen(false);
             }}
           >
-            <button role="menuitem" tabIndex={-1} onClick={addFolder}>
-              Add context…
+            <button role="menuitem" tabIndex={-1} onClick={addProjectContext}>
+              Add project context…
             </button>
             <button
               role="menuitem"
@@ -1390,8 +1390,8 @@ function ProjectRow({
                     project={project.id}
                     dependabotPrs={(cwd) => showsDependabot(project, cwd)}
                     rowKey={r.key}
-                    folders={project.folders.map((f) => f.path)}
-                    onRemoveFolder={removeFolder}
+                    projectContexts={project.project_contexts.map((f) => f.path)}
+                    onRemoveProjectContext={removeProjectContext}
                     addedFiles={project.files}
                     onAddFile={onAddFile}
                     onRemoveFile={async (path) => setError(await onRemoveFile(path))}
