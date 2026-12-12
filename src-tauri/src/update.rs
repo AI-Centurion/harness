@@ -664,6 +664,8 @@ mod tests {
         std::fs::write(path.join("Contents/version"), text).unwrap();
     }
 
+    // ditto, plutil and codesign exist only on macOS, the one platform that updates itself.
+    #[cfg(target_os = "macos")]
     #[test]
     fn the_swap_puts_the_new_app_in_place_and_leaves_no_copies() {
         let root = TempFolder::new("swap");
@@ -723,6 +725,7 @@ mod tests {
         assert_eq!(verify_checksum(&dmg, "md5:00", "1.3.0"), Err("Unknown kind of checksum: md5:00".into()));
     }
 
+    #[cfg(target_os = "macos")]
     fn info_plist(app: &Path, identifier: &str, version: &str) {
         std::fs::create_dir_all(app.join("Contents")).unwrap();
         let plist = format!(
@@ -733,6 +736,8 @@ mod tests {
         std::fs::write(app.join("Contents/Info.plist"), plist).unwrap();
     }
 
+    // ditto, plutil and codesign exist only on macOS, the one platform that updates itself.
+    #[cfg(target_os = "macos")]
     #[test]
     fn the_download_must_hold_a_signed_harness_of_that_version() {
         let root = TempFolder::new("verify");
