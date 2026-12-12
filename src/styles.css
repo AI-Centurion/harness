@@ -595,6 +595,12 @@ span.name {
   color: color-mix(in srgb, var(--icon) 70%, var(--heading-bg));
 }
 
+.panel > .shut .dot {
+  display: inline-block;
+  margin: 0 0 0 3px;
+  vertical-align: middle;
+}
+
 .panel > .shut:hover {
   color: var(--muted);
 }
