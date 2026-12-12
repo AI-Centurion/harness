@@ -214,22 +214,55 @@ fn running(app: &AppHandle) -> [u64; 3] {
 /// Installs the latest release in place of the running app, whose files stay open until it quits; returns its version.
 fn update(app: &AppHandle) -> Result<String, String> {
     let installed = bundle()?;
+    let release = fetch_latest_release()?;
+    let version = newer_version(&release, running(app))?;
+    let parent = writable_parent(&installed)?;
+    let (url, size, digest) = dmg_asset(&release, version)?;
+    let mut scratch = Scratch::new()?;
+    let dmg = scratch.dir.join("Harness.dmg");
+    download_dmg(app, url, size, &dmg)?;
+    // shortcut: a release without a listed checksum is installed unchecked; GitHub lists one for every asset uploaded
+    // since mid-2025, so make it required if that ever changes.
+    if let Some(digest) = digest {
+        verify_checksum(&dmg, digest, version)?;
+    }
+    let new = mount_dmg(&mut scratch, &dmg, version)?;
+    verify_app(&new, version)?;
+    swap_in(&new, &installed, parent, version, &mut scratch)?;
+    Ok(version.into())
+}
+
+/// The latest release, as GitHub's API describes it.
+fn fetch_latest_release() -> Result<serde_json::Value, String> {
     let answer = curl(&["--max-time", "30", "--header", "Accept: application/vnd.github+json", LATEST])?;
-    let release: serde_json::Value =
-        serde_json::from_slice(&answer).map_err(|e| format!("GitHub's answer about the latest version could not be read: {e}"))?;
+    serde_json::from_slice(&answer).map_err(|e| format!("GitHub's answer about the latest version could not be read: {e}"))
+}
+
+/// The release's version, without its "v", when it is newer than `running`.
+fn newer_version(release: &serde_json::Value, running: [u64; 3]) -> Result<&str, String> {
     let tag = release["tag_name"].as_str().unwrap_or_default();
     let version = tag.strip_prefix('v').unwrap_or(tag);
     let latest = parse(version).ok_or_else(|| format!("The latest release, \"{tag}\", is not named as a version."))?;
-    if latest <= running(app) {
+    if latest <= running {
         return Err("No newer version was found.".into());
     }
+    Ok(version)
+}
+
+/// The folder holding the installed app, when both it and the app can be changed.
+fn writable_parent(installed: &Path) -> Result<&Path, String> {
     let parent = installed.parent().ok_or("Harness is not in a folder.")?;
-    if !writable(parent) || !writable(&installed) {
+    if !writable(parent) || !writable(installed) {
         return Err(format!(
             "Harness cannot update itself because it is not in a folder you can change ({}). Move it to Applications.",
             parent.display()
         ));
     }
+    Ok(parent)
+}
+
+/// The URL, size and checksum of the release's Apple silicon .dmg, which must be on this project's release page.
+fn dmg_asset<'a>(release: &'a serde_json::Value, version: &str) -> Result<(&'a str, Option<u64>, Option<&'a str>), String> {
     let asset = release["assets"]
         .as_array()
         .into_iter()
@@ -240,17 +273,17 @@ fn update(app: &AppHandle) -> Result<String, String> {
         .as_str()
         .filter(|u| u.starts_with(DOWNLOADS))
         .ok_or_else(|| format!("Version {version}'s download is not on this project's release page."))?;
+    Ok((url, asset["size"].as_u64(), asset["digest"].as_str()))
+}
 
-    let mut scratch = Scratch::new()?;
-    let dmg = scratch.dir.join("Harness.dmg");
+/// Downloads `url` to `dmg`, showing its size on disk in the upgrade button's fill as it grows.
+fn download_dmg(app: &AppHandle, url: &str, size: Option<u64>, dmg: &Path) -> Result<(), String> {
     let dmg_arg = dmg.to_str().ok_or("The temporary folder's name is not text.")?;
-    let size = asset["size"].as_u64();
     let done = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|s| {
-        // The download's size on disk, for the upgrade button's fill.
         s.spawn(|| {
             while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                let got = std::fs::metadata(&dmg).map_or(0, |m| m.len());
+                let got = std::fs::metadata(dmg).map_or(0, |m| m.len());
                 if let State::Updating { downloaded, size: total, .. } = &mut *lock(app) {
                     (*downloaded, *total) = (got, size);
                 }
@@ -261,26 +294,45 @@ fn update(app: &AppHandle) -> Result<String, String> {
         done.store(true, std::sync::atomic::Ordering::Relaxed);
         result
     })?;
-    // shortcut: a release without a listed checksum is installed unchecked; GitHub lists one for every asset uploaded
-    // since mid-2025, so make it required if that ever changes.
-    if let Some(digest) = asset["digest"].as_str() {
-        let expected = digest.strip_prefix("sha256:").ok_or_else(|| format!("Unknown kind of checksum: {digest}"))?;
-        let sum = run(Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(&dmg))?;
-        if !sum.split_whitespace().next().is_some_and(|s| s.eq_ignore_ascii_case(expected)) {
-            return Err(format!("The download of version {version} was damaged: its checksum does not match."));
-        }
-    }
+    Ok(())
+}
 
+/// Fails unless `dmg`'s SHA-256 is the one in `digest`, GitHub's "sha256:<hex>".
+fn verify_checksum(dmg: &Path, digest: &str, version: &str) -> Result<(), String> {
+    let expected = expected_sha256(digest)?;
+    let shasum_output = run(Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(dmg))?;
+    if !sha256_matches(&shasum_output, expected) {
+        return Err(format!("The download of version {version} was damaged: its checksum does not match."));
+    }
+    Ok(())
+}
+
+/// The hex digest in GitHub's "sha256:<hex>".
+fn expected_sha256(digest: &str) -> Result<&str, String> {
+    digest.strip_prefix("sha256:").ok_or_else(|| format!("Unknown kind of checksum: {digest}"))
+}
+
+/// Whether `shasum`'s output, "<hex>  <path>", starts with `expected`, in either case.
+fn sha256_matches(shasum_output: &str, expected: &str) -> bool {
+    shasum_output.split_whitespace().next().is_some_and(|s| s.eq_ignore_ascii_case(expected))
+}
+
+/// Attaches `dmg`, read-only, inside the scratch folder; returns the Harness.app path inside it.
+fn mount_dmg(scratch: &mut Scratch, dmg: &Path, version: &str) -> Result<PathBuf, String> {
     let mount = scratch.dir.join("mount");
     std::fs::create_dir(&mount).map_err(|e| e.to_string())?;
     run(Command::new("/usr/bin/hdiutil")
         .args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"])
         .arg(&mount)
-        .arg(&dmg))
+        .arg(dmg))
     .map_err(|e| format!("The download of version {version} could not be opened: {e}"))?;
     scratch.mounted = true;
-    let new = mount.join("Harness.app");
-    if !std::fs::symlink_metadata(&new).is_ok_and(|m| m.is_dir()) {
+    Ok(mount.join("Harness.app"))
+}
+
+/// Fails unless `new` is a Harness.app folder of `version`, with a valid code signature.
+fn verify_app(new: &Path, version: &str) -> Result<(), String> {
+    if !std::fs::symlink_metadata(new).is_ok_and(|m| m.is_dir()) {
         return Err(format!("The download of version {version} does not contain Harness."));
     }
     let plist = new.join("Contents/Info.plist");
@@ -288,9 +340,14 @@ fn update(app: &AppHandle) -> Result<String, String> {
     if key("CFBundleIdentifier")?.trim() != IDENTIFIER || key("CFBundleShortVersionString")?.trim() != version {
         return Err(format!("The download of version {version} contains a different app or version."));
     }
-    run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&new))
+    run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(new))
         .map_err(|e| format!("The app in the download of version {version} is damaged: {e}"))?;
+    Ok(())
+}
 
+/// Puts a copy of `new` at `installed` and removes the app that was there. If the copy cannot be put in place, the old
+/// app goes back; `scratch` removes a half-made copy.
+fn swap_in(new: &Path, installed: &Path, parent: &Path, version: &str, scratch: &mut Scratch) -> Result<(), String> {
     // Copied next to the installed app first, so the swap below is two renames within one folder.
     let name = installed.file_name().ok_or("Harness is not in a folder.")?.to_string_lossy().into_owned();
     let pid = std::process::id();
@@ -299,10 +356,10 @@ fn update(app: &AppHandle) -> Result<String, String> {
     let _swap = SWAP.lock().unwrap_or_else(|e| e.into_inner());
     let _ = std::fs::remove_dir_all(&staged);
     scratch.staged = Some(staged.clone());
-    run(Command::new("/usr/bin/ditto").arg(&new).arg(&staged)).map_err(|e| format!("Could not copy version {version}: {e}"))?;
-    std::fs::rename(&installed, &old).map_err(|e| format!("Could not move the installed Harness aside: {e}"))?;
-    if let Err(e) = std::fs::rename(&staged, &installed) {
-        let _ = std::fs::rename(&old, &installed);
+    run(Command::new("/usr/bin/ditto").arg(new).arg(&staged)).map_err(|e| format!("Could not copy version {version}: {e}"))?;
+    std::fs::rename(installed, &old).map_err(|e| format!("Could not move the installed Harness aside: {e}"))?;
+    if let Err(e) = std::fs::rename(&staged, installed) {
+        let _ = std::fs::rename(&old, installed);
         return Err(format!("Could not put version {version} in place: {e}"));
     }
     scratch.staged = None;
@@ -311,7 +368,7 @@ fn update(app: &AppHandle) -> Result<String, String> {
     if let Err(e) = std::fs::remove_dir_all(&old) {
         eprintln!("Harness could not remove the previous version at {}: {e}", old.display());
     }
-    Ok(version.into())
+    Ok(())
 }
 
 /// The "What's new" items of each release after the running version up to `new`, newest first. Empty when GitHub
@@ -492,5 +549,225 @@ impl Drop for Scratch {
             return;
         }
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn release(tag: &str, assets: serde_json::Value) -> serde_json::Value {
+        json!({ "tag_name": tag, "assets": assets })
+    }
+
+    fn dmg(url: &str) -> serde_json::Value {
+        json!([
+            { "name": "Harness_1.3.0_x64.dmg", "browser_download_url": format!("{DOWNLOADS}v1.3.0/Harness_1.3.0_x64.dmg") },
+            { "name": "Harness_1.3.0_aarch64.dmg", "browser_download_url": url, "size": 5000, "digest": "sha256:ab12" },
+        ])
+    }
+
+    #[test]
+    fn a_newer_release_gives_its_version_without_the_v() {
+        assert_eq!(newer_version(&release("v1.3.0", json!([])), [1, 2, 9]), Ok("1.3.0"));
+        assert_eq!(newer_version(&release("2.0.0", json!([])), [1, 9, 9]), Ok("2.0.0"));
+    }
+
+    #[test]
+    fn the_same_or_an_older_release_is_not_newer() {
+        for running in [[1, 3, 0], [1, 3, 1], [2, 0, 0]] {
+            assert_eq!(newer_version(&release("v1.3.0", json!([])), running), Err("No newer version was found.".into()));
+        }
+    }
+
+    #[test]
+    fn a_tag_that_is_not_a_version_is_refused() {
+        assert_eq!(
+            newer_version(&release("v1.3", json!([])), [0, 0, 1]),
+            Err("The latest release, \"v1.3\", is not named as a version.".into())
+        );
+        assert_eq!(
+            newer_version(&json!({}), [0, 0, 1]),
+            Err("The latest release, \"\", is not named as a version.".into())
+        );
+    }
+
+    #[test]
+    fn the_apple_silicon_dmg_gives_its_url_size_and_checksum() {
+        let url = format!("{DOWNLOADS}v1.3.0/Harness_1.3.0_aarch64.dmg");
+        let release = release("v1.3.0", dmg(&url));
+        assert_eq!(dmg_asset(&release, "1.3.0"), Ok((url.as_str(), Some(5000), Some("sha256:ab12"))));
+    }
+
+    #[test]
+    fn a_dmg_without_size_or_checksum_gives_none_for_them() {
+        let url = format!("{DOWNLOADS}v1.3.0/Harness_1.3.0_aarch64.dmg");
+        let release = release("v1.3.0", json!([{ "name": "Harness_1.3.0_aarch64.dmg", "browser_download_url": url }]));
+        assert_eq!(dmg_asset(&release, "1.3.0"), Ok((url.as_str(), None, None)));
+    }
+
+    #[test]
+    fn a_release_without_an_apple_silicon_dmg_is_refused() {
+        let no_dmg = "Version 1.3.0 has no download for this Mac.".to_string();
+        let x64_only = json!([{ "name": "Harness_1.3.0_x64.dmg", "browser_download_url": format!("{DOWNLOADS}x") }]);
+        assert_eq!(dmg_asset(&release("v1.3.0", x64_only), "1.3.0"), Err(no_dmg.clone()));
+        assert_eq!(dmg_asset(&release("v1.3.0", json!([])), "1.3.0"), Err(no_dmg.clone()));
+        assert_eq!(dmg_asset(&json!({ "tag_name": "v1.3.0" }), "1.3.0"), Err(no_dmg));
+    }
+
+    #[test]
+    fn a_download_from_another_host_is_refused() {
+        let elsewhere = "Version 1.3.0's download is not on this project's release page.".to_string();
+        let release_elsewhere = release("v1.3.0", dmg("https://example.com/Harness_1.3.0_aarch64.dmg"));
+        assert_eq!(dmg_asset(&release_elsewhere, "1.3.0"), Err(elsewhere.clone()));
+        let no_url = release("v1.3.0", json!([{ "name": "Harness_1.3.0_aarch64.dmg" }]));
+        assert_eq!(dmg_asset(&no_url, "1.3.0"), Err(elsewhere));
+    }
+
+    #[test]
+    fn only_a_sha256_checksum_is_known() {
+        assert_eq!(expected_sha256("sha256:ab12"), Ok("ab12"));
+        assert_eq!(expected_sha256("md5:ab12"), Err("Unknown kind of checksum: md5:ab12".into()));
+    }
+
+    #[test]
+    fn a_checksum_matches_in_either_case_and_only_the_same_one() {
+        assert!(sha256_matches("ab12cd  /tmp/Harness.dmg\n", "ab12cd"));
+        assert!(sha256_matches("ab12cd  /tmp/Harness.dmg\n", "AB12CD"));
+        assert!(sha256_matches("AB12CD  /tmp/Harness.dmg\n", "ab12cd"));
+        assert!(!sha256_matches("ab12ce  /tmp/Harness.dmg\n", "ab12cd"));
+        assert!(!sha256_matches("ab12ce  /tmp/Harness.dmg\n", "AB12CD"));
+        assert!(!sha256_matches("", "ab12cd"));
+    }
+
+    /// A fresh folder under the temp folder, removed on drop.
+    struct TempFolder(PathBuf);
+
+    impl TempFolder {
+        fn new(label: &str) -> Self {
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+            let dir = std::env::temp_dir().join(format!("harness-update-test-{label}-{}-{nanos}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            TempFolder(dir)
+        }
+    }
+
+    impl Drop for TempFolder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn app_folder(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.join("Contents")).unwrap();
+        std::fs::write(path.join("Contents/version"), text).unwrap();
+    }
+
+    #[test]
+    fn the_swap_puts_the_new_app_in_place_and_leaves_no_copies() {
+        let root = TempFolder::new("swap");
+        let parent = root.0.join("Applications");
+        let installed = parent.join("Harness.app");
+        let new = root.0.join("mount/Harness.app");
+        app_folder(&installed, "1.2.0");
+        app_folder(&new, "1.3.0");
+        std::fs::write(installed.join("Contents/only-in-old"), "").unwrap();
+
+        let mut scratch = Scratch::new().unwrap();
+        assert_eq!(swap_in(&new, &installed, &parent, "1.3.0", &mut scratch), Ok(()));
+        assert!(scratch.staged.is_none());
+
+        assert_eq!(std::fs::read_to_string(installed.join("Contents/version")).unwrap(), "1.3.0");
+        assert!(!installed.join("Contents/only-in-old").exists());
+        assert_eq!(std::fs::read_to_string(new.join("Contents/version")).unwrap(), "1.3.0");
+        let left: Vec<_> = std::fs::read_dir(&parent).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, vec![std::ffi::OsString::from("Harness.app")]);
+    }
+
+    #[test]
+    fn the_app_and_its_folder_must_both_be_writable() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = TempFolder::new("writable");
+        let parent = root.0.join("Applications");
+        let installed = parent.join("Harness.app");
+        app_folder(&installed, "1.2.0");
+        assert_eq!(writable_parent(&installed), Ok(parent.as_path()));
+
+        let refused = format!(
+            "Harness cannot update itself because it is not in a folder you can change ({}). Move it to Applications.",
+            parent.display()
+        );
+        std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o555)).unwrap();
+        assert_eq!(writable_parent(&installed), Err(refused.clone()));
+        std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o555)).unwrap();
+        assert_eq!(writable_parent(&installed), Err(refused));
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(writable_parent(Path::new("/")), Err("Harness is not in a folder.".into()));
+    }
+
+    #[test]
+    fn the_downloads_checksum_is_checked_with_shasum() {
+        let root = TempFolder::new("checksum");
+        let dmg = root.0.join("Harness.dmg");
+        std::fs::write(&dmg, "hello").unwrap();
+        let hello = "sha256:2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824";
+        assert_eq!(verify_checksum(&dmg, hello, "1.3.0"), Ok(()));
+        assert_eq!(verify_checksum(&dmg, &hello.to_lowercase(), "1.3.0"), Ok(()));
+        assert_eq!(
+            verify_checksum(&dmg, "sha256:00", "1.3.0"),
+            Err("The download of version 1.3.0 was damaged: its checksum does not match.".into())
+        );
+        assert_eq!(verify_checksum(&dmg, "md5:00", "1.3.0"), Err("Unknown kind of checksum: md5:00".into()));
+    }
+
+    fn info_plist(app: &Path, identifier: &str, version: &str) {
+        std::fs::create_dir_all(app.join("Contents")).unwrap();
+        let plist = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\
+             <key>CFBundleIdentifier</key><string>{identifier}</string>\
+             <key>CFBundleShortVersionString</key><string>{version}</string></dict></plist>\n"
+        );
+        std::fs::write(app.join("Contents/Info.plist"), plist).unwrap();
+    }
+
+    #[test]
+    fn the_download_must_hold_a_signed_harness_of_that_version() {
+        let root = TempFolder::new("verify");
+        let app = root.0.join("Harness.app");
+        assert_eq!(verify_app(&app, "1.3.0"), Err("The download of version 1.3.0 does not contain Harness.".into()));
+
+        let different = Err("The download of version 1.3.0 contains a different app or version.".to_string());
+        info_plist(&app, "com.example.other", "1.3.0");
+        assert_eq!(verify_app(&app, "1.3.0"), different);
+        info_plist(&app, IDENTIFIER, "1.2.0");
+        assert_eq!(verify_app(&app, "1.3.0"), different);
+
+        info_plist(&app, IDENTIFIER, "1.3.0");
+        let unsigned = verify_app(&app, "1.3.0");
+        assert!(
+            unsigned.as_ref().is_err_and(|e| e.starts_with("The app in the download of version 1.3.0 is damaged: ")),
+            "{unsigned:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_copy_keeps_the_installed_app() {
+        let root = TempFolder::new("copy-fails");
+        let parent = root.0.join("Applications");
+        let installed = parent.join("Harness.app");
+        app_folder(&installed, "1.2.0");
+
+        let mut scratch = Scratch::new().unwrap();
+        let missing = root.0.join("mount/Harness.app");
+        let result = swap_in(&missing, &installed, &parent, "1.3.0", &mut scratch);
+        assert!(result.as_ref().is_err_and(|e| e.starts_with("Could not copy version 1.3.0: ")), "{result:?}");
+        drop(scratch);
+
+        assert_eq!(std::fs::read_to_string(installed.join("Contents/version")).unwrap(), "1.2.0");
+        let left: Vec<_> = std::fs::read_dir(&parent).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, vec![std::ffi::OsString::from("Harness.app")]);
     }
 }
