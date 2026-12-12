@@ -91,10 +91,16 @@ pub(crate) fn prefetch_pr_view(app: &AppHandle, cwd: &str, number: u32) {
 }
 
 /// The view `pull_request_diff` last saved for pull request `number` in `cwd`, or null; never touches the network.
+/// A view saved by an older version has the raw `diff` and no `files`; it is parsed here, so it still draws.
 #[tauri::command]
 pub(crate) fn saved_pull_request_diff(db: State<'_, Db>, cwd: String, number: u32) -> Result<Option<serde_json::Value>, String> {
     let data = with_db(&db, |c| db::pr_view(c, &cwd, number.into()))?;
-    Ok(data.and_then(|d| serde_json::from_str(&d).ok()))
+    Ok(data.and_then(|d| serde_json::from_str(&d).ok()).map(|mut pr: serde_json::Value| {
+        if let Some(diff) = pr.as_object_mut().and_then(|o| o.remove("diff")) {
+            pr["files"] = git::files_value(diff.as_str().unwrap_or(""));
+        }
+        pr
+    }))
 }
 
 #[tauri::command]
