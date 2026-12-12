@@ -725,7 +725,7 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   expect(section("overnight").className).toBe("queue-section drop");
   expect(section("next").className).toBe("queue-section");
   up(aside);
-  expect(p.call.mock.calls).toEqual([
+  expect(vi.mocked(p.call).mock.calls).toEqual([
     ["set_queue_item_overnight", { id: 51, on: true }],
     ["move_queue_item", { id: 51, before: null }],
   ]);
@@ -735,7 +735,7 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   moveTo(aside, 10, 30);
   expect(section("next").className).toBe("queue-section drop");
   up(aside);
-  expect(p.call.mock.calls).toEqual([
+  expect(vi.mocked(p.call).mock.calls).toEqual([
     ["set_queue_item_overnight", { id: 53, on: false }],
     ["move_queue_item", { id: 53, before: null }],
   ]);
@@ -745,13 +745,13 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   down(li(51));
   moveTo(aside, 10, 30);
   up(aside);
-  expect(p.call.mock.calls).toEqual([["move_queue_item", { id: 51, before: null }]]);
+  expect(vi.mocked(p.call).mock.calls).toEqual([["move_queue_item", { id: 51, before: null }]]);
   vi.mocked(p.call).mockClear();
   under(section("overnight"));
   down(li(53));
   moveTo(aside, 10, 30);
   up(aside);
-  expect(p.call.mock.calls).toEqual([["move_queue_item", { id: 53, before: null }]]);
+  expect(vi.mocked(p.call).mock.calls).toEqual([["move_queue_item", { id: 53, before: null }]]);
 });
 
 test("a row in Next shows the drop on the row, not the section", () => {
