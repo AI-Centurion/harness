@@ -203,15 +203,16 @@ test("shows the error as an alert", () => {
 
 // --- sections ---
 
-test("an empty queue has Working, Next, Overnight and Archive, and nothing in them", () => {
+test("an empty queue has Working, Next, Overnight and Archive, with only their headings", () => {
   show();
   expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Working", "Next", "Overnight", "Archive"]);
   expect(heading("Working").className).toBe("queue-heading-working");
   expect(heading("Next").className).toBe("queue-heading-unread");
   expect(heading("Overnight").className).toBe("queue-heading-unread");
-  expect(within(section("next")).getByText("Nothing here.").className).toBe("muted queue-empty");
-  expect(within(section("overnight")).getByText("Nothing here.")).toBeTruthy();
-  expect(section("working").querySelector("ol")).toBeNull();
+  for (const to of ["working", "next", "overnight"]) {
+    expect(section(to).querySelector("ol")).toBeNull();
+    expect(section(to).querySelector(".queue-fold")).toBeNull();
+  }
   expect(section("working").className).toBe("queue-section");
 });
 
@@ -242,8 +243,6 @@ test("puts each item in its section", () => {
   expect(li(104).dataset.to).toBe("next");
   expect(li(105).dataset.to).toBeUndefined();
   expect(li(106).dataset.to).toBe("overnight");
-  expect(within(section("next")).queryByText("Nothing here.")).toBeNull();
-  expect(within(section("overnight")).queryByText("Nothing here.")).toBeNull();
 });
 
 test("sets how many items are worked on at a time", () => {
@@ -266,20 +265,20 @@ test("opening the archive folds the other sections under headings that close it"
   const archive = btn("Archive");
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   const folds = () => [...aside.querySelectorAll<HTMLElement>(".slide.queue-fold")].map((f) => [f.dataset.open, f.hasAttribute("inert")]);
-  expect(folds()).toEqual([["true", false], ["true", false], ["false", true]]);
+  expect(folds()).toEqual([["true", false], ["false", true]]);
   expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("list_archived_queue", expect.anything());
   expect(within(heading("Next")).queryByRole("button")).toBeNull();
   fireEvent.click(archive);
   await settle();
   expect(archive.getAttribute("aria-expanded")).toBe("true");
   expect(aside.className).toBe("queue archive-open");
-  expect(folds()).toEqual([["false", true], ["false", true], ["true", false]]);
+  expect(folds()).toEqual([["false", true], ["true", false]]);
   expect(screen.queryByRole("combobox", { name: "Items worked on at a time" })).toBeNull();
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false });
   fireEvent.click(btn("Next", heading("Next")));
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   expect(aside.className).toBe("queue");
-  expect(folds()).toEqual([["true", false], ["true", false], ["false", true]]);
+  expect(folds()).toEqual([["true", false], ["false", true]]);
   // Reopening keeps the archive it fetched.
   fireEvent.click(archive);
   fireEvent.click(archive);
