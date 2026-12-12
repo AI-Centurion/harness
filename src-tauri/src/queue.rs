@@ -137,7 +137,7 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
 fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool) -> Result<&'static str, String> {
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
-    let Some(project) = projects.iter().find(|p| p.folders.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
+    let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
     // The working tree is a slot taken when the worker starts (`start_worker`).
     let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None };
     let (text, md, model) = match kind {
@@ -256,7 +256,7 @@ fn covers(i: &QueueItem, folder: &str, number: i64) -> bool {
 
 /// The project's main folder, where its triagers start: its first folder, else its own folder under the home folder.
 fn main_folder(app: &AppHandle, project: &db::Project) -> Result<String, String> {
-    match project.folders.first() {
+    match project.project_contexts.first() {
         Some(f) => Ok(f.path.clone()),
         None => Ok(workspace::ensure(&home(app)?, &project.id)?.to_string_lossy().into_owned()),
     }
@@ -1110,10 +1110,10 @@ fn report_repo(report: &str, number: i64) -> Option<String> {
     })
 }
 
-/// Where `gh` finds the item's pull request `number`: the project folder whose `origin` is the repository a link in the
+/// Where `gh` finds the item's pull request `number`: the project context whose `origin` is the repository a link in the
 /// report names, since a worker can open it in a repository other than its working tree's; else `repo_folder`.
 fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i64) -> Option<String> {
-    let folders = projects.iter().filter(|p| p.id == item.project_id).flat_map(|p| &p.folders);
+    let folders = projects.iter().filter(|p| p.id == item.project_id).flat_map(|p| &p.project_contexts);
     report_repo(report, number)
         .and_then(|repo| folders.map(|f| &f.path).find(|f| crate::git::origin_is(Path::new(f), &repo)).cloned())
         .or_else(|| repo_folder(item))
@@ -2379,7 +2379,7 @@ fn judge_step(app: &AppHandle) -> Result<(), String> {
     let mut heads = HashSet::new();
     let mut seen = HashSet::new();
     for project in &projects {
-        for folder in project.folders.iter().map(|f| f.path.as_str()) {
+        for folder in project.project_contexts.iter().map(|f| f.path.as_str()) {
             // Not a GitHub repository, or GitHub did not answer: its verdicts stay until it does.
             let Ok(prs) = crate::git::pull_requests(Path::new(folder)) else { continue };
             let prs = prs.as_array().map_or(&[][..], |v| v);

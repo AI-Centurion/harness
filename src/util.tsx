@@ -9,7 +9,7 @@ type Project = {
   created_at: string;
   updated_at: string;
   session_ids: string[];
-  folders: Folder[];
+  project_contexts: Folder[];
   // Files the user added under Important files, in the order added.
   files: string[];
   // Cloud sessions the app started, each with its folder and tmux session (they may have ended).
@@ -277,8 +277,8 @@ function saveCollapsed() {
 }
 const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
   (saved) => {
-    // An older version named the Agents group "Sub-agents"; the next save stores the new name.
-    if (saved) setCollapsed(saved.map((n) => n.replace(/(^|\/)Sub-agents$/, "$1Agents")));
+    // Older versions named the Agents group "Sub-agents" and Project contexts "Contexts"; the next save stores the new names.
+    if (saved) setCollapsed(saved.map((n) => n.replace(/(^|\/)Sub-agents$/, "$1Agents").replace(/(^|\/)Contexts$/, "$1Project contexts")));
     return true;
   },
   (e) => {
@@ -295,7 +295,7 @@ async function toggleCollapsed(name: string) {
   else change();
   saveCollapsed();
 }
-// A new project shows its Pull requests, Agents and Contexts; its other groups start collapsed.
+// A new project shows its Pull requests, Agents and Project contexts; its other groups start collapsed.
 const NEW_PROJECT_SHUT = ["Important files", "Artifacts", "Branches", "Working trees"];
 // Sets up the groups of projects not seen before: the first time, every project keeps the names an older version
 // shared between projects; after that, a project is new and gets NEW_PROJECT_SHUT.
@@ -307,7 +307,7 @@ async function seedCollapsed(ids: string[]) {
   if (migrated && !fresh.length) return;
   const names = migrated
     ? NEW_PROJECT_SHUT
-    : collapsed.filter((n) => !n.includes("/")).map((n) => (n === "Folders" ? "Contexts" : n));
+    : collapsed.filter((n) => !n.includes("/")).map((n) => (n === "Folders" || n === "Contexts" ? "Project contexts" : n));
   setCollapsed([
     ...collapsed.filter((n) => n.includes("/")),
     ...(migrated ? [] : ["/"]),
