@@ -55,53 +55,71 @@ type DiffFile = {
 const FILE_LINES = 500;
 const TOTAL_LINES = 3000;
 
+function newFile(l: string): DiffFile {
+  const m = /^diff --git a\/(.*) b\/(.*)$/.exec(l);
+  return { path: m?.[2] ?? l, from: m?.[1] ?? l, status: "", binary: false, add: 0, del: 0, lines: [], left: 0 };
+}
+
+// The old and new line numbers a hunk header starts at.
+function hunkStart(l: string): { old: number; new: number } {
+  const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
+  return { old: Number(m?.[1] ?? 0), new: Number(m?.[2] ?? 0) };
+}
+
+// The file's header lines, before its first hunk.
+function readHeader(f: DiffFile, l: string) {
+  if (l.startsWith("new file")) f.status = "added";
+  else if (l.startsWith("deleted file")) f.status = "deleted";
+  else if (l.startsWith("rename from ")) {
+    f.status = "renamed";
+    f.from = l.slice(12);
+  } else if (l.startsWith("rename to ")) f.path = l.slice(10);
+  else if (l.startsWith("Binary files ") || l === "GIT binary patch") f.binary = true;
+  else if (l.startsWith("--- a/")) f.from = l.slice(6);
+  else if (l.startsWith("+++ b/")) f.path = l.slice(6);
+}
+
+// A line inside a hunk, counting it into `f` and the old and new line numbers in `n`; null for
+// "\ No newline at end of file", and the empty string after the last newline.
+function bodyLine(f: DiffFile, l: string, n: { old: number; new: number }): DiffLine | null {
+  if (l[0] === "+") {
+    f.add++;
+    return { kind: "add", text: l, new: n.new++ };
+  }
+  if (l[0] === "-") {
+    f.del++;
+    return { kind: "del", text: l, old: n.old++ };
+  }
+  if (l[0] === " ") return { kind: "ctx", text: l, old: n.old++, new: n.new++ };
+  return null;
+}
+
 // Parsed here rather than in Rust: one string crosses from Rust, and the caps and drawing live together.
 // shortcut: paths git quotes (with tabs, quotes or non-ASCII) show as git wrote them.
-function parseDiff(text: string): DiffFile[] {
+export function parseDiff(text: string): DiffFile[] {
   const files: DiffFile[] = [];
   let f: DiffFile | undefined;
   let inHunk = false;
-  let oldN = 0;
-  let newN = 0;
+  let n = { old: 0, new: 0 };
   let drawn = 0;
   for (const l of text.split("\n")) {
     if (l.startsWith("diff --git ")) {
-      const m = /^diff --git a\/(.*) b\/(.*)$/.exec(l);
-      f = { path: m?.[2] ?? l, from: m?.[1] ?? l, status: "", binary: false, add: 0, del: 0, lines: [], left: 0 };
+      f = newFile(l);
       files.push(f);
       inHunk = false;
       continue;
     }
     if (!f) continue;
-    let line: DiffLine;
+    let line: DiffLine | null;
     if (l.startsWith("@@")) {
-      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
-      oldN = Number(m?.[1] ?? 0);
-      newN = Number(m?.[2] ?? 0);
+      n = hunkStart(l);
       inHunk = true;
       line = { kind: "hunk", text: l };
     } else if (!inHunk) {
-      // The file's header lines, before its first hunk.
-      if (l.startsWith("new file")) f.status = "added";
-      else if (l.startsWith("deleted file")) f.status = "deleted";
-      else if (l.startsWith("rename from ")) {
-        f.status = "renamed";
-        f.from = l.slice(12);
-      }
-      else if (l.startsWith("rename to ")) f.path = l.slice(10);
-      else if (l.startsWith("Binary files ") || l === "GIT binary patch") f.binary = true;
-      else if (l.startsWith("--- a/")) f.from = l.slice(6);
-      else if (l.startsWith("+++ b/")) f.path = l.slice(6);
+      readHeader(f, l);
       continue;
-    } else if (l[0] === "+") {
-      f.add++;
-      line = { kind: "add", text: l, new: newN++ };
-    } else if (l[0] === "-") {
-      f.del++;
-      line = { kind: "del", text: l, old: oldN++ };
-    } else if (l[0] === " ") {
-      line = { kind: "ctx", text: l, old: oldN++, new: newN++ };
-    } else continue; // "\ No newline at end of file", and the empty string after the last newline.
+    } else line = bodyLine(f, l, n);
+    if (!line) continue;
     if (f.lines.length < FILE_LINES && drawn < TOTAL_LINES) {
       f.lines.push(line);
       drawn++;
