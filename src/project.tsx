@@ -136,7 +136,7 @@ const WAVE_STEP = 25;
 // `busy` 2 s after the wave ends, a spinner shows until it finishes. Collapsed, neither plays, and
 // expanding plays one pass. Screen readers get the words from the label. Collapsed, the group is only a
 // small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
-// which the panel's styles move to a row at its foot; red, as the project's count, when `alert`.
+// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses.
 function Group({
   project,
   text,
@@ -144,7 +144,7 @@ function Group({
   fetches,
   busy,
   count,
-  alert,
+  dot,
   action,
   children,
 }: {
@@ -154,7 +154,7 @@ function Group({
   fetches: number;
   busy: boolean;
   count: number | undefined;
-  alert?: boolean;
+  dot?: "asking" | "ready" | "unread";
   // A button right after the heading's words, such as Important files' +.
   action?: ReactNode;
   children: ReactNode;
@@ -169,11 +169,16 @@ function Group({
     return () => clearTimeout(timer);
   }, [fetches, busy, shut, text]);
   if (shut) {
-    const label = [text, count !== undefined && `${count} hidden`, alert && "something here is waiting for you"].filter(Boolean).join(", ");
+    const label = [text, count !== undefined && `${count} hidden`, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
     return (
-      <button className={alert ? "shut alert" : "shut"} aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
+      <button className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
         {icon}
-        {count !== undefined && <span aria-hidden="true">({count})</span>}
+        {(count !== undefined || dot) && (
+          <span aria-hidden="true">
+            ({count}
+            {dot && <Dot kind={dot} />})
+          </span>
+        )}
       </button>
     );
   }
@@ -641,7 +646,7 @@ function SessionPanel({
           fetches={prsFetch}
           busy={prsInFlight > 0}
           count={orderedPrs?.length}
-          alert={shownPrs?.some(ready)}
+          dot={shownPrs?.some(ready) ? "ready" : undefined}
         >
             {repoList.length === 0 && !repoErrors.length && <p className="muted">Loading…</p>}
             {repoErrors.map((e) => (
@@ -758,6 +763,7 @@ function SessionPanel({
           fetches={sessionsFetches}
           busy={sessionsBusy}
           count={running.length}
+          dot={running.some((w) => w.agent_asking) ? "asking" : running.some((w) => unread.has(unreadKey.worker(w.id))) ? "unread" : undefined}
         >
           <ul>
             {/* Queue workers, from Harness's own record of each item's pane and transcript. */}
