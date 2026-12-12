@@ -521,10 +521,12 @@ pub(crate) fn move_queue_item(db: State<Db>, id: i64, before: Option<i64>) -> Re
     Ok(())
 }
 
-/// Keeps a queue item from starting while the user has it selected (`on`), or lets it go (see queue::hold).
+/// Pauses a queue item so it does not start (queue.rs `to_start`), or resumes it.
 #[tauri::command]
-pub(crate) fn select_queue_item(id: i64, on: bool) {
-    queue::hold(id, on);
+pub(crate) fn set_queue_item_paused(db: State<Db>, id: i64, on: bool) -> Result<(), String> {
+    with_db(&db, |c| db::set_queue_paused(c, id, on))?;
+    queue::nudge();
+    Ok(())
 }
 
 /// Ends a queue item's hold and its wait after its brief, so it starts as soon as a place is free (queue::start_now).

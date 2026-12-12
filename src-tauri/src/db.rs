@@ -246,6 +246,8 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE project_folders RENAME TO project_contexts;",
     // The triager's questions about an unclear item, as a JSON array, while it waits in `clarify` for the user's answers.
     "ALTER TABLE queue_items ADD COLUMN clarify TEXT;",
+    // An item the user paused (queue.rs `to_start`): it does not start until resumed; items below it still do.
+    "ALTER TABLE queue_items ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -703,6 +705,8 @@ pub struct QueueItem {
     pub added_by: Option<String>,
     /// Starts only in the night window and when no other item is waiting or running in any project (queue.rs `to_start`).
     pub overnight: bool,
+    /// The user paused it: it does not start until resumed, and items below it start as usual (queue.rs `to_start`).
+    pub paused: bool,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
@@ -749,7 +753,7 @@ pub struct QueueItem {
     pub clarify: Vec<String>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused";
 
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
@@ -801,6 +805,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         waiting: r.get(44)?,
         waiting_since: r.get(45)?,
         clarify: r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
+        paused: r.get(47)?,
         step: None,
         agent_working: false,
         agent_asking: false,
@@ -2118,6 +2123,10 @@ pub fn set_queue_choice(conn: &Connection, id: i64, field: &str, value: &str) ->
     conn.execute(&format!("UPDATE queue_items SET {column} = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, value])
         .map(|_| ())
         .map_err(err)
+}
+
+pub fn set_queue_paused(conn: &Connection, id: i64, on: bool) -> Result<(), String> {
+    conn.execute(&format!("UPDATE queue_items SET paused = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, on]).map(|_| ()).map_err(err)
 }
 
 pub fn set_queue_overnight(conn: &Connection, id: i64, on: bool) -> Result<(), String> {

@@ -655,28 +655,13 @@ fn strings(v: &Value) -> Vec<String> {
 pub const WAIT: Duration = Duration::from_secs(30);
 /// When each newly briefed item may start. In memory: after a restart, every item has been on screen long enough.
 static WAITS: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Default::default);
-/// The items the user has selected in the queue, which no worker takes until let go. In memory, so a quit or a
-/// closed window never leaves an item held for good.
-static HELD: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
 
-/// Whether a worker may take item `id` now: it is not held and its wait (`WAIT`) has ended.
-fn ready(id: i64, held: &HashSet<i64>, waits: &HashMap<i64, Instant>, now: Instant) -> bool {
-    !held.contains(&id) && waits.get(&id).map_or(true, |&t| t <= now)
+/// Whether a worker may take item `id` now: its wait (`WAIT`) has ended.
+fn ready(id: i64, waits: &HashMap<i64, Instant>, now: Instant) -> bool {
+    waits.get(&id).map_or(true, |&t| t <= now)
 }
 
-/// Holds item `id` out of workers' reach while the user has it selected, or lets it go; the rest of its wait still runs.
-pub fn hold(id: i64, on: bool) {
-    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-    if on {
-        held.insert(id);
-    } else {
-        held.remove(&id);
-    }
-    drop(held);
-    nudge();
-}
-
-/// The user dragged item `id` to Working: it ends its hold and wait, goes to the top of its project's queue to run
+/// The user dragged item `id` to Working: it ends its pause and wait, goes to the top of its project's queue to run
 /// now, and starts as soon as a place is free.
 pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -684,10 +669,11 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
         let item = db::queue_item(c, id)?;
         let first = db::queue_items(c, &item.project_id)?.first().map(|i| i.id).filter(|&f| f != id);
         db::set_queue_overnight(c, id, false)?;
+        db::set_queue_paused(c, id, false)?;
         db::move_queue_item(c, id, first)
     })?;
     WAITS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-    hold(id, false);
+    nudge();
     Ok(())
 }
 
@@ -772,9 +758,9 @@ fn night() -> bool {
 /// left-hand list, and the limit on workers. Only the first project with an item that `holds` and the project directly
 /// below it in `projects` (whether or not it has items) start any, until every such item of the first has left its
 /// queue: spare places do not pass to a project lower than those two. The first project's items take free places
-/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is `ready` (not held, nor newly briefed) and
+/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is `ready` (not newly briefed), not paused, and
 /// changes no part of a file that a running item or one started in this pass does; one that cannot is passed over. A
-/// draft (`triaging`) or paused (`hold`) item stops every item below it; others do not. An overnight item takes no place
+/// draft (`triaging`) or held (`hold`) item stops every item below it; others, paused ones included, do not. An overnight item takes no place
 /// in the order until it runs: when `night` is true and no project has an item that holds, the first overnight queued
 /// item (project order, then queue order) starts instead. Also returns that first project and its count of items that hold.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
@@ -789,7 +775,7 @@ pub fn to_start(
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
     let can_start = |i: &QueueItem, picked: &[&QueueItem]| {
-        i.state == "queued" && busy.len() + picked.len() < limit && ready(i.id) && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
+        i.state == "queued" && !i.paused && busy.len() + picked.len() < limit && ready(i.id) && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
             // A clean-up item saved before Harness cleaned up after merges itself never starts.
             && i.kind.as_deref() != Some("merged")
     };
@@ -919,13 +905,12 @@ fn step(app: &AppHandle) -> Result<(), String> {
         w.retain(|_, t| *t > now);
         w.clone()
     };
-    let held = HELD.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let forced: Vec<i64> = {
         let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
         f.iter().copied().collect()
     };
-    let picked = to_start(&ids, &items, limit, night(), &|id| ready(id, &held, &waits, now), &|id| files(app, id)).0;
+    let picked = to_start(&ids, &items, limit, night(), &|id| ready(id, &waits, now), &|id| files(app, id)).0;
     for id in oldest_first(&picked, &forced, &items) {
         if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
             remove_worker_files(app, id);

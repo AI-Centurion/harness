@@ -1,6 +1,6 @@
 use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 use crate::db::{self, QueueItem};
@@ -121,6 +121,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         pr_failure: None,
         added_by: None,
         overnight: false,
+        paused: false,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
@@ -288,19 +289,23 @@ fn any_item_left_in_a_project_holds_lower_projects() {
 }
 
 #[test]
-fn a_new_item_waits_and_a_held_one_waits_at_any_age() {
+fn a_new_item_waits() {
     let now = Instant::now();
     let waits = HashMap::from([(1, now + WAIT), (2, now - WAIT)]);
-    let none = HashSet::new();
-    assert!(!ready(1, &none, &waits, now), "briefed under 30 seconds ago");
-    assert!(ready(2, &none, &waits, now), "briefed over 30 seconds ago");
-    assert!(ready(3, &none, &waits, now), "briefed before Harness started");
-    let held = HashSet::from([2, 3]);
-    assert!(!ready(2, &held, &waits, now) && !ready(3, &held, &waits, now));
+    assert!(!ready(1, &waits, now), "briefed under 30 seconds ago");
+    assert!(ready(2, &waits, now), "briefed over 30 seconds ago");
+    assert!(ready(3, &waits, now), "briefed before Harness started");
     // An item that is not ready is passed over, and it still holds lower projects back.
     let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
     let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(4, "c", "queued")];
-    assert_eq!(to_start(&projects, &items, 4, false, &|id| ready(id, &none, &waits, now), &|_| Vec::new()), (vec![2], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &items, 4, false, &|id| ready(id, &waits, now), &|_| Vec::new()), (vec![2], Some(("a".into(), 2))));
+}
+
+#[test]
+fn a_paused_item_does_not_start_and_the_items_below_it_do() {
+    let projects = vec!["a".to_string()];
+    let items = vec![QueueItem { paused: true, ..item(1, "a", "queued") }, item(2, "a", "queued"), item(3, "a", "queued")];
+    assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()).0, vec![2, 3]);
 }
 
 #[test]

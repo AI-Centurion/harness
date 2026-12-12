@@ -2892,13 +2892,13 @@ li.muted,
 
 /* Newly briefed (no worker takes it for its first 30 seconds) or selected (no worker takes it until a click elsewhere): paused. */
 .queue-item.delayed,
-.queue-item.held {
+.queue-item.paused {
   border-left-color: var(--warn);
   outline: 1px dashed var(--warn);
 }
 
 .queue-item.delayed .queue-state,
-.queue-item.held .queue-state {
+.queue-item.paused .queue-state {
   color: var(--warn);
 }
 
@@ -3400,6 +3400,11 @@ li.muted,
 /* An item that waits for the night and empty queues. White text: 10:1 on this indigo. */
 .kind-overnight {
   background: #3730a3;
+}
+
+.kind-paused {
+  background: var(--warn);
+  color: #000;
 }
 
 .queue-title {
