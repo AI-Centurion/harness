@@ -4,7 +4,7 @@ import { type Asked } from "./util";
 import { Markdown } from "./markdown";
 
 // An agent's unanswered question at the end of its log: a button per choice and, for a single choice, a field for
-// another answer, with several questions in tabs. Answering presses the keys in its terminal (`answer_question`); a
+// another answer, with several questions in tabs. Submitting presses the keys in its terminal (`answer_question`); a
 // lone single choice answers on click. Dismiss presses Escape there (`interrupt_pane`), which turns the question down.
 export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | undefined }) {
   const questions = asked.questions;
@@ -30,6 +30,12 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
     setPicks(nextPicks);
     setOther(nextOther);
     if (lone) sendAnswers(nextPicks, nextOther);
+    else if (!questions[i].multiSelect) goToUnanswered(answeredOf(nextPicks, nextOther), i);
+  };
+  const answeredOf = (chosen: number[][], typed: string[]) => questions.map((q, i) => isAllAnswered([q], [chosen[i]], [typed[i]]));
+  const goToUnanswered = (answered: boolean[], from: number) => {
+    const next = nextUnanswered(answered, from);
+    if (next >= 0) setTab(next);
   };
   const typeOther = (i: number, text: string) => {
     setOther(replaceAt(other, i, text));
@@ -44,12 +50,13 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
       setSending(false);
     });
   };
-  const ready = isAllAnswered(questions, picks, other);
+  const answered = answeredOf(picks, other);
+  const unanswered = answered.filter((a) => !a).length;
   const locked = sending || !pane;
   const tabbed = questions.length > 1;
   return (
     <div className="log-message ask">
-      {tabbed && <AskTabs questions={questions} answered={questions.map((q, i) => isAllAnswered([q], [picks[i]], [other[i]]))} tab={tab} onTab={setTab} />}
+      {tabbed && <AskTabs questions={questions} answered={answered} tab={tab} onTab={setTab} />}
       {questions.map((q, i) => (
         <AskFieldset
           key={i}
@@ -61,12 +68,12 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
           screen={asked.screen}
           onPick={(n) => pick(i, n)}
           onOther={(text) => typeOther(i, text)}
-          onEnter={() => ready && sendAnswers(picks, other)}
+          onEnter={() => (unanswered === 0 ? sendAnswers(picks, other) : goToUnanswered(answered, i))}
         />
       ))}
       <div className="ask-buttons">
-        <AskAnswerButton lone={lone} typed={other[0]} ready={ready} sending={sending} locked={locked} onClick={() => sendAnswers(picks, other)} />
-        <button className="close" disabled={locked} title="Close the question without answering it" onClick={dismiss}>
+        <AskSubmitButton lone={lone} typed={other[0]} unanswered={unanswered} sending={sending} locked={locked} onClick={() => sendAnswers(picks, other)} />
+        <button className="close secondary" disabled={locked} title="Close the question without answering it" onClick={dismiss}>
           Dismiss
         </button>
       </div>
@@ -94,22 +101,31 @@ function isAllAnswered(questions: AskQuestion[], picks: number[][], other: strin
   return questions.every((q, i) => picks[i].length > 0 || (!q.multiSelect && other[i].trim()));
 }
 
-// The card's Answer button. A lone single choice answers on click, so it has the button only for an answer typed in
-// the field (`typed`, the first question's).
-function AskAnswerButton({ lone, typed, ready, sending, locked, onClick }: {
+// The card's Submit button, counting the questions still unanswered. A lone single choice answers on click, so it has
+// the button only for an answer typed in the field (`typed`, the first question's).
+function AskSubmitButton({ lone, typed, unanswered, sending, locked, onClick }: {
   lone: boolean;
   typed: string;
-  ready: boolean;
+  unanswered: number;
   sending: boolean;
   locked: boolean;
   onClick: () => void;
 }) {
   if (lone && !typed.trim()) return null;
   return (
-    <button className="close" disabled={(!lone && !ready) || locked} onClick={onClick}>
-      {sending ? "Answering…" : "Answer"}
+    <button className="close primary" disabled={unanswered > 0 || locked} onClick={onClick}>
+      {sending ? "Submitting…" : unanswered > 0 ? `Submit (${unanswered})` : "Submit"}
     </button>
   );
+}
+
+// The first unanswered question after `from`, wrapping round to `from` itself; -1 when every question is answered.
+function nextUnanswered(answered: boolean[], from: number) {
+  for (let k = 1; k <= answered.length; k++) {
+    const i = (from + k) % answered.length;
+    if (!answered[i]) return i;
+  }
+  return -1;
 }
 
 // A question's choices after choice `n` is clicked: toggled in a multiple choice question, the only one in a single one.
