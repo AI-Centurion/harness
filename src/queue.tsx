@@ -304,7 +304,7 @@ function openItemPr(item: QueueItem, onPr: (number: number, cwd: string) => void
 }
 
 // A click on the card: a working item shows its pull request, or its agent until it has one; any other item its brief.
-function showItem(item: QueueItem, env: RowEnv) {
+function showItem(item: QueueItem, env: RowContext) {
   if (!hasWorker(item)) env.onOpen(item.id, true);
   else if (item.pr_number) openItemPr(item, env.onPr);
   else env.onOpen(item.id);
@@ -317,7 +317,7 @@ function showItemHint(item: QueueItem) {
 
 // The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
 // same part of a file. The back end works this out each time the list is read. Empty when nothing blocks it.
-function waitingFor(item: QueueItem, items: QueueItem[]) {
+function blockerText(item: QueueItem, items: QueueItem[]) {
   if (item.state !== "queued") return "";
   const by = items.filter((b) => item.overlaps.includes(b.id) && b.state === "working");
   return by.length ? `Waiting for ${by.map((b) => `${b.id}: ${itemTitle(b)}`).join("; ")}` : "";
@@ -332,7 +332,7 @@ function fableReason(item: QueueItem, verdicts: Verdict[]) {
 type Verdict = ReturnType<typeof useVerdicts>[number];
 
 // What every row of the queue needs from the column.
-type RowEnv = {
+type RowContext = {
   items: QueueItem[];
   phone: boolean;
   grid: boolean;
@@ -348,7 +348,7 @@ type RowEnv = {
 };
 
 // The model, persona and size of an item whose worker runs, and its brief, agent and pull request.
-function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowEnv; state: ReactNode }) {
+function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   return (
     <div className="queue-meta">
       <span className="queue-lead">
@@ -379,8 +379,8 @@ function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowEnv; state:
 }
 
 // The menus of a queued or held item, what it waits for, and its brief.
-function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowEnv; state: ReactNode }) {
-  const blocked = waitingFor(item, env.items);
+function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
+  const blocked = blockerText(item, env.items);
   return (
     <div className="queue-meta">
       <span className="queue-lead">
@@ -400,7 +400,7 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowEnv; state
   );
 }
 
-function RowMeta({ item, env }: { item: QueueItem; env: RowEnv }) {
+function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   const state = <ItemStateLine item={item} unread={env.unread} />;
   if (hasWorker(item)) return <WorkerMeta item={item} env={env} state={state} />;
   if (item.state === "queued" || item.state === "hold") return <WaitingMeta item={item} env={env} state={state} />;
@@ -421,7 +421,7 @@ function RetryOrDelete({ error, onRetry, onDelete }: { error: string | null; onR
 
 // What can be done with an item that stopped: a failed triage or failed or stopped work, retried or deleted; a
 // proposed item, added or discarded.
-function RowActions({ item, env }: { item: QueueItem; env: RowEnv }) {
+function RowActions({ item, env }: { item: QueueItem; env: RowContext }) {
   const { call, onDelete } = env;
   if (item.state === "failed") return <RetryOrDelete error={item.error} onRetry={() => call("retry_queue_item", { id: item.id })} onDelete={() => onDelete(item)} />;
   if (item.state === "work_failed") return <RetryOrDelete error={item.error} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
@@ -454,19 +454,19 @@ const canMove = (item: QueueItem) => item.state === "queued" || item.state === "
 
 // An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
 // row in the list. `to` is the section a drop on it lands in.
-function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowEnv }) {
+function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
-  const shared = { className: rowClass(item, movable, env.drag, env.open), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined };
+  const liProps = { className: rowClass(item, movable, env.drag, env.open), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined };
   if (env.grid)
     return (
-      <li {...shared} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
+      <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
         <ItemDots item={item} unread={env.unread} />
         {itemTitle(item)}
       </li>
     );
   const why = fableReason(item, env.verdicts);
   return (
-    <li {...shared}>
+    <li {...liProps}>
       <RowMeta item={item} env={env} />
       <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
         {why && <RobotHead title={why} />}
@@ -489,7 +489,7 @@ function dropAt(x: number, y: number, id: number): QueueDrag {
 
 // How far to scroll a pane with box `r` in one frame for a pointer at `y`: down near its bottom edge, up near its top,
 // faster the nearer.
-function edgeStep(r: DOMRect, y: number) {
+function edgeScrollStep(r: DOMRect, y: number) {
   const close = (d: number) => Math.min(40, Math.max(0, 40 - d)); // 0 at 40 px from the edge, 40 at it or past it
   return ((close(r.bottom - y) - close(y - r.top)) / 40) * 15;
 }
@@ -506,7 +506,7 @@ function scrollEdge(refs: DragRefs) {
   const e = refs.edge.current;
   const start = refs.start.current;
   const r = e.el.getBoundingClientRect();
-  const step = edgeStep(r, e.y);
+  const step = edgeScrollStep(r, e.y);
   if (!start || !step) return (e.frame = 0);
   const before = e.el.scrollTop;
   e.el.scrollTop += step;
@@ -616,7 +616,7 @@ function SectionHeading({ label, dot, archive, onClose }: { label: string; dot: 
   return <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={onClose}>{label}</button> : label}</h3>;
 }
 
-function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: string; archive: boolean; env: RowEnv }) {
+function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: string; archive: boolean; env: RowContext }) {
   return (
     <Fold open={!archive}>
       <ol className="list">
@@ -629,7 +629,7 @@ function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: st
 }
 
 // A section that takes a drop, Next or Overnight, and its rows.
-function DropSection({ to, label, section, drag, archive, onClose, env }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowEnv }) {
+function DropSection({ to, label, section, drag, archive, onClose, env }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
   const drop = drag?.to === to && drag.before === null;
   return (
     <section className={drop ? "queue-section drop" : "queue-section"} data-to={to}>
@@ -640,7 +640,7 @@ function DropSection({ to, label, section, drag, archive, onClose, env }: { to: 
 }
 
 // A section shown only while it has items, Review or Clarify.
-function ShownSection({ label, dot, section, archive, onClose, env }: { label: string; dot: "clarify" | "review"; section: QueueItem[]; archive: boolean; onClose: () => void; env: RowEnv }) {
+function NonEmptySection({ label, dot, section, archive, onClose, env }: { label: string; dot: "clarify" | "review"; section: QueueItem[]; archive: boolean; onClose: () => void; env: RowContext }) {
   if (!section.length) return null;
   return (
     <section className="queue-section">
@@ -663,7 +663,7 @@ function WorkingLimit({ limit, call }: { limit: [number, number]; call: QueueCal
   );
 }
 
-function WorkingSection({ section, limit, drag, archive, onClose, env }: { section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowEnv }) {
+function WorkingSection({ section, limit, drag, archive, onClose, env }: { section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
   return (
     <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
       <div className="queue-section-head">
@@ -824,9 +824,9 @@ function QueueColumn({
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   useScrollToAdded(listEl, added, items.length);
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowEnv = { items, phone, grid, open, drag, unread, personas, verdicts, call, onOpen, onDelete, onPr };
+  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, onOpen, onDelete, onPr };
   const closeArchive = () => setArchive(false);
-  const shared = { archive, onClose: closeArchive, env };
+  const sectionProps = { archive, onClose: closeArchive, env };
 
   return (
     <aside id="queue" ref={listEl} className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1} {...handlers}>
@@ -838,11 +838,11 @@ function QueueColumn({
         onNewItem={onNewItem}
       />
       <QueueNotices paused={paused} ahead={ahead} error={error} />
-      <ShownSection label="Review" dot="review" section={review} {...shared} />
-      <WorkingSection section={working} limit={limit} drag={drag} {...shared} />
-      <DropSection to="next" label="Next" section={next} drag={drag} {...shared} />
-      <ShownSection label="Clarify" dot="clarify" section={clarify} {...shared} />
-      <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...shared} />
+      <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
+      <WorkingSection section={working} limit={limit} drag={drag} {...sectionProps} />
+      <DropSection to="next" label="Next" section={next} drag={drag} {...sectionProps} />
+      <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
+      <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...sectionProps} />
       <section className="queue-section queue-archive">
         <h3>
           <button aria-expanded={archive} onClick={() => setArchive((a) => !a)}>
