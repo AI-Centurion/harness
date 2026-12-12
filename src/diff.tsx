@@ -39,7 +39,7 @@ type PullRequestDiff = {
 type Commit = { oid: string; message: string; date: string; pr: { number: number; title: string; url: string } | null };
 
 // "N commits ▾", opening a list of the pull request's commits, oldest first. Escape or a click outside closes it.
-function CommitList({ commits }: { commits: Commit[] }) {
+function CommitList({ commits, onOpenPr }: { commits: Commit[]; onOpenPr: (number: number) => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -64,7 +64,7 @@ function CommitList({ commits }: { commits: Commit[] }) {
                 {new Date(c.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </time>
               {c.pr && (
-                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), openLink(e.currentTarget.href))}>
+                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), e.metaKey ? openLink(e.currentTarget.href) : onOpenPr(c.pr!.number))}>
                   <PullIcon /> #{c.pr.number} {c.pr.title}
                 </a>
               )}
@@ -138,7 +138,7 @@ const DiffBody = memo(function DiffBody({ f }: { f: Pick<DiffFile, "path" | "lin
 // `cwd` is its repository's folder; `workers` are the queue's items with a worker, so a change goes to the one kept
 // for this pull request; `multi` names the repository wherever the number is shown, for a project with several folders.
 // `onWorker` opens a queue worker's agent log, as the Agents list does.
-function DiffView({ project, cwd, number, workers, production, multi, onMerged, onSent, onWorker }: { project: string; cwd: string; number: number; workers: QueueItem[]; production: boolean; multi: boolean; onMerged: () => void; onSent: () => void; onWorker: (id: number) => void }) {
+function DiffView({ project, cwd, number, workers, production, multi, onMerged, onOpenPr, onSent, onWorker }: { project: string; cwd: string; number: number; workers: QueueItem[]; production: boolean; multi: boolean; onMerged: () => void; onOpenPr: (number: number) => void; onSent: () => void; onWorker: (id: number) => void }) {
   const ref = `${multi ? `${baseName(cwd)} ` : ""}#${number}`;
   const [merge, setMerge] = useState<"idle" | "confirm" | "updating" | "waiting" | "merging" | "merged" | "cancelling">("idle");
   // Bumped to reload the pull request at once.
@@ -183,8 +183,8 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
   const [resolveSent, setResolveSent] = useState("");
   const [deklonkSent, setDeklonkSent] = useState("");
 
-  // Three seconds on the merged screen, then back to the session's terminal; a note (a clean-up step that failed) stays until closed.
-  const merged = merge === "merged" || (pr !== null && typeof pr === "object" && pr.state === "MERGED");
+  // After a merge from this view: three seconds on the merged screen, then back to the session's terminal; a note (a clean-up step that failed) stays until closed.
+  const merged = merge === "merged";
   useEffect(() => {
     if (!merged || mergeNote) return;
     const timer = setTimeout(onMerged, 3000);
@@ -254,7 +254,8 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
         )}
       </p>
     );
-  if (pr.state !== "OPEN") return <p className="muted">This pull request is no longer open.</p>;
+  // A merged or closed pull request (a child opened from its parent's commits) shows read-only, with no actions.
+  const closed = pr.state !== "OPEN";
 
   const deklonk = deklonkOn(workers, pr.headRefName);
   // UNKNOWN mergeability (GitHub still computing it after a push) leaves the button enabled.
@@ -361,9 +362,10 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
         <header className="diff-head pr-head">
           <h2>
             {ref} {pr.title}
+            {closed && <span className="pr-state muted"> {pr.state === "MERGED" ? "Merged" : "Closed"}</span>}
           </h2>
           <div className="actions">
-            {pr.autoMergeRequest ? (
+            {closed ? null : pr.autoMergeRequest ? (
               <>
                 <span className="muted" role="status">
                   GitHub will merge this when its checks pass.
@@ -516,7 +518,8 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
               </div>
             )}
             {/* Without a request, offer to add yourself first; GitHub refuses reviews of your own pull request. */}
-            {(pr.reviewRequested || !pr.mine) &&
+            {!closed &&
+              (pr.reviewRequested || !pr.mine) &&
               (approve === "approved" ? (
                 <span className="muted">Approved</span>
               ) : (
@@ -549,9 +552,11 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
               <GitHubIcon />
               <ExternalIcon />
             </button>
-            <button ref={requestButton} className="open" onClick={() => setAsking(true)}>
-              Request changes
-            </button>
+            {!closed && (
+              <button ref={requestButton} className="open" onClick={() => setAsking(true)}>
+                Request changes
+              </button>
+            )}
           </div>
           {mergeError && <p className="error">{mergeError}</p>}
           {approveError && <p className="error">{approveError}</p>}
@@ -571,7 +576,7 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
                 {files.length} {files.length === 1 ? "file" : "files"} changed{" "}
                 <Counts f={{ add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0) }} />
               </span>
-              {pr.commits && pr.commits.length > 0 && <CommitList commits={pr.commits} />}
+              {pr.commits && pr.commits.length > 0 && <CommitList commits={pr.commits} onOpenPr={onOpenPr} />}
               <span>
                 <span className="muted">Opened</span>{" "}
                 <time dateTime={pr.createdAt}>{new Date(pr.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</time>
@@ -607,7 +612,7 @@ function DiffView({ project, cwd, number, workers, production, multi, onMerged, 
                   </span>
                 ))}
             </div>
-            {busy.map((w) => (
+            {!closed && busy.map((w) => (
               <div key={`worker-${w.item}`} className="muted busy-row">
                 <button
                   className="busy-icon"

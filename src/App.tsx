@@ -1547,6 +1547,7 @@ export default function App() {
           production={selected!.production}
           multi={viewRow.cwds.length > 1}
           onMerged={showTerminal}
+          onOpenPr={(pr) => setView({ session: view.session, pr, cwd: view.cwd })}
           onSent={showTerminal}
           onWorker={(id) => {
             setBriefId(id);
