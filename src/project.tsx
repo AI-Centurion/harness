@@ -357,17 +357,17 @@ type AgentWork = ReturnType<typeof workOn>[number];
 type FileTrees = { expandLabel: (path: string, name: ReactNode) => ReactNode; fileTree: (path: string) => ReactNode };
 
 // A branch in its own repository, as working trees and pull requests are matched by both.
-const branchAt = (cwd: string, branch: string | null) => `${cwd}\n${branch}`;
+const formatBranchKey = (cwd: string, branch: string | null) => `${cwd}\n${branch}`;
 
 // The folders' git answers split into the repositories that loaded and the errors of those that did not.
 function splitRepos(repos: Record<string, Repo | string>, cwds: string[], pre: (cwd: string) => string) {
   const repoList: FolderRepo[] = cwds.flatMap((cwd) => {
-    const r = repos[cwd];
-    return r && typeof r === "object" ? [{ cwd, ...r }] : [];
+    const answer = repos[cwd];
+    return answer && typeof answer === "object" ? [{ cwd, ...answer }] : [];
   });
   const repoErrors = cwds.flatMap((cwd) => {
-    const r = repos[cwd];
-    return typeof r === "string" ? [`${pre(cwd)}${r}`] : [];
+    const answer = repos[cwd];
+    return typeof answer === "string" ? [`${pre(cwd)}${answer}`] : [];
   });
   return { repoList, repoErrors };
 }
@@ -391,14 +391,14 @@ function useFolderRepos(projectContexts?: string[]) {
 }
 
 // The folders' cached pull request lists, one folder's after another's in folder order; undefined until one is cached.
-function cachedPrs(cwds: string[]): FolderPr[] | undefined {
+function readCachedPrs(cwds: string[]): FolderPr[] | undefined {
   const loaded = cwds.filter((cwd) => prCache.has(cwd));
   // shortcut: one folder's pull requests after another's, in folder order; sort by date if the first five should mix them.
   return loaded.length ? loaded.flatMap((cwd) => prCache.get(cwd)!.map((p) => ({ ...p, cwd }))) : undefined;
 }
 
 // `errors` with `cwd`'s error set, or removed when `error` is null.
-function withError(errors: Record<string, string>, cwd: string, error: string | null) {
+function replaceFolderError(errors: Record<string, string>, cwd: string, error: string | null) {
   const next = { ...errors };
   if (error === null) delete next[cwd];
   else next[cwd] = error;
@@ -423,45 +423,45 @@ function cleanUpMergedPrs(
     if (old.state === "MERGED" || fresh.some((p) => p.number === old.number && p.state !== "MERGED") || !relevant(old)) continue;
     // null: not merged (closed), so no notice.
     invoke<{ note: string; conflicts: Conflict[] } | null>("clean_up_merged", { cwd, number: old.number }).then(
-      (r) => {
-        if (r === null) return;
+      (left) => {
+        if (left === null) return;
         // No panel is open for a merge made elsewhere, so what the clean-up left undone shows in this list.
-        if (r.note) onNote(`#${old.number}: ${r.note}`);
-        queueConflicts(cwd, r.conflicts);
+        if (left.note) onNote(`#${old.number}: ${left.note}`);
+        queueConflicts(cwd, left.conflicts);
       },
       (e) => onError(String(e)),
     );
   }
 }
 
-const toldKey = (cwd: string, n: number) => `${cwd}\n${n}`;
+const formatToldKey = (cwd: string, n: number) => `${cwd}\n${n}`;
 
 // Drops the told entries of `cwd`'s pull requests that left its list.
 function forgetToldPrs(cwd: string, fresh: PullRequest[]) {
   for (const told of [checksTold, conflictsTold])
-    for (const k of Object.keys(told)) if (k.startsWith(`${cwd}\n`) && !fresh.some((p) => toldKey(cwd, p.number) === k)) delete told[k];
+    for (const key of Object.keys(told)) if (key.startsWith(`${cwd}\n`) && !fresh.some((p) => formatToldKey(cwd, p.number) === key)) delete told[key];
 }
 
 // Failed checks or a conflict on a pull request I opened: an item at the front of the queue fixes them, unless
 // a queue worker already has the pull request (queue.rs `add_finishing`). One item per head commit.
-function queueFixFor(cwd: string, p: PullRequest) {
+function queueFixesForPr(cwd: string, p: PullRequest) {
   if (!p.mine || !p.headRefOid || p.state === "MERGED") return;
-  const k = toldKey(cwd, p.number);
+  const told = formatToldKey(cwd, p.number);
   // A conflict with the base branch, however it came (a push to it outside the app, a merge on GitHub), gets
   // the same item a merge's clean-up adds.
-  if (p.mergeable === "CONFLICTING" && conflictsTold[k] !== p.headRefOid) {
-    conflictsTold[k] = p.headRefOid;
+  if (p.mergeable === "CONFLICTING" && conflictsTold[told] !== p.headRefOid) {
+    conflictsTold[told] = p.headRefOid;
     void invoke("add_finishing_item", { cwd, kind: "conflict", number: p.number, title: p.title, branch: p.headRefName, note: "" }).catch(() => {});
   }
-  if (p.checks.state !== "failed" || checksTold[k] === p.headRefOid) return;
-  checksTold[k] = p.headRefOid;
+  if (p.checks.state !== "failed" || checksTold[told] === p.headRefOid) return;
+  checksTold[told] = p.headRefOid;
   void invoke("add_finishing_item", { cwd, kind: "checks", number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") }).catch(() => {});
 }
 
 // shortcut: only while a panel for the folder is fetching, like the merge clean-up.
-function queueFixes(cwd: string, fresh: PullRequest[]) {
+function queueFixesForFolder(cwd: string, fresh: PullRequest[]) {
   forgetToldPrs(cwd, fresh);
-  fresh.forEach((p) => queueFixFor(cwd, p));
+  fresh.forEach((p) => queueFixesForPr(cwd, p));
   try {
     localStorage.setItem(CHECKS_TOLD_KEY, JSON.stringify(checksTold));
     localStorage.setItem(CONFLICTS_TOLD_KEY, JSON.stringify(conflictsTold));
@@ -497,7 +497,7 @@ function usePullRequestPolls(
     let stopped = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
     // A late answer still updates its own folder's entry; `stopped` keeps it off the new folder's screen.
-    const setError = (cwd: string, e: string | null) => !stopped && setPrsErrors((m) => withError(m, cwd, e));
+    const setError = (cwd: string, e: string | null) => !stopped && setPrsErrors((m) => replaceFolderError(m, cwd, e));
     const receive = (cwd: string, r: PullRequest[]) => {
       cleanUpMergedPrs(
         cwd,
@@ -506,7 +506,7 @@ function usePullRequestPolls(
         (note) => !stopped && setMergeNotes((m) => [...m, `${pre(cwd)}${note}`]),
         (e) => setError(cwd, e),
       );
-      queueFixes(cwd, r);
+      queueFixesForFolder(cwd, r);
       prCache.set(cwd, r);
       onPrs(cwd, r);
       savePrCache();
@@ -543,7 +543,7 @@ function usePullRequestPolls(
 type PullRequestPolls = ReturnType<typeof usePullRequestPolls>;
 
 // The global CLAUDE.md is in every folder's list: it is listed once, with no folder name.
-function foundFiles(filesBy: Record<string, { label: string; path: string }[] | string>, cwds: string[]): ImportantFile[] {
+function collectFoundFiles(filesBy: Record<string, { label: string; path: string }[] | string>, cwds: string[]): ImportantFile[] {
   return cwds
     .flatMap((cwd) => {
       const f = filesBy[cwd];
@@ -553,14 +553,14 @@ function foundFiles(filesBy: Record<string, { label: string; path: string }[] | 
 }
 
 // A file the folders already list (the global CLAUDE.md, a top-level .md) shows once, as theirs.
-function addedFileRows(addedFiles: string[] | undefined, files: ImportantFile[], cwds: string[]): AddedFile[] {
+function listAddedFiles(addedFiles: string[] | undefined, files: ImportantFile[], cwds: string[]): AddedFile[] {
   return (addedFiles ?? [])
     .filter((path) => !files.some((f) => f.path === path))
     .map((path) => ({ path, label: baseName(path), cwd: cwds.find((c) => path.startsWith(c + "/")) }));
 }
 
 // With several contexts the files sit under a heading per context; the rest (the global CLAUDE.md) go last, unheaded.
-function fileBlocksOf(multi: boolean, cwds: string[], files: ImportantFile[], addedRows: AddedFile[]): FileBlock[] {
+function groupFilesByFolder(multi: boolean, cwds: string[], files: ImportantFile[], addedRows: AddedFile[]): FileBlock[] {
   if (!multi) return [{ heading: "", found: files, added: addedRows }];
   return [
     ...cwds.map((c) => ({ heading: baseName(c), found: files.filter((f) => f.cwd === c && f.path.startsWith(c + "/")), added: addedRows.filter((f) => f.cwd === c) })),
@@ -568,17 +568,17 @@ function fileBlocksOf(multi: boolean, cwds: string[], files: ImportantFile[], ad
   ].filter((b) => b.found.length + b.added.length > 0);
 }
 
-const commentedOn = (commented: Record<string, number[] | string>, p: FolderPr) => {
+const isCommentedOn = (commented: Record<string, number[] | string>, p: FolderPr) => {
   const c = commented[p.cwd];
   return Array.isArray(c) && c.includes(p.number);
 };
 
 // Whether I am involved in a pull request: author, reviewer, commenter, branch checked out in a linked working tree,
 // or Dependabot's when the project's setting is on.
-function relevanceTest(repoList: FolderRepo[], commented: Record<string, number[] | string>, dependabotPrs: (cwd: string) => boolean) {
-  const trees = repoList.flatMap((r) => r.worktrees.map((w) => branchAt(r.cwd, w.branch)));
+function makeRelevanceTest(repoList: FolderRepo[], commented: Record<string, number[] | string>, dependabotPrs: (cwd: string) => boolean) {
+  const trees = repoList.flatMap((r) => r.worktrees.map((w) => formatBranchKey(r.cwd, w.branch)));
   return (p: FolderPr) =>
-    p.involved !== false || (dependabotPrs(p.cwd) && !!p.dependabot) || commentedOn(commented, p) || trees.includes(branchAt(p.cwd, p.headRefName));
+    p.involved !== false || (dependabotPrs(p.cwd) && !!p.dependabot) || isCommentedOn(commented, p) || trees.includes(formatBranchKey(p.cwd, p.headRefName));
 }
 
 // With the option on, only pull requests I am involved in, plus the open one, until "Show all" appends the others;
@@ -627,9 +627,9 @@ function GroupingButtons({ grouping, onChoose }: { grouping: PrGrouping; onChoos
 function PrErrors({ errors, pre }: { errors: Record<string, string>; pre: (cwd: string) => string }) {
   const entries = Object.entries(errors);
   return entries
-    .filter(([cwd, e]) => entries.find(([, f]) => f === e)![0] === cwd)
-    .map(([cwd, e]) => (
-      <p key={cwd} className="muted">{`${entries.filter(([, f]) => f === e).length > 1 ? "" : pre(cwd)}${e}`}</p>
+    .filter(([cwd, error]) => entries.find(([, other]) => other === error)![0] === cwd)
+    .map(([cwd, error]) => (
+      <p key={cwd} className="muted">{`${entries.filter(([, other]) => other === error).length > 1 ? "" : pre(cwd)}${error}`}</p>
     ));
 }
 
@@ -645,26 +645,26 @@ function MergeNotes({ notes, onDismiss }: { notes: string[]; onDismiss: (i: numb
 }
 
 // What the spinner says of the agents working on a pull request.
-const agentsWorkingLabel = (on: AgentWork[]) => (on.length === 1 ? on[0].text || `${on[0].name} is working on this` : "Agents are working on this");
+const describeWorkingAgents = (on: AgentWork[]) => (on.length === 1 ? on[0].text || `${on[0].name} is working on this` : "Agents are working on this");
 
 // The mark before a pull request: merged, an agent working or waiting on it, or its checks.
 function PrMark({ p, agents, gap }: { p: FolderPr; agents: AgentWork[]; gap: boolean }) {
   if (p.state === "MERGED") return <MergedMark />;
   if (agents.length === 0 || p.checks.state === "pending")
     return <ChecksMark checks={p.checks} conflict={p.mergeable === "CONFLICTING"} gap={gap} locked={p.mergeStateStatus === "BLOCKED"} />;
-  if (agents.some((w) => w.working)) return <span className="spinner" role="img" aria-label={agentsWorkingLabel(agents)} title={agentsWorkingLabel(agents)} />;
+  if (agents.some((w) => w.working)) return <span className="spinner" role="img" aria-label={describeWorkingAgents(agents)} title={describeWorkingAgents(agents)} />;
   return <span className="hourglass" role="img" aria-label="Waiting" title="Waiting">⏳</span>;
 }
 
-const yesVerdictOn = (verdicts: Verdicts, p: FolderPr) => verdicts.find((v) => v.yes && v.folder === p.cwd && v.number === p.number && v.head === p.headRefOid);
+const findYesVerdict = (verdicts: Verdicts, p: FolderPr) => verdicts.find((v) => v.yes && v.folder === p.cwd && v.number === p.number && v.head === p.headRefOid);
 // Its item's wait: a checks item brought back while every working tree was held.
-const itemWaitOn = (workers: Worker[], p: FolderPr) => workers.find((w) => w.branch === p.headRefName && w.waiting)?.waiting;
+const findItemWait = (workers: Worker[], p: FolderPr) => workers.find((w) => w.branch === p.headRefName && w.waiting)?.waiting;
 
 // The marks after a pull request's title.
 function PrBadges({ p, workers, verdicts, ready, commented }: { p: FolderPr; workers: Worker[]; verdicts: Verdicts; ready: boolean; commented: boolean }) {
-  const verdict = yesVerdictOn(verdicts, p);
+  const verdict = findYesVerdict(verdicts, p);
   const deklonk = deklonkOn(workers, p.headRefName);
-  const waiting = itemWaitOn(workers, p);
+  const waiting = findItemWait(workers, p);
   return (
     <>
       {verdict && <RobotHead title={`Would merge by itself: ${verdict.reason}`} />}
@@ -678,7 +678,7 @@ function PrBadges({ p, workers, verdicts, ready, commented }: { p: FolderPr; wor
 }
 
 // The first PR_ROWS of the ordered list, or all of it when expanded or when the open one is past them.
-function pageOfPrs<T extends { pr: FolderPr }>(rows: T[] | undefined, isOpen: (p: FolderPr) => boolean, expanded: boolean) {
+function pagePrs<T extends { pr: FolderPr }>(rows: T[] | undefined, isOpen: (p: FolderPr) => boolean, expanded: boolean) {
   const listed = rows?.length ?? 0;
   // The selected pull request stays visible even when it is past the first few.
   const selectedHidden = !!rows && rows.findIndex((n) => isOpen(n.pr)) >= PR_ROWS;
@@ -719,7 +719,7 @@ function ShowAllButton({ gap, onClick }: { gap: boolean; onClick: () => void }) 
 }
 
 // Whether a pull request is the one open in the view, when the view is this row's.
-function openPrTest(view: View | null, rowKey: string) {
+function makeOpenPrTest(view: View | null, rowKey: string) {
   const openPr = view?.session === rowKey ? view : undefined;
   return (p: FolderPr) => openPr?.pr === p.number && openPr.cwd === p.cwd;
 }
@@ -746,7 +746,7 @@ function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, expa
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
   const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, ready);
   return {
-    ...pageOfPrs(nested, isOpen, expanded),
+    ...pagePrs(nested, isOpen, expanded),
     otherPrs,
     ready,
     count: nested?.length,
@@ -843,7 +843,7 @@ function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onVie
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
           <span className="label">{`${grouping === "repo" ? "" : pre(p.cwd)}#${p.number} ${p.headRefName}`}</span>
-          <PrBadges p={p} workers={workers} verdicts={verdicts} ready={arranged.ready(p)} commented={commentedOn(commented, p)} />
+          <PrBadges p={p} workers={workers} verdicts={verdicts} ready={arranged.ready(p)} commented={isCommentedOn(commented, p)} />
         </PrRow>,
       ])}
       {children}
@@ -882,7 +882,7 @@ function PullRequestsGroup(props: PullRequestsGroupProps) {
     setPrsExpanded(false);
     setPrsAll(false);
   }, [open]);
-  const isOpen = openPrTest(props.view, props.rowKey);
+  const isOpen = makeOpenPrTest(props.view, props.rowKey);
   const filtered = props.worktreePrsOnly && repoList.length > 0;
   const arranged = arrangePrs({ prs: props.prs, filtered, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, expanded: prsExpanded, workers });
   const loaded = repoList.length > 0;
@@ -950,11 +950,11 @@ function useFileTrees(project: string, rowKey: string, view: View | null, onView
   return { expandLabel, fileTree };
 }
 
-const workerWaitingLabel = (w: Worker) =>
+const describeWorkerWait = (w: Worker) =>
   w.state === "talking" || w.agent_asking ? "Waiting for your reply" : w.state === "checks" ? "Waiting for checks" : "Waiting";
 
 // The Agents group's dot: red while one asks, blue while one has something unread.
-const agentsDot = (running: Worker[], unread: Set<string>) =>
+const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
   running.some((w) => w.agent_asking) ? "asking" : running.some((w) => unread.has(unreadKey.worker(w.id))) ? "unread" : undefined;
 
 function EndWorkerButton({ w }: { w: Worker }) {
@@ -982,7 +982,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" />}
         mark={w.waiting ? <SadPanda reason={w.waiting} /> : undefined}
         waiting={!w.agent_working}
-        waitingLabel={workerWaitingLabel(w)}
+        waitingLabel={describeWorkerWait(w)}
         dot={<>{w.agent_asking && <Dot kind="asking" />}{unread && <Dot kind="unread" />}</>}
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
@@ -1006,7 +1006,7 @@ type AgentsGroupProps = {
 
 function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, holdsTree, trees }: AgentsGroupProps) {
   return (
-    <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={agentsDot(running, unread)}>
+    <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
         {running.map((w) => (
           <Fragment key={`worker-${w.id}`}>
@@ -1147,12 +1147,12 @@ function ArtifactsGroup({ project, sessionId, open, rowKey, view, onView }: { pr
 
 // The pull request row stands for its branch; while pull requests load or fail, all branches show.
 // shortcut: a pull request from a fork with the same branch name also hides the local branch.
-function branchRows(repoList: FolderRepo[], pre: (cwd: string) => string) {
+function renderBranchRows(repoList: FolderRepo[], pre: (cwd: string) => string) {
   return repoList.flatMap((r) =>
     r.branches
       .filter((b) => !prCache.get(r.cwd)?.some((p) => p.headRefName === b.name))
       .map((b) => (
-        <li key={branchAt(r.cwd, b.name)} className="item branch" title={b.name}>
+        <li key={formatBranchKey(r.cwd, b.name)} className="item branch" title={b.name}>
           <span className="label">{`${pre(r.cwd)}${b.name}`}</span>
         </li>
       )),
@@ -1160,25 +1160,25 @@ function branchRows(repoList: FolderRepo[], pre: (cwd: string) => string) {
 }
 
 // A free slot of the pool stays on disk for its build folders but is not listed; a held one shows its holder's branch.
-const holderOf = (workers: Worker[], path: string) => workers.find((i) => i.worktree === path);
-const listedTreesOf = (r: FolderRepo, workers: Worker[]) => r.worktrees.filter((w) => !isSlot(w.path) || holderOf(workers, w.path));
+const findTreeHolder = (workers: Worker[], path: string) => workers.find((i) => i.worktree === path);
+const listShownTrees = (r: FolderRepo, workers: Worker[]) => r.worktrees.filter((w) => !isSlot(w.path) || findTreeHolder(workers, w.path));
 // A count shows once every folder has answered (an error lists no rows), not from the first one alone.
-const loadingCount = (known: boolean, n: number) => (known ? n : undefined);
+const countOnceKnown = (known: boolean, n: number) => (known ? n : undefined);
 
 // Whether a working tree shows under its agent: Working trees is collapsed and the tree is listed there.
-function heldTreeTest(treesShut: boolean, repoList: FolderRepo[], workers: Worker[]) {
-  return (path: string | null) => treesShut && !!path && repoList.some((r) => listedTreesOf(r, workers).some((t) => t.path === path));
+function makeHeldTreeTest(treesShut: boolean, repoList: FolderRepo[], workers: Worker[]) {
+  return (path: string | null) => treesShut && !!path && repoList.some((r) => listShownTrees(r, workers).some((t) => t.path === path));
 }
 
 // With several folders, each folder's trees sit under its name.
-function treeRows(repoList: FolderRepo[], multi: boolean, workers: Worker[], trees: FileTrees) {
+function renderTreeRows(repoList: FolderRepo[], multi: boolean, workers: Worker[], trees: FileTrees) {
   return repoList.flatMap((r) => {
-    const listed = listedTreesOf(r, workers);
+    const listed = listShownTrees(r, workers);
     return [
       ...(multi && listed.length ? [<li key={"th" + r.cwd} className="file-context">{baseName(r.cwd)}</li>] : []),
       ...listed.flatMap((w) => [
         <li key={w.path} className={multi ? "item tree nested" : "item tree"} title={w.path} style={{ viewTransitionName: moveName(w.path) }}>
-          {trees.expandLabel(w.path, treeLabel(w, holderOf(workers, w.path)))}
+          {trees.expandLabel(w.path, treeLabel(w, findTreeHolder(workers, w.path)))}
         </li>,
         trees.fileTree(w.path),
       ]),
@@ -1222,19 +1222,19 @@ function SessionPanel(props: SessionPanelProps) {
   const pre = (cwd: string) => (multi ? `${baseName(cwd)} ` : "");
   const [repos, repoFetches, repoBusy] = usePolls<Repo>("git_repo", cwds, open, 5000);
   const { repoList, repoErrors } = splitRepos(repos, cwds, pre);
-  const prs = cachedPrs(cwds);
+  const prs = readCachedPrs(cwds);
   const folderRepos = useFolderRepos(projectContexts);
   // The pull request poll outlives this render; it reads the latest test through the ref.
   const relevantRef = useRef<(p: FolderPr) => boolean>(() => false);
   const polls = usePullRequestPolls(cwds, open, props.onPrs, relevantRef, pre);
   const [filesBy, filesFetches, filesBusy] = usePolls<{ label: string; path: string }[]>("markdown_files", cwds, open, 5000);
-  const files = foundFiles(filesBy, cwds);
-  const addedRows = addedFileRows(props.addedFiles, files, cwds);
+  const files = collectFoundFiles(filesBy, cwds);
+  const addedRows = listAddedFiles(props.addedFiles, files, cwds);
   // Searched once a minute, not with every pull request fetch: each search costs a point of GitHub's
   // GraphQL budget, and that list already polls every 5 s.
   const [commented] = usePolls<number[]>("commented_pull_requests", cwds, open, 60000);
   // Also with the option off, a relevant pull request's title wraps instead of being cut off.
-  const relevant = relevanceTest(repoList, commented, props.dependabotPrs);
+  const relevant = makeRelevanceTest(repoList, commented, props.dependabotPrs);
   relevantRef.current = relevant;
   const verdicts = useVerdicts();
   useEffect(() => repoList.forEach((r) => setWorktrees(r.cwd, r.worktrees)), [repos]);
@@ -1242,9 +1242,9 @@ function SessionPanel(props: SessionPanelProps) {
   const running = workers.filter((w) => w.worker_pane);
   const reposKnown = cwds.every((cwd) => cwd in repos);
   const filesKnown = cwds.every((cwd) => cwd in filesBy);
-  const branches = branchRows(repoList, pre);
+  const branches = renderBranchRows(repoList, pre);
   const trees = useFileTrees(project, rowKey, view, onView);
-  const worktreeCount = repoList.reduce((n, r) => n + listedTreesOf(r, workers).length, 0);
+  const worktreeCount = repoList.reduce((n, r) => n + listShownTrees(r, workers).length, 0);
   // While Working trees is collapsed, each held tree shows under its agent instead.
   const treesShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Working trees`));
 
@@ -1278,7 +1278,7 @@ function SessionPanel(props: SessionPanelProps) {
           unread={props.unread}
           openWorker={props.openWorker}
           onWorker={props.onWorker}
-          holdsTree={heldTreeTest(treesShut, repoList, workers)}
+          holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
           trees={trees}
         />
         {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onRemove={props.onRemoveProjectContext} />}
@@ -1286,8 +1286,8 @@ function SessionPanel(props: SessionPanelProps) {
           project={project}
           fetches={filesFetches}
           busy={filesBusy}
-          count={loadingCount(filesKnown, files.length + addedRows.length)}
-          blocks={fileBlocksOf(multi, cwds, files, addedRows)}
+          count={countOnceKnown(filesKnown, files.length + addedRows.length)}
+          blocks={groupFilesByFolder(multi, cwds, files, addedRows)}
           cwds={cwds}
           rowKey={rowKey}
           view={view}
@@ -1296,11 +1296,11 @@ function SessionPanel(props: SessionPanelProps) {
           onRemoveFile={props.onRemoveFile}
         />
         <ArtifactsGroup project={project} sessionId={session?.sessionId} open={open} rowKey={rowKey} view={view} onView={onView} />
-        <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={loadingCount(reposKnown, branches.length)}>
+        <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, branches.length)}>
           <ul>{branches}</ul>
         </Group>
-        <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={loadingCount(reposKnown, worktreeCount)}>
-          <ul className={multi ? "nested-trees" : undefined}>{treeRows(repoList, multi, workers, trees)}</ul>
+        <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
+          <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
         </Group>
       </div>
     </div>
