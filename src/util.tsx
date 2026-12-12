@@ -159,24 +159,21 @@ function useDraft(project: string | null, key: string): [string, (text: string) 
   return [text, setText];
 }
 
-// Keys of what can turn blue: a session row, a queue item, a queue worker's row under Agents, a pull
-// request row (`row` is a Row's key).
+// Keys of what can turn blue: a session row, a queue item, a queue worker's row under Agents (`row` is a Row's key).
 // `soleTarget` in App reads the session, item and worker keys back by splitting on the newlines.
 const unreadKey = {
   session: (row: string) => `s\n${row}`,
   item: (id: number) => `q\n${id}`,
   worker: (id: number) => `w\n${id}`,
-  pr: (cwd: string, number: number) => `pr\n${cwd}\n${number}`,
 };
 
 type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[] };
 
 // The queue workers whose item is on `branch`, whatever slot of the pool holds it. "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the
-// Agents list shows. Not a deklonk item whose worker closed: it waits for its pull request to merge, which is not busy.
-const workersOn = (workers: QueueItem[], branch: string) =>
-  workers.filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch && !(i.kind === "deklonk" && i.state === "checks" && !i.worker_pane));
-// The deklonk item the pull request on `branch` waits for before it may merge (queue.rs `check_pr`).
-const deklonkOn = (workers: QueueItem[], branch: string) => workersOn(workers, branch).find((i) => i.deklonk)?.deklonk ?? null;
+// Agents list shows.
+const workersOn = (workers: QueueItem[], branch: string) => workers.filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch);
+// The live deklonk item the pull request on `branch` waits for before it may merge (queue.rs `list_all`).
+const deklonkOn = (workers: QueueItem[], branch: string) => workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ?? null;
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.
 type Work = { name: string; text: string; item: number; working: boolean };
@@ -383,7 +380,7 @@ function confirmCold(pane: string | null | undefined): Promise<boolean> {
 // Running checks, failed checks, a conflict, a draft or a worker on it end it: there is nothing to act on.
 // notify.rs `ready_to_merge` mirrors this.
 const readyToMerge = (p: PullRequest, workers: QueueItem[]) =>
-  !(p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0);
+  !(p.checks.state === "failed" || p.checks.state === "pending" || p.isDraft || p.mergeable === "CONFLICTING" || workersOn(workers, p.headRefName).length > 0 || deklonkOn(workers, p.headRefName) !== null);
 
 function useRefocus() {
   const armed = useRef(false);
@@ -416,9 +413,10 @@ type QueueItem = {
   // "working": a worker (its own Claude Code in tmux pane `worker_pane`) is doing the brief;
   // "work_failed": its worker failed to start or stopped without a report too often, `error` says why;
   // "stopped": the user ended its worker; "checks": its pull request is open and its worker is kept while the checks run;
+  // "review": its pull request is open and its checks passed; its worker is closed, and it waits for the merge;
   // "talking": a conversation from the Chat button, never in the queue;
   // "proposed": a conversation proposed it, and nothing happens until the user adds or discards it.
-  state: "triaging" | "queued" | "hold" | "failed" | "working" | "checks" | "work_failed" | "stopped" | "talking" | "proposed";
+  state: "triaging" | "queued" | "hold" | "failed" | "working" | "checks" | "review" | "work_failed" | "stopped" | "talking" | "proposed";
   text: string;
   images: string[];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.

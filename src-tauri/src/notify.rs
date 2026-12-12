@@ -82,8 +82,8 @@ fn one_line(text: &str) -> String {
 }
 
 /// As App.tsx's `readyToMerge`: checks passed (or the repository has none), not a draft, no conflict with the default
-/// branch, and no queue worker on its branch. `busy` is the branches of the project's queue workers, as App.tsx's
-/// `workersOn` reads them.
+/// branch, no queue worker on its branch, and no live deklonk item for it. `busy` is the branches of the project's
+/// queue workers (App.tsx's `workersOn`) and of its items with a live deklonk item (`deklonkOn`).
 fn ready_to_merge(pr: &serde_json::Value, busy: &[&str]) -> bool {
     matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
         && pr["isDraft"] != true
@@ -148,11 +148,10 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
                 let trees = git::repo(Path::new(folder)).map(|r| r.worktrees).unwrap_or_default();
                 // Read per repository, not per pass: the pass spreads over `PR_PASS`.
                 let items = with_db(&app.state::<Db>(), db::all_queue_items).unwrap_or_default();
+                let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
                 let busy: Vec<&str> = items
                     .iter()
-                    .filter(|i| i.project_id == project.id && matches!(i.state.as_str(), "working" | "checks"))
-                    // As App.tsx's `workersOn`: a deklonk item whose worker closed waits for its pull request to merge.
-                    .filter(|i| !(i.kind.as_deref() == Some("deklonk") && i.state == "checks" && i.worker_pane.is_none()))
+                    .filter(|i| i.project_id == project.id && (matches!(i.state.as_str(), "working" | "checks") || deklonked(i.id)))
                     .filter_map(|i| i.branch.as_deref())
                     .collect();
                 let checked_out = |pr: &serde_json::Value| trees.iter().any(|w| w.branch.is_some() && w.branch.as_deref() == pr["headRefName"].as_str());
