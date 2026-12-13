@@ -4745,3 +4745,11 @@ dialog.zoom.full img {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* NewItemDialog: a blue border and title. */
+.new-item {
+  border: 1px solid var(--accent);
+}
+.new-item h2 {
+  color: var(--accent);
+}

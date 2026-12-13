@@ -69,11 +69,11 @@ function NewItemDialog({ project, name, talk, error, onAdd, onClose }: { project
   return (
     <dialog
       ref={dialog}
-      className="connect settings request ask"
+      className="connect settings request ask new-item"
       aria-labelledby="new-item-title"
       onClose={(e) => e.target === e.currentTarget && onClose()}
     >
-      <h2 id="new-item-title">{talk ? "New chat" : "New item"}</h2>
+      <h2 id="new-item-title">{talk ? "New chat" : "New item"} for {name}</h2>
       <p className="muted">{talk ? `${TALK_HINT} It works in ${name}.` : `Added to the bottom of the queue of ${name}. Harness then reads a little of the code and writes a brief for it.`}</p>
       <ImageField state={pictures} disabled={sending} />
       <textarea
