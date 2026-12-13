@@ -15,18 +15,20 @@
   color: var(--accent);
 }
 
-/* Chat, the bar's primary action: filled in the accent, with --bg text (7:1 on it; white would be 2.5:1). */
+/* New chat, the bar's primary action: a filled blue button, the same as New item in the queue. */
 .ask-open,
 .ask-open:hover {
   padding: 4px 14px;
   border-radius: 6px;
-  background: var(--accent);
-  color: var(--bg);
+  border-color: var(--unread);
+  background: var(--unread);
+  color: #fff;
   font-weight: 600;
 }
 
 .ask-open:hover {
-  filter: brightness(1.1);
+  border-color: var(--accent);
+  background: #1d4ed8;
 }
 
 .ask-status {
