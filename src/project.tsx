@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
@@ -497,11 +497,11 @@ function queueFixesForPr(cwd: string, p: PullRequest) {
   // the same item a merge's clean-up adds.
   if (p.mergeable === "CONFLICTING" && conflictsTold[told] !== p.headRefOid) {
     conflictsTold[told] = p.headRefOid;
-    void invoke("add_finishing_item", { cwd, kind: "conflict", number: p.number, title: p.title, branch: p.headRefName, note: "" }).catch(() => {});
+    queueFix("conflict", { cwd, number: p.number, title: p.title, branch: p.headRefName, note: "" });
   }
   if (p.checks.state !== "failed" || checksTold[told] === p.headRefOid) return;
   checksTold[told] = p.headRefOid;
-  void invoke("add_finishing_item", { cwd, kind: "checks", number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") }).catch(() => {});
+  queueFix("checks", { cwd, number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") });
 }
 
 // shortcut: only while a panel for the folder is fetching, like the merge clean-up.
@@ -1018,14 +1018,14 @@ const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
         ? "unread"
         : undefined;
 
-function EndWorkerButton({ w }: { w: Worker }) {
+function EndWorkerButton({ w, onEnd }: { w: Worker; onEnd?: (w: Worker) => void }) {
   const talking = w.state === "talking";
   return (
     <button
       className="remove"
       aria-label={talking ? `End the conversation ${w.label}` : `End the worker on ${w.label}`}
       title={talking ? "End this conversation" : "End this worker; its item goes to Stopped"}
-      onClick={() => invoke("end_agent", { pane: w.worker_pane }).catch((e) => console.error("Ending a worker:", e))}
+      onClick={() => onEnd?.(w)}
     >
       <TrashIcon />
     </button>
@@ -1033,7 +1033,7 @@ function EndWorkerButton({ w }: { w: Worker }) {
 }
 
 // A queue worker, from Harness's own record of each item's pane and transcript.
-function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void }) {
+function WorkerRow({ w, unread, selected, onWorker, onEndWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void; onEndWorker?: (w: Worker) => void }) {
   return (
     <li className="agent-row">
       <AgentLine
@@ -1048,7 +1048,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
       />
-      {w.worker_pane && <EndWorkerButton w={w} />}
+      {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );
 }
@@ -1061,18 +1061,19 @@ type AgentsGroupProps = {
   unread: Set<string>;
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   holdsTree: (path: string | null) => boolean;
   trees: FileTrees;
 };
 
-function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, holdsTree, trees }: AgentsGroupProps) {
+function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, onEndWorker, holdsTree, trees }: AgentsGroupProps) {
   const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
     <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
         {ordered.map((w) => (
           <Fragment key={`worker-${w.id}`}>
-            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} />
+            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} />
             {holdsTree(w.worktree) && [
               <li key="tree" className="item tree nested-tree" title={w.worktree!} style={{ viewTransitionName: moveName(w.worktree!) }}>
                 {trees.expandLabel(w.worktree!, baseName(w.worktree!))}
@@ -1287,6 +1288,7 @@ type SessionPanelProps = {
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   // Keys (`unreadKey`) of what the user has not opened, for the blue dots.
   unread: Set<string>;
   // Its project's id, for the groups' collapsed state.
@@ -1376,6 +1378,7 @@ function SessionPanel(props: SessionPanelProps) {
           unread={props.unread}
           openWorker={props.openWorker}
           onWorker={props.onWorker}
+          onEndWorker={props.onEndWorker}
           holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
           trees={trees}
         />
@@ -1861,6 +1864,7 @@ function ProjectSessions({
   workers,
   openWorker,
   onWorker,
+  onEndWorker,
   onAddFile,
   onRemoveFile,
   onRemoveProjectContext,
@@ -1877,6 +1881,7 @@ function ProjectSessions({
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   onAddFile: () => void;
   onRemoveFile: (path: string) => void;
   onRemoveProjectContext: (path: string) => void;
@@ -1910,6 +1915,7 @@ function ProjectSessions({
                 workers={workers}
                 openWorker={openWorker}
                 onWorker={onWorker}
+                onEndWorker={onEndWorker}
               />
             </li>
           ) : (
@@ -2013,6 +2019,7 @@ function ProjectRow({
   workers,
   openWorker,
   onWorker,
+  onEndWorker,
   dragClass,
 }: {
   // Set while a project is dragged in the sidebar: "dragging" on it, "drop-before" or "drop-after" where it will land.
@@ -2023,6 +2030,7 @@ function ProjectRow({
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   note: { message: string; error?: true } | null;
   project: Project;
@@ -2156,6 +2164,7 @@ function ProjectRow({
           workers={workers}
           openWorker={openWorker}
           onWorker={onWorker}
+          onEndWorker={onEndWorker}
           onAddFile={onAddFile}
           onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
           onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}
