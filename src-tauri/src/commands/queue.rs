@@ -133,20 +133,30 @@ fn failure_line(id: i64, started: Result<(), String>) -> Option<String> {
     started.err().map(|e| format!("queue: item {id}: {e}"))
 }
 
-/// Adds an item at the bottom of the project's queue and starts its triager. `images` are paths `save_attachment`
-/// returned; `agent_written` is set by the orchestrator's `add_task`.
-#[tauri::command]
-pub(crate) async fn add_queue_item(app: AppHandle, project: String, text: String, images: Vec<String>, agent_written: Option<bool>) -> Result<(), String> {
+/// What Add, Accept, Retry and Request changes share: runs `write`, the button's checks and database writes, off the
+/// async runtime, then starts the triager of the item and session it returns on a thread of its own
+/// (`spawn_triager`). An error from `write` reaches the button, and no triager starts.
+async fn write_then_triage(app: AppHandle, write: impl FnOnce(&AppHandle) -> Result<(i64, String), String> + Send + 'static) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !images.iter().all(|i| attachments::is_saved(&app, i)) {
-            return Err("An image of this item is no longer on the Mac. Remove it and add it again.".into());
-        }
-        let (id, session) = add_item(&app.state::<Db>(), &project, &text, &images, agent_written.unwrap_or(false))?;
+        let (id, session) = write(&app)?;
         spawn_triager(&app, id, session);
         Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Adds an item at the bottom of the project's queue and starts its triager. `images` are paths `save_attachment`
+/// returned; `agent_written` is set by the orchestrator's `add_task`.
+#[tauri::command]
+pub(crate) async fn add_queue_item(app: AppHandle, project: String, text: String, images: Vec<String>, agent_written: Option<bool>) -> Result<(), String> {
+    write_then_triage(app, move |app| {
+        if !images.iter().all(|i| attachments::is_saved(app, i)) {
+            return Err("An image of this item is no longer on the Mac. Remove it and add it again.".into());
+        }
+        add_item(&app.state::<Db>(), &project, &text, &images, agent_written.unwrap_or(false))
+    })
+    .await
 }
 
 /// Writes a new Triaging item with the trimmed `text` and its "add" event; returns its number and its triager's session.
@@ -164,13 +174,7 @@ fn add_item(db: &Db, project: &str, text: &str, images: &[String], agent_written
 /// Adds an item a conversation proposed: Triaging, with its triager started. Refused unless it is still proposed.
 #[tauri::command]
 pub(crate) async fn confirm_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let session = confirm_item(&app.state::<Db>(), id)?;
-        spawn_triager(&app, id, session);
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    write_then_triage(app, move |app| confirm_item(&app.state::<Db>(), id).map(|session| (id, session))).await
 }
 
 /// Moves proposed item `id` to Triaging with its "accept" event; returns its triager's session.
@@ -314,13 +318,7 @@ fn conversation(conn: &Connection) -> Result<(String, Option<String>, String), S
 /// Runs the triager again on an item whose triager failed.
 #[tauri::command]
 pub(crate) async fn retry_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let session = retry_item(&app.state::<Db>(), id)?;
-        spawn_triager(&app, id, session);
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    write_then_triage(app, move |app| retry_item(&app.state::<Db>(), id).map(|session| (id, session))).await
 }
 
 /// Moves failed item `id` back to Triaging with its "restart" event; returns its triager's session.
@@ -446,13 +444,7 @@ pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
 /// The new brief puts the item at the bottom of the queue (db::finish_triage).
 #[tauri::command]
 pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let session = revise_item(&app.state::<Db>(), id, &note)?;
-        spawn_triager(&app, id, session);
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    write_then_triage(app, move |app| revise_item(&app.state::<Db>(), id, &note).map(|session| (id, session))).await
 }
 
 /// Moves held item `id` back to Triaging with the user's `note`, kept in its history, and a "message" event; returns
