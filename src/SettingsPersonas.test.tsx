@@ -21,6 +21,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         folders_location: "",
         notify_mac: true,
         auto_update: false,
+        keep_awake: true,
         agents_at_once: 1,
         working_trees_total: 8,
         worker_trees: 4,

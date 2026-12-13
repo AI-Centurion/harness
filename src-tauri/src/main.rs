@@ -4,6 +4,7 @@ compile_error!("Harness does not support Windows.");
 mod accounts;
 mod agent;
 mod attachments;
+mod awake;
 mod commands;
 mod context_map;
 mod db;
@@ -146,6 +147,7 @@ fn main() {
             agent::watch();
             let conn = db::open(dir.join("harness.db"))?;
             db::forget_orchestrator_rules(&conn)?;
+            awake::apply(awake::enabled(&conn).unwrap_or(true));
             // Best effort: a folder that cannot be made must not stop the app from starting.
             if let (Ok(home), Ok(projects)) = (home(app.handle()), db::list_projects(&conn, true)) {
                 for p in projects {
