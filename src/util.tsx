@@ -81,7 +81,8 @@ type Row = { key: string; project?: true; old?: Folder; cloud?: Folder; session?
 // of the folder `cwd`. `file` is an important file's absolute path and `label` its row label.
 // `tree`: `file` was picked in a file tree in the session panel, so it is read with read_file, not read_markdown.
 // `metrics`: the selected project's Metrics, shown in place of the queue.
-type View = { session: string; pr?: number; cwd?: string; file?: string; tree?: boolean; artifact?: string; label?: string; metrics?: boolean };
+// `branch`: `file` is a path a branch of the repository at `cwd` changed, renamed from `from`; its diff is shown.
+type View = { session: string; pr?: number; cwd?: string; file?: string; tree?: boolean; branch?: string; from?: string; artifact?: string; label?: string; metrics?: boolean };
 
 const baseName = (path: string) => path.split("/").pop() || path;
 

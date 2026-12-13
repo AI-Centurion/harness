@@ -138,6 +138,18 @@ pub(crate) async fn pull_request_file_image(cwd: String, reference: String, path
     tauri::async_runtime::spawn_blocking(move || git::pull_request_file_image(Path::new(&cwd), &reference, &path)).await.map_err(|e| e.to_string())?
 }
 
+/// The files `branch` in the repository at `cwd` changed since it left its base branch (see `git::branch_changes`).
+#[tauri::command]
+pub(crate) async fn branch_changes(cwd: String, branch: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::branch_changes(Path::new(&cwd), &branch)).await.map_err(|e| e.to_string())?
+}
+
+/// The diff of one file `branch` changed, renamed from `from` if it was (see `git::branch_file_diff`).
+#[tauri::command]
+pub(crate) async fn branch_file_diff(cwd: String, branch: String, path: String, from: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::branch_file_diff(Path::new(&cwd), &branch, &path, from.as_deref())).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub(crate) async fn merge_pull_request(app: AppHandle, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || merge_and_clean(&app, &cwd, number, &head)).await.map_err(|e| e.to_string())?
