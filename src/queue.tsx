@@ -1208,7 +1208,9 @@ function BriefView({
         <p className="muted">Not written yet.</p>
       ) : (
         <>
-          {item.model_reason && <p className="muted">Model: {item.model_reason}</p>}
+          {(item.model || item.model_reason) && (
+            <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>
+          )}
           {brief ? <Markdown text={brief} /> : <p className="muted">No brief.</p>}
         </>
       )}
