@@ -1044,10 +1044,11 @@ type AgentsGroupProps = {
 };
 
 function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, holdsTree, trees }: AgentsGroupProps) {
+  const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
     <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
-        {running.map((w) => (
+        {ordered.map((w) => (
           <Fragment key={`worker-${w.id}`}>
             <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} />
             {holdsTree(w.worktree) && [
