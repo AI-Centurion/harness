@@ -10,6 +10,7 @@ import { useProjectDrag } from "./app/useProjectDrag";
 import { useWaiting } from "./app/useWaiting";
 import { type Swept, usePrSweep } from "./app/usePrSweep";
 import { useNotificationTargets } from "./app/useNotificationTargets";
+import { blockDefaultContextMenu } from "./contextMenu";
 import { isMac, Sidebar } from "./app/Sidebar";
 import { MainPane } from "./app/MainPane";
 import { QueuePane } from "./app/QueuePane";
@@ -299,6 +300,7 @@ export default function App() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
+  useEffect(() => blockDefaultContextMenu(), []);
 
   // The project whose saved view is being read; its view is not saved meanwhile, so an empty one does not overwrite it.
   const viewLoading = useRef<string | null>(saved.project);
