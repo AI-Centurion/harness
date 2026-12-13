@@ -26,7 +26,7 @@ fn only_a_production_triager_is_told_to_end_the_brief_with_a_deklonk_step() {
     assert_eq!(prototype, "You triage.\n\nPersonas (name, own model, what it is for):\n- coder (the session's): Writes code\n- fast (fable): Writes code\n");
     let production = triage_rules("You triage.", &personas, "## Folders\n", true);
     assert!(production.starts_with(&format!("{prototype}\n## Folders\n\n## Production quality\n")), "{production}");
-    for rule in ["`- [ ] Run /deklonk on the files this changed`", "`- Run /deklonk on the files this changed`", "itself a /deklonk run or a clean-up"] {
+    for rule in ["`- [ ] Run /harness:deklonk on the files this changed`", "`- Run /harness:deklonk on the files this changed`", "itself a /harness:deklonk run or a clean-up"] {
         assert!(production.contains(rule), "{rule}");
         assert!(!prototype.contains(rule), "{rule}");
     }

@@ -415,7 +415,7 @@ const LINK_ICONS: Record<CardTarget, ReactNode> = {
   ),
 };
 
-// An item's brief, agent and pull request, always in this order. One it has none of is disabled; the one a click on
+// An item's brief, agent and pull request, stacked in this order down the right edge of its card. One it has none of is disabled; the one a click on
 // the card opens carries a green orb.
 function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
   const target = cardTarget(item);
@@ -438,16 +438,16 @@ function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
             open();
           }}
         >
+          <span className={key === target ? "link-orb" : "link-orb spare"} title={key === target ? "Opens when you click the item" : undefined} />
           {LINK_ICONS[key]}
           {label}
-          {key === target && <span className="link-orb" title="Opens when you click the item" />}
         </button>
       ))}
     </span>
   );
 }
 
-// The model, persona and size of an item whose worker runs, and its brief, agent and pull request.
+// The model, persona and size of an item whose worker runs.
 function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   return (
     <div className="queue-meta">
@@ -461,12 +461,11 @@ function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; st
           ))}
         </span>
       </span>
-      <ItemLinks item={item} env={env} />
     </div>
   );
 }
 
-// The menus of a queued or held item, what it waits for, and its brief.
+// The menus of a queued or held item, and what it waits for.
 function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   const blocked = blockerText(item, env.items);
   return (
@@ -481,7 +480,6 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; s
           )}
         </ItemBadges>
       </span>
-      <ItemLinks item={item} env={env} />
     </div>
   );
 }
@@ -493,7 +491,6 @@ function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   return (
     <div className="queue-meta">
       <span className="queue-lead">{state}</span>
-      <ItemLinks item={item} env={env} />
     </div>
   );
 }
@@ -544,6 +541,9 @@ function MoveButtons({ item, section, n, call, busy }: { item: QueueItem; sectio
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
 const canMove = (item: QueueItem) => item.state === "queued" || item.state === "triaging" || item.state === "failed";
 
+// What a click on a list row leaves alone: the controls in it do their own work.
+const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuitem]";
+
 // An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
 // row in the list. `to` is the section a drop on it lands in. While a command runs on it, it says so with aria-busy.
 function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
@@ -561,15 +561,24 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
     );
   const why = fableReason(item, env.verdicts);
   return (
-    <li {...liProps}>
+    <li {...liProps} title={showItemHint(item)} onClick={(e) => !(e.target as Element).closest(CONTROLS) && showItem(item, env)}>
       <ItemOrbs item={item} unread={env.unread} />
-      <RowMeta item={item} env={env} />
-      <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
-        {why && <RobotHead title={why} />}
-        {itemTitle(item)}
-      </button>
-      <RowActions item={item} env={env} />
-      {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} busy={busy} />}
+      <div className="queue-body">
+        <RowMeta item={item} env={env} />
+        <button
+          className="queue-title"
+          onClick={(e) => {
+            e.stopPropagation();
+            showItem(item, env);
+          }}
+        >
+          {why && <RobotHead title={why} />}
+          {itemTitle(item)}
+        </button>
+        <RowActions item={item} env={env} />
+        {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} busy={busy} />}
+      </div>
+      <ItemLinks item={item} env={env} />
     </li>
   );
 }

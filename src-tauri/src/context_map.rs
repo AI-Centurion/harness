@@ -279,6 +279,8 @@ fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<V
         .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
         .args(["--append-system-prompt", &me.body])
+        .arg("--plugin-dir")
+        .arg(crate::plugin_dir(app))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
