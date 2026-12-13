@@ -5,7 +5,7 @@ import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { AskCard } from "./ask";
 import { Markdown } from "./markdown";
-import { ArchiveRow } from "./metrics";
+import type { OpenArchived } from "./metrics";
 
 // A small dot on the row that needs the user: red where something waits on them, pulsing red where an agent has
 // stopped until they act (`label` says why), blue where something changed that they have not opened.
@@ -793,11 +793,16 @@ function QueueColumn({
   unread,
   target,
   onTargetShown,
+  openArchived,
+  onOpenArchived,
   onNewItem,
 }: {
   // An archived item a link was clicked to: the column opens its Archive section and the item in it.
   target: ArchiveTarget | null;
   onTargetShown: () => void;
+  // The id of the archived item the middle pane shows, and what opens one there.
+  openArchived: number | null;
+  onOpenArchived: (o: OpenArchived) => void;
   // Keys (`unreadKey`) of the items the user has not opened, for the blue dots.
   unread: Set<string>;
   // The id of the project whose queue this is.
@@ -864,7 +869,7 @@ function QueueColumn({
           )}
         </h3>
         {/* Mounted when first opened, so the archive is fetched only then. */}
-        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} />}</Fold>
+        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} openId={openArchived} onOpenArchived={onOpenArchived} />}</Fold>
       </section>
     </aside>
   );
@@ -880,15 +885,30 @@ function archiveGroups(items: ArchivedItem[]) {
   return [...groups.values()].map((g) => g.sort((a, b) => a.id - b.id));
 }
 
-// The project's archived items and conversations, newest first: what each was, how it ended, and its report.
-function QueueArchive({ project, target, deleted, onTargetShown }: { project: string; target: ArchiveTarget | null; deleted: boolean; onTargetShown: () => void }) {
+// One archived item in the queue's Archive: only its title; a click opens it in the middle pane.
+function ArchivedRow({ item, group, open, onOpen }: { item: ArchivedItem; group: number; open: boolean; onOpen: (o: OpenArchived) => void }) {
+  return (
+    <div data-id={item.id} className={open ? "queue-item archived open" : "queue-item archived"}>
+      <button className="queue-title" aria-current={open || undefined} onClick={() => onOpen({ item, group })}>
+        {itemTitle(item)}
+      </button>
+    </div>
+  );
+}
+
+// The project's archived items and conversations, newest first, each by its title, the items a group spawned indented
+// under its first. A link to one opens it in the middle pane.
+function QueueArchive({ project, target, deleted, onTargetShown, openId, onOpenArchived }: { project: string; target: ArchiveTarget | null; deleted: boolean; onTargetShown: () => void; openId: number | null; onOpenArchived: (o: OpenArchived) => void }) {
   const [items, setItems] = useState<ArchivedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLOListElement>(null);
+  const groups = items ? archiveGroups(items) : [];
   useEffect(() => {
-    const row = target && list.current?.querySelector<HTMLDetailsElement>(`details[data-id="${target.id}"]`);
-    if (!row) return;
-    row.open = true;
+    const row = target && list.current?.querySelector<HTMLElement>(`[data-id="${target.id}"]`);
+    const group = target && groups.find((g) => g.some((i) => i.id === target.id));
+    if (!row || !group) return;
+    const item = group.find((i) => i.id === target.id)!;
+    onOpenArchived({ item, group: group[0] === item ? group.length : 1 });
     // Scroll once the archive has finished opening, so the row is centred where it comes to rest.
     const opening = (row.closest(".queue")?.getAnimations({ subtree: true }) ?? []).filter((a) => a instanceof CSSTransition);
     Promise.allSettled(opening.map((a) => a.finished)).then(() => row.scrollIntoView({ block: "center" }));
@@ -902,6 +922,7 @@ function QueueArchive({ project, target, deleted, onTargetShown }: { project: st
     );
     return () => void (live = false);
   }, [project, deleted]);
+  const row = (i: ArchivedItem, group: number) => <ArchivedRow item={i} group={group} open={openId === i.id} onOpen={onOpenArchived} />;
   return (
     <>
       {error && (
@@ -911,31 +932,20 @@ function QueueArchive({ project, target, deleted, onTargetShown }: { project: st
       )}
       {items?.length === 0 && <p className="muted queue-empty">Nothing archived yet.</p>}
       <ol className="list" ref={list}>
-        {items &&
-          archiveGroups(items).map(([head, ...rest]) => {
-            const spawned = head.spawned ?? {};
-            return (
-              <li key={head.id} className="queue-archive-item">
-                <ArchiveRow i={head} className="queue-item archived" />
-                {rest.length > 0 && (
-                  <>
-                    <p className="muted queue-archive-group">
-                      Group of {rest.length + 1}: spawned {spawned.before_pr ?? 0} before the pull request and {spawned.follow_up ?? 0} after it ·{" "}
-                      {head.group_times_line}
-                      {head.group_usage_line && <> · {head.group_usage_line}</>}
-                    </p>
-                    <ol className="list queue-archive-spawned">
-                      {rest.map((i) => (
-                        <li key={i.id} className="queue-archive-item">
-                          <ArchiveRow i={i} className="queue-item archived" />
-                        </li>
-                      ))}
-                    </ol>
-                  </>
-                )}
-              </li>
-            );
-          })}
+        {groups.map(([head, ...rest]) => (
+          <li key={head.id} className="queue-archive-item">
+            {row(head, rest.length + 1)}
+            {rest.length > 0 && (
+              <ol className="list queue-archive-spawned">
+                {rest.map((i) => (
+                  <li key={i.id} className="queue-archive-item">
+                    {row(i, 1)}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </li>
+        ))}
       </ol>
     </>
   );

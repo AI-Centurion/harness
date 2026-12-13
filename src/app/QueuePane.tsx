@@ -11,7 +11,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, openNewItem }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -36,6 +36,8 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   unread: W["unread"];
   archiveTarget: Q["archiveTarget"];
   setArchiveTarget: Q["setArchiveTarget"];
+  archivedItem: Q["archivedItem"];
+  openArchived: Q["openArchived"];
   openNewItem: Q["openNewItem"];
 }) {
   return (
@@ -69,6 +71,8 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         unread={unread(context)}
         target={archiveTarget}
         onTargetShown={() => setArchiveTarget(null)}
+        openArchived={archivedItem?.item.id ?? null}
+        onOpenArchived={(o) => (openArchived(o), closeQueue())}
         onNewItem={openNewItem}
       />
     </>

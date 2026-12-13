@@ -280,7 +280,7 @@
   font-size: 12px;
 }
 
-/* Archive: one row per archived item; its report opens below. */
+/* Archive: one row per archived item, its title only; a click opens it in the middle pane. */
 .queue-archive h3 {
   display: flex;
   align-items: center;
@@ -292,6 +292,7 @@
   font-weight: normal;
 }
 
+/* In the Metrics list, an archived item's summary and the report it opens. */
 .queue-archive-item summary {
   display: flex;
   flex-direction: column;
@@ -310,27 +311,9 @@
   font-size: 12px;
 }
 
-/* In the queue's Archive, a row is a card like a live item's, gray whatever state it ended in, with no disclosure triangle. */
+/* In the queue's Archive, a row is a card like a live item's, gray whatever state it ended in. */
 .queue-item.archived {
   border-left-color: var(--border);
-}
-
-.queue-item.archived summary {
-  padding: 0;
-  font-size: inherit;
-  list-style: none;
-}
-
-.queue-item.archived summary::-webkit-details-marker {
-  display: none;
-}
-
-.queue-item.archived summary .muted {
-  font-size: 11px;
-}
-
-.queue-archive-item .queue-item.archived > :not(summary) {
-  padding: 0;
 }
 
 .queue-archive-tag {
@@ -593,13 +576,7 @@
   justify-content: space-between;
 }
 
-/* A group's sums under its first item, and the items it spawned indented below. */
-.queue-archive-group {
-  margin: 0;
-  padding: 0 20px 2px;
-  font-size: 10px;
-}
-
+/* The items a group spawned, indented under its first item. */
 .queue-archive-spawned {
   margin-left: 12px;
   border-left: 1px solid var(--border);
