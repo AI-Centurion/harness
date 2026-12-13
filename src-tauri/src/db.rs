@@ -824,7 +824,7 @@ pub struct QueueItem {
     pub waiting: Option<String>,
     /// When it started waiting (Unix seconds); the oldest waiter is served first.
     pub waiting_since: Option<i64>,
-    /// While triaging, the triager's newest step (`list_queue`); while a worker or conversation runs, its newest tool call's description (`list_all_queue`).
+    /// While triaging, the triager's newest step (`list_queue`); while a worker or conversation runs, what its newest tool call does (`sessions::last_intent`, `list_all_queue`).
     pub step: Option<String>,
     /// While a worker or conversation runs, whether its agent is mid-turn, and whether its last turn asks the user
     /// something (`list_all_queue`).
