@@ -307,7 +307,7 @@ function groupRepoByFiles<T extends Nestable>(prs: T[], cwd: string, multi: bool
   const chains = splitChains(prs.filter((p) => p.cwd === cwd));
   const sharesFiles = findFileSharing(chains);
   const repo = multi ? baseName(cwd) : undefined;
-  const group = (yes: boolean, heading: string) => chains.filter((_, i) => sharesFiles[i] === yes).flatMap((c) => c.map((r) => ({ ...r, heading, repo })));
+  const group = (sharing: boolean, heading: string) => chains.filter((_, i) => sharesFiles[i] === sharing).flatMap((c) => c.map((r) => ({ ...r, heading, repo })));
   return [...group(false, "No shared files"), ...group(true, "Shared files")];
 }
 
@@ -328,8 +328,8 @@ function orderByBranch<T extends Nestable>(prs: T[], sharesBranch: (p: T) => boo
     ordered: [
       ...prs.flatMap((p, _, all) => {
         if (!sharesBranch(p)) return [];
-        const group = all.filter((q) => q.headRefName === p.headRefName);
-        return group[0] === p ? group : [];
+        const onBranch = all.filter((q) => q.headRefName === p.headRefName);
+        return onBranch[0] === p ? onBranch : [];
       }),
       ...prs.filter((p) => !sharesBranch(p)),
     ],
