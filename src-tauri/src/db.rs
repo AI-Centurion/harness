@@ -839,7 +839,7 @@ pub struct QueueItem {
     /// The live deklonk item this item's pull request waits for before it may merge (`list_all_queue`).
     pub deklonk: Option<i64>,
     /// The triager's questions while the item is in `clarify`; empty otherwise.
-    pub clarify: Vec<String>,
+    pub clarify: Vec<crate::sessions::Ask>,
 }
 
 const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused";
@@ -893,7 +893,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         agent_written: r.get(43)?,
         waiting: r.get(44)?,
         waiting_since: r.get(45)?,
-        clarify: r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
+        clarify: r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default(),
         paused: r.get(47)?,
         step: None,
         agent_working: false,
@@ -1819,7 +1819,7 @@ pub struct Brief<'a> {
     pub size: &'a str,
     pub category: &'a str,
     /// Questions about an unclear item: when any, the item goes to `clarify` instead of `queued`.
-    pub clarify: &'a [String],
+    pub clarify: &'a [crate::sessions::Ask],
 }
 
 pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &Brief) -> Result<bool, String> {

@@ -212,11 +212,15 @@ fn a_brief_with_questions_waits_in_clarify_until_answered() {
     let p = create_project(&conn, "p").unwrap();
     let id = add_proposed_queue_item(&conn, &p.id, "Vague").unwrap();
     confirm_proposed(&conn, id, "s0").unwrap();
-    let questions = ["Which list?".to_string()];
+    let choice = |label: &str| crate::sessions::Choice { label: label.into(), description: String::new() };
+    let questions = [crate::sessions::Ask { question: "Which list?".into(), header: "List".into(), options: vec![choice("Archive"), choice("Queue")], multi_select: false }];
     let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &questions };
     assert!(finish_triage(&conn, id, "s0", &brief).unwrap());
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.state.as_str(), item.clarify), ("clarify", questions.to_vec()));
+    // Saved before questions had options: plain text, read as a question with none.
+    conn.execute(r#"UPDATE queue_items SET clarify = '["Which list?"]' WHERE id = ?1"#, [id]).unwrap();
+    assert_eq!(queue_item(&conn, id).unwrap().clarify, [crate::sessions::Ask { options: vec![], header: String::new(), ..questions[0].clone() }]);
     assert!(answer_clarify(&conn, id, "The archive list", "s1").unwrap());
     assert!(!answer_clarify(&conn, id, "again", "s2").unwrap());
     let item = queue_item(&conn, id).unwrap();
