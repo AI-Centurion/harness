@@ -1663,17 +1663,17 @@ pub fn project_metrics(conn: &Connection, project: &str, f: &MetricFilters) -> R
 pub fn metric_items(conn: &Connection, project: &str, f: &MetricFilters, figure: &str) -> Result<Vec<Archived>, String> {
     let (kind, arg) = figure.split_once(':').unwrap_or((figure, ""));
     match kind {
-        "time" => kept_items_where(conn, project, f, |a| has_time(a, arg)),
-        "day" => kept_items_where(conn, project, f, |a| finished_on(a, arg)),
+        "time" => filter_kept_items(conn, project, f, |a| has_time(a, arg)),
+        "day" => filter_kept_items(conn, project, f, |a| finished_on(a, arg)),
         _ => {
-            let sql = figure_sql(kind).ok_or_else(|| format!("No such figure: {figure}"))?;
-            items_selected(conn, project, f, sql, arg)
+            let sql = pick_figure_query(kind).ok_or_else(|| format!("No such figure: {figure}"))?;
+            load_selected_items(conn, project, f, sql, arg)
         }
     }
 }
 
 /// The items `kept_items` gives that `keep` is true for.
-fn kept_items_where(conn: &Connection, project: &str, f: &MetricFilters, keep: impl FnMut(&Archived) -> bool) -> Result<Vec<Archived>, String> {
+fn filter_kept_items(conn: &Connection, project: &str, f: &MetricFilters, keep: impl FnMut(&Archived) -> bool) -> Result<Vec<Archived>, String> {
     Ok(kept_items(conn, project, f)?.into_iter().filter(keep).collect())
 }
 
@@ -1688,7 +1688,7 @@ fn finished_on(a: &Archived, day: &str) -> bool {
 }
 
 /// The query, run after `METRIC_SEL`, that selects the ids behind a figure of kind `kind`; None for an unknown kind.
-fn figure_sql(kind: &str) -> Option<&'static str> {
+fn pick_figure_query(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "finished" => "SELECT id FROM sel WHERE deleted = 0 AND kind IS NOT 'conversation'",
         "discarded" => "SELECT id FROM sel WHERE deleted = 1",
@@ -1706,7 +1706,7 @@ fn figure_sql(kind: &str) -> Option<&'static str> {
 }
 
 /// The archived items, discarded ones too, whose ids `sql` selects; `arg` is bound as `:arg` when `sql` uses it.
-fn items_selected(conn: &Connection, project: &str, f: &MetricFilters, sql: &str, arg: &str) -> Result<Vec<Archived>, String> {
+fn load_selected_items(conn: &Connection, project: &str, f: &MetricFilters, sql: &str, arg: &str) -> Result<Vec<Archived>, String> {
     let ids: std::collections::HashSet<i64> = metric_rows(conn, project, f, sql, sql.contains(":arg").then_some(arg), |r| r.get(0))?.into_iter().collect();
     Ok(archived_queue_items(conn, project, true, &ArchivePage::ALL)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
 }
@@ -2383,17 +2383,17 @@ fn update(
 /// Fills in what `to_project` leaves empty: the project's linked rows, its settings, and how many items its queue holds.
 fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, String> {
     let id = project.id.clone();
-    project.session_ids = project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
-    project.project_contexts = project_rows(conn, "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
-    project.files = project_rows(conn, "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
-    project.cloud_sessions = project_rows(conn, "SELECT path, tmux_session FROM project_cloud_sessions WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
+    project.session_ids = read_project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
+    project.project_contexts = read_project_rows(conn, "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
+    project.files = read_project_rows(conn, "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
+    project.cloud_sessions = read_project_rows(conn, "SELECT path, tmux_session FROM project_cloud_sessions WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
     read_project_settings(conn, &mut project)?;
-    project.queue = queue_len(conn, &id)?;
+    project.queue = count_queue(conn, &id)?;
     Ok(project)
 }
 
 /// The rows `sql` selects for project `id` (bound as `?1`), each read by `map`.
-fn project_rows<T>(conn: &Connection, sql: &str, id: &str, map: impl FnMut(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>, String> {
+fn read_project_rows<T>(conn: &Connection, sql: &str, id: &str, map: impl FnMut(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>, String> {
     let rows = conn.prepare(sql).map_err(err)?.query_map([id], map).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
     Ok(rows)
 }
@@ -2422,7 +2422,7 @@ fn is_automatic(conn: &Connection, id: &str) -> Result<bool, String> {
 }
 
 /// How many items the project's queue holds, without its conversations.
-fn queue_len(conn: &Connection, id: &str) -> Result<usize, String> {
+fn count_queue(conn: &Connection, id: &str) -> Result<usize, String> {
     let sql = "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL";
     conn.query_row(sql, [id], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err)
 }
