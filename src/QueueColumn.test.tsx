@@ -106,8 +106,8 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   vi.mocked(invoke).mockImplementation(quiet);
 });
-// Every command resolves to undefined, but the judge's verdicts to none.
-const quiet = async (cmd: string) => (cmd === "pr_verdicts" ? [] : undefined);
+// Every command resolves to undefined, but the judge's verdicts and the archive to none.
+const quiet = async (cmd: string) => (cmd === "pr_verdicts" || cmd === "list_archived_queue" ? [] : undefined);
 afterEach(() => vi.unstubAllGlobals());
 
 // --- the head ---
@@ -266,7 +266,7 @@ test("opening the archive folds the other sections under headings that close it"
   expect(aside.className).toBe("queue archive-open");
   expect(folds()).toEqual([["false", true], ["true", false]]);
   expect(screen.queryByRole("combobox", { name: /^Concurrent/ })).toBeNull();
-  expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false });
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false, search: null, offset: 0, limit: 100, untilId: null });
   fireEvent.click(btn("Next", heading("Next")));
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   expect(aside.className).toBe("queue");
@@ -292,7 +292,7 @@ test("a link to an archived item opens the archive", async () => {
   rerender({ target: { id: 3, deleted: true } });
   await settle();
   expect(aside.className).toBe("queue archive-open");
-  expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: true });
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: true, search: null, offset: 0, limit: 100, untilId: 3 });
 });
 
 const archived = (over: Partial<ArchivedItem> = {}): ArchivedItem => ({
@@ -360,6 +360,69 @@ test("a link to an archived item opens it and scrolls its row into view", async 
     delete (Element.prototype as Partial<Element>).scrollIntoView;
     delete (Element.prototype as Partial<Element>).getAnimations;
   }
+});
+
+test("the archive loads 100 rows, and the next ones when its end scrolls into view", async () => {
+  let seen: IntersectionObserverCallback = () => {};
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(cb: IntersectionObserverCallback) {
+        seen = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const rows = Array.from({ length: 105 }, (_, n) => archived({ id: 1000 + n, description: `Item ${n}` }));
+  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd !== "list_archived_queue") return quiet(cmd);
+    const { offset, limit } = args as { offset: number; limit: number };
+    return rows.slice(offset, offset + limit);
+  });
+  show();
+  fireEvent.click(btn("Archive"));
+  await settle();
+  const shownRows = () => document.querySelectorAll(".queue-archive [data-id]").length;
+  expect(shownRows()).toBe(100);
+  const more = () => document.querySelector(".queue-archive-more");
+  expect(more()).not.toBeNull();
+  // A second sighting while the page is loading does not ask again.
+  act(() => {
+    seen([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    seen([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+  });
+  await settle();
+  const pages = vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_archived_queue").map(([, a]) => (a as { offset: number }).offset);
+  expect(pages).toEqual([0, 100]);
+  expect(shownRows()).toBe(105);
+  expect(btn("Item 104")).toBeTruthy();
+  expect(more()).toBeNull();
+});
+
+test("the archive search asks for matching titles and says when none match", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) =>
+    cmd === "list_archived_queue" ? ((args as { search: string | null }).search ? [] : [archived({ id: 70, description: "Fix login" })]) : quiet(cmd),
+  );
+  show();
+  fireEvent.click(btn("Archive"));
+  await settle();
+  expect(btn("Fix login")).toBeTruthy();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search archived titles" }), { target: { value: " zzz " } });
+  await act(() => new Promise((r) => setTimeout(r, 250)));
+  expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("list_archived_queue", { project: "proj", deleted: false, search: "zzz", offset: 0, limit: 100, untilId: null });
+  expect(screen.getByText("No titles match.")).toBeTruthy();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+  await act(() => new Promise((r) => setTimeout(r, 250)));
+  expect(btn("Fix login")).toBeTruthy();
+});
+
+test("the archive with nothing in it says so", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "list_archived_queue" ? [] : quiet(cmd)));
+  show();
+  fireEvent.click(btn("Archive"));
+  await settle();
+  expect(screen.getByText("Nothing archived yet.")).toBeTruthy();
 });
 
 test("the middle pane shows an archived item's times, report and, for a group's first item, the group's sums", () => {
