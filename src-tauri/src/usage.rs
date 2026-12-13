@@ -92,6 +92,9 @@ pub fn run(what: &str, dir: &Path) -> i32 {
         }
         _ => {
             let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
+            if let (Some(id), Some(size)) = (data["session_id"].as_str(), data["context_window"]["context_window_size"].as_u64()) {
+                record_context_window(dir, id, size);
+            }
             if let Some(a) = account {
                 record_status_line_usage(dir, &a, &data);
             }
@@ -214,6 +217,27 @@ fn stop_file(dir: &Path, session: &str) -> PathBuf {
 
 fn end_file(dir: &Path, session: &str) -> PathBuf {
     dir.join("ends").join(session)
+}
+
+fn window_file(dir: &Path, session: &str) -> PathBuf {
+    dir.join("windows").join(session)
+}
+
+/// Writes the size of session `session`'s context window, in tokens, as Claude Code reports it: the status line's
+/// `context_window.context_window_size` in a terminal, a `result`'s `modelUsage` for an agent run with `claude -p`.
+/// The status line runs at every update, so the file is written only when the size changes.
+pub fn record_context_window(dir: &Path, session: &str, size: u64) {
+    if is_session_id(session) && size > 0 && context_window(dir, session) != Some(size) {
+        write(&window_file(dir, session), &size.to_string());
+    }
+}
+
+/// The size of session `session`'s context window as last recorded, if one was.
+pub fn context_window(dir: &Path, session: &str) -> Option<u64> {
+    if !is_session_id(session) {
+        return None;
+    }
+    std::fs::read_to_string(window_file(dir, session)).ok()?.trim().parse().ok()
 }
 
 /// The error type (`rate_limit`, `server_error`, …) of session `session`'s last failed turn, while nothing came after
@@ -633,6 +657,25 @@ mod tests {
         assert_eq!(read(folder.join("got")), Some(input));
         assert_eq!(harness(&folder, "anything else", None, b"{not json"), 3);
         assert_eq!(read(folder.join("got")).unwrap(), "{not json");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn statusline_records_the_sessions_context_window_size() {
+        let folder = case("context-window");
+        let dir = folder.join("usage");
+        let line = |session: Value, size: Value| harness(&folder, "statusline", None, json!({"cwd": folder, "session_id": session, "context_window": {"context_window_size": size}}).to_string().as_bytes());
+        assert_eq!(line(json!("abc-123"), json!(200000)), 0);
+        assert_eq!(context_window(&dir, "abc-123"), Some(200000));
+        assert_eq!(line(json!("abc-123"), json!(1000000)), 0);
+        assert_eq!(context_window(&dir, "abc-123"), Some(1000000));
+        // A session id that cannot be Claude Code's, or no size: nothing is written.
+        assert_eq!(line(json!("../x"), json!(200000)), 0);
+        assert_eq!(line(json!("s"), json!(null)), 0);
+        assert_eq!(line(json!("t"), json!(0)), 0);
+        let files: Vec<_> = std::fs::read_dir(dir.join("windows")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        assert_eq!(files, ["abc-123"]);
+        assert_eq!(context_window(&dir, "s"), None);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

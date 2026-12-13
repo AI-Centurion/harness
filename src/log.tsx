@@ -5,6 +5,7 @@ import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, CopyBox, Markdown, splitImages } from "./markdown";
 import { AskCard } from "./ask";
 import { DiffBody, type DiffLine } from "./diff";
+import { AgentIcon, ConversationIcon } from "./icons";
 
 // The agent a LogView shows: a queue worker, or the assistant.
 type LogAgent = {
@@ -13,6 +14,8 @@ type LogAgent = {
   // The model of its last assistant turn, and the tokens that turn sent; null with no transcript.
   model?: string | null;
   tokens?: number | null;
+  // The size of its context window in tokens, as Claude Code last reported it; null while not known.
+  contextWindow?: number | null;
   // The agent's own tmux pane (`%<number>`) while tmux lists it, where the message field types; null otherwise.
   pane?: string | null;
   persona?: string | null;
@@ -226,10 +229,13 @@ function LogView({
   const [text, setText] = useDraft(project, `log:${sessionId}`);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  // While the Terminal tab moves a background run into a terminal, or "Back to JSON" runs.
+  // While the Terminal tab moves a background run into a terminal, or another tab moves it back.
   const [switching, setSwitching] = useState(false);
   // Runs in the background, without a terminal; its Terminal tab stops that run and goes on in one (with a handoff).
   const background = !!agent.pane?.startsWith("json:");
+  // Runs in a terminal it can leave: the Transcript and Raw prompt tabs close it and go on with the same session in
+  // the background.
+  const leavesTerminal = handoff?.kind === "terminal" && !!handoff.folder && !!agent.pane && !background;
   // Position in the sent messages while Up/Down recalls them (null = not recalling) and the draft to return to.
   const recall = useRef<number | null>(null);
   const draft = useRef("");
@@ -251,9 +257,41 @@ function LogView({
     invoke<string>("raw_prompt", { itemId }).then(setRaw, (e) => setRawError(String(e)));
   }, [shown, itemId]);
   const pick = (t: "transcript" | "raw") => {
-    setTab(t);
-    onTranscript?.();
+    const show = () => {
+      setTab(t);
+      onTranscript?.();
+    };
+    if (!leavesTerminal || !handoff) return show();
+    setSwitching(true);
+    invoke("back_to_json", { id: handoff.id })
+      .then(show)
+      .catch((e) => setSendError(String(e)))
+      .finally(() => setSwitching(false));
   };
+  const openTerminal = () => {
+    if (!agent.pane || !onTerminal) return;
+    if (!background) return void onTerminal(agent.pane).catch((e) => setSendError(String(e)));
+    if (!handoff) return;
+    setSwitching(true);
+    invoke<string>("open_in_terminal", { id: handoff.id })
+      .then(onTerminal)
+      .catch((e) => setSendError(String(e)))
+      .finally(() => setSwitching(false));
+  };
+  const leave = leavesTerminal ? "Close its terminal and go on with the same session in the background" : undefined;
+  const tabs = [
+    { id: "transcript", label: "Transcript", run: () => pick("transcript"), disabled: switching, title: leave },
+    {
+      id: "terminal",
+      label: "Terminal",
+      run: openTerminal,
+      disabled: switching || !(agent.pane && (!background || handoff)),
+      title: !agent.pane ? "This agent has no tmux pane" : !background ? undefined : handoff ? "Stop the background run and go on in a terminal" : "This agent runs without a terminal",
+    },
+    ...(itemId === undefined ? [] : [{ id: "raw", label: "Raw prompt", run: () => pick("raw"), disabled: switching, title: leave }]),
+  ];
+  // The share of its context window the agent's context holds, as Claude Code's status line shows it.
+  const used = agent.tokens != null && agent.contextWindow ? Math.min(1, agent.tokens / agent.contextWindow) : null;
 
   useEffect(() => {
     // The Assistant before its first message: no transcript yet.
@@ -404,57 +442,40 @@ function LogView({
       }}
     >
       <div className="log-bar">
+        {onTerminal && (conversation ? <ConversationIcon /> : <AgentIcon label="Queue worker" />)}
         {agent.persona && <span className="persona">Persona: {agent.persona}</span>}
         {agent.model && <span className="persona">{agent.model.replace(/^claude-/, "")}</span>}
-        {agent.tokens != null && <span className="persona">{Math.round(agent.tokens / 1000)}k</span>}
-        {assistant?.bar}
-        {handoff?.kind === "terminal" && handoff.folder && agent.pane && !agent.pane.startsWith("json:") && (
-          <button
-            className="close"
-            disabled={switching}
-            title="Close its terminal and go on with the same session without one"
-            onClick={() => {
-              setSwitching(true);
-              invoke("back_to_json", { id: handoff.id })
-                .then(() => onTranscript?.())
-                .catch((e) => setSendError(String(e)))
-                .finally(() => setSwitching(false));
-            }}
-          >
-            Back to JSON
-          </button>
-        )}
-        {onTerminal && (
-          <span className="log-tabs" role="tablist" aria-label="Agent view">
-            <button role="tab" aria-selected={shown === "transcript"} onClick={() => pick("transcript")}>
-              Transcript
-            </button>
-            <button
-              role="tab"
-              aria-selected={shown === "terminal"}
-              disabled={switching || !(agent.pane && (!background || handoff))}
-              title={!agent.pane ? "This agent has no tmux pane" : !background ? undefined : handoff ? "Stop the background run and go on in a terminal" : "This agent runs without a terminal"}
-              onClick={() => {
-                if (!agent.pane) return;
-                if (!background) return void onTerminal(agent.pane).catch((e) => setSendError(String(e)));
-                if (!handoff) return;
-                setSwitching(true);
-                invoke<string>("open_in_terminal", { id: handoff.id })
-                  .then(onTerminal)
-                  .catch((e) => setSendError(String(e)))
-                  .finally(() => setSwitching(false));
-              }}
-            >
-              Terminal
-            </button>
-            {itemId !== undefined && (
-              <button role="tab" aria-selected={shown === "raw"} onClick={() => pick("raw")}>
-                Raw prompt
-              </button>
-            )}
+        {agent.tokens != null && (
+          <span className="persona" title={used === null ? undefined : `${Math.round(used * 100)}% of its ${Math.round(agent.contextWindow! / 1000)}k context window used`}>
+            {Math.round(agent.tokens / 1000)}k
           </span>
         )}
+        {assistant?.bar}
+        {onTerminal && (
+          <>
+            <span className="log-tabs" role="tablist" aria-label="Agent view">
+              {tabs.map((t) => (
+                <button key={t.id} role="tab" aria-selected={shown === t.id} disabled={t.disabled} title={t.title} onClick={t.run}>
+                  {t.label}
+                </button>
+              ))}
+            </span>
+            {/* The phone's tabs (10-phone.css): the shown tab's name, the others in its drop-down. */}
+            <select className="log-tab-menu" aria-label="Agent view" value={shown} disabled={switching} onChange={(e) => tabs.find((t) => t.id === e.target.value)?.run()}>
+              {tabs.map((t) => (
+                <option key={t.id} value={t.id} disabled={t.disabled && t.id !== shown}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </div>
+      {used !== null && (
+        <div className="log-context" role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)}>
+          <span style={{ width: `${used * 100}%` }} />
+        </div>
+      )}
       {shown === "transcript" && (
         <div className="log-toggles">
           <label>

@@ -39,6 +39,21 @@
   font-weight: 600;
 }
 
+/* A dialog moves when dragged by its heading (util.tsx dragDialog); not on the phone, where a dialog is about as wide as the screen. */
+@media (min-width: 701px) {
+  dialog:not(.zoom, .offline) > h2 {
+    cursor: move;
+    user-select: none;
+  }
+}
+
+/* Images added in a dialog (ImageField) at twice the size they have under a message box. */
+dialog .image > .zoom-open > img,
+dialog .image-empty {
+  width: 96px;
+  height: 96px;
+}
+
 .welcome-step {
   display: block;
   margin-bottom: 4px;

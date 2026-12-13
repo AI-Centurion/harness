@@ -1,0 +1,165 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { expect, test, vi } from "vitest";
+import { LogView } from "./log";
+import { dragDialog } from "./util";
+
+// jsdom has no ResizeObserver; the transcript's height keeping does nothing here.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+// Lets the invokes settle and React re-render.
+const settle = () => act(async () => {});
+const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd);
+
+// A queue worker's page: its pane `pane`, run in a terminal (`terminal` kind) or in the background (`json:` pane).
+function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null } = {}) {
+  const onTerminal = vi.fn(async () => {});
+  const onTranscript = vi.fn();
+  const page = (terminal: boolean) => (
+    <LogView
+      sessionId="s1"
+      transcript="s1"
+      agent={{ name: "Fix it", working: false, pane, persona: "dev", model: "claude-opus-4", tokens, contextWindow }}
+      conversation={conversation}
+      onTerminal={onTerminal}
+      handoff={{ id: 12, kind, folder: "/tmp/f" }}
+      terminal={terminal}
+      onTranscript={onTranscript}
+      itemId={12}
+    />
+  );
+  const { rerender } = render(page(terminal));
+  // What MainPane does on `onTranscript`: hides the terminal.
+  const closeTerminal = () => rerender(page(false));
+  return { onTerminal, onTranscript, closeTerminal };
+}
+
+test("persona, model, tokens and the tabs share one row, with no Back to JSON button", () => {
+  view();
+  const bar = screen.getByRole("tablist", { name: "Agent view" }).parentElement!;
+  expect(bar.className).toBe("log-bar");
+  expect(bar.textContent).toContain("Persona: dev");
+  expect(bar.textContent).toContain("opus-4");
+  expect(bar.textContent).toContain("50k");
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Transcript", "Terminal", "Raw prompt"]);
+  expect(screen.queryByRole("button", { name: "Back to JSON" })).toBeNull();
+});
+
+test("a queue worker shows a robot head", () => {
+  view();
+  expect(screen.getByRole("img", { name: "Queue worker" })).toBeTruthy();
+  expect(screen.queryByRole("img", { name: "Chat" })).toBeNull();
+});
+
+test("a conversation shows a chat bubble", () => {
+  view({ conversation: true });
+  expect(screen.getByRole("img", { name: "Chat" })).toBeTruthy();
+  expect(screen.queryByRole("img", { name: "Queue worker" })).toBeNull();
+});
+
+test("Transcript, while the agent is in a terminal, moves it back to the background and closes the terminal", async () => {
+  const { onTranscript, closeTerminal } = view({ terminal: true });
+  fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+  expect(calls("back_to_json")).toEqual([["back_to_json", { id: 12 }]]);
+  await settle();
+  expect(onTranscript).toHaveBeenCalledTimes(1);
+  closeTerminal();
+  expect(screen.getByRole("tab", { name: "Transcript" }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("Raw prompt, while the agent is in a terminal, moves it back too", async () => {
+  const { onTranscript, closeTerminal } = view({ terminal: true });
+  fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
+  expect(calls("back_to_json")).toEqual([["back_to_json", { id: 12 }]]);
+  await settle();
+  expect(onTranscript).toHaveBeenCalledTimes(1);
+  closeTerminal();
+  expect(screen.getByRole("tab", { name: "Raw prompt" }).getAttribute("aria-selected")).toBe("true");
+});
+
+test("a failed move back keeps the terminal and shows the error", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "back_to_json") throw "The agent did not stop.";
+  });
+  const { onTranscript } = view({ terminal: true });
+  fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+  await settle();
+  expect(onTranscript).not.toHaveBeenCalled();
+  expect(screen.getByText(/The agent did not stop\./)).toBeTruthy();
+  vi.mocked(invoke).mockReset();
+});
+
+test("Transcript only switches tabs for an agent in the background", async () => {
+  const { onTranscript } = view({ pane: "json:fix-it", kind: "json" });
+  fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+  await settle();
+  expect(calls("back_to_json")).toEqual([]);
+  expect(onTranscript).toHaveBeenCalledTimes(2);
+});
+
+test("Terminal moves a background agent into a terminal", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "open_in_terminal" ? "%9" : undefined));
+  const { onTerminal } = view({ pane: "json:fix-it", kind: "json" });
+  fireEvent.click(screen.getByRole("tab", { name: "Terminal" }));
+  await settle();
+  expect(calls("open_in_terminal")).toEqual([["open_in_terminal", { id: 12 }]]);
+  expect(onTerminal).toHaveBeenCalledWith("%9");
+  vi.mocked(invoke).mockReset();
+});
+
+test("the phone's drop-down runs the same handler as the tab", async () => {
+  const { onTranscript } = view({ terminal: true });
+  const menu = screen.getByRole("combobox", { name: "Agent view" }) as HTMLSelectElement;
+  expect(menu.value).toBe("terminal");
+  fireEvent.change(menu, { target: { value: "transcript" } });
+  expect(calls("back_to_json")).toEqual([["back_to_json", { id: 12 }]]);
+  await settle();
+  expect(onTranscript).toHaveBeenCalledTimes(1);
+});
+
+test("the context bar is as wide as the share of the context window used", () => {
+  view({ tokens: 50_000, contextWindow: 200_000 });
+  const meter = screen.getByRole("meter", { name: "Context used" });
+  expect(meter.getAttribute("aria-valuenow")).toBe("25");
+  expect((meter.firstElementChild as HTMLElement).style.width).toBe("25%");
+});
+
+test("no context bar while the window's size is not known", () => {
+  view({ contextWindow: null });
+  expect(screen.queryByRole("meter")).toBeNull();
+});
+
+test("a dialog moves when dragged by its heading, and goes back to the middle on closing", () => {
+  document.addEventListener("pointerdown", dragDialog);
+  try {
+    render(
+      <dialog open>
+        <h2>New item</h2>
+        <button>Add</button>
+      </dialog>,
+    );
+    const d = document.querySelector("dialog")!;
+    // jsdom lays nothing out: a 400×300 dialog in the 1024×768 window.
+    d.getBoundingClientRect = () => ({ left: 200, top: 100, right: 600, bottom: 400, width: 400, height: 300, x: 200, y: 100, toJSON() {} });
+    const press = (el: Element, x: number, y: number) => el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: x, clientY: y }));
+    const move = (x: number, y: number) => window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
+    press(screen.getByRole("heading"), 100, 100);
+    move(130, 90);
+    window.dispatchEvent(new MouseEvent("pointerup"));
+    expect(d.style.translate).toBe("30px -10px");
+    // A press on a button inside does not drag.
+    press(screen.getByRole("button"), 100, 100);
+    move(200, 200);
+    window.dispatchEvent(new MouseEvent("pointerup"));
+    expect(d.style.translate).toBe("30px -10px");
+    d.dispatchEvent(new Event("close"));
+    expect(d.style.translate).toBe("");
+  } finally {
+    document.removeEventListener("pointerdown", dragDialog);
+  }
+});

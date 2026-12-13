@@ -324,7 +324,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
             key={`worker-${openWorker.id}`}
             sessionId={openWorker.worker_session_id}
             transcript={openWorker.worker_session_id}
-            agent={{ name: itemTitle(openWorker), working: openWorker.agent_working, pane: openWorker.worker_pane, persona: openWorker.persona, model: openWorker.model, tokens: openWorker.agent_tokens, asked: openWorker.agent_asked ?? workerAsked }}
+            agent={{ name: itemTitle(openWorker), working: openWorker.agent_working, pane: openWorker.worker_pane, persona: openWorker.persona, model: openWorker.model, tokens: openWorker.agent_tokens, contextWindow: openWorker.agent_context_window, asked: openWorker.agent_asked ?? workerAsked }}
             conversation={openWorker.state === "talking"}
             onTerminal={showPane}
             handoff={{ id: openWorker.id, kind: openWorker.agent_kind, folder: openWorker.agent_folder }}

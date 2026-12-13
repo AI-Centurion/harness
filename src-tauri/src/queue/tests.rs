@@ -143,6 +143,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,
+        agent_context_window: None,
         deklonk: None,
         clarify: Vec::new(),
     }
