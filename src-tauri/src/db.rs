@@ -747,7 +747,7 @@ pub fn clear_push_subscriptions(conn: &Connection) -> Result<(), String> {
 }
 
 /// One piece of work in a project's queue: the user's text and images, and the brief the triager wrote (queue.rs).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Default)]
 pub struct QueueItem {
     pub id: i64,
     pub project_id: String,
@@ -857,67 +857,100 @@ pub struct QueueItem {
 
 const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number";
 
+/// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
-    let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
-    Ok(QueueItem {
-        id: r.get(0)?,
-        project_id: r.get(1)?,
-        position: r.get(2)?,
-        state: r.get(3)?,
-        text: r.get(4)?,
-        images: serde_json::from_str(&json(5)?).unwrap_or_default(),
-        description: r.get(6)?,
-        persona: r.get(7)?,
-        model: r.get(8)?,
-        model_reason: r.get(9)?,
-        size: r.get(10)?,
-        overlaps: Vec::new(),
-        note: r.get(12)?,
-        triager_session_id: r.get(13)?,
-        error: r.get(14)?,
-        created_at: r.get(15)?,
-        updated_at: r.get(16)?,
-        worker_pane: r.get(17)?,
-        worker_session_id: r.get(18)?,
-        branch: r.get(19)?,
-        worktree: r.get(20)?,
-        attempts: r.get(21)?,
-        worker_report: r.get(22)?,
-        kind: r.get(23)?,
-        pr_number: r.get(24)?,
-        pr_url: r.get(25)?,
-        pr_folder: r.get(26)?,
-        checks_head: r.get(27)?,
-        pr_failure: r.get(28)?,
-        category: r.get(29)?,
-        added_by: r.get(30)?,
-        overnight: r.get(31)?,
-        merged_prs: r.get::<_, Option<String>>(32)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
-        archived_at: r.get(33)?,
-        deleted: r.get(34)?,
-        mode: r.get(35)?,
-        group_id: r.get(36)?,
-        parent_id: r.get(37)?,
-        spawn_type: r.get(38)?,
-        spawn_kind: r.get(39)?,
-        agent_kind: r.get(40)?,
-        agent_folder: r.get(41)?,
-        name: r.get(42)?,
-        agent_written: r.get(43)?,
-        waiting: r.get(44)?,
-        waiting_since: r.get(45)?,
-        clarify: r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default(),
-        paused: r.get(47)?,
-        agent_number: r.get(48)?,
-        step: None,
-        agent_working: false,
-        agent_asking: false,
-        agent_blocked: None,
-        agent_asked: None,
-        agent_tokens: None,
-        agent_context_window: None,
-        deklonk: None,
-    })
+    let mut item = QueueItem::default();
+    read_request(r, &mut item)?;
+    read_triage(r, &mut item)?;
+    read_worker(r, &mut item)?;
+    read_pull_request(r, &mut item)?;
+    read_archive(r, &mut item)?;
+    read_lineage(r, &mut item)?;
+    read_status(r, &mut item)?;
+    Ok(item)
+}
+
+/// Columns 0 to 5: what the user asked for, and where it sits in the queue.
+fn read_request(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.id = r.get(0)?;
+    item.project_id = r.get(1)?;
+    item.position = r.get(2)?;
+    item.state = r.get(3)?;
+    item.text = r.get(4)?;
+    item.images = serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default();
+    Ok(())
+}
+
+/// Columns 6 to 14: the brief and choices the triager wrote. Column 11, `overlaps`, is no longer read.
+fn read_triage(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.description = r.get(6)?;
+    item.persona = r.get(7)?;
+    item.model = r.get(8)?;
+    item.model_reason = r.get(9)?;
+    item.size = r.get(10)?;
+    item.note = r.get(12)?;
+    item.triager_session_id = r.get(13)?;
+    item.error = r.get(14)?;
+    Ok(())
+}
+
+/// Columns 15 to 22: the item's times and the worker it was given.
+fn read_worker(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.created_at = r.get(15)?;
+    item.updated_at = r.get(16)?;
+    item.worker_pane = r.get(17)?;
+    item.worker_session_id = r.get(18)?;
+    item.branch = r.get(19)?;
+    item.worktree = r.get(20)?;
+    item.attempts = r.get(21)?;
+    item.worker_report = r.get(22)?;
+    Ok(())
+}
+
+/// Columns 23 to 30: the item's pull request, its category, and the conversation that added it.
+fn read_pull_request(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.kind = r.get(23)?;
+    item.pr_number = r.get(24)?;
+    item.pr_url = r.get(25)?;
+    item.pr_folder = r.get(26)?;
+    item.checks_head = r.get(27)?;
+    item.pr_failure = r.get(28)?;
+    item.category = r.get(29)?;
+    item.added_by = r.get(30)?;
+    Ok(())
+}
+
+/// Columns 31 to 35: the overnight switch, the pull requests it cleans up after, and whether and how it left the queue.
+fn read_archive(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.overnight = r.get(31)?;
+    item.merged_prs = r.get::<_, Option<String>>(32)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    item.archived_at = r.get(33)?;
+    item.deleted = r.get(34)?;
+    item.mode = r.get(35)?;
+    Ok(())
+}
+
+/// Columns 36 to 42: the group and parent it was spawned from, its agent, and its name.
+fn read_lineage(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.group_id = r.get(36)?;
+    item.parent_id = r.get(37)?;
+    item.spawn_type = r.get(38)?;
+    item.spawn_kind = r.get(39)?;
+    item.agent_kind = r.get(40)?;
+    item.agent_folder = r.get(41)?;
+    item.name = r.get(42)?;
+    Ok(())
+}
+
+/// Columns 43 to 48: who wrote it, why it waits, the triager's open questions, and its pause and worker number.
+fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.agent_written = r.get(43)?;
+    item.waiting = r.get(44)?;
+    item.waiting_since = r.get(45)?;
+    item.clarify = r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default();
+    item.paused = r.get(47)?;
+    item.agent_number = r.get(48)?;
+    Ok(())
 }
 
 /// A project's queue in order, without its conversations (`talking`), which are not queue work.
@@ -1629,14 +1662,34 @@ pub fn project_metrics(conn: &Connection, project: &str, f: &MetricFilters) -> R
 /// `spawned:<spawn type>`.
 pub fn metric_items(conn: &Connection, project: &str, f: &MetricFilters, figure: &str) -> Result<Vec<Archived>, String> {
     let (kind, arg) = figure.split_once(':').unwrap_or((figure, ""));
-    if kind == "time" {
-        return Ok(kept_items(conn, project, f)?.into_iter().filter(|a| time_figures(a).iter().any(|(k, v)| *k == arg && *v > 0.0)).collect());
+    match kind {
+        "time" => filter_kept_items(conn, project, f, |a| has_time(a, arg)),
+        "day" => filter_kept_items(conn, project, f, |a| finished_on(a, arg)),
+        _ => {
+            let sql = pick_figure_query(kind).ok_or_else(|| format!("No such figure: {figure}"))?;
+            load_selected_items(conn, project, f, sql, arg)
+        }
     }
-    if kind == "day" {
-        let finished = |a: &Archived| a.item.kind.as_deref() != Some("conversation") && archive_day(a) == arg;
-        return Ok(kept_items(conn, project, f)?.into_iter().filter(finished).collect());
-    }
-    let sql = match kind {
+}
+
+/// The items `kept_items` gives that `keep` is true for.
+fn filter_kept_items(conn: &Connection, project: &str, f: &MetricFilters, keep: impl FnMut(&Archived) -> bool) -> Result<Vec<Archived>, String> {
+    Ok(kept_items(conn, project, f)?.into_iter().filter(keep).collect())
+}
+
+/// Whether the item's time `figure` (one of `TIME_FIGURES`) is above zero.
+fn has_time(a: &Archived, figure: &str) -> bool {
+    time_figures(a).iter().any(|(k, v)| *k == figure && *v > 0.0)
+}
+
+/// Whether the item finished, as opposed to being a conversation, on archive day `day`.
+fn finished_on(a: &Archived, day: &str) -> bool {
+    a.item.kind.as_deref() != Some("conversation") && archive_day(a) == day
+}
+
+/// The query, run after `METRIC_SEL`, that selects the ids behind a figure of kind `kind`; None for an unknown kind.
+fn pick_figure_query(kind: &str) -> Option<&'static str> {
+    Some(match kind {
         "finished" => "SELECT id FROM sel WHERE deleted = 0 AND kind IS NOT 'conversation'",
         "discarded" => "SELECT id FROM sel WHERE deleted = 1",
         "conversations" => "SELECT id FROM sel WHERE deleted = 0 AND kind IS 'conversation'",
@@ -1648,8 +1701,12 @@ pub fn metric_items(conn: &Connection, project: &str, f: &MetricFilters, figure:
              WHERE t.tool || ':' || t.program = :arg AND (:model IS NULL OR u.model = :model)"
         }
         "spawned" => "SELECT id FROM queue_items JOIN kept USING (id) WHERE spawn_type = :arg",
-        _ => return Err(format!("No such figure: {figure}")),
-    };
+        _ => return None,
+    })
+}
+
+/// The archived items, discarded ones too, whose ids `sql` selects; `arg` is bound as `:arg` when `sql` uses it.
+fn load_selected_items(conn: &Connection, project: &str, f: &MetricFilters, sql: &str, arg: &str) -> Result<Vec<Archived>, String> {
     let ids: std::collections::HashSet<i64> = metric_rows(conn, project, f, sql, sql.contains(":arg").then_some(arg), |r| r.get(0))?.into_iter().collect();
     Ok(archived_queue_items(conn, project, true, &ArchivePage::ALL)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
 }
@@ -2323,50 +2380,51 @@ fn update(
     with_sessions(conn, project)
 }
 
+/// Fills in what `to_project` leaves empty: the project's linked rows, its settings, and how many items its queue holds.
 fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, String> {
-    let mut stmt = conn
-        .prepare("SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid")
-        .map_err(err)?;
-    project.session_ids = stmt
-        .query_map([&project.id], |r| r.get(0))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err)?;
-    let mut stmt = conn
-        .prepare("SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid")
-        .map_err(err)?;
-    project.project_contexts = stmt
-        .query_map([&project.id], |r| Ok(Folder { path: r.get(0)?, tmux_session: r.get(1)? }))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err)?;
-    let mut stmt = conn.prepare("SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid").map_err(err)?;
-    project.files = stmt
-        .query_map([&project.id], |r| r.get(0))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err)?;
-    let mut stmt = conn
-        .prepare("SELECT path, tmux_session FROM project_cloud_sessions WHERE project_id = ?1 ORDER BY rowid")
-        .map_err(err)?;
-    project.cloud_sessions = stmt
-        .query_map([&project.id], |r| Ok(Folder { path: r.get(0)?, tmux_session: r.get(1)? }))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err)?;
-    project.account = get_setting(conn, &account_key(&project.id))?.filter(|a| !a.is_empty());
-    project.automatic = match get_setting(conn, &automatic_key(&project.id))?.as_deref() {
+    let id = project.id.clone();
+    project.session_ids = read_project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
+    project.project_contexts = read_project_rows(conn, "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
+    project.files = read_project_rows(conn, "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
+    project.cloud_sessions = read_project_rows(conn, "SELECT path, tmux_session FROM project_cloud_sessions WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
+    read_project_settings(conn, &mut project)?;
+    project.queue = count_queue(conn, &id)?;
+    Ok(project)
+}
+
+/// The rows `sql` selects for project `id` (bound as `?1`), each read by `map`.
+fn read_project_rows<T>(conn: &Connection, sql: &str, id: &str, map: impl FnMut(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>, String> {
+    let rows = conn.prepare(sql).map_err(err)?.query_map([id], map).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    Ok(rows)
+}
+
+fn to_folder(r: &Row) -> rusqlite::Result<Folder> {
+    Ok(Folder { path: r.get(0)?, tmux_session: r.get(1)? })
+}
+
+/// The project's account, Automatic, production and Dependabot settings.
+fn read_project_settings(conn: &Connection, project: &mut Project) -> Result<(), String> {
+    let id = &project.id;
+    project.account = get_setting(conn, &account_key(id))?.filter(|a| !a.is_empty());
+    project.automatic = is_automatic(conn, id)?;
+    project.production = get_setting(conn, &production_key(id))?.as_deref() == Some("1");
+    project.dependabot_prs = get_setting(conn, &dependabot_prs_key(id))?.as_deref() != Some("0");
+    project.dependabot_overrides = get_setting(conn, &dependabot_overrides_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    Ok(())
+}
+
+/// The project's own Automatic switch when it has one, else the app-wide one.
+fn is_automatic(conn: &Connection, id: &str) -> Result<bool, String> {
+    Ok(match get_setting(conn, &automatic_key(id))?.as_deref() {
         Some(own) => own == "1",
         None => get_setting(conn, AUTOMATIC)?.as_deref() != Some("false"),
-    };
-    project.production = get_setting(conn, &production_key(&project.id))?.as_deref() == Some("1");
-    project.dependabot_prs = get_setting(conn, &dependabot_prs_key(&project.id))?.as_deref() != Some("0");
-    project.dependabot_overrides =
-        get_setting(conn, &dependabot_overrides_key(&project.id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
-    project.queue = conn
-        .query_row("SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL", [&project.id], |r| r.get::<_, i64>(0))
-        .map_err(err)? as usize;
-    Ok(project)
+    })
+}
+
+/// How many items the project's queue holds, without its conversations.
+fn count_queue(conn: &Connection, id: &str) -> Result<usize, String> {
+    let sql = "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL";
+    conn.query_row(sql, [id], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err)
 }
 
 fn to_project(row: &Row) -> rusqlite::Result<Project> {
