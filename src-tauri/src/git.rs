@@ -620,6 +620,59 @@ pub fn pull_request_image(cwd: &Path, url: &str) -> Result<String, String> {
     data_url(&bytes)
 }
 
+/// Largest text file `pull_request_text` returns.
+const TEXT_MAX: usize = 2 << 20;
+
+/// Whether `reference` can name a commit or branch: letters, digits, `-`, `_`, `.` and `/`, with no empty, `.` or `..` part.
+fn reference_ok(reference: &str) -> bool {
+    reference.split('/').all(|s| !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))
+}
+
+/// Whether `path` names a file inside a repository: relative, with no empty, `.` or `..` part and no control character.
+fn repo_path_ok(path: &str) -> bool {
+    path.split('/').all(|s| !s.is_empty() && s != "." && s != "..") && !path.chars().any(char::is_control)
+}
+
+/// `s` percent-encoded but for letters, digits, `-`, `_`, `.` and `~`, so it reaches GitHub's API as one URL part
+/// (and `gh` sees no `{owner}`-style placeholder in it).
+fn percent_encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The bytes of `path` at commit or branch `reference` in the GitHub repository of `cwd`, fetched with `gh` and so with
+/// the user's GitHub sign-in. A reference or path that `reference_ok` or `repo_path_ok` refuses is refused before `gh` runs.
+fn repo_file(cwd: &Path, reference: &str, path: &str) -> Result<Vec<u8>, String> {
+    if !reference_ok(reference) || !repo_path_ok(path) {
+        return Err("Not a file in this repository.".into());
+    }
+    let path = path.split('/').map(percent_encode).collect::<Vec<_>>().join("/");
+    let endpoint = format!("repos/{{owner}}/{{repo}}/contents/{path}?ref={}", percent_encode(reference));
+    run_bytes("gh", cwd, &["api", "-H", "Accept: application/vnd.github.raw", &endpoint])
+}
+
+/// A pull request's text file at `reference`, for the document view of a Markdown file; bytes that are not UTF-8 show as �.
+pub fn pull_request_text(cwd: &Path, reference: &str, path: &str) -> Result<String, String> {
+    let bytes = repo_file(cwd, reference, path)?;
+    if bytes.len() > TEXT_MAX {
+        return Err(format!("The file is larger than {} MB.", TEXT_MAX >> 20));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A pull request's PNG, JPEG, GIF or WebP file at `reference`, as a `data:` URL: an image file in its diff, or one a
+/// Markdown file in it links to.
+pub fn pull_request_file_image(cwd: &Path, reference: &str, path: &str) -> Result<String, String> {
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if !["png", "jpg", "jpeg", "gif", "webp"].contains(&ext.as_str()) {
+        return Err("Only PNG, JPEG, GIF and WebP files are shown.".into());
+    }
+    let bytes = repo_file(cwd, reference, path)?;
+    if bytes.len() > IMAGE_MAX {
+        return Err(format!("The image is larger than {} MB.", IMAGE_MAX >> 20));
+    }
+    data_url(&bytes)
+}
+
 /// An image's bytes as a `data:` URL, its type read from the bytes, not the name.
 pub fn data_url(bytes: &[u8]) -> Result<String, String> {
     let mime = match bytes {

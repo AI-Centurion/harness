@@ -11,6 +11,7 @@ import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { openLink } from "./util";
 import { ZoomImage } from "./images";
+import { MermaidDiagram } from "./mermaid";
 
 // Files and transcripts keep raw HTML as text (react-markdown's default without rehype-raw). A pull
 // request description renders its HTML through rehype-sanitize's GitHub allow-list. An image shows
@@ -33,15 +34,13 @@ const MD_COMPONENTS: Components = {
       </code>
     );
   },
-  // A code block gets its own copy buttons, holding only its code.
+  // A code block gets its own copy buttons, holding only its code; a ```mermaid block is drawn as its diagram.
   pre: ({ node, children }) => {
     const code = node?.children[0];
-    const text = (code?.type === "element" && code.children[0]?.type === "text" ? code.children[0].value : "").replace(/\n$/, "");
-    return (
-      <CopyBox text={text}>
-        <pre>{children}</pre>
-      </CopyBox>
-    );
+    const element = code?.type === "element" ? code : undefined;
+    const text = (element?.children[0]?.type === "text" ? element.children[0].value : "").replace(/\n$/, "");
+    const mermaid = ([element?.properties.className].flat() as unknown[]).includes("language-mermaid");
+    return <CopyBox text={text}>{mermaid ? <MermaidDiagram source={text} /> : <pre>{children}</pre>}</CopyBox>;
   },
   img: ({ alt }) => <>{alt}</>,
   a: ({ href, children }) =>
@@ -52,27 +51,32 @@ const MD_COMPONENTS: Components = {
     ),
 };
 
-// A description's images, by folder and link, kept for the life of the page so a refresh or a return to the
+// Images fetched from GitHub through the Mac, by `key`, kept for the life of the page so a refresh or a return to the
 // pull request shows them at once; a failure is forgotten, so the next view asks again.
-const prImages = new Map<string, { image: Promise<string>; url?: string }>();
+const fetchedImages = new Map<string, { image: Promise<string>; url?: string }>();
 
-// An image in a pull request description. The Mac fetches it with `gh` (src-tauri/src/git.rs `pull_request_image`)
-// and refuses anything but an image file in this repository, so the page never loads a remote address itself.
-function PrImage({ cwd, src, alt }: { cwd: string; src?: string; alt?: string }) {
-  const key = `${cwd}\n${src}`;
-  const [shown, setShown] = useState<{ url?: string; error?: string }>(() => ({ url: prImages.get(key)?.url }));
+// The image `fetch` gives as a `data:` URL, or why it could not; nothing is fetched while `key` is null.
+function useFetchedImage(key: string | null, fetch: () => Promise<string>) {
+  const [shown, setShown] = useState<{ url?: string; error?: string }>(() => ({ url: key === null ? undefined : fetchedImages.get(key)?.url }));
   useEffect(() => {
-    if (!src) return;
-    let entry = prImages.get(key);
+    if (key === null) return;
+    let entry = fetchedImages.get(key);
     if (!entry) {
-      const e: { image: Promise<string>; url?: string } = { image: invoke<string>("pull_request_image", { cwd, url: src }) };
-      e.image.then((url) => (e.url = url), () => prImages.delete(key));
-      prImages.set(key, (entry = e));
+      const e: { image: Promise<string>; url?: string } = { image: fetch() };
+      e.image.then((url) => (e.url = url), () => fetchedImages.delete(key));
+      fetchedImages.set(key, (entry = e));
     }
     let live = true;
     entry.image.then((url) => live && setShown({ url }), (e) => live && setShown({ error: String(e) }));
     return () => void (live = false);
-  }, [cwd, src, key]);
+  }, [key]);
+  return shown;
+}
+
+// An image in a pull request description. The Mac fetches it with `gh` (src-tauri/src/git.rs `pull_request_image`)
+// and refuses anything but an image file in this repository, so the page never loads a remote address itself.
+function PrImage({ cwd, src, alt }: { cwd: string; src?: string; alt?: string }) {
+  const shown = useFetchedImage(src ? `link\n${cwd}\n${src}` : null, () => invoke<string>("pull_request_image", { cwd, url: src }));
   if (shown.url) return <ZoomImage src={shown.url} alt={alt} loading="lazy" />;
   if (!shown.error) return <>{alt}</>;
   return (
@@ -81,6 +85,41 @@ function PrImage({ cwd, src, alt }: { cwd: string; src?: string; alt?: string })
       <span className="muted"> (image not shown: {shown.error})</span>
     </>
   );
+}
+
+// A file of the repository in `cwd`: its path at a commit or branch.
+type RepoFile = { reference: string; path: string };
+
+// An image file of the repository in `cwd`, fetched from GitHub by the Mac (src-tauri/src/git.rs `pull_request_file_image`).
+function RepoImage({ cwd, reference, path, alt }: RepoFile & { cwd: string; alt?: string }) {
+  const shown = useFetchedImage(`file\n${cwd}\n${reference}\n${path}`, () => invoke<string>("pull_request_file_image", { cwd, reference, path }));
+  if (shown.url) return <ZoomImage src={shown.url} alt={alt} loading="lazy" />;
+  return (
+    <>
+      {alt}
+      {shown.error && <span className="muted"> (image not shown: {shown.error})</span>}
+    </>
+  );
+}
+
+// The repository path an image link in the Markdown file at `file` names: relative to the file's folder, or to the
+// repository's root after a leading `/`. Null for a link with a scheme (`https:`, `data:`) or starting `//`, and for one
+// that climbs out of the repository.
+function repoImagePath(file: string, src: string): string | null {
+  if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(src)) return null;
+  let link: string;
+  try {
+    link = decodeURI(src.split(/[?#]/)[0]);
+  } catch {
+    return null;
+  }
+  const parts = link.startsWith("/") ? [] : file.split("/").slice(0, -1);
+  for (const seg of link.split("/")) {
+    if (seg === "..") {
+      if (parts.pop() === undefined) return null;
+    } else if (seg && seg !== ".") parts.push(seg);
+  }
+  return parts.join("/") || null;
 }
 
 // A sent message's images: Claude Code records each pasted one as `[Image: source: <path>]`, and a queue worker's
@@ -123,12 +162,18 @@ function AttachmentImage({ source }: { source: string }) {
   return <span className="muted">{shown.error ? `Image not shown: ${shown.error}` : "Image"}</span>;
 }
 
-// `cwd`: the repository of a pull request whose description this is; only then are images shown.
-function Markdown({ text, html, cwd }: { text: string; html?: boolean; cwd?: string }) {
-  const components = useMemo<Components>(
-    () => (cwd ? { ...MD_COMPONENTS, img: ({ src, alt }) => <PrImage cwd={cwd} src={typeof src === "string" ? src : undefined} alt={alt} /> } : MD_COMPONENTS),
-    [cwd],
-  );
+// `cwd`: the repository of the pull request whose description or file this is; only then are images shown. `file`: the
+// repository file this text is, so its relative image links show the repository's images at the same commit.
+function Markdown({ text, html, cwd, file }: { text: string; html?: boolean; cwd?: string; file?: RepoFile }) {
+  const components = useMemo<Components>(() => {
+    if (!cwd) return MD_COMPONENTS;
+    const img: Components["img"] = ({ src, alt }) => {
+      const link = typeof src === "string" ? src : undefined;
+      const path = file && link ? repoImagePath(file.path, link) : null;
+      return file && path ? <RepoImage cwd={cwd} reference={file.reference} path={path} alt={alt} /> : <PrImage cwd={cwd} src={link} alt={alt} />;
+    };
+    return { ...MD_COMPONENTS, img };
+  }, [cwd, file?.reference, file?.path]);
   return (
     <div className="md">
       <ReactMarkdown remarkPlugins={MD_PLUGINS} rehypePlugins={html ? MD_HTML_PLUGINS : undefined} components={components}>{text}</ReactMarkdown>
@@ -176,4 +221,4 @@ function CopyBox({ text, children }: { text?: string | null; children: ReactNode
   );
 }
 
-export { AttachmentImage, CopyBox, highlight, lowlight, Markdown, splitImages };
+export { AttachmentImage, CopyBox, highlight, lowlight, Markdown, RepoImage, repoImagePath, splitImages };

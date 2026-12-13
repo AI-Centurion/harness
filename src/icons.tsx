@@ -137,6 +137,19 @@ const FileIcon = () => (
   </Icon>
 );
 
+// Code and a page of text: the two sides of the diff's view switch for a Markdown file.
+const CodeIcon = () => (
+  <Icon>
+    <path d="M4 3 1.5 6 4 9M8 3l2.5 3L8 9" />
+  </Icon>
+);
+
+const DocumentIcon = () => (
+  <Icon>
+    <path d="M3 1.5h4l2.5 2.5v6.5h-6.5zM7 1.5V4h2.5M4.5 6.2h3M4.5 8.2h3" />
+  </Icon>
+);
+
 const ArtifactIcon = () => (
   <Icon>
     <rect x="1.5" y="2" width="9" height="8" rx="1" />
@@ -219,4 +232,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };

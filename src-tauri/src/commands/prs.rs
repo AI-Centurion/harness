@@ -126,6 +126,18 @@ pub(crate) async fn pull_request_image(cwd: String, url: String) -> Result<Strin
     tauri::async_runtime::spawn_blocking(move || git::pull_request_image(Path::new(&cwd), &url)).await.map_err(|e| e.to_string())?
 }
 
+/// `path` at commit or branch `reference` of the repository in `cwd`, as text (see `git::pull_request_text`).
+#[tauri::command]
+pub(crate) async fn pull_request_text(cwd: String, reference: String, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_text(Path::new(&cwd), &reference, &path)).await.map_err(|e| e.to_string())?
+}
+
+/// The image at `path` and commit or branch `reference` of the repository in `cwd` (see `git::pull_request_file_image`).
+#[tauri::command]
+pub(crate) async fn pull_request_file_image(cwd: String, reference: String, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_file_image(Path::new(&cwd), &reference, &path)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub(crate) async fn merge_pull_request(app: AppHandle, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || merge_and_clean(&app, &cwd, number, &head)).await.map_err(|e| e.to_string())?
