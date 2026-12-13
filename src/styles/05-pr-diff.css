@@ -449,3 +449,58 @@
   background: var(--ok);
 }
 
+
+/* The Markdown file's view switch: the code and page icons side by side, the shown one lit. */
+.diff-file h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-file h3 .view-switch {
+  flex: none;
+  width: auto;
+  gap: 0;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.view-switch > span {
+  display: flex;
+  padding: 2px 5px;
+  border-radius: 3px;
+  color: var(--muted);
+}
+
+.view-switch[aria-checked="false"] > .view-code,
+.view-switch[aria-checked="true"] > .view-document {
+  background: var(--border);
+  color: inherit;
+}
+
+.diff-document {
+  margin: 8px 32px 16px;
+  font-weight: normal;
+}
+
+.mermaid {
+  overflow-x: auto;
+}
+
+.diff-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 32px 16px;
+}
+
+.diff-images figure {
+  margin: 0;
+  max-width: 100%;
+}
+
+.diff-images img {
+  max-width: 100%;
+  height: auto;
+}

@@ -299,6 +299,8 @@ fn main() {
             commands::prs::saved_pull_request_diff,
             commands::prs::pull_request_tokens,
             commands::prs::pull_request_image,
+            commands::prs::pull_request_text,
+            commands::prs::pull_request_file_image,
             commands::prs::pull_request_url,
             commands::prs::open_pull_request,
             commands::files::open_url,
