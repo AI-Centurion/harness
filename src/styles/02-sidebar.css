@@ -318,6 +318,12 @@ button.pr-status:hover {
   margin-right: 0;
 }
 
+/* The robot follows the spinner instead of taking the free space at the far end like a row's trailing icon. */
+.pr-status > .icon {
+  margin-left: 0;
+  padding-left: 0;
+}
+
 .pr-status-text {
   white-space: nowrap;
   overflow: hidden;

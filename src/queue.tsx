@@ -337,20 +337,28 @@ function openItemPr(item: QueueItem, onPr: (number: number, cwd: string) => void
   else if (item.pr_url) openLink(item.pr_url);
 }
 
-// A click on the card: an item whose agent asks the user or works opens that agent, or the conversation that asks
-// the triager's questions; an item whose work is done opens its pull request; any other item opens its brief.
-function showItem(item: QueueItem, env: RowContext) {
-  if (item.state === "clarify" || item.state === "working") env.onOpen(item.id);
-  else if (item.pr_number && (item.state === "checks" || item.state === "review")) openItemPr(item, env.onPr);
-  else if (item.state === "checks") env.onOpen(item.id);
-  else env.onOpen(item.id, true);
+type CardTarget = "brief" | "agent" | "pr";
+
+// What a click on the card opens: an item whose agent asks the user or works opens that agent, or the conversation
+// that asks the triager's questions; an item whose work is done opens its pull request; any other item opens its brief.
+function cardTarget(item: QueueItem): CardTarget {
+  if (item.state === "clarify" || item.state === "working") return "agent";
+  if (item.state === "checks" || item.state === "review") return item.pr_number ? "pr" : item.state === "checks" ? "agent" : "brief";
+  return "brief";
 }
+
+function showItem(item: QueueItem, env: RowContext) {
+  const target = cardTarget(item);
+  if (target === "pr") openItemPr(item, env.onPr);
+  else if (target === "brief") env.onOpen(item.id, true);
+  else env.onOpen(item.id);
+}
+
+const TARGET_HINT: Record<CardTarget, string> = { brief: "Show the brief", agent: "Show the agent", pr: "Show the pull request" };
 
 function showItemHint(item: QueueItem) {
   if (item.state === "clarify") return "Show the conversation";
-  if (item.state === "working") return "Show the agent";
-  if ((item.state === "checks" || item.state === "review") && item.pr_number) return "Show the pull request";
-  return item.state === "checks" ? "Show the agent" : "Show the brief";
+  return TARGET_HINT[cardTarget(item)];
 }
 
 // The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
@@ -385,6 +393,58 @@ type RowContext = {
   onPr: (number: number, cwd: string) => void;
 };
 
+const ICON = { width: 12, height: 12, viewBox: "0 0 16 16", fill: "currentColor", "aria-hidden": true, className: "queue-brief-icon" } as const;
+
+const LINK_ICONS: Record<CardTarget, ReactNode> = {
+  brief: (
+    <svg {...ICON}>
+      <path d="M3 1.75C3 .784 3.784 0 4.75 0h4.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-7.5A1.75 1.75 0 0 1 3 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z" />
+    </svg>
+  ),
+  agent: (
+    <svg {...ICON}>
+      <path d="M8 0a.75.75 0 0 1 .75.75V3h3.5c1.243 0 2.25 1.007 2.25 2.25v.25h.25a.75.75 0 0 1 0 1.5H14.5v3.25A2.25 2.25 0 0 1 12.25 12.5h-8.5A2.25 2.25 0 0 1 1.5 10.25V7H1.25a.75.75 0 0 1 0-1.5H1.5v-.25C1.5 4.007 2.507 3 3.75 3h3.5V.75A.75.75 0 0 1 8 0ZM3.75 4.5a.75.75 0 0 0-.75.75v5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-5a.75.75 0 0 0-.75-.75ZM5.5 6.25a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm5 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2ZM5 14.5h6a.75.75 0 0 1 0 1.5H5a.75.75 0 0 1 0-1.5Z" />
+    </svg>
+  ),
+  pr: (
+    <svg {...ICON}>
+      <path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z" />
+    </svg>
+  ),
+};
+
+// An item's brief, agent and pull request, always in this order. One it has none of is disabled; the one a click on
+// the card opens carries a green orb.
+function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
+  const target = cardTarget(item);
+  const links: { key: CardTarget; label: string; enabled: boolean; open: () => void }[] = [
+    { key: "brief", label: "Brief", enabled: item.state !== "triaging" && item.state !== "failed", open: () => env.onOpen(item.id, true) },
+    { key: "agent", label: "Agent", enabled: hasWorker(item) || item.state === "clarify", open: () => env.onOpen(item.id) },
+    { key: "pr", label: item.pr_number ? `PR #${item.pr_number}` : "PR", enabled: !!item.pr_number, open: () => openItemPr(item, env.onPr) },
+  ];
+  return (
+    <span className="queue-badges queue-links">
+      {links.map(({ key, label, enabled, open }) => (
+        <button
+          key={key}
+          className="queue-brief"
+          disabled={!enabled}
+          data-target={key === target || undefined}
+          aria-current={key === target || undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
+        >
+          {LINK_ICONS[key]}
+          {label}
+          {key === target && <span className="link-orb" title="Opens when you click the item" />}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 // The model, persona and size of an item whose worker runs, and its brief, agent and pull request.
 function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   return (
@@ -399,19 +459,7 @@ function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; st
           ))}
         </span>
       </span>
-      <span className="queue-badges">
-        <button className="queue-brief" onClick={() => env.onOpen(item.id, true)}>
-          Brief
-        </button>
-        <button className="queue-brief" onClick={() => env.onOpen(item.id)}>
-          Agent
-        </button>
-        {item.pr_number && (
-          <button className="queue-brief" onClick={() => openItemPr(item, env.onPr)}>
-            PR #{item.pr_number}
-          </button>
-        )}
-      </span>
+      <ItemLinks item={item} env={env} />
     </div>
   );
 }
@@ -431,9 +479,7 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; s
           )}
         </ItemBadges>
       </span>
-      <button className="queue-brief" onClick={() => env.onOpen(item.id, true)}>
-        Brief
-      </button>
+      <ItemLinks item={item} env={env} />
     </div>
   );
 }
@@ -442,7 +488,12 @@ function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   const state = <ItemStateLine item={item} />;
   if (hasWorker(item)) return <WorkerMeta item={item} env={env} state={state} />;
   if (item.state === "queued" || item.state === "hold") return <WaitingMeta item={item} env={env} state={state} />;
-  return state;
+  return (
+    <div className="queue-meta">
+      <span className="queue-lead">{state}</span>
+      <ItemLinks item={item} env={env} />
+    </div>
+  );
 }
 
 function RetryOrDelete({ error, onRetry, onDelete }: { error: string | null; onRetry: () => void; onDelete: () => void }) {
