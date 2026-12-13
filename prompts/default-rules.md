@@ -2,6 +2,7 @@
 
 ## Branches and pull requests
 - Never commit directly to the default branch, and never push to it.
+- Open the pull request early: as soon as the branch has its first commit, push it and open a draft pull request (`gh pr create --draft`). Keep committing and pushing as you work, so the pull request shows how far the work has got. When the work is done, bring its description up to date and mark it ready (`gh pr ready`).
 - Keep pull request descriptions short: what changed and why, what was checked and how, and what was not checked.
 
 ## Working trees
