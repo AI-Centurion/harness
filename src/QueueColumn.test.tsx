@@ -2,63 +2,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ArchivedItemView } from "./metrics";
+import { makeItem } from "./mock/fixtures";
 import { BriefView, QueueColumn } from "./queue";
 import type { ArchivedItem, QueueItem } from "./util";
 
 let nextId = 1;
-const item = (over: Partial<QueueItem> = {}): QueueItem => ({
-  id: nextId++,
-  project_id: "p",
-  state: "queued",
-  text: "Do the thing\nmore",
-  images: [],
-  clarify: [],
-  name: null,
-  description: null,
-  persona: null,
-  model: null,
-  model_reason: null,
-  size: null,
-  overlaps: [],
-  note: null,
-  error: null,
-  updated_at: "",
-  step: null,
-  agent_working: false,
-  agent_asking: false,
-  agent_blocked: null,
-  agent_asked: null,
-  agent_tokens: null,
-  agent_context_window: null,
-  worker_pane: null,
-  agent_kind: null,
-  agent_folder: null,
-  worker_session_id: null,
-  branch: null,
-  worktree: null,
-  worker_report: null,
-  pr_number: null,
-  pr_url: null,
-  pr_folder: null,
-  category: null,
-  added_by: null,
-  overnight: false,
-  paused: false,
-  created_at: "",
-  kind: null,
-  merged_prs: [],
-  deklonk: null,
-  archived_at: null,
-  deleted: false,
-  mode: null,
-  group_id: null,
-  parent_id: null,
-  spawn_type: null,
-  spawn_kind: null,
-  waiting: null,
-  waiting_since: null,
-  ...over,
-});
+const item = (over: Partial<QueueItem> = {}) => makeItem({ id: nextId++, ...over });
 
 type Props = Parameters<typeof QueueColumn>[0];
 const props = (over: Partial<Props> = {}): Props => ({

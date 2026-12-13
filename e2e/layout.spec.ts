@@ -1,0 +1,125 @@
+// Screenshots and layout checks of the UI on the mocked back end (mock.html), for each scenario, at the desktop and
+// phone sizes of playwright.config.ts. `npm run e2e:update` writes the screenshots again after an intended change.
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { NOW, SCENARIOS } from "../src/mock/scenarios";
+
+// The panes that must never scroll sideways, and those whose rows must not clip their text.
+const PANES = ["html", "body", "#nav", "#queue", "main.main"];
+const ROW_PANES = ["#nav", "#queue"];
+// The names of busy-queue's projects that are not archived: the archived group starts shut.
+const projectNames = (page: Page) => page.locator("#nav .row-main .name").filter({ visible: true });
+const UNARCHIVED_PROJECTS = 3;
+
+async function open(page: Page, scenario: string) {
+  // Fixed, so ages ("5 min ago") and the hour bar match the screenshots.
+  await page.clock.setFixedTime(NOW);
+  await page.goto(`?scenario=${scenario}`);
+  await expect(page.locator("#root > *").first()).toBeVisible();
+  // The first polls have answered: the sidebar shows its projects, or the empty sidebar has settled.
+  await page.waitForLoadState("networkidle");
+}
+
+// The visible panes among `selectors` whose content is wider than the pane: they scroll sideways.
+const wide = (page: Page, selectors: string[]) =>
+  page.evaluate(
+    (selectors) =>
+      selectors.flatMap((s) =>
+        [...document.querySelectorAll<HTMLElement>(s)]
+          .filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth)
+          .map((e) => `${s}: ${e.scrollWidth} > ${e.clientWidth}`),
+      ),
+    selectors,
+  );
+
+// Elements under `selectors` that cut off their content: wider content inside a box whose overflow hides it, other
+// than text the CSS ends with an ellipsis on purpose, text kept only for screen readers, and the inert content of a
+// shut panel, which has no height.
+const clipped = (page: Page, selectors: string[]) =>
+  page.evaluate(
+    (selectors) =>
+      selectors.flatMap((s) =>
+        [...document.querySelectorAll<HTMLElement>(`${s} *`)]
+          .filter((e) => {
+            if (!e.checkVisibility() || e.closest(".sr-only, [inert]") || e.scrollWidth <= e.clientWidth + 1) return false;
+            const css = getComputedStyle(e);
+            return css.overflowX !== "visible" && css.textOverflow !== "ellipsis";
+          })
+          .map((e) => `${s} ${e.tagName.toLowerCase()}.${e.className}: ${e.scrollWidth} > ${e.clientWidth} "${e.textContent?.slice(0, 40)}"`),
+      ),
+    selectors,
+  );
+
+// Each of `items` is shown and lies across the viewport's width, not past its left or right edge.
+async function withinWidth(page: Page, items: Locator) {
+  const width = page.viewportSize()!.width;
+  expect(await items.count()).toBeGreaterThan(0);
+  for (const item of await items.all()) {
+    await expect(item).toBeVisible();
+    // Polled, since a drawer may still be sliding in; a pixel of slack for sub-pixel positions.
+    await expect.poll(async () => (await item.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
+    const box = (await item.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+  }
+}
+
+async function checkLayout(page: Page) {
+  expect(await wide(page, PANES)).toEqual([]);
+  expect(await clipped(page, ROW_PANES)).toEqual([]);
+}
+
+for (const scenario of SCENARIOS) {
+  test(`${scenario} looks as it did`, async ({ page }) => {
+    await open(page, scenario);
+    await expect(page).toHaveScreenshot(`${scenario}.png`, { fullPage: true });
+  });
+
+  test(`${scenario} has no sideways scrolling or clipped text`, async ({ page }) => {
+    await open(page, scenario);
+    await checkLayout(page);
+  });
+}
+
+test.describe("desktop", () => {
+  test.skip(({ isMobile }) => isMobile, "the sidebar and queue are drawers on a phone");
+
+  test("busy-queue shows the projects, queue sections and pull request status in view", async ({ page }) => {
+    await open(page, "busy-queue");
+    await expect(projectNames(page)).toHaveCount(UNARCHIVED_PROJECTS);
+    await withinWidth(page, projectNames(page));
+    await withinWidth(page, page.locator("#queue .queue-section"));
+    await expect(page.locator("#queue .queue-section").first()).toBeInViewport();
+    await withinWidth(page, page.locator("#nav .pr-status"));
+    await expect(page.locator("#nav .pr-status").first()).toBeInViewport();
+  });
+
+  test("empty says no project is selected", async ({ page }) => {
+    await open(page, "empty");
+    await expect(page.getByText("No project selected.")).toBeInViewport();
+  });
+
+  test("offline says what could not be loaded", async ({ page }) => {
+    await open(page, "offline");
+    await expect(page.getByText(/back end is not answering/).first()).toBeInViewport();
+  });
+});
+
+test.describe("phone", () => {
+  test.skip(({ isMobile }) => !isMobile, "only a phone shows the sidebar and queue as drawers");
+
+  test("busy-queue's sidebar drawer shows the projects in view", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator(".nav-open-button").click();
+    await expect(projectNames(page)).toHaveCount(UNARCHIVED_PROJECTS);
+    await withinWidth(page, projectNames(page));
+    await checkLayout(page);
+    await expect(page).toHaveScreenshot("busy-queue-sidebar.png", { fullPage: true });
+  });
+
+  test("busy-queue's queue drawer shows the queue sections in view", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.getByRole("button", { name: "Queue of Harness" }).click();
+    await withinWidth(page, page.locator("#queue .queue-section"));
+    await checkLayout(page);
+    await expect(page).toHaveScreenshot("busy-queue-queue.png", { fullPage: true });
+  });
+});
