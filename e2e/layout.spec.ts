@@ -5,10 +5,10 @@ import { NOW, SCENARIOS } from "../src/mock/scenarios";
 
 // The panes that must never scroll sideways, and those whose rows must not clip their text.
 const PANES = ["html", "body", "#nav", "#queue", "main.main"];
-const ROWS = ["#nav", "#queue"];
+const ROW_PANES = ["#nav", "#queue"];
 // The names of busy-queue's projects that are not archived: the archived group starts shut.
 const projectNames = (page: Page) => page.locator("#nav .row-main .name").filter({ visible: true });
-const OPEN_PROJECTS = 3;
+const UNARCHIVED_PROJECTS = 3;
 
 async function open(page: Page, scenario: string) {
   // Fixed, so ages ("5 min ago") and the hour bar match the screenshots.
@@ -64,7 +64,7 @@ async function withinWidth(page: Page, items: Locator) {
 
 async function checkLayout(page: Page) {
   expect(await wide(page, PANES)).toEqual([]);
-  expect(await clipped(page, ROWS)).toEqual([]);
+  expect(await clipped(page, ROW_PANES)).toEqual([]);
 }
 
 for (const scenario of SCENARIOS) {
@@ -84,7 +84,7 @@ test.describe("desktop", () => {
 
   test("busy-queue shows the projects, queue sections and pull request status in view", async ({ page }) => {
     await open(page, "busy-queue");
-    await expect(projectNames(page)).toHaveCount(OPEN_PROJECTS);
+    await expect(projectNames(page)).toHaveCount(UNARCHIVED_PROJECTS);
     await withinWidth(page, projectNames(page));
     await withinWidth(page, page.locator("#queue .queue-section"));
     await expect(page.locator("#queue .queue-section").first()).toBeInViewport();
@@ -109,7 +109,7 @@ test.describe("phone", () => {
   test("busy-queue's sidebar drawer shows the projects in view", async ({ page }) => {
     await open(page, "busy-queue");
     await page.locator(".nav-open-button").click();
-    await expect(projectNames(page)).toHaveCount(OPEN_PROJECTS);
+    await expect(projectNames(page)).toHaveCount(UNARCHIVED_PROJECTS);
     await withinWidth(page, projectNames(page));
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-sidebar.png", { fullPage: true });
