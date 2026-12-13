@@ -1031,6 +1031,40 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
   for (const name of ["Mark done", "Mark failed", "Back to queue"]) expect(screen.queryByRole("button", { name })).toBeNull();
 });
 
+test("Request changes on a queued item holds it, and the note goes to the triager or the item goes back", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
+  let done: (ok: boolean) => void = () => {};
+  const call = vi.fn(async (cmd: string) => (cmd === "revise_queue_item" ? new Promise<boolean>((r) => (done = r)) : true));
+  const brief = (state: QueueItem["state"]) => (
+    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+  );
+  const { rerender } = render(brief("queued"));
+  await settle();
+  fireEvent.click(btn("Request changes"));
+  expect(call).toHaveBeenLastCalledWith("hold_queue_item", { id: 34 });
+  rerender(brief("hold"));
+  await settle();
+  expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
+  expect((btn("Send to triage") as HTMLButtonElement).disabled).toBe(true);
+  const box = screen.getByLabelText("What should change?") as HTMLTextAreaElement;
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+  expect(call).not.toHaveBeenCalledWith("revise_queue_item", expect.anything());
+  fireEvent.change(box, { target: { value: "  Use the other file  " } });
+  // A note the back end refuses stays in the box.
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+  expect(call).toHaveBeenLastCalledWith("revise_queue_item", { id: 34, note: "Use the other file" });
+  await act(async () => done(false));
+  expect(box.value).toBe("  Use the other file  ");
+  fireEvent.click(btn("Send to triage"));
+  expect(call).toHaveBeenLastCalledWith("revise_queue_item", { id: 34, note: "Use the other file" });
+  expect((btn("Sending…") as HTMLButtonElement).disabled).toBe(true);
+  expect((btn("Cancel") as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => done(true));
+  expect(box.value).toBe("");
+  fireEvent.click(btn("Cancel"));
+  expect(call).toHaveBeenLastCalledWith("unhold_queue_item", { id: 34 });
+});
+
 test("while an agent runs the brief shows only the title, the robot and the status", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
