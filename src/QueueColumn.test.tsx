@@ -25,6 +25,7 @@ const item = (over: Partial<QueueItem> = {}): QueueItem => ({
   step: null,
   agent_working: false,
   agent_asking: false,
+  agent_blocked: null,
   agent_asked: null,
   agent_tokens: null,
   worker_pane: null,

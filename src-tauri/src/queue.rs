@@ -422,6 +422,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     }
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let claude = home(app)?.join(".claude");
+    let usage = crate::commands::settings::usage_dir(app)?;
     for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
         // Workers and conversations run in the project's main folder (`start_worker`), so their transcript is there.
         let (Some(s), Some(p)) = (&item.worker_session_id, projects.iter().find(|p| p.id == item.project_id)) else { continue };
@@ -439,6 +440,9 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
                 };
             }
         }
+        let stop = crate::usage::stop_failure(&usage, &dir, s);
+        let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
+        item.agent_blocked = sessions::blocked_reason(item.agent_asking, stop.as_deref(), moves);
     }
     Ok(items)
 }
@@ -1974,25 +1978,44 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
         if !on_auto || starting || !matches!(item.state.as_str(), "working" | "checks" | "talking") {
             continue;
         }
-        let current = if crate::agent::is_json(pane) {
-            crate::agent::account(pane)
-        } else {
-            let Some(session) = tmux::pane_session(pane) else { continue };
-            tmux::account(&session)
-        };
-        let current = current.unwrap_or_else(|| accounts::MAIN.into());
-        if !limited(&current) {
-            continue;
-        }
+        let Some(current) = pane_account(pane) else { continue };
         let next = with_db(&db, |c| accounts::pick(c, Some(accounts::AUTO), &usage))?;
-        if limited(&next) {
+        if !moves_off_limit(on_auto, limited(&current), limited(&next)) {
             continue;
         }
-        if let Err(e) = resume(app, &projects, &item, pane, session_id, &next, None) {
-            eprintln!("queue: item {}: could not move it to {next}: {e}", item.id);
+        match resume(app, &projects, &item, pane, session_id, &next, None) {
+            // Moved: its stop at the limit is dealt with.
+            Ok(()) => crate::usage::clear_stop(&usage, session_id),
+            Err(e) => eprintln!("queue: item {}: could not move it to {next}: {e}", item.id),
         }
     }
     Ok(())
+}
+
+/// The account the agent in `pane` (a tmux pane or a `json:` agent) runs on, the main login when none was given;
+/// None when its tmux pane is gone.
+fn pane_account(pane: &str) -> Option<String> {
+    let current = if crate::agent::is_json(pane) { crate::agent::account(pane) } else { tmux::account(&tmux::pane_session(pane)?) };
+    Some(current.unwrap_or_else(|| accounts::MAIN.into()))
+}
+
+/// Whether `move_off_limits` moves an agent to another account: its project is on Automatic (`on_auto`), its account is
+/// at its usage limit (`limited`), and the account Automatic would pick is not (`next_limited`).
+pub(crate) fn moves_off_limit(on_auto: bool, limited: bool, next_limited: bool) -> bool {
+    on_auto && limited && !next_limited
+}
+
+/// Whether the agent in `pane`, of a project on Automatic when `on_auto`, is one `move_off_limits` moves (or is moving)
+/// off its usage limit.
+fn can_move(app: &AppHandle, usage: &Path, on_auto: bool, pane: &str) -> bool {
+    if !on_auto {
+        return false;
+    }
+    let now = crate::usage::now();
+    let limited = |a: &str| crate::usage::limited_until(usage, a, now).is_some();
+    let Some(current) = pane_account(pane) else { return false };
+    let next = with_db(&app.state::<Db>(), |c| accounts::pick(c, Some(accounts::AUTO), usage));
+    next.is_ok_and(|next| moves_off_limit(on_auto, limited(&current), limited(&next)))
 }
 
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`

@@ -60,6 +60,7 @@ const worker = (wid: number, over: Partial<Worker> = {}): Worker =>
     worker_pane: `%${wid}`,
     agent_working: false,
     agent_asking: false,
+    agent_blocked: null,
     step: null,
     waiting: null,
     deklonk: null,
@@ -98,6 +99,7 @@ type Opts = {
   unread?: Set<string>;
   worktreePrsOnly?: boolean;
   selected?: boolean;
+  waiting?: { questions: number; prs: number; blocked: boolean };
 };
 
 function panel(o: Opts = {}) {
@@ -121,7 +123,7 @@ function panel(o: Opts = {}) {
         project={project(o.project)}
         selected={selected}
         rows={rows}
-        waiting={{ questions: 0, prs: 0 }}
+        waiting={o.waiting ?? { questions: 0, prs: 0, blocked: false }}
         unread={o.unread ?? new Set()}
         onSelect={cb.onSelect}
         onRename={async () => null}
@@ -248,6 +250,26 @@ test("a row with no checks gets a blank mark when another row has one", async ()
   panel();
   await screen.findByText("#1 b1");
   expect(prButton("#1 b1").querySelector("span.mark")).toBeTruthy();
+});
+
+test("a blocked agent's dot and the project's count pulse; an agent that only asks keeps a steady dot", async () => {
+  backend({ pull_requests: () => [] });
+  panel({
+    waiting: { questions: 2, prs: 0, blocked: true },
+    workers: [worker(1, { agent_asking: true, agent_blocked: "Waiting for your answer" }), worker(2, { agent_blocked: "Stopped at its usage limit" }), worker(3)],
+  });
+  await settle();
+  expect(document.querySelector(".waiting")!.className).toBe("waiting blocked");
+  expect(screen.getByRole("img", { name: "Waiting for your answer" }).className).toBe("dot blocked");
+  expect(screen.getByRole("img", { name: "Stopped at its usage limit" }).className).toBe("dot blocked");
+  expect(document.querySelectorAll(".agent-row .dot")).toHaveLength(2);
+});
+
+test("a count of pull requests alone stays steady red", async () => {
+  backend({ pull_requests: () => [] });
+  panel({ waiting: { questions: 0, prs: 1, blocked: false } });
+  await settle();
+  expect(document.querySelector(".waiting")!.className).toBe("waiting");
 });
 
 test("agents on a pull request's branch show their step under the row, and an idle agent shows a waiting mark", async () => {

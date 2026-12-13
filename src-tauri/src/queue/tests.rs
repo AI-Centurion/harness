@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, WAIT};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -139,6 +139,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         step: None,
         agent_working: false,
         agent_asking: false,
+        agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,
         wait: None,
@@ -849,4 +850,53 @@ fn command_tail_reads_the_prompt_file_then_adds_each_working_tree_once() {
         command_tail(None, "/wt-1", &[own("a", Some("/wt-1")), own("b", None), own("c", Some("/wt-3")), own("d", Some("/wt-4"))]),
         " --add-dir '/wt-1' '/wt-3' '/wt-4'"
     );
+}
+
+/// What `list_all` gives a worker: why it is blocked, from its question, its stop record and whether it can be moved.
+fn blocked(asking: bool, stop: Option<&str>, on_auto: bool, limited: bool, next_limited: bool) -> Option<String> {
+    super::sessions::blocked_reason(asking, stop, moves_off_limit(on_auto, limited, next_limited))
+}
+
+#[test]
+fn a_worker_asking_a_question_is_blocked() {
+    assert_eq!(blocked(true, None, true, false, false).as_deref(), Some("Waiting for your answer"));
+    assert_eq!(blocked(false, None, true, false, false), None);
+}
+
+#[test]
+fn a_worker_stopped_by_a_failed_turn_is_blocked_until_its_transcript_goes_on() {
+    let dir = std::env::temp_dir().join(format!("harness-stop-{}", uuid::Uuid::new_v4()));
+    let (usage, records) = (dir.join("usage"), dir.join("records"));
+    std::fs::create_dir_all(usage.join("stops")).unwrap();
+    std::fs::create_dir_all(&records).unwrap();
+    let id = "0f6c2b1e-0000-4000-8000-000000000001";
+    let line = |kind: &str, model: &str, time: &str| json!({"type": kind, "timestamp": time, "message": {"model": model, "content": "x"}}).to_string() + "\n";
+    // 2026-01-01T00:00:00Z is 1767225600.
+    let transcript = line("user", "", "2026-01-01T00:00:00Z") + &line("assistant", "<synthetic>", "2026-01-01T00:00:10Z");
+    std::fs::write(records.join(format!("{id}.jsonl")), &transcript).unwrap();
+    std::fs::write(usage.join("stops").join(id), "1767225605.5 server_error").unwrap();
+    let stop = crate::usage::stop_failure(&usage, &records, id);
+    assert_eq!(stop.as_deref(), Some("server_error"));
+    assert_eq!(blocked(false, stop.as_deref(), true, false, false).as_deref(), Some("Stopped by an error (server error)"));
+    // The user's next prompt is written after the failure: the record is forgotten.
+    std::fs::write(records.join(format!("{id}.jsonl")), transcript + &line("user", "", "2026-01-01T00:01:00Z")).unwrap();
+    assert_eq!(crate::usage::stop_failure(&usage, &records, id), None);
+    assert!(!usage.join("stops").join(id).exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_usage_limit_stop_on_automatic_with_another_account_free_is_not_blocked() {
+    assert_eq!(blocked(false, Some("rate_limit"), true, true, false), None);
+}
+
+#[test]
+fn a_usage_limit_stop_is_blocked_once_no_account_is_free_or_the_project_is_not_on_automatic() {
+    let stuck = Some("Stopped at its usage limit");
+    // Every account at its limit.
+    assert_eq!(blocked(false, Some("rate_limit"), true, true, true).as_deref(), stuck);
+    // Not on Automatic, though another account is free.
+    assert_eq!(blocked(false, Some("rate_limit"), false, true, false).as_deref(), stuck);
+    // Its account's limit has reset, so Harness does not move it, but it stays stopped.
+    assert_eq!(blocked(false, Some("rate_limit"), true, false, false).as_deref(), stuck);
 }

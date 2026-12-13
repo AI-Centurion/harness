@@ -7,11 +7,16 @@ import { AskCard } from "./ask";
 import { Markdown } from "./markdown";
 import { ArchiveRow } from "./metrics";
 
-// A small dot on the row that needs the user: red where something waits on them, blue where something changed that they have not opened.
-const DOT_LABELS = { asking: "Waiting for you", ready: "Ready to merge", unread: "Unread" };
-const Dot = ({ kind }: { kind: keyof typeof DOT_LABELS }) => (
-  <span className={kind === "unread" ? "dot unread" : "dot"} role="img" aria-label={DOT_LABELS[kind]} title={DOT_LABELS[kind]} />
+// A small dot on the row that needs the user: red where something waits on them, pulsing red where an agent has
+// stopped until they act (`label` says why), blue where something changed that they have not opened.
+const DOT_LABELS = { asking: "Waiting for you", blocked: "Stopped until you act", ready: "Ready to merge", unread: "Unread" };
+const Dot = ({ kind, label = DOT_LABELS[kind] }: { kind: keyof typeof DOT_LABELS; label?: string }) => (
+  <span className={kind === "unread" || kind === "blocked" ? `dot ${kind}` : "dot"} role="img" aria-label={label} title={label} />
 );
+
+// The red dot of an agent's row: pulsing while it is blocked (`blocked`, its reason), steady while it only asks.
+const AgentDot = ({ asking, blocked }: { asking: boolean; blocked?: string | null }) =>
+  blocked ? <Dot kind="blocked" label={blocked} /> : asking ? <Dot kind="asking" /> : null;
 const SIZES = ["paper cut", "small", "large", "x-large"];
 
 // How far a queue item has come, for its blue dot: 1 once it is briefed, 2 once its pull request is open, 3 once it is
@@ -250,7 +255,7 @@ const asksUser = (item: QueueItem) => item.agent_asking || item.state === "clari
 function ItemDots({ item, unread }: { item: QueueItem; unread: Set<string> }) {
   return (
     <>
-      {asksUser(item) && <Dot kind="asking" />}
+      <AgentDot asking={asksUser(item)} blocked={item.agent_blocked} />
       {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
       {item.waiting && <SadPanda reason={item.waiting} />}
     </>
@@ -295,7 +300,7 @@ function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | null, ope
 
 function tileTitle(item: QueueItem, unread: Set<string>) {
   const kind = item.category && CATEGORY_LABEL[item.category];
-  return [`T${item.id}`, asksUser(item) && DOT_LABELS.asking, unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
+  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
 }
 
 // An item's pull request: in Harness when its folder is on this Mac, else in the browser.
@@ -1221,4 +1226,4 @@ function BriefView({
   );
 }
 
-export { ArchiveItemDialog, BriefView, DeleteItemDialog, Dot, itemRank, NewItemDialog, QueueColumn, RobotHead, TALK_HINT };
+export { AgentDot, ArchiveItemDialog, BriefView, DeleteItemDialog, Dot, itemRank, NewItemDialog, QueueColumn, RobotHead, TALK_HINT };

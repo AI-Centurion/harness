@@ -1155,11 +1155,13 @@ export default function App() {
     return {
       questions: [...rows.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id), ...clarify.map((i) => i.id)],
       prs,
+      // An agent of the project has stopped until the user acts: the count pulses.
+      blocked: rows.some((r) => !!r.session.blocked) || workers.some((w) => w.project_id === p.id && !!w.agent_blocked),
     };
   };
   const waiting = (p: Project) => {
     const t = waitingTargets(p);
-    return { questions: t.questions.length, prs: t.prs.length };
+    return { questions: t.questions.length, prs: t.prs.length, blocked: t.blocked };
   };
   // The one thing a click on project `p` opens: its only red item when nothing is blue, or its only blue item when
   // nothing is red; a view, or a queue item's id. Null for anything else.
