@@ -58,9 +58,11 @@ const worker = (id: number, over: Partial<QueueItem> = {}) =>
   ({ id, text: `item ${id}`, description: null, state: "working", branch: "feat-x", worker_pane: `%${id}`, step: null, agent_working: false, deklonk: null, kind: null, merged_prs: [], ...over }) as unknown as QueueItem;
 
 let on: { onMerged: Mock<() => void>; onOpenPr: Mock<(number: number) => void>; onSent: Mock<() => void>; onWorker: Mock<(id: number) => void> };
+let chat: { error: string | null; onOpen: Mock<() => void>; onStart: Mock<(text: string, images: string[], model?: string) => Promise<boolean>> };
 function view(props: Props = {}) {
   on = { onMerged: vi.fn(), onOpenPr: vi.fn(), onSent: vi.fn(), onWorker: vi.fn() };
-  return render(<DiffView project="p" cwd="/src/widgets" number={5} workers={[]} production={false} multi={false} {...on} {...props} />);
+  chat = { error: null, onOpen: vi.fn(), onStart: vi.fn(async () => true) };
+  return render(<DiffView project="p" name="widgets" cwd="/src/widgets" number={5} workers={[]} production={false} multi={false} chat={chat} {...on} {...props} />);
 }
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const status = () => screen.getAllByRole("status").map((s) => s.textContent);
@@ -850,4 +852,62 @@ test("no commit list for an empty or missing list", async () => {
   view();
   await screen.findByRole("button", { name: "Merge" });
   expect(screen.queryByRole("button", { name: /commits?/ })).toBeNull();
+});
+
+test.each(["OPEN", "MERGED", "CLOSED"])("a %s pull request has Chat, which opens the chat dialog headed with its number and title", async (state) => {
+  backend({ pull_request_diff: () => prd({ state }) });
+  view();
+  fireEvent.click(await screen.findByRole("button", { name: "Chat" }));
+  expect(chat.onOpen).toHaveBeenCalled();
+  const dialog = screen.getByRole("dialog");
+  expect(dialog.textContent).toContain("#5 Add things");
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Why this?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(chat.onStart).toHaveBeenCalled());
+  expect(chat.onStart.mock.calls[0][0]).toMatch(/^About pull request #5 \(Add things, branch feat-x, .*\):\n\nWhy this\?$/);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(button("Chat"));
+});
+
+const PIN_LABELS = ["Repository", "Branches", "Files changed", "Commits", "Opened", "Tokens", "Reviewers", "Agents", "Checks"];
+
+test("Info lists every fact with a pin, all pinned by default, and closes on Escape", async () => {
+  view();
+  fireEvent.click(await screen.findByRole("button", { name: "Info" }));
+  const pins = screen.getAllByRole("button", { name: /^Pin / });
+  expect(pins.map((p) => p.getAttribute("aria-label"))).toEqual(PIN_LABELS.map((l) => `Pin ${l}`));
+  expect(pins.every((p) => p.getAttribute("aria-pressed") === "true")).toBe(true);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("list", { name: "Pull request info" })).toBeNull();
+});
+
+test.each([
+  ["OPEN", false],
+  ["MERGED", true],
+])("unpinning a fact on a %s pull request hides it from the page and saves it with closed %s", async (state, closed) => {
+  backend({ pull_request_diff: () => prd({ state }), set_pr_pins: ({ id }: { id: string }) => (closed ? { open_unpinned: [], closed_unpinned: [id] } : { open_unpinned: [id], closed_unpinned: [] }) });
+  view();
+  const meta = () => document.querySelector(".pr-meta")!.textContent;
+  await waitFor(() => expect(meta()).toContain("Repository acme/widgets"));
+  fireEvent.click(button("Info"));
+  fireEvent.click(button("Pin Repository"));
+  expect(calls("set_pr_pins")).toEqual([{ closed, id: "repository", pinned: false }]);
+  expect(meta()).not.toContain("Repository");
+  expect(button("Pin Repository").getAttribute("aria-pressed")).toBe("false");
+  // Still listed under Info.
+  expect(screen.getByRole("list", { name: "Pull request info" }).textContent).toContain("Repository acme/widgets");
+});
+
+test("an open pull request hides only the facts unpinned for open pull requests", async () => {
+  backend({ get_pr_pins: () => ({ open_unpinned: ["files"], closed_unpinned: ["repository"] }) });
+  view();
+  await waitFor(() => expect(document.querySelector(".pr-meta")!.textContent).not.toContain("files changed"));
+  expect(document.querySelector(".pr-meta")!.textContent).toContain("Repository acme/widgets");
+});
+
+test("a closed pull request hides the facts unpinned for closed pull requests", async () => {
+  backend({ pull_request_diff: () => prd({ state: "CLOSED" }), get_pr_pins: () => ({ open_unpinned: ["files"], closed_unpinned: ["repository"] }) });
+  view();
+  await waitFor(() => expect(document.querySelector(".pr-meta")!.textContent).not.toContain("Repository"));
+  expect(document.querySelector(".pr-meta")!.textContent).toContain("files changed");
 });
