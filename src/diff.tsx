@@ -423,8 +423,7 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
   const files = useKeptFiles(pr);
   const description = useDescription(pr.body, cwd);
-  const [asking, setAsking] = useState(false);
-  const requestButton = useRef<HTMLButtonElement>(null);
+  const asking = useDialogButton();
   const [openError, setOpenError] = useState<string | null>(null);
   const approval = useApproval(cwd, number);
   const buttons = useIdleButtons();
@@ -432,8 +431,7 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
   const deklonk = deklonkOn(workers, pr.headRefName);
   const holder = findChecksHolder(workers, pr.headRefName);
   const request = makeRequestSender(cwd, number, pr, ref, holder);
-  const [chatting, setChatting] = useState(false);
-  const chatButton = useRef<HTMLButtonElement>(null);
+  const chatting = useDialogButton();
   const pins = usePrPins();
   const facts: FactContext = { pr, files, tokens, closed, busy: workOn(workers, pr.headRefName), onOpenPr, onWorker };
   const unpinned = pins.unpinned(closed);
@@ -445,61 +443,89 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
           <div className="actions">
             <MergeControls pr={pr} flow={flow} deklonk={deklonk} production={production} request={request} buttons={buttons} />
             {!closed && <ApproveButton pr={pr} approval={approval} />}
-            <button
-              className="open github"
-              onClick={() => invoke("open_pull_request", { cwd, number }).then(() => setOpenError(null), (e) => setOpenError(String(e)))}
-              aria-label="Open on GitHub"
-              title="Open on GitHub"
-            >
-              <GitHubIcon />
-              <ExternalIcon />
-            </button>
+            <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
             {!closed && (
-              <button ref={requestButton} className="open" onClick={() => setAsking(true)}>
+              <button ref={asking.button} className="open" onClick={asking.show}>
                 Request changes
               </button>
             )}
-            <button ref={chatButton} className="open" onClick={() => (chat.onOpen(), setChatting(true))}>
+            <button ref={chatting.button} className="open" onClick={() => (chat.onOpen(), chatting.show())}>
               Chat
             </button>
             <InfoDropdown facts={facts} unpinned={unpinned} onPin={(id, pinned) => pins.set(closed, id, pinned)} />
           </div>
-          <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, refreshError && `Could not refresh this pull request: ${refreshError}`]} />
+          <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, describeRefreshError(refreshError)]} />
           <PinnedFacts facts={facts} unpinned={unpinned} />
         </header>
         {description && <div className="pr-description">{description}</div>}
         <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName }} />
       </div>
-      {asking && (
-        <RequestDialog
-          project={project}
-          draft={`request:${cwd}#${number}`}
-          label={`What should change in pull request ${ref}?`}
-          note={holder ? "Sent to the agent working on this pull request." : "Added to the front of the project's queue."}
-          onSend={request}
-          onSent={onSent}
-          onClose={() => {
-            setAsking(false);
-            requestButton.current?.focus();
-          }}
-        />
+      {asking.open && (
+        <RequestChangesDialog project={project} cwd={cwd} number={number} reference={ref} holder={holder} request={request} onSent={onSent} onClose={asking.close} />
       )}
-      {chatting && (
-        <NewItemDialog
-          project={project}
-          name={name}
-          talk
-          subject={`${ref} ${pr.title}`}
-          draft={`talk:${cwd}#${number}`}
-          error={chat.error}
-          onAdd={(text, images, model) => chat.onStart(`About pull request ${ref} (${pr.title}, branch ${pr.headRefName}, ${pr.url}):\n\n${text}`, images, model)}
-          onClose={() => {
-            setChatting(false);
-            chatButton.current?.focus();
-          }}
-        />
-      )}
+      {chatting.open && <PrChatDialog project={project} name={name} cwd={cwd} number={number} reference={ref} pr={pr} chat={chat} onClose={chatting.close} />}
     </div>
+  );
+}
+
+const describeRefreshError = (error: string | null) => error && `Could not refresh this pull request: ${error}`;
+
+// The state of a dialog opened from `button`, which gets the focus back when the dialog closes.
+function useDialogButton() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const show = () => setOpen(true);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return { open, button, show, close };
+}
+
+// `onError` gets the failure, or null once opening works.
+function OpenOnGitHubButton({ cwd, number, onError }: { cwd: string; number: number; onError: (error: string | null) => void }) {
+  return (
+    <button
+      className="open github"
+      onClick={() => invoke("open_pull_request", { cwd, number }).then(() => onError(null), (e) => onError(String(e)))}
+      aria-label="Open on GitHub"
+      title="Open on GitHub"
+    >
+      <GitHubIcon />
+      <ExternalIcon />
+    </button>
+  );
+}
+
+type PrDialogProps = { project: string; cwd: string; number: number; reference: string; onClose: () => void };
+
+// `holder`: the worker kept for this pull request, which gets the request in place of the queue.
+function RequestChangesDialog({ project, cwd, number, reference, holder, request, onSent, onClose }: PrDialogProps & { holder: QueueItem | undefined; request: SendRequest; onSent: () => void }) {
+  return (
+    <RequestDialog
+      project={project}
+      draft={`request:${cwd}#${number}`}
+      label={`What should change in pull request ${reference}?`}
+      note={holder ? "Sent to the agent working on this pull request." : "Added to the front of the project's queue."}
+      onSend={request}
+      onSent={onSent}
+      onClose={onClose}
+    />
+  );
+}
+
+function PrChatDialog({ project, name, cwd, number, reference, pr, chat, onClose }: PrDialogProps & { name: string; pr: PullRequestDiff; chat: ChatStarter }) {
+  return (
+    <NewItemDialog
+      project={project}
+      name={name}
+      talk
+      subject={`${reference} ${pr.title}`}
+      draft={`talk:${cwd}#${number}`}
+      error={chat.error}
+      onAdd={(text, images, model) => chat.onStart(`About pull request ${reference} (${pr.title}, branch ${pr.headRefName}, ${pr.url}):\n\n${text}`, images, model)}
+      onClose={onClose}
+    />
   );
 }
 
@@ -991,23 +1017,31 @@ function DiffFiles({ files, source }: { files: DiffFile[]; source: FileSource })
 
 type DiffFileSectionProps = { f: DiffFile; source: FileSource; open: boolean; document: boolean; onToggle: () => void; onDocument: () => void };
 
-// A deleted Markdown file has no document at the head commit, so it has no switch.
 function DiffFileSection({ f, source, open, document, onToggle, onDocument }: DiffFileSectionProps) {
-  const switchable = isMarkdown(f.path) && f.status !== "deleted" && !f.binary;
+  const switchable = canShowAsDocument(f);
   return (
     <section className="diff-file">
       <h3>
         <button aria-expanded={open} onClick={onToggle}>
           <span aria-hidden="true">{open ? "▾" : "▸"}</span>
-          <span className="label">{f.status === "renamed" ? `${f.from} → ${f.path}` : f.path}</span>
+          <span className="label">{formatFileLabel(f)}</span>
           {f.status && <span className="status">{f.status}</span>}
           <Counts f={f} />
         </button>
         {switchable && <ViewSwitch document={document} onChange={onDocument} />}
       </h3>
-      {open && (switchable && document ? <FileDocument source={source} path={f.path} /> : <FileChanges f={f} source={source} />)}
+      {open && <FileBody f={f} source={source} document={switchable && document} />}
     </section>
   );
+}
+
+// A deleted Markdown file has no document at the head commit, so it has no switch.
+const canShowAsDocument = (f: DiffFile) => isMarkdown(f.path) && f.status !== "deleted" && !f.binary;
+
+const formatFileLabel = (f: DiffFile) => (f.status === "renamed" ? `${f.from} → ${f.path}` : f.path);
+
+function FileBody({ f, source, document }: { f: DiffFile; source: FileSource; document: boolean }) {
+  return document ? <FileDocument source={source} path={f.path} /> : <FileChanges f={f} source={source} />;
 }
 
 // Switches a Markdown file between its changed lines (the code icon) and the document it renders to (the page icon).
