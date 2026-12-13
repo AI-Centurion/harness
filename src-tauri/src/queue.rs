@@ -893,21 +893,21 @@ pub fn to_start(
     files: &dyn Fn(i64) -> Vec<String>,
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
-    let can_start = |i: &QueueItem, picked: &[&QueueItem]| can_start(i, &busy, picked, limit, files);
+    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit, files);
     let Some(first) = projects.iter().find(|p| items.iter().any(|i| &i.project_id == *p && holds(i))) else {
-        return (start_overnight(projects, items, night, &can_start), None);
+        return (pick_overnight_item(projects, items, night, &can_start), None);
     };
     let count = items.iter().filter(|i| &i.project_id == first && holds(i)).count();
     let at = projects.iter().position(|p| p == first).unwrap_or(0);
     let mut picked: Vec<&QueueItem> = Vec::new();
     for project in projects.iter().skip(at).take(2) {
-        pick_in_order(items.iter().filter(|i| &i.project_id == project), &mut picked, &can_start);
+        pick_project_items(items.iter().filter(|i| &i.project_id == project), &mut picked, &can_start);
     }
     (picked.iter().map(|i| i.id).collect(), Some((first.clone(), count)))
 }
 
 /// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items under `limit`.
-fn can_start(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, files: &dyn Fn(i64) -> Vec<String>) -> bool {
+fn starts_beside(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, files: &dyn Fn(i64) -> Vec<String>) -> bool {
     i.state == "queued" && !i.paused && busy.len() + picked.len() < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
         // A clean-up item saved before Harness cleaned up after merges itself never starts.
         && i.kind.as_deref() != Some("merged")
@@ -915,7 +915,7 @@ fn can_start(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: u
 
 /// With no project holding the queue: at `night`, the first overnight queued item (project order, then queue order),
 /// if it can start; otherwise nothing.
-fn start_overnight(projects: &[String], items: &[QueueItem], night: bool, can_start: &dyn Fn(&QueueItem, &[&QueueItem]) -> bool) -> Vec<i64> {
+fn pick_overnight_item(projects: &[String], items: &[QueueItem], night: bool, can_start: &dyn Fn(&QueueItem, &[&QueueItem]) -> bool) -> Vec<i64> {
     if !night {
         return Vec::new();
     }
@@ -931,7 +931,7 @@ fn takes_place(i: &QueueItem) -> bool {
 
 /// Walks one project's `items` in order, adding to `picked` each that `can_start`, until a draft (`triaging`) or held
 /// (`hold`) item stops the rest.
-fn pick_in_order<'a>(items: impl Iterator<Item = &'a QueueItem>, picked: &mut Vec<&'a QueueItem>, can_start: &dyn Fn(&QueueItem, &[&QueueItem]) -> bool) {
+fn pick_project_items<'a>(items: impl Iterator<Item = &'a QueueItem>, picked: &mut Vec<&'a QueueItem>, can_start: &dyn Fn(&QueueItem, &[&QueueItem]) -> bool) {
     for i in items.filter(|i| takes_place(i)) {
         if matches!(i.state.as_str(), "triaging" | "hold") {
             break;
@@ -1195,13 +1195,13 @@ fn deklonk_ready(body: &str) -> bool {
         }
         let row: Vec<String> = line.trim_matches('|').split('|').map(|c| c.trim().to_lowercase()).collect();
         let Some((function, coverage, crap)) = cols else {
-            cols = table_columns(&row);
+            cols = find_table_columns(&row);
             continue;
         };
-        if skipped_row(&row, function) {
+        if skips_row(&row, function) {
             continue;
         }
-        if after(&row, coverage) != Some(100.0) || !after(&row, crap).is_some_and(|c| c < 10.0) {
+        if read_after_value(&row, coverage) != Some(100.0) || !read_after_value(&row, crap).is_some_and(|c| c < 10.0) {
             return false;
         }
         rows += 1;
@@ -1211,24 +1211,24 @@ fn deklonk_ready(body: &str) -> bool {
 
 /// The (function, coverage, crap) columns of a deklonk table whose header is `row`, one with a Branches column; None for
 /// any other row.
-fn table_columns(row: &[String]) -> Option<(usize, usize, usize)> {
-    column(row, "branches")?;
-    column(row, "function").zip(column(row, "coverage")).zip(column(row, "crap")).map(|((f, c), r)| (f, c, r))
+fn find_table_columns(row: &[String]) -> Option<(usize, usize, usize)> {
+    find_column(row, "branches")?;
+    find_column(row, "function").zip(find_column(row, "coverage")).zip(find_column(row, "crap")).map(|((f, c), r)| (f, c, r))
 }
 
 /// The header cell of `row` that names `name`: one also marked "after", else the first not marked "before".
-fn column(row: &[String], name: &str) -> Option<usize> {
+fn find_column(row: &[String], name: &str) -> Option<usize> {
     let named: Vec<usize> = (0..row.len()).filter(|&i| row[i].contains(name)).collect();
     named.iter().find(|&&i| row[i].contains("after")).or_else(|| named.iter().find(|&&i| !row[i].contains("before"))).copied()
 }
 
 /// Whether table row `row` is the header's separator or a function marked `(before)`.
-fn skipped_row(row: &[String], function: usize) -> bool {
+fn skips_row(row: &[String], function: usize) -> bool {
     row.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) || row.get(function).is_some_and(|f| f.contains("(before)"))
 }
 
 /// The number in cell `i` of `row` after the change: the last of a `before → after` cell, without `*`, `` ` `` or `%`.
-fn after(row: &[String], i: usize) -> Option<f64> {
+fn read_after_value(row: &[String], i: usize) -> Option<f64> {
     let cell = row.get(i)?;
     let cell = cell.rsplit("->").next()?.rsplit('→').next()?;
     cell.trim_matches(|c: char| c.is_whitespace() || matches!(c, '*' | '`' | '%')).parse().ok()
