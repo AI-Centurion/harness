@@ -72,34 +72,47 @@ pub fn run(what: &str, dir: &Path) -> i32 {
     let account = account();
     match what {
         "limit-hit" => {
-            // Refused: at the limit until the most used open window resets, or for five hours when none is known.
             if let Some(a) = account {
-                let now = now();
-                let open = windows(dir, &a).into_iter().filter(|w| w.1 > now);
-                let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
-                write(&file(dir, &a, "hit"), &until.to_string());
+                mark_limit_hit(dir, &a);
             }
             0
         }
         "stop-failure" => {
-            let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
-            if let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) {
-                let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
-                let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-                write(&stop_file(dir, id), &format!("{at} {error}"));
-            }
+            record_failed_turn(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
             0
         }
         _ => {
             let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
-            if let (Some(a), Some(limits)) = (account, data.get("rate_limits")) {
-                // Only the two windows' numbers are kept.
-                let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
-                record(dir, &a, pick("five_hour"), pick("seven_day"));
+            if let Some(a) = account {
+                record_status_line_usage(dir, &a, &data);
             }
             users_status_line(&data, &input)
         }
     }
+}
+
+/// Refused: `account` is at its limit until its most used open window resets, or for five hours when none is known.
+fn mark_limit_hit(dir: &Path, account: &str) {
+    let now = now();
+    let open = windows(dir, account).into_iter().filter(|w| w.1 > now);
+    let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
+    write(&file(dir, account, "hit"), &until.to_string());
+}
+
+/// Writes the time and error type of the failed turn the `StopFailure` hook's input `data` reports, for its session.
+fn record_failed_turn(dir: &Path, data: &Value) {
+    let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) else { return };
+    let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    write(&stop_file(dir, id), &format!("{at} {error}"));
+}
+
+/// Writes `account`'s usage from the status line's input `data`, when it has `rate_limits`: only the two windows'
+/// numbers are kept.
+fn record_status_line_usage(dir: &Path, account: &str, data: &Value) {
+    let Some(limits) = data.get("rate_limits") else { return };
+    let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
+    record(dir, account, pick("five_hour"), pick("seven_day"));
 }
 
 /// Writes `account`'s usage file whole, in the shape `windows` reads: each window `{"used_percentage", "resets_at"}`.
@@ -430,5 +443,139 @@ mod tests {
         assert_eq!(count("a", "s1"), 11);
         assert_eq!(count("b", "s2"), 100);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A fresh folder for one `harness` run: `usage` is the folder Claude Code passes, the rest is the session's.
+    fn case(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("harness-usage-run-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("usage")).unwrap();
+        folder
+    }
+
+    /// Runs `harness <what> <folder>/usage` as Claude Code does, in another process (`run` reads its standard input):
+    /// this test binary again, in `folder`, with `stdin` as its input, `account` as `HARNESS_ACCOUNT`, and `HOME` and
+    /// `CLAUDE_CONFIG_DIR` inside `folder`. Returns its exit code.
+    fn harness(folder: &Path, what: &str, account: Option<&str>, stdin: &[u8]) -> i32 {
+        let mut c = Command::new(std::env::current_exe().unwrap());
+        c.args(["usage::tests::run_in_child", "--exact", "--ignored", "--nocapture", "--quiet"])
+            .current_dir(folder)
+            .env("HARNESS_TEST_RUN", what)
+            .env("HARNESS_TEST_DIR", folder.join("usage"))
+            .env("HOME", folder.join("home"))
+            .env("CLAUDE_CONFIG_DIR", folder.join("config"))
+            .env_remove("HARNESS_ACCOUNT")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null());
+        if let Some(a) = account {
+            c.env("HARNESS_ACCOUNT", a);
+        }
+        let mut child = c.spawn().unwrap();
+        child.stdin.take().unwrap().write_all(stdin).unwrap();
+        child.wait().unwrap().code().unwrap()
+    }
+
+    /// The other side of `harness`: does nothing in a plain test run.
+    #[test]
+    #[ignore = "run by `harness` in a child process"]
+    fn run_in_child() {
+        let (Ok(what), Ok(dir)) = (std::env::var("HARNESS_TEST_RUN"), std::env::var("HARNESS_TEST_DIR")) else { return };
+        std::process::exit(run(&what, Path::new(&dir)));
+    }
+
+    fn read(path: PathBuf) -> Option<String> {
+        std::fs::read_to_string(path).ok()
+    }
+
+    #[test]
+    fn limit_hit_marks_the_account_limited_until_its_most_used_open_window_resets() {
+        let folder = case("limit-hit");
+        let dir = folder.join("usage");
+        let later = now() + 1000;
+        super::record(&dir, "work", Some(json!({"used_percentage": 30.0, "resets_at": later})), Some(json!({"used_percentage": 80.0, "resets_at": later + 500})));
+        assert_eq!(harness(&folder, "limit-hit", Some("work"), b""), 0);
+        assert_eq!(read(dir.join("work.hit")), Some((later + 500).to_string()));
+        // A window that has reset already does not count, however used.
+        super::record(&dir, "work", Some(json!({"used_percentage": 99.0, "resets_at": 1})), Some(json!({"used_percentage": 20.0, "resets_at": later})));
+        assert_eq!(harness(&folder, "limit-hit", Some("work"), b"ignored"), 0);
+        assert_eq!(read(dir.join("work.hit")), Some(later.to_string()));
+        // No window known: five hours from now.
+        let before = now();
+        assert_eq!(harness(&folder, "limit-hit", Some("new"), b""), 0);
+        let until: u64 = read(dir.join("new.hit")).unwrap().parse().unwrap();
+        assert!((before + UNKNOWN_RESET..=now() + UNKNOWN_RESET).contains(&until), "{until}");
+        // No account, or a name the app cannot have given: nothing is written.
+        assert_eq!(harness(&folder, "limit-hit", None, b""), 0);
+        assert_eq!(harness(&folder, "limit-hit", Some("../x"), b""), 0);
+        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        files.sort();
+        assert_eq!(files, ["new.hit", "work.hit", "work.json"]);
+        assert!(!folder.join("x.hit").exists());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn stop_failure_writes_the_time_and_error_type_of_the_sessions_failed_turn() {
+        let folder = case("stop-failure");
+        let stops = folder.join("usage/stops");
+        let fail = |session: Value, error: Value| harness(&folder, "stop-failure", None, json!({"session_id": session, "error": error}).to_string().as_bytes());
+        let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        assert_eq!(fail(json!("abc-123"), json!("rate_limit")), 0);
+        let after = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        let text = read(stops.join("abc-123")).unwrap();
+        let (at, error) = text.split_once(' ').unwrap();
+        let at: f64 = at.parse().unwrap();
+        assert!(before <= at && at <= after, "{text}");
+        assert_eq!(error, "rate_limit");
+        // An error type that is empty, missing, too long or has spaces in it is written as `unknown`.
+        let forty = "e".repeat(40);
+        for (error, written) in [(json!(""), "unknown"), (json!(null), "unknown"), (json!("server error"), "unknown"), (json!(format!("{forty}e")), "unknown"), (json!(forty), forty.as_str())] {
+            assert_eq!(fail(json!("s"), error.clone()), 0);
+            assert_eq!(read(stops.join("s")).unwrap().split_once(' ').unwrap().1, written, "{error}");
+        }
+        // A session id that cannot be Claude Code's, or input that is not JSON: nothing is written.
+        assert_eq!(fail(json!("../x"), json!("rate_limit")), 0);
+        assert_eq!(fail(json!(5), json!("rate_limit")), 0);
+        assert_eq!(harness(&folder, "stop-failure", None, b"{not json"), 0);
+        let mut files: Vec<_> = std::fs::read_dir(&stops).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        files.sort();
+        assert_eq!(files, ["abc-123", "s"]);
+        assert_eq!(std::fs::read_dir(folder.join("usage")).unwrap().count(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn statusline_records_the_two_windows_and_runs_the_users_status_line() {
+        let folder = case("statusline");
+        let dir = folder.join("usage");
+        let input = json!({"cwd": folder, "rate_limits": {
+            "five_hour": {"used_percentage": 12.5, "resets_at": 100, "extra": 1},
+            "seven_day": {"used_percentage": 64, "resets_at": 200}, "other": {}}})
+        .to_string();
+        // With no status line of the user's, nothing runs and it succeeds.
+        assert_eq!(harness(&folder, "statusline", Some("work"), input.as_bytes()), 0);
+        let file: Value = serde_json::from_str(&read(dir.join("work.json")).unwrap()).unwrap();
+        assert_eq!(file, json!({"five_hour": {"used_percentage": 12.5, "resets_at": 100}, "seven_day": {"used_percentage": 64, "resets_at": 200}}));
+        // A window missing is written as null, a number missing too.
+        let input = json!({"cwd": folder, "rate_limits": {"five_hour": {"resets_at": 7}}}).to_string();
+        assert_eq!(harness(&folder, "statusline", Some("work"), input.as_bytes()), 0);
+        let file: Value = serde_json::from_str(&read(dir.join("work.json")).unwrap()).unwrap();
+        assert_eq!(file, json!({"five_hour": {"used_percentage": null, "resets_at": 7}, "seven_day": null}));
+        // No account, a name the app cannot have given, no `rate_limits` or input that is not JSON: no usage file.
+        let limits = json!({"cwd": folder, "rate_limits": {"five_hour": {"used_percentage": 1, "resets_at": 1}}}).to_string();
+        assert_eq!(harness(&folder, "statusline", None, limits.as_bytes()), 0);
+        assert_eq!(harness(&folder, "statusline", Some("../x"), limits.as_bytes()), 0);
+        assert_eq!(harness(&folder, "statusline", Some("other"), json!({"cwd": folder}).to_string().as_bytes()), 0);
+        assert_eq!(harness(&folder, "statusline", Some("other"), b"{not json"), 0);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>(), ["work.json"]);
+        assert!(!folder.join("x.json").exists());
+        // The user's status line gets the same input, whatever it is, and its exit code is the run's.
+        std::fs::create_dir_all(folder.join("config")).unwrap();
+        std::fs::write(folder.join("config/settings.json"), json!({"statusLine": {"type": "command", "command": "cat > got; exit 3"}}).to_string()).unwrap();
+        assert_eq!(harness(&folder, "statusline", Some("work"), input.as_bytes()), 3);
+        assert_eq!(read(folder.join("got")), Some(input));
+        assert_eq!(harness(&folder, "anything else", None, b"{not json"), 3);
+        assert_eq!(read(folder.join("got")).unwrap(), "{not json");
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
