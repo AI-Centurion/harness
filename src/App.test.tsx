@@ -99,6 +99,8 @@ type Backend = {
   listed?: boolean;
   // The conversation open_clarify returns.
   clarifyTalk?: ReturnType<typeof item>;
+  // What get_project_state returns: the view last open in a project, as saved on the back end.
+  state?: { view: unknown };
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -142,6 +144,9 @@ const serve = (b: Backend) =>
       }
       case "open_url":
         return null;
+      case "get_project_state":
+        if (!b.state) throw new Error("not mocked: get_project_state");
+        return b.state;
       default:
         throw new Error(`not mocked: ${cmd}`);
     }
@@ -626,22 +631,14 @@ test.each([
 });
 
 test("a project's saved view on the back end opens at start when it is valid", async () => {
-  serve({ projects: [project("p1", "Alpha")] });
-  const base = vi.mocked(invoke).getMockImplementation()!;
-  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) =>
-    cmd === "get_project_state" ? { view: { session: "b9" } } : base(cmd, args),
-  );
+  serve({ projects: [project("p1", "Alpha")], state: { view: { session: "b9" } } });
   select("p1");
   render(<App />);
   await waitFor(() => expect(stored()).toEqual({ project: "p1", view: { session: "b9" } }));
 });
 
 test("a project's saved view on the back end without its folder is dropped", async () => {
-  serve({ projects: [project("p1", "Alpha")] });
-  const base = vi.mocked(invoke).getMockImplementation()!;
-  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) =>
-    cmd === "get_project_state" ? { view: { session: "project", pr: 4 } } : base(cmd, args),
-  );
+  serve({ projects: [project("p1", "Alpha")], state: { view: { session: "project", pr: 4 } } });
   select("p1");
   render(<App />);
   await waitFor(() => expect(restored("p1")).toBe(true));
