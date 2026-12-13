@@ -543,12 +543,12 @@ fn pane_command(shell: &str, command: &str) -> Vec<String> {
 /// cloud session's ID or claude.ai/code link (see `cloud_session_id`), else `claude --cloud <text>`, which starts a
 /// new cloud session on that task.
 pub fn start_cloud(folder: &str, text: &str, account: &str, token: Option<&str>) -> Result<String, String> {
-    let command = cloud_command(text)?;
+    let command = build_cloud_command(text)?;
     let path = Path::new(folder);
     if !path.is_dir() {
         return Err("This folder no longer exists.".into());
     }
-    let base = cloud_session_name(path);
+    let base = name_cloud_session(path);
     for i in 1..100 {
         let name = if i == 1 { base.clone() } else { format!("{base}-{i}") };
         // new-session refuses a taken name, so an existing session is never touched.
@@ -566,7 +566,7 @@ pub fn start_cloud(folder: &str, text: &str, account: &str, token: Option<&str>)
 
 /// The `claude` command `start_cloud` runs for `text`: `--teleport` for a cloud session's ID or link, else `--cloud`
 /// with `text` as the task. An error for empty text or text starting with `-`.
-fn cloud_command(text: &str) -> Result<String, String> {
+fn build_cloud_command(text: &str) -> Result<String, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("Paste a cloud session's address, or type a task to start a new one.".into());
@@ -583,7 +583,7 @@ fn cloud_command(text: &str) -> Result<String, String> {
 }
 
 /// `harness-cloud-<folder name>`, with every character but letters, digits, `-` and `_` turned into `-`.
-fn cloud_session_name(folder: &Path) -> String {
+fn name_cloud_session(folder: &Path) -> String {
     // tmux reads `.` and `:` in a target as window and pane separators.
     format!("{PREFIX}cloud-{}", folder.file_name().unwrap_or_default().to_string_lossy())
         .chars()
