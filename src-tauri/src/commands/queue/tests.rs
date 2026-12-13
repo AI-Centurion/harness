@@ -219,3 +219,31 @@ fn a_failure_that_cannot_be_recorded_is_returned_for_the_log() {
 fn a_start_that_worked_logs_nothing() {
     assert_eq!(failure_line(7, Ok(())), None);
 }
+
+// write_then_triage: the button returns once the writes are done, and starts the triager only when they worked.
+
+/// Runs `write_then_triage` with no app; the item and session `start` was given, if it ran.
+fn run_button(write: impl FnOnce(&()) -> Result<(i64, String), String> + Send + 'static) -> (Result<(), String>, Option<(i64, String)>) {
+    let started = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let record = started.clone();
+    let result = tauri::async_runtime::block_on(write_then_triage((), write, move |_, id, session| *record.lock().unwrap() = Some((id, session))));
+    let started = started.lock().unwrap().take();
+    (result, started)
+}
+
+#[test]
+fn a_button_whose_writes_worked_starts_the_triager_of_its_item() {
+    assert_eq!(run_button(|_| Ok((7, "s".into()))), (Ok(()), Some((7, "s".to_string()))));
+}
+
+#[test]
+fn a_button_whose_check_fails_returns_the_error_and_starts_nothing() {
+    assert_eq!(run_button(|_| Err("Write what to change.".into())), (Err("Write what to change.".to_string()), None));
+}
+
+#[test]
+fn a_button_whose_writes_panic_returns_an_error_and_starts_nothing() {
+    let (result, started) = run_button(|_| panic!("lost the database"));
+    assert!(result.unwrap_err().contains("panic"));
+    assert_eq!(started, None);
+}
