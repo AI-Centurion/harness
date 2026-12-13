@@ -41,7 +41,6 @@ const item = (over: Partial<QueueItem> = {}): QueueItem => ({
   added_by: null,
   overnight: false,
   paused: false,
-  wait: null,
   created_at: "",
   kind: null,
   merged_prs: [],
@@ -408,15 +407,6 @@ test("the state line marks what waits, what is unread, what waits for a tree, an
   expect(s3.textContent).toBe("T3 QueuedChorePaused");
   expect(s3.querySelector(".kind-paused")!.textContent).toBe("Paused");
   expect(li(3).className).toBe("queue-item queued paused movable");
-});
-
-test("a queued item that may not start yet says how long, unless it is paused", () => {
-  show({ items: [item({ id: 1, wait: 30 }), item({ id: 2, wait: 30, paused: true }), item({ id: 3, state: "hold", wait: 30 })] });
-  expect(li(1).querySelector(".queue-state")!.textContent).toBe("T1 Paused for analysis for 30 s");
-  expect(li(1).className).toBe("queue-item queued delayed movable");
-  expect(li(2).className).toBe("queue-item queued paused movable");
-  expect(li(3).querySelector(".queue-state")!.textContent).toBe("T3 Changing");
-  expect(li(3).className).toBe("queue-item hold");
 });
 
 test("a triaging row spins and says what the triager does", () => {
