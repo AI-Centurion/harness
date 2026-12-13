@@ -22,6 +22,12 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         notify_mac: true,
         auto_update: false,
         agents_at_once: 1,
+        working_trees_total: 8,
+        worker_trees: 4,
+        ram_gb: 16,
+        free_disk_gb: 120,
+        recommended_agents: 4,
+        recommended_trees: 30,
         permission_mode: "",
         agent_mode: "json",
         automatic: false,
@@ -64,7 +70,7 @@ async function saved() {
   const dialogSave = screen.getAllByRole("button", { hidden: true, name: "Save" }).at(-1)!;
   await act(async () => void fireEvent.click(dialogSave));
   const call = vi.mocked(invoke).mock.calls.find(([c]) => c === "save_settings");
-  return call?.[1] as { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]> };
+  return call?.[1] as { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]>; workingTreesTotal: number; workerTrees: number };
 }
 
 test("lists each persona with its badge, description and newer note, and no Delete for Harness's own", async () => {
@@ -225,4 +231,22 @@ test("Keep mine drops the newer default and keeps the user's copy", async () => 
   const sent = await saved();
   expect(sent.personas).toEqual([persona()]);
   expect(sent.newerPending).toEqual([]);
+});
+
+test("General shows the recommendations, and lowering the working trees clamps the split", async () => {
+  await open({ personas: [persona()] });
+  expect(screen.getByText("recommended: RAM 16 GB / 4 = 4")).toBeTruthy();
+  expect(screen.getByText("free disk space 120 GB / 4 GB = 30 working trees")).toBeTruthy();
+  const total = screen.getByRole("spinbutton", { hidden: true, name: "Working trees" }) as HTMLInputElement;
+  const split = screen.getByLabelText("Working trees for queue workers") as HTMLInputElement;
+  fireEvent.change(split, { target: { value: "6" } });
+  fireEvent.change(total, { target: { value: "5" } });
+  expect(split.value).toBe("5");
+  expect(split.max).toBe("5");
+  // Below 4 only while typing: leaving the field makes it 4.
+  fireEvent.change(total, { target: { value: "1" } });
+  fireEvent.blur(total);
+  expect(total.value).toBe("4");
+  const sent = await saved();
+  expect([sent.workingTreesTotal, sent.workerTrees]).toEqual([4, 4]);
 });

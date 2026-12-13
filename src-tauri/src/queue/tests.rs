@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -226,7 +226,7 @@ fn the_working_cap_limits_how_many_items_start() {
     set_working_limit(&c, 9, 4).unwrap();
     assert_eq!(working_limit(&c, 4).unwrap(), 4);
     set_working_limit(&c, 3, 4).unwrap();
-    // "Agents at once" lowered below the cap wins.
+    // "Agents in parallel" lowered below the cap wins.
     assert_eq!(working_limit(&c, 2).unwrap(), 2);
     let projects = vec!["a".to_string()];
     let items = vec![item(1, "a", "queued"), item(2, "a", "queued")];
@@ -234,6 +234,33 @@ fn the_working_cap_limits_how_many_items_start() {
     assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| true, &|_| Vec::new()).0, vec![1]);
     set_working_limit(&c, 0, 4).unwrap();
     assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
+}
+
+#[test]
+fn the_working_trees_split_into_a_worker_pool_and_a_conversation_pool() {
+    let c = db::open(":memory:").unwrap();
+    // Until set: 4 and 4.
+    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (4, 4));
+    db::set_setting(&c, WORKING_TREES_TOTAL, "8").unwrap();
+    db::set_setting(&c, WORKER_TREES, "6").unwrap();
+    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (6, 2));
+    db::set_setting(&c, WORKER_TREES, "0").unwrap();
+    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (0, 8));
+    // A split above the total gives the workers all of it; a total out of range is clamped to 4 to 16.
+    db::set_setting(&c, WORKER_TREES, "12").unwrap();
+    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (8, 0));
+    db::set_setting(&c, WORKING_TREES_TOTAL, "40").unwrap();
+    assert_eq!(working_trees_total(&c).unwrap(), 16);
+    db::set_setting(&c, WORKING_TREES_TOTAL, "2").unwrap();
+    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (4, 0));
+}
+
+#[test]
+fn recommendations_give_one_agent_and_one_working_tree_per_4_gb() {
+    assert_eq!(recommended_agents(36), 9);
+    assert_eq!(recommended_agents(2), 1);
+    assert_eq!(recommended_trees(123), 30);
+    assert_eq!(recommended_trees(3), 0);
 }
 
 #[test]
