@@ -1,9 +1,12 @@
 // The session panel under a project or session row, rendered through ProjectRow with Tauri's back end mocked.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
+import type { ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { readOpen, useQueueState } from "./app/useQueueState";
+import { makeItem } from "./mock/fixtures";
 import { ProjectRow } from "./project";
-import { prCache, type Project, type PullRequest, type Row, type Session, type View, type Worker } from "./util";
+import { prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "./util";
 
 type Handler = (args: any) => unknown;
 
@@ -16,6 +19,11 @@ function backend(handlers: Record<string, Handler> = {}) {
     commented_pull_requests: () => [],
     pr_verdicts: () => [],
     clean_up_merged: () => null,
+    list_queue: () => [],
+    list_all_queue: () => [],
+    queue_ahead: () => null,
+    queue_paused: () => false,
+    queue_working_limit: () => [1, 4],
     ...handlers,
   };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => all[cmd]?.(args)) as typeof invoke);
@@ -100,13 +108,31 @@ type Opts = {
   worktreePrsOnly?: boolean;
   selected?: boolean;
   waiting?: { questions: number; prs: number; blocked: boolean };
+  // Workers and End worker from the queue's own state, as App gives them, with the queue's error line under the row.
+  queue?: boolean;
 };
+
+type QueueState = ReturnType<typeof useQueueState>;
+
+// The queue's state for the test's project, as App holds it, and the queue's error line.
+function WithQueue({ children }: { children: (q: QueueState) => ReactNode }) {
+  const q = useQueueState({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: true, view: null, selectedId: id, contextId: id });
+  return (
+    <>
+      {children(q)}
+      <p className="error" role="alert">
+        {q.queueError}
+      </p>
+    </>
+  );
+}
 
 function panel(o: Opts = {}) {
   const cb = {
     onView: vi.fn(),
     onPrs: vi.fn(),
     onWorker: vi.fn(),
+    onEndWorker: vi.fn(),
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async () => null),
     onRemoveProjectContext: vi.fn(async () => null),
@@ -117,7 +143,7 @@ function panel(o: Opts = {}) {
     ? [{ key: "s", session: o.session, tmux: null, cwds }]
     : [{ key: "p", project: true, tmux: null, cwds }];
   const view = o.view !== undefined ? o.view : o.session ? { session: "s" } : null;
-  const el = (v: View | null, selected = o.selected ?? true) => (
+  const row = (v: View | null, selected: boolean, q?: QueueState) => (
     <ul className="sidebar">
       <ProjectRow
         project={project(o.project)}
@@ -148,12 +174,14 @@ function panel(o: Opts = {}) {
         onView={cb.onView}
         onPrs={cb.onPrs}
         note={null}
-        workers={o.workers}
+        workers={q ? q.workerRows : o.workers}
         openWorker={o.openWorker}
         onWorker={cb.onWorker}
+        onEndWorker={q ? q.endWorker : cb.onEndWorker}
       />
     </ul>
   );
+  const el = (v: View | null, selected = o.selected ?? true) => (o.queue ? <WithQueue>{(q) => row(v, selected, q)}</WithQueue> : row(v, selected));
   const r = render(el(view));
   return { ...cb, ...r, rerender: (v: View | null, selected?: boolean) => r.rerender(el(v, selected)) };
 }
@@ -210,7 +238,7 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   const { onView, onPrs } = panel({ cwds: [cwd] });
   await screen.findByText("#2 b2");
   await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
-  expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3"]);
+  expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3", "#6 b6"]);
   expect(marks("#2 b2")).toEqual(["Ready to merge", "Checks passed", "Would merge by itself: small and green"]);
   expect(marks("#5 b5")).toEqual(["Merged"]);
   expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
@@ -224,8 +252,9 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   expect(prButton("#5 b5").parentElement!.className).toBe("stripe");
   expect(prButton("#2 b2").parentElement!.title).toBe("Title 2");
   expect(screen.getByText("No shared files", { selector: ".pr-branch .label" }).closest("li")!.title).toBe("No shared files");
-  // Shown only past the first five rows, and #6 is the sixth.
-  expect(screen.getByText("1 more…")).toBeTruthy();
+  // #6 is the sixth row and is listed with no button to reveal it.
+  expect(screen.getByText("#6 b6")).toBeTruthy();
+  expect(screen.queryByText(/more…/)).toBeNull();
   expect(onPrs).toHaveBeenCalledWith(cwd, expect.arrayContaining([expect.objectContaining({ number: 6 })]));
   fireEvent.click(prButton("#2 b2"));
   expect(onView).toHaveBeenCalledWith({ session: "p", pr: 2, cwd });
@@ -416,34 +445,34 @@ test("an error clears once the folder answers", async () => {
   }
 });
 
-test("more than five rows fold behind N more…; Show fewer folds them back", async () => {
-  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { checks: { state: "passed", failing: [] } })) });
-  panel();
+test("every involved pull request is listed with no more… button; Show all adds the others and Show fewer hides them", async () => {
+  backend({
+    pull_requests: () => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => pr(i, { involved: i <= 7, checks: { state: "passed", failing: [] } })),
+  });
+  panel({ worktreePrsOnly: true });
   await screen.findByText("#1 b1");
-  expect(prList()).toHaveLength(6);
-  const more = screen.getByText("2 more…").closest("button")!;
-  expect(more.getAttribute("aria-expanded")).toBe("false");
-  expect(more.disabled).toBe(false);
-  expect(more.title).toBe("");
-  expect(more.querySelector("span.mark")).toBeTruthy();
-  fireEvent.click(more);
   expect(prList()).toHaveLength(8);
+  expect(screen.queryByText(/more…/)).toBeNull();
+  expect(screen.queryByText("#8 b8")).toBeNull();
+  const all = screen.getByText("Show all").closest("button")!;
+  expect(all.getAttribute("aria-expanded")).toBe("false");
+  expect(all.querySelector("span.mark")).toBeTruthy();
+  fireEvent.click(all);
+  expect(prList()).toHaveLength(10);
+  expect(screen.getByText("#9 b9")).toBeTruthy();
   const fewer = screen.getByText("Show fewer").closest("button")!;
   expect(fewer.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(fewer);
-  expect(prList()).toHaveLength(6);
+  expect(prList()).toHaveLength(8);
+  expect(screen.queryByText("#8 b8")).toBeNull();
 });
 
-test("an open pull request past the first five keeps the list unfolded", async () => {
-  const cwd = folder("r");
-  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i)) });
-  panel({ cwds: [cwd], view: { session: "p", pr: 7, cwd } });
+test("with the involved-only option off, all pull requests list with no button", async () => {
+  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: false })) });
+  panel();
   await screen.findByText("#1 b1");
-  expect(prList()).toHaveLength(8);
-  const fewer = screen.getByText("Show fewer").closest("button")!;
-  expect(fewer.disabled).toBe(true);
-  expect(fewer.title).toBe("The open pull request is past the first five");
-  expect(fewer.querySelector("span.mark")).toBeNull();
+  expect(screen.getByText("#7 b7")).toBeTruthy();
+  expect(screen.queryByText(/more…|Show all|Show fewer/)).toBeNull();
 });
 
 test("with only my pull requests on, the others come after Show all", async () => {
@@ -485,20 +514,18 @@ test("Dependabot's pull requests count as mine with the project's switch on", as
   expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
 });
 
-test("Show all shows past N more… and stays until the panel closes", async () => {
+test("Show all stays until the panel closes", async () => {
   backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: i < 7 })) });
   const r = panel({ worktreePrsOnly: true });
   await screen.findByText("#1 b1");
-  expect(screen.queryByText("Show all")).toBeNull();
-  fireEvent.click(screen.getByText("1 more…"));
   fireEvent.click(screen.getByText("Show all"));
-  expect(prList()).toHaveLength(8);
+  expect(screen.getByText("#7 b7")).toBeTruthy();
   // Folding the project closes the panel, which folds the list back.
   fireEvent.click(r.container.querySelector("button.name")!);
   fireEvent.click(r.container.querySelector("button.name")!);
   await settle();
-  expect(prList()).toHaveLength(6);
-  expect(screen.getByText("1 more…")).toBeTruthy();
+  expect(screen.queryByText("#7 b7")).toBeNull();
+  expect(screen.getByText("Show all")).toBeTruthy();
 });
 
 test("a closed panel fetches nothing", async () => {
@@ -589,7 +616,7 @@ test("my pull requests with failed checks or a conflict add one item each per he
   expect(`${cwd}\n1` in told).toBe(false);
 });
 
-test("a failing add_finishing_item or localStorage is ignored", async () => {
+test("a failing add_finishing_item shows in the queue's error line, and a failing localStorage is ignored", async () => {
   const cwd = folder("r");
   const setItem = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
@@ -603,10 +630,11 @@ test("a failing add_finishing_item or localStorage is ignored", async () => {
     },
   });
   try {
-    panel({ cwds: [cwd] });
+    panel({ cwds: [cwd], queue: true });
     await screen.findByText("#1 b1");
     await settle();
-    expect(screen.queryByText("no queue")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("The failed checks on #1 could not be queued for fixing: no queue");
+    expect(calls("add_finishing_item")).toHaveLength(1);
   } finally {
     vi.mocked(Storage.prototype.setItem).mockRestore();
   }
@@ -621,13 +649,7 @@ test("cached pull requests show at once, before the folder answers", async () =>
 });
 
 test("Agents lists running workers with their state, marks and end buttons", async () => {
-  const err = vi.spyOn(console, "error").mockImplementation(() => {});
-  backend({
-    end_agent: ({ pane }) => {
-      if (pane === "%2") throw "gone";
-    },
-  });
-  const { onWorker } = panel({
+  const { onWorker, onEndWorker } = panel({
     workers: [
       worker(1, { agent_working: true, step: "Editing files" }),
       worker(2, { state: "talking" }),
@@ -659,10 +681,50 @@ test("Agents lists running workers with their state, marks and end buttons", asy
   expect(end1.title).toBe("End this worker; its item goes to Stopped");
   fireEvent.click(end1);
   fireEvent.click(end2);
+  expect(onEndWorker.mock.calls.map(([w]) => w.id)).toEqual([1, 2]);
+});
+
+// A running item of the test's project in every project's queue.
+const queued = (wid: number, over: Partial<QueueItem> = {}) => makeItem({ id: wid, project_id: id, state: "working", description: `item ${wid}`, worker_pane: `%${wid}`, ...over });
+const endButton = (label: string) => screen.queryByRole("button", { name: `End the worker on ${label}` });
+
+test("End worker takes the worker off Agents at once, while end_agent runs", async () => {
+  backend({ list_all_queue: () => [queued(1), queued(2)], end_agent: () => new Promise(() => {}) });
+  panel({ queue: true });
+  fireEvent.click(await screen.findByRole("button", { name: "End the worker on item 1" }));
+  expect(endButton("item 1")).toBeNull();
+  expect(screen.queryByText("item 1")).toBeNull();
+  expect(endButton("item 2")).toBeTruthy();
+  expect(calls("end_agent")).toEqual([{ pane: "%1" }]);
+});
+
+test("End worker that fails puts the worker back and shows why in the queue's error line", async () => {
+  let ending!: { reject: (e: unknown) => void };
+  backend({ list_all_queue: () => [queued(1)], end_agent: () => new Promise((_, reject) => (ending = { reject })) });
+  panel({ queue: true });
+  fireEvent.click(await screen.findByRole("button", { name: "End the worker on item 1" }));
+  expect(endButton("item 1")).toBeNull();
+  await act(async () => ending.reject("That pane is not an agent's."));
+  expect(endButton("item 1")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("That pane is not an agent's.");
+});
+
+test("End worker that succeeds keeps the worker off Agents until a later load shows it gone", async () => {
+  let load: Promise<QueueItem[]> | QueueItem[] = [queued(1, { state: "checks" })];
+  let landed!: (items: QueueItem[]) => void;
+  backend({
+    list_all_queue: () => load,
+    end_agent: () => void (load = new Promise((resolve) => (landed = resolve))),
+  });
+  panel({ queue: true });
+  fireEvent.click(await screen.findByRole("button", { name: "End the worker on item 1" }));
   await settle();
-  expect(calls("end_agent")).toEqual([{ pane: "%1" }, { pane: "%2" }]);
-  expect(err).toHaveBeenCalledWith("Ending a worker:", "gone");
-  err.mockRestore();
+  // The load after the command is still out: the worker stays off.
+  expect(calls("end_agent")).toHaveLength(1);
+  expect(screen.queryByText("item 1")).toBeNull();
+  await act(async () => landed([queued(1, { state: "checks", worker_pane: null })]));
+  expect(screen.queryByText("item 1")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toBe("");
 });
 
 test("collapsed groups give their counts and dots", async () => {

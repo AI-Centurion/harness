@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
@@ -123,9 +123,6 @@ const treeLabel = (w: Repo["worktrees"][number], holder?: QueueItem) =>
 
 // The state of a pull request's CI checks, in the agent marks' column; a blank of the same width
 // when it has none but another pull request in the list has a mark, so the titles line up.
-// Pull requests shown before the "N more…" button.
-const PR_ROWS = 5;
-
 // The wave's timing: each letter's lightening lasts WAVE_MS (as .wave span in styles.css) and
 // starts WAVE_STEP after the one before.
 const WAVE_MS = 300;
@@ -500,11 +497,11 @@ function queueFixesForPr(cwd: string, p: PullRequest) {
   // the same item a merge's clean-up adds.
   if (p.mergeable === "CONFLICTING" && conflictsTold[told] !== p.headRefOid) {
     conflictsTold[told] = p.headRefOid;
-    void invoke("add_finishing_item", { cwd, kind: "conflict", number: p.number, title: p.title, branch: p.headRefName, note: "" }).catch(() => {});
+    queueFix("conflict", { cwd, number: p.number, title: p.title, branch: p.headRefName, note: "" });
   }
   if (p.checks.state !== "failed" || checksTold[told] === p.headRefOid) return;
   checksTold[told] = p.headRefOid;
-  void invoke("add_finishing_item", { cwd, kind: "checks", number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") }).catch(() => {});
+  queueFix("checks", { cwd, number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") });
 }
 
 // shortcut: only while a panel for the folder is fetching, like the merge clean-up.
@@ -743,16 +740,6 @@ function PrBadges({ p, workers, verdicts, commented }: { p: FolderPr; workers: W
   );
 }
 
-// The first PR_ROWS of the ordered list, or all of it when expanded or when the open one is past them.
-function pagePrs<T extends { pr: FolderPr }>(rows: T[] | undefined, isOpen: (p: FolderPr) => boolean, expanded: boolean) {
-  const listed = rows?.length ?? 0;
-  // The selected pull request stays visible even when it is past the first few.
-  const selectedHidden = !!rows && rows.findIndex((n) => isOpen(n.pr)) >= PR_ROWS;
-  const showAll = expanded || selectedHidden;
-  const visible = rows && (showAll ? rows : rows.slice(0, PR_ROWS));
-  return { listed, selectedHidden, showAll, visible };
-}
-
 // A repo heading before a row whose repo differs from the row above it, and a grouping heading before a row whose repo
 // or heading differs.
 type Headed = { heading?: string; repo?: string };
@@ -760,29 +747,13 @@ const startsRepo = (rows: Headed[], i: number) => rows[i].repo !== undefined && 
 const startsGroup = (rows: Headed[], i: number) =>
   rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading || rows[i - 1].repo !== rows[i].repo);
 
-function MoreButton({ showAll, selectedHidden, gap, hidden, onClick }: { showAll: boolean; selectedHidden: boolean; gap: boolean; hidden: number; onClick: () => void }) {
+// "Show all" adds the pull requests I am not involved in; once they are listed it reads "Show fewer" and takes them out again.
+function ShowAllButton({ all, gap, onClick }: { all: boolean; gap: boolean; onClick: () => void }) {
   return (
     <li>
-      <button
-        className="item muted"
-        aria-expanded={showAll}
-        disabled={selectedHidden}
-        title={selectedHidden ? "The open pull request is past the first five" : undefined}
-        onClick={onClick}
-      >
+      <button className="item muted" aria-expanded={all} onClick={onClick}>
         {gap && <span className="mark" />}
-        <span className="label">{showAll ? "Show fewer" : `${hidden} more…`}</span>
-      </button>
-    </li>
-  );
-}
-
-function ShowAllButton({ gap, onClick }: { gap: boolean; onClick: () => void }) {
-  return (
-    <li>
-      <button className="item muted" onClick={onClick}>
-        {gap && <span className="mark" />}
-        <span className="label">Show all</span>
+        <span className="label">{all ? "Show fewer" : "Show all"}</span>
       </button>
     </li>
   );
@@ -806,17 +777,16 @@ type PrArrangement = {
   all: boolean;
   grouping: PrGrouping;
   cwds: string[];
-  expanded: boolean;
   workers: Worker[];
 };
 
-// The pull requests the list shows, grouped and nested, with the page of them that is visible and the group's count and dot.
-function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, expanded, workers }: PrArrangement) {
+// The pull requests the list shows, grouped and nested, with the group's count and dot.
+function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, workers }: PrArrangement) {
   const { otherPrs, shownPrs } = filterPrs(prs, filtered, (p) => relevant(p) || isOpen(p), all);
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
   const nested = shownPrs && groupPrs(shownPrs, grouping, cwds);
   return {
-    ...pagePrs(nested, isOpen, expanded),
+    visible: nested,
     otherPrs,
     ready,
     count: nested?.length,
@@ -887,15 +857,9 @@ function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, onO
   );
 }
 
-// "N more…" or "Show fewer", then "Show all" while pull requests I am not involved in are left out.
-function PrListFoot({ arranged, all, onMore, onShowAll }: { arranged: ArrangedPrs; all: boolean; onMore: () => void; onShowAll: () => void }) {
-  const { listed, showAll, selectedHidden, markGap, otherPrs } = arranged;
-  return (
-    <>
-      {(listed > PR_ROWS || all) && <MoreButton showAll={showAll} selectedHidden={selectedHidden} gap={markGap} hidden={listed - PR_ROWS} onClick={onMore} />}
-      {(showAll || listed <= PR_ROWS) && !all && otherPrs.length > 0 && <ShowAllButton gap={markGap} onClick={onShowAll} />}
-    </>
-  );
+// "Show all" while pull requests I am not involved in are left out, "Show fewer" once they are listed.
+function PrListFoot({ arranged, all, onToggle }: { arranged: ArrangedPrs; all: boolean; onToggle: () => void }) {
+  return arranged.otherPrs.length > 0 ? <ShowAllButton all={all} gap={arranged.markGap} onClick={onToggle} /> : null;
 }
 
 type PrListProps = {
@@ -974,21 +938,19 @@ type PullRequestsGroupProps = {
   commented: Record<string, number[] | string>;
 };
 
-// The Pull requests group: the folders' pull requests, grouped as chosen on its heading, the first few until expanded.
+// The Pull requests group: the folders' pull requests, grouped as chosen on its heading.
 function PullRequestsGroup(props: PullRequestsGroupProps) {
   const { project, open, workers, repoList, polls, relevant } = props;
   const [prsAll, setPrsAll] = useState(false);
   const [grouping, setGrouping] = usePrGrouping(project);
-  const [prsExpanded, setPrsExpanded] = useState(false);
   // Leaving the session (another session, another project, or folding this one) folds the list back.
   useEffect(() => {
     if (open) return;
-    setPrsExpanded(false);
     setPrsAll(false);
   }, [open]);
   const isOpen = makeOpenPrTest(props.view, props.rowKey);
   const filtered = props.worktreePrsOnly && repoList.length > 0;
-  const arranged = arrangePrs({ prs: props.prs, filtered, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, expanded: prsExpanded, workers });
+  const arranged = arrangePrs({ prs: props.prs, filtered, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, workers });
   const loaded = repoList.length > 0;
   return (
     // Always rendered, so collapsing it also hides a folder's error or the loading note.
@@ -1005,18 +967,7 @@ function PullRequestsGroup(props: PullRequestsGroupProps) {
       <PrNotes loaded={loaded} repoErrors={props.repoErrors} polls={polls} pre={props.pre} />
       {loaded && arranged.visible && (
         <PrList {...props} rows={arranged.visible} arranged={arranged} grouping={grouping} isOpen={isOpen}>
-          <PrListFoot
-            arranged={arranged}
-            all={prsAll}
-            onMore={() => {
-              setPrsExpanded(!arranged.showAll);
-              setPrsAll(false);
-            }}
-            onShowAll={() => {
-              setPrsAll(true);
-              setPrsExpanded(true);
-            }}
-          />
+          <PrListFoot arranged={arranged} all={prsAll} onToggle={() => setPrsAll(!prsAll)} />
         </PrList>
       )}
     </Group>
@@ -1067,14 +1018,14 @@ const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
         ? "unread"
         : undefined;
 
-function EndWorkerButton({ w }: { w: Worker }) {
+function EndWorkerButton({ w, onEnd }: { w: Worker; onEnd?: (w: Worker) => void }) {
   const talking = w.state === "talking";
   return (
     <button
       className="remove"
       aria-label={talking ? `End the conversation ${w.label}` : `End the worker on ${w.label}`}
       title={talking ? "End this conversation" : "End this worker; its item goes to Stopped"}
-      onClick={() => invoke("end_agent", { pane: w.worker_pane }).catch((e) => console.error("Ending a worker:", e))}
+      onClick={() => onEnd?.(w)}
     >
       <TrashIcon />
     </button>
@@ -1082,7 +1033,7 @@ function EndWorkerButton({ w }: { w: Worker }) {
 }
 
 // A queue worker, from Harness's own record of each item's pane and transcript.
-function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void }) {
+function WorkerRow({ w, unread, selected, onWorker, onEndWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void; onEndWorker?: (w: Worker) => void }) {
   return (
     <li className="agent-row">
       <AgentLine
@@ -1097,7 +1048,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
       />
-      {w.worker_pane && <EndWorkerButton w={w} />}
+      {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );
 }
@@ -1110,18 +1061,19 @@ type AgentsGroupProps = {
   unread: Set<string>;
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   holdsTree: (path: string | null) => boolean;
   trees: FileTrees;
 };
 
-function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, holdsTree, trees }: AgentsGroupProps) {
+function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, onEndWorker, holdsTree, trees }: AgentsGroupProps) {
   const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
     <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
         {ordered.map((w) => (
           <Fragment key={`worker-${w.id}`}>
-            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} />
+            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} />
             {holdsTree(w.worktree) && [
               <li key="tree" className="item tree nested-tree" title={w.worktree!} style={{ viewTransitionName: moveName(w.worktree!) }}>
                 {trees.expandLabel(w.worktree!, baseName(w.worktree!))}
@@ -1336,6 +1288,7 @@ type SessionPanelProps = {
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   // Keys (`unreadKey`) of what the user has not opened, for the blue dots.
   unread: Set<string>;
   // Its project's id, for the groups' collapsed state.
@@ -1425,6 +1378,7 @@ function SessionPanel(props: SessionPanelProps) {
           unread={props.unread}
           openWorker={props.openWorker}
           onWorker={props.onWorker}
+          onEndWorker={props.onEndWorker}
           holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
           trees={trees}
         />
@@ -1910,6 +1864,7 @@ function ProjectSessions({
   workers,
   openWorker,
   onWorker,
+  onEndWorker,
   onAddFile,
   onRemoveFile,
   onRemoveProjectContext,
@@ -1926,6 +1881,7 @@ function ProjectSessions({
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   onAddFile: () => void;
   onRemoveFile: (path: string) => void;
   onRemoveProjectContext: (path: string) => void;
@@ -1959,6 +1915,7 @@ function ProjectSessions({
                 workers={workers}
                 openWorker={openWorker}
                 onWorker={onWorker}
+                onEndWorker={onEndWorker}
               />
             </li>
           ) : (
@@ -2062,6 +2019,7 @@ function ProjectRow({
   workers,
   openWorker,
   onWorker,
+  onEndWorker,
   dragClass,
 }: {
   // Set while a project is dragged in the sidebar: "dragging" on it, "drop-before" or "drop-after" where it will land.
@@ -2072,6 +2030,7 @@ function ProjectRow({
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   note: { message: string; error?: true } | null;
   project: Project;
@@ -2205,6 +2164,7 @@ function ProjectRow({
           workers={workers}
           openWorker={openWorker}
           onWorker={onWorker}
+          onEndWorker={onEndWorker}
           onAddFile={onAddFile}
           onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
           onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}

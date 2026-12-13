@@ -48,7 +48,8 @@ pub(crate) async fn start_assistant(app: AppHandle) -> Result<String, String> {
         let model = if me.model.is_empty() { with_db(&app.state::<Db>(), read_settings)?.model } else { me.model.clone() };
         let home_dir = home(&app)?;
         let settings = with_db(&app.state::<Db>(), |c| plugins::settings_for(c, &home_dir, &me.name))?.to_string();
-        let mut command = format!("claude --name {} --settings {}", tmux::ASSISTANT, tmux::shell_quote(&settings));
+        let plugin = crate::plugin_dir(&app);
+        let mut command = format!("claude --name {} --settings {} --plugin-dir {}", tmux::ASSISTANT, tmux::shell_quote(&settings), tmux::shell_quote(&plugin.to_string_lossy()));
         if tmux::MODELS.contains(&model.as_str()) {
             command += &format!(" --model {model}");
         }

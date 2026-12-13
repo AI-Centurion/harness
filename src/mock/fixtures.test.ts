@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { makeItem, makePr, makeProject, makeSession } from "./fixtures";
+import { makeItem, makePr, makePrDiff, makeProject, makeSession } from "./fixtures";
 
 test("each builder fills the defaults and takes the fields given", () => {
   expect(makeProject("p", "P")).toMatchObject({ id: "p", name: "P", archived: false, project_contexts: [{ path: "/p", tmux_session: null }] });
@@ -10,4 +10,12 @@ test("each builder fills the defaults and takes the fields given", () => {
   expect(makeItem({ id: 9 }).id).toBe(9);
   expect(makePr(3)).toMatchObject({ number: 3, title: "PR 3", headRefName: "branch-3", url: "https://github.com/o/r/pull/3" });
   expect(makePr(3, { readyToMerge: false }).readyToMerge).toBe(false);
+});
+
+test("a pull request's page takes the pull request's fields, and defaults for those an older list leaves out", () => {
+  const full = makePr(3, { headRefOid: "abc", baseRefName: "dev", state: "MERGED", mine: true });
+  expect(makePrDiff(full)).toMatchObject({ number: 3, title: "PR 3", headRefOid: "abc", baseRefName: "dev", state: "MERGED", mine: true });
+  expect(makePrDiff(makePr(3))).toMatchObject({ headRefOid: "0000000", baseRefName: "main", state: "OPEN", mine: false });
+  expect(makePrDiff(makePr(3)).files).toHaveLength(1);
+  expect(makePrDiff(makePr(3), { isDraft: true }).isDraft).toBe(true);
 });

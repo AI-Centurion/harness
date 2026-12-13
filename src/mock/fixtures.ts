@@ -1,6 +1,7 @@
 // Builders for what the back end returns, shaped as the Rust commands return them (db.rs `Project`, `QueueItem`;
 // sessions.rs `Session`; the pull request JSON of commands/prs.rs). The mock back end (src/mock/scenarios.ts) and the
 // vitest tests build their data from these; each takes the fields that differ from the defaults.
+import type { PullRequestDiff } from "../diff";
 import type { Project, PullRequest, QueueItem, Session } from "../util";
 
 export const makeProject = (id: string, name: string, over: Partial<Project> = {}): Project => ({
@@ -100,5 +101,47 @@ export const makePr = (number: number, over: Partial<PullRequest> = {}): PullReq
   checks: { state: "passed", failing: [] },
   readyToMerge: true,
   involved: true,
+  ...over,
+});
+
+// The pull request page's view of `pr` (commands/prs.rs `pull_request_diff`): open, mergeable, with one changed file.
+export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {}): PullRequestDiff => ({
+  number: pr.number,
+  title: pr.title,
+  headRefName: pr.headRefName,
+  headRefOid: pr.headRefOid ?? "0000000",
+  baseRefName: pr.baseRefName ?? "main",
+  url: pr.url,
+  state: pr.state ?? "OPEN",
+  isDraft: false,
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  autoMergeRequest: null,
+  autoMergeAllowed: true,
+  reviewRequested: false,
+  mine: pr.mine ?? false,
+  createdAt: "2026-12-01T10:00:00Z",
+  author: { login: "me" },
+  reviewers: [],
+  checks: pr.checks,
+  body: "",
+  files: [
+    {
+      path: "src/app.ts",
+      from: "src/app.ts",
+      status: "",
+      binary: false,
+      add: 1,
+      del: 1,
+      left: 0,
+      lines: [
+        { kind: "hunk", text: "@@ -1,2 +1,2 @@" },
+        { kind: "del", text: "const x = 1;", old: 1 },
+        { kind: "add", text: "const x = 2;", new: 1 },
+        { kind: "ctx", text: "export { x };", old: 2, new: 2 },
+      ],
+    },
+  ],
+  commits: [],
   ...over,
 });
