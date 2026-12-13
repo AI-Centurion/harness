@@ -290,15 +290,27 @@ span.name {
   color: var(--muted);
 }
 
-/* The line under a pull request's row: its spinner under the row's mark (the row's 1px border + its padding, both 11px
-   wide), and what is running after it, on one line. */
+/* The line under a pull request's row: its spinner under the start of the row's title (the row's 1px border and padding,
+   27px, plus the mark's 11px and the row's 6px gap: a row with a status line always has a mark or its blank
+   stand-in), the agent's number, and what is running, on one line. A button when an agent is working: it opens the agent. */
 .pr-status {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
-  padding: 0 16px 1px calc(28px + var(--depth, 0) * 14px);
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  padding: 0 16px 1px calc(44px + var(--depth, 0) * 14px);
   color: var(--muted);
+}
+
+button.pr-status:hover {
+  background: var(--hover);
+  color: inherit;
 }
 
 .pr-status .spinner {
