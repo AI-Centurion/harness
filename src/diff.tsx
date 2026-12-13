@@ -172,7 +172,7 @@ type MergeFlow = ReturnType<typeof useMergeFlow>;
 
 const joinNotes = (...notes: (string | undefined)[]) => notes.filter(Boolean).join(" ");
 
-function mergeAt(flow: MergeFlow, head: string) {
+function mergeAtHead(flow: MergeFlow, head: string) {
   flow.setMerge("merging");
   flow.setMergeError(null);
   invoke<{ reviewer: string; note: string; conflicts: Conflict[] }>("merge_pull_request", { cwd: flow.cwd, number: flow.number, head }).then(({ reviewer, note, conflicts }) => {
@@ -233,10 +233,10 @@ function updateAndMerge(flow: MergeFlow, head: string) {
   flow.setMerge("updating");
   flow.setMergeError(null);
   flow.setUpdatedFrom(head);
-  invoke<UpdateAndMerge>("update_and_merge", { cwd: flow.cwd, number: flow.number, head }).then((r) => afterUpdate(flow, r, head), flow.fail);
+  invoke<UpdateAndMerge>("update_and_merge", { cwd: flow.cwd, number: flow.number, head }).then((r) => applyUpdateResult(flow, r, head), flow.fail);
 }
 
-function afterUpdate(flow: MergeFlow, r: UpdateAndMerge, head: string) {
+function applyUpdateResult(flow: MergeFlow, r: UpdateAndMerge, head: string) {
   if (r.state === "merged") {
     queueConflicts(flow.cwd, r.conflicts);
     flow.finish(r.note ?? "");
@@ -314,7 +314,7 @@ function useApproval(cwd: string, number: number) {
 }
 
 // Why the pull request cannot merge yet, or null. UNKNOWN mergeability (GitHub still computing it after a push) does not block.
-function mergeBlock(pr: PullRequestDiff, deklonk: number | null) {
+function describeMergeBlock(pr: PullRequestDiff, deklonk: number | null) {
   if (deklonk) return "Waiting for its deklonk ticket";
   if (pr.isDraft) return "Draft";
   if (pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") return "Has conflicts";
@@ -322,7 +322,7 @@ function mergeBlock(pr: PullRequestDiff, deklonk: number | null) {
   return null;
 }
 
-function requestSender(cwd: string, number: number, pr: PullRequestDiff, ref: string, holder: QueueItem | undefined): SendRequest {
+function makeRequestSender(cwd: string, number: number, pr: PullRequestDiff, ref: string, holder: QueueItem | undefined): SendRequest {
   return (instruction, kind = "change") =>
     holder
       ? invoke("send_to_pane", { pane: holder.worker_pane, text: `In pull request ${ref} (${pr.title}, branch ${pr.headRefName}): ${instruction}` }).then(
@@ -335,23 +335,23 @@ function requestSender(cwd: string, number: number, pr: PullRequestDiff, ref: st
           title: pr.title,
           branch: pr.headRefName,
           note: kind === "change" ? instruction : "",
-        }).then(queuedText);
+        }).then(describeQueueResult);
 }
 
-const queuedText = (r: string) =>
+const describeQueueResult = (r: string) =>
   r === "started" ? "Started the existing conflict item." : r === "skipped" ? "An agent is already resolving its conflicts." : "Added to the front of the queue.";
 
 // First start to last finish of the runs, or to `now` while one is going (`now` null when none is); empty before any has started.
-function checksClock(runs: Run[], now: number | null) {
+function formatChecksElapsed(runs: Run[], now: number | null) {
   const starts = runs.flatMap((r) => (r.startedAt ? [Date.parse(r.startedAt)] : []));
   if (!starts.length) return "";
   const ends = runs.flatMap((r) => (r.completedAt ? [Date.parse(r.completedAt)] : []));
   const secs = Math.max(0, Math.round(((now ?? Math.max(...ends, ...starts)) - Math.min(...starts)) / 1000));
-  return clock(secs);
+  return formatClock(secs);
 }
 
 // M:SS, or H:MM:SS from an hour.
-function clock(secs: number) {
+function formatClock(secs: number) {
   const hours = secs >= 3600;
   return `${hours ? `${Math.floor(secs / 3600)}:` : ""}${String(Math.floor((secs % 3600) / 60)).padStart(hours ? 2 : 1, "0")}:${String(secs % 60).padStart(2, "0")}`;
 }
@@ -386,15 +386,15 @@ function MergedNote({ note, onClose }: { note: string; onClose: () => void }) {
   );
 }
 
-const prRef = (cwd: string, number: number, multi: boolean) => `${multi ? `${baseName(cwd)} ` : ""}#${number}`;
+const formatPrRef = (cwd: string, number: number, multi: boolean) => `${multi ? `${baseName(cwd)} ` : ""}#${number}`;
 
 // The worker kept for this pull request while its checks run, if any.
-const checksHolder = (workers: QueueItem[], branch: string) => workers.find((w) => w.state === "checks" && w.branch === branch && w.worker_pane);
+const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find((w) => w.state === "checks" && w.branch === branch && w.worker_pane);
 
 // The loaded pull request: its heading, actions, facts, description and files. A merged or closed pull request (a child
 // opened from its parent's commits) shows read-only, with no actions.
 function PullRequestPage({ project, cwd, number, workers, production, multi, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
-  const ref = prRef(cwd, number, multi);
+  const ref = formatPrRef(cwd, number, multi);
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
   const files = useKeptFiles(pr);
@@ -406,8 +406,8 @@ function PullRequestPage({ project, cwd, number, workers, production, multi, onO
   const buttons = useIdleButtons();
   const closed = pr.state !== "OPEN";
   const deklonk = deklonkOn(workers, pr.headRefName);
-  const holder = checksHolder(workers, pr.headRefName);
-  const request = requestSender(cwd, number, pr, ref, holder);
+  const holder = findChecksHolder(workers, pr.headRefName);
+  const request = makeRequestSender(cwd, number, pr, ref, holder);
   return (
     <div className="pane">
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
@@ -523,17 +523,17 @@ function AutoMergeOn({ flow }: { flow: MergeFlow }) {
 // Branch rules that require the branch to be up to date with the base make GitHub refuse the merge until it is.
 // GitHub's auto-merge waits only on a base branch rule's requirements (BLOCKED); without one, `gh` merges at once.
 // A branch that is behind gets auto-merge from "Update and merge".
-const autoMergeOffered = (pr: PullRequestDiff, blocked: string | null) => pr.autoMergeAllowed && blocked === "Blocked by branch rules" && pr.checks.state === "pending";
+const offersAutoMerge = (pr: PullRequestDiff, blocked: string | null) => pr.autoMergeAllowed && blocked === "Blocked by branch rules" && pr.checks.state === "pending";
 
 function IdleActions({ pr, flow, deklonk, production, request, buttons }: MergeControlsProps) {
-  const blocked = mergeBlock(pr, deklonk);
+  const blocked = describeMergeBlock(pr, deklonk);
   const behind = pr.mergeStateStatus === "BEHIND";
   return (
     <>
       <button ref={flow.mergeFocus.ref} className="primary" disabled={blocked !== null} onClick={() => flow.setMerge("confirm")}>
         {behind ? "Update and merge" : "Merge"}
       </button>
-      {autoMergeOffered(pr, blocked) && <AutoMergeButton pr={pr} flow={flow} buttons={buttons} />}
+      {offersAutoMerge(pr, blocked) && <AutoMergeButton pr={pr} flow={flow} buttons={buttons} />}
       {/* "updating" hides both buttons until this returns. */}
       {behind && <button onClick={() => runThenReload(flow, "update_pull_request_branch", {}, (on) => flow.setMerge(on ? "updating" : "idle"))}>Update branch</button>}
       {pr.isDraft && <ReadyButton flow={flow} buttons={buttons} />}
@@ -626,10 +626,10 @@ function MergeProgress({ pr, flow }: { pr: PullRequestDiff; flow: MergeFlow }) {
   );
 }
 
-const checksNote = (state: string, behind: boolean) =>
+const describeChecksForMerge = (state: string, behind: boolean) =>
   state === "failed" ? " Checks are failing." : state === "pending" && behind ? " Checks are still running." : "";
 
-function confirmLabel(pr: PullRequestDiff, merging: boolean, behind: boolean, waitForChecks: boolean) {
+function labelConfirmButton(pr: PullRequestDiff, merging: boolean, behind: boolean, waitForChecks: boolean) {
   if (merging) return "Merging…";
   if (behind) return "Update, then squash and merge";
   return `Squash and merge into ${pr.baseRefName}${waitForChecks ? " when checks pass" : ""}`;
@@ -638,9 +638,9 @@ function confirmLabel(pr: PullRequestDiff, merging: boolean, behind: boolean, wa
 function ConfirmMerge({ pr, flow }: { pr: PullRequestDiff; flow: MergeFlow }) {
   const behind = pr.mergeStateStatus === "BEHIND";
   const waitForChecks = !behind && pr.checks.state === "pending";
-  const note = checksNote(pr.checks.state, behind);
+  const note = describeChecksForMerge(pr.checks.state, behind);
   const merging = flow.merge === "merging";
-  const confirm = behind ? () => updateAndMerge(flow, pr.headRefOid) : waitForChecks ? () => startWaiting(flow) : () => mergeAt(flow, pr.headRefOid);
+  const confirm = behind ? () => updateAndMerge(flow, pr.headRefOid) : waitForChecks ? () => startWaiting(flow) : () => mergeAtHead(flow, pr.headRefOid);
   return (
     <div
       className="confirm"
@@ -650,7 +650,7 @@ function ConfirmMerge({ pr, flow }: { pr: PullRequestDiff; flow: MergeFlow }) {
     >
       {note && <span>{note}</span>}
       <button className="primary" disabled={merging} onClick={confirm}>
-        {confirmLabel(pr, merging, behind, waitForChecks)}
+        {labelConfirmButton(pr, merging, behind, waitForChecks)}
       </button>
       <button autoFocus disabled={merging} onClick={() => cancelMerge(flow)}>
         Cancel
@@ -757,7 +757,7 @@ function CheckRuns({ checks }: { checks: PullRequestDiff["checks"] }) {
   const runs = all.filter((r) => r.result !== "skipped");
   return (
     <>
-      {runs.length > 0 && <CheckRunsRow runs={runs} elapsed={checksClock(runs, running ? now : null)} />}
+      {runs.length > 0 && <CheckRunsRow runs={runs} elapsed={formatChecksElapsed(runs, running ? now : null)} />}
       {checks.state === "failed" && runs.length === 0 && (
         <div className="muted">
           <ChecksMark checks={checks} conflict={false} gap={false} /> Checks failed: {checks.failing.join(", ")}
