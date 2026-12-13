@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { invoke } from "./transport";
-import { type ArchivedItem, plural, type Project, type ToolCount } from "./util";
+import { type ArchivedItem, itemTitle, plural, type Project, type ToolCount } from "./util";
 import { Markdown } from "./markdown";
 
 // When an ISO time was, as a short local date and time.
@@ -365,31 +365,69 @@ function MetricsPane({ project, onClose }: { project: Project; onClose: () => vo
   );
 }
 
-// One archived item: what it was, how and when it ended, its times, and its report when opened.
-function ArchiveRow({ i, className }: { i: ArchivedItem; className?: string }) {
+// An archived item's number and its tags: a conversation, discarded, and what spawned it.
+function ArchiveTags({ i }: { i: ArchivedItem }) {
   return (
-    <details data-id={i.id} className={className}>
+    <>
+      T{i.id} {i.kind === "conversation" && <span className="queue-archive-tag">Chat</span>}
+      {i.deleted && <span className="queue-archive-tag">Discarded</span>}
+      {i.spawn_kind && (
+        <span className="queue-archive-tag">
+          {spawnLabel[i.spawn_kind] ?? i.spawn_kind}, {i.spawn_type === "follow_up" ? "after the pull request" : "before the pull request"}
+        </span>
+      )}
+    </>
+  );
+}
+
+const archivedWhen = (i: ArchivedItem) => `Added ${at(i.created_at)} · archived ${at(i.archived_at)}${i.mode ? ` · ${i.mode}` : ""}`;
+
+const report = (i: ArchivedItem) => (i.worker_report ? <Markdown text={i.worker_report} /> : <p className="muted">No report.</p>);
+
+// One archived item in the Metrics list: what it was, how and when it ended, its times, and its report when opened.
+function ArchiveRow({ i }: { i: ArchivedItem }) {
+  return (
+    <details data-id={i.id}>
       <summary>
         <span className="queue-archive-title">
-          T{i.id} {i.kind === "conversation" && <span className="queue-archive-tag">Chat</span>}
-          {i.deleted && <span className="queue-archive-tag">Discarded</span>}
-          {i.spawn_kind && (
-            <span className="queue-archive-tag">
-              {spawnLabel[i.spawn_kind] ?? i.spawn_kind}, {i.spawn_type === "follow_up" ? "after the pull request" : "before the pull request"}
-            </span>
-          )}{" "}
-          {i.description?.split("\n")[0] || i.text.split("\n")[0]}
+          <ArchiveTags i={i} /> {i.description?.split("\n")[0] || i.text.split("\n")[0]}
         </span>
-        <span className="muted">
-          Added {at(i.created_at)} · archived {at(i.archived_at)}
-          {i.mode && <> · {i.mode}</>}
-        </span>
+        <span className="muted">{archivedWhen(i)}</span>
         <span className="muted">{i.times_line}</span>
         {i.usage.sessions > 0 && <span className="muted">{i.usage_line}</span>}
       </summary>
-      {i.worker_report ? <Markdown text={i.worker_report} /> : <p className="muted">No report.</p>}
+      {report(i)}
     </details>
   );
 }
 
-export { ArchiveRow, MetricsPane };
+// An archived item opened from the queue's Archive, and how many items its group has when it leads one.
+type OpenArchived = { item: ArchivedItem; group: number };
+
+// An archived item in the middle pane: what it was, how and when it ended, its times, its group's sums when it leads
+// one, and its report.
+function ArchivedItemView({ item: i, group }: OpenArchived) {
+  const spawned = i.spawned ?? {};
+  return (
+    <div className="brief archived-item">
+      <h2>{itemTitle(i)}</h2>
+      <p className="queue-archive-title">
+        <ArchiveTags i={i} />
+      </p>
+      <p className="muted">{archivedWhen(i)}</p>
+      <p className="muted">{i.times_line}</p>
+      {i.usage.sessions > 0 && <p className="muted">{i.usage_line}</p>}
+      {group > 1 && (
+        <p className="muted">
+          Group of {group}: spawned {spawned.before_pr ?? 0} before the pull request and {spawned.follow_up ?? 0} after it · {i.group_times_line}
+          {i.group_usage_line && <> · {i.group_usage_line}</>}
+        </p>
+      )}
+      <h3>The worker's report</h3>
+      {report(i)}
+    </div>
+  );
+}
+
+export { ArchivedItemView, MetricsPane };
+export type { OpenArchived };

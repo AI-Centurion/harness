@@ -9,7 +9,7 @@ import { DiffView } from "../diff";
 import { AssistantView, LogView } from "../log";
 import { Setup } from "../settings";
 import { PhoneWelcome } from "../phone";
-import { MetricsPane } from "../metrics";
+import { ArchivedItemView, MetricsPane } from "../metrics";
 import { BriefView, TALK_HINT } from "../queue";
 import { ArchiveDialog, CloudDialog, ConnectDialog, DeleteDialog, FileDialog, FolderDialog, ProjectSettingsDialog, RepoDialog } from "../dialogs";
 import { ArtifactView, FileView } from "../files";
@@ -243,7 +243,7 @@ function AskMenu({ production, onToggleProduction }: Pick<AskProps, "production"
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, openClarify, startConversation }: {
+export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, openClarify, startConversation }: {
   navButtonRef: D["navButtonRef"];
   navOpen: boolean;
   openNav: D["openNav"];
@@ -298,6 +298,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
   setBriefId: Q["setBriefId"];
   setShowBrief: Q["setShowBrief"];
   briefItem: Q["briefItem"];
+  archivedItem: Q["archivedItem"];
   openWorker: Q["openWorker"];
   workerAsked: Q["workerAsked"];
   projectWorkers: Q["projectWorkers"];
@@ -353,6 +354,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
       ) : (
         <p className="muted">This item is no longer in the queue.</p>
       );
+    if (archivedItem) return <ArchivedItemView key={archivedItem.item.id} {...archivedItem} />;
     if (metricsShown && selected)
       return (
         <MetricsPane
@@ -598,7 +600,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
             <SessionTerminal key={`assistant:${assistant}`} tmuxSession={assistant} shown={assistantShown && assistantTerminal && !setup} onLink={openTerminalLink} />
           )}
           {terminals.map((t) => (
-            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && !view?.metrics)} onLink={openTerminalLink} />
+            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && !view?.metrics)} onLink={openTerminalLink} />
           ))}
           {/* A queue worker or conversation runs in a tmux session of its own, which no row attaches. */}
           {paneTerminal && !terminals.includes(paneTerminal) && (

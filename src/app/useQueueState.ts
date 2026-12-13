@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, poll, shown, UNREACHABLE } from "../transport";
 import { type ArchiveTarget, type Asked, hasWorker, itemTitle, type QueueCall, type QueueItem, type View, type Worker } from "../util";
 import { queueLayout } from "./usePhoneDrawers";
+import type { OpenArchived } from "../metrics";
 
 // The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
 // shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
@@ -64,13 +65,19 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
   const [archiveItem, setArchiveItem] = useState<QueueItem | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
+  // The archived item the middle pane shows, opened from the queue's Archive. An open brief or worker, or another
+  // project or view, closes it; opening it closes the brief.
+  const [archivedItem, setArchivedItem] = useState<OpenArchived | null>(null);
+  const openArchived = (o: OpenArchived) => (setBriefId(null), setArchivedItem(o));
+  useEffect(() => void (briefId !== null && setArchivedItem(null)), [briefId]);
   // The brief a queue item link in a terminal opens once its project is selected; otherwise a project or view change closes the brief.
   const briefNext = useRef<number | null>(null);
   // The page the Metrics view returns to when closed.
   const beforeMetrics = useRef<{ project: string | null; view: View | null } | null>(null);
   // Metrics hide the queue, unless a queue item or worker took the main pane meanwhile.
-  const metricsShown = !!view?.metrics && briefId === null;
+  const metricsShown = !!view?.metrics && briefId === null && archivedItem === null;
   useEffect(() => {
+    setArchivedItem(null);
     setBriefId(briefNext.current);
     briefNext.current = null;
   }, [selectedId, view]);
@@ -136,5 +143,5 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
       setQueueReload((n) => n + 1);
     }
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, openWorker, workerAsked, projectWorkers, workerRows, queueCall };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, openWorker, workerAsked, projectWorkers, workerRows, queueCall };
 }

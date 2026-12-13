@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ArchivedItemView } from "./metrics";
 import { BriefView, QueueColumn } from "./queue";
-import type { QueueItem } from "./util";
+import type { ArchivedItem, QueueItem } from "./util";
 
 let nextId = 1;
 const item = (over: Partial<QueueItem> = {}): QueueItem => ({
@@ -80,6 +81,8 @@ const props = (over: Partial<Props> = {}): Props => ({
   unread: new Set(),
   target: null,
   onTargetShown: vi.fn(),
+  openArchived: null,
+  onOpenArchived: vi.fn(),
   onNewItem: vi.fn(),
   ...over,
 });
@@ -290,6 +293,86 @@ test("a link to an archived item opens the archive", async () => {
   await settle();
   expect(aside.className).toBe("queue archive-open");
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: true });
+});
+
+const archived = (over: Partial<ArchivedItem> = {}): ArchivedItem => ({
+  ...item({ archived_at: "2026-01-02T00:00:00Z", worker_report: "The report" }),
+  times: {} as ArchivedItem["times"],
+  spawned: {},
+  usage: { models: [], input: 0, output: 0, cache_read: 0, cache_write: 0, agent_secs: 0, sessions: 1 },
+  times_line: "Took 5 min",
+  usage_line: "1 session",
+  ...over,
+});
+
+// The archive lists head (with two spawned items) and a lone item.
+const openArchive = async (over: Partial<Props> = {}) => {
+  const head = archived({ id: 40, description: "Head item", group_id: 40, spawned: { before_pr: 1, follow_up: 1 }, group_times_line: "Group took 9 min" });
+  const kid1 = archived({ id: 41, description: "First spawned", group_id: 40, spawn_kind: "checks", spawn_type: "follow_up" });
+  const kid2 = archived({ id: 42, description: "Second spawned", group_id: 40 });
+  const lone = archived({ id: 50, description: "Lone item" });
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "list_archived_queue" ? [lone, head, kid1, kid2] : cmd === "queue_tool_counts" ? [] : quiet(cmd)));
+  const r = show(over);
+  fireEvent.click(btn("Archive"));
+  await settle();
+  return { ...r, head, kid1, kid2, lone };
+};
+const archiveRow = (id: number) => document.querySelector<HTMLElement>(`.queue-archive [data-id="${id}"]`)!;
+
+test("an archive row shows only the item's title, with spawned items nested under their group's first", async () => {
+  await openArchive();
+  expect(archiveRow(40).textContent).toBe("Head item");
+  expect(archiveRow(41).textContent).toBe("First spawned");
+  expect(archiveRow(50).textContent).toBe("Lone item");
+  expect(archiveRow(40).closest("ol")!.querySelector("details")).toBeNull();
+  expect(screen.queryByText(/Group of/)).toBeNull();
+  expect(screen.queryByText("The report")).toBeNull();
+  const spawned = archiveRow(40).closest("li")!.querySelector(".queue-archive-spawned")!;
+  expect([...spawned.querySelectorAll("[data-id]")].map((e) => e.textContent)).toEqual(["First spawned", "Second spawned"]);
+  expect(archiveRow(50).closest("li")!.querySelector(".queue-archive-spawned")).toBeNull();
+});
+
+test("clicking an archive row opens it, with its group's size when it leads one, and marks the open one", async () => {
+  const { p, head, kid1, rerender } = await openArchive();
+  fireEvent.click(btn("Head item"));
+  expect(p.onOpenArchived).toHaveBeenLastCalledWith({ item: head, group: 3 });
+  fireEvent.click(btn("First spawned"));
+  expect(p.onOpenArchived).toHaveBeenLastCalledWith({ item: kid1, group: 1 });
+  rerender({ openArchived: 41 });
+  expect(archiveRow(41).className).toBe("queue-item archived open");
+  expect(btn("First spawned").getAttribute("aria-current")).toBe("true");
+  expect(archiveRow(40).className).toBe("queue-item archived");
+});
+
+test("a link to an archived item opens it and scrolls its row into view", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  Element.prototype.getAnimations = () => [];
+  try {
+    const { p, kid2, rerender } = await openArchive();
+    rerender({ target: { id: 42, deleted: false } });
+    await settle();
+    expect(p.onOpenArchived).toHaveBeenCalledWith({ item: kid2, group: 1 });
+    expect(p.onTargetShown).toHaveBeenCalled();
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    expect(scroll.mock.contexts[0]).toBe(archiveRow(42));
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    delete (Element.prototype as Partial<Element>).getAnimations;
+  }
+});
+
+test("the middle pane shows an archived item's times, report and, for a group's first item, the group's sums", () => {
+  const head = archived({ id: 60, description: "Head item", spawned: { before_pr: 1, follow_up: 2 }, group_times_line: "Group took 9 min", group_usage_line: "3 sessions" });
+  const { rerender } = render(<ArchivedItemView item={head} group={4} />);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Head item");
+  expect(screen.getByText("Took 5 min")).toBeTruthy();
+  expect(screen.getByText("1 session")).toBeTruthy();
+  expect(screen.getByText("The report")).toBeTruthy();
+  expect(screen.getByText(/^Group of 4/).textContent).toBe("Group of 4: spawned 1 before the pull request and 2 after it · Group took 9 min · 3 sessions");
+  rerender(<ArchivedItemView item={archived({ id: 61, worker_report: null })} group={1} />);
+  expect(screen.queryByText(/Group of/)).toBeNull();
+  expect(screen.getByText("No report.")).toBeTruthy();
 });
 
 // --- scrolling to an added item ---
