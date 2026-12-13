@@ -412,7 +412,7 @@ function PullRequestPage({ project, cwd, number, workers, production, multi, onO
     <div className="pane">
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
         <header className="diff-head pr-head">
-          <PrHeading pr={pr} reference={ref} closed={closed} />
+          <PrHeading pr={pr} reference={ref} />
           <div className="actions">
             <MergeControls pr={pr} flow={flow} deklonk={deklonk} production={production} request={request} buttons={buttons} />
             {!closed && <ApproveButton pr={pr} approval={approval} />}
@@ -478,11 +478,10 @@ function useIdleButtons() {
 }
 type IdleButtons = ReturnType<typeof useIdleButtons>;
 
-function PrHeading({ pr, reference, closed }: { pr: PullRequestDiff; reference: string; closed: boolean }) {
+function PrHeading({ pr, reference }: { pr: PullRequestDiff; reference: string }) {
   return (
     <h2>
       {reference} {pr.title}
-      {closed && <span className="pr-state muted"> {pr.state === "MERGED" ? "Merged" : "Closed"}</span>}
     </h2>
   );
 }
