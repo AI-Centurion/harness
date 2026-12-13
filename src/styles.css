@@ -563,6 +563,30 @@ span.name {
   background: var(--unread);
 }
 
+/* An agent has stopped until the user acts: the red count or dot pulses a ring, leaving the white number on solid red. */
+.waiting.blocked,
+.dot.blocked {
+  animation: blocked-pulse 1.4s ease-out infinite;
+}
+
+@keyframes blocked-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgb(220 38 38 / 0);
+  }
+}
+
+/* With motion reduced, a steady ring still tells it from plain red. */
+@media (prefers-reduced-motion: reduce) {
+  .waiting.blocked,
+  .dot.blocked {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--error-light);
+  }
+}
+
 /* The red and blue orbs sit in the gutter left of a row's first icon, so rows with and without them keep their icons lined up. */
 .gutter {
   position: absolute;
