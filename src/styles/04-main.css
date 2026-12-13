@@ -89,6 +89,11 @@
   resize: none;
 }
 
+.log-send textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* What happened to an image added to a terminal, above its key bar. */
 .term-note {
   flex: none;
