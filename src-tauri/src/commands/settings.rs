@@ -720,6 +720,14 @@ mod tests {
     }
 
     #[test]
+    fn keep_awake_reads_on_until_saved_off() {
+        let c = db::open(":memory:").unwrap();
+        assert!(read_settings(&c).unwrap().keep_awake);
+        db::set_setting(&c, awake::KEY, "false").unwrap();
+        assert!(!read_settings(&c).unwrap().keep_awake);
+    }
+
+    #[test]
     fn seen_rejects_empty_keys_and_unknown_ranks() {
         let one = |k: &str, r: u8| std::collections::BTreeMap::from([(k.to_string(), r)]);
         assert_eq!(check_seen(&one("q\n1", 3)), Ok(()));

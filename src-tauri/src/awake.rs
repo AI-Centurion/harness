@@ -21,24 +21,28 @@ pub fn enabled(c: &Connection) -> Result<bool, String> {
 /// Starts `caffeinate` when `on` and it is not running, stops it when not `on`.
 pub fn apply(on: bool) {
     let mut running = CAFFEINATE.lock().unwrap_or_else(|e| e.into_inner());
-    // A caffeinate that ended (killed by hand, say) counts as not running, so turning it on starts a new one.
+    switch(&mut running, on, || caffeinate(std::process::id()).spawn());
+}
+
+/// `caffeinate -i -w <pid>`: no idle sleep until the process `pid` ends.
+fn caffeinate(pid: u32) -> Command {
+    let mut command = Command::new("/usr/bin/caffeinate");
+    command.args(["-i", "-w", &pid.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+}
+
+/// Starts `running` with `start` when `on` and it is not running, stops it when not `on`.
+fn switch(running: &mut Option<Child>, on: bool, start: impl FnOnce() -> std::io::Result<Child>) {
+    // A child that ended (caffeinate killed by hand, say) counts as not running, so turning it on starts a new one.
     if running.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {
         *running = None;
     }
     match (on, running.take()) {
         (true, Some(child)) => *running = Some(child),
-        (true, None) => {
-            let started = Command::new("/usr/bin/caffeinate")
-                .args(["-i", "-w", &std::process::id().to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn();
-            match started {
-                Ok(child) => *running = Some(child),
-                Err(e) => eprintln!("Could not start caffeinate to keep the Mac awake: {e}"),
-            }
-        }
+        (true, None) => match start() {
+            Ok(child) => *running = Some(child),
+            Err(e) => eprintln!("Could not start caffeinate to keep the Mac awake: {e}"),
+        },
         (false, Some(mut child)) => {
             let _ = child.kill();
             let _ = child.wait();
@@ -46,3 +50,6 @@ pub fn apply(on: bool) {
         (false, None) => {}
     }
 }
+
+#[cfg(test)]
+mod tests;
