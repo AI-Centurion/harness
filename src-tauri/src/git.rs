@@ -74,7 +74,7 @@ pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
 
 /// `pull_requests`, answered without a call if the repository's last answer is younger than `max_age`.
 /// Every caller (the Mac window, the phone page, a loop on the Mac) and every folder of the repository
-/// share that answer. A call costs 4 of GitHub's 5,000 GraphQL points an hour, plus 1 for the merged list.
+/// share that answer. A call costs 5 of GitHub's 5,000 GraphQL points an hour per 100 open pull requests, plus 1 for the merged list.
 pub fn pull_requests_within(cwd: &Path, max_age: Duration) -> Result<Value, String> {
     let all = cached(cwd, "prs", max_age, || fetch_pull_requests(cwd))?;
     Ok(all.as_array().map_or(all.clone(), |a| a.iter().filter(|p| p["state"] != "MERGED").cloned().collect()))
@@ -92,7 +92,7 @@ fn merged_into_open(open: &[Value], merged: Vec<Value>) -> Vec<Value> {
 }
 
 fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
-    let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews";
+    let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
     let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
@@ -100,7 +100,7 @@ fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
     let is_me = |v: &Value| me.is_some() && v["login"].as_str() == me.as_deref();
     for pr in &mut prs {
         let mut take = |k: &str| pr.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null);
-        let (rollup, author, requests, reviews) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"));
+        let (rollup, author, requests, reviews, files) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"), take("files"));
         // shortcut: a review requested from a team I am on does not count (a team has no login, and its
         // members cost an API call per team); look them up if that hides pull requests I should see.
         let reviewer = requests.as_array().is_some_and(|a| a.iter().any(is_me))
@@ -110,6 +110,10 @@ fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         pr["dependabot"] = (author["login"] == "app/dependabot").into();
         pr["involved"] = (reviewer || is_me(&author)).into();
         pr["checks"] = checks(rollup.as_array().map_or(&[], |v| v), &pr["headRefOid"]);
+        // Paths only: the cached answer and the phone page do not need additions and deletions.
+        // shortcut: gh gives at most 100 files per pull request, so a file past those is not seen as shared; read
+        // the rest with `gh pr view --json files` if big pull requests get grouped wrongly.
+        pr["files"] = files.as_array().map_or(vec![], |a| a.iter().filter_map(|f| f["path"].as_str()).collect::<Vec<_>>()).into();
     }
     if !prs.is_empty() {
         // shortcut: only the 100 latest merges are searched; a sub pull request merged before those drops out of the list.
@@ -1168,6 +1172,29 @@ pub fn worker_pool(home: &Path) -> PathBuf {
 /// The pool of conversations (`harness worktree`), shared by every repository: `wtc-<n>` folders.
 pub fn conversation_pool(home: &Path) -> PathBuf {
     home.join("harness-harness/conversation-worktrees")
+}
+
+/// Where triagers read repository `main`: a detached working tree of it under `home`, named for its path.
+pub fn triage_copy(home: &Path, main: &Path) -> PathBuf {
+    home.join("harness-harness/triage").join(main.to_string_lossy().trim_start_matches('/').replace('/', "-"))
+}
+
+/// Puts the triage copy of repository `main` (`triage_copy`) at GitHub's default branch, making it first. Locked, so
+/// `sweep_repo` never removes it. Nothing when `main` is no git repository with an `origin`.
+pub fn update_triage_copy(home: &Path, main: &Path) -> Result<(), String> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let Some(default) = default_branch(main) else { return Ok(()) };
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let copy = triage_copy(home, main);
+    let target = format!("origin/{default}");
+    run("git", main, &["fetch", "--quiet", "origin", &default])?;
+    if copy.join(".git").exists() {
+        run("git", &copy, &["checkout", "--quiet", "--force", "--detach", &target]).map(drop)
+    } else {
+        // A folder left from a removed working tree would make `worktree add` fail.
+        let _ = run("git", main, &["worktree", "prune"]);
+        run("git", main, &["worktree", "add", "--quiet", "--lock", "--detach", &copy.to_string_lossy(), &target]).map(drop)
+    }
 }
 
 /// The name of the slot numbered `n` in pool `root`.

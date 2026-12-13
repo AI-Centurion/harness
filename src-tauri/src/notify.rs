@@ -35,7 +35,7 @@ fn mac(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
-/// How often each repository's pull requests are read: one `gh pr list` costs 4 of GitHub's 5,000 GraphQL points an hour.
+/// How often each repository's pull requests are read: one `gh pr list` costs 5 (per 100 open pull requests) of GitHub's 5,000 GraphQL points an hour.
 const PR_PASS: Duration = Duration::from_secs(5 * 60);
 
 /// How often the pools of working trees drop the slots that are not to stay (queue.rs `sweep_pools`).

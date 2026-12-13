@@ -163,6 +163,7 @@ const prList = () =>
   );
 const prButton = (label: string) => screen.getByText(label).closest("button")!;
 const marks = (label: string) => [...prButton(label).querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
+const status = (label: string) => prButton(label).closest("li")!.querySelector(".pr-status")?.textContent ?? null;
 const heading = (text: string) => screen.getByRole("button", { name: text, expanded: true });
 const settle = () => act(async () => {});
 
@@ -187,16 +188,16 @@ test("a folder's repository error shows in place of the list, with the folder's 
   expect(screen.queryByText("Loading…")).toBeNull();
 });
 
-test("lists pull requests ready to merge first, with each row's marks", async () => {
+test("lists pull requests that share no file first, with each row's marks", async () => {
   const cwd = folder("r");
   backend({
     pull_requests: () => [
-      pr(1, { checks: { state: "failed", failing: ["lint"] }, reviewer: true }),
+      pr(1, { checks: { state: "failed", failing: ["lint"] }, reviewer: true, files: ["a.ts"] }),
       pr(2, { readyToMerge: true, checks: { state: "passed", failing: [] }, headRefOid: "h2" }),
-      pr(3, { mergeable: "CONFLICTING" }),
+      pr(3, { mergeable: "CONFLICTING", files: ["a.ts", "b.ts"] }),
       pr(4, { checks: { state: "pending", failing: [] }, mergeStateStatus: "BLOCKED" }),
       pr(5, { state: "MERGED", baseRefName: "b2" }),
-      pr(6, { readyToMerge: true, involved: false }),
+      pr(6, { readyToMerge: true, involved: false, files: ["b.ts"] }),
     ],
     commented_pull_requests: () => [1],
     pr_verdicts: () => [
@@ -207,19 +208,20 @@ test("lists pull requests ready to merge first, with each row's marks", async ()
   const { onView, onPrs } = panel({ cwds: [cwd] });
   await screen.findByText("#2 b2");
   await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
-  expect(prList()).toEqual(["[Ready to merge]", "#2 b2", "#5 b5", "[Not ready]", "#1 b1", "#3 b3", "#4 b4"]);
+  expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3"]);
   expect(marks("#2 b2")).toEqual(["Checks passed", "Would merge by itself: small and green", "Ready to merge"]);
   expect(marks("#5 b5")).toEqual(["Merged"]);
   expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
   expect(marks("#3 b3")).toEqual(["Has conflicts"]);
-  expect(marks("#4 b4")).toEqual(["Checks running"]);
+  expect(marks("#4 b4")).toEqual([]);
+  expect(status("#4 b4")).toBe("Running checks");
   expect(prButton("#5 b5").style.getPropertyValue("--depth")).toBe("1");
   expect(prButton("#2 b2").getAttribute("style")).toBeNull();
   expect(prButton("#2 b2").className).toBe("item pr relevant");
   expect(prButton("#2 b2").parentElement!.className).toBe("");
   expect(prButton("#5 b5").parentElement!.className).toBe("stripe");
   expect(prButton("#2 b2").parentElement!.title).toBe("Title 2");
-  expect(screen.getByText("Ready to merge", { selector: ".pr-branch .label" }).closest("li")!.title).toBe("Ready to merge");
+  expect(screen.getByText("No shared files", { selector: ".pr-branch .label" }).closest("li")!.title).toBe("No shared files");
   // Shown only past the first five rows, and #6 is the sixth.
   expect(screen.getByText("1 more…")).toBeTruthy();
   expect(onPrs).toHaveBeenCalledWith(cwd, expect.arrayContaining([expect.objectContaining({ number: 6 })]));
@@ -229,12 +231,12 @@ test("lists pull requests ready to merge first, with each row's marks", async ()
   expect(JSON.parse(localStorage.getItem("pullRequests")!)[cwd]).toHaveLength(6);
 });
 
-test("the open pull request is marked current; with nothing ready there are no headings and no blank marks", async () => {
+test("the open pull request is marked current; with no checks there are no blank marks", async () => {
   const cwd = folder("r");
   backend({ pull_requests: () => [pr(1), pr(2)] });
   panel({ cwds: [cwd], view: { session: "p", pr: 2, cwd } });
   await screen.findByText("#1 b1");
-  expect(prList()).toEqual(["#1 b1", "#2 b2"]);
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
   expect(prButton("#2 b2").getAttribute("aria-current")).toBe("true");
   expect(prButton("#1 b1").getAttribute("aria-current")).toBeNull();
   expect(prButton("#1 b1").querySelector(".mark")).toBeNull();
@@ -248,7 +250,7 @@ test("a row with no checks gets a blank mark when another row has one", async ()
   expect(prButton("#1 b1").querySelector("span.mark")).toBeTruthy();
 });
 
-test("agents on a pull request's branch replace its checks mark until its checks are pending", async () => {
+test("agents on a pull request's branch show their step under the row, and an idle agent shows a waiting mark", async () => {
   backend({
     pull_requests: () => [
       pr(1, { checks: { state: "passed", failing: [] } }),
@@ -270,33 +272,40 @@ test("agents on a pull request's branch replace its checks mark until its checks
     ],
   });
   await screen.findByText("#1 b1");
-  expect(marks("#1 b1")).toEqual(["Running tests"]);
-  expect(marks("#2 b2")).toEqual(["fix the thing is working on this"]);
+  expect(marks("#1 b1")).toEqual(["Checks passed"]);
+  expect(status("#1 b1")).toBe("Running tests");
+  expect(status("#2 b2")).toBe("fix the thing is working on this");
   expect(marks("#3 b3")).toEqual(["Waiting"]);
-  expect(marks("#4 b4")).toEqual(["Checks running"]);
-  expect(marks("#5 b5")).toEqual(["Agents are working on this", "Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
-  expect(prButton("#1 b1").querySelector(".spinner")!.getAttribute("title")).toBe("Running tests");
+  expect(status("#3 b3")).toBeNull();
+  expect(marks("#4 b4")).toEqual([]);
+  expect(status("#4 b4")).toBe("item 4 is working on this");
+  expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
+  expect(status("#5 b5")).toBe("item 5 is working on this");
 });
 
 test("the grouping is chosen on the heading, saved per project, and read back", async () => {
   const [a, b] = [folder("alpha"), folder("beta")];
   backend({
     pull_requests: ({ cwd }) =>
-      cwd === a ? [pr(1, { headRefName: "shared" }), pr(2)] : [pr(3, { headRefName: "shared", readyToMerge: true }), pr(4)],
+      cwd === a
+        ? [pr(1, { headRefName: "shared", files: ["x.ts"] }), pr(2, { files: ["x.ts"] })]
+        : [pr(3, { headRefName: "shared", files: ["x.ts"] }), pr(4, { files: ["y.ts"] })],
   });
   const first = panel({ cwds: [a, b] });
-  await screen.findByText("beta #3 shared");
-  await screen.findByText("alpha #1 shared");
+  await screen.findByText("#3 shared");
+  await screen.findByText("#1 shared");
   const choice = (name: string) => screen.getByRole("button", { name });
   expect(screen.getByRole("group", { name: "Group pull requests by" })).toBeTruthy();
-  expect(choice("Ready").getAttribute("aria-pressed")).toBe("true");
-  expect(choice("Ready").title).toBe("Group by ready to merge");
+  expect(choice("Files").getAttribute("aria-pressed")).toBe("true");
+  expect(choice("Files").title).toBe("Group by shared changed files");
   expect(choice("Repo").title).toBe("Group by repo");
   expect(choice("Branch").title).toBe("Group by branch name");
-  expect(prList()).toEqual(["[Ready to merge]", "beta #3 shared", "[Not ready]", "alpha #1 shared", "alpha #2 b2", "beta #4 b4"]);
+  // The same path in two repos is not shared.
+  expect(prList()).toEqual(["[alpha]", "[Shared files]", "#1 shared", "#2 b2", "[beta]", "[No shared files]", "#3 shared", "#4 b4"]);
+  expect(screen.getAllByText("Shared files")[0].closest("li")!.className).toBe("item pr-branch pr-group");
   fireEvent.click(choice("Repo"));
   expect(choice("Repo").getAttribute("aria-pressed")).toBe("true");
-  expect(choice("Ready").getAttribute("aria-pressed")).toBe("false");
+  expect(choice("Files").getAttribute("aria-pressed")).toBe("false");
   expect(prList()).toEqual(["[alpha]", "#1 shared", "#2 b2", "[beta]", "#3 shared", "#4 b4"]);
   expect(localStorage.getItem(`${id}/prGrouping`)).toBe("repo");
   fireEvent.click(choice("Branch"));
@@ -309,13 +318,24 @@ test("the grouping is chosen on the heading, saved per project, and read back", 
   expect(choice("Branch").getAttribute("aria-pressed")).toBe("true");
 });
 
-test("an unknown saved grouping falls back to ready to merge", async () => {
-  localStorage.setItem(`${id}/prGrouping`, "bogus");
+test.each(["mergeable", "bogus"])("a saved grouping of %s opens in Files", async (saved) => {
+  localStorage.setItem(`${id}/prGrouping`, saved);
   backend({ pull_requests: () => [pr(1)] });
   panel();
   await screen.findByText("#1 b1");
-  expect(screen.getByRole("button", { name: "Ready" }).getAttribute("aria-pressed")).toBe("true");
-  expect(localStorage.getItem(`${id}/prGrouping`)).toBe("mergeable");
+  expect(screen.getByRole("button", { name: "Files" }).getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem(`${id}/prGrouping`)).toBe("files");
+});
+
+test("a pull request hidden by only mine makes no file shared", async () => {
+  backend({
+    pull_requests: () => [pr(1, { files: ["x.ts"] }), pr(2, { involved: false, files: ["x.ts"] }), pr(3, { files: ["y.ts"] })],
+  });
+  panel({ worktreePrsOnly: true });
+  await screen.findByText("#1 b1");
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#3 b3"]);
+  fireEvent.click(screen.getByText("Show all"));
+  expect(prList()).toEqual(["[No shared files]", "#3 b3", "[Shared files]", "#1 b1", "#2 b2"]);
 });
 
 test("a pull request error shows once when every folder gives it, else with its folder's name", async () => {
@@ -359,18 +379,18 @@ test("more than five rows fold behind N more…; Show fewer folds them back", as
   backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { checks: { state: "passed", failing: [] } })) });
   panel();
   await screen.findByText("#1 b1");
-  expect(prList()).toHaveLength(5);
+  expect(prList()).toHaveLength(6);
   const more = screen.getByText("2 more…").closest("button")!;
   expect(more.getAttribute("aria-expanded")).toBe("false");
   expect(more.disabled).toBe(false);
   expect(more.title).toBe("");
   expect(more.querySelector("span.mark")).toBeTruthy();
   fireEvent.click(more);
-  expect(prList()).toHaveLength(7);
+  expect(prList()).toHaveLength(8);
   const fewer = screen.getByText("Show fewer").closest("button")!;
   expect(fewer.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(fewer);
-  expect(prList()).toHaveLength(5);
+  expect(prList()).toHaveLength(6);
 });
 
 test("an open pull request past the first five keeps the list unfolded", async () => {
@@ -378,7 +398,7 @@ test("an open pull request past the first five keeps the list unfolded", async (
   backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i)) });
   panel({ cwds: [cwd], view: { session: "p", pr: 7, cwd } });
   await screen.findByText("#1 b1");
-  expect(prList()).toHaveLength(7);
+  expect(prList()).toHaveLength(8);
   const fewer = screen.getByText("Show fewer").closest("button")!;
   expect(fewer.disabled).toBe(true);
   expect(fewer.title).toBe("The open pull request is past the first five");
@@ -403,16 +423,16 @@ test("with only my pull requests on, the others come after Show all", async () =
   panel({ cwds: [cwd], worktreePrsOnly: true, view: { session: "p", pr: 6, cwd } });
   await screen.findByText("#4 b4");
   // #3 is Dependabot's, which counts only with the project's switch on; #6 is the open one.
-  expect(prList()).toEqual(["#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
   expect(prButton("#6 b6").className).toBe("item pr");
   expect(prButton("#4 b4").className).toBe("item pr relevant");
   const all = screen.getByText("Show all").closest("button")!;
   expect(all.querySelector("span.mark")).toBeNull();
   fireEvent.click(all);
-  expect(prList()).toEqual(["#1 b1", "#4 b4", "#5 b5", "#6 b6", "#2 b2", "#3 b3"]);
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6", "#2 b2", "#3 b3"]);
   expect(screen.queryByText("Show all")).toBeNull();
   fireEvent.click(screen.getByText("Show fewer"));
-  expect(prList()).toEqual(["#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
   expect(screen.getByText("Show all")).toBeTruthy();
 });
 
@@ -421,7 +441,7 @@ test("Dependabot's pull requests count as mine with the project's switch on", as
   backend({ pull_requests: () => [pr(1, { involved: false, dependabot: true }), pr(2, { involved: false })] });
   panel({ cwds: [cwd], worktreePrsOnly: true, project: { dependabot_overrides: { [cwd]: true } } });
   await screen.findByText("#1 b1");
-  expect(prList()).toEqual(["#1 b1"]);
+  expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
 });
 
 test("Show all shows past N more… and stays until the panel closes", async () => {
@@ -431,12 +451,12 @@ test("Show all shows past N more… and stays until the panel closes", async () 
   expect(screen.queryByText("Show all")).toBeNull();
   fireEvent.click(screen.getByText("1 more…"));
   fireEvent.click(screen.getByText("Show all"));
-  expect(prList()).toHaveLength(7);
+  expect(prList()).toHaveLength(8);
   // Folding the project closes the panel, which folds the list back.
   fireEvent.click(r.container.querySelector("button.name")!);
   fireEvent.click(r.container.querySelector("button.name")!);
   await settle();
-  expect(prList()).toHaveLength(5);
+  expect(prList()).toHaveLength(6);
   expect(screen.getByText("1 more…")).toBeTruthy();
 });
 
@@ -665,7 +685,7 @@ test("Branches lists those without a pull request, with the folder's name when t
     pull_requests: ({ cwd }) => (cwd === a ? [pr(1)] : []),
   });
   panel({ cwds: [a, b] });
-  await screen.findByText("alpha #1 b1");
+  await screen.findByText("#1 b1");
   const rows = [...document.querySelectorAll("li.item.branch")];
   expect(rows.map((r) => [r.textContent, r.getAttribute("title")])).toEqual([
     ["alpha loose", "loose"],

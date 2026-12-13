@@ -260,12 +260,26 @@ fn covers(i: &QueueItem, folder: &str, number: i64) -> bool {
     i.pr_folder.as_deref() == Some(folder) && (i.pr_number == Some(number) || i.merged_prs.iter().any(|p| p.number == number))
 }
 
-/// The project's main folder, where its triagers start: its first folder, else its own folder under the home folder.
+/// The project's main folder: its first folder, else its own folder under the home folder.
 fn main_folder(app: &AppHandle, project: &db::Project) -> Result<String, String> {
     match project.project_contexts.first() {
         Some(f) => Ok(f.path.clone()),
         None => Ok(workspace::ensure(&home(app)?, &project.id)?.to_string_lossy().into_owned()),
     }
+}
+
+/// Where the project's triagers start: the main folder's triage copy (`git::triage_copy`), brought up to GitHub's
+/// default branch first when `update`, so they read the code as merged, whatever branch or edits the main checkout
+/// has; the main folder when there is no copy. A failed update leaves the copy as it was.
+fn triage_folder(app: &AppHandle, project: &db::Project, update: bool) -> Result<String, String> {
+    let (home, main) = (home(app)?, main_folder(app, project)?);
+    if update {
+        if let Err(e) = crate::git::update_triage_copy(&home, Path::new(&main)) {
+            eprintln!("triage copy of {main}: {e}");
+        }
+    }
+    let copy = crate::git::triage_copy(&home, Path::new(&main));
+    Ok(if copy.join(".git").exists() { copy.to_string_lossy().into_owned() } else { main })
 }
 
 fn brief_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -346,7 +360,7 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     if items.iter().any(|i| i.state == "triaging") {
         let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == project);
         let dir = match project {
-            Some(p) => sessions::records_dir(&home(app)?.join(".claude"), &main_folder(app, &p)?),
+            Some(p) => sessions::records_dir(&home(app)?.join(".claude"), &triage_folder(app, &p, false)?),
             None => return Ok(items),
         };
         for item in items.iter_mut().filter(|i| i.state == "triaging") {
@@ -444,7 +458,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let token = accounts::token_for(&account)?;
-    let folder = main_folder(app, &project)?;
+    let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
 
     let mut rules = format!("{}\n\nPersonas (name, own model, what it is for):\n", me.body);

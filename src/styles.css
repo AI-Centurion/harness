@@ -412,7 +412,28 @@ span.name {
   text-overflow: ellipsis;
 }
 
-.line .top .mark {
+.line .top /* The line under a pull request's row: its spinner and what is running, in line with the row's label (mark 11px + gap 6px). */
+.pr-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 1px calc(27px + 17px + var(--depth, 0) * 14px);
+  color: var(--muted);
+}
+
+.pr-status .spinner {
+  flex: none;
+  margin-right: 0;
+}
+
+.pr-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
   flex: none;
   font-size: 11px;
   color: var(--muted);
@@ -712,6 +733,11 @@ span.name {
 .item.pr-branch {
   font-size: 11px;
   color: var(--branch);
+}
+
+/* A Files group under its repo's heading. */
+.item.pr-branch.pr-group {
+  color: var(--muted);
 }
 
 .panel .line {
