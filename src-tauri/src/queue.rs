@@ -204,7 +204,10 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     })?;
     // Outside `with_db`: `force_start` takes its own locks.
     let added = match added {
-        Err(id) => return force_start(app, id).map(|_| "started"),
+        Err(id) => {
+            force_start(app, id);
+            return Ok("started");
+        }
         Ok(added) => added,
     };
     let Some((id, md)) = added else { return Ok("skipped") };
@@ -213,7 +216,10 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the brief: {e}"))?;
     match &triager {
         Some(session) => crate::commands::queue::start_triager(app, id, session)?,
-        None if manual => return force_start(app, id).map(|_| "started"),
+        None if manual => {
+            force_start(app, id);
+            return Ok("started");
+        }
         None => nudge(),
     }
     Ok("added")
@@ -721,12 +727,26 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
 }
 
 /// "Do it now": starts a worker for item `id` at once, whatever its project's pause, the "Agents in parallel" limit and the
-/// project's place in the list, none of which `start_worker` looks at (they live in `to_start`).
-pub fn force_start(app: &AppHandle, id: i64) -> Result<(), String> {
-    let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
+/// project's place in the list, none of which `start_worker` looks at (they live in `to_start`). Returns at once: the
+/// start runs on a thread of its own, since it can wait seconds on `STARTING`, the git work and the agent's launch. A
+/// failure is recorded on the item, as `step` records one (`fail_start`).
+pub fn force_start(app: &AppHandle, id: i64) {
     // Until it starts: one that waits for a working tree is tried again at each `step`, still free to grow the pool.
     FORCED.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
-    start_worker(app, &projects, id, true).inspect_err(|_| remove_worker_files(app, id))
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let started = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).and_then(|projects| start_worker(&app, &projects, id, true));
+        if let Err(e) = started.or_else(|e| fail_start(&app, id, &e)) {
+            eprintln!("queue: item {id}: {e}");
+        }
+    });
+}
+
+/// Records that item `id`'s worker could not start because of `error`: queued again for another try, or failed after
+/// the last one (`db::fail_work`).
+fn fail_start(app: &AppHandle, id: i64, error: &str) -> Result<(), String> {
+    remove_worker_files(app, id);
+    with_db(&app.state::<Db>(), |c| db::fail_work(c, id, "queued", &format!("The worker could not start: {error}")))
 }
 
 /// The "do it now" items not started yet (`force_start`).
@@ -990,8 +1010,7 @@ fn step(app: &AppHandle) -> Result<(), String> {
     let picked = to_start(&ids, &items, limit, night(), &|id| files(app, id)).0;
     for id in oldest_first(&picked, &forced, &items) {
         if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
-            remove_worker_files(app, id);
-            with_db(&db, |c| db::fail_work(c, id, "queued", &format!("The worker could not start: {e}")))?;
+            fail_start(app, id, &e)?;
         }
     }
     Ok(())
