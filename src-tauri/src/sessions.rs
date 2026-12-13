@@ -160,21 +160,24 @@ fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
     // Harness never moves these sessions to another account, so a usage limit stops them as any other failure does.
     let stop = s.session_id.as_deref().zip(s.session_id.as_deref().and_then(|id| project_dir(claude, id)));
     let stop = stop.and_then(|(id, dir)| crate::usage::stop_failure(usage, &dir, id));
-    s.blocked = blocked_reason(s.asking, stop.as_deref(), false);
+    s.blocked = blocked_reason(s.asking, stop.as_deref(), false, false);
 }
 
 /// Why an agent has stopped until the user acts, for the page's pulsing red mark: it is `asking` (a question, a dialog,
-/// a permission prompt or a secret request waits for the user), or its last turn failed with error type `stop`
-/// (`usage::stop_failure`). A usage-limit stop is not, while `moves` (Harness can move it to an account with usage left,
+/// a permission prompt or a secret request waits for the user), its last turn failed with error type `stop`
+/// (`usage::stop_failure`), or it is a queue worker whose turn ended with no report written (`stopped`, see
+/// `usage::turn_ended`). A usage-limit stop is not, while `moves` (Harness can move it to an account with usage left,
 /// see queue.rs `moves_off_limit`).
-pub fn blocked_reason(asking: bool, stop: Option<&str>, moves: bool) -> Option<String> {
+pub fn blocked_reason(asking: bool, stop: Option<&str>, moves: bool, stopped: bool) -> Option<String> {
     if asking {
         return Some("Waiting for your answer".into());
     }
-    match stop? {
-        "rate_limit" if moves => None,
-        "rate_limit" => Some("Stopped at its usage limit".into()),
-        error => Some(format!("Stopped by an error ({})", error.replace('_', " "))),
+    match stop {
+        Some("rate_limit") if moves => None,
+        Some("rate_limit") => Some("Stopped at its usage limit".into()),
+        Some(error) => Some(format!("Stopped by an error ({})", error.replace('_', " "))),
+        None if stopped => Some("Stopped without a report".into()),
+        None => None,
     }
 }
 
