@@ -156,6 +156,30 @@ function DeleteItemDialog({ item, error, onDelete, onClose }: { item: QueueItem;
   );
 }
 
+// What archiving the item does: its agent, if it has one, is closed, its working tree is freed, and its pull request,
+// if it has one, stays open or is closed.
+function describeArchive(item: QueueItem) {
+  const agent = hasWorker(item) || item.state === "talking" ? "Its agent is closed. " : "";
+  const pr = item.pr_number ? ` Pull request #${item.pr_number} can stay open or be closed on GitHub.` : "";
+  return `${agent}It leaves the queue and its working tree goes back to the pool.${pr}`;
+}
+
+// Archive item, or for an item with a pull request, a choice between closing it and keeping it open.
+function ArchiveButtons({ pr, archiving, archive }: { pr: number | null; archiving: boolean; archive: (closePr: boolean) => void }) {
+  return (
+    <>
+      {pr ? (
+        <button type="button" className="close" disabled={archiving} onClick={() => archive(true)}>
+          Archive and close #{pr}
+        </button>
+      ) : null}
+      <button type="button" className="close" disabled={archiving} data-primary onClick={() => archive(false)}>
+        {archiving ? "Archiving…" : pr ? `Archive, keep #${pr} open` : "Archive item"}
+      </button>
+    </>
+  );
+}
+
 // Confirms archiving a queue item in any state. One with a pull request asks whether to close it too. Cancel comes first,
 // so Enter on opening does not archive.
 function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: QueueItem; error: string | null; onArchive: (closePr: boolean) => Promise<boolean>; onClose: () => void }) {
@@ -170,31 +194,30 @@ function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: QueueIte
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="archive-item-title" onClose={onClose} onCancel={(e) => archiving && e.preventDefault()}>
       <h2 id="archive-item-title">Archive “{itemTitle(item)}”?</h2>
-      <p>
-        {hasWorker(item) || item.state === "talking" ? "Its agent is closed. " : ""}It leaves the queue and its working tree goes back to the pool.
-        {item.pr_number ? ` Pull request #${item.pr_number} can stay open or be closed on GitHub.` : ""}
-      </p>
+      <p>{describeArchive(item)}</p>
       {error && !archiving && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
         <button type="button" className="close" disabled={archiving} onClick={() => dialog.current?.close()}>
           Cancel
         </button>
-        {item.pr_number ? (
-          <>
-            <button type="button" className="close" disabled={archiving} onClick={() => archive(true)}>
-              Archive and close #{item.pr_number}
-            </button>
-            <button type="button" className="close" disabled={archiving} data-primary onClick={() => archive(false)}>
-              {archiving ? "Archiving…" : `Archive, keep #${item.pr_number} open`}
-            </button>
-          </>
-        ) : (
-          <button type="button" className="close" disabled={archiving} data-primary onClick={() => archive(false)}>
-            {archiving ? "Archiving…" : "Archive item"}
-          </button>
-        )}
+        <ArchiveButtons pr={item.pr_number} archiving={archiving} archive={archive} />
       </div>
     </dialog>
+  );
+}
+
+// The item's persona as a menu: No persona, the personas there are, and the item's own when it is not among them.
+function PersonaMenu({ item, personas, onPick }: { item: QueueItem; personas: Persona[] | null; onPick: (persona: string) => void }) {
+  return (
+    <select className="queue-badge" aria-label="Persona" value={item.persona ?? ""} onChange={(e) => onPick(e.target.value)}>
+      <option value="">No persona</option>
+      {(personas ?? []).map((p) => (
+        <option key={p.name} value={p.name}>
+          {p.name}
+        </option>
+      ))}
+      {item.persona && !personas?.some((p) => p.name === item.persona) && <option value={item.persona}>{item.persona}</option>}
+    </select>
   );
 }
 
@@ -211,15 +234,7 @@ function ItemBadges({ item, personas, call, children }: { item: QueueItem; perso
           </option>
         ))}
       </select>
-      <select className="queue-badge" aria-label="Persona" value={item.persona ?? ""} onChange={(e) => set("persona", e.target.value)}>
-        <option value="">No persona</option>
-        {(personas ?? []).map((p) => (
-          <option key={p.name} value={p.name}>
-            {p.name}
-          </option>
-        ))}
-        {item.persona && !personas?.some((p) => p.name === item.persona) && <option value={item.persona}>{item.persona}</option>}
-      </select>
+      <PersonaMenu item={item} personas={personas} onPick={(persona) => set("persona", persona)} />
       {item.size && (
         <select className="queue-badge" aria-label="Size" value={item.size} onChange={(e) => set("size", e.target.value)}>
           {SIZES.map((s) => (
@@ -1052,6 +1067,253 @@ function ItemHistory({ item }: { item: QueueItem }) {
   );
 }
 
+// While an agent works on the item, the brief shows only its title, the robot and the agent's step.
+function WorkingBrief({ item }: { item: QueueItem }) {
+  return (
+    <div className="brief">
+      <h2>{itemTitle(item)}</h2>
+      <div className="brief-working">
+        <p>Agent is working</p>
+        <RobotHead title="Agent is working" />
+        {item.step && <p className="muted">{item.step}</p>}
+      </div>
+    </div>
+  );
+}
+
+// The item's state, then its category and whether it waits for the night or is paused.
+function BriefStateLine({ item }: { item: QueueItem }) {
+  return (
+    <p className={`queue-state ${item.state}`}>
+      {QUEUE_LABEL[item.state]}
+      {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
+      {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
+      {item.paused && <span className="queue-kind kind-paused">Paused</span>}
+    </p>
+  );
+}
+
+// A queued item's Request changes, Overnight and Pause.
+function QueuedButtons({ item, call }: { item: QueueItem; call: QueueCall }) {
+  return (
+    <>
+      <button className="primary" onClick={() => call("hold_queue_item", { id: item.id })}>Request changes</button>
+      <button aria-pressed={item.overnight} onClick={() => call("set_queue_item_overnight", { id: item.id, on: !item.overnight })}>
+        {item.overnight ? "Overnight: starts after 3 am when the queues are empty" : "Overnight"}
+      </button>
+      <button aria-pressed={item.paused} onClick={() => call("set_queue_item_paused", { id: item.id, on: !item.paused })}>
+        {item.paused ? "Resume" : "Pause"}
+      </button>
+    </>
+  );
+}
+
+// A held item's Cancel, which drops the note and puts the item back, and Send to triage.
+function HoldButtons({ note, sending, onCancel, onSend }: { note: string; sending: boolean; onCancel: () => void; onSend: () => void }) {
+  return (
+    <>
+      <button disabled={sending} onClick={onCancel}>
+        Cancel
+      </button>
+      <button disabled={!note.trim() || sending} onClick={onSend}>
+        {sending ? "Sending…" : "Send to triage"}
+      </button>
+    </>
+  );
+}
+
+// Moves the item to another of the user's live projects.
+function MoveToProject({ item, projects, call, onMoved }: { item: QueueItem; projects: Project[]; call: QueueCall; onMoved: () => void }) {
+  return (
+    <select aria-label="Move to project" value="" onChange={async (e) => (await call("move_queue_item_to_project", { id: item.id, project: e.target.value })) && onMoved()}>
+      <option value="" disabled>
+        Move to project…
+      </option>
+      {projects
+        .filter((p) => !p.archived && p.id !== item.project_id)
+        .map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+    </select>
+  );
+}
+
+// An item waiting on its checks: marked done or failed by hand, or sent back to the queue.
+function ChecksButtons({ item, call }: { item: QueueItem; call: QueueCall }) {
+  const leave = (to: string) => call("leave_checks", { id: item.id, to });
+  return (
+    <>
+      <button onClick={() => leave("done")}>Mark done</button>
+      <button onClick={() => leave("failed")}>Mark failed</button>
+      <button onClick={() => leave("queued")}>Back to queue</button>
+    </>
+  );
+}
+
+// Retry for a failed triage, or for work that failed or was stopped; nothing in any other state.
+function RetryButton({ item, call }: { item: QueueItem; call: QueueCall }) {
+  if (item.state === "failed") return <button onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>;
+  if (item.state === "work_failed" || item.state === "stopped") return <button onClick={() => call("retry_work", { id: item.id })}>Retry</button>;
+  return null;
+}
+
+// "Do it now": its worker starts in the back end, and the button says so until the item leaves the queue or waits for a
+// working tree. Shown only while the item is queued or held, so leaving those states unmounts it and forgets the click.
+function StartNow({ item, call }: { item: QueueItem; call: QueueCall }) {
+  const [starting, setStarting] = useState(false);
+  const stillStarting = starting && item.state === "queued" && !item.waiting;
+  useEffect(() => setStarting(false), [item.id]);
+  return (
+    <button disabled={stillStarting} onClick={async () => setStarting(await call("start_queue_item_now", { id: item.id }))}>
+      {stillStarting ? "Starting…" : "Do it now"}
+    </button>
+  );
+}
+
+// What a held item sends to its triager: the note, kept as a draft per item, and whether it is being sent.
+function useRevision(item: QueueItem, call: QueueCall) {
+  const [note, setNote] = useDraft(item.project_id, `brief:${item.id}`);
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!note.trim() || sending) return;
+    setSending(true);
+    if (await call("revise_queue_item", { id: item.id, note: note.trim() })) setNote("");
+    setSending(false);
+  };
+  return { note, setNote, sending, send };
+}
+type Revision = ReturnType<typeof useRevision>;
+
+// The item's brief, read again whenever the item changes; why it could not be read in its place.
+function useBrief(item: QueueItem) {
+  const [brief, setBrief] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    invoke<string>("queue_brief", { id: item.id }).then((b) => live && setBrief(b), (e) => live && setBrief(`The brief could not be read: ${String(e)}`));
+    return () => void (live = false);
+  }, [item.id, item.updated_at]);
+  return brief;
+}
+
+// The buttons for what can be done to the item in its state, then Archive and Delete.
+function BriefActions({ item, projects, call, revision, onMoved, onArchive, onDelete }: { item: QueueItem; projects: Project[]; call: QueueCall; revision: Revision; onMoved: () => void; onArchive: () => void; onDelete: () => void }) {
+  const waiting = item.state === "queued" || item.state === "hold";
+  const cancelHold = () => (revision.setNote(""), call("unhold_queue_item", { id: item.id }));
+  return (
+    <div className="brief-actions">
+      {item.state === "queued" && <QueuedButtons item={item} call={call} />}
+      {item.state === "hold" && <HoldButtons note={revision.note} sending={revision.sending} onCancel={cancelHold} onSend={revision.send} />}
+      {waiting && <StartNow item={item} call={call} />}
+      {waiting && <MoveToProject item={item} projects={projects} call={call} onMoved={onMoved} />}
+      {item.state === "proposed" && (
+        <button className="primary" onClick={() => call("confirm_queue_item", { id: item.id })}>
+          Add
+        </button>
+      )}
+      {item.state === "checks" && <ChecksButtons item={item} call={call} />}
+      <RetryButton item={item} call={call} />
+      <button onClick={onArchive}>Archive</button>
+      <button className="close" onClick={onDelete}>Delete</button>
+    </div>
+  );
+}
+
+// A held item's box for what should change; Cmd or Ctrl with Enter sends it.
+function RevisionBox({ revision: { note, setNote, sending, send } }: { revision: Revision }) {
+  return (
+    <div className="brief-change">
+      <label htmlFor="brief-note">What should change?</label>
+      <textarea id="brief-note" value={note} autoFocus readOnly={sending} onChange={(e) => setNote(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+// A clarify item says why it waits: the worker found the brief wrong, or the triager asked questions.
+function ClarifyReason({ item }: { item: QueueItem }) {
+  if (item.state !== "clarify") return null;
+  if (item.clarify.length === 0)
+    return (
+      <>
+        <h3>The brief was wrong</h3>
+        <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Select the item in Clarify to open that conversation.</p>
+      </>
+    );
+  return (
+    <>
+      <h3>Questions for you</h3>
+      <p className="muted">The triager found this item unclear. A conversation asks you its questions, writes your answers into the item's text with you and sends it back to triage. Select the item in Clarify to open that conversation.</p>
+    </>
+  );
+}
+
+// The item's pull request while it waits on checks or review, and why its triage or work failed.
+function BriefNotices({ item, onPr }: { item: QueueItem; onPr: (number: number, cwd: string) => void }) {
+  return (
+    <>
+      {(item.state === "checks" || item.state === "review") && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
+      {item.error && (item.state === "failed" || item.state === "work_failed") && <p className="error">{item.error}</p>}
+    </>
+  );
+}
+
+// What the user, or the conversation that added the item, asked for: its text and images.
+function AskedFor({ item }: { item: QueueItem }) {
+  return (
+    <>
+      <h3>{item.added_by ? "What a conversation added" : "What you asked for"}</h3>
+      {item.added_by && <p className="muted">Added without asking you, by the conversation “{item.added_by}”.</p>}
+      {item.text && <Markdown text={item.text} />}
+      {item.images.length > 0 && (
+        <div className="brief-images">
+          {item.images.map((p, n) => (
+            <QueueImage key={p} path={p} n={n + 1} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// The changes the user asked for and the worker's report, each where there is one.
+function ItemReports({ item }: { item: QueueItem }) {
+  return (
+    <>
+      {item.note && (
+        <>
+          <h3>Changes asked for</h3>
+          <p className="brief-text">{item.note}</p>
+        </>
+      )}
+      {item.worker_report && (
+        <>
+          <h3>The worker's report</h3>
+          <p className="brief-text">{item.worker_report}</p>
+        </>
+      )}
+    </>
+  );
+}
+
+// The brief and the model picked for it, or that a proposed item has none yet.
+function BriefText({ item, brief }: { item: QueueItem; brief: string | null }) {
+  if (item.state === "proposed" && !item.description) return <p className="muted">Not written yet.</p>;
+  return (
+    <>
+      {(item.model || item.model_reason) && <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>}
+      {brief ? <Markdown text={brief} /> : <p className="muted">No brief.</p>}
+    </>
+  );
+}
+
 // An item in the middle pane: Request changes, Archive and Delete, then what the user wrote, then the brief.
 function BriefView({
   item,
@@ -1074,178 +1336,23 @@ function BriefView({
   onMoved: () => void;
   onPr: (number: number, cwd: string) => void;
 }) {
-  const [brief, setBrief] = useState<string | null>(null);
-  const [note, setNote] = useDraft(item.project_id, `brief:${item.id}`);
-  const [sending, setSending] = useState(false);
-  // "Do it now" was clicked: its worker starts in the back end, and the button says so until the item leaves the queue or
-  // waits for a working tree.
-  const [starting, setStarting] = useState(false);
-  const stillStarting = starting && item.state === "queued" && !item.waiting;
-  useEffect(() => {
-    if (item.state !== "queued" && item.state !== "hold") setStarting(false);
-  }, [item.state]);
-  useEffect(() => setStarting(false), [item.id]);
-  useEffect(() => {
-    let live = true;
-    invoke<string>("queue_brief", { id: item.id }).then((b) => live && setBrief(b), (e) => live && setBrief(`The brief could not be read: ${String(e)}`));
-    return () => void (live = false);
-  }, [item.id, item.updated_at]);
-  const send = async () => {
-    if (!note.trim() || sending) return;
-    setSending(true);
-    if (await call("revise_queue_item", { id: item.id, note: note.trim() })) setNote("");
-    setSending(false);
-  };
-
-  if (item.state === "triaging" || item.state === "working") {
-    return (
-      <div className="brief">
-        <h2>{itemTitle(item)}</h2>
-        <div className="brief-working">
-          <p>Agent is working</p>
-          <RobotHead title="Agent is working" />
-          {item.step && <p className="muted">{item.step}</p>}
-        </div>
-      </div>
-    );
-  }
-
+  const revision = useRevision(item, call);
+  const brief = useBrief(item);
+  if (item.state === "triaging" || item.state === "working") return <WorkingBrief item={item} />;
   return (
     <div className="brief">
       <h2>{itemTitle(item)}</h2>
-      <p className={`queue-state ${item.state}`}>
-        {QUEUE_LABEL[item.state]}
-        {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
-        {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
-        {item.paused && <span className="queue-kind kind-paused">Paused</span>}
-      </p>
+      <BriefStateLine item={item} />
       {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} />}
-      {(item.state === "checks" || item.state === "review") && item.pr_number && <QueuePrLink item={item} onPr={onPr} />}
-      {item.error && (item.state === "failed" || item.state === "work_failed") && <p className="error">{item.error}</p>}
-      <div className="brief-actions">
-        {item.state === "queued" && <button className="primary" onClick={() => call("hold_queue_item", { id: item.id })}>Request changes</button>}
-        {item.state === "queued" && (
-          <button aria-pressed={item.overnight} onClick={() => call("set_queue_item_overnight", { id: item.id, on: !item.overnight })}>
-            {item.overnight ? "Overnight: starts after 3 am when the queues are empty" : "Overnight"}
-          </button>
-        )}
-        {item.state === "queued" && (
-          <button aria-pressed={item.paused} onClick={() => call("set_queue_item_paused", { id: item.id, on: !item.paused })}>
-            {item.paused ? "Resume" : "Pause"}
-          </button>
-        )}
-        {item.state === "hold" && (
-          <>
-            <button disabled={sending} onClick={() => (setNote(""), call("unhold_queue_item", { id: item.id }))}>
-              Cancel
-            </button>
-            <button
-              disabled={!note.trim() || sending}
-              onClick={send}
-            >
-              {sending ? "Sending…" : "Send to triage"}
-            </button>
-          </>
-        )}
-        {(item.state === "queued" || item.state === "hold") && (
-          <button disabled={stillStarting} onClick={async () => setStarting(await call("start_queue_item_now", { id: item.id }))}>
-            {stillStarting ? "Starting…" : "Do it now"}
-          </button>
-        )}
-        {(item.state === "queued" || item.state === "hold") && (
-          <select
-            aria-label="Move to project"
-            value=""
-            onChange={async (e) => (await call("move_queue_item_to_project", { id: item.id, project: e.target.value })) && onMoved()}
-          >
-            <option value="" disabled>
-              Move to project…
-            </option>
-            {projects
-              .filter((p) => !p.archived && p.id !== item.project_id)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        )}
-        {item.state === "proposed" && (
-          <button className="primary" onClick={() => call("confirm_queue_item", { id: item.id })}>
-            Add
-          </button>
-        )}
-        {item.state === "checks" && (
-          <>
-            <button onClick={() => call("leave_checks", { id: item.id, to: "done" })}>Mark done</button>
-            <button onClick={() => call("leave_checks", { id: item.id, to: "failed" })}>Mark failed</button>
-            <button onClick={() => call("leave_checks", { id: item.id, to: "queued" })}>Back to queue</button>
-          </>
-        )}
-        {item.state === "failed" && <button onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>}
-        {(item.state === "work_failed" || item.state === "stopped") && <button onClick={() => call("retry_work", { id: item.id })}>Retry</button>}
-        <button onClick={onArchive}>Archive</button>
-        <button className="close" onClick={onDelete}>Delete</button>
-      </div>
-      {item.state === "hold" && (
-        <div className="brief-change">
-          <label htmlFor="brief-note">What should change?</label>
-          <textarea id="brief-note" value={note} autoFocus readOnly={sending} onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                send();
-              }
-            }}
-          />
-        </div>
-      )}
-      {item.state === "clarify" && item.clarify.length === 0 && (
-        <>
-          <h3>The brief was wrong</h3>
-          <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Select the item in Clarify to open that conversation.</p>
-        </>
-      )}
-      {item.state === "clarify" && item.clarify.length > 0 && (
-        <>
-          <h3>Questions for you</h3>
-          <p className="muted">The triager found this item unclear. A conversation asks you its questions, writes your answers into the item's text with you and sends it back to triage. Select the item in Clarify to open that conversation.</p>
-        </>
-      )}
+      <BriefNotices item={item} onPr={onPr} />
+      <BriefActions item={item} projects={projects} call={call} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
+      {item.state === "hold" && <RevisionBox revision={revision} />}
+      <ClarifyReason item={item} />
       <ItemHistory item={item} />
-      <h3>{item.added_by ? "What a conversation added" : "What you asked for"}</h3>
-      {item.added_by && <p className="muted">Added without asking you, by the conversation “{item.added_by}”.</p>}
-      {item.text && <Markdown text={item.text} />}
-      {item.images.length > 0 && (
-        <div className="brief-images">
-          {item.images.map((p, n) => (
-            <QueueImage key={p} path={p} n={n + 1} />
-          ))}
-        </div>
-      )}
-      {item.note && (
-        <>
-          <h3>Changes asked for</h3>
-          <p className="brief-text">{item.note}</p>
-        </>
-      )}
-      {item.worker_report && (
-        <>
-          <h3>The worker's report</h3>
-          <p className="brief-text">{item.worker_report}</p>
-        </>
-      )}
+      <AskedFor item={item} />
+      <ItemReports item={item} />
       <h3>Brief</h3>
-      {item.state === "proposed" && !item.description ? (
-        <p className="muted">Not written yet.</p>
-      ) : (
-        <>
-          {(item.model || item.model_reason) && (
-            <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>
-          )}
-          {brief ? <Markdown text={brief} /> : <p className="muted">No brief.</p>}
-        </>
-      )}
+      <BriefText item={item} brief={brief} />
       {error && (
         <p className="error" role="alert">
           {error}
