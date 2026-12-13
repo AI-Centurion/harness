@@ -85,7 +85,7 @@ function answers(s: Scenario): Record<string, Answer> {
     get_project_state: () => ({}),
     get_seen: nothing,
     get_collapsed_groups: nothing,
-    get_pr_pins: () => ({}),
+    get_pr_pins: () => ({ open_unpinned: [], closed_unpinned: [] }),
     setup_check: () => ({ items: [], restart: false }),
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
     health: none,

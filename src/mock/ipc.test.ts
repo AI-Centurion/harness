@@ -38,7 +38,7 @@ test("answers the settings and the app's state", async () => {
   expect(await send("update_status")).toEqual({ version: "0.0.0-mock", status: { state: "up_to_date" } });
   expect(await send("setup_check")).toEqual({ items: [], restart: false });
   expect(await send("get_project_state")).toEqual({});
-  expect(await send("get_pr_pins")).toEqual({});
+  expect(await send("get_pr_pins")).toEqual({ open_unpinned: [], closed_unpinned: [] });
   expect(await send("queue_paused")).toBe(false);
   expect(await send("pane_prompting")).toBe(false);
   for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "health", "account_usage", "secret_requests"])

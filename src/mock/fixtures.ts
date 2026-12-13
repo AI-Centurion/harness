@@ -120,7 +120,7 @@ export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {})
   autoMergeAllowed: true,
   reviewRequested: false,
   mine: pr.mine ?? false,
-  createdAt: "",
+  createdAt: "2026-12-01T10:00:00Z",
   author: { login: "me" },
   reviewers: [],
   checks: pr.checks,
