@@ -95,7 +95,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
             poll<[string, number] | null>("queue_ahead", { project: contextId }),
             poll<QueueItem[]>("list_all_queue"),
             poll<boolean>("queue_paused", { project: contextId }),
-            poll<[number, number]>("queue_working_limit"),
+            poll<[number, number]>("queue_working_limit", { project: contextId }),
           ]),
         )
         .then(

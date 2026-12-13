@@ -848,17 +848,23 @@ pub fn set_paused(c: &rusqlite::Connection, project: &str, on: bool) -> Result<(
     db::set_setting(c, QUEUE_PAUSED, &serde_json::to_string(&list).map_err(|e| e.to_string())?)
 }
 
-/// The setting that caps how many queue items are worked on at a time, under "Agents in parallel"; unset means no cap.
+/// The setting that, before each project had its own Work in Progress Limit, capped how many queue items of all
+/// projects were worked on at a time; a project with no saved limit still starts from it.
 const WORKING_LIMIT: &str = "queue_working_limit";
 
-/// How many queue items may be worked on at a time: the saved cap, never more than "Agents in parallel" (`max`).
-pub fn working_limit(c: &rusqlite::Connection, max: usize) -> Result<usize, String> {
-    Ok(db::get_setting(c, WORKING_LIMIT)?.and_then(|v| v.parse().ok()).map_or(max, |n: usize| n.min(max)))
+/// How many of project `project`'s queue items may be worked on at a time: its saved limit, else the old global one,
+/// else `max`; never more than "Agents in parallel" (`max`).
+pub fn working_limit(c: &rusqlite::Connection, project: &str, max: usize) -> Result<usize, String> {
+    let saved = match db::get_setting(c, &db::working_limit_key(project))? {
+        Some(v) => Some(v),
+        None => db::get_setting(c, WORKING_LIMIT)?,
+    };
+    Ok(saved.and_then(|v| v.parse().ok()).map_or(max, |n: usize| n.min(max)))
 }
 
-/// Saves the cap, clamped to `max`; 0 starts nothing.
-pub fn set_working_limit(c: &rusqlite::Connection, n: usize, max: usize) -> Result<(), String> {
-    db::set_setting(c, WORKING_LIMIT, &n.min(max).to_string())
+/// Saves project `project`'s limit, clamped to `max`; 0 starts none of its items.
+pub fn set_working_limit(c: &rusqlite::Connection, project: &str, n: usize, max: usize) -> Result<(), String> {
+    db::set_setting(c, &db::working_limit_key(project), &n.min(max).to_string())
 }
 
 /// Items that hold lower projects back until they leave the queue: any state but a conversation or an item it proposed
@@ -880,9 +886,10 @@ fn night() -> bool {
 }
 
 /// Which queued items start now, given every item (each project's in queue order), the projects in the order of the
-/// left-hand list, and the limit on workers. Only the first project with an item that `holds` and the project directly
+/// left-hand list, and the limits on workers. Only the first project with an item that `holds` and the project directly
 /// below it in `projects` (whether or not it has items) start any, until every such item of the first has left its
-/// queue: spare places do not pass to a project lower than those two. The first project's items take free places
+/// queue: spare places do not pass to a project lower than those two. An item starts only while fewer than `total`
+/// items of all projects work and fewer than `limit` of its project's own (its Work in Progress Limit) do. The first project's items take free places
 /// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is not paused and
 /// changes no part of a file that a running item or one started in this pass does; one that cannot is passed over. A
 /// draft (`triaging`) or held (`hold`) item stops every item below it; others, paused ones included, do not. An overnight item takes no place
@@ -893,12 +900,13 @@ fn night() -> bool {
 pub fn to_start(
     projects: &[String],
     items: &[QueueItem],
-    limit: usize,
+    limit: &dyn Fn(&str) -> usize,
+    total: usize,
     night: bool,
     files: &dyn Fn(i64) -> Vec<String>,
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
-    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit, files);
+    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files);
     let Some(first) = projects.iter().find(|p| items.iter().any(|i| &i.project_id == *p && holds(i))) else {
         return (pick_overnight_item(projects, items, night, &can_start), None);
     };
@@ -911,9 +919,11 @@ pub fn to_start(
     (picked.iter().map(|i| i.id).collect(), Some((first.clone(), count)))
 }
 
-/// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items under `limit`.
-fn starts_beside(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, files: &dyn Fn(i64) -> Vec<String>) -> bool {
-    i.state == "queued" && !i.paused && busy.len() + picked.len() < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
+/// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items: fewer than `total` of them
+/// and fewer than `limit` of its own project's.
+fn starts_beside(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, total: usize, files: &dyn Fn(i64) -> Vec<String>) -> bool {
+    let own = busy.iter().chain(picked).filter(|b| b.project_id == i.project_id).count();
+    i.state == "queued" && !i.paused && busy.len() + picked.len() < total && own < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
         // A clean-up item saved before Harness cleaned up after merges itself never starts.
         && i.kind.as_deref() != Some("merged")
 }
@@ -964,7 +974,7 @@ pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<(String, usize)>, 
     }
     // The project directly below the first one with items is not waiting for it: the two share the workers.
     let second = |id: &String| ids.iter().position(|p| p == id).and_then(|at| ids.get(at + 1)).is_some_and(|p| p == project);
-    Ok(match to_start(&ids, &items, usize::MAX, false, &|_| Vec::new()).1 {
+    Ok(match to_start(&ids, &items, &|_| usize::MAX, usize::MAX, false, &|_| Vec::new()).1 {
         Some((id, n)) if id != project && !second(&id) => projects.into_iter().find(|p| p.id == id).map(|p| (p.name, n)),
         _ => None,
     })
@@ -1042,13 +1052,14 @@ fn step(app: &AppHandle) -> Result<(), String> {
     let stopped = with_db(&db, paused)?;
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
     let items = with_db(&db, db::all_queue_items)?;
-    let limit = with_db(&db, |c| working_limit(c, agents_at_once(c)?))?;
+    let total = with_db(&db, agents_at_once)?;
+    let limits: HashMap<&str, usize> = with_db(&db, |c| ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, total)?))).collect())?;
     let forced: Vec<i64> = {
         let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
         f.iter().copied().collect()
     };
-    let picked = to_start(&ids, &items, limit, night(), &|id| files(app, id)).0;
+    let picked = to_start(&ids, &items, &|p| limits.get(p).copied().unwrap_or(total), total, night(), &|id| files(app, id)).0;
     for id in oldest_first(&picked, &forced, &items) {
         if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
             fail_start(app, id, &e)?;

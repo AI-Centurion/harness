@@ -672,12 +672,12 @@ function NonEmptySection({ label, dot, section, archive, onClose, env }: { label
   );
 }
 
-// How many items may be worked on at a time, up to the "Agents in parallel" setting.
-function WorkingLimit({ limit, call }: { limit: [number, number]; call: QueueCall }) {
+// How many of this project's items may be worked on at a time, up to the "Agents in parallel" setting.
+function WorkingLimit({ project, limit, call }: { project: string; limit: [number, number]; call: QueueCall }) {
   return (
-    <label title="Items worked on at a time">
-      Concurrent{" "}
-      <select value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
+    <label title="The most items of this project worked on at a time">
+      Work in Progress Limit{" "}
+      <select value={limit[0]} onChange={(e) => call("set_queue_working_limit", { project, n: Number(e.target.value) })}>
         {Array.from({ length: limit[1] + 1 }, (_, n) => (
           <option key={n} value={n}>
             {n}
@@ -688,12 +688,12 @@ function WorkingLimit({ limit, call }: { limit: [number, number]; call: QueueCal
   );
 }
 
-function WorkingSection({ section, limit, drag, archive, onClose, env }: { section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
+function WorkingSection({ project, section, limit, drag, archive, onClose, env }: { project: string; section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
   return (
     <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
       <div className="queue-section-head queue-heading-working">
         <SectionHeading label="Working" dot="working" archive={archive} onClose={onClose} />
-        {limit && !archive && <WorkingLimit limit={limit} call={env.call} />}
+        {limit && !archive && <WorkingLimit project={project} limit={limit} call={env.call} />}
       </div>
       {section.length > 0 && <ItemList section={section} archive={archive} env={env} />}
     </section>
@@ -853,7 +853,7 @@ function QueueColumn({
       />
       <QueueNotices paused={paused} ahead={ahead} error={error} />
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
-      <WorkingSection section={working} limit={limit} drag={drag} {...sectionProps} />
+      <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
       <DropSection to="next" label="Next" section={next} drag={drag} {...sectionProps} />
       <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
       <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...sectionProps} />
