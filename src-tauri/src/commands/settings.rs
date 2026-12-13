@@ -34,6 +34,16 @@ pub(crate) struct Settings {
     auto_update: bool,
     /// How many queue workers run at the same time (queue.rs).
     agents_at_once: usize,
+    /// How many working trees the two pools keep together, and how many of them are the queue workers' (queue.rs
+    /// `worker_pool_size`); the conversations' pool has the rest.
+    working_trees_total: usize,
+    worker_trees: usize,
+    /// The installed memory and the free disk space in GB, as last read (`get_settings`), with what they recommend
+    /// (queue.rs `recommended_agents`, `recommended_trees`). None until first read.
+    ram_gb: Option<u64>,
+    free_disk_gb: Option<u64>,
+    recommended_agents: Option<usize>,
+    recommended_trees: Option<usize>,
     /// The `--permission-mode` workers and conversations start with (one of PERMISSION_MODES), or empty for none.
     pub(crate) permission_mode: String,
     /// How new workers and conversations run: `terminal` (in tmux) or `json` (`claude -p`, agent.rs).
@@ -46,6 +56,10 @@ pub(crate) struct Settings {
     default_personas: Vec<personas::Persona>,
 }
 
+/// The setting keys that cache the installed memory and the free disk space in GB (`get_settings`).
+const RAM_GB: &str = "ram_gb";
+const FREE_DISK_GB: &str = "free_disk_gb";
+
 /// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
 const PERMISSION_MODE: &str = "permission_mode";
 const PERMISSION_MODES: &[&str] = &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
@@ -54,6 +68,8 @@ const AGENT_MODE: &str = "agent_mode";
 const AGENT_MODES: &[&str] = &["terminal", "json"];
 
 pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
+    let cached = |key| Ok::<_, String>(db::get_setting(c, key)?.and_then(|v| v.parse::<u64>().ok()));
+    let (ram_gb, free_disk_gb) = (cached(RAM_GB)?, cached(FREE_DISK_GB)?);
     Ok(Settings {
         rules: db::get_setting(c, "rules")?.unwrap_or_else(|| tmux::DEFAULT_RULES.into()),
         // Never saved: opus. Saved empty ("Claude Code's default"): no --model.
@@ -66,6 +82,12 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         // Never saved: off.
         auto_update: db::get_setting(c, update::AUTO)?.as_deref() == Some("true"),
         agents_at_once: queue::agents_at_once(c)?,
+        working_trees_total: queue::working_trees_total(c)?,
+        worker_trees: queue::worker_pool_size(c)?,
+        ram_gb,
+        free_disk_gb,
+        recommended_agents: ram_gb.map(queue::recommended_agents),
+        recommended_trees: free_disk_gb.map(queue::recommended_trees),
         // Never saved: empty, Claude Code's default.
         permission_mode: db::get_setting(c, PERMISSION_MODE)?.unwrap_or_default(),
         // Never saved: in a terminal.
@@ -79,9 +101,19 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
     })
 }
 
+/// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings.
 #[tauri::command]
-pub(crate) fn get_settings(db: State<Db>) -> Result<Settings, String> {
-    with_db(&db, read_settings)
+pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, String> {
+    let ram = queue::ram_gb().ok().filter(|&g| g > 0);
+    let free = crate::git::free_space(&home(&app)?).map(|f| f / 1_000_000_000);
+    with_db(&db, |c| {
+        for (key, gb) in [(RAM_GB, ram), (FREE_DISK_GB, free)] {
+            if let Some(gb) = gb {
+                db::set_setting(c, key, &gb.to_string())?;
+            }
+        }
+        read_settings(c)
+    })
 }
 
 #[tauri::command]
@@ -95,6 +127,8 @@ pub(crate) fn save_settings(
     notify_mac: bool,
     auto_update: bool,
     agents_at_once: usize,
+    working_trees_total: usize,
+    worker_trees: usize,
     permission_mode: String,
     agent_mode: String,
     personas: Vec<personas::Persona>,
@@ -108,7 +142,13 @@ pub(crate) fn save_settings(
     }
     personas::validate(&personas, tmux::MODELS)?;
     if agents_at_once == 0 {
-        return Err("Agents at once must be at least 1.".into());
+        return Err("Agents in parallel must be at least 1.".into());
+    }
+    if !(queue::TREES_MIN..=queue::TREES_MAX).contains(&working_trees_total) {
+        return Err(format!("Working trees must be {} to {}.", queue::TREES_MIN, queue::TREES_MAX));
+    }
+    if worker_trees > working_trees_total {
+        return Err(format!("At most {working_trees_total} working trees can go to queue workers."));
     }
     if !permission_mode.is_empty() && !PERMISSION_MODES.contains(&permission_mode.as_str()) {
         return Err(format!("Unknown permission mode {permission_mode}."));
@@ -129,6 +169,8 @@ pub(crate) fn save_settings(
         db::set_setting(c, notify::MAC, &notify_mac.to_string())?;
         db::set_setting(c, update::AUTO, &auto_update.to_string())?;
         db::set_setting(c, queue::AGENTS_AT_ONCE, &agents_at_once.to_string())?;
+        db::set_setting(c, queue::WORKING_TREES_TOTAL, &working_trees_total.to_string())?;
+        db::set_setting(c, queue::WORKER_TREES, &worker_trees.to_string())?;
         db::set_setting(c, PERMISSION_MODE, &permission_mode)?;
         db::set_setting(c, AGENT_MODE, &agent_mode)
     })?;
