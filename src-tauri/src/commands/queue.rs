@@ -400,8 +400,8 @@ pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
     Ok(())
 }
 
-/// Adds the user's note to the item's brief under "Requested changes" and starts its worker at once, like "Do it now"
-/// (queue::force_start): no triager runs, and the project's pause, the agent limit and the project order are ignored.
+/// Sends a held item back to its triager with the user's note and the current brief, and keeps the note in its history.
+/// The new brief puts the item at the bottom of the queue (db::finish_triage).
 #[tauri::command]
 pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -409,13 +409,12 @@ pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> 
         if note.is_empty() {
             return Err("Write what to change.".to_string());
         }
-        queue::append_to_brief(&app, id, note)?;
+        let session = uuid::Uuid::new_v4().to_string();
         let db = app.state::<Db>();
+        with_db(&db, |c| db::start_triage(c, id, &session, Some(note)))?;
         with_db(&db, |c| db::add_queue_note(c, id, &format!("Requested changes:\n\n{note}")))?;
         with_db(&db, |c| db::add_event(c, id, "action", Some("message")))?;
-        with_db(&db, |c| db::set_queue_state(c, id, "queued"))?;
-        queue::force_start(&app, id);
-        Ok(())
+        start_triager(&app, id, &session)
     })
     .await
     .map_err(|e| e.to_string())?

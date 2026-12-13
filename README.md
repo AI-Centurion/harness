@@ -244,8 +244,8 @@ with "Add repository…" are cloned into the project folder.
   `usage` folder in the app's data folder; the status line you set up yourself still runs and shows.
 - **Request changes** on a file adds your text to the project's queue. On a pull request it types your
   text into the terminal of the worker kept for that pull request while its checks run, and otherwise
-  adds a task for it at the front of the queue. On a queued item it adds your text to the item's brief
-  under "Requested changes" and starts the worker at once, like "Do it now", with no triager.
+  adds a task for it at the front of the queue. On a queued item it sends your text and the current brief
+  back to the triager, which writes a new brief; the item then goes to the bottom of the queue.
 - **Merge** squash-merges with `gh pr merge`. "Update and merge" updates the branch on
   GitHub and can switch on GitHub's auto-merge, which merges later even if the app is closed.
 - **Update branch**, **Ready for review** and **LGTM** change the pull request on GitHub without

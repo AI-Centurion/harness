@@ -297,6 +297,30 @@ fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
     assert_eq!(queue_item(&conn, user.id).unwrap().description.as_deref(), Some("d"));
 }
 
+#[test]
+fn a_requested_change_goes_to_the_triager_and_its_new_brief_goes_to_the_bottom() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &[] };
+    let first = add_queue_item(&conn, &p.id, "First", &[], "s1", false).unwrap().id;
+    let second = add_queue_item(&conn, &p.id, "Second", &[], "s2", false).unwrap().id;
+    assert!(finish_triage(&conn, first, "s1", &brief).unwrap());
+    assert!(finish_triage(&conn, second, "s2", &brief).unwrap());
+    let position = |id| conn.query_row("SELECT position FROM queue_items WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap();
+    assert!(position(first) < position(second));
+    set_queue_state(&conn, first, "hold").unwrap();
+    start_triage(&conn, first, "s3", Some("Use the other file")).unwrap();
+    let item = queue_item(&conn, first).unwrap();
+    assert_eq!((item.state.as_str(), item.note.as_deref()), ("triaging", Some("Use the other file")));
+    // A retry keeps the note of the run it retries.
+    start_triage(&conn, first, "s4", None).unwrap();
+    assert_eq!(queue_item(&conn, first).unwrap().note.as_deref(), Some("Use the other file"));
+    assert!(finish_triage(&conn, first, "s4", &brief).unwrap());
+    let item = queue_item(&conn, first).unwrap();
+    assert_eq!((item.state.as_str(), item.note.as_deref()), ("queued", None));
+    assert!(position(first) > position(second));
+}
+
 // Archives items with these titles in order, so the last is the newest, and gives their ids.
 fn archive_titled(conn: &Connection, project: &str, titles: &[&str]) -> Vec<i64> {
     titles

@@ -1131,7 +1131,7 @@ function BriefView({
               disabled={!note.trim() || sending}
               onClick={send}
             >
-              {sending ? "Starting…" : "Send and start"}
+              {sending ? "Sending…" : "Send to triage"}
             </button>
           </>
         )}
