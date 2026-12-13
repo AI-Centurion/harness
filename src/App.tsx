@@ -1394,16 +1394,19 @@ export default function App() {
       return false;
     }
   }
-  // Opens the conversation that answers clarify item `id`'s questions, starting it on Opus the first time.
-  async function openClarify(id: number) {
+  // Opens the conversation that settles clarify item `id`, starting it on Opus the first time with `answers`, the user's
+  // answer to each of the triager's questions; false when it could not.
+  async function openClarify(id: number, answers?: string[]) {
     try {
-      const item = await invoke<QueueItem>("open_clarify", { id });
+      const item = await invoke<QueueItem>("open_clarify", { id, answers: answers ?? null });
       setQueueError(null);
       setAllQueue((w) => (w.some((i) => i.id === item.id) ? w : [...w, item]));
       setBriefId(item.id);
       setShowBrief(false);
+      return true;
     } catch (e) {
       setQueueError(String(e));
+      return false;
     }
   }
   // The tmux session shown below an agent's tab bar (its Terminal tab); null shows the transcript.
@@ -1477,7 +1480,7 @@ export default function App() {
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
           onPr={(pr, cwd) => (context && setSelectedId(context.id), setView({ session: "project", pr, cwd }))}
-          onClarify={() => openClarify(briefItem.id)}
+          onClarify={(answers) => openClarify(briefItem.id, answers)}
         />
       ) : (
         <p className="muted">This item is no longer in the queue.</p>

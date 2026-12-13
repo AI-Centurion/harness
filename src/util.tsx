@@ -431,7 +431,7 @@ type QueueItem = {
   text: string;
   images: string[];
   // The triager's questions while in "clarify"; empty otherwise.
-  clarify: string[];
+  clarify: Asked["questions"];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.
   name: string | null;
   description: string | null;

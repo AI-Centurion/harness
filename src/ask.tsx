@@ -6,7 +6,9 @@ import { Markdown } from "./markdown";
 // An agent's unanswered question at the end of its log: a button per choice and, for a single choice, a field for
 // another answer, with several questions in tabs. Submitting presses the keys in its terminal (`answer_question`); a
 // lone single choice answers on click. Dismiss presses Escape there (`interrupt_pane`), which turns the question down.
-export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | undefined }) {
+// With `onSubmit`, no terminal: the answers go to it as text, one per question, and the card has no Dismiss; it
+// resolves false when they were not taken.
+export function AskCard({ asked, pane, onSubmit }: { asked: Asked; pane?: string | null; onSubmit?: (answers: string[]) => Promise<boolean> }) {
   const questions = asked.questions;
   const [picks, setPicks] = useState<number[][]>(() => questions.map(() => []));
   const [other, setOther] = useState<string[]>(() => questions.map(() => ""));
@@ -14,6 +16,11 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sendAnswers = (chosen: number[][], typed: string[]) => {
+    if (onSubmit) {
+      setSending(true);
+      onSubmit(answerTexts(questions, chosen, typed)).then((ok) => ok || setSending(false));
+      return;
+    }
     if (!pane) return;
     setSending(true);
     setError(null);
@@ -52,7 +59,7 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
   };
   const answered = answeredOf(picks, other);
   const unanswered = answered.filter((a) => !a).length;
-  const locked = sending || !pane;
+  const locked = sending || (!pane && !onSubmit);
   const tabbed = questions.length > 1;
   return (
     <div className="log-message ask">
@@ -73,11 +80,13 @@ export function AskCard({ asked, pane }: { asked: Asked; pane: string | null | u
       ))}
       <div className="ask-buttons">
         <AskSubmitButton lone={lone} typed={other[0]} unanswered={unanswered} sending={sending} locked={locked} onClick={() => sendAnswers(picks, other)} />
-        <button className="close secondary" disabled={locked} title="Close the question without answering it" onClick={dismiss}>
-          Dismiss
-        </button>
+        {!onSubmit && (
+          <button className="close secondary" disabled={locked} title="Close the question without answering it" onClick={dismiss}>
+            Dismiss
+          </button>
+        )}
       </div>
-      {!pane && <p className="muted">This agent has no terminal of its own, so the question cannot be answered here.</p>}
+      {!pane && !onSubmit && <p className="muted">This agent has no terminal of its own, so the question cannot be answered here.</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
@@ -89,6 +98,11 @@ type AskQuestion = Asked["questions"][number];
 // Claude Code's "Type something." line.
 function buildAnswers(questions: AskQuestion[], picks: number[][], other: string[], screen: boolean | undefined) {
   return questions.map((q, i) => (!q.multiSelect && other[i].trim() ? { picks: [q.options.length + 1], text: other[i] } : { picks: picks[i], multi: q.multiSelect, screen }));
+}
+
+// Each question's answer as text: the labels of its picked choices, or the answer typed in its field.
+function answerTexts(questions: AskQuestion[], picks: number[][], other: string[]) {
+  return questions.map((q, i) => other[i].trim() || picks[i].map((n) => q.options[n - 1]?.label).join(", "));
 }
 
 // `xs` with item `i` replaced by `x`.
