@@ -735,6 +735,11 @@ span.name {
   color: var(--branch);
 }
 
+/* A Files group under its repo's heading. */
+.item.pr-branch.pr-group {
+  color: var(--muted);
+}
+
 .panel .line {
   color: var(--agent);
 }

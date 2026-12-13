@@ -222,7 +222,7 @@ const conflictsTold = loadTold(CONFLICTS_TOLD_KEY);
 type FolderPr = PullRequest & { cwd: string };
 const prKey = (p: FolderPr) => `${p.cwd}#${p.number}`;
 
-type Nestable = { cwd: string; headRefName: string; baseRefName?: string; state?: string };
+type Nestable = { cwd: string; headRefName: string; baseRefName?: string; state?: string; files?: string[] };
 
 // `prs` in the same order, except that a pull request into another listed one's branch in the same folder comes right
 // after it (after its earlier children), one level deeper, to any depth. Only those `nests` allows are moved or nested.
@@ -260,28 +260,37 @@ export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean):
   return out;
 }
 
-export type PrGrouping = "mergeable" | "repo" | "branch";
-export const PR_GROUPINGS: [PrGrouping, string][] = [["mergeable", "Ready"], ["repo", "Repo"], ["branch", "Branch"]];
+export type PrGrouping = "files" | "repo" | "branch";
+export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Files"], ["repo", "Repo"], ["branch", "Branch"]];
 
-// `prs` ordered and nested (`nestPrs`) for the Pull requests list, each row with the heading it sits under; a nested
-// row has its top row's heading. Headings are left out where they would tell nothing (one repo, nothing ready, no
-// shared branch). "mergeable": ready to merge first. "repo": by repo in `cwds` order. "branch": pull requests of
-// different repos on the same branch together under its name, the rest after them under "Not grouped".
-export function groupPrs<T extends Nestable>(
-  prs: T[],
-  mode: PrGrouping,
-  cwds: string[],
-  ready: (p: T) => boolean,
-): { pr: T; depth: number; heading?: string }[] {
+// `prs` ordered and nested (`nestPrs`) for the Pull requests list, each row with the heading it sits under and, in
+// "files", the repo heading above that; a nested row has its top row's headings. Headings are left out where they
+// would tell nothing (one repo, an empty group, no shared branch). "files": by repo in `cwds` order, then the chains
+// (a top pull request and those nested under it) that change no file another chain in the repo changes, then the
+// rest. "repo": by repo in `cwds` order. "branch": pull requests of different repos on the same branch together under
+// its name, the rest after them under "Not grouped".
+export function groupPrs<T extends Nestable>(prs: T[], mode: PrGrouping, cwds: string[]): { pr: T; depth: number; heading?: string; repo?: string }[] {
   const multi = cwds.length > 1;
+  if (mode === "files") {
+    return cwds.flatMap((cwd) => {
+      const chains: { pr: T; depth: number }[][] = [];
+      for (const r of nestPrs(prs.filter((p) => p.cwd === cwd), () => true)) {
+        if (r.depth === 0) chains.push([r]);
+        else chains[chains.length - 1].push(r);
+      }
+      const paths = chains.map((c) => new Set(c.flatMap((r) => r.pr.files ?? [])));
+      const count = new Map<string, number>();
+      for (const set of paths) for (const f of set) count.set(f, (count.get(f) ?? 0) + 1);
+      const shared = paths.map((set) => [...set].some((f) => count.get(f)! > 1));
+      const repo = multi ? baseName(cwd) : undefined;
+      const group = (yes: boolean, heading: string) => chains.filter((_, i) => shared[i] === yes).flatMap((c) => c.map((r) => ({ ...r, heading, repo })));
+      return [...group(false, "No shared files"), ...group(true, "Shared files")];
+    });
+  }
   const shared = (p: T) => mode === "branch" && multi && prs.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
   let ordered: T[];
   let headingOf: (p: T) => string | undefined;
-  if (mode === "mergeable") {
-    const mixed = prs.some(ready) && !prs.every(ready);
-    ordered = [...prs.filter(ready), ...prs.filter((p) => !ready(p))];
-    headingOf = (p) => (mixed ? (ready(p) ? "Ready to merge" : "Not ready") : undefined);
-  } else if (mode === "repo") {
+  if (mode === "repo") {
     ordered = [...prs].sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd));
     headingOf = (p) => (multi ? baseName(p.cwd) : undefined);
   } else {
@@ -595,13 +604,14 @@ function usePrGrouping(project: string) {
   const groupingKey = `${project}/prGrouping`;
   const [grouping, setGrouping] = useState<PrGrouping>(() => {
     const g = localStorage.getItem(groupingKey);
-    return PR_GROUPINGS.some(([m]) => m === g) ? (g as PrGrouping) : "mergeable";
+    // "mergeable" was the Ready mode, which Files replaced.
+    return PR_GROUPINGS.some(([m]) => m === g) ? (g as PrGrouping) : "files";
   });
   useEffect(() => localStorage.setItem(groupingKey, grouping), [groupingKey, grouping]);
   return [grouping, setGrouping] as const;
 }
 
-const GROUPING_TITLES: Record<PrGrouping, string> = { mergeable: "ready to merge", repo: "repo", branch: "branch name" };
+const GROUPING_TITLES: Record<PrGrouping, string> = { files: "shared changed files", repo: "repo", branch: "branch name" };
 
 function GroupingButtons({ grouping, onChoose }: { grouping: PrGrouping; onChoose: (m: PrGrouping) => void }) {
   return (
@@ -693,8 +703,12 @@ function pagePrs<T extends { pr: FolderPr }>(rows: T[] | undefined, isOpen: (p: 
   return { listed, selectedHidden, showAll, visible };
 }
 
-// A grouping heading before a row whose heading differs from the row above it.
-const startsGroup = (rows: { heading?: string }[], i: number) => rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading);
+// A repo heading before a row whose repo differs from the row above it, and a grouping heading before a row whose repo
+// or heading differs.
+type Headed = { heading?: string; repo?: string };
+const startsRepo = (rows: Headed[], i: number) => rows[i].repo !== undefined && (i === 0 || rows[i - 1].repo !== rows[i].repo);
+const startsGroup = (rows: Headed[], i: number) =>
+  rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading || rows[i - 1].repo !== rows[i].repo);
 
 function MoreButton({ showAll, selectedHidden, gap, hidden, onClick }: { showAll: boolean; selectedHidden: boolean; gap: boolean; hidden: number; onClick: () => void }) {
   return (
@@ -750,7 +764,7 @@ type PrArrangement = {
 function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, expanded, workers }: PrArrangement) {
   const { otherPrs, shownPrs } = filterPrs(prs, filtered, (p) => relevant(p) || isOpen(p), all);
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
-  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, ready);
+  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds);
   return {
     ...pagePrs(nested, isOpen, expanded),
     otherPrs,
@@ -821,7 +835,7 @@ function PrListFoot({ arranged, all, onMore, onShowAll }: { arranged: ArrangedPr
 }
 
 type PrListProps = {
-  rows: { pr: FolderPr; depth: number; heading?: string }[];
+  rows: { pr: FolderPr; depth: number; heading?: string; repo?: string }[];
   arranged: ArrangedPrs;
   grouping: PrGrouping;
   pre: (cwd: string) => string;
@@ -838,10 +852,17 @@ type PrListProps = {
 function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, workers, verdicts, commented, children }: PrListProps) {
   return (
     <ul>
-      {rows.flatMap(({ pr: p, depth, heading }, i) => [
+      {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
+        ...(startsRepo(rows, i)
+          ? [
+              <li key={`repo:${repo}`} className="item pr-branch" title={repo}>
+                <span className="label">{repo}</span>
+              </li>,
+            ]
+          : []),
         ...(startsGroup(rows, i)
           ? [
-              <li key={`heading:${heading}`} className="item pr-branch" title={heading}>
+              <li key={`heading:${repo}/${heading}`} className={`item pr-branch${repo === undefined ? "" : " pr-group"}`} title={heading}>
                 <span className="label">{heading}</span>
               </li>,
             ]
@@ -857,7 +878,7 @@ function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onVie
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
-          <span className="label">{`${grouping === "repo" ? "" : pre(p.cwd)}#${p.number} ${p.headRefName}`}</span>
+          <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
           <PrBadges p={p} workers={workers} verdicts={verdicts} ready={arranged.ready(p)} commented={isCommentedOn(commented, p)} />
         </PrRow>,
       ])}
