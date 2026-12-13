@@ -3167,14 +3167,12 @@ li.muted,
   border-left-color: var(--muted);
 }
 
-/* Newly briefed (no worker takes it for its first 30 seconds) or selected (no worker takes it until a click elsewhere): paused. */
-.queue-item.delayed,
+/* Paused by the user: no worker takes it until it is resumed. */
 .queue-item.paused {
   border-left-color: var(--warn);
   outline: 1px dashed var(--warn);
 }
 
-.queue-item.delayed .queue-state,
 .queue-item.paused .queue-state {
   color: var(--warn);
 }
