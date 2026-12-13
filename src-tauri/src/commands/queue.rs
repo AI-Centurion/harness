@@ -479,6 +479,40 @@ pub(crate) async fn archive_item(app: AppHandle, id: i64, close_pr: bool) -> Res
     .map_err(|e| e.to_string())?
 }
 
+/// Moves an item waiting on its checks out of them, by the user's say: `done` archives it, `failed` sets it to Work
+/// failed, `queued` puts it back in the queue in the same place for a new worker. Its worker is closed if it still runs,
+/// and its working tree is given back to the pool.
+#[tauri::command]
+pub(crate) async fn leave_checks(app: AppHandle, id: i64, to: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let item = with_db(&db, |c| db::queue_item(c, id))?;
+        if item.state != "checks" {
+            return Err(format!("Task {id} is {}: only a task waiting on its checks can be moved out of them.", item.state));
+        }
+        let state = match to.as_str() {
+            "done" => return end_item(&app, id, false, "archive"),
+            "failed" => "work_failed",
+            "queued" => "queued",
+            _ => return Err(format!("A task waiting on its checks can be set to done, failed or queued, not {to}.")),
+        };
+        if !with_db(&db, |c| db::leave_checks_by_hand(c, id, state))? {
+            return Err(format!("Task {id} is no longer waiting on its checks."));
+        }
+        with_db(&db, |c| db::add_event(c, id, "action", Some(if state == "queued" { "requeue" } else { "fail" })))?;
+        if let Some(p) = &item.worker_pane {
+            let _ = tmux::kill_pane(p);
+            queue::record_usage(&app, &item);
+        }
+        queue::remove_worker_files(&app, id);
+        queue::give_back_slot(&app, &item)?;
+        queue::nudge();
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Archives item `id` (`deleted`: discarded), recording `action`, and closes its worker.
 fn end_item(app: &AppHandle, id: i64, deleted: bool, action: &str) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -574,14 +608,4 @@ pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: Strin
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_fable_caller_adds_cleanup_items() {
-        assert!(cleanup_allowed(Some("fable")).is_ok());
-        for model in [Some("opus"), Some("sonnet"), Some("haiku"), None] {
-            assert!(cleanup_allowed(model).unwrap_err().contains("harness queue add"));
-        }
-    }
-}
+mod tests;

@@ -9,11 +9,13 @@ fn task_number_takes_a_positive_integer_only() {
 }
 
 #[test]
-fn status_takes_hold_or_queued_and_the_state_it_comes_from() {
-    assert_eq!(status(&json!({ "status": "hold" })), Ok(("hold", "queued")));
-    assert_eq!(status(&json!({ "status": "queued" })), Ok(("queued", "hold")));
+fn status_takes_a_known_state_and_the_states_it_comes_from() {
+    assert_eq!(status(&json!({ "status": "hold" })), Ok(("hold", &["queued"][..])));
+    assert_eq!(status(&json!({ "status": "queued" })), Ok(("queued", &["hold", "checks"][..])));
+    assert_eq!(status(&json!({ "status": "done" })), Ok(("done", &["checks"][..])));
+    assert_eq!(status(&json!({ "status": "failed" })), Ok(("failed", &["checks"][..])));
     for bad in [json!({}), json!({ "status": "working" }), json!({ "status": "Hold" }), json!({ "status": true })] {
-        assert!(status(&bad).is_err(), "{bad}");
+        assert_eq!(status(&bad), Err("status must be one of hold, queued, done, failed.".into()), "{bad}");
     }
 }
 
@@ -38,19 +40,29 @@ fn refuse_move_keeps_a_task_out_of_its_own_project_and_away_from_workers() {
 }
 
 #[test]
-fn status_command_holds_unholds_or_does_nothing() {
-    assert_eq!(status_command(3, "queued", "hold", "queued"), Ok(Some("hold_queue_item")));
-    assert_eq!(status_command(3, "hold", "queued", "hold"), Ok(Some("unhold_queue_item")));
-    assert_eq!(status_command(3, "hold", "hold", "queued"), Ok(None));
-    assert_eq!(status_command(3, "queued", "queued", "hold"), Ok(None));
+fn status_command_holds_unholds_moves_out_of_checks_or_does_nothing() {
+    let (queued, held, checks) = (&["queued"][..], &["hold", "checks"][..], &["checks"][..]);
+    assert_eq!(status_command(3, "queued", "hold", queued), Ok(Some("hold_queue_item")));
+    assert_eq!(status_command(3, "hold", "queued", held), Ok(Some("unhold_queue_item")));
+    assert_eq!(status_command(3, "checks", "queued", held), Ok(Some("leave_checks")));
+    assert_eq!(status_command(3, "checks", "done", checks), Ok(Some("leave_checks")));
+    assert_eq!(status_command(3, "checks", "failed", checks), Ok(Some("leave_checks")));
+    assert_eq!(status_command(3, "hold", "hold", queued), Ok(None));
+    assert_eq!(status_command(3, "queued", "queued", held), Ok(None));
     assert_eq!(
-        status_command(3, "working", "hold", "queued"),
+        status_command(3, "working", "hold", queued),
         Err("Task 3 is working: only a queued task can be set to hold.".into()),
     );
     assert_eq!(
-        status_command(3, "working", "queued", "hold"),
-        Err("Task 3 is working: only a hold task can be set to queued.".into()),
+        status_command(3, "working", "queued", held),
+        Err("Task 3 is working: only a hold or checks task can be set to queued.".into()),
     );
+    for to in ["done", "failed"] {
+        assert_eq!(
+            status_command(3, "working", to, checks),
+            Err(format!("Task 3 is working: only a checks task can be set to {to}.")),
+        );
+    }
 }
 
 #[test]

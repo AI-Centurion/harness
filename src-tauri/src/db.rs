@@ -2026,6 +2026,26 @@ fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
     .map_err(err)
 }
 
+/// The user moved item `id` out of `checks`: to `work_failed`, with an error saying so, or back to `queued` for a new
+/// worker, its attempts counted from none. Its worker is closed. False when it was no longer waiting on its checks.
+pub fn leave_checks_by_hand(conn: &Connection, id: i64, state: &str) -> Result<bool, String> {
+    let error = match state {
+        "work_failed" => Some("Marked failed while its checks ran."),
+        "queued" => None,
+        _ => return Err(format!("An item waiting on its checks cannot be set to {state}.")),
+    };
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE queue_items SET state = ?2, error = ?3, attempts = 0, worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL,
+                    updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"
+            ),
+            params![id, state, error],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 /// A worker reported its brief done without a pull request: its pane is closed, and the item waits in review for the
 /// user to look at it.
 pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {

@@ -1921,7 +1921,7 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
 }
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
-fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
+pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
     match item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
         Some(slot) => release_slot(app, item, slot),
         None => Ok(()),
