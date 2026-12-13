@@ -311,7 +311,7 @@ const openArchive = async (over: Partial<Props> = {}) => {
   const kid1 = archived({ id: 41, description: "First spawned", group_id: 40, spawn_kind: "checks", spawn_type: "follow_up" });
   const kid2 = archived({ id: 42, description: "Second spawned", group_id: 40 });
   const lone = archived({ id: 50, description: "Lone item" });
-  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "list_archived_queue" ? [lone, head, kid1, kid2] : cmd === "queue_tool_counts" ? [] : quiet(cmd)));
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "list_archived_queue" ? [lone, head, kid1, kid2] : quiet(cmd)));
   const r = show(over);
   fireEvent.click(btn("Archive"));
   await settle();
