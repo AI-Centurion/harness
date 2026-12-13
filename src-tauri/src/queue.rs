@@ -361,11 +361,6 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     let db = app.state::<Db>();
     let mut items = with_db(&db, |c| db::queue_items(c, project))?;
     fill_overlaps(app, &mut items);
-    let (waits, now) = (WAITS.lock().unwrap_or_else(|e| e.into_inner()), Instant::now());
-    for item in items.iter_mut().filter(|i| i.state == "queued") {
-        item.wait = waits.get(&item.id).filter(|&&t| t > now).map(|&t| (t - now).as_millis().div_ceil(1000) as u64);
-    }
-    drop(waits);
     if items.iter().any(|i| i.state == "triaging") {
         let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == project);
         let dir = match project {
@@ -415,9 +410,8 @@ pub(crate) fn mark_ready(prs: &mut Value, busy: &[&str]) {
     }
 }
 
-/// Every project's queue items, each running worker's and conversation's `step` set to the description of its newest
-/// tool call (`sessions::last_intent`), not the command, which
-/// the page shows under its name as what it is doing now.
+/// Every project's queue items, each running worker's and conversation's `step` set to what its newest tool call does
+/// (`sessions::last_intent`), which the page shows under its name and its pull request's row as what it is doing now.
 pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let db = app.state::<Db>();
     let mut items = with_db(&db, db::all_queue_items)?;
@@ -433,9 +427,10 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let claude = home(app)?.join(".claude");
     let usage = crate::commands::settings::usage_dir(app)?;
     for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
-        // Workers and conversations run in the project's main folder (`start_worker`), so their transcript is there.
+        // Workers and conversations start in the project's main folder (`start_worker`), so their transcript is there,
+        // unless the project's folders changed since; `session_dir` then finds it where it is.
         let (Some(s), Some(p)) = (&item.worker_session_id, projects.iter().find(|p| p.id == item.project_id)) else { continue };
-        let dir = sessions::records_dir(&claude, &main_folder(app, p)?);
+        let dir = sessions::session_dir(&claude, &main_folder(app, p)?, s);
         let path = dir.join(format!("{s}.jsonl"));
         item.step = sessions::last_intent(&path, STEP_CHARS);
         (item.agent_working, item.agent_asking, item.agent_asked, item.agent_tokens) = sessions::turn(&dir, s);
@@ -705,26 +700,12 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
     if !matches!(kept, Ok(true)) {
         let _ = std::fs::remove_file(&tmp);
     } else {
-        WAITS.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Instant::now() + WAIT);
-        std::thread::spawn(|| {
-            std::thread::sleep(WAIT);
-            nudge();
-        });
+        nudge();
     }
     kept.map(|_| ())
 }
 
-/// How long a newly briefed item stays out of workers' reach, so the user sees it and can decide on it first.
-pub const WAIT: Duration = Duration::from_secs(30);
-/// When each newly briefed item may start. In memory: after a restart, every item has been on screen long enough.
-static WAITS: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Default::default);
-
-/// Whether a worker may take item `id` now: its wait (`WAIT`) has ended.
-fn ready(id: i64, waits: &HashMap<i64, Instant>, now: Instant) -> bool {
-    waits.get(&id).map_or(true, |&t| t <= now)
-}
-
-/// The user dragged item `id` to Working: it ends its pause and wait, goes to the top of its project's queue to run
+/// The user dragged item `id` to Working: it ends its pause, goes to the top of its project's queue to run
 /// now, and starts as soon as a place is free.
 pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -735,7 +716,6 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
         db::set_queue_paused(c, id, false)?;
         db::move_queue_item(c, id, first)
     })?;
-    WAITS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
     nudge();
     Ok(())
 }
@@ -861,7 +841,7 @@ fn night() -> bool {
 /// left-hand list, and the limit on workers. Only the first project with an item that `holds` and the project directly
 /// below it in `projects` (whether or not it has items) start any, until every such item of the first has left its
 /// queue: spare places do not pass to a project lower than those two. The first project's items take free places
-/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is `ready` (not newly briefed), not paused, and
+/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is not paused and
 /// changes no part of a file that a running item or one started in this pass does; one that cannot is passed over. A
 /// draft (`triaging`) or held (`hold`) item stops every item below it; others, paused ones included, do not. An overnight item takes no place
 /// in the order until it runs: when `night` is true and no project has an item that holds, the first overnight queued
@@ -873,12 +853,11 @@ pub fn to_start(
     items: &[QueueItem],
     limit: usize,
     night: bool,
-    ready: &dyn Fn(i64) -> bool,
     files: &dyn Fn(i64) -> Vec<String>,
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
     let can_start = |i: &QueueItem, picked: &[&QueueItem]| {
-        i.state == "queued" && !i.paused && busy.len() + picked.len() < limit && ready(i.id) && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
+        i.state == "queued" && !i.paused && busy.len() + picked.len() < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
             // A clean-up item saved before Harness cleaned up after merges itself never starts.
             && i.kind.as_deref() != Some("merged")
     };
@@ -924,7 +903,7 @@ pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<(String, usize)>, 
     }
     // The project directly below the first one with items is not waiting for it: the two share the workers.
     let second = |id: &String| ids.iter().position(|p| p == id).and_then(|at| ids.get(at + 1)).is_some_and(|p| p == project);
-    Ok(match to_start(&ids, &items, usize::MAX, false, &|_| true, &|_| Vec::new()).1 {
+    Ok(match to_start(&ids, &items, usize::MAX, false, &|_| Vec::new()).1 {
         Some((id, n)) if id != project && !second(&id) => projects.into_iter().find(|p| p.id == id).map(|p| (p.name, n)),
         _ => None,
     })
@@ -1003,18 +982,12 @@ fn step(app: &AppHandle) -> Result<(), String> {
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
     let items = with_db(&db, db::all_queue_items)?;
     let limit = with_db(&db, |c| working_limit(c, agents_at_once(c)?))?;
-    let now = Instant::now();
-    let waits = {
-        let mut w = WAITS.lock().unwrap_or_else(|e| e.into_inner());
-        w.retain(|_, t| *t > now);
-        w.clone()
-    };
     let forced: Vec<i64> = {
         let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
         f.iter().copied().collect()
     };
-    let picked = to_start(&ids, &items, limit, night(), &|id| ready(id, &waits, now), &|id| files(app, id)).0;
+    let picked = to_start(&ids, &items, limit, night(), &|id| files(app, id)).0;
     for id in oldest_first(&picked, &forced, &items) {
         if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
             remove_worker_files(app, id);

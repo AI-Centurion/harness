@@ -296,13 +296,13 @@ test("agents on a pull request's branch show their step under the row, and an id
   await screen.findByText("#1 b1");
   expect(marks("#1 b1")).toEqual(["Checks passed"]);
   expect(status("#1 b1")).toBe("Running tests");
-  expect(status("#2 b2")).toBe("fix the thing is working on this");
+  expect(status("#2 b2")).toBe("Working…");
   expect(marks("#3 b3")).toEqual(["Waiting"]);
   expect(status("#3 b3")).toBeNull();
   expect(marks("#4 b4")).toEqual([]);
-  expect(status("#4 b4")).toBe("item 4 is working on this");
+  expect(status("#4 b4")).toBe("Working…");
   expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
-  expect(status("#5 b5")).toBe("item 5 is working on this");
+  expect(status("#5 b5")).toBe("Working…");
 });
 
 test("the grouping is chosen on the heading, saved per project, and read back", async () => {

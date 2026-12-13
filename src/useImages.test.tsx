@@ -252,6 +252,23 @@ describe("with a project and key", () => {
     expect(second.result.current.images).toEqual([]);
   });
 
+  test("clear with the hook unmounting in the same step still drops the saved images", async () => {
+    state["draft-images:item"] = [{ name: "cat.png", path: "/att/saved-1.png" }];
+    const first = kept();
+    await settle();
+    expect(first.result.current.images).toHaveLength(1);
+    act(() => {
+      first.result.current.clear();
+      first.unmount();
+    });
+    await settle();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("save_project_state", { id: "p", state: { "draft-images:item": null } });
+
+    const second = kept();
+    await settle();
+    expect(second.result.current.images).toEqual([]);
+  });
+
   test("remove drops the image from the saved ones", async () => {
     const { result } = kept();
     await settle();
