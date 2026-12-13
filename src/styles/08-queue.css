@@ -280,10 +280,15 @@
 }
 
 /* Archive: one row per archived item; its report opens below. */
+.queue-archive h3 {
+  display: flex;
+  align-items: center;
+}
+
 .queue-archive-deleted {
-  display: block;
-  padding: 0 12px 6px;
+  margin-left: auto;
   font-size: 11px;
+  font-weight: normal;
 }
 
 .queue-archive-item summary {
@@ -335,37 +340,11 @@
   font-size: 10px;
 }
 
-/* Tool-frequency table above the archive's rows, with its filters. */
-.queue-archive-tools {
-  padding: 0 12px 6px;
-  font-size: 11px;
-}
-
-.queue-archive-tools summary {
-  cursor: pointer;
-}
-
 .queue-archive-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin: 4px 0;
-}
-
-.queue-archive-tools table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.queue-archive-tools th,
-.queue-archive-tools td {
-  padding: 1px 4px;
-  text-align: left;
-}
-
-.queue-archive-tools td + td,
-.queue-archive-tools th + th {
-  text-align: right;
 }
 
 /* The Metrics pane fills the main area: a grid of chart cards that scrolls inside it. */

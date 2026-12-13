@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { AskCard } from "./ask";
@@ -824,6 +824,9 @@ function QueueColumn({
 }) {
   const { drag, handlers } = useQueueDrag(items, call);
   const { archive, setArchive, archiveMounted } = useArchiveOpen(target);
+  const [deleted, setDeleted] = useState(!!target?.deleted);
+  // A discarded target is listed only with discarded items shown.
+  useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
   // The phone and a narrow queue show tiles, a wide one the list; the archive is always a list.
   const fit = width !== null && width < QUEUE_BREAKS.grid;
   const grid = (phone || fit) && !archive;
@@ -854,9 +857,14 @@ function QueueColumn({
           <button aria-expanded={archive} onClick={() => setArchive((a) => !a)}>
             Archive
           </button>
+          {archive && (
+            <label className="queue-archive-deleted">
+              <input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /> Show discarded items
+            </label>
+          )}
         </h3>
         {/* Mounted when first opened, so the archive is fetched only then. */}
-        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} onTargetShown={onTargetShown} />}</Fold>
+        <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} />}</Fold>
       </section>
     </aside>
   );
@@ -872,79 +880,11 @@ function archiveGroups(items: ArchivedItem[]) {
   return [...groups.values()].map((g) => g.sort((a, b) => a.id - b.id));
 }
 
-// How often the project's archived items called each tool (Bash by program), narrowed by mode, model and dates.
-function ToolCounts({ project, models }: { project: string; models: string[] }) {
-  const [mode, setMode] = useState("");
-  const [model, setModel] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [rows, setRows] = useState<ToolCount[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    const or = (v: string) => v || null;
-    invoke<ToolCount[]>("queue_tool_counts", { project, mode: or(mode), model: or(model), from: or(from), to: or(to) }).then(
-      (r) => live && (setRows(r), setError(null)),
-      (e) => live && setError(String(e)),
-    );
-    return () => void (live = false);
-  }, [project, mode, model, from, to]);
-  return (
-    <details className="queue-archive-tools">
-      <summary>Tool calls</summary>
-      <div className="queue-archive-filters">
-        <select aria-label="Mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="">Any mode</option>
-          <option value="production">Production</option>
-          <option value="prototype">Prototype</option>
-        </select>
-        <select aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)}>
-          <option value="">Any model</option>
-          {models.map((m) => (
-            <option key={m}>{m}</option>
-          ))}
-        </select>
-        <input type="date" aria-label="Archived from" value={from} onChange={(e) => setFrom(e.target.value)} />
-        <input type="date" aria-label="Archived until" value={to} onChange={(e) => setTo(e.target.value)} />
-      </div>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {rows?.length === 0 && <p className="muted">No tool calls recorded.</p>}
-      {!!rows?.length && (
-        <table>
-          <thead>
-            <tr>
-              <th>Tool</th>
-              <th>Calls</th>
-              <th>Items</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.tool} ${r.program}`}>
-                <td>{r.program ? `${r.tool}: ${r.program}` : r.tool}</td>
-                <td>{r.calls}</td>
-                <td>{r.items}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </details>
-  );
-}
-
 // The project's archived items and conversations, newest first: what each was, how it ended, and its report.
-function QueueArchive({ project, target, onTargetShown }: { project: string; target: ArchiveTarget | null; onTargetShown: () => void }) {
-  const [deleted, setDeleted] = useState(!!target?.deleted);
+function QueueArchive({ project, target, deleted, onTargetShown }: { project: string; target: ArchiveTarget | null; deleted: boolean; onTargetShown: () => void }) {
   const [items, setItems] = useState<ArchivedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLOListElement>(null);
-  // A discarded target is listed only with discarded items shown.
-  useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
   useEffect(() => {
     const row = target && list.current?.querySelector<HTMLDetailsElement>(`details[data-id="${target.id}"]`);
     if (!row) return;
@@ -964,16 +904,12 @@ function QueueArchive({ project, target, onTargetShown }: { project: string; tar
   }, [project, deleted]);
   return (
     <>
-      <label className="queue-archive-deleted">
-        <input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /> Show discarded items
-      </label>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {items?.length === 0 && <p className="muted queue-empty">Nothing archived yet.</p>}
-      {!!items?.length && <ToolCounts project={project} models={[...new Set(items.flatMap((i) => i.usage.models))].sort()} />}
       <ol className="list" ref={list}>
         {items &&
           archiveGroups(items).map(([head, ...rest]) => {
