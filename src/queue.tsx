@@ -19,9 +19,10 @@ const AgentDot = ({ asking, blocked }: { asking: boolean; blocked?: string | nul
   blocked ? <Dot kind="blocked" label={blocked} /> : asking ? <Dot kind="asking" /> : null;
 const SIZES = ["paper cut", "small", "large", "x-large"];
 
-// How far a queue item has come, for its blue dot: 1 once it is briefed, 2 once its pull request is open, 3 once it is
-// in review. Going back to checks lowers it, so its next review is blue again.
-const itemRank = (i: QueueItem) => (i.state === "review" ? 3 : i.state === "checks" ? 2 : ["queued", "working", "work_failed", "stopped"].includes(i.state) ? 1 : 0);
+// Whether a queue item shows its blue dot: 1 while it is proposed or in Clarify, 0 in every other state. An item turns
+// blue when it becomes proposed or moves to Clarify; leaving those states drops the rank to 0, which is saved as seen,
+// so a later return to Clarify turns it blue again.
+const itemRank = (i: QueueItem) => (i.state === "proposed" || i.state === "clarify" ? 1 : 0);
 
 // The 🤖 for Fable's work: an item a Fable conversation added, or a pull request the judge lets merge by itself.
 function RobotHead({ title }: { title: string }) {

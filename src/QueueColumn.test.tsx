@@ -172,6 +172,12 @@ test("pauses a running queue", () => {
   expect(screen.queryByText(/^Paused: /)).toBeNull();
 });
 
+test("a proposed item in the unread set shows the blue dot, a queued one without it does not", () => {
+  show({ items: [item({ id: 71, state: "proposed" }), item({ id: 72 })], unread: new Set(["q\n71"]) });
+  expect(li(71).querySelector(".dot.unread")).toBeTruthy();
+  expect(li(72).querySelector(".dot.unread")).toBeNull();
+});
+
 test("resumes a paused queue and says nothing new starts, not who it waits for", () => {
   const { p } = show({ paused: true, ahead: ["Other", 2] });
   const b = btn("Resume the queue");
