@@ -120,12 +120,13 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
     return true;
   }
   // An item not in any live queue: its project's archive, opened on it; nothing when no project has it. The selected
-  // project is searched first, since the page does not know which project an archived item belongs to.
+  // project is searched first, since the page does not know which project an archived item belongs to. Each project's
+  // archive is read down to the item, or only its newest item when the item is not in it.
   async function openArchived(id: number) {
     if (!Number.isSafeInteger(id)) return;
     const order = [...active].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
     for (const p of order) {
-      const found = (await invoke<ArchivedItem[]>("list_archived_queue", { project: p.id, deleted: true }).catch(() => [])).find((i) => i.id === id);
+      const found = (await invoke<ArchivedItem[]>("list_archived_queue", { project: p.id, deleted: true, search: null, offset: 0, limit: 1, untilId: id }).catch(() => [])).find((i) => i.id === id);
       if (!found) continue;
       setArchiveTarget({ id, deleted: !!found.deleted });
       if (p.id !== selectedId) {

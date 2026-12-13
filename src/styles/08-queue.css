@@ -287,9 +287,26 @@
 }
 
 .queue-archive-deleted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
   font-size: 11px;
   font-weight: normal;
+  white-space: nowrap;
+}
+
+/* The base rule gives every input the full width, which put the box on a line above its label. */
+.queue-archive-deleted input {
+  width: auto;
+  margin: 0;
+}
+
+/* Edge to edge with the rows under it (`.queue-item` margins). */
+.queue-archive-search {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 8px 8px 4px;
 }
 
 /* In the Metrics list, an archived item's summary and the report it opens. */
