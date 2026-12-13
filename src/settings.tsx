@@ -734,8 +734,8 @@ function PluginMatrix({ settings, setSettings }: { settings: Settings; setSettin
               <tr>
                 <th scope="col">Plugin</th>
                 {personas.map((p) => (
-                  <th scope="col" key={p.name}>
-                    {p.name}
+                  <th scope="col" key={p.name} className="slanted">
+                    <span>{p.name}</span>
                   </th>
                 ))}
               </tr>
