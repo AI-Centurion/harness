@@ -252,6 +252,9 @@ const MIGRATIONS: &[&str] = &[
         description TEXT, PRIMARY KEY (project_id, context, path));",
     // An item the user paused (queue.rs `to_start`): it does not start until resumed; items below it still do.
     "ALTER TABLE queue_items ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;",
+    // A running worker's number, shown on its robot (`start_work`): the lowest no other live pane holds, across
+    // projects; cleared when its pane ends.
+    "ALTER TABLE queue_items ADD COLUMN agent_number INTEGER;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -398,7 +401,7 @@ pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
         tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id]).map_err(err)?;
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.
-    tx.execute(&format!("UPDATE queue_items SET archived_at = {NOW}, deleted = 1 WHERE project_id = ?1 AND archived_at IS NULL"), [id]).map_err(err)?;
+    tx.execute(&format!("UPDATE queue_items SET archived_at = {NOW}, deleted = 1, agent_number = NULL WHERE project_id = ?1 AND archived_at IS NULL"), [id]).map_err(err)?;
     for key in [instructions_key(id), state_key(id), account_key(id), automatic_key(id), production_key(id), dependabot_prs_key(id), dependabot_overrides_key(id)] {
         tx.execute("DELETE FROM settings WHERE key = ?1", [key]).map_err(err)?;
     }
@@ -796,6 +799,8 @@ pub struct QueueItem {
     pub overnight: bool,
     /// The user paused it: it does not start until resumed, and items below it start as usual (queue.rs `to_start`).
     pub paused: bool,
+    /// While its worker's pane runs: the worker's number, shown on its robot; None otherwise and for conversations.
+    pub agent_number: Option<i64>,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
@@ -843,7 +848,7 @@ pub struct QueueItem {
     pub clarify: Vec<crate::sessions::Ask>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number";
 
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
@@ -896,6 +901,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         waiting_since: r.get(45)?,
         clarify: r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default(),
         paused: r.get(47)?,
+        agent_number: r.get(48)?,
         step: None,
         agent_working: false,
         agent_asking: false,
@@ -1031,7 +1037,7 @@ pub fn set_talking(conn: &Connection, id: i64, pane: &str, session_id: &str, mod
 pub fn archive_queue_item(conn: &Connection, id: i64, deleted: bool) -> Result<(), String> {
     conn.execute(
         &format!(
-            "UPDATE queue_items SET archived_at = {NOW}, deleted = ?2, updated_at = {NOW},
+            "UPDATE queue_items SET archived_at = {NOW}, deleted = ?2, agent_number = NULL, updated_at = {NOW},
                 mode = CASE WHEN (SELECT value FROM settings WHERE key = 'project_production:' || project_id) = '1'
                     THEN 'production' ELSE 'prototype' END
              WHERE id = ?1 AND archived_at IS NULL"
@@ -1886,12 +1892,16 @@ pub fn all_queue_items(conn: &Connection) -> Result<Vec<QueueItem>, String> {
     items
 }
 
-/// Hands a queued item to the worker just started in `pane`; false when the item is no longer queued.
+/// Hands a queued item to the worker just started in `pane`, numbered with the lowest number no other live pane holds;
+/// false when the item is no longer queued.
 pub fn start_work(conn: &Connection, id: i64, pane: &str, session_id: &str, branch: &str, worktree: &str) -> Result<bool, String> {
     let n = conn
         .execute(
             &format!(
                 "UPDATE queue_items SET state = 'working', worker_pane = ?2, worker_session_id = ?3, branch = ?4, worktree = ?5,
+                    agent_number = (WITH RECURSIVE n(v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n WHERE v <= (SELECT COUNT(*) FROM queue_items WHERE agent_number IS NOT NULL))
+                        SELECT MIN(v) FROM n WHERE v NOT IN (SELECT agent_number FROM queue_items WHERE worker_pane IS NOT NULL
+                            AND archived_at IS NULL AND agent_number IS NOT NULL AND id != ?1)),
                     agent_kind = CASE WHEN ?2 LIKE 'json:%' THEN 'json' ELSE 'terminal' END,
                     agent_folder = CASE WHEN ?2 LIKE 'json:%' THEN substr(?2, 6) END,
                     error = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'queued'"
@@ -1920,7 +1930,7 @@ pub const WORK_ATTEMPTS: i64 = 2;
 /// The user ended a working item's worker: `stopped`, in the same place. The worker's session id stays, so its page
 /// still opens.
 pub fn stop_work(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute(&format!("UPDATE queue_items SET state = 'stopped', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"), [id])
+    conn.execute(&format!("UPDATE queue_items SET state = 'stopped', worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"), [id])
         .map(|_| ())
         .map_err(err)
 }
@@ -1930,7 +1940,7 @@ pub fn stop_work(conn: &Connection, id: i64) -> Result<(), String> {
 pub fn fail_work(conn: &Connection, id: i64, from: &str, error: &str) -> Result<(), String> {
     conn.execute(
         &format!(
-            "UPDATE queue_items SET attempts = attempts + 1, worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW},
+            "UPDATE queue_items SET attempts = attempts + 1, worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW},
                 state = CASE WHEN attempts + 1 >= {WORK_ATTEMPTS} THEN 'work_failed' ELSE 'queued' END,
                 error = CASE WHEN attempts + 1 >= {WORK_ATTEMPTS} THEN ?3 ELSE NULL END
              WHERE id = ?1 AND state = ?2"
@@ -1957,7 +1967,7 @@ pub fn retry_work(conn: &Connection, id: i64) -> Result<(), String> {
 pub fn report_work(conn: &Connection, id: i64, triager_session_id: &str, report: &str) -> Result<(), String> {
     conn.execute(
         &format!(
-            "UPDATE queue_items SET state = 'triaging', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, triager_session_id = ?2, worker_report = ?3, error = NULL,
+            "UPDATE queue_items SET state = 'triaging', worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, triager_session_id = ?2, worker_report = ?3, error = NULL,
                 updated_at = {NOW} WHERE id = ?1 AND state = 'working'"
         ),
         params![id, triager_session_id, report],
@@ -1971,7 +1981,7 @@ pub fn report_work(conn: &Connection, id: i64, triager_session_id: &str, report:
 pub fn report_brief_wrong(conn: &Connection, id: i64, report: &str) -> Result<(), String> {
     conn.execute(
         &format!(
-            "UPDATE queue_items SET state = 'clarify', clarify = NULL, worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, worker_report = ?2, error = NULL,
+            "UPDATE queue_items SET state = 'clarify', clarify = NULL, worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, worker_report = ?2, error = NULL,
                 updated_at = {NOW} WHERE id = ?1 AND state = 'working'"
         ),
         params![id, report],
@@ -1989,7 +1999,7 @@ pub fn save_report(conn: &Connection, id: i64, report: &str) -> Result<(), Strin
 
 /// The user ended the worker kept on item `id` while its checks run: the worker is gone, and the item waits on the checks.
 pub fn close_checks_worker(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute(&format!("UPDATE queue_items SET worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"), [id]).map(|_| ()).map_err(err)
+    conn.execute(&format!("UPDATE queue_items SET worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'checks'"), [id]).map(|_| ()).map_err(err)
 }
 
 /// The checks of item `id`'s open pull request passed: its worker is closed, and the item waits for the merge in `review`.
@@ -2007,7 +2017,7 @@ pub fn stop_checks(conn: &Connection, id: i64) -> Result<(), String> {
 fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
     conn.execute(
         &format!(
-            "UPDATE queue_items SET state = ?2, worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW}
+            "UPDATE queue_items SET state = ?2, worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW}
              WHERE id = ?1 AND state IN ('checks', 'review')"
         ),
         params![id, state],
@@ -2020,7 +2030,7 @@ fn leave_checks(conn: &Connection, id: i64, state: &str) -> Result<(), String> {
 /// user to look at it.
 pub fn review_work(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(
-        &format!("UPDATE queue_items SET state = 'review', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"),
+        &format!("UPDATE queue_items SET state = 'review', worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"),
         [id],
     )
     .map(|_| ())
@@ -2095,7 +2105,7 @@ pub fn saw_checks(conn: &Connection, id: i64, url: &str, head: &str) -> Result<(
 pub fn requeue_checks(conn: &Connection, id: i64, head: &str, failure: &str) -> Result<(), String> {
     conn.execute(
         &format!(
-            "UPDATE queue_items SET state = 'queued', worker_pane = NULL, agent_kind = NULL, agent_folder = NULL, checks_head = ?2, pr_failure = ?3, attempts = 0,
+            "UPDATE queue_items SET state = 'queued', worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, checks_head = ?2, pr_failure = ?3, attempts = 0,
                 updated_at = {NOW} WHERE id = ?1 AND state IN ('checks', 'review')"
         ),
         params![id, head, failure],
