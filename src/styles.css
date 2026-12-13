@@ -2568,20 +2568,26 @@ li.muted,
   display: flex;
 }
 
-/* The version on the left, its breaking-changes link on the right. */
-.release-versions {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+/* One version per row: the version and its links in a left column, its list on the right. */
+.release-row {
+  display: grid;
+  grid-template-columns: 14ch 1fr;
+  column-gap: 12px;
+  align-items: start;
   margin: 12px 0 4px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
-.release-versions > span {
+.release-versions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.release-versions .muted {
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .release-versions a {
@@ -2706,6 +2712,7 @@ li.muted,
 
 .whats-new ul {
   margin: 0;
+  align-self: start;
   padding-left: 0;
   list-style: none;
   line-height: 1.5;

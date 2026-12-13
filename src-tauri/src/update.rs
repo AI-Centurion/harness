@@ -408,8 +408,7 @@ fn notes(app: &AppHandle, new: &str) -> Vec<Notes> {
 
 /// At start-up: when the version has changed since the last run, the one that ran then becomes the previous version.
 /// On a first run there is none.
-pub fn record_version(conn: &rusqlite::Connection) -> Result<(), String> {
-    let current = env!("CARGO_PKG_VERSION");
+pub fn record_version(conn: &rusqlite::Connection, current: &str) -> Result<(), String> {
     let last = crate::db::get_setting(conn, LAST_RUN)?;
     if last.as_deref() == Some(current) {
         return Ok(());
