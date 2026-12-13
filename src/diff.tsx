@@ -423,7 +423,7 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
   const files = useKeptFiles(pr);
   const description = useDescription(pr.body, cwd);
-  const asking = useDialogButton();
+  const requestDialog = useDialogButton();
   const [openError, setOpenError] = useState<string | null>(null);
   const approval = useApproval(cwd, number);
   const buttons = useIdleButtons();
@@ -431,7 +431,7 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
   const deklonk = deklonkOn(workers, pr.headRefName);
   const holder = findChecksHolder(workers, pr.headRefName);
   const request = makeRequestSender(cwd, number, pr, ref, holder);
-  const chatting = useDialogButton();
+  const chatDialog = useDialogButton();
   const pins = usePrPins();
   const facts: FactContext = { pr, files, tokens, closed, busy: workOn(workers, pr.headRefName), onOpenPr, onWorker };
   const unpinned = pins.unpinned(closed);
@@ -445,11 +445,11 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
             {!closed && <ApproveButton pr={pr} approval={approval} />}
             <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
             {!closed && (
-              <button ref={asking.button} className="open" onClick={asking.show}>
+              <button ref={requestDialog.button} className="open" onClick={requestDialog.show}>
                 Request changes
               </button>
             )}
-            <button ref={chatting.button} className="open" onClick={() => (chat.onOpen(), chatting.show())}>
+            <button ref={chatDialog.button} className="open" onClick={() => (chat.onOpen(), chatDialog.show())}>
               Chat
             </button>
             <InfoDropdown facts={facts} unpinned={unpinned} onPin={(id, pinned) => pins.set(closed, id, pinned)} />
@@ -460,10 +460,10 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
         {description && <div className="pr-description">{description}</div>}
         <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName }} />
       </div>
-      {asking.open && (
-        <RequestChangesDialog project={project} cwd={cwd} number={number} reference={ref} holder={holder} request={request} onSent={onSent} onClose={asking.close} />
+      {requestDialog.open && (
+        <RequestChangesDialog project={project} cwd={cwd} number={number} reference={ref} holder={holder} request={request} onSent={onSent} onClose={requestDialog.close} />
       )}
-      {chatting.open && <PrChatDialog project={project} name={name} cwd={cwd} number={number} reference={ref} pr={pr} chat={chat} onClose={chatting.close} />}
+      {chatDialog.open && <PrChatDialog project={project} name={name} cwd={cwd} number={number} reference={ref} pr={pr} chat={chat} onClose={chatDialog.close} />}
     </div>
   );
 }
