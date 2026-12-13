@@ -477,7 +477,7 @@ test("a queued row shows its number, state, menus and brief", () => {
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
   const title = btn("Fix it", row);
   expect(title.className).toBe("queue-title");
-  expect(title.title).toBe("Show the brief");
+  expect(row.title).toBe("Show the brief");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(2);
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
@@ -576,7 +576,7 @@ test("a working row shows its badges and opens its brief, agent and pull request
   expect(p.onOpen).toHaveBeenLastCalledWith(7);
   expect((btn("PR", row) as HTMLButtonElement).disabled).toBe(true);
   const title = btn("Build", row);
-  expect(title.title).toBe("Show the agent");
+  expect(title.closest("li")!.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(3);
   expect(p.onOpen).toHaveBeenLastCalledWith(7);
@@ -650,7 +650,7 @@ test("a pull request on this Mac opens in Harness", () => {
   fireEvent.click(btn("PR #42", row));
   expect(p.onPr).toHaveBeenLastCalledWith(42, "/repo");
   const title = btn("PR item", row);
-  expect(title.title).toBe("Show the pull request");
+  expect(title.closest("li")!.title).toBe("Show the pull request");
   fireEvent.click(title);
   expect(p.onPr).toHaveBeenCalledTimes(2);
   expect(p.onOpen).not.toHaveBeenCalled();
@@ -660,7 +660,7 @@ test("a pull request on this Mac opens in Harness", () => {
 test("a working row with a pull request opens its agent, and the PR button opens the pull request", () => {
   const { p } = show({ items: [item({ id: 11, state: "working", pr_number: 45, pr_folder: "/repo", description: "Busy" })] });
   const title = btn("Busy", li(11));
-  expect(title.title).toBe("Show the agent");
+  expect(title.closest("li")!.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenLastCalledWith(11);
   expect(p.onPr).not.toHaveBeenCalled();
@@ -671,7 +671,7 @@ test("a working row with a pull request opens its agent, and the PR button opens
 test("a checks row without a pull request opens its agent", () => {
   const { p } = show({ items: [item({ id: 12, state: "checks", description: "Pushing" })] });
   const title = btn("Pushing", li(12));
-  expect(title.title).toBe("Show the agent");
+  expect(title.closest("li")!.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenLastCalledWith(12);
 });
@@ -679,7 +679,7 @@ test("a checks row without a pull request opens its agent", () => {
 test("a clarify row opens its conversation", () => {
   const { p } = show({ items: [item({ id: 13, state: "clarify", description: "Unclear" })] });
   const title = btn("Unclear", li(13));
-  expect(title.title).toBe("Show the conversation");
+  expect(title.closest("li")!.title).toBe("Show the conversation");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(1);
   expect(p.onOpen).toHaveBeenLastCalledWith(13);
@@ -693,14 +693,14 @@ test("a waiting-to-merge row opens its pull request, or the browser when its rep
       item({ id: 16, state: "review", description: "No PR" }),
     ],
   });
-  expect(btn("Merge me", li(14)).title).toBe("Show the pull request");
+  expect(li(14).title).toBe("Show the pull request");
   fireEvent.click(btn("Merge me", li(14)));
   expect(p.onPr).toHaveBeenLastCalledWith(46, "/repo");
   expect(p.onOpen).not.toHaveBeenCalled();
   fireEvent.click(btn("Elsewhere", li(15)));
   expect(p.onPr).toHaveBeenCalledTimes(1);
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_url", { url: "https://x/47" });
-  expect(btn("No PR", li(16)).title).toBe("Show the brief");
+  expect(li(16).title).toBe("Show the brief");
   fireEvent.click(btn("No PR", li(16)));
   expect(p.onOpen).toHaveBeenLastCalledWith(16, true);
 });
@@ -1335,4 +1335,22 @@ test("Pause shows the queue paused at once and is disabled until the command end
   expect(screen.getByText(/^Paused: /)).toBeTruthy();
   await act(async () => back.done.resolve(undefined));
   expect(btn(/the queue/).disabled).toBe(false);
+});
+
+test("a click on a list row outside its controls opens what the card opens; its controls do not", () => {
+  const q = item({ state: "working" });
+  const failed = item({ state: "failed" });
+  const queued = item({ state: "queued" });
+  const { p } = show({ items: [q, failed, queued] });
+  fireEvent.click(li(q.id).querySelector(".queue-body")!);
+  expect(p.onOpen).toHaveBeenLastCalledWith(q.id);
+  expect(p.onOpen).toHaveBeenCalledTimes(1);
+  fireEvent.click(li(q.id));
+  expect(p.onOpen).toHaveBeenCalledTimes(2);
+  fireEvent.click(btn("Brief", li(q.id)));
+  expect(p.onOpen).toHaveBeenLastCalledWith(q.id, true);
+  expect(p.onOpen).toHaveBeenCalledTimes(3);
+  fireEvent.click(btn("Retry", li(failed.id)));
+  fireEvent.click(within(li(queued.id)).getByRole("combobox", { name: "Model" }));
+  expect(p.onOpen).toHaveBeenCalledTimes(3);
 });
