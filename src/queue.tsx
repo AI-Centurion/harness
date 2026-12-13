@@ -53,14 +53,17 @@ const TALK_HINT = "A conversation with its own Claude, outside the queue, that a
 
 // Adds an item at the bottom of a project's queue, where a triager then writes its brief; with talk, starts a
 // chat instead.
-function NewItemDialog({ project, name, talk, error, onAdd, onClose }: { project: string; name: string; talk?: boolean; error: string | null; onAdd: (text: string, images: string[], model?: string) => Promise<boolean>; onClose: () => void }) {
+// `subject` (with talk): what the chat is about, shown under the heading, as "#600 feat: pulse red…"; `draft` names where
+// the unsent text and images are saved, one per subject.
+function NewItemDialog({ project, name, talk, subject, draft, error, onAdd, onClose }: { project: string; name: string; talk?: boolean; subject?: string; draft?: string; error: string | null; onAdd: (text: string, images: string[], model?: string) => Promise<boolean>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useDraft(project, talk ? "talk" : "item");
+  const key = draft ?? (talk ? "talk" : "item");
+  const [text, setText] = useDraft(project, key);
   const [sending, setSending] = useState(false);
   // A conversation starts on Opus unless another model is picked.
   const [model, setModel] = useState("opus");
-  const pictures = useImages(box, project, talk ? "talk" : "item");
+  const pictures = useImages(box, project, key);
   const canAdd = (!!text.trim() || pictures.ready) && !pictures.uploading && !sending;
   useEffect(() => dialog.current?.showModal(), []);
 
@@ -74,11 +77,12 @@ function NewItemDialog({ project, name, talk, error, onAdd, onClose }: { project
   return (
     <dialog
       ref={dialog}
-      className="connect settings request ask"
+      className="connect settings request ask new-item"
       aria-labelledby="new-item-title"
       onClose={(e) => e.target === e.currentTarget && onClose()}
     >
-      <h2 id="new-item-title">{talk ? "New chat" : "New item"}</h2>
+      <h2 id="new-item-title">{talk ? "New chat" : "New item"} for {name}</h2>
+      {subject && <p className="chat-subject">{subject}</p>}
       <p className="muted">{talk ? `${TALK_HINT} It works in ${name}.` : `Added to the bottom of the queue of ${name}. Harness then reads a little of the code and writes a brief for it.`}</p>
       <ImageField state={pictures} disabled={sending} />
       <textarea

@@ -249,6 +249,8 @@ fn main() {
             commands::settings::save_project_settings,
             commands::settings::get_project_state,
             commands::settings::save_project_state,
+            commands::settings::get_pr_pins,
+            commands::settings::set_pr_pins,
             commands::settings::list_claude_accounts,
             commands::settings::list_paused_claude_accounts,
             commands::settings::set_claude_account_paused,
