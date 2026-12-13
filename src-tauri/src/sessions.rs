@@ -287,7 +287,7 @@ fn read_back(path: &Path, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>
         let start = len.saturating_sub(window);
         let tail = read_from(&mut file, start)?;
         let last = start == 0 || window >= MAX_WINDOW_BYTES;
-        if let Some(lines) = take_lines(&tail, last, &found) {
+        if let Some(lines) = parse_final_window(&tail, last, &found) {
             return Some(lines);
         }
         window *= 2;
@@ -311,7 +311,7 @@ fn read_from(file: &mut std::fs::File, start: u64) -> Option<Vec<u8>> {
 
 /// The JSON lines of window `tail` when `read_back` can stop there: it is the `last` window, or it holds enough small
 /// lines and `found` holds for them.
-fn take_lines(tail: &[u8], last: bool, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>> {
+fn parse_final_window(tail: &[u8], last: bool, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>> {
     if !last && count_small_line_bytes(tail) < TAIL_BYTES {
         return None;
     }
@@ -877,13 +877,13 @@ fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry> {
 
 /// The messages in `content` of user or queued_command record `v`, one entry each.
 fn list_prompts(v: &Value, content: &Value) -> Vec<Entry> {
-    read_texts(content).filter_map(message).enumerate().map(|(i, kind)| make_entry(v, key_block(v, i), kind)).collect()
+    read_texts(content).filter_map(message).enumerate().map(|(i, kind)| make_entry(v, make_key(v, i), kind)).collect()
 }
 
 /// Content block `b`, the `i`th of assistant record `v`, as an entry: its text, or its tool call with the call's
 /// result from `results`. None for other blocks.
 fn show_block(v: &Value, i: usize, b: &Value, results: &HashMap<&str, &Value>) -> Option<Entry> {
-    let key = key_block(v, i);
+    let key = make_key(v, i);
     let record = results.get(b["id"].as_str().unwrap_or_default()).copied();
     let (key, kind) = match b["type"].as_str()? {
         "text" => (key, Kind::Text { text: b["text"].as_str()?.trim().to_string() }),
@@ -894,7 +894,7 @@ fn show_block(v: &Value, i: usize, b: &Value, results: &HashMap<&str, &Value>) -
 }
 
 /// The key of the `i`th block of record `v`.
-fn key_block(v: &Value, i: usize) -> String {
+fn make_key(v: &Value, i: usize) -> String {
     format!("{}:{i}", v["uuid"].as_str().unwrap_or_default())
 }
 
@@ -942,7 +942,6 @@ fn show_argument(v: &Value, input: &Value) -> String {
         .and_then(|a| a.lines().find(|l| !l.trim().is_empty()))
         .unwrap_or_default()
         .trim();
-    // A file inside the agent's folder by its path from there.
     let cwd = v["cwd"].as_str().unwrap_or_default();
     let arg = arg.strip_prefix(cwd).and_then(|a| a.strip_prefix('/')).filter(|_| !cwd.is_empty()).unwrap_or(arg);
     match arg.char_indices().nth(200) {
