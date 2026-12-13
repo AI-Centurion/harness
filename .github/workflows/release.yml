@@ -124,12 +124,34 @@ jobs:
         run: rm -rf src-tauri/target/aarch64-apple-darwin/release/bundle
         if: steps.version.outputs.skip != 'true'
 
+      # Every release is signed with the same self-signed certificate (no Apple developer account), so macOS sees each
+      # version as the same app and keeps the permissions given to an earlier one. A new certificate is a new app to macOS:
+      # every Mac asks for its permissions again. Tauri's own APPLE_CERTIFICATE import accepts only Apple-issued
+      # certificates, so this step imports it into a keychain of its own and the build names the identity.
+      - name: Import the signing certificate
+        if: steps.version.outputs.skip != 'true'
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 16)
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -f pkcs12 -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          # Lets codesign use the key without a prompt.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
       - name: Build the app and .dmg
         if: steps.version.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          # "-" is an ad-hoc signature: no certificate, but Apple Silicon refuses to run unsigned code at all.
-          APPLE_SIGNING_IDENTITY: '-'
+          # The common name of the certificate imported above.
+          APPLE_SIGNING_IDENTITY: Harness Self-Signed Code Signing
         run: npx tauri build --target aarch64-apple-darwin --bundles dmg --ci --config "{\"version\":\"$VERSION\"}"
 
       - name: Check the app inside the .dmg
@@ -143,6 +165,9 @@ jobs:
           lipo -archs "$app/Contents/MacOS/"*
           codesign -dv "$app"
           codesign --verify --deep --strict "$app"
+          # Signed with the certificate, not ad hoc: an ad-hoc release would make every Mac ask for its permissions again.
+          signature=$(codesign -dvv "$app" 2>&1)
+          grep -qx 'Authority=Harness Self-Signed Code Signing' <<< "$signature"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
           hdiutil detach /tmp/harness-dmg
 
