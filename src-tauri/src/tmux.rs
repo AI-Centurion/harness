@@ -8,7 +8,29 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+/// In tests, answers every tmux call in place of a tmux server: `tmux_stdin` passes its commands as a third argument
+/// after `source-file -`.
+#[cfg(test)]
+type FakeTmux = Box<dyn FnMut(&[&str]) -> Result<Output, String>>;
+#[cfg(test)]
+thread_local! {
+    static FAKE_TMUX: std::cell::RefCell<Option<FakeTmux>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The fake's answer to `args` when a test has set one.
+#[cfg(test)]
+fn fake_tmux(args: &[&str]) -> Option<Result<Output, String>> {
+    FAKE_TMUX.with_borrow_mut(|f| f.as_mut().map(|f| f(args)))
+}
+#[cfg(not(test))]
+fn fake_tmux(_: &[&str]) -> Option<Result<Output, String>> {
+    None
+}
+
 fn tmux(args: &[&str]) -> Result<Output, String> {
+    if let Some(out) = fake_tmux(args) {
+        return out;
+    }
     Command::new("tmux")
         .args(args)
         // As in terminal.rs: use the default tmux server, not the one the app may have been started in.
@@ -23,6 +45,9 @@ fn tmux(args: &[&str]) -> Result<Output, String> {
 
 /// Runs tmux commands written to its stdin (`source-file -`), for a value that must not be on a command line.
 fn tmux_stdin(commands: &str) -> Result<(), String> {
+    if let Some(out) = fake_tmux(&["source-file", "-", commands]) {
+        return out.ok().filter(|o| o.status.success()).map(|_| ()).ok_or_else(|| "tmux refused the command.".into());
+    }
     let mut child = Command::new("tmux")
         .args(["source-file", "-"])
         .env_remove("TMUX")
@@ -60,8 +85,19 @@ pub fn send(pane: &str, images: &[String], text: &str) -> Result<(), String> {
         return crate::agent::send(pane, images, text);
     }
     check_pane(pane)?;
-    let markers = || screen_lines(pane).map(|l| l.iter().map(|l| l.matches("[Image #").count()).sum::<usize>());
-    let before = if images.is_empty() { 0 } else { markers()? };
+    if !images.is_empty() {
+        paste_images(pane, images)?;
+    }
+    if !text.is_empty() {
+        paste(pane, text)?;
+    }
+    tmux_ok(&["send-keys", "-t", pane, "Enter"])
+}
+
+/// Pastes each of `images` into `pane`, each followed by a space, then waits until the screen shows a new
+/// `[Image #…]` marker for each, or 5 s have passed.
+fn paste_images(pane: &str, images: &[String]) -> Result<(), String> {
+    let before = count_image_markers(pane)?;
     for path in images {
         paste(pane, path)?;
         tmux_ok(&["send-keys", "-t", pane, "-l", " "])?;
@@ -69,13 +105,15 @@ pub fn send(pane: &str, images: &[String], text: &str) -> Result<(), String> {
     // shortcut: counts markers on the visible screen and sends anyway after 5 s, so a marker scrolled off the
     // screen meanwhile only delays the send; read the input box itself if that delay shows up.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !images.is_empty() && markers()? < before + images.len() && std::time::Instant::now() < until {
+    while count_image_markers(pane)? < before + images.len() && std::time::Instant::now() < until {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    if !text.is_empty() {
-        paste(pane, text)?;
-    }
-    tmux_ok(&["send-keys", "-t", pane, "Enter"])
+    Ok(())
+}
+
+/// How many `[Image #…]` markers `pane`'s screen shows.
+fn count_image_markers(pane: &str) -> Result<usize, String> {
+    screen_lines(pane).map(|l| l.iter().map(|l| l.matches("[Image #").count()).sum())
 }
 
 /// Presses Escape in the tmux pane `pane`, which stops the task Claude Code is running there.
@@ -505,6 +543,30 @@ fn pane_command(shell: &str, command: &str) -> Vec<String> {
 /// cloud session's ID or claude.ai/code link (see `cloud_session_id`), else `claude --cloud <text>`, which starts a
 /// new cloud session on that task.
 pub fn start_cloud(folder: &str, text: &str, account: &str, token: Option<&str>) -> Result<String, String> {
+    let command = build_cloud_command(text)?;
+    let path = Path::new(folder);
+    if !path.is_dir() {
+        return Err("This folder no longer exists.".into());
+    }
+    let base = name_cloud_session(path);
+    for i in 1..100 {
+        let name = if i == 1 { base.clone() } else { format!("{base}-{i}") };
+        // new-session refuses a taken name, so an existing session is never touched.
+        let out = tmux(&["new-session", "-d", "-s", &name, "-c", folder])?;
+        if out.status.success() {
+            return run_in_cloud_session(&name, account, token, &command).map(|_| name);
+        }
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !err.contains("duplicate session") {
+            return Err(err.lines().next().unwrap_or("tmux could not start a session.").trim().to_string());
+        }
+    }
+    Err(format!("tmux sessions {base} to {base}-99 all exist already."))
+}
+
+/// The `claude` command `start_cloud` runs for `text`: `--teleport` for a cloud session's ID or link, else `--cloud`
+/// with `text` as the task. An error for empty text or text starting with `-`.
+fn build_cloud_command(text: &str) -> Result<String, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("Paste a cloud session's address, or type a task to start a new one.".into());
@@ -513,40 +575,31 @@ pub fn start_cloud(folder: &str, text: &str, account: &str, token: Option<&str>)
     if text.starts_with('-') {
         return Err("The text cannot start with \"-\".".into());
     }
-    let command = match cloud_session_id(text) {
+    Ok(match cloud_session_id(text) {
         // `claude --cloud <id>` needs an account switch to attach; teleport resumes it here instead.
         Some(id) => format!("claude --teleport {}", shell_quote(id)),
         None => format!("claude --cloud {}", shell_quote(text)),
-    };
-    let path = Path::new(folder);
-    if !path.is_dir() {
-        return Err("This folder no longer exists.".into());
-    }
+    })
+}
+
+/// `harness-cloud-<folder name>`, with every character but letters, digits, `-` and `_` turned into `-`.
+fn name_cloud_session(folder: &Path) -> String {
     // tmux reads `.` and `:` in a target as window and pane separators.
-    let base: String = format!("{PREFIX}cloud-{}", path.file_name().unwrap_or_default().to_string_lossy())
+    format!("{PREFIX}cloud-{}", folder.file_name().unwrap_or_default().to_string_lossy())
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
-        .collect();
-    for i in 1..100 {
-        let name = if i == 1 { base.clone() } else { format!("{base}-{i}") };
-        // new-session refuses a taken name, so an existing session is never touched.
-        let out = tmux(&["new-session", "-d", "-s", &name, "-c", folder])?;
-        if out.status.success() {
-            // The pane's shell started before the environment was set, so it is started again, running the command.
-            let target = format!("={name}:");
-            let respawn = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), target], pane_command(&default_shell(), &command)].concat();
-            if let Err(e) = set_account(&name, account, token).and_then(|_| tmux_ok(&respawn.iter().map(String::as_str).collect::<Vec<_>>())) {
-                kill(&name);
-                return Err(e);
-            }
-            return Ok(name);
-        }
-        let err = String::from_utf8_lossy(&out.stderr);
-        if !err.contains("duplicate session") {
-            return Err(err.lines().next().unwrap_or("tmux could not start a session.").trim().to_string());
-        }
-    }
-    Err(format!("tmux sessions {base} to {base}-99 all exist already."))
+        .collect()
+}
+
+/// Gives the new tmux session `name` the account, then runs `command` in its pane, leaving a shell after it; ends the
+/// session if either fails.
+fn run_in_cloud_session(name: &str, account: &str, token: Option<&str>, command: &str) -> Result<(), String> {
+    // The pane's shell started before the environment was set, so it is started again, running the command.
+    let target = format!("={name}:");
+    let respawn = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), target], pane_command(&default_shell(), command)].concat();
+    set_account(name, account, token)
+        .and_then(|_| tmux_ok(&respawn.iter().map(String::as_str).collect::<Vec<_>>()))
+        .inspect_err(|_| kill(name))
 }
 
 /// Starts a queue worker (queue.rs): `command` in a new detached session `name` in `folder`, on `account`, and
@@ -599,128 +652,37 @@ const ASSISTANT_START: &str = "@harness-assistant-start";
 /// One left from an earlier app start holds an old port and token for the tool server, so Claude is started again in
 /// its pane with `--continue`.
 pub fn assistant(folder: &str, start: &str, command: &str) -> Result<(), String> {
-    let target = format!("={ASSISTANT}:");
-    let respawn = |command: &str| {
-        let args = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), lowest_pane(ASSISTANT)?], pane_command(&default_shell(), command)].concat();
-        tmux_ok(&args.iter().map(String::as_str).collect::<Vec<_>>())
-    };
     if sessions().iter().any(|s| s == ASSISTANT) {
-        let out = tmux(&["show-options", "-qv", "-t", &target, ASSISTANT_START])?;
-        match String::from_utf8_lossy(&out.stdout).trim() {
-            s if s == start => return Ok(()),
-            "" => return Err(format!("A tmux session named {ASSISTANT}, not started by Harness, is in the way. End it, then try again.")),
-            _ => {}
+        if assistant_started_under(start)? {
+            return Ok(());
         }
         set_account(ASSISTANT, crate::accounts::MAIN, None)?;
         // -k ends the old Claude; the new shell gets the session's environment as just set.
-        respawn(&format!("{command} --continue"))?;
+        respawn_assistant(&format!("{command} --continue"))?;
     } else {
         tmux_ok(&["new-session", "-d", "-s", ASSISTANT, "-c", folder])?;
         // The pane's shell started before the environment was set, so it is started again, running the command.
-        if let Err(e) = set_account(ASSISTANT, crate::accounts::MAIN, None).and_then(|_| respawn(command)) {
-            kill(ASSISTANT);
-            return Err(e);
-        }
+        set_account(ASSISTANT, crate::accounts::MAIN, None).and_then(|_| respawn_assistant(command)).inspect_err(|_| kill(ASSISTANT))?;
     }
-    tmux_ok(&["set-option", "-t", &target, ASSISTANT_START, start])
+    tmux_ok(&["set-option", "-t", &format!("={ASSISTANT}:"), ASSISTANT_START, start])
+}
+
+/// Whether the running assistant's Claude was started under the app start `start`; an error for a session of its
+/// name that Harness did not start.
+fn assistant_started_under(start: &str) -> Result<bool, String> {
+    let out = tmux(&["show-options", "-qv", "-t", &format!("={ASSISTANT}:"), ASSISTANT_START])?;
+    match String::from_utf8_lossy(&out.stdout).trim() {
+        s if s == start => Ok(true),
+        "" => Err(format!("A tmux session named {ASSISTANT}, not started by Harness, is in the way. End it, then try again.")),
+        _ => Ok(false),
+    }
+}
+
+/// Runs `command` afresh in the assistant's first pane, leaving a shell after it; -k ends what ran there.
+fn respawn_assistant(command: &str) -> Result<(), String> {
+    let args = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), lowest_pane(ASSISTANT)?], pane_command(&default_shell(), command)].concat();
+    tmux_ok(&args.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_running_shell_command_is_read_from_the_screen() {
-        let lines = |s: &str| s.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect::<Vec<_>>();
-        // Running: the call's ⎿ line, which may wrap, sits just above Claude Code's busy line.
-        let screen = "⏺ Run the tests\n  ⎿  $ cargo test --all-features -- --nocapture --test-threads 1 \n     sessions::tests…\n\n✶ Burrowing… (6m 51s · ↓ 18.5k tokens)\n───\n❯";
-        assert_eq!(running(&lines(screen)).as_deref(), Some("cargo test --all-features -- --nocapture --test-threads 1"));
-        // Finished calls collapse; a busy line under the agent's own text, or none at all, means no call is running.
-        assert_eq!(running(&lines("  Ran 1 shell command\n\n✶ Burrowing… (6m 51s)\n❯")), None);
-        assert_eq!(running(&lines("⏺ I am done.\n  ⎿  $ ls\n❯")), None);
-        assert_eq!(running(&lines("⏺ A thought… (with a bracket)\n❯")), None);
-    }
-
-    #[test]
-    fn the_add_directory_dialog_counts_as_a_prompt() {
-        // Claude Code's dialog shows its two choices without numbers.
-        let screen = "Adding a new directory: ~/harness-harness/projects/demo\n\
-            This session hasn't worked here before. Is this a directory you created or one you trust?\n\
-            Claude Code'll be able to read, edit, and execute files here.\n\
-            Security guide\n\
-            ❯ No, leave it out\n\
-            Yes, add it\n\
-            Enter to confirm · Esc to cancel";
-        assert!(prompting_lines(&screen.lines().map(|l| l.trim().to_string()).collect::<Vec<_>>()));
-        assert!(!prompting_lines(&["❯ fix the build".to_string(), "? for shortcuts".to_string()]));
-        // The same dialog for a new working tree, as Claude Code 2.1 shows it, ending in "Esc to exit".
-        let screen = "Adding a new directory:\n\
-            /Users/will/harness-harness/worktrees/harness-harness/q3-show-a-bug-or-feature-badge-on-each-que\n\
-            This session hasn't worked here before. Is this a directory you created or one you trust?\n\
-            Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and\n\
-            ❯ No, leave it out\n\
-            Yes, add it\n\
-            Esc to exit";
-        assert!(prompting_lines(&screen.lines().map(|l| l.trim().to_string()).collect::<Vec<_>>()));
-    }
-
-    #[test]
-    fn a_dialog_with_unnumbered_choices_counts_as_a_prompt() {
-        let screen = "Judge whether pull request #312 may merge by itself: Show an automerge icon\n\
-            on queue items Fable rates as safe to merge automatically\n\
-            ────────────────────────────────────────────────────────────────────────────────\n\
-            Fable now runs on usage credits\n\
-            Fable was included in Pro as a promotion until November 16, and now runs on\n\
-            your usage credits. If you continue, Fable will use credits without asking\n\
-            again.\n\
-            Learn more: https://support.claude.com/en/articles/12429409-extra-usage-for-\n\
-            paid-claude-plans\n\
-            ❯ Switch to Sonnet 5.5 and continue\n\
-            Continue with usage credits\n\
-            Enter to confirm · Esc to cancel";
-        let lines: Vec<String> = screen.lines().map(|l| l.trim().to_string()).collect();
-        assert!(prompting_lines(&lines));
-        let (text, choices, selected) = dialog(&lines).unwrap();
-        assert!(text.starts_with("Fable now runs on usage credits\n"), "{text}");
-        assert_eq!(choices, ["Switch to Sonnet 5.5 and continue", "Continue with usage credits"]);
-        assert_eq!(selected, 0);
-    }
-
-    #[test]
-    fn the_input_box_at_the_usage_limit_is_not_a_prompt() {
-        // Rebuilt from a screenshot of a session at its usage limit: an echoed message, then the empty input box.
-        let screen = "⎿  You've hit your 5-hour limit · resets 12:20pm (America/Vancouver)\n\
-            :: Usage limit reached · set to continue automatically at 12:20pm\n\
-            ❯ what about now?\n\
-            :: Usage limit reached again · set to continue automatically at 12:20pm\n\
-            ⎿  You've hit your 5-hour limit · resets 12:20pm (America/Vancouver)\n\
-            ──────────────────────────────────────────────── coder ─\n\
-            ❯ \n\
-            ────────────────────────────────────────────────────────\n\
-            ⚠ Usage limit reached · limit resets 12:20pm\n\
-            Esc to cancel";
-        let lines: Vec<String> = screen.lines().map(|l| l.trim().to_string()).collect();
-        assert!(!prompting_lines(&lines));
-        assert!(dialog(&lines).is_none());
-    }
-
-    #[test]
-    fn trusting_the_worktrees_folder_keeps_the_rest_of_the_config() {
-        let config = serde_json::json!({"numStartups": 3, "projects": {"/w": {"allowedTools": ["Read"]}}});
-        let out = trusted(config, "/w").unwrap();
-        assert_eq!(out, serde_json::json!({"numStartups": 3, "projects": {"/w": {"allowedTools": ["Read"], "hasTrustDialogAccepted": true}}}));
-        assert_eq!(trusted(out, "/w"), None);
-        assert_eq!(trusted(serde_json::json!({}), "/w"), Some(serde_json::json!({"projects": {"/w": {"hasTrustDialogAccepted": true}}})));
-    }
-
-    #[test]
-    fn a_pane_command_runs_claude_in_the_login_shell_and_keeps_the_shell_after() {
-        // A long command goes to the shell as an argument, never typed into the terminal, which drops input past
-        // 1024 bytes before the shell reads it.
-        let command = format!("claude --add-dir '{}'", "x".repeat(2000));
-        assert_eq!(
-            pane_command("/bin/zsh", &command),
-            ["/bin/zsh", "-l", "-i", "-c", &format!("{command}; exec '/bin/zsh' -l")]
-        );
-    }
-}
+mod tests;
