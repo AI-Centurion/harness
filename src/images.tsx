@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 import { invoke } from "./transport";
 import { ImageIcon } from "./icons";
+import { baseName } from "./util";
 
 // Images added to a message (ImageField): each is saved on the Mac as soon as it is added (attachments.rs), and
 // the message ends with the saved files' paths, one per line, which Claude Code reads as images.
@@ -57,10 +58,54 @@ function uploadImage(file: File, patchImage: (change: Partial<Image>) => void) {
 
 const revokePreviews = (images: Image[]) => images.forEach((i) => i.url && URL.revokeObjectURL(i.url));
 
-function useImages(box: RefObject<HTMLTextAreaElement | null>) {
+// An image kept with an unsent message, in the project's state under `draft-images:<key>`, beside useDraft's text.
+type Kept = { name: string; path: string };
+const keptKey = (key: string) => `draft-images:${key}`;
+
+// With `project`, the ready images are kept under `key` until they are removed or cleared, and come back on the next
+// mount, as useDraft keeps the text.
+function useImages(box: RefObject<HTMLTextAreaElement | null>, project: string | null = null, key = "") {
   const [images, setImages] = useState<Image[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const update = (id: number, change: Partial<Image>) => setImages((list) => list.map((i) => (i.id === id ? { ...i, ...change } : i)));
+  // The key whose kept images have loaded; nothing is saved before then, so an empty list cannot overwrite them.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  // What the project's state holds for `key`, so only a change is saved.
+  const saved = useRef("[]");
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!project) return;
+    let live = true;
+    // A key change shows the new key's images only; the old key's stay saved.
+    if (mounted.current) setImages((list) => (revokePreviews(list), []));
+    mounted.current = true;
+    setLoaded(null);
+    invoke<Record<string, unknown>>("get_project_state", { id: project })
+      .then((s) => s?.[keptKey(key)])
+      .catch(() => null)
+      .then((value) => {
+        if (!live) return;
+        const kept = Array.isArray(value) ? (value as Kept[]) : [];
+        saved.current = JSON.stringify(kept);
+        const restored = kept.map((k) => ({ id: ++imageIds, name: k.name, path: k.path }));
+        // Images added before the kept ones arrived stay, after them.
+        setImages((list) => [...restored, ...list.filter((i) => !kept.some((k) => k.path === i.path))]);
+        setLoaded(key);
+        for (const r of restored)
+          invoke<string>("read_attachment", { name: baseName(r.path) }).then(
+            (url) => live && update(r.id, { url }),
+            (e) => live && update(r.id, { error: String(e), path: undefined }),
+          );
+      });
+    return () => void (live = false);
+  }, [project, key]);
+  const kept: Kept[] = images.flatMap((i) => (i.path ? [{ name: i.name, path: i.path }] : []));
+  const keptJson = JSON.stringify(kept);
+  useEffect(() => {
+    if (!project || loaded !== key || keptJson === saved.current) return;
+    saved.current = keptJson;
+    invoke("save_project_state", { id: project, state: { [keptKey(key)]: kept.length ? kept : null } }).catch(() => {});
+  }, [project, key, loaded, keptJson]);
   function add(files: File[]) {
     box.current?.focus();
     const room = MAX_IMAGES - images.length;
@@ -112,7 +157,15 @@ function ZoomImage({ src, alt, className, loading }: { src: string; alt?: string
         <img className={className} src={src} alt={alt} loading={loading} />
       </button>
       {open && (
-        <dialog ref={dialog} className={full ? "zoom full" : "zoom"} aria-label={alt} onClose={() => (setOpen(false), setFull(false))} onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}>
+        <dialog
+          ref={dialog}
+          className={full ? "zoom full" : "zoom"}
+          aria-label={alt}
+          // React passes close and cancel on to every dialog this one sits in (New item, the message box's host),
+          // which would close it too.
+          onClose={(e) => (e.stopPropagation(), setOpen(false), setFull(false))}
+          onCancel={(e) => e.stopPropagation()}
+          onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}>
           <img
             src={src}
             alt={alt}

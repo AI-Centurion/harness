@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipboardEvent } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_IMAGES, useImages } from "./images";
 
 // jsdom has no object URLs; each blob gets blob:1, blob:2… in the order it is shown.
@@ -190,4 +190,110 @@ test("pasting text with no images pastes as usual", () => {
   act(() => result.current.onPaste(e));
   expect(preventDefault).not.toHaveBeenCalled();
   expect(result.current.images).toEqual([]);
+});
+
+// Images kept with a draft: saved in the project's state under `draft-images:<key>`, as useDraft keeps the text.
+describe("with a project and key", () => {
+  let state: Record<string, unknown>;
+  beforeEach(() => {
+    state = {};
+    vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+      const a = args as Record<string, unknown> | undefined;
+      if (cmd === "save_attachment") return `/att/saved-${urls}.png`;
+      if (cmd === "get_project_state") return { ...state };
+      if (cmd === "save_project_state") {
+        for (const [k, v] of Object.entries(a!.state as object)) v === null ? delete state[k] : (state[k] = v);
+        return;
+      }
+      if (cmd === "read_attachment") {
+        if (a!.name === "gone.png") throw "This image is no longer on the Mac.";
+        return `data:image/png;base64,${a!.name}`;
+      }
+    });
+  });
+  const kept = (key = "item") => renderHook(({ k }) => useImages({ current: null }, "p", k), { initialProps: { k: key } });
+
+  test("a ready image is saved with its name and shown again on the next mount", async () => {
+    const first = kept();
+    await settle();
+    act(() => first.result.current.add([png("cat.png")]));
+    await settle();
+    expect(state["draft-images:item"]).toEqual([{ name: "cat.png", path: "/att/saved-1.png" }]);
+    first.unmount();
+
+    const second = kept();
+    await settle();
+    expect(second.result.current.images).toEqual([{ id: expect.any(Number), name: "cat.png", path: "/att/saved-1.png", url: "data:image/png;base64,saved-1.png" }]);
+    expect(second.result.current.ready).toBe(true);
+    expect(second.result.current.uploading).toBe(false);
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("read_attachment", { name: "saved-1.png" });
+  });
+
+  test("an image still uploading or not added is not saved", async () => {
+    const { result } = kept();
+    await settle();
+    act(() => result.current.add([text()]));
+    await settle();
+    expect(state["draft-images:item"]).toBeUndefined();
+  });
+
+  test("clear drops the saved images, so the next mount starts empty", async () => {
+    const first = kept();
+    await settle();
+    act(() => first.result.current.add([png("cat.png")]));
+    await settle();
+    act(() => first.result.current.clear());
+    await settle();
+    expect(state["draft-images:item"]).toBeUndefined();
+    first.unmount();
+
+    const second = kept();
+    await settle();
+    expect(second.result.current.images).toEqual([]);
+  });
+
+  test("remove drops the image from the saved ones", async () => {
+    const { result } = kept();
+    await settle();
+    act(() => result.current.add([png("a.png")]));
+    await settle();
+    act(() => result.current.add([png("b.png")]));
+    await settle();
+    act(() => result.current.remove(result.current.images[0].id));
+    await settle();
+    expect(state["draft-images:item"]).toEqual([{ name: "b.png", path: "/att/saved-2.png" }]);
+  });
+
+  test("a saved image no longer on the Mac shows why and is not sent or saved again", async () => {
+    state["draft-images:item"] = [{ name: "old.png", path: "/att/gone.png" }];
+    const { result } = kept();
+    await settle();
+    expect(result.current.images).toEqual([{ id: expect.any(Number), name: "old.png", error: "This image is no longer on the Mac." }]);
+    expect(result.current.ready).toBe(false);
+    expect(state["draft-images:item"]).toBeUndefined();
+  });
+
+  test("images added before the saved ones load are kept after them", async () => {
+    state["draft-images:item"] = [{ name: "old.png", path: "/att/old.png" }];
+    const { result } = kept();
+    act(() => result.current.add([png("new.png")]));
+    await settle();
+    expect(result.current.images.map((i) => i.name)).toEqual(["old.png", "new.png"]);
+    expect(state["draft-images:item"]).toEqual([
+      { name: "old.png", path: "/att/old.png" },
+      { name: "new.png", path: "/att/saved-1.png" },
+    ]);
+  });
+
+  test("a new key shows that key's images, and leaves the old key's saved", async () => {
+    state["draft-images:a"] = [{ name: "a.png", path: "/att/a.png" }];
+    state["draft-images:b"] = [{ name: "b.png", path: "/att/b.png" }];
+    const { result, rerender } = kept("a");
+    await settle();
+    expect(result.current.images.map((i) => i.name)).toEqual(["a.png"]);
+    rerender({ k: "b" });
+    await settle();
+    expect(result.current.images.map((i) => i.name)).toEqual(["b.png"]);
+    expect(state["draft-images:a"]).toEqual([{ name: "a.png", path: "/att/a.png" }]);
+  });
 });
