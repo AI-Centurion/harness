@@ -451,6 +451,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         let path = dir.join(format!("{s}.jsonl"));
         item.step = sessions::last_intent(&path, STEP_CHARS);
         (item.agent_working, item.agent_asking, item.agent_asked, item.agent_tokens) = sessions::turn(&dir, s);
+        item.agent_context_window = crate::usage::context_window(&usage, s);
         // A permission prompt is never in the transcript: read it from the pane, as notify.rs `check_sessions` does.
         if !item.agent_asking {
             if let Some(pane) = &item.worker_pane {

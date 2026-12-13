@@ -362,7 +362,8 @@
   color: var(--muted);
 }
 
-/* Above the log, so it stays put while the log scrolls. */
+/* Above the log, so it stays put while the log scrolls: the agent's icon, persona, model and tokens on the left, its
+   tabs on the right. */
 .log-bar {
   display: flex;
   flex-wrap: wrap;
@@ -378,7 +379,15 @@
   white-space: nowrap;
 }
 
-/* Show terminal or Back to JSON, at the right end of the persona, model and tokens. */
+/* A queue worker's robot head or a conversation's chat bubble, larger than in the sidebar, close to the persona. */
+.log-bar > svg.icon {
+  width: 20px;
+  height: 20px;
+  margin: 0 -14px 0 0;
+  padding: 0;
+}
+
+/* The Assistant's Show terminal, at the right end of the bar. */
 .log-bar > button:first-of-type {
   margin-left: auto;
 }
@@ -408,13 +417,30 @@
   font-size: 12px;
 }
 
-/* Transcript | Terminal | Raw prompt, a row of its own at the bar's foot; the selected tab underlined in the accent. */
+/* Transcript | Terminal | Raw prompt at the bar's right end; the selected tab underlined in the accent. */
 .log-tabs {
   display: flex;
-  flex: 1 0 100%;
   gap: 4px;
-  /* The first tab's text lines up with the persona above it. */
-  margin-left: -12px;
+  margin-left: auto;
+  /* The last tab's text lines up with the bar's right padding. */
+  margin-right: -12px;
+}
+
+/* The tabs as one drop-down, on the phone only (10-phone.css). */
+.log-tab-menu {
+  display: none;
+}
+
+/* Under the tab row: as wide as the share of its context window the agent's context holds. */
+.log-context {
+  flex: none;
+  height: 2px;
+}
+
+.log-context > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
 
 .log-tabs [role="tab"] {

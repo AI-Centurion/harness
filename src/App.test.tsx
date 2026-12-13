@@ -65,6 +65,7 @@ const item = (id: number, project_id: string, over: Record<string, unknown> = {}
   agent_blocked: null,
   agent_asked: null,
   agent_tokens: null,
+  agent_context_window: null,
   worker_pane: null,
   worker_session_id: null,
   parent_id: null,
