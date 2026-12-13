@@ -31,7 +31,7 @@ fn caffeinate(pid: u32) -> Command {
     command
 }
 
-/// Starts `running` with `start` when `on` and it is not running, stops it when not `on`.
+/// Puts a child made by `start` in `running` when `on` and none runs; stops the running one when not `on`.
 fn switch(running: &mut Option<Child>, on: bool, start: impl FnOnce() -> std::io::Result<Child>) {
     // A child that ended (caffeinate killed by hand, say) counts as not running, so turning it on starts a new one.
     if running.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {

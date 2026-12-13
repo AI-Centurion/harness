@@ -7,6 +7,13 @@ fn sleeper() -> io::Result<Child> {
     Command::new("/bin/sleep").arg("30").spawn()
 }
 
+/// A child that has already exited.
+fn ended() -> Child {
+    let mut child = Command::new("/usr/bin/true").spawn().unwrap();
+    child.wait().unwrap();
+    child
+}
+
 fn never() -> io::Result<Child> {
     panic!("started when it should not have")
 }
@@ -51,8 +58,7 @@ fn turning_on_starts_one_and_turning_on_again_keeps_it() {
 
 #[test]
 fn turning_on_after_it_ended_starts_a_new_one() {
-    let mut running = Some(Command::new("/usr/bin/true").spawn().unwrap());
-    running.as_mut().unwrap().wait().unwrap();
+    let mut running = Some(ended());
     switch(&mut running, true, sleeper);
     assert!(alive(running.as_ref().unwrap().id()));
     switch(&mut running, false, never);
@@ -60,8 +66,7 @@ fn turning_on_after_it_ended_starts_a_new_one() {
 
 #[test]
 fn turning_off_an_ended_one_leaves_nothing_running() {
-    let mut running = Some(Command::new("/usr/bin/true").spawn().unwrap());
-    running.as_mut().unwrap().wait().unwrap();
+    let mut running = Some(ended());
     switch(&mut running, false, never);
     assert!(running.is_none());
 }
@@ -88,4 +93,11 @@ fn turning_off_when_none_runs_does_nothing() {
     let mut running = None;
     switch(&mut running, false, never);
     assert!(running.is_none());
+}
+
+#[test]
+fn apply_off_with_none_running_starts_nothing() {
+    // Only ever off in tests: on would start caffeinate and keep the Mac awake.
+    apply(false);
+    assert!(CAFFEINATE.lock().unwrap().is_none());
 }
