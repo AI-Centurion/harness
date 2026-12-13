@@ -113,15 +113,15 @@ fn read_pool_sizes(c: &Connection) -> Result<(usize, usize, usize), String> {
 /// The on and off settings: relevant pull requests only, Mac notifications, automatic updates and Automatic.
 fn read_switches(c: &Connection) -> Result<(bool, bool, bool, bool), String> {
     Ok((
-        read_switch(c, "relevant_prs_only", true)?,
-        read_switch(c, notify::MAC, true)?,
-        read_switch(c, update::AUTO, false)?,
-        read_switch(c, db::AUTOMATIC, true)?,
+        read_bool_setting(c, "relevant_prs_only", true)?,
+        read_bool_setting(c, notify::MAC, true)?,
+        read_bool_setting(c, update::AUTO, false)?,
+        read_bool_setting(c, db::AUTOMATIC, true)?,
     ))
 }
 
 /// A setting saved as "true" or "false"; `default` when never saved or saved as anything else.
-fn read_switch(c: &Connection, key: &str, default: bool) -> Result<bool, String> {
+fn read_bool_setting(c: &Connection, key: &str, default: bool) -> Result<bool, String> {
     Ok(match db::get_setting(c, key)?.as_deref() {
         Some("true") => true,
         Some("false") => false,
@@ -246,7 +246,7 @@ fn save_settings_in(
         (PERMISSION_MODE, permission_mode),
         (AGENT_MODE, agent_mode),
     ];
-    with_db(db, |c| store_settings(c, &home, plugin_allowed, personas, &newer_pending, &values))?;
+    with_db(db, |c| store_in_database(c, &home, plugin_allowed, personas, &newer_pending, &values))?;
     apply_awake(keep_awake);
     queue::nudge();
     Ok(())
@@ -293,7 +293,7 @@ fn write_agent_files(data_dir: &std::path::Path, personas: &[personas::Persona],
 }
 
 /// Saves the plugins each persona may load, the personas, and each setting in `values`, in that order.
-fn store_settings(
+fn store_in_database(
     c: &Connection,
     home: &std::path::Path,
     plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
