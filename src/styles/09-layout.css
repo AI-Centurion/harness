@@ -1,0 +1,492 @@
+/* The drag handles on the sidebar's right edge and the queue's left edge (App.tsx's ResizeHandle). The negative
+   margins lay them over the panes' borders, taking no width of their own. */
+.resize-handle {
+  flex: none;
+  position: relative;
+  z-index: 12;
+  width: 6px;
+  margin: 0 -3px;
+  cursor: col-resize;
+}
+
+.resize-handle:hover,
+.resize-handle:focus-visible,
+.resize-handle:active {
+  background: var(--accent);
+  outline: none;
+}
+
+body.resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+/* The chosen grid view keeps its fixed width. */
+.resize-handle:has(+ .queue.grid:not(.fit)) {
+  display: none;
+}
+
+/* Wide windows: the sidebar or the queue dragged closed leaves the main area's top bar with only the buttons that open them again. */
+@media (min-width: 1101px) {
+  .app.sidebar-closed {
+    --sidebar-w: 0px;
+  }
+
+  .app.sidebar-closed aside,
+  .app.queue-closed .queue {
+    display: none;
+  }
+
+  .app.sidebar-closed .main-bar,
+  .app.queue-closed .main-bar {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .app.sidebar-closed .main-bar > :not(.sidebar-open-button, .queue-open-button),
+  .app.queue-closed .main-bar > :not(.sidebar-open-button, .queue-open-button) {
+    display: none;
+  }
+
+  /* With only the sidebar closed the queue's button stays hidden, as it is outside the narrow layouts. */
+  .app.sidebar-closed:not(.queue-closed) .main-bar > .queue-open-button {
+    display: none;
+  }
+
+  .app.sidebar-closed .sidebar-open-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    margin-right: auto;
+  }
+
+  .app.queue-closed .queue-open-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+  }
+}
+
+/* The terminal key bar, the main area's top bar and the drawers' backdrops exist on the phone layout only. */
+.keybar,
+.main-bar,
+.nav-backdrop,
+.queue-backdrop,
+.sidebar-open-button,
+.queue-open-button {
+  display: none;
+}
+
+/* Narrow windows: the queue is a drawer from the right, built like the phone's sidebar, opened by the
+   button in the main area's top bar (App.tsx's queueLayout). transform: none when open, as a transform
+   would make the drawer the containing block of its position: fixed menus. */
+@media (max-width: 1100px) {
+  .resize-handle.right {
+    display: none;
+  }
+
+  .queue {
+    z-index: 13;
+    width: min(500px, 85vw);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+    transition: transform 200ms ease;
+  }
+
+  .app:not(.queue-open) .queue {
+    visibility: hidden;
+    transform: translateX(100%);
+    transition: transform 200ms ease, visibility 0s 200ms;
+  }
+
+  .queue-backdrop {
+    z-index: 12;
+    display: block;
+    background: rgb(0 0 0 / 0.3);
+  }
+
+  .queue-open-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    margin-left: auto;
+  }
+}
+
+/* Between the phone layout and 1100px the sidebar stays in place: the drawer sits over the window's right
+   edge, and the top bar holds only the queue's button. */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .queue {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+  }
+
+  .queue-backdrop {
+    position: fixed;
+    inset: 0;
+  }
+
+  .main-bar {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .main-bar > :not(.queue-open-button) {
+    display: none;
+  }
+}
+
+/* Phone layout: the main area full-screen, and the sidebar (.nav-open) a drawer over it from the left,
+   all in one grid cell. visibility, not display, hides the closed drawer, so it keeps its scroll
+   position and is out of the tab order and the accessibility tree. Touch targets at least 44px, text
+   at least 14px, and inputs 16px so the browser does not zoom on focus. */
+@media (max-width: 700px) {
+  .resize-handle {
+    display: none;
+  }
+
+  .app {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .sidebar,
+  .main,
+  .nav-backdrop,
+  .queue,
+  .queue-backdrop {
+    grid-area: 1 / 1;
+    min-height: 0;
+  }
+
+  /* Above the terminal's layers (z-index 11). transform: none when open, as a transform would make the
+     drawer the containing block of its position: fixed menus. visibility waits for the slide out only on
+     close; on open it turns visible at once, so focus can move in. */
+  .sidebar {
+    z-index: 13;
+    justify-self: start;
+    width: min(320px, 85vw);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+    transition: transform 200ms ease;
+  }
+
+  /* The whole drawer scrolls, so its footer (Archived, Settings, version) comes after the project list
+     instead of staying pinned below it. The list keeps flex: 1, so a short list still leaves the footer
+     at the bottom. */
+  .sidebar {
+    overflow-y: auto;
+  }
+
+  .sidebar > .list,
+  .archived {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Inside the drawer, which now clips what spills past its edge. */
+  .whats-new-popover {
+    right: 8px;
+    width: auto;
+  }
+
+  .app:not(.nav-open) .sidebar {
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform 200ms ease, visibility 0s 200ms;
+  }
+
+  .sidebar:focus {
+    outline: none;
+  }
+
+  .nav-backdrop {
+    z-index: 12;
+    display: block;
+    background: rgb(0 0 0 / 0.3);
+  }
+
+  /* The queue drawer (see the 1100px block), narrower on the phone. */
+  .queue {
+    justify-self: end;
+    width: min(320px, 85vw);
+  }
+
+  .queue-lead,
+  .queue-lead .queue-badges {
+    flex-wrap: wrap;
+  }
+
+  .queue-badge {
+    min-height: 32px;
+    font-size: 14px;
+  }
+
+  .brief {
+    padding: 12px;
+  }
+
+  /* The project dialogs live in <main> but open from the sidebar. */
+  dialog {
+    visibility: visible;
+  }
+
+  .main-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  /* The view's label only: the project name is left out on the phone, to make room for the buttons. */
+  .main-title {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    font-size: inherit;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .main-title > .muted {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* New item and New chat, at the top bar's right end before the ⋯ menu. */
+  .bar-new,
+  .bar-talk {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+  }
+
+  .bar-new {
+    margin-left: auto;
+  }
+
+  .bar-new .icon,
+  .bar-talk .icon {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+  }
+
+  button,
+  .status-open,
+  .connect select,
+  .settings-row label,
+  .session,
+  .repo-options li,
+  .log-send-row > textarea,
+  .log-send-row > button {
+    min-height: 44px;
+  }
+
+  .more,
+  .remove,
+  .add-image,
+  .update-notes,
+  .nav-open-button {
+    min-width: 44px;
+  }
+
+  .repo-options li,
+  .session {
+    display: flex;
+    align-items: center;
+  }
+
+  .sessions,
+  .panel,
+  .panel h3,
+  .start,
+  .error,
+  .field .error,
+  .quality-note,
+  .log,
+  .log code,
+  .log pre,
+  .pr-description code,
+  .pr-description pre,
+  .log-tool,
+  .log-time,
+  .log-bar,
+  .diff-file h3,
+  .diff-note,
+  .diff-body table,
+  .counts,
+  .item.pr-branch {
+    font-size: 14px;
+  }
+
+  input,
+  select,
+  textarea,
+  .settings textarea {
+    font-size: 16px;
+  }
+
+  /* Touch has no hover, so names that truncate wrap instead of hiding the rest in a tooltip. */
+  .row .name,
+  .line .label,
+  .line .top .who,
+  .item .label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar,
+    .app:not(.nav-open) .sidebar {
+      transition: none;
+    }
+  }
+
+  /* App.tsx puts the menu to the right of the sidebar, which here is off the screen. */
+  .menu {
+    left: auto !important;
+    right: calc(8px + env(safe-area-inset-right));
+    max-width: calc(100vw - 16px);
+  }
+
+  /* Dialogs fit the width and scroll; dvh follows the on-screen keyboard (interactive-widget in index.html). */
+  .connect {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+
+  .settings textarea {
+    height: 40dvh;
+  }
+
+  /* The suggestions push the buttons down instead of floating over them, so the dialog's scroll reaches them. */
+  .repo-options {
+    position: static;
+  }
+
+  .main > .muted,
+  .empty,
+  .start {
+    padding: 0 16px;
+  }
+
+  .log {
+    padding: 12px;
+  }
+
+  .log-bar,
+  .log-send,
+  .diff-head {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .pr-description,
+  .diff-note {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  /* Diffs wrap instead of scrolling sideways; a wrapped line continues one character in, past its +/- marker. */
+  .diff-body td {
+    vertical-align: top;
+  }
+
+  .diff-body .code {
+    padding-left: calc(8px + 1ch);
+    text-indent: -1ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .diff-file h3 {
+    padding: 0 8px;
+  }
+
+  .ask-bar > .ask-project,
+  .ask-bar > .ask-open,
+  .ask-bar > .quality-row {
+    display: none;
+  }
+
+  .ask-bar:not(:has(.ask-status)) {
+    display: none;
+  }
+
+  /* At the top bar's right end, after New item and New chat. */
+  .ask-menu-button {
+    flex: none;
+    min-width: 44px;
+    position: relative;
+    font-size: 20px;
+  }
+
+  .menu [role="menuitem"] {
+    text-align: left;
+  }
+
+  .quality-note {
+    margin: 0;
+    padding: 0 8px 8px;
+  }
+
+  .keybar {
+    flex: none;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    overflow-x: auto;
+    border-top: 1px solid var(--border);
+  }
+
+  /* 38px wide, still 44px tall: nine keys fit across a 390px phone without scrolling the bar. */
+  .keybar button {
+    flex: 1 0 38px;
+    padding: 0;
+    white-space: nowrap;
+    text-align: center;
+    border-color: var(--border);
+    font-family: ui-monospace, Menlo, monospace;
+  }
+
+  .keybar .icon {
+    width: 18px;
+    height: 18px;
+    vertical-align: middle;
+  }
+
+  .keybar .arrow {
+    color: color-mix(in srgb, var(--accent) 60%, var(--muted));
+  }
+
+  .keybar .danger {
+    color: var(--error);
+    border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+  }
+}
+

@@ -1,0 +1,84 @@
+/* Above the version line, in its style: per Claude account, the five-hour and weekly usage, each over a 2px bar. */
+.account-usage {
+  padding: 4px 16px 0;
+  font-size: 11px;
+  background: var(--version-bg);
+}
+
+.account-usage-row {
+  display: grid;
+  /* The first column holds the arrow on the account new sessions start on. */
+  grid-template-columns: 10px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.account-usage-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-usage-cell {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.account-usage-bar {
+  height: 2px;
+  background: var(--border);
+}
+
+.account-usage-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.hands-on-bars {
+  display: flex;
+  gap: 2px;
+  height: 20px;
+}
+
+.hands-on-bars > div {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  background: var(--border);
+}
+
+.hands-on-bars .break-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: red;
+}
+
+.hands-on-bars .hour-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 10px;
+  font-weight: normal;
+  pointer-events: none;
+}
+
+.hands-on-bars span {
+  width: 100%;
+  background: var(--accent);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+

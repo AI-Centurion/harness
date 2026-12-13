@@ -1,0 +1,128 @@
+:root {
+  color-scheme: dark;
+  --bg: #1c1c1e;
+  --sidebar-bg: #1a2030; /* blue-tinted near-black; the tones drawn on it are tinted in .sidebar */
+  --version-bg: #0a0a0c; /* the version row at the sidebar's foot; --muted is 7.8:1 on it, --error 7.2:1 */
+  --fg: #e7e5e4;
+  --muted: #a8a29e;
+  --border: #3a3a3c;
+  --hover: #333335;
+  --selected: #1e3a5f;
+  --accent: #60a5fa;
+  --icon: #93c5fd;
+  --error: #f87171;
+  --menu-bg: #2c2c2e;
+  --ok: #4ade80;
+  --ok-light: #bbf7d0;
+  --ok-dark: #16a34a; /* a queue item in review, set apart from working */
+  --error-light: #fecaca;
+  --badge: #dc2626; /* white text on it is 4.8:1; --error is too light for that */
+  --unread: #2563eb; /* white text on it is 5.2:1 */
+  /* Failed CI checks: amber, apart from the --error red of app errors and the pastel rows. */
+  --warn: #f59e0b;
+  /* Session panel: group headings a touch darker than the sidebar, and one pastel or gray per kind of row. */
+  --heading-bg: #1f1f21;
+  /* Chart series, in this order: blue, orange, aqua, yellow; checked for colour-blind separation on --bg. */
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --agent: #86e3a0;
+  --tree: #f0a8a0;
+  --pr: #c9b8f5;
+  --branch: #e2dfdb;
+  --file: #f2ec9b;
+  --artifact: #9ddcf0;
+  /* Agent log: message blocks, code, and tool names by family (files, edits, shell, search; agents reuse --pr). */
+  --log-message-bg: #1f2937;
+  /* What the agent says (its text and its questions), apart from the user's messages in --accent blue; 6.9:1 on --log-message-bg. */
+  --agent-say: #fb923c;
+  --code-bg: rgba(255, 255, 255, 0.07);
+  --tool-file: #7dd3fc;
+  --tool-edit: #f0a8d8;
+  --tool-shell: #86e3a0;
+  --tool-search: #f5d48a;
+  /* Markdown file view: a lighter neutral gray than --bg; --fg is 12:1 on it, --muted 6:1. */
+  --file-bg: #26262a;
+  /* Pull request diff: line tints that keep --fg at 9:1 and --muted at 4.9:1 or better. */
+  --diff-add-bg: #1f3a28;
+  --diff-del-bg: #42232a;
+  /* Code tokens (highlight.js classes), no red or green since those mean removed and added.
+     Each is 6:1 or better on --bg, --diff-add-bg and --diff-del-bg; comments 3.6:1 at worst. */
+  --tok-keyword: #c4a7f5;
+  --tok-string: #e8c07d;
+  --tok-number: #f2a97e;
+  --tok-comment: #8e8a85;
+  --tok-title: #7cc4fa;
+  --tok-type: #67d4e0;
+  --tok-attr: #a9c2ff;
+  --tok-built-in: #e3a9f0;
+  --tok-meta: #b8b3ad;
+  --tok-regexp: #f0b8d8;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+button:hover {
+  background: var(--hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.app {
+  display: flex;
+  height: 100vh;
+}
+
+.sidebar {
+  width: var(--sidebar-w, 260px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-bg);
+  border-right: 1px solid #343c50;
+}
+
