@@ -1033,3 +1033,71 @@ fn conversation_rules_add_the_tools_then_the_cleanup_section_after_the_base_rule
     assert_eq!(conversation_rules(true, true, "p1"), format!("{base}\n\n{tools}\n\n{cleanup}"));
     assert!(conversation_rules(false, true, "p2").contains("has the id p2;"));
 }
+
+/// An in-memory database with projects named `names`, in that order in the sidebar; returns it and their ids.
+fn projects_db(names: &[&str]) -> (rusqlite::Connection, Vec<String>) {
+    let c = db::open(":memory:").unwrap();
+    // A new project goes first, so the last name is created first.
+    let mut ids: Vec<String> = names.iter().rev().map(|n| db::create_project(&c, n).unwrap().id).collect();
+    ids.reverse();
+    (c, ids)
+}
+
+/// Adds an item in state `state` to project `project`'s queue.
+fn add_item(c: &rusqlite::Connection, project: &str, state: &str) -> i64 {
+    let id = db::add_queue_item(c, project, "work", &[], "s", false).unwrap().id;
+    c.execute("UPDATE queue_items SET state = ?2 WHERE id = ?1", rusqlite::params![id, state]).unwrap();
+    id
+}
+
+#[test]
+fn a_project_waits_for_the_first_project_above_it_with_items_counting_them_all() {
+    let (c, p) = projects_db(&["A", "B", "C"]);
+    add_item(&c, &p[0], "queued");
+    add_item(&c, &p[0], "triaging");
+    add_item(&c, &p[0], "talking");
+    add_item(&c, &p[2], "queued");
+    assert_eq!(super::project_ahead(&c, &p[2]), Ok(Some(("A".to_string(), 2))));
+}
+
+#[test]
+fn the_first_project_with_items_and_the_one_below_it_wait_for_nothing() {
+    let (c, p) = projects_db(&["A", "B", "C"]);
+    add_item(&c, &p[0], "queued");
+    add_item(&c, &p[1], "queued");
+    assert_eq!(super::project_ahead(&c, &p[0]), Ok(None));
+    assert_eq!(super::project_ahead(&c, &p[1]), Ok(None));
+}
+
+#[test]
+fn a_project_with_nothing_queued_or_a_worker_running_waits_for_nothing() {
+    let (c, p) = projects_db(&["A", "B", "C"]);
+    add_item(&c, &p[0], "queued");
+    add_item(&c, &p[1], "review");
+    add_item(&c, &p[2], "queued");
+    add_item(&c, &p[2], "working");
+    assert_eq!(super::project_ahead(&c, &p[1]), Ok(None));
+    assert_eq!(super::project_ahead(&c, &p[2]), Ok(None));
+}
+
+#[test]
+fn a_paused_project_waits_for_nothing_and_holds_no_project_below_it() {
+    let (c, p) = projects_db(&["A", "B", "C", "D"]);
+    add_item(&c, &p[0], "queued");
+    add_item(&c, &p[1], "queued");
+    add_item(&c, &p[3], "queued");
+    super::set_paused(&c, &p[0], true).unwrap();
+    assert_eq!(super::project_ahead(&c, &p[0]), Ok(None));
+    // With A paused, C is the project just below B, and D waits for B.
+    assert_eq!(super::project_ahead(&c, &p[3]), Ok(Some(("B".to_string(), 1))));
+}
+
+#[test]
+fn an_archived_project_holds_no_project_below_it() {
+    let (c, p) = projects_db(&["A", "B", "C", "D"]);
+    add_item(&c, &p[0], "queued");
+    add_item(&c, &p[3], "queued");
+    assert_eq!(super::project_ahead(&c, &p[3]), Ok(Some(("A".to_string(), 1))));
+    db::archive_project(&c, &p[0]).unwrap();
+    assert_eq!(super::project_ahead(&c, &p[3]), Ok(None));
+}
