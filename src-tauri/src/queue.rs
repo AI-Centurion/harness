@@ -226,14 +226,25 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
 }
 
 /// The item that keeps `add_finishing` from adding a `kind` item for pull request `number` in `folder`: one of the same
-/// kind for it, or, for checks, any item with the pull request or its branch `branch`. None for a `change`.
+/// kind for it, or, for checks, any item with the pull request or its branch `branch`. None for a `change`. A conflict
+/// is taken only by a conflict item that can still act on it (`acts`): one that finished, or waits on its checks or in
+/// review with no worker, is passed over, and a new item is added.
 fn taken_by<'a>(items: &'a [QueueItem], kind: &str, folder: &str, number: i64, branch: &str) -> Option<&'a QueueItem> {
     if kind == "change" {
         return None;
     }
     let same_pr = |i: &&QueueItem| covers(i, folder, number);
-    items.iter().filter(same_pr).find(|i| i.kind.as_deref() == Some(kind) || kind == "checks")
+    items.iter().filter(same_pr).find(|i| i.kind.as_deref() == Some(kind) && (kind != "conflict" || acts(i)) || kind == "checks")
         .or_else(|| items.iter().find(|i| kind == "checks" && i.branch.as_deref() == Some(branch)))
+}
+
+/// Whether item `i` can still act on its pull requests: it has not started yet, or a worker is running on it.
+fn acts(i: &QueueItem) -> bool {
+    match i.state.as_str() {
+        "queued" | "triaging" | "hold" | "clarify" => true,
+        "working" | "checks" | "review" | "talking" => i.worker_pane.is_some(),
+        _ => false,
+    }
 }
 
 /// One `conflict` item per repository while it waits: a conflicting pull request joins the queued one in `folder`
