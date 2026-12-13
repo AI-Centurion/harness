@@ -48,7 +48,10 @@
 }
 
 /* Images added in a dialog (ImageField) at twice the size they have under a message box. */
-dialog .image > .zoom-open > img,
+dialog .image > .zoom-open > img {
+  height: 96px;
+}
+
 dialog .image-empty {
   width: 96px;
   height: 96px;

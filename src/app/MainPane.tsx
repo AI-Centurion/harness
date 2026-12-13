@@ -5,7 +5,7 @@ import { type Cold, coldAsk, coldListeners, coldNote, itemTitle, type Persona, p
 import { isMac } from "./Sidebar";
 import { PlusIcon, QueueIcon, SidebarIcon, TalkIcon } from "../icons";
 import { SessionTerminal } from "../terminal";
-import { DiffView } from "../diff";
+import { BranchFileDiff, DiffView } from "../diff";
 import { AssistantView, LogView } from "../log";
 import { Setup } from "../settings";
 import { PhoneWelcome } from "../phone";
@@ -394,6 +394,8 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
     // Only from the view that asked, so a late reply does not move a user who has gone elsewhere.
     const showTerminal = () =>
       setView((v) => (v && view && v.session === view.session && v.pr === view.pr && v.cwd === view.cwd && v.file === view.file ? { session: v.session } : v));
+    if (view?.branch !== undefined && view.file !== undefined && view.cwd !== undefined)
+      return <BranchFileDiff key={`${view.cwd}\n${view.branch}\n${view.file}`} cwd={view.cwd} branch={view.branch} path={view.file} from={view.from} />;
     if (view?.file !== undefined)
       return (
         <FileView
