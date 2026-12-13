@@ -592,19 +592,18 @@ span.name {
   outline-offset: 1px;
 }
 
-/* Ready, Repo or Branch: how the Pull requests list is grouped. The chosen one is at full strength. */
+/* "Group:" and a dropdown of how the Pull requests list is grouped. */
 .panel h3 .pr-grouping {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
   margin-left: 10px;
+  color: var(--muted);
 }
 
-.panel h3 .pr-grouping button {
-  color: color-mix(in srgb, var(--muted) 60%, var(--heading-bg));
-}
-
-.panel h3 .pr-grouping button[aria-pressed="true"] {
-  color: var(--fg);
+.panel h3 .pr-grouping select {
+  font-size: inherit;
+  padding: 0 2px;
 }
 
 /* Negative margins keep the spinner from growing the heading's line. */

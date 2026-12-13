@@ -385,7 +385,8 @@ pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> 
         with_db(&db, |c| db::add_queue_note(c, id, &format!("Requested changes:\n\n{note}")))?;
         with_db(&db, |c| db::add_event(c, id, "action", Some("message")))?;
         with_db(&db, |c| db::set_queue_state(c, id, "queued"))?;
-        queue::force_start(&app, id)
+        queue::force_start(&app, id);
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -415,16 +416,13 @@ pub(crate) fn unhold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
 }
 
 /// "Do it now": starts a queued or held item's worker at once, past its project's pause, the agent limit and the
-/// project order (queue::force_start).
+/// project order (queue::force_start). Returns once the item is queued; the worker starts in the background.
 #[tauri::command]
-pub(crate) async fn start_queue_item_now(app: AppHandle, id: i64) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        // A held item goes back to the queue first: `db::start_work` takes only queued items.
-        with_db(&app.state::<Db>(), |c| db::set_queue_state(c, id, "queued"))?;
-        queue::force_start(&app, id)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(crate) fn start_queue_item_now(app: AppHandle, id: i64) -> Result<(), String> {
+    // A held item goes back to the queue first: `db::start_work` takes only queued items.
+    with_db(&app.state::<Db>(), |c| db::set_queue_state(c, id, "queued"))?;
+    queue::force_start(&app, id);
+    Ok(())
 }
 
 /// Marks an item to start overnight (queue.rs `to_start`), or clears the mark.
