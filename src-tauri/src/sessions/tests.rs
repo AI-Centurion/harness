@@ -539,7 +539,7 @@ fn scan_artifacts_finds_each_publish_from_its_result() {
     bytes.extend(b"\xff\xfe claude.ai/artifact/ \"name\":\"Artifact\"\n");
     std::fs::write(&path, &bytes).unwrap();
     let mut scan = ArtifactScan::default();
-    scan_artifacts(&path, &mut scan);
+    scan_new_lines(&path, &mut scan);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(found(&scan), [
         ("Report".into(), "https://claude.ai/artifact/abc".into(), Some("T1".into()), "report".into()),
@@ -559,17 +559,17 @@ fn scan_artifacts_leaves_a_line_still_being_written_for_the_next_poll() {
     let (head, tail) = done.split_at(done.len() / 2);
     std::fs::write(&path, format!("{publish}{head}")).unwrap();
     let mut scan = ArtifactScan::default();
-    scan_artifacts(&path, &mut scan);
+    scan_new_lines(&path, &mut scan);
     assert_eq!((scan.offset, scan.found.len()), (publish.len() as u64, 0));
     std::fs::write(&path, format!("{publish}{done}")).unwrap();
-    scan_artifacts(&path, &mut scan);
+    scan_new_lines(&path, &mut scan);
     assert_eq!((scan.offset, found(&scan)[0].1.as_str()), ((publish.len() + done.len()) as u64, "https://claude.ai/artifact/abc"));
     // Read again with nothing new: nothing is added.
-    scan_artifacts(&path, &mut scan);
+    scan_new_lines(&path, &mut scan);
     assert_eq!(scan.found.len(), 1);
     // A shorter file is a new transcript: read from its start, dropping what was found.
     std::fs::write(&path, tail).unwrap();
-    scan_artifacts(&path, &mut scan);
+    scan_new_lines(&path, &mut scan);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!((scan.offset, scan.found.len(), scan.pending.len()), (tail.len() as u64, 0, 0));
 }
@@ -578,7 +578,7 @@ fn scan_artifacts_leaves_a_line_still_being_written_for_the_next_poll() {
 fn scan_artifacts_of_a_missing_file_changes_nothing() {
     let mut scan = ArtifactScan { offset: 7, ..Default::default() };
     scan.pending.insert("c1".into(), "Artifact".into());
-    scan_artifacts(&std::env::temp_dir().join("harness-pin-no-such-transcript.jsonl"), &mut scan);
+    scan_new_lines(&std::env::temp_dir().join("harness-pin-no-such-transcript.jsonl"), &mut scan);
     assert_eq!((scan.offset, scan.pending.len()), (7, 1));
 }
 
@@ -1117,4 +1117,114 @@ fn read_transcript_counts_the_context_the_next_message_resends() {
     side_compact["isSidechain"] = true.into();
     assert_eq!(state(&[used("m", big), side_compact], NOW), (None, Some(100_011)));
     assert_eq!(state(&[reply("m", "end_turn".into(), text("ok"))], hours(2)), (None, None));
+}
+
+/// The UTC time of unix time `secs`, as Claude Code writes it, by Howard Hinnant's `civil_from_days`.
+fn iso(secs: i64) -> String {
+    let (days, rest) = (secs.div_euclid(86_400) + 719_468, secs.rem_euclid(86_400));
+    let era = days.div_euclid(146_097);
+    let doe = days - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.000Z", rest / 3600, rest / 60 % 60, rest % 60)
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+/// A Bash call's result that started background task `id` at `time`; `timed_out` when the command ran past its
+/// timeout and was moved to the background, with what it had printed so far.
+fn task_started(id: &str, time: &str, timed_out: bool) -> Value {
+    let stdout = if timed_out { "mutants: 120 of 400 tested" } else { "" };
+    serde_json::json!({"type": "user", "timestamp": time, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "Command running in background"}]},
+        "toolUseResult": {"stdout": stdout, "stderr": "", "interrupted": false, "backgroundTaskId": id, "backgroundOutputPath": format!("/tmp/tasks/{id}.output")}})
+}
+
+fn notification(id: &str) -> String {
+    format!("<task-notification>\n<task-id>{id}</task-id>\n<status>completed</status>\n</task-notification>")
+}
+
+/// The user record Claude Code writes when background task `id` ends while the session is idle.
+fn task_ended(id: &str) -> Value {
+    serde_json::json!({"type": "user", "timestamp": "2026-01-01T00:30:00.000Z", "origin": {"kind": "task-notification"}, "message": {"role": "user", "content": notification(id)}})
+}
+
+/// Whether `records` leave a background task open at `now`.
+fn open_at(records: &[Value], now: &str) -> bool {
+    let mut tasks = BackgroundTasks::default();
+    records.iter().for_each(|v| tasks.note_record(v));
+    tasks.any_open(unix_secs(now).unwrap())
+}
+
+const STARTED: &str = "2026-01-01T00:00:00.000Z";
+
+#[test]
+fn a_background_task_with_no_notification_is_open() {
+    assert!(open_at(&[task_started("b1", STARTED, false)], "2026-01-01T00:10:00.000Z"));
+    assert!(!open_at(&[], STARTED));
+}
+
+#[test]
+fn a_background_task_moved_there_on_timeout_is_open() {
+    assert!(open_at(&[task_started("b1", STARTED, true)], "2026-01-01T00:10:00.000Z"));
+}
+
+#[test]
+fn a_background_task_ends_with_its_notification() {
+    let now = "2026-01-01T01:00:00.000Z";
+    assert!(!open_at(&[task_started("b1", STARTED, false), task_ended("b1")], now));
+    // Another task's notification leaves it open.
+    assert!(open_at(&[task_started("b1", STARTED, false), task_ended("b2")], now));
+    // Mid-turn, the notification is a queued command, its prompt a string or text blocks.
+    let queued = |prompt: Value| serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": prompt}});
+    assert!(!open_at(&[task_started("b1", STARTED, false), queued(notification("b1").into())], now));
+    assert!(!open_at(&[task_started("b1", STARTED, false), queued(text(&notification("b1")))], now));
+    // A TaskStop call's result ends it too.
+    let stopped = serde_json::json!({"type": "user", "toolUseResult": {"message": "Successfully stopped task: b1", "task_id": "b1", "task_type": "local_bash"}});
+    assert!(!open_at(&[task_started("b1", STARTED, false), stopped], now));
+    // A notification's text in another kind of record, such as an answer quoting it, does not.
+    let quoted = serde_json::json!({"type": "assistant", "message": {"content": text(&notification("b1"))}});
+    assert!(open_at(&[task_started("b1", STARTED, false), quoted], now));
+}
+
+#[test]
+fn a_background_task_stops_counting_two_hours_after_it_started() {
+    let started = [task_started("b1", STARTED, false)];
+    assert!(open_at(&started, "2026-01-01T01:59:59.000Z"));
+    assert!(!open_at(&started, "2026-01-01T02:00:00.000Z"));
+    assert!(!open_at(&started, "2026-01-01T05:00:00.000Z"));
+    // A start with no time cannot be timed, so it never counts.
+    let mut untimed = task_started("b1", STARTED, false);
+    untimed.as_object_mut().unwrap().remove("timestamp");
+    assert!(!open_at(&[untimed], STARTED));
+}
+
+#[test]
+fn a_session_waiting_on_its_background_task_is_working_however_quiet() {
+    let dir = fresh_dir("background-task");
+    let path = dir.join("s.jsonl");
+    let start = iso(unix_now() - 30 * 60);
+    assert_eq!(unix_secs(&start), Some((unix_now() - 30 * 60) as f64));
+    // The turn ended with a question, and nothing was written for an hour.
+    let records = [task_started("b1", &start, true), reply("m", "end_turn".into(), text("Shall I go on?"))];
+    write_jsonl(&path, &records);
+    set_age(&path, Duration::from_secs(60 * 60));
+    let (_, working, asking, ..) = read_transcript(&dir, "s").unwrap();
+    assert!(working);
+    assert!(!asking, "a session at work is not asking");
+    // Its notification arrives: the session is idle, and its question is waiting.
+    write_jsonl(&path, &[&records[..], &[task_ended("b1"), reply("m", "end_turn".into(), text("Shall I go on?"))]].concat());
+    set_age(&path, Duration::from_secs(60 * 60));
+    let (_, working, asking, ..) = read_transcript(&dir, "s").unwrap();
+    assert!(!working);
+    assert!(asking);
+    // A rewritten, shorter transcript is read again from its start.
+    write_jsonl(&path, &records[..1]);
+    set_age(&path, Duration::from_secs(60 * 60));
+    assert!(read_transcript(&dir, "s").unwrap().1);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

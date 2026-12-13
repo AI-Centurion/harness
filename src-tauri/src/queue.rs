@@ -455,12 +455,8 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         }
         let stop = crate::usage::stop_failure(&usage, &dir, s);
         let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
-        // A worker whose turn ended before it wrote its report has stopped with its item unfinished. A failed command
-        // does not end a turn, so only the end of the whole turn counts.
         let stopped = item.state == "working"
-            && !item.agent_asking
-            && !report_path(app, item.id)?.exists()
-            && crate::usage::turn_ended(&usage, &dir, s);
+            && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || crate::usage::turn_ended(&usage, &dir, s));
         item.agent_blocked = sessions::blocked_reason(item.agent_asking, stop.as_deref(), moves, stopped);
     }
     Ok(items)
@@ -484,6 +480,13 @@ fn triage_rules(body: &str, personas: &[&personas::Persona], contexts: &str, pro
         rules.push_str(&format!("\n{PRODUCTION_TRIAGE}\n"));
     }
     rules
+}
+
+/// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)
+/// before it wrote its report, and it is neither `asking` nor `working` (waiting on its own background task). A failed
+/// command does not end a turn, so only the end of the whole turn counts.
+fn has_stopped(working: bool, asking: bool, reported: bool, turn_ended: impl FnOnce() -> bool) -> bool {
+    !working && !asking && !reported && turn_ended()
 }
 
 /// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread.

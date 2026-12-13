@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -943,6 +943,19 @@ fn a_worker_whose_turn_ended_without_a_report_is_blocked() {
     assert_eq!(reason(false, Some("server_error"), true).as_deref(), Some("Stopped by an error (server error)"));
     // A worker Harness can move off its usage limit is not blocked by the limit, but it still stopped without a report.
     assert_eq!(super::sessions::blocked_reason(false, Some("rate_limit"), true, true), None);
+}
+
+#[test]
+fn a_worker_waiting_on_its_background_task_has_not_stopped() {
+    let ended = || true;
+    assert!(has_stopped(false, false, false, ended));
+    // Its turn ended, but a background task it started is still running: it goes on when the task ends.
+    assert!(!has_stopped(true, false, false, ended));
+    assert!(!has_stopped(false, true, false, ended), "a question says more");
+    assert!(!has_stopped(false, false, true, ended), "it reported");
+    assert!(!has_stopped(false, false, false, || false), "its turn goes on");
+    // The turn's end is read only when nothing else settles it.
+    assert!(!has_stopped(true, false, false, || unreachable!()));
 }
 
 #[test]

@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -766,7 +766,7 @@ pub fn session_artifacts(claude: &Path, scans: &ArtifactScans, session_id: &str)
     let mut all: Vec<Artifact> = Vec::new();
     for path in paths {
         let scan = scans.entry(path.clone()).or_default();
-        scan_artifacts(&path, scan);
+        scan_new_lines(&path, scan);
         all.extend(scan.found.iter().cloned());
     }
     all.sort_by(|a, b| b.published_at.cmp(&a.published_at));
@@ -779,16 +779,24 @@ pub fn session_artifacts(claude: &Path, scans: &ArtifactScans, session_id: &str)
     Ok(out)
 }
 
-/// Reads the transcript at `path` on from `scan.offset`, adding the publishes it finds to `scan`.
+/// What one transcript holds, read a little further at each poll by `scan_new_lines`.
+trait LineScan: Default {
+    /// How far the transcript has been read, in bytes.
+    fn offset(&mut self) -> &mut u64;
+    /// Adds what the transcript line `text` holds.
+    fn note(&mut self, text: &str);
+}
+
+/// Reads the transcript at `path` on from `scan`'s offset, adding each whole line to `scan`.
 /// Starts over if the file is shorter than the offset.
-fn scan_artifacts(path: &Path, scan: &mut ArtifactScan) {
+fn scan_new_lines<S: LineScan>(path: &Path, scan: &mut S) {
     let Ok(mut file) = std::fs::File::open(path) else {
         return;
     };
-    if file.metadata().map_or(0, |m| m.len()) < scan.offset {
-        *scan = ArtifactScan::default();
+    if file.metadata().map_or(0, |m| m.len()) < *scan.offset() {
+        *scan = S::default();
     }
-    if file.seek(SeekFrom::Start(scan.offset)).is_err() {
+    if file.seek(SeekFrom::Start(*scan.offset())).is_err() {
         return;
     }
     let mut reader = BufReader::new(file);
@@ -799,16 +807,28 @@ fn scan_artifacts(path: &Path, scan: &mut ArtifactScan) {
         if !matches!(reader.read_until(b'\n', &mut line), Ok(n) if n > 0) || !line.ends_with(b"\n") {
             break;
         }
-        scan.offset += line.len() as u64;
-        let has_pending = !scan.pending.is_empty();
-        let Some(record) = std::str::from_utf8(&line).ok().and_then(|text| parse_artifact_record(text, has_pending)) else {
-            continue;
+        *scan.offset() += line.len() as u64;
+        if let Ok(text) = std::str::from_utf8(&line) {
+            scan.note(text);
+        }
+    }
+}
+
+impl LineScan for ArtifactScan {
+    fn offset(&mut self) -> &mut u64 {
+        &mut self.offset
+    }
+
+    /// Adds the publishes line `text` holds.
+    fn note(&mut self, text: &str) {
+        let Some(record) = parse_artifact_record(text, !self.pending.is_empty()) else {
+            return;
         };
         for block in record["message"]["content"].as_array().into_iter().flatten() {
             if block["type"] == "tool_use" {
-                note_publish_call(block, &mut scan.pending);
-            } else if let Some(name) = block["tool_use_id"].as_str().and_then(|id| scan.pending.remove(id)) {
-                scan.found.extend(read_published_artifact(&record, block, &name));
+                note_publish_call(block, &mut self.pending);
+            } else if let Some(name) = block["tool_use_id"].as_str().and_then(|id| self.pending.remove(id)) {
+                self.found.extend(read_published_artifact(&record, block, &name));
             }
         }
     }
@@ -1036,7 +1056,7 @@ fn unwrap_pastes(text: &str) -> String {
     out
 }
 
-/// Model of the last assistant turn, whether the session is mid-task, whether it is asking, the question's text
+/// Model of the last assistant turn, whether the session is mid-task or waiting on a background task it started, whether it is asking, the question's text
 /// (see `Session::question`), its unanswered AskUserQuestion (`Asked`), whether it is `Cold` and the tokens its context holds, from the transcript. The session record's own
 /// `status` goes stale, so it is not used.
 #[allow(clippy::type_complexity)]
@@ -1051,13 +1071,91 @@ fn read_transcript(
     lines.reverse();
     let model = find_newest_model(&lines);
     let last_turn = lines.iter().find(|v| is_turn(v));
-    let working = recent && last_turn.is_some_and(is_mid_turn);
+    // A session waiting on its own background task is at work however long the task stays quiet.
+    let working = (recent && last_turn.is_some_and(is_mid_turn)) || has_open_background_task(&path);
     let asking = last_turn.is_some_and(|v| is_asking(v, working));
     let question = last_turn.filter(|_| asking).and_then(find_question);
     let asked = last_turn.filter(|_| asking).and_then(asked_in);
     let context = count_context_tokens(&lines);
     let cold = find_cold_cache(idle, context);
     Some((model, working, asking, question, asked, cold, context))
+}
+
+/// How long after it starts a background task stops counting as open: the longest Claude Code lets one run, so a task
+/// lost when Claude Code crashed cannot keep its session at work for ever.
+const BACKGROUND_LIMIT: f64 = 2.0 * 60.0 * 60.0;
+
+/// The background tasks one transcript started that have not ended, read a little further at each poll.
+#[derive(Default)]
+struct BackgroundTasks {
+    offset: u64,
+    /// Task id to the unix time it started.
+    open: HashMap<String, f64>,
+}
+
+impl BackgroundTasks {
+    /// Starts or ends the background tasks record `v` starts or ends.
+    fn note_record(&mut self, v: &Value) {
+        let started = v["toolUseResult"]["backgroundTaskId"].as_str();
+        if let Some((id, start)) = started.zip(v["timestamp"].as_str().and_then(unix_secs)) {
+            self.open.insert(id.to_string(), start);
+        }
+        for id in ended_task_ids(v) {
+            self.open.remove(&id);
+        }
+    }
+
+    /// Whether a task that started less than `BACKGROUND_LIMIT` before `now` (unix seconds) is still open.
+    fn any_open(&self, now: f64) -> bool {
+        self.open.values().any(|start| now - start < BACKGROUND_LIMIT)
+    }
+}
+
+impl LineScan for BackgroundTasks {
+    fn offset(&mut self) -> &mut u64 {
+        &mut self.offset
+    }
+
+    fn note(&mut self, text: &str) {
+        // Transcripts run to tens of megabytes, so only lines that can start or end a task are parsed.
+        let matters = ["\"backgroundTaskId\"", "<task-id>", "\"task_id\""].iter().any(|k| text.contains(k));
+        if let Some(v) = matters.then(|| serde_json::from_str(text).ok()).flatten() {
+            self.note_record(&v);
+        }
+    }
+}
+
+/// Scans by transcript path, so a poll reads only what was written since the last one.
+static BACKGROUND_SCANS: LazyLock<Mutex<HashMap<PathBuf, BackgroundTasks>>> = LazyLock::new(Mutex::default);
+
+/// Whether the transcript at `path` started a background task (`run_in_background`, or a command moved to the
+/// background when it ran past its timeout) that has not ended and started less than `BACKGROUND_LIMIT` ago.
+fn has_open_background_task(path: &Path) -> bool {
+    let mut scans = BACKGROUND_SCANS.lock().unwrap_or_else(|e| e.into_inner());
+    let tasks = scans.entry(path.to_path_buf()).or_default();
+    scan_new_lines(path, tasks);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    tasks.any_open(now)
+}
+
+/// The ids of the background tasks record `v` says have ended: Claude Code's task notification, written as a user
+/// record when the session is idle and as a queued command when it is mid-turn, or a TaskStop call's result.
+fn ended_task_ids(v: &Value) -> Vec<String> {
+    let notice = if v["type"] == "user" && v["origin"]["kind"] == "task-notification" {
+        &v["message"]["content"]
+    } else if v["type"] == "attachment" && v["attachment"]["type"] == "queued_command" {
+        &v["attachment"]["prompt"]
+    } else {
+        &Value::Null
+    };
+    let mut ids: Vec<String> = read_texts(notice).flat_map(find_task_ids).collect();
+    ids.extend(v["toolUseResult"]["task_id"].as_str().map(String::from));
+    ids
+}
+
+/// Each `ID` in `<task-id>ID</task-id>` in `text`.
+fn find_task_ids(text: &str) -> Vec<String> {
+    text.split("<task-id>").skip(1).filter_map(|rest| rest.split_once("</task-id>")).map(|(id, _)| id.to_string()).collect()
 }
 
 /// The model of the newest assistant record, newest first in `lines`.
