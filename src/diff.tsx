@@ -957,14 +957,14 @@ const isImage = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path);
 // A set of file paths, as state.
 function usePathSet() {
   const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set());
-  const set = (path: string, on: boolean) =>
+  const add = (path: string) => setPaths((s) => new Set(s).add(path));
+  const toggle = (path: string) =>
     setPaths((s) => {
       const next = new Set(s);
-      if (on) next.add(path);
-      else next.delete(path);
+      if (!next.delete(path)) next.add(path);
       return next;
     });
-  return { has: (path: string) => paths.has(path), set };
+  return { has: (path: string) => paths.has(path), add, toggle };
 }
 
 // `documents`: the Markdown files switched to show as documents; switching one opens it.
@@ -981,8 +981,8 @@ function DiffFiles({ files, source }: { files: DiffFile[]; source: FileSource })
           source={source}
           open={opened.has(f.path)}
           document={documents.has(f.path)}
-          onToggle={() => opened.set(f.path, !opened.has(f.path))}
-          onDocument={() => (documents.set(f.path, !documents.has(f.path)), opened.set(f.path, true))}
+          onToggle={() => opened.toggle(f.path)}
+          onDocument={() => (documents.toggle(f.path), opened.add(f.path))}
         />
       ))}
     </>
