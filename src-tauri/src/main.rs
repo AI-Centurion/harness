@@ -85,7 +85,7 @@ fn main() {
     // Claude Code runs this binary as a session's status line and hook (see usage.rs): no window then.
     let args: Vec<String> = std::env::args().collect();
     if let [_, what, dir] = args.as_slice() {
-        if what == "statusline" || what == "limit-hit" || what == "stop-failure" {
+        if what == "statusline" || what == "limit-hit" || what == "stop-failure" || what == "turn-end" {
             std::process::exit(usage::run(what, Path::new(dir)));
         }
     }
