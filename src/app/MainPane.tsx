@@ -16,7 +16,6 @@ import { ArtifactView, FileView } from "../files";
 import type { Adds, Mutate, Setter } from "./types";
 import type { Open, useQueueState } from "./useQueueState";
 import { queueLayout, type usePhoneDrawers } from "./usePhoneDrawers";
-import { OPEN_WIDTH } from "./useQueueWidth";
 import type { useNotificationTargets } from "./useNotificationTargets";
 import type { useSessions } from "./useSessions";
 
@@ -446,7 +445,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
     </button>
   );
   const queueOpenButton = context && !setupLocked && !metricsShown && (
-    <button className="queue-open-button" aria-label={`Queue of ${context.name}`} aria-controls="queue" aria-expanded={queueOpen} onClick={() => (queueLayout.matches ? openQueue() : setQueueWidth(OPEN_WIDTH))}>
+    <button className="queue-open-button" aria-label={`Queue of ${context.name}`} aria-controls="queue" aria-expanded={queueOpen} onClick={() => (queueLayout.matches ? openQueue() : setQueueWidth(500))}>
       <QueueIcon />
       {context.queue > 0 && <span className="queue-count">{context.queue}</span>}
     </button>

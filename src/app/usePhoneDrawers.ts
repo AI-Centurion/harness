@@ -1,7 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import { phoneLayout, SIDEBAR_BREAKS, type View } from "../util";
 import type { Open } from "./useQueueState";
-import { useQueueWidth } from "./useQueueWidth";
 
 // Up to this width (see styles.css) the queue is a drawer from the right, opened from the main area's top bar.
 export const queueLayout = matchMedia("(max-width: 1100px)");
@@ -32,10 +31,10 @@ export function usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedI
   const [queueOpen, setQueueOpen] = useState(() => wasOpen.queue && queueLayout.matches);
   const [queueAdded, setQueueAdded] = useState(0);
   // Desktop widths of the sidebar and the queue, dragged by their edges; a queue dragged under QUEUE_BREAKS.hide, or a sidebar under SIDEBAR_BREAKS.hide, closes (width 0).
-  // A closed queue stays closed in its own project only.
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebarWidth") ?? SIDEBAR_BREAKS.min));
-  const [queueWidth, setQueueWidth] = useQueueWidth(selectedId);
+  const [queueWidth, setQueueWidth] = useState(() => Number(localStorage.getItem("queueWidth") ?? 500));
   useEffect(() => localStorage.setItem("sidebarWidth", String(sidebarWidth)), [sidebarWidth]);
+  useEffect(() => localStorage.setItem("queueWidth", String(queueWidth)), [queueWidth]);
   const queueNow = useRef(queueOpen);
   queueNow.current = queueOpen;
   const entry = useRef(0);

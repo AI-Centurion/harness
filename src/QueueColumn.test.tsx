@@ -295,6 +295,56 @@ test("a link to an archived item opens the archive", async () => {
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: true, search: null, offset: 0, limit: 100, untilId: 3 });
 });
 
+test("the Archive section is open or closed per project", async () => {
+  const { aside, rerender } = show();
+  const archiveOpen = () => btn("Archive").getAttribute("aria-expanded");
+  fireEvent.click(btn("Archive"));
+  await settle();
+  expect(archiveOpen()).toBe("true");
+  expect(localStorage.getItem("queueArchive:proj")).toBe("1");
+  rerender({ project: "other" });
+  await settle();
+  expect(archiveOpen()).toBe("false");
+  expect(aside.className).toBe("queue");
+  expect(localStorage.getItem("queueArchive:other")).toBeNull();
+  rerender({ project: "proj" });
+  await settle();
+  expect(archiveOpen()).toBe("true");
+  expect(aside.className).toBe("queue archive-open");
+  fireEvent.click(btn("Archive"));
+  expect(localStorage.getItem("queueArchive:proj")).toBeNull();
+});
+
+test("the archive list is fetched again for a project it was not opened in", async () => {
+  const { rerender } = show();
+  fireEvent.click(btn("Archive"));
+  await settle();
+  rerender({ project: "other" });
+  await settle();
+  const fetched = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_archived_queue").map(([, a]) => (a as { project: string }).project);
+  expect(fetched()).toEqual(["proj"]);
+  fireEvent.click(btn("Archive"));
+  await settle();
+  expect(fetched()).toEqual(["proj", "other"]);
+});
+
+test("a link to an archived item opens that project's archive and saves it", async () => {
+  const { rerender } = show();
+  rerender({ target: { id: 3, deleted: false } });
+  await settle();
+  expect(localStorage.getItem("queueArchive:proj")).toBe("1");
+});
+
+test("an archive state that cannot be saved still opens and closes", () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  const { aside } = show();
+  fireEvent.click(btn("Archive"));
+  expect(aside.className).toBe("queue archive-open");
+  vi.restoreAllMocks();
+});
+
 const archived = (over: Partial<ArchivedItem> = {}): ArchivedItem => ({
   ...item({ archived_at: "2026-01-02T00:00:00Z", worker_report: "The report" }),
   times: {} as ArchivedItem["times"],

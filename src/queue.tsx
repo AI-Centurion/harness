@@ -759,14 +759,26 @@ function useScrollToAdded(listEl: { current: HTMLElement | null }, added: number
   }, [added, length]);
 }
 
-// Whether the Archive section is open, opened by a link to an archived item, and whether it was ever opened: it stays
-// mounted once opened, so closing and reopening it animates without fetching it again.
-function useArchiveOpen(target: ArchiveTarget | null) {
-  const [archive, setArchive] = useState(false);
+// Whether the project's Archive section is open (kept in localStorage per project, so switching projects shows each one's
+// own state), opened by a link to an archived item, and whether it was ever opened for this project: it stays mounted once
+// opened, so closing and reopening it animates without fetching it again.
+function useArchiveOpen(project: string, target: ArchiveTarget | null) {
+  const key = `queueArchive:${project}`;
+  const read = () => ({ project, open: localStorage.getItem(key) === "1", mounted: false });
+  const [state, setState] = useState(read);
+  const current = state.project === project ? state : read();
+  if (current !== state) setState(current);
+  const setArchive = (next: boolean | ((open: boolean) => boolean)) => {
+    const open = typeof next === "function" ? next(current.open) : next;
+    try {
+      if (open) localStorage.setItem(key, "1");
+      else localStorage.removeItem(key);
+    } catch {}
+    setState({ ...current, open });
+  };
   useEffect(() => void (target && setArchive(true)), [target]);
-  const [archiveMounted, setArchiveMounted] = useState(false);
-  if (archive && !archiveMounted) setArchiveMounted(true);
-  return { archive, setArchive, archiveMounted };
+  if (current.open && !current.mounted) setState({ ...current, mounted: true });
+  return { archive: current.open, setArchive, archiveMounted: current.mounted || current.open };
 }
 
 // The project's queue, at the right of the window, or a panel from the right on the phone. Queued, triaging and failed items move by
@@ -828,7 +840,7 @@ function QueueColumn({
   width: number | null;
 }) {
   const { drag, handlers } = useQueueDrag(items, call);
-  const { archive, setArchive, archiveMounted } = useArchiveOpen(target);
+  const { archive, setArchive, archiveMounted } = useArchiveOpen(project, target);
   const [deleted, setDeleted] = useState(!!target?.deleted);
   // A discarded target is listed only with discarded items shown.
   useEffect(() => void (target?.deleted && setDeleted(true)), [target]);
