@@ -336,7 +336,7 @@ test("scrolls to the bottom once the item the user added arrives", () => {
 
 test("a queued row shows its number, state, menus and brief", () => {
   const q = item({ id: 12, description: "Fix it", model: "opus", size: "small" });
-  const { p } = show({ items: [q], personas: [{ name: "dev", description: "", model: "", tools: "", body: "" }] });
+  const { p } = show({ items: [q], personas: [{ name: "dev", description: "", model: "", tools: "", body: "", role: "" }] });
   const row = li(12);
   expect(row.className).toBe("queue-item queued movable");
   expect(row.dataset.movable).toBe("true");

@@ -1,7 +1,7 @@
 use super::*;
 
 fn named(name: &str, body: &str) -> Persona {
-    Persona { name: name.into(), description: "d".into(), model: String::new(), tools: String::new(), body: body.into() }
+    Persona { name: name.into(), description: "d".into(), model: String::new(), tools: String::new(), body: body.into(), role: String::new() }
 }
 
 /// `tools`, then every Harness tool, as `agents_json` writes a persona's tool list.
@@ -12,7 +12,7 @@ fn with_harness(tools: &[&str]) -> serde_json::Value {
 #[test]
 fn defaults_parse_and_validate() {
     let all = defaults();
-    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat"]);
+    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "assistant"]);
     validate(&all, crate::tmux::MODELS).unwrap();
 }
 
