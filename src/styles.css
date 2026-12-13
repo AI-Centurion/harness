@@ -563,6 +563,31 @@ span.name {
   background: var(--unread);
 }
 
+/* The red and blue orbs sit in the gutter left of a row's first icon, so rows with and without them keep their icons lined up. */
+.gutter {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+}
+
+.gutter .dot,
+.queue.grid .queue-item .gutter .dot {
+  display: block;
+  margin: 0;
+}
+
+.line,
+.item.pr {
+  position: relative;
+}
+
+.item.pr > .gutter {
+  left: calc(4px + var(--depth, 0) * 14px);
+}
+
 .fable {
   flex: none;
   margin-left: 4px;
@@ -3080,11 +3105,24 @@ li.muted,
 }
 
 .queue-item {
+  position: relative;
   margin: 4px 8px;
   padding: 6px 8px;
+  transition: margin-left 200ms ease;
   border-left: 4px solid var(--accent);
   border-radius: 4px;
   background: var(--menu-bg);
+}
+
+/* An unread or asking card sits right of its orbs; reading it removes the class and the card slides left. */
+.queue-item.has-orb {
+  margin-left: 26px;
+}
+
+.queue-item > .gutter {
+  right: 100%;
+  left: auto;
+  margin-right: 8px; /* the 4px border and a 4px gap */
 }
 
 .queue-item.fable {
@@ -3582,6 +3620,14 @@ li.muted,
   display: inline-block;
   margin: 0 4px 0 0;
   vertical-align: middle;
+}
+
+.queue.grid .queue-item.has-orb {
+  margin-left: 22px;
+}
+
+.queue.grid .queue-item > .gutter {
+  margin-right: 7px; /* the 3px border and a 4px gap */
 }
 
 .queue.grid .queue-item.movable {

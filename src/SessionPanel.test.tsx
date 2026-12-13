@@ -209,7 +209,7 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   await screen.findByText("#2 b2");
   await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
   expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3"]);
-  expect(marks("#2 b2")).toEqual(["Checks passed", "Would merge by itself: small and green", "Ready to merge"]);
+  expect(marks("#2 b2")).toEqual(["Ready to merge", "Checks passed", "Would merge by itself: small and green"]);
   expect(marks("#5 b5")).toEqual(["Merged"]);
   expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
   expect(marks("#3 b3")).toEqual(["Has conflicts"]);
@@ -606,8 +606,8 @@ test("Agents lists running workers with their state, marks and end buttons", asy
   expect(screen.getByText("Editing files")).toBeTruthy();
   expect(lineMarks("Worker 2")).toEqual(["Chat", "Waiting for your reply"]);
   expect(lineMarks("Worker 3")).toEqual(["Worker", "Waiting for checks"]);
-  expect(lineMarks("Worker 4")).toEqual(["Worker", "Waiting for a working tree", "Waiting for you"]);
-  expect(lineMarks("Worker 5")).toEqual(["Worker", "Waiting", "Unread"]);
+  expect(lineMarks("Worker 4")).toEqual(["Waiting for you", "Worker", "Waiting for a working tree"]);
+  expect(lineMarks("Worker 5")).toEqual(["Unread", "Worker", "Waiting"]);
   expect(line("Worker 3").getAttribute("aria-current")).toBe("true");
   expect(line("Worker 1").getAttribute("aria-current")).toBeNull();
   fireEvent.click(line("Worker 5"));
