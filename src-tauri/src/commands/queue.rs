@@ -15,10 +15,12 @@ pub(crate) async fn list_queue(app: AppHandle, project: String) -> Result<Vec<db
     tauri::async_runtime::spawn_blocking(move || queue::list(&app, &project)).await.map_err(|e| e.to_string())?
 }
 
-/// The project's archived items and conversations, newest first; discarded ones too with `deleted`.
+/// `limit` of the project's archived items and conversations from `offset`, newest first; discarded ones too with
+/// `deleted`; only those whose title contains `search`, ignoring case; with `until_id`, at least down to that item.
 #[tauri::command]
-pub(crate) fn list_archived_queue(db: State<Db>, project: String, deleted: bool) -> Result<Vec<db::Archived>, String> {
-    with_db(&db, |c| db::archived_queue_items(c, &project, deleted))
+pub(crate) fn list_archived_queue(db: State<Db>, project: String, deleted: bool, offset: u32, limit: u32, search: Option<String>, until_id: Option<i64>) -> Result<Vec<db::Archived>, String> {
+    let page = db::ArchivePage { offset: offset as usize, limit: limit as usize, search: search.as_deref(), until_id };
+    with_db(&db, |c| db::archived_queue_items(c, &project, deleted, &page))
 }
 
 /// The project's archived items in figures, narrowed by `filters` (`db::project_metrics`).
