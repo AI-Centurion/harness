@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
@@ -1447,6 +1447,457 @@ function DeklonkMark({ item }: { item: number }) {
   );
 }
 
+// A project row's class: "row", with its drag class while a project is dragged.
+const rowClass = (dragClass?: string) => (dragClass ? `row ${dragClass}` : "row");
+
+// Whether a key press on a project's row opens its actions menu: the context menu key, or Shift+F10.
+const opensMenu = (e: KeyboardEvent) => e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
+
+// The counts and marks after a project's name: things waiting, things unread, queued items, production quality,
+// and the account tag.
+function NameBadges({
+  waiting,
+  unreadCount,
+  queue,
+  productionQuality,
+  accountTag,
+}: {
+  waiting: { questions: number; prs: number };
+  unreadCount: number;
+  queue: number;
+  productionQuality: boolean;
+  accountTag: [string, string] | null;
+}) {
+  return (
+    <>
+      {waiting.questions + waiting.prs > 0 ? (
+        <span className="waiting" role="img" aria-label={waitingLabel(waiting)} title={waitingLabel(waiting)}>
+          {waiting.questions + waiting.prs}
+        </span>
+      ) : null}
+      {unreadCount > 0 && (
+        <span className="waiting unread" role="img" aria-label={unreadLabel(unreadCount)} title={unreadLabel(unreadCount)}>
+          {unreadCount > 9 ? "9+" : unreadCount}
+        </span>
+      )}
+      {queue > 0 && (
+        <span className="queue-count" role="img" aria-label={queueLabel(queue)} title={queueLabel(queue)}>
+          {queue}
+        </span>
+      )}
+      {productionQuality && (
+        <span className="fable" role="img" aria-label="Production quality">
+          💪
+        </span>
+      )}
+      {accountTag && (
+        <span className="account-tag" title={accountTag[1]}>
+          {accountTag[0]}
+        </span>
+      )}
+    </>
+  );
+}
+
+// A project's actions menu, fixed to the right of the sidebar at the row's top: the sidebar's list scrolls and so
+// clips. It is placed once on opening; scrolling the sidebar or resizing the window closes it. A backdrop takes every
+// click outside it, the menu button's included, and only closes the menu.
+function ProjectMenu({
+  name,
+  automatic,
+  trigger,
+  actions,
+  onToggleAutomatic,
+  onClose,
+}: {
+  name: string;
+  automatic: boolean;
+  trigger: RefObject<HTMLButtonElement | null>;
+  // Each item's label and what it does once the menu has closed.
+  actions: [string, () => void][];
+  onToggleAutomatic: () => void;
+  onClose: () => void;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+
+  // Closes the menu and puts focus back on the menu button.
+  function closeToTrigger() {
+    onClose();
+    trigger.current?.focus();
+  }
+
+  useLayoutEffect(() => {
+    const m = menu.current!;
+    const sidebar = trigger.current!.closest(".sidebar")!;
+    const top = trigger.current!.parentElement!.getBoundingClientRect().top;
+    m.style.left = `${sidebar.getBoundingClientRect().right}px`;
+    m.style.top = `${Math.max(0, Math.min(top, window.innerHeight - m.offsetHeight))}px`;
+    m.querySelector("button")?.focus();
+    sidebar.addEventListener("scroll", onClose, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      sidebar.removeEventListener("scroll", onClose, true);
+      window.removeEventListener("resize", onClose);
+    };
+    // Placed once, on opening.
+  }, []);
+
+  function onMenuKeyDown(e: KeyboardEvent) {
+    const items = [...menu.current!.querySelectorAll("button")];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const move: Record<string, number> = {
+      ArrowDown: (i + 1) % items.length,
+      ArrowUp: (i - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    };
+    if (e.key in move) items[move[e.key]].focus();
+    else if (e.key === "Escape") closeToTrigger();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  return (
+    <>
+      <div
+        className="menu-backdrop"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          closeToTrigger();
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          closeToTrigger();
+        }}
+      />
+      <div
+        ref={menu}
+        role="menu"
+        aria-label={`Actions for ${name}`}
+        className="menu"
+        onKeyDown={onMenuKeyDown}
+        // Mousedown would blur the menu (WebKit does not focus a clicked button), so keep focus where it is.
+        onMouseDown={(e) => e.preventDefault()}
+        // Tab or Shift+Tab out of the menu, or the window losing focus, closes it.
+        onBlur={(e) => {
+          if (!menu.current?.contains(e.relatedTarget as Node | null)) onClose();
+        }}
+      >
+        {actions.map(([label, act]) => (
+          <button
+            key={label}
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              onClose();
+              act();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <hr />
+        <button
+          role="menuitemcheckbox"
+          aria-checked={automatic}
+          tabIndex={-1}
+          title="Move to the next Claude account when one reaches its usage limit"
+          onClick={(e) => {
+            onToggleAutomatic();
+            e.currentTarget.focus();
+          }}
+        >
+          Automatic account switching
+          <span className="switch" aria-hidden="true" />
+        </button>
+      </div>
+    </>
+  );
+}
+
+// A session row's name: its session's own, else its folder's, else its cloud session's.
+function sessionRowName(r: Row) {
+  const own = r.session?.name;
+  if (r.old) return own ?? baseName(r.old.path);
+  return own ?? (r.cloud ? (r.cloud.path ? `${baseName(r.cloud.path)} (cloud)` : "Cloud session") : "Untitled session");
+}
+
+// Why a row with no session shows no state: a cloud session, one starting in tmux, or nothing running.
+const idleRowLabel = (r: Row) => (r.cloud ? "Cloud session" : r.tmux ? "Starting" : "Not running");
+
+// The folder or cloud session path a row stands for, for its tooltip; undefined for neither.
+const rowPath = (row: Row) => (row.old ?? row.cloud)?.path || undefined;
+
+// A session row's dots: its session asks something, and the user has not opened it.
+function SessionDots({ row, unread }: { row: Row; unread: Set<string> }) {
+  return (
+    <>
+      {row.session?.asking && <Dot kind="asking" />}
+      {unread.has(unreadKey.session(row.key)) && <Dot kind="unread" />}
+    </>
+  );
+}
+
+// Whether `view` shows row `key` itself, not one of its pull requests, files or artifacts.
+const showsRow = (view: View | null, key: string) =>
+  view?.session === key && view.pr === undefined && view.file === undefined && view.artifact === undefined;
+
+// A project's name, which opens the project or folds its list, with its counts after it; a double click or F2 turns it
+// into a field that renames the project.
+function ProjectName({
+  project,
+  selected,
+  collapsed,
+  expandable,
+  describedBy,
+  onClick,
+  onRename,
+  children,
+}: {
+  project: Project;
+  selected: boolean;
+  collapsed: boolean;
+  // Whether the project has a list under its name to fold.
+  expandable: boolean;
+  describedBy: string | undefined;
+  onClick: () => void;
+  onRename: Submit;
+  children: ReactNode;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const nameFocus = useRefocus();
+
+  function stopRenaming() {
+    nameFocus.arm();
+    setRenaming(false);
+  }
+
+  if (renaming)
+    return (
+      <NameField
+        id={`rename-${project.id}`}
+        label="Project name"
+        initial={project.name}
+        onSubmit={async (name) => {
+          const err = await onRename(name);
+          if (!err) stopRenaming();
+          return err;
+        }}
+        onCancel={stopRenaming}
+      />
+    );
+  return (
+    <button
+      ref={nameFocus.ref}
+      className="name"
+      aria-current={selected ? "true" : undefined}
+      aria-expanded={selected && expandable ? !collapsed : undefined}
+      aria-describedby={describedBy}
+      onClick={onClick}
+      onDoubleClick={() => setRenaming(true)}
+      onKeyDown={(e) => {
+        if (e.key === "F2") {
+          e.preventDefault();
+          setRenaming(true);
+        }
+      }}
+    >
+      {project.name}
+      {children}
+    </button>
+  );
+}
+
+// The project's estimated share of the Claude account's 5-hour and weekly limits, as two bars; nothing without one.
+function UsageBars({ usage }: { usage: [number, number] | null }) {
+  if (!usage) return null;
+  return (
+    <div className="usage-bars" role="img" aria-label={usageText(usage)} title={usageText(usage)}>
+      {usage.map((u, i) => (
+        <div key={i}>
+          <span style={{ width: `${Math.min(100, u)}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// A session row's line: its name and state, its dots, and for a folder its address to copy.
+function SessionLine({
+  row,
+  selected,
+  open,
+  unread,
+  onSelect,
+}: {
+  row: Row;
+  selected: boolean;
+  open: boolean;
+  unread: Set<string>;
+  onSelect: () => void;
+}) {
+  const s = row.session;
+  return (
+    <div className="row-line" title={rowPath(row)}>
+      <AgentLine
+        name={sessionRowName(row)}
+        working={!!s?.working}
+        fable={!!s?.fable}
+        mark={s ? undefined : <span className="ring" role="img" aria-label={idleRowLabel(row)} />}
+        dot={<SessionDots row={row} unread={unread} />}
+        selected={selected}
+        expanded={s ? open : undefined}
+        onSelect={onSelect}
+      />
+      {row.old && <CopyAddressButton path={row.old.path} />}
+    </div>
+  );
+}
+
+type SessionListProps = {
+  project: Project;
+  view: View | null;
+  onView: (v: View) => void;
+  onPrs: (cwd: string, prs: PullRequest[]) => void;
+  unread: Set<string>;
+  worktreePrsOnly: boolean;
+  sessionsFetches: number;
+  sessionsBusy: boolean;
+};
+
+// The rows under a project: the project's own lists, then each session or folder row.
+function ProjectSessions({
+  rows,
+  open,
+  workers,
+  openWorker,
+  onWorker,
+  onAddFile,
+  onRemoveFile,
+  onRemoveProjectContext,
+  hidden,
+  onHide,
+  ...list
+}: SessionListProps & {
+  rows: Row[];
+  // Whether the project's list is open.
+  open: boolean;
+  // The view whose session panel the user hid; any new view (a later click) shows it again.
+  hidden: View | null;
+  onHide: (v: View | null) => void;
+  workers?: Worker[];
+  openWorker?: number | null;
+  onWorker?: (id: number) => void;
+  onAddFile: () => void;
+  onRemoveFile: (path: string) => void;
+  onRemoveProjectContext: (path: string) => void;
+}) {
+  const { project, view } = list;
+  return (
+    <div className="slide" data-open={open} inert={!open}>
+      <ul className="sessions">
+        {rows.map((r) =>
+          // The project's own row has no line of its own: its lists sit under the project's name, open while it is.
+          r.project ? (
+            <li key={r.key}>
+              <SessionPanel
+                project={project.id}
+                dependabotPrs={(cwd) => showsDependabot(project, cwd)}
+                rowKey={r.key}
+                projectContexts={project.project_contexts.map((f) => f.path)}
+                onRemoveProjectContext={onRemoveProjectContext}
+                addedFiles={project.files}
+                onAddFile={onAddFile}
+                onRemoveFile={onRemoveFile}
+                cwds={r.cwds}
+                open={open}
+                worktreePrsOnly={list.worktreePrsOnly}
+                sessionsFetches={list.sessionsFetches}
+                sessionsBusy={list.sessionsBusy}
+                view={view}
+                onView={list.onView}
+                onPrs={list.onPrs}
+                unread={list.unread}
+                workers={workers}
+                openWorker={openWorker}
+                onWorker={onWorker}
+              />
+            </li>
+          ) : (
+            <SessionRow
+              key={r.key}
+              row={r}
+              open={!!r.session && open && view?.session === r.key && hidden !== view}
+              onHide={() => onHide(view)}
+              {...list}
+            />
+          ),
+        )}
+      </ul>
+    </div>
+  );
+}
+
+// A session or folder row under a project: its line, and under it the session's panel while it is open.
+function SessionRow({ row, open, onHide, ...list }: SessionListProps & { row: Row; open: boolean; onHide: () => void }) {
+  const { project, view } = list;
+  const s = row.session;
+  const selected = showsRow(view, row.key);
+  return (
+    <li>
+      <SessionLine
+        row={row}
+        selected={selected}
+        open={open}
+        unread={list.unread}
+        // On the phone the row sits in the drawer over its pane, so a tap always goes to the pane.
+        onSelect={() => {
+          if (open && selected && !phoneLayout.matches) return onHide();
+          list.onView({ session: row.key });
+          focusMessageBox();
+        }}
+      />
+      {s && (
+        <SessionPanel
+          project={project.id}
+          dependabotPrs={(cwd) => showsDependabot(project, cwd)}
+          session={s}
+          rowKey={row.key}
+          cwds={row.cwds}
+          open={open}
+          worktreePrsOnly={list.worktreePrsOnly}
+          sessionsFetches={list.sessionsFetches}
+          sessionsBusy={list.sessionsBusy}
+          view={view}
+          onView={list.onView}
+          onPrs={list.onPrs}
+          unread={list.unread}
+        />
+      )}
+    </li>
+  );
+}
+
+// What shows under a project's row: the error of its last action, then a note.
+function RowNotes({ errorId, error, note }: { errorId: string; error: string | null; note: { message: string; error?: true } | null }) {
+  return (
+    <>
+      {error && (
+        <p id={errorId} className="error">
+          {error}
+        </p>
+      )}
+      {note && <p className={note.error ? "error" : "muted"}>{note.message}</p>}
+    </>
+  );
+}
+
 function ProjectRow({
   project,
   selected,
@@ -1519,7 +1970,6 @@ function ProjectRow({
   // Short text and tooltip; see accountTag.
   accountTag: [string, string] | null;
 }) {
-  const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The view whose session panel the user hid; any new view (a later click) shows it again.
@@ -1531,146 +1981,56 @@ function ProjectRow({
   }, [selected]);
   const projectSelected = selected && !collapsed;
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const nameFocus = useRefocus();
   const errorId = `row-${project.id}-error`;
 
-  // The sidebar's list scrolls and so clips, so the menu is fixed to the right of the sidebar at the
-  // row's top, placed once on opening; scrolling the sidebar or resizing the window closes it.
-  useLayoutEffect(() => {
-    if (!menuOpen) return;
-    const m = menu.current!;
-    const sidebar = trigger.current!.closest(".sidebar")!;
-    const top = trigger.current!.parentElement!.getBoundingClientRect().top;
-    m.style.left = `${sidebar.getBoundingClientRect().right}px`;
-    m.style.top = `${Math.max(0, Math.min(top, window.innerHeight - m.offsetHeight))}px`;
-    m.querySelector("button")?.focus();
-    const close = () => setMenuOpen(false);
-    sidebar.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      sidebar.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [menuOpen]);
-
-  // A pull request row's dot repeats its queue item's, so it is not counted twice.
-  const unreadCount = unread.size;
-
-  function closeMenu() {
-    setMenuOpen(false);
-    trigger.current?.focus();
+  async function report(result: Promise<string | null>) {
+    setError(await result);
   }
 
-  function stopRenaming() {
-    nameFocus.arm();
-    setRenaming(false);
-  }
-
-  function onMenuKeyDown(e: KeyboardEvent) {
-    const items = [...menu.current!.querySelectorAll("button")];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const move: Record<string, number> = {
-      ArrowDown: (i + 1) % items.length,
-      ArrowUp: (i - 1 + items.length) % items.length,
-      Home: 0,
-      End: items.length - 1,
-    };
-    if (e.key in move) items[move[e.key]].focus();
-    else if (e.key === "Escape") closeMenu();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-
-  function onRowKeyDown(e: KeyboardEvent) {
-    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-      e.preventDefault();
-      setMenuOpen(true);
-    }
-  }
-
-  async function archive() {
-    setMenuOpen(false);
-    setError(await onArchive());
-  }
-
-  async function addProjectContext() {
-    setMenuOpen(false);
-    setError(await onAddProjectContext());
-  }
-
-  async function removeProjectContext(path: string) {
-    setError(await onRemoveProjectContext(path));
-  }
+  const actions: [string, () => void][] = [
+    ["Add project context…", () => void report(onAddProjectContext())],
+    ["Add repository…", onAddRepo],
+    [
+      "Add Remote Control session…",
+      () => {
+        onSelect();
+        onConnect();
+      },
+    ],
+    ["Add Claude cloud session…", onAddCloud],
+    ["Metrics…", onMetrics],
+    ["Project settings…", onSettings],
+    ["Archive", () => void report(onArchive())],
+    ["Delete project…", onDelete],
+  ];
 
   return (
     <li
-      className={dragClass ? `row ${dragClass}` : "row"}
+      className={rowClass(dragClass)}
       data-id={project.id}
-      onKeyDown={onRowKeyDown}
+      onKeyDown={(e) => {
+        if (!opensMenu(e)) return;
+        e.preventDefault();
+        setMenuOpen(true);
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         setMenuOpen(true);
       }}
     >
       <div className="row-main">
-        {renaming ? (
-          <NameField
-            id={`rename-${project.id}`}
-            label="Project name"
-            initial={project.name}
-            onSubmit={async (name) => {
-              const err = await onRename(name);
-              if (!err) stopRenaming();
-              return err;
-            }}
-            onCancel={stopRenaming}
-          />
-        ) : (
-          <button
-            ref={nameFocus.ref}
-            className="name"
-            aria-current={selected ? "true" : undefined}
-            aria-expanded={selected && rows.length > 0 ? !collapsed : undefined}
-            aria-describedby={error ? errorId : undefined}
-            onClick={() => (selected ? setCollapsed((c) => !c) : onSelect())}
-            onDoubleClick={() => setRenaming(true)}
-            onKeyDown={(e) => {
-              if (e.key === "F2") {
-                e.preventDefault();
-                setRenaming(true);
-              }
-            }}
-          >
-            {project.name}
-            {waiting.questions + waiting.prs > 0 ? (
-              <span className="waiting" role="img" aria-label={waitingLabel(waiting)} title={waitingLabel(waiting)}>
-                {waiting.questions + waiting.prs}
-              </span>
-            ) : null}
-            {unreadCount > 0 && (
-              <span className="waiting unread" role="img" aria-label={unreadLabel(unreadCount)} title={unreadLabel(unreadCount)}>
-                {unreadCount > 9 ? "9+" : unreadCount}
-              </span>
-            )}
-            {project.queue > 0 && (
-              <span className="queue-count" role="img" aria-label={queueLabel(project.queue)} title={queueLabel(project.queue)}>
-                {project.queue}
-              </span>
-            )}
-            {productionQuality && (
-              <span className="fable" role="img" aria-label="Production quality">
-                💪
-              </span>
-            )}
-            {accountTag && (
-              <span className="account-tag" title={accountTag[1]}>
-                {accountTag[0]}
-              </span>
-            )}
-          </button>
-        )}
+        <ProjectName
+          project={project}
+          selected={selected}
+          collapsed={collapsed}
+          expandable={rows.length > 0}
+          describedBy={error ? errorId : undefined}
+          onClick={() => (selected ? setCollapsed((c) => !c) : onSelect())}
+          onRename={onRename}
+        >
+          {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}
+          <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
+        </ProjectName>
         <button
           ref={trigger}
           id={`actions-${project.id}`}
@@ -1685,218 +2045,40 @@ function ProjectRow({
           </Icon>
         </button>
         {menuOpen && (
-          // Takes every click outside the open menu, the menu button's included: it only closes the menu.
-          <div
-            className="menu-backdrop"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              closeMenu();
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeMenu();
-            }}
+          <ProjectMenu
+            name={project.name}
+            automatic={project.automatic}
+            trigger={trigger}
+            actions={actions}
+            onToggleAutomatic={onToggleAutomatic}
+            onClose={() => setMenuOpen(false)}
           />
         )}
-        {menuOpen && (
-          <div
-            ref={menu}
-            role="menu"
-            aria-label={`Actions for ${project.name}`}
-            className="menu"
-            onKeyDown={onMenuKeyDown}
-            // Mousedown would blur the menu (WebKit does not focus a clicked button), so keep focus where it is.
-            onMouseDown={(e) => e.preventDefault()}
-            // Tab or Shift+Tab out of the menu, or the window losing focus, closes it.
-            onBlur={(e) => {
-              if (!menu.current?.contains(e.relatedTarget as Node | null)) setMenuOpen(false);
-            }}
-          >
-            <button role="menuitem" tabIndex={-1} onClick={addProjectContext}>
-              Add project context…
-            </button>
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                onAddRepo();
-              }}
-            >
-              Add repository…
-            </button>
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                onSelect();
-                onConnect();
-              }}
-            >
-              Add Remote Control session…
-            </button>
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                onAddCloud();
-              }}
-            >
-              Add Claude cloud session…
-            </button>
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                onMetrics();
-              }}
-            >
-              Metrics…
-            </button>
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                onSettings();
-              }}
-            >
-              Project settings…
-            </button>
-            <button role="menuitem" tabIndex={-1} onClick={archive}>
-              Archive
-            </button>
-            <button
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenuOpen(false);
-                onDelete();
-              }}
-            >
-              Delete project…
-            </button>
-            <hr />
-            <button
-              role="menuitemcheckbox"
-              aria-checked={project.automatic}
-              tabIndex={-1}
-              title="Move to the next Claude account when one reaches its usage limit"
-              onClick={(e) => {
-                onToggleAutomatic();
-                e.currentTarget.focus();
-              }}
-            >
-              Automatic account switching
-              <span className="switch" aria-hidden="true" />
-            </button>
-          </div>
-        )}
       </div>
-      {project.usage && (
-        <div className="usage-bars" role="img" aria-label={usageText(project.usage)} title={usageText(project.usage)}>
-          {project.usage.map((u, i) => (
-            <div key={i}>
-              <span style={{ width: `${Math.min(100, u)}%` }} />
-            </div>
-          ))}
-        </div>
-      )}
+      <UsageBars usage={project.usage} />
       {rows.length > 0 && (
-        <div className="slide" data-open={projectSelected} inert={!projectSelected}>
-        <ul className="sessions">
-          {rows.map((r) => {
-            const s = r.session;
-            // The project's own row has no line of its own: its lists sit under the project's name, open while it is.
-            if (r.project)
-              return (
-                <li key={r.key}>
-                  <SessionPanel
-                    project={project.id}
-                    dependabotPrs={(cwd) => showsDependabot(project, cwd)}
-                    rowKey={r.key}
-                    projectContexts={project.project_contexts.map((f) => f.path)}
-                    onRemoveProjectContext={removeProjectContext}
-                    addedFiles={project.files}
-                    onAddFile={onAddFile}
-                    onRemoveFile={async (path) => setError(await onRemoveFile(path))}
-                    cwds={r.cwds}
-                    open={projectSelected}
-                    worktreePrsOnly={worktreePrsOnly}
-                    sessionsFetches={sessionsFetches}
-                    sessionsBusy={sessionsBusy}
-                    view={view}
-                    onView={onView}
-                    onPrs={onPrs}
-                    unread={unread}
-                    workers={workers}
-                    openWorker={openWorker}
-                    onWorker={onWorker}
-                  />
-                </li>
-              );
-            const name = r.old
-                ? s?.name ?? baseName(r.old.path)
-                : s?.name ?? (r.cloud ? (r.cloud.path ? `${baseName(r.cloud.path)} (cloud)` : "Cloud session") : "Untitled session");
-            const open = !!s && projectSelected && view?.session === r.key && hidden !== view;
-            const selected = view?.session === r.key && view.pr === undefined && view.file === undefined && view.artifact === undefined;
-            return (
-              <li key={r.key}>
-                <div className="row-line" title={(r.old ?? r.cloud)?.path || undefined}>
-                  <AgentLine
-                    name={name}
-                    working={!!s?.working}
-                    fable={!!s?.fable}
-                                        mark={s ? undefined : <span className="ring" role="img" aria-label={r.cloud ? "Cloud session" : r.tmux ? "Starting" : "Not running"} />}
-                    dot={<>{s?.asking && <Dot kind="asking" />}{unread.has(unreadKey.session(r.key)) && <Dot kind="unread" />}</>}
-                    selected={selected}
-                    expanded={s ? open : undefined}
-                    // On the phone the row sits in the drawer over its pane, so a tap always goes to the pane.
-                    onSelect={() => {
-                      if (open && selected && !phoneLayout.matches) return setHidden(view);
-                      onView({ session: r.key });
-                      focusMessageBox();
-                    }}
-                  />
-                  {r.old && <CopyAddressButton path={r.old.path} />}
-                </div>
-                {s && (
-                  <SessionPanel
-                    project={project.id}
-                    dependabotPrs={(cwd) => showsDependabot(project, cwd)}
-                    session={s}
-                    rowKey={r.key}
-                    cwds={r.cwds}
-                    open={open}
-                    worktreePrsOnly={worktreePrsOnly}
-                    sessionsFetches={sessionsFetches}
-                    sessionsBusy={sessionsBusy}
-                    view={view}
-                    onView={onView}
-                    onPrs={onPrs}
-                    unread={unread}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        </div>
+        <ProjectSessions
+          rows={rows}
+          open={projectSelected}
+          hidden={hidden}
+          onHide={setHidden}
+          project={project}
+          view={view}
+          onView={onView}
+          onPrs={onPrs}
+          unread={unread}
+          worktreePrsOnly={worktreePrsOnly}
+          sessionsFetches={sessionsFetches}
+          sessionsBusy={sessionsBusy}
+          workers={workers}
+          openWorker={openWorker}
+          onWorker={onWorker}
+          onAddFile={onAddFile}
+          onRemoveFile={(path) => void report(onRemoveFile(path))}
+          onRemoveProjectContext={(path) => void report(onRemoveProjectContext(path))}
+        />
       )}
-      {error && (
-        <p id={errorId} className="error">
-          {error}
-        </p>
-      )}
-      {note && <p className={note.error ? "error" : "muted"}>{note.message}</p>}
+      <RowNotes errorId={errorId} error={error} note={note} />
     </li>
   );
 }
