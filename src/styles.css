@@ -4868,6 +4868,14 @@ dialog.zoom.full img {
   color: var(--muted);
 }
 
+/* NewItemDialog: a blue border and title. */
+.new-item {
+  border: 1px solid var(--accent);
+}
+.new-item h2 {
+  color: var(--accent);
+}
+
 /* The chat dialog's subject: what the chat is about, as "#600 feat: pulse red…". */
 .chat-subject {
   margin: 0;

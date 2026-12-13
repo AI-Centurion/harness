@@ -695,6 +695,12 @@ export default function App() {
     } catch {}
   }, [dialog, settingsOpen, pairOpen, newItemOpen, archivedOpen, queueOpen]);
   const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
+  // The keyboard shortcut's effect has empty deps, so it reads the current opener through a ref.
+  const openNewItemRef = useRef<() => void>(() => {});
+  openNewItemRef.current = () => {
+    if (!context || newItemOpen || setupLockedRef.current) return;
+    openNewItem();
+  };
   const openTalk = () => (setQueueError(null), setNewItemOpen("talk"));
   const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
   const [archiveItem, setArchiveItem] = useState<QueueItem | null>(null);
@@ -779,6 +785,11 @@ export default function App() {
         e.preventDefault();
         e.stopPropagation();
         if (!setupLockedRef.current) setSettingsOpen(true);
+      }
+      if (e.key.toLowerCase() === "n" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        openNewItemRef.current();
       }
       if (e.key.toLowerCase() === "f" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault();
