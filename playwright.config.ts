@@ -1,0 +1,20 @@
+// The browser checks of the UI on the mocked back end (mock.html, src/mock/): WebKit only, the engine of the Mac
+// app's window, at a desktop size and at a phone size below the phone layout's 700px (util.tsx `phoneLayout`).
+import { defineConfig, devices } from "@playwright/test";
+
+// Not Tauri's 1420, so a running `npm run dev` does not answer in place of this tree's own server.
+const port = Number(process.env.E2E_PORT ?? 1430);
+
+export default defineConfig({
+  testDir: "e2e",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  reporter: [["list"]],
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+  use: { baseURL: `http://localhost:${port}/mock.html` },
+  projects: [
+    { name: "desktop", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
+    { name: "phone", use: { ...devices["iPhone 15"], deviceScaleFactor: 2 } },
+  ],
+  webServer: { command: `npx vite --port ${port} --strictPort`, url: `http://localhost:${port}/mock.html`, reuseExistingServer: false },
+});
