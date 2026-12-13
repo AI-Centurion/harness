@@ -95,6 +95,10 @@ type Backend = {
   seen?: Record<string, number>;
   // The GitHub repository ("owner/name") each folder is a checkout of.
   origins?: Record<string, string>;
+  // Whether a project's queue lists its items from `queue`; otherwise it is empty.
+  listed?: boolean;
+  // The conversation open_clarify returns.
+  clarifyTalk?: ReturnType<typeof item>;
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -109,7 +113,14 @@ const serve = (b: Backend) =>
       case "tmux_sessions":
         return [];
       case "list_queue":
+        return b.listed ? (b.queue ?? []).filter((i) => i.project_id === (args as { project: string }).project) : [];
+      case "queue_brief":
+        return "";
+      case "queue_history":
         return [];
+      case "open_clarify":
+        if (!b.clarifyTalk) throw new Error("not mocked: open_clarify");
+        return b.clarifyTalk;
       case "list_all_queue":
         return b.queue ?? [];
       case "queue_ahead":
@@ -145,6 +156,7 @@ beforeEach(() => {
   prCache.clear();
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   prCache.clear();
 });
 
@@ -238,6 +250,16 @@ test("an item with questions for the user counts, unless its questions conversat
   render(<App />);
   await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("2 things waiting for you: 2 questions"));
   expect(countOf("Beta")?.label).toBe("1 thing waiting for you: 1 question");
+});
+
+test("an item with questions still counts while its questions conversation starts", async () => {
+  serve({
+    projects: [project("p1", "Alpha")],
+    queue: [item(3, "p1", { state: "clarify", agent_working: false }), item(9, "p1", { state: "talking", agent_asking: false, parent_id: 3, spawn_kind: "clarify" })],
+  });
+  select("p1");
+  render(<App />);
+  await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("1 thing waiting for you: 1 question"));
 });
 
 test("an asking conversation about another item, or not about questions, leaves the item counted", async () => {
@@ -444,6 +466,34 @@ test("a click on a project with one item with questions opens its brief", async 
   click("Beta");
   await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
   expect(restored("p2")).toBe(false);
+});
+
+test("a selected item with questions and no conversation starts one", async () => {
+  const talk = item(9, "p2", { state: "talking", parent_id: 5, spawn_kind: "clarify" });
+  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], queue: [item(5, "p2", { state: "clarify", agent_working: false })], listed: true, clarifyTalk: talk, seen: { "q\n5": 1 } });
+  select("p1");
+  render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
+  click("Beta");
+  await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_clarify", { id: 5 }));
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_clarify")).toHaveLength(1);
+});
+
+test("a selected item with questions shows its conversation, not its brief", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta")],
+    queue: [item(5, "p2", { state: "clarify", agent_working: false }), item(9, "p2", { state: "talking", parent_id: 5, spawn_kind: "clarify", worker_session_id: "s9", worker_pane: "%9" })],
+    listed: true,
+    seen: { "q\n5": 1 },
+  });
+  select("p1");
+  render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
+  click("Beta");
+  await waitFor(() => expect(document.querySelector(".pane")).not.toBeNull());
+  expect(screen.queryByRole("heading", { name: "Questions for you" })).toBeNull();
+  expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "open_clarify")).toBe(false);
 });
 
 test("a click on a project with two things waiting restores its last view", async () => {

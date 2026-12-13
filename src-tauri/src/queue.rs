@@ -724,6 +724,10 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
     if !matches!(kept, Ok(true)) {
         let _ = std::fs::remove_file(&tmp);
     } else {
+        if !brief.clarify.is_empty() {
+            // The item waits in Clarify; its conversation puts the questions to the user.
+            crate::commands::queue::start_clarify_talk(app, id);
+        }
         nudge();
     }
     kept.map(|_| ())
@@ -1299,10 +1303,7 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     with_db(&db, |c| db::add_event(c, item.id, "report", None))?;
     if report.lines().next().is_some_and(|l| l.trim() == "brief wrong") {
         with_db(&db, |c| db::report_brief_wrong(c, item.id, report.trim()))?;
-        // The item waits in Clarify either way; if the conversation cannot start, its button starts one.
-        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id, None) {
-            eprintln!("queue: item {}: {e}", item.id);
-        }
+        crate::commands::queue::start_clarify_talk(app, item.id);
         return Ok(());
     }
     let session = uuid::Uuid::new_v4().to_string();

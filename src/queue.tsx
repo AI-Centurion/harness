@@ -3,7 +3,6 @@ import { invoke, isRemote } from "./transport";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
-import { AskCard } from "./ask";
 import { Markdown } from "./markdown";
 import type { OpenArchived } from "./metrics";
 
@@ -1000,7 +999,6 @@ function BriefView({
   onArchive,
   onMoved,
   onPr,
-  onClarify,
 }: {
   item: QueueItem;
   error: string | null;
@@ -1011,9 +1009,6 @@ function BriefView({
   onArchive: () => void;
   onMoved: () => void;
   onPr: (number: number, cwd: string) => void;
-  // Opens the conversation that settles a clarify item: with the user's answers to the triager's questions, or about a
-  // brief a worker found wrong. Resolves false when it could not start.
-  onClarify: (answers?: string[]) => Promise<boolean>;
 }) {
   const [brief, setBrief] = useState<string | null>(null);
   const [note, setNote] = useDraft(item.project_id, `brief:${item.id}`);
@@ -1111,11 +1106,6 @@ function BriefView({
               ))}
           </select>
         )}
-        {item.state === "clarify" && item.clarify.length === 0 && (
-          <button className="primary" onClick={() => onClarify()}>
-            Talk about it
-          </button>
-        )}
         {item.state === "proposed" && (
           <button className="primary" onClick={() => call("confirm_queue_item", { id: item.id })}>
             Add
@@ -1149,14 +1139,13 @@ function BriefView({
       {item.state === "clarify" && item.clarify.length === 0 && (
         <>
           <h3>The brief was wrong</h3>
-          <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage.</p>
+          <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Select the item in Clarify to open that conversation.</p>
         </>
       )}
       {item.state === "clarify" && item.clarify.length > 0 && (
         <>
           <h3>Questions for you</h3>
-          <p className="muted">The triager found this item unclear. Once you submit your answers, a conversation writes them into the item's text with you and sends it back to triage.</p>
-          <AskCard key={item.id} asked={{ time: "", questions: item.clarify }} onSubmit={onClarify} />
+          <p className="muted">The triager found this item unclear. A conversation asks you its questions, writes your answers into the item's text with you and sends it back to triage. Select the item in Clarify to open that conversation.</p>
         </>
       )}
       <ItemHistory item={item} />
