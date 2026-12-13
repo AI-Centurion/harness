@@ -1180,6 +1180,13 @@ function BriefView({
             Add
           </button>
         )}
+        {item.state === "checks" && (
+          <>
+            <button onClick={() => call("leave_checks", { id: item.id, to: "done" })}>Mark done</button>
+            <button onClick={() => call("leave_checks", { id: item.id, to: "failed" })}>Mark failed</button>
+            <button onClick={() => call("leave_checks", { id: item.id, to: "queued" })}>Back to queue</button>
+          </>
+        )}
         {item.state === "failed" && <button onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>}
         {(item.state === "work_failed" || item.state === "stopped") && <button onClick={() => call("retry_work", { id: item.id })}>Retry</button>}
         <button onClick={onArchive}>Archive</button>
