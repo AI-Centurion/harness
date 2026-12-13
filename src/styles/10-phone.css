@@ -393,10 +393,16 @@ dialog.zoom.full img {
     display: none;
   }
 
+  /* Drawn as the settings' drop-downs are, in the accent as the selected tab is. */
   .log-bar .log-tab-menu {
     display: block;
     width: auto;
     margin-left: auto;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--accent);
   }
 
   .log-bar:has(> .log-tabs) {
