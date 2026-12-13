@@ -651,6 +651,54 @@ test("a pull request on this Mac opens in Harness", () => {
   expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("open_url", expect.anything());
 });
 
+test("a working row with a pull request opens its agent, and the PR button opens the pull request", () => {
+  const { p } = show({ items: [item({ id: 11, state: "working", pr_number: 45, pr_folder: "/repo", description: "Busy" })] });
+  const title = btn("Busy", li(11));
+  expect(title.title).toBe("Show the agent");
+  fireEvent.click(title);
+  expect(p.onOpen).toHaveBeenLastCalledWith(11);
+  expect(p.onPr).not.toHaveBeenCalled();
+  fireEvent.click(btn("PR #45", li(11)));
+  expect(p.onPr).toHaveBeenLastCalledWith(45, "/repo");
+});
+
+test("a checks row without a pull request opens its agent", () => {
+  const { p } = show({ items: [item({ id: 12, state: "checks", description: "Pushing" })] });
+  const title = btn("Pushing", li(12));
+  expect(title.title).toBe("Show the agent");
+  fireEvent.click(title);
+  expect(p.onOpen).toHaveBeenLastCalledWith(12);
+});
+
+test("a clarify row opens its conversation", () => {
+  const { p } = show({ items: [item({ id: 13, state: "clarify", description: "Unclear" })] });
+  const title = btn("Unclear", li(13));
+  expect(title.title).toBe("Show the conversation");
+  fireEvent.click(title);
+  expect(p.onOpen).toHaveBeenCalledTimes(1);
+  expect(p.onOpen).toHaveBeenLastCalledWith(13);
+});
+
+test("a waiting-to-merge row opens its pull request, or the browser when its repository is not a project folder", () => {
+  const { p } = show({
+    items: [
+      item({ id: 14, state: "review", pr_number: 46, pr_folder: "/repo", pr_url: "https://x/46", description: "Merge me" }),
+      item({ id: 15, state: "review", pr_number: 47, pr_url: "https://x/47", description: "Elsewhere" }),
+      item({ id: 16, state: "review", description: "No PR" }),
+    ],
+  });
+  expect(btn("Merge me", li(14)).title).toBe("Show the pull request");
+  fireEvent.click(btn("Merge me", li(14)));
+  expect(p.onPr).toHaveBeenLastCalledWith(46, "/repo");
+  expect(p.onOpen).not.toHaveBeenCalled();
+  fireEvent.click(btn("Elsewhere", li(15)));
+  expect(p.onPr).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_url", { url: "https://x/47" });
+  expect(btn("No PR", li(16)).title).toBe("Show the brief");
+  fireEvent.click(btn("No PR", li(16)));
+  expect(p.onOpen).toHaveBeenLastCalledWith(16, true);
+});
+
 test("a pull request elsewhere opens in the browser, and one with neither does nothing", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "open_url") throw new Error("no");
@@ -750,7 +798,7 @@ test("a tile shows the title, its marks in the hover text, and opens like the ro
   const items = [
     item({ id: 41, agent_asking: true, category: "bug", model: "opus", persona: "dev", size: "small", description: "Tile one", waiting: "busy" }),
     item({ id: 42, state: "clarify" }),
-    item({ id: 43, state: "working", pr_number: 5, pr_folder: "/r" }),
+    item({ id: 43, state: "review", pr_number: 5, pr_folder: "/r" }),
     item({ id: 44, state: "working" }),
     item({ id: 45, model: "fable" }),
   ];
@@ -767,6 +815,8 @@ test("a tile shows the title, its marks in the hover text, and opens like the ro
   expect(t2.title).toBe("T42, Waiting for you, Unread, Questions for you");
   expect(t2.querySelector(".dot.unread")).toBeTruthy();
   expect(t2.querySelector(".sad-panda")).toBeNull();
+  fireEvent.click(t2);
+  expect(p.onOpen).toHaveBeenLastCalledWith(42);
   expect(li(45).title).toBe("T45, Queued, fable");
   expect(li(45).querySelector(".dot")).toBeNull();
   expect(li(43).dataset.to).toBeUndefined();
@@ -1145,9 +1195,12 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   await settle();
   expect(screen.getByRole("heading", { name: "Questions for you" })).toBeTruthy();
   expect(screen.queryByText("Which list?")).toBeNull();
+  expect(screen.getByText(/Starting the conversation…/)).toBeTruthy();
+  expect(screen.queryByText(/Select the item in Clarify/)).toBeNull();
   expect(screen.queryByRole("button", { name: /Submit|Talk/ })).toBeNull();
   rerender(brief({ clarify: [], worker_report: "brief wrong\nWrong file." }));
   await settle();
   expect(screen.getByRole("heading", { name: "The brief was wrong" })).toBeTruthy();
+  expect(screen.getByText(/Starting the conversation…/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Talk/ })).toBeNull();
 });
