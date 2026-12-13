@@ -507,7 +507,10 @@ fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashMap<PathBuf,
             let own = workspace::root(&home).join(&p.id).to_string_lossy().into_owned();
             // The project's first folder and its own one.
             // shortcut: all of a folder's conversations count, those started outside Harness and other projects' in a shared first folder included; add the workers' working trees if the bars read low.
-            let folders = p.project_contexts.first().map(|f| f.path.clone()).into_iter().chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
+            let first = p.project_contexts.first().map(|f| f.path.clone());
+            // Triagers run in the first folder's triage copy (queue.rs `triage_folder`).
+            let copy = first.as_ref().map(|f| crate::git::triage_copy(&home, std::path::Path::new(f)).to_string_lossy().into_owned());
+            let folders = first.into_iter().chain(copy).chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
             (p.id.clone(), account.unwrap_or_else(|| accounts::MAIN.into()), folders)
         })
         .collect();
