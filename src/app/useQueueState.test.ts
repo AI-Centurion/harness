@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { makeItem } from "../mock/fixtures";
+import type { QueueItem } from "../util";
 import { UNREACHABLE } from "../transport";
 import { busyKey, expectedChange, type QueueData, queueBusy, readOpen, useQueueState } from "./useQueueState";
 
@@ -79,7 +80,7 @@ test("the busy keys split into items, by id, and whether this project is busy", 
 
 // --- loading the queue ---
 
-const open = () => ({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
+const open = (): Parameters<typeof useQueueState>[0] => ({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
 
 test("a queue that fails to load says why, and an unreachable Mac says nothing here", async () => {
   let failure: unknown = "disk full";
@@ -111,5 +112,86 @@ test.each(["lands", "fails"])("a load that %s after the queue closed changes not
   await act(async () => (end === "lands" ? pending.resolve([makeItem({ id: 1, project_id: "proj" })]) : pending.reject("closed"), await vi.advanceTimersByTimeAsync(5000)));
   expect(loads).toBe(1);
   expect([result.current.queueListError, result.current.queueHere]).toEqual([null, []]);
+  vi.useRealTimers();
+});
+
+// --- what the main pane shows ---
+
+// A back end whose queue holds `items` in project "proj" and every project's queue `all`; `pane_dialog` answers `asked`.
+function backend(items: QueueItem[], all: QueueItem[] = items, asked: (pane: string) => Promise<unknown> = async () => null) {
+  vi.mocked(invoke).mockImplementation((async (cmd: string, args?: { pane: string }) => {
+    if (cmd === "list_queue") return items;
+    if (cmd === "list_all_queue") return all;
+    if (cmd === "pane_dialog") return asked(args!.pane);
+    return cmd === "queue_paused" ? false : null;
+  }) as typeof invoke);
+}
+const loadedWith = async (over: Partial<ReturnType<typeof open>> = {}) => {
+  const hook = renderHook((props: Partial<ReturnType<typeof open>>) => useQueueState({ ...open(), ...props }), { initialProps: over });
+  await act(async () => {});
+  return hook;
+};
+
+test("the open panels are still kept when they cannot be saved", async () => {
+  backend([]);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("quota");
+  });
+  const { result } = await loadedWith({ queueOpen: true });
+  act(() => result.current.openNewItem());
+  expect(result.current.newItemOpen).toBe("item");
+  vi.restoreAllMocks();
+});
+
+test("Metrics show until a brief or an archived item takes the main pane", async () => {
+  backend([]);
+  const { result } = await loadedWith({ view: { session: "", metrics: true } });
+  expect(result.current.metricsShown).toBe(true);
+  act(() => result.current.setBriefId(5));
+  expect(result.current.metricsShown).toBe(false);
+  act(() => result.current.openArchived({ id: 6 } as never));
+  expect([result.current.briefId, result.current.metricsShown]).toEqual([null, false]);
+  const { result: plain } = await loadedWith();
+  expect(plain.current.metricsShown).toBe(false);
+});
+
+test("the open worker is the opened item's worker, its clarify conversation, or the item itself while it works", async () => {
+  const talk = makeItem({ id: 20, project_id: "proj", state: "talking", parent_id: 10, spawn_kind: "clarify" } as Partial<QueueItem>);
+  const other = makeItem({ id: 21, project_id: "proj", state: "talking", parent_id: 99, spawn_kind: "clarify" } as Partial<QueueItem>);
+  const items = [makeItem({ id: 10, project_id: "proj", state: "clarify" }), makeItem({ id: 11, project_id: "proj", state: "working" }), makeItem({ id: 12, project_id: "proj", state: "queued" }), makeItem({ id: 13, project_id: "proj", state: "clarify" }), makeItem({ id: 14, project_id: "proj", state: "checks" })];
+  backend(items, [other, talk, items[1]]);
+  const { result } = await loadedWith();
+  const opened = (id: number | null) => (act(() => result.current.setBriefId(id)), result.current.openWorker?.id);
+  expect(opened(20)).toBe(20);
+  expect([opened(10), result.current.clarifyTalk?.id]).toEqual([20, 20]);
+  expect([opened(13), result.current.clarifyTalk]).toEqual([undefined, undefined]);
+  expect(opened(11)).toBe(11);
+  expect(opened(12)).toBeUndefined();
+  // Not in every project's list yet.
+  expect(opened(14)).toBe(14);
+  expect(opened(null)).toBeUndefined();
+  act(() => result.current.setShowBrief(true));
+  expect(opened(11)).toBeUndefined();
+});
+
+test("the open worker's pane is asked for a dialog every 2 seconds, and an answer after it closed is dropped", async () => {
+  vi.useFakeTimers();
+  const asked = { time: "t", questions: [] };
+  const answers: Record<string, () => Promise<unknown>> = { a: async () => asked, b: () => Promise.reject("gone") };
+  const late = { resolve: (_: unknown) => {} };
+  const worker = (id: number, pane: string) => makeItem({ id, project_id: "proj", state: "working", worker_pane: pane } as Partial<QueueItem>);
+  backend([], [worker(30, "a"), worker(31, "b"), worker(32, "c")], (pane) => answers[pane]?.() ?? new Promise((resolve) => (late.resolve = resolve)));
+  const { result, unmount } = await loadedWith();
+  act(() => result.current.setBriefId(30));
+  await act(async () => {});
+  expect(result.current.workerAsked).toEqual(asked);
+  act(() => result.current.setBriefId(31));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+  expect(result.current.workerAsked).toBeNull();
+  expect(vi.mocked(invoke).mock.calls.filter(([c, a]) => c === "pane_dialog" && (a as { pane: string }).pane === "b")).toHaveLength(2);
+  act(() => result.current.setBriefId(32));
+  unmount();
+  await act(async () => late.resolve(asked));
+  expect(result.current.workerAsked).toBeNull();
   vi.useRealTimers();
 });
