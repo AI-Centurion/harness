@@ -1521,7 +1521,7 @@ function ProjectMenu({
   const menu = useRef<HTMLDivElement>(null);
 
   // Closes the menu and puts focus back on the menu button.
-  function closeToTrigger() {
+  function closeAndRefocus() {
     onClose();
     trigger.current?.focus();
   }
@@ -1552,7 +1552,7 @@ function ProjectMenu({
       End: items.length - 1,
     };
     if (e.key in move) items[move[e.key]].focus();
-    else if (e.key === "Escape") closeToTrigger();
+    else if (e.key === "Escape") closeAndRefocus();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -1568,12 +1568,12 @@ function ProjectMenu({
         }}
         onClick={(e) => {
           e.stopPropagation();
-          closeToTrigger();
+          closeAndRefocus();
         }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          closeToTrigger();
+          closeAndRefocus();
         }}
       />
       <div
@@ -1589,14 +1589,14 @@ function ProjectMenu({
           if (!menu.current?.contains(e.relatedTarget as Node | null)) onClose();
         }}
       >
-        {actions.map(([label, act]) => (
+        {actions.map(([label, action]) => (
           <button
             key={label}
             role="menuitem"
             tabIndex={-1}
             onClick={() => {
               onClose();
-              act();
+              action();
             }}
           >
             {label}
@@ -1629,7 +1629,7 @@ function sessionRowName(r: Row) {
 }
 
 // Why a row with no session shows no state: a cloud session, one starting in tmux, or nothing running.
-const idleRowLabel = (r: Row) => (r.cloud ? "Cloud session" : r.tmux ? "Starting" : "Not running");
+const noSessionLabel = (r: Row) => (r.cloud ? "Cloud session" : r.tmux ? "Starting" : "Not running");
 
 // The folder or cloud session path a row stands for, for its tooltip; undefined for neither.
 const rowPath = (row: Row) => (row.old ?? row.cloud)?.path || undefined;
@@ -1742,17 +1742,17 @@ function SessionLine({
   unread: Set<string>;
   onSelect: () => void;
 }) {
-  const s = row.session;
+  const session = row.session;
   return (
     <div className="row-line" title={rowPath(row)}>
       <AgentLine
         name={sessionRowName(row)}
-        working={!!s?.working}
-        fable={!!s?.fable}
-        mark={s ? undefined : <span className="ring" role="img" aria-label={idleRowLabel(row)} />}
+        working={!!session?.working}
+        fable={!!session?.fable}
+        mark={session ? undefined : <span className="ring" role="img" aria-label={noSessionLabel(row)} />}
         dot={<SessionDots row={row} unread={unread} />}
         selected={selected}
-        expanded={s ? open : undefined}
+        expanded={session ? open : undefined}
         onSelect={onSelect}
       />
       {row.old && <CopyAddressButton path={row.old.path} />}
@@ -1760,7 +1760,7 @@ function SessionLine({
   );
 }
 
-type SessionListProps = {
+type SharedRowProps = {
   project: Project;
   view: View | null;
   onView: (v: View) => void;
@@ -1783,8 +1783,8 @@ function ProjectSessions({
   onRemoveProjectContext,
   hidden,
   onHide,
-  ...list
-}: SessionListProps & {
+  ...shared
+}: SharedRowProps & {
   rows: Row[];
   // Whether the project's list is open.
   open: boolean;
@@ -1798,7 +1798,7 @@ function ProjectSessions({
   onRemoveFile: (path: string) => void;
   onRemoveProjectContext: (path: string) => void;
 }) {
-  const { project, view } = list;
+  const { project, view } = shared;
   return (
     <div className="slide" data-open={open} inert={!open}>
       <ul className="sessions">
@@ -1817,13 +1817,13 @@ function ProjectSessions({
                 onRemoveFile={onRemoveFile}
                 cwds={r.cwds}
                 open={open}
-                worktreePrsOnly={list.worktreePrsOnly}
-                sessionsFetches={list.sessionsFetches}
-                sessionsBusy={list.sessionsBusy}
+                worktreePrsOnly={shared.worktreePrsOnly}
+                sessionsFetches={shared.sessionsFetches}
+                sessionsBusy={shared.sessionsBusy}
                 view={view}
-                onView={list.onView}
-                onPrs={list.onPrs}
-                unread={list.unread}
+                onView={shared.onView}
+                onPrs={shared.onPrs}
+                unread={shared.unread}
                 workers={workers}
                 openWorker={openWorker}
                 onWorker={onWorker}
@@ -1835,7 +1835,7 @@ function ProjectSessions({
               row={r}
               open={!!r.session && open && view?.session === r.key && hidden !== view}
               onHide={() => onHide(view)}
-              {...list}
+              {...shared}
             />
           ),
         )}
@@ -1845,9 +1845,9 @@ function ProjectSessions({
 }
 
 // A session or folder row under a project: its line, and under it the session's panel while it is open.
-function SessionRow({ row, open, onHide, ...list }: SessionListProps & { row: Row; open: boolean; onHide: () => void }) {
-  const { project, view } = list;
-  const s = row.session;
+function SessionRow({ row, open, onHide, ...shared }: SharedRowProps & { row: Row; open: boolean; onHide: () => void }) {
+  const { project, view } = shared;
+  const session = row.session;
   const selected = showsRow(view, row.key);
   return (
     <li>
@@ -1855,29 +1855,29 @@ function SessionRow({ row, open, onHide, ...list }: SessionListProps & { row: Ro
         row={row}
         selected={selected}
         open={open}
-        unread={list.unread}
+        unread={shared.unread}
         // On the phone the row sits in the drawer over its pane, so a tap always goes to the pane.
         onSelect={() => {
           if (open && selected && !phoneLayout.matches) return onHide();
-          list.onView({ session: row.key });
+          shared.onView({ session: row.key });
           focusMessageBox();
         }}
       />
-      {s && (
+      {session && (
         <SessionPanel
           project={project.id}
           dependabotPrs={(cwd) => showsDependabot(project, cwd)}
-          session={s}
+          session={session}
           rowKey={row.key}
           cwds={row.cwds}
           open={open}
-          worktreePrsOnly={list.worktreePrsOnly}
-          sessionsFetches={list.sessionsFetches}
-          sessionsBusy={list.sessionsBusy}
+          worktreePrsOnly={shared.worktreePrsOnly}
+          sessionsFetches={shared.sessionsFetches}
+          sessionsBusy={shared.sessionsBusy}
           view={view}
-          onView={list.onView}
-          onPrs={list.onPrs}
-          unread={list.unread}
+          onView={shared.onView}
+          onPrs={shared.onPrs}
+          unread={shared.unread}
         />
       )}
     </li>
@@ -1983,12 +1983,12 @@ function ProjectRow({
   const trigger = useRef<HTMLButtonElement>(null);
   const errorId = `row-${project.id}-error`;
 
-  async function report(result: Promise<string | null>) {
+  async function showActionError(result: Promise<string | null>) {
     setError(await result);
   }
 
   const actions: [string, () => void][] = [
-    ["Add project context…", () => void report(onAddProjectContext())],
+    ["Add project context…", () => void showActionError(onAddProjectContext())],
     ["Add repository…", onAddRepo],
     [
       "Add Remote Control session…",
@@ -2000,7 +2000,7 @@ function ProjectRow({
     ["Add Claude cloud session…", onAddCloud],
     ["Metrics…", onMetrics],
     ["Project settings…", onSettings],
-    ["Archive", () => void report(onArchive())],
+    ["Archive", () => void showActionError(onArchive())],
     ["Delete project…", onDelete],
   ];
 
@@ -2074,8 +2074,8 @@ function ProjectRow({
           openWorker={openWorker}
           onWorker={onWorker}
           onAddFile={onAddFile}
-          onRemoveFile={(path) => void report(onRemoveFile(path))}
-          onRemoveProjectContext={(path) => void report(onRemoveProjectContext(path))}
+          onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
+          onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}
         />
       )}
       <RowNotes errorId={errorId} error={error} note={note} />
