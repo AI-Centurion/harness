@@ -321,3 +321,43 @@ test("with its terminal shown, the conversation is hidden and Back to conversati
   expect(box().closest("[hidden]")).toBeNull();
   expect(document.activeElement).toBe(box());
 });
+
+// Following new lines in a conversation's transcript. jsdom lays nothing out: the log's heights are given by hand, and
+// its scroll position is kept in a plain field.
+const text = (key: string) => ({ key, time: null, kind: "text", text: `line ${key}` });
+async function following() {
+  let entries: unknown[] = [text("1")];
+  backend({ transcript_log: () => entries });
+  render(<LogView sessionId="c1" transcript="c1" conversation agent={{ name: "Chat", working: false, pane: "%4" }} />);
+  const log = screen.getByLabelText("Agent transcript");
+  let top = 0;
+  let height = 1000;
+  Object.defineProperty(log, "clientHeight", { configurable: true, get: () => 100 });
+  Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => height });
+  Object.defineProperty(log, "scrollTop", { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+  await settle();
+  // A scroll event at `to`, as the browser reports it after the position changed.
+  const scroll = (to: number) => {
+    top = to;
+    fireEvent.scroll(log);
+  };
+  // The next poll brings a new line, which makes the log 1000 px taller.
+  const more = async () => {
+    entries = [...entries, text(String(entries.length + 1))];
+    height += 1000;
+    await act(async () => void vi.advanceTimersByTime(1000));
+  };
+  return { log, scroll, more, top: () => top, height: () => height };
+}
+
+test("a scroll the page makes on its own, away from the end, does not stop the log following new lines", async () => {
+  vi.useFakeTimers();
+  try {
+    const { scroll, more, top, height } = await following();
+    scroll(200);
+    await more();
+    expect(top()).toBe(height());
+  } finally {
+    vi.useRealTimers();
+  }
+});
