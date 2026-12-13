@@ -72,34 +72,47 @@ pub fn run(what: &str, dir: &Path) -> i32 {
     let account = account();
     match what {
         "limit-hit" => {
-            // Refused: at the limit until the most used open window resets, or for five hours when none is known.
             if let Some(a) = account {
-                let now = now();
-                let open = windows(dir, &a).into_iter().filter(|w| w.1 > now);
-                let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
-                write(&file(dir, &a, "hit"), &until.to_string());
+                mark_limit_hit(dir, &a);
             }
             0
         }
         "stop-failure" => {
-            let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
-            if let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) {
-                let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
-                let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-                write(&stop_file(dir, id), &format!("{at} {error}"));
-            }
+            record_failed_turn(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
             0
         }
         _ => {
             let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
-            if let (Some(a), Some(limits)) = (account, data.get("rate_limits")) {
-                // Only the two windows' numbers are kept.
-                let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
-                record(dir, &a, pick("five_hour"), pick("seven_day"));
+            if let Some(a) = account {
+                record_status_line_usage(dir, &a, &data);
             }
             users_status_line(&data, &input)
         }
     }
+}
+
+/// Refused: `account` is at its limit until its most used open window resets, or for five hours when none is known.
+fn mark_limit_hit(dir: &Path, account: &str) {
+    let now = now();
+    let open = windows(dir, account).into_iter().filter(|w| w.1 > now);
+    let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
+    write(&file(dir, account, "hit"), &until.to_string());
+}
+
+/// Writes the time and error type of the failed turn the `StopFailure` hook's input `data` reports, for its session.
+fn record_failed_turn(dir: &Path, data: &Value) {
+    let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) else { return };
+    let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    write(&stop_file(dir, id), &format!("{at} {error}"));
+}
+
+/// Writes `account`'s usage from the status line's input `data`, when it has `rate_limits`: only the two windows'
+/// numbers are kept.
+fn record_status_line_usage(dir: &Path, account: &str, data: &Value) {
+    let Some(limits) = data.get("rate_limits") else { return };
+    let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
+    record(dir, account, pick("five_hour"), pick("seven_day"));
 }
 
 /// Writes `account`'s usage file whole, in the shape `windows` reads: each window `{"used_percentage", "resets_at"}`.
