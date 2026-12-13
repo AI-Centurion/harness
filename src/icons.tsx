@@ -1,11 +1,12 @@
 import { type ReactNode } from "react";
 
 // 12px line icons drawn in the icon colour (--icon): a panel group's type on its heading, or, with a `label`
-// (read out and shown on hover), what a pull request row says about you.
-function Icon({ children, label }: { children: ReactNode; label?: string }) {
+// (read out and shown on hover), what a pull request row says about you. `className` adds to "icon", for an icon that
+// keeps its own colour wherever it appears.
+function Icon({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
   return (
     <svg
-      className="icon"
+      className={className ? `icon ${className}` : "icon"}
       viewBox="0 0 12 12"
       width="12"
       height="12"
@@ -49,8 +50,9 @@ const CommentIcon = () => (
   </Icon>
 );
 
+// Always green (styles.css .agent-icon).
 const AgentIcon = ({ label }: { label?: string }) => (
-  <Icon label={label}>
+  <Icon label={label} className="agent-icon">
     <rect x="2" y="4" width="8" height="6" rx="1.5" />
     <path d="M6 4V2" />
     <circle cx="4.5" cy="7" r="0.5" />
@@ -58,8 +60,9 @@ const AgentIcon = ({ label }: { label?: string }) => (
   </Icon>
 );
 
+// Always orange (styles.css .chat-icon).
 const ConversationIcon = () => (
-  <Icon label="Chat">
+  <Icon label="Chat" className="chat-icon">
     <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />
   </Icon>
 );

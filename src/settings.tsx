@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { AgentIcon, ConversationIcon } from "./icons";
 import { invoke, isRemote } from "./transport";
 import { CopyIcon } from "./CopyIcon";
 import { MODELS, openLink, type Persona, type SetupCheck } from "./util";
@@ -110,6 +111,16 @@ type Settings = {
   auto_update: boolean;
   // How many queue workers run at the same time, across all projects.
   agents_at_once: number;
+  // How many working trees the two pools keep together (4 to 16), and how many of them are the queue workers'; the
+  // conversations' pool has the rest.
+  working_trees_total: number;
+  worker_trees: number;
+  // The installed memory and the free disk space in GB, read again each time Settings opens, and what they recommend:
+  // one agent per 4 GB of memory, one working tree per 4 GB of free disk space. Null when they could not be read.
+  ram_gb: number | null;
+  free_disk_gb: number | null;
+  recommended_agents: number | null;
+  recommended_trees: number | null;
   // The --permission-mode workers and conversations start with; empty for Claude's default.
   permission_mode: string;
   // How new workers and conversations run: "terminal" (in tmux) or "json" (claude -p, without a terminal).
@@ -199,6 +210,65 @@ function SettingsForm<T>({
   );
 }
 
+const TREES_MIN = 4;
+const TREES_MAX = 16;
+const clampTrees = (n: number) => Math.min(TREES_MAX, Math.max(TREES_MIN, n));
+
+// The total of working trees, and a slider that splits it between the queue workers' pool (left, green) and the
+// conversations' pool (right, orange). Typing a total in passes through numbers below 4 ("12" starts with "1"), so the
+// total is clamped when the field loses focus, and the split only by a total in range.
+function WorkingTrees({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+  const total = settings?.working_trees_total ?? 8;
+  const workers = Math.min(settings?.worker_trees ?? 4, total);
+  const setTotal = (n: number) =>
+    settings && setSettings({ ...settings, working_trees_total: n, worker_trees: n >= TREES_MIN ? Math.min(settings.worker_trees, n) : settings.worker_trees });
+  return (
+    <>
+      <div className="settings-row count-row working-trees">
+        <label>
+          Working trees{" "}
+          <input
+            type="number"
+            min={TREES_MIN}
+            max={TREES_MAX}
+            aria-describedby="working-trees-help"
+            disabled={!settings}
+            value={total}
+            onChange={(e) => setTotal(Math.min(TREES_MAX, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
+            onBlur={() => setTotal(clampTrees(total))}
+          />
+        </label>
+        <span className="split">
+          <AgentIcon label="Queue workers" />
+          <span className="split-count agent-count">{workers}</span>
+          <input
+            type="range"
+            min={0}
+            max={total}
+            aria-label="Working trees for queue workers"
+            aria-valuetext={`${workers} for queue workers, ${total - workers} for conversations`}
+            disabled={!settings}
+            value={workers}
+            style={{ "--split": `${total ? (workers / total) * 100 : 0}%` } as CSSProperties}
+            onChange={(e) => settings && setSettings({ ...settings, worker_trees: Number(e.target.value) })}
+          />
+          <span className="split-count chat-count">{total - workers}</span>
+          <ConversationIcon />
+        </span>
+        {settings?.free_disk_gb != null && settings.recommended_trees != null && (
+          <span className="muted">
+            free disk space {settings.free_disk_gb} GB / 4 GB = {settings.recommended_trees} working trees
+          </span>
+        )}
+      </div>
+      <p id="working-trees-help" className="muted">
+        Each queue item and each conversation that changes files works in a working tree of its own, a separate checkout
+        of the repository. The slider splits them between queue workers (left) and conversations (right).
+      </p>
+    </>
+  );
+}
+
 // `onSaved` gets the values once they are stored, so the app applies them without a restart.
 function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
   const [tab, setTab] = useState<SettingsTab>("General");
@@ -218,6 +288,8 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
           notifyMac: s.notify_mac,
           autoUpdate: s.auto_update,
           agentsAtOnce: s.agents_at_once,
+          workingTreesTotal: clampTrees(s.working_trees_total),
+          workerTrees: Math.min(s.worker_trees, clampTrees(s.working_trees_total)),
           permissionMode: s.permission_mode,
           agentMode: s.agent_mode,
           personas: s.personas.personas,
@@ -333,9 +405,9 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
             <p id="folders-location-help" className="muted">
               Add project context on your phone lists the folders inside this one.
             </p>
-            <div className="settings-row">
-              <label className="folders-location">
-                Agents at once{" "}
+            <div className="settings-row count-row">
+              <label>
+                Agents in parallel{" "}
                 <input
                   type="number"
                   min={1}
@@ -345,10 +417,16 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
                   onChange={(e) => settings && setSettings({ ...settings, agents_at_once: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
                 />
               </label>
+              {settings?.ram_gb != null && settings.recommended_agents != null && (
+                <span className="muted">
+                  recommended: RAM {settings.ram_gb} GB / 4 = {settings.recommended_agents}
+                </span>
+              )}
             </div>
             <p id="agents-at-once-help" className="muted">
               How many queue items are worked on at the same time, across all projects. Each runs its own Claude Code.
             </p>
+            <WorkingTrees settings={settings} setSettings={setSettings} />
             <div className="settings-row">
               <label className="folders-location">
                 Permission mode for workers{" "}
