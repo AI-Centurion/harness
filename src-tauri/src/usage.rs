@@ -42,9 +42,12 @@ pub fn settings(dir: &Path) -> Result<String, String> {
 
 /// The session's account if it is a name the app gave (see `accounts`): no path separators can come from it.
 fn account() -> Option<String> {
-    let a = std::env::var("HARNESS_ACCOUNT").ok()?;
-    let ok = !a.is_empty() && a.len() <= 40 && a.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b));
-    ok.then_some(a)
+    std::env::var("HARNESS_ACCOUNT").ok().filter(|a| is_account(a))
+}
+
+/// Whether `a` can be an account name the app gave, and so a file name with no path separators in it.
+fn is_account(a: &str) -> bool {
+    !a.is_empty() && a.len() <= 40 && a.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
 }
 
 fn file(dir: &Path, account: &str, ext: &str) -> PathBuf {
@@ -78,11 +81,33 @@ pub fn run(what: &str, dir: &Path) -> i32 {
             if let (Some(a), Some(limits)) = (account, data.get("rate_limits")) {
                 // Only the two windows' numbers are kept.
                 let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
-                write(&file(dir, &a, "json"), &json!({ "five_hour": pick("five_hour"), "seven_day": pick("seven_day") }).to_string());
+                record(dir, &a, pick("five_hour"), pick("seven_day"));
             }
             users_status_line(&data, &input)
         }
     }
+}
+
+/// Writes `account`'s usage file whole, in the shape `windows` reads: each window `{"used_percentage", "resets_at"}`.
+/// A name that cannot be an account is ignored.
+pub fn record(dir: &Path, account: &str, five_hour: Option<Value>, seven_day: Option<Value>) {
+    if is_account(account) {
+        write(&file(dir, account, "json"), &json!({ "five_hour": five_hour, "seven_day": seven_day }).to_string());
+    }
+}
+
+/// The five-hour and weekly windows of a `rate_limit_event` line, which a `claude -p` session writes after its
+/// requests instead of running the status line, converted to `record`'s shape. None for any other line.
+pub fn from_rate_limit_event(v: &Value) -> Option<(Option<Value>, Option<Value>)> {
+    if v["type"] != "rate_limit_event" {
+        return None;
+    }
+    let windows = v.get("rate_limit_info")?.get("unifiedWindows")?;
+    let pick = |w: &str| {
+        let w = windows.get(w)?;
+        Some(json!({ "used_percentage": w.get("utilization")?.as_f64()? * 100.0, "resets_at": w.get("resetsAt")?.as_u64()? }))
+    };
+    Some((pick("five_hour"), pick("seven_day")))
 }
 
 /// Runs the status line the user configured, if any, with the same input, its output going straight to Claude Code:
@@ -322,6 +347,22 @@ mod tests {
 
     fn record(id: &str, cwd: &str, branch: &str, output: u64) -> String {
         json!({"type": "assistant", "cwd": cwd, "gitBranch": branch, "requestId": "r", "message": {"id": id, "usage": {"output_tokens": output}}}).to_string() + "\n"
+    }
+
+    #[test]
+    fn a_rate_limit_event_is_recorded_as_windows_reads_it() {
+        let dir = std::env::temp_dir().join(format!("harness-usage-event-{}", std::process::id()));
+        let line = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.12,"resetsAt":1797141600,"status":"allowed"},"seven_day":{"utilization":0.64,"resetsAt":1797505200,"status":"allowed"}}},"session_id":"s"}"#;
+        let (five, seven) = from_rate_limit_event(&serde_json::from_str(line).unwrap()).unwrap();
+        super::record(&dir, "work", five, seven);
+        assert_eq!(windows(&dir, "work"), vec![(12.0, 1797141600, "five-hour"), (64.0, 1797505200, "weekly")]);
+        // A window the event leaves out is left out of the file.
+        let (five, seven) = from_rate_limit_event(&json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {"seven_day": {"utilization": 0.5, "resetsAt": 9}}}})).unwrap();
+        super::record(&dir, "work", five, seven);
+        assert_eq!(windows(&dir, "work"), vec![(50.0, 9, "weekly")]);
+        super::record(&dir, "../x", None, None);
+        assert!(!dir.with_file_name("x.json").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
