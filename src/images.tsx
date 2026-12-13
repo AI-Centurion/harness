@@ -137,7 +137,16 @@ function useImages(box: RefObject<HTMLTextAreaElement | null>, project: string |
     onPaste,
     uploading: images.some((i) => !i.path && !i.error),
     ready: images.some((i) => i.path),
-    clear: () => (revokePreviews(images), setImages([]), setNote(null)),
+    clear: () => {
+      revokePreviews(images);
+      setImages([]);
+      setNote(null);
+      // Written now: the save effect would not run if the component unmounts right after, as the dialog does on Add.
+      if (project) {
+        saved.current = "[]";
+        invoke("save_project_state", { id: project, state: { [keptKey(key)]: null } }).catch(() => {});
+      }
+    },
   };
 }
 
