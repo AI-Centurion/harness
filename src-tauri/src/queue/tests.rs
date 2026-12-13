@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -6,16 +6,30 @@ use std::time::Instant;
 use crate::db::{self, QueueItem};
 
 #[test]
-fn deklonk_pr_picks_the_newest_named_by_branch_or_title() {
-    let merged = json!([
-        {"number": 9, "title": "fix: typo", "headRefName": "typo"},
-        {"number": 8, "title": "refactor: Split run", "headRefName": "Deklonk-run"},
-        {"number": 7, "title": "DEKLONK: older", "headRefName": "x"},
-    ]);
-    assert_eq!(deklonk_pr(&merged).map(|p| p["number"].clone()), Some(json!(8)));
-    assert_eq!(deklonk_pr(&json!([{"number": 7, "title": "a DEKLONK pass", "headRefName": "x"}])).map(|p| p["number"].clone()), Some(json!(7)));
-    assert!(deklonk_pr(&json!([{"number": 9, "title": "fix", "headRefName": "typo"}])).is_none());
-    assert!(deklonk_pr(&json!([])).is_none());
+fn judge_message_refuses_a_description_without_a_passing_deklonk_table_or_a_long_diff() {
+    let ready = "Why.\n\n| Function | Branches | Coverage | CRAP |\n|-|-|-|-|\n| `f` | 6 | 100% | 6.0 |";
+    let pr = |body: &str| json!({"title": "feat: x", "body": body});
+    let no_table = "The description has no deklonk Before and after table at 100% coverage and CRAP under 10.";
+    assert_eq!(judge_message(5, &pr("No table."), "d"), Err(no_table));
+    assert_eq!(judge_message(5, &json!({"title": "feat: x"}), "d"), Err(no_table));
+    assert_eq!(judge_message(5, &pr(&ready.replace("100%", "90%")), "d"), Err(no_table));
+    assert_eq!(judge_message(5, &pr(ready), &"x".repeat(super::JUDGE_MAX_DIFF + 1)), Err("The diff is too long to merge without the user."));
+    assert_eq!(judge_message(5, &pr(ready), "+a"), Ok(format!("Pull request #5: feat: x\n\n## Description\n{ready}\n\n## Diff\n```diff\n+a\n```\n")));
+}
+
+#[test]
+fn only_a_production_triager_is_told_to_end_the_brief_with_a_deklonk_step() {
+    let coder = crate::personas::Persona { name: "coder".into(), description: "Writes\ncode".into(), model: String::new(), tools: String::new(), body: String::new(), role: String::new() };
+    let fable = crate::personas::Persona { name: "fast".into(), model: "fable".into(), ..coder.clone() };
+    let personas = [&coder, &fable];
+    let prototype = triage_rules("You triage.", &personas, "", false);
+    assert_eq!(prototype, "You triage.\n\nPersonas (name, own model, what it is for):\n- coder (the session's): Writes code\n- fast (fable): Writes code\n");
+    let production = triage_rules("You triage.", &personas, "## Folders\n", true);
+    assert!(production.starts_with(&format!("{prototype}\n## Folders\n\n## Production quality\n")), "{production}");
+    for rule in ["`- [ ] Run /deklonk on the files this changed`", "`- Run /deklonk on the files this changed`", "itself a /deklonk run or a clean-up"] {
+        assert!(production.contains(rule), "{rule}");
+        assert!(!prototype.contains(rule), "{rule}");
+    }
 }
 
 #[test]
@@ -770,30 +784,14 @@ fn changed_head_branch_is_a_nonempty_branch_other_than_the_items() {
 }
 
 #[test]
-fn just_opened_ticket_is_a_users_open_pull_request_not_yet_seen() {
-    use super::just_opened_ticket;
-    let open = json!({"state": "OPEN"});
-    let ticket = item(1, "p", "checks");
-    assert!(just_opened_ticket(&ticket, &open));
-    assert!(!just_opened_ticket(&QueueItem { kind: Some("conflict".into()), ..item(1, "p", "checks") }, &open));
-    assert!(!just_opened_ticket(&QueueItem { pr_url: Some("u".into()), ..item(1, "p", "checks") }, &open));
-    assert!(!just_opened_ticket(&ticket, &json!({"state": "MERGED"})));
-}
-
-#[test]
-fn is_deklonk_pr_takes_the_kind_or_a_ready_description_without_a_live_deklonk_item() {
-    use super::is_deklonk_pr;
-    let ready = json!({"body": "| Function | Branches | Coverage | CRAP |\n|-|-|-|-|\n| `f` (before) | 20 | 0% | 420 |\n| `f` | 6 | 100% | 6.0 |"});
-    let plain = json!({"body": "no table"});
+fn only_a_deklonk_items_open_pull_request_merges_itself() {
+    use super::merges_itself;
+    let ready = json!({"state": "OPEN", "body": "| Function | Branches | Coverage | CRAP |\n|-|-|-|-|\n| `f` | 6 | 100% | 6.0 |"});
     let deklonk = QueueItem { kind: Some("deklonk".into()), ..item(1, "p", "checks") };
-    let ticket = item(1, "p", "checks");
-    let unread = || -> Result<bool, String> { panic!("read the db") };
-    assert_eq!(is_deklonk_pr(&deklonk, &plain, unread), Ok(true));
-    assert_eq!(is_deklonk_pr(&ticket, &plain, unread), Ok(false));
-    assert_eq!(is_deklonk_pr(&ticket, &json!({}), unread), Ok(false));
-    assert_eq!(is_deklonk_pr(&ticket, &ready, || Ok(false)), Ok(true));
-    assert_eq!(is_deklonk_pr(&ticket, &ready, || Ok(true)), Ok(false));
-    assert_eq!(is_deklonk_pr(&ticket, &ready, || Err("db".into())), Err("db".to_string()));
+    assert!(merges_itself(&deklonk, &json!({"state": "OPEN"})));
+    assert!(!merges_itself(&deklonk, &json!({"state": "MERGED"})));
+    // A ticket's own pull request carries the table in Production, and waits for the user or the judge.
+    assert!(!merges_itself(&item(1, "p", "checks"), &ready));
 }
 
 #[test]
