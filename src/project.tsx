@@ -6,7 +6,7 @@ import { Fragment } from "react/jsx-runtime";
 import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
-import { Dot, RobotHead } from "./queue";
+import { AgentDot, Dot, RobotHead } from "./queue";
 import { FileTree, toggled } from "./files";
 
 const usagePercent = (u: number) => (u === 0 ? "none" : u < 1 ? "less than 1%" : `about ${Math.round(u)}%`);
@@ -154,7 +154,7 @@ function Group({
   fetches: number;
   busy: boolean;
   count: number | undefined;
-  dot?: "asking" | "ready" | "unread";
+  dot?: "asking" | "blocked" | "ready" | "unread";
   // A button right after the heading's words, such as Important files' +.
   action?: ReactNode;
   children: ReactNode;
@@ -992,9 +992,15 @@ function useFileTrees(project: string, rowKey: string, view: View | null, onView
 const describeWorkerWait = (w: Worker) =>
   w.state === "talking" || w.agent_asking ? "Waiting for your reply" : w.state === "checks" ? "Waiting for checks" : "Waiting";
 
-// The Agents group's dot: red while one asks, blue while one has something unread.
+// The Agents group's dot: pulsing red while one is blocked, red while one asks, blue while one has something unread.
 const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
-  running.some((w) => w.agent_asking) ? "asking" : running.some((w) => unread.has(unreadKey.worker(w.id))) ? "unread" : undefined;
+  running.some((w) => w.agent_blocked)
+    ? "blocked"
+    : running.some((w) => w.agent_asking)
+      ? "asking"
+      : running.some((w) => unread.has(unreadKey.worker(w.id)))
+        ? "unread"
+        : undefined;
 
 function EndWorkerButton({ w }: { w: Worker }) {
   const talking = w.state === "talking";
@@ -1022,7 +1028,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         mark={w.waiting ? <SadPanda reason={w.waiting} /> : undefined}
         waiting={!w.agent_working}
         waitingLabel={describeWorkerWait(w)}
-        dot={<>{w.agent_asking && <Dot kind="asking" />}{unread && <Dot kind="unread" />}</>}
+        dot={<><AgentDot asking={w.agent_asking} blocked={w.agent_blocked} />{unread && <Dot kind="unread" />}</>}
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
       />
@@ -1419,13 +1425,13 @@ function NameField({
   );
 }
 
-const waitingLabel = ({ questions, prs }: { questions: number; prs: number }) =>
+const waitingLabel = ({ questions, prs, blocked }: { questions: number; prs: number; blocked: boolean }) =>
   `${plural(questions + prs, "thing", "things")} waiting for you: ${[
     questions && plural(questions, "question", "questions"),
     prs && plural(prs, "pull request ready to merge", "pull requests ready to merge"),
   ]
     .filter(Boolean)
-    .join(", ")}`;
+    .join(", ")}${blocked ? "; an agent has stopped until you act" : ""}`;
 
 const unreadLabel = (n: number) => `${plural(n, "thing", "things")} you have not opened`;
 const queueLabel = (n: number) => `${n} ${n === 1 ? "item is" : "items are"} in the queue`;
@@ -1464,7 +1470,7 @@ function NameBadges({
   productionQuality,
   accountTag,
 }: {
-  waiting: { questions: number; prs: number };
+  waiting: { questions: number; prs: number; blocked: boolean };
   unreadCount: number;
   queue: number;
   productionQuality: boolean;
@@ -1473,9 +1479,12 @@ function NameBadges({
   return (
     <>
       {waiting.questions + waiting.prs > 0 ? (
-        <span className="waiting" role="img" aria-label={waitingLabel(waiting)} title={waitingLabel(waiting)}>
+        <span className={waiting.blocked ? "waiting blocked" : "waiting"} role="img" aria-label={waitingLabel(waiting)} title={waitingLabel(waiting)}>
           {waiting.questions + waiting.prs}
         </span>
+      ) : waiting.blocked ? (
+        // Nothing to count, but an agent has stopped on an error: the pulse alone.
+        <Dot kind="blocked" label="An agent has stopped until you act" />
       ) : null}
       {unreadCount > 0 && (
         <span className="waiting unread" role="img" aria-label={unreadLabel(unreadCount)} title={unreadLabel(unreadCount)}>
@@ -1636,11 +1645,11 @@ const noSessionLabel = (r: Row) => (r.cloud ? "Cloud session" : r.tmux ? "Starti
 // The folder or cloud session path a row stands for, for its tooltip; undefined for neither.
 const rowPath = (row: Row) => (row.old ?? row.cloud)?.path || undefined;
 
-// A session row's dots: its session asks something, and the user has not opened it.
+// A session row's dots: its session is blocked or asks something, and the user has not opened it.
 function SessionDots({ row, unread }: { row: Row; unread: Set<string> }) {
   return (
     <>
-      {row.session?.asking && <Dot kind="asking" />}
+      <AgentDot asking={!!row.session?.asking} blocked={row.session?.blocked} />
       {unread.has(unreadKey.session(row.key)) && <Dot kind="unread" />}
     </>
   );
@@ -1947,8 +1956,8 @@ function ProjectRow({
   project: Project;
   selected: boolean;
   rows: Row[];
-  // Open questions and pull requests ready to merge.
-  waiting: { questions: number; prs: number };
+  // Open questions and pull requests ready to merge, and whether an agent of the project is blocked.
+  waiting: { questions: number; prs: number; blocked: boolean };
   // Keys (`unreadKey`) of the project's things the user has not opened, for the blue dots and count.
   unread: Set<string>;
   onSelect: () => void;
