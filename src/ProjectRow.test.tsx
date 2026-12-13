@@ -522,10 +522,10 @@ test("a session row shows its state, its asking and unread dots, and whether it 
   row({ selected: true, rows, view: { session: "a" }, unread: new Set(["s\nb"]) });
   await settle();
   const [a, b] = [...document.querySelectorAll(".row-line .line")];
-  expect(ariaLabels(a)).toEqual(["Working", "Fable", "Waiting for you"]);
+  expect(ariaLabels(a)).toEqual(["Waiting for you", "Working", "Fable"]);
   expect(a.getAttribute("aria-current")).toBe("true");
   expect(a.getAttribute("aria-expanded")).toBe("true");
-  expect(ariaLabels(b)).toEqual(["Ready", "Unread"]);
+  expect(ariaLabels(b)).toEqual(["Unread", "Ready"]);
   expect(b.getAttribute("aria-current")).toBeNull();
   expect(b.getAttribute("aria-expanded")).toBe("false");
 });
