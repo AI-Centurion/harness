@@ -68,12 +68,55 @@ fn read_in(dir: &Path, name: &str) -> Result<String, String> {
     if name.is_empty() || name.contains('/') || name.contains("..") {
         return Err("Not a saved image's name.".into());
     }
-    let bytes = std::fs::read(dir.join(name)).map_err(|_| "This image is no longer on the Mac.".to_string())?;
-    let mime = match extension(&bytes).ok_or(NOT_IMAGE)? {
+    data_url(&std::fs::read(dir.join(name)).map_err(|_| GONE.to_string())?)
+}
+
+const GONE: &str = "This image is no longer on the Mac.";
+const NOT_CLAUDE_IMAGE: &str = "Not an image Claude Code saved.";
+
+/// An image file's bytes as a `data:` URL, if they are an image Claude Code reads.
+fn data_url(bytes: &[u8]) -> Result<String, String> {
+    let mime = match extension(bytes).ok_or(NOT_IMAGE)? {
         "jpg" => "jpeg",
         ext => ext,
     };
-    Ok(format!("data:image/{mime};base64,{}", crate::git::base64(&bytes)))
+    Ok(format!("data:image/{mime};base64,{}", crate::git::base64(bytes)))
+}
+
+/// An image Claude Code saved when one was pasted into it, as a `data:` URL. Its transcript records the image as
+/// `[Image: source: /private/tmp/claude-<uid>/<project>/<session>/images/<n>.png]`; only a path of that shape is
+/// read. The folder is a temporary one, so the file may be gone.
+pub fn read_claude_image(path: &str) -> Result<String, String> {
+    read_cached(Path::new("/private/tmp"), path)
+}
+
+/// `read_claude_image` with the temporary folder given; `/tmp/…` stands for it too.
+fn read_cached(tmp: &Path, path: &str) -> Result<String, String> {
+    if path.contains("..") {
+        return Err(NOT_CLAUDE_IMAGE.into());
+    }
+    let p = Path::new(path);
+    let rest = p.strip_prefix(tmp).or_else(|_| p.strip_prefix("/tmp")).map_err(|_| NOT_CLAUDE_IMAGE)?;
+    let image_ext = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "gif", "webp"].contains(&e));
+    let in_images = p.parent().and_then(Path::file_name).is_some_and(|n| n == "images");
+    if !is_claude_dir(rest) || !image_ext || !in_images {
+        return Err(NOT_CLAUDE_IMAGE.into());
+    }
+    // A link could point anywhere: the file it resolves to must still be in a `claude-<uid>` folder.
+    let real = std::fs::canonicalize(tmp.join(rest)).map_err(|_| GONE)?;
+    let real_tmp = std::fs::canonicalize(tmp).map_err(|_| GONE)?;
+    if !real.strip_prefix(&real_tmp).is_ok_and(is_claude_dir) {
+        return Err(NOT_CLAUDE_IMAGE.into());
+    }
+    data_url(&std::fs::read(&real).map_err(|_| GONE)?)
+}
+
+/// A path inside the temporary folder whose first part is Claude Code's `claude-<uid>` folder.
+fn is_claude_dir(rest: &Path) -> bool {
+    let mut parts = rest.components();
+    let first = parts.next().and_then(|c| c.as_os_str().to_str());
+    let uid = first.and_then(|f| f.strip_prefix("claude-"));
+    uid.is_some_and(|u| !u.is_empty() && u.bytes().all(|b| b.is_ascii_digit())) && parts.next().is_some()
 }
 
 /// Splits a message into the saved images it carries, each a line that is exactly the path of a file in the
@@ -144,7 +187,7 @@ mod tests {
 
     #[test]
     fn read_in_reports_a_missing_image() {
-        assert_eq!(read_in(&scratch(), "gone.png").unwrap_err(), "This image is no longer on the Mac.");
+        assert_eq!(read_in(&scratch(), "gone.png").unwrap_err(), GONE);
     }
 
     #[test]
@@ -156,5 +199,60 @@ mod tests {
         for name in ["", "sub/a.gif", "..", "x..y"] {
             assert_eq!(read_in(&dir, name).unwrap_err(), "Not a saved image's name.", "{name:?}");
         }
+    }
+
+    /// A temporary folder holding `claude-501/proj/session/images/1.png`, a PNG; returns the folder and the image's path.
+    fn claude_tmp() -> (PathBuf, String) {
+        let tmp = scratch();
+        let images = tmp.join("claude-501/-Users-will-proj/session-1/images");
+        std::fs::create_dir_all(&images).unwrap();
+        std::fs::write(images.join("1.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        let path = images.join("1.png").to_string_lossy().into_owned();
+        (tmp, path)
+    }
+
+    #[test]
+    fn read_cached_gives_a_claude_image_as_a_data_url() {
+        let (tmp, path) = claude_tmp();
+        assert_eq!(read_cached(&tmp, &path).unwrap(), "data:image/png;base64,iVBORw0KGgo=");
+    }
+
+    #[test]
+    fn read_cached_reports_a_cleared_image() {
+        let (tmp, path) = claude_tmp();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read_cached(&tmp, &path).unwrap_err(), GONE);
+    }
+
+    #[test]
+    fn read_cached_refuses_paths_outside_claudes_images() {
+        let (tmp, _) = claude_tmp();
+        let t = tmp.to_string_lossy();
+        std::fs::write(tmp.join("1.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        std::fs::create_dir_all(tmp.join("other/images")).unwrap();
+        std::fs::write(tmp.join("other/images/1.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        std::fs::write(tmp.join("claude-501/-Users-will-proj/session-1/images/1.txt"), b"\x89PNG\r\n\x1a\n").unwrap();
+        std::os::unix::fs::symlink(tmp.join("1.png"), tmp.join("claude-501/-Users-will-proj/session-1/images/2.png")).unwrap();
+        for path in [
+            format!("{t}/claude-501/-Users-will-proj/session-1/images/../../../1.png"),
+            format!("{t}/claude-501/-Users-will-proj/session-1/images/..png"),
+            format!("{t}/1.png"),
+            format!("{t}/other/images/1.png"),
+            format!("{t}/claude-x/proj/session-1/images/1.png"),
+            format!("{t}/claude-501/-Users-will-proj/session-1/images/1.txt"),
+            format!("{t}/claude-501/-Users-will-proj/session-1/1.png"),
+            format!("{t}/claude-501/-Users-will-proj/session-1/images/2.png"),
+            "/Users/will/claude-501/p/s/images/1.png".into(),
+            "relative/claude-501/p/s/images/1.png".into(),
+        ] {
+            assert_eq!(read_cached(&tmp, &path).unwrap_err(), NOT_CLAUDE_IMAGE, "{path}");
+        }
+    }
+
+    #[test]
+    fn read_cached_refuses_a_claude_image_that_is_not_an_image() {
+        let (tmp, path) = claude_tmp();
+        std::fs::write(&path, b"not an image").unwrap();
+        assert_eq!(read_cached(&tmp, &path).unwrap_err(), NOT_IMAGE);
     }
 }
