@@ -158,6 +158,13 @@ const QueueIcon = () => (
   </Icon>
 );
 
+const SidebarIcon = () => (
+  <Icon>
+    <rect x="1.5" y="2" width="9" height="8" rx="1" />
+    <path d="M4.5 2v8" />
+  </Icon>
+);
+
 const ListIcon = () => (
   <Icon>
     <path d="M2 3h8M2 6h8M2 9h8" />
@@ -182,4 +189,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, TalkIcon, TrashIcon, TreeIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };
