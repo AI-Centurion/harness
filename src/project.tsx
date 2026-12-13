@@ -261,7 +261,7 @@ export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean):
 }
 
 export type PrGrouping = "files" | "repo" | "branch";
-export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Files"], ["repo", "Repo"], ["branch", "Branch"]];
+export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Conflicts"], ["repo", "Repo"], ["branch", "Branch name"]];
 
 // `prs` ordered and nested (`nestPrs`) for the Pull requests list, each row with the heading it sits under and, in
 // "files", the repo heading above that; a nested row has its top row's headings. Headings are left out where they
@@ -611,25 +611,19 @@ function usePrGrouping(project: string) {
   return [grouping, setGrouping] as const;
 }
 
-const GROUPING_TITLES: Record<PrGrouping, string> = { files: "shared changed files", repo: "repo", branch: "branch name" };
-
-function GroupingButtons({ grouping, onChoose }: { grouping: PrGrouping; onChoose: (m: PrGrouping) => void }) {
+function GroupingSelect({ grouping, onChoose }: { grouping: PrGrouping; onChoose: (m: PrGrouping) => void }) {
+  // The heading folds on a click; the label and the dropdown must not reach it.
   return (
-    <span className="pr-grouping" role="group" aria-label="Group pull requests by">
-      {PR_GROUPINGS.map(([m, label]) => (
-        <button
-          key={m}
-          aria-pressed={grouping === m}
-          title={`Group by ${GROUPING_TITLES[m]}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onChoose(m);
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </span>
+    <label className="pr-grouping" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      Group:
+      <select aria-label="Group pull requests by" value={grouping} onChange={(e) => onChoose(e.target.value as PrGrouping)}>
+        {PR_GROUPINGS.map(([m, label]) => (
+          <option key={m} value={m}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -935,7 +929,7 @@ function PullRequestsGroup(props: PullRequestsGroupProps) {
       busy={polls.prsBusy}
       count={arranged.count}
       dot={arranged.dot}
-      action={<GroupingButtons grouping={grouping} onChoose={setGrouping} />}
+      action={<GroupingSelect grouping={grouping} onChoose={setGrouping} />}
     >
       <PrNotes loaded={loaded} repoErrors={props.repoErrors} polls={polls} pre={props.pre} />
       {loaded && arranged.visible && (
@@ -1050,10 +1044,11 @@ type AgentsGroupProps = {
 };
 
 function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, holdsTree, trees }: AgentsGroupProps) {
+  const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
     <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
-        {running.map((w) => (
+        {ordered.map((w) => (
           <Fragment key={`worker-${w.id}`}>
             <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} />
             {holdsTree(w.worktree) && [

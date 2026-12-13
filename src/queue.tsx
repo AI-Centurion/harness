@@ -1087,6 +1087,14 @@ function BriefView({
   const [brief, setBrief] = useState<string | null>(null);
   const [note, setNote] = useDraft(item.project_id, `brief:${item.id}`);
   const [sending, setSending] = useState(false);
+  // "Do it now" was clicked: its worker starts in the back end, and the button says so until the item leaves the queue or
+  // waits for a working tree.
+  const [starting, setStarting] = useState(false);
+  const stillStarting = starting && item.state === "queued" && !item.waiting;
+  useEffect(() => {
+    if (item.state !== "queued" && item.state !== "hold") setStarting(false);
+  }, [item.state]);
+  useEffect(() => setStarting(false), [item.id]);
   useEffect(() => {
     let live = true;
     invoke<string>("queue_brief", { id: item.id }).then((b) => live && setBrief(b), (e) => live && setBrief(`The brief could not be read: ${String(e)}`));
@@ -1139,7 +1147,9 @@ function BriefView({
           </>
         )}
         {(item.state === "queued" || item.state === "hold") && (
-          <button onClick={() => call("start_queue_item_now", { id: item.id })}>Do it now</button>
+          <button disabled={stillStarting} onClick={async () => setStarting(await call("start_queue_item_now", { id: item.id }))}>
+            {stillStarting ? "Starting…" : "Do it now"}
+          </button>
         )}
         {(item.state === "queued" || item.state === "hold") && (
           <select
