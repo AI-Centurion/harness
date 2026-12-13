@@ -1,0 +1,7 @@
+# This Mac has 8 GB and up to four queue workers build at once: cargo's default of one compile per core, and tests run
+# one per core, ran a coverage build out of memory. Two of each keeps a build within reach of the others.
+[build]
+jobs = 2
+
+[env]
+RUST_TEST_THREADS = "2"
