@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -953,4 +953,18 @@ fn a_usage_limit_stop_is_blocked_once_no_account_is_free_or_the_project_is_not_o
     assert_eq!(blocked(false, Some("rate_limit"), false, true, false).as_deref(), stuck);
     // Its account's limit has reset, so Harness does not move it, but it stays stopped.
     assert_eq!(blocked(false, Some("rate_limit"), true, false, false).as_deref(), stuck);
+}
+
+#[test]
+fn conversation_rules_add_the_tools_then_the_cleanup_section_after_the_base_rules() {
+    let harness = crate::prompts::harness();
+    let base = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation.md")), &[("harness", &harness)]);
+    let tools = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", "p1")]);
+    let cleanup = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation-cleanup.md")), &[("harness", &harness)]);
+    assert!(base.contains(&format!("`{harness} queue add <file>`")), "{base}");
+    assert_eq!(conversation_rules(false, false, "p1"), base);
+    assert_eq!(conversation_rules(false, true, "p1"), format!("{base}\n\n{tools}"));
+    assert_eq!(conversation_rules(true, false, "p1"), format!("{base}\n\n{cleanup}"));
+    assert_eq!(conversation_rules(true, true, "p1"), format!("{base}\n\n{tools}\n\n{cleanup}"));
+    assert!(conversation_rules(false, true, "p2").contains("has the id p2;"));
 }
