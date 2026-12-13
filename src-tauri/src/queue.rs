@@ -968,20 +968,26 @@ pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str) -> Result<O
     let projects = db::list_projects(c, false)?;
     let items = db::all_queue_items(c)?;
     let stopped = paused(c)?;
-    if stopped.iter().any(|p| p == project) {
+    if stopped.iter().any(|p| p == project) || !waits_to_start(&items, project) {
         return Ok(None);
     }
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
+    Ok(holding_project(&ids, &items, project).and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| (p.name, n))))
+}
+
+/// Whether project `project` has items queued in `items` and none working.
+fn waits_to_start(items: &[QueueItem], project: &str) -> bool {
     let mine = |i: &&QueueItem| i.project_id == project;
-    if items.iter().filter(mine).any(|i| i.state == "working") || !items.iter().filter(mine).any(|i| i.state == "queued") {
-        return Ok(None);
-    }
+    !items.iter().filter(mine).any(|i| i.state == "working") && items.iter().filter(mine).any(|i| i.state == "queued")
+}
+
+/// The id of the project in `ids` (the unpaused projects, in order) whose queue must empty before project `project`'s
+/// starts, with its count of items left (`to_start`): the first one with items, unless that is `project` itself.
+fn holding_project(ids: &[String], items: &[QueueItem], project: &str) -> Option<(String, usize)> {
+    let (first, n) = to_start(ids, items, &|_| usize::MAX, usize::MAX, false, &|_| Vec::new()).1?;
     // The project directly below the first one with items is not waiting for it: the two share the workers.
-    let second = |id: &String| ids.iter().position(|p| p == id).and_then(|at| ids.get(at + 1)).is_some_and(|p| p == project);
-    Ok(match to_start(&ids, &items, &|_| usize::MAX, usize::MAX, false, &|_| Vec::new()).1 {
-        Some((id, n)) if id != project && !second(&id) => projects.into_iter().find(|p| p.id == id).map(|p| (p.name, n)),
-        _ => None,
-    })
+    let below = ids.iter().position(|p| *p == first).and_then(|at| ids.get(at + 1));
+    (first != project && !below.is_some_and(|p| p == project)).then_some((first, n))
 }
 
 /// Wakes `watch` at once rather than at its next tick.
