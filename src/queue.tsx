@@ -245,26 +245,35 @@ function QueuePrLink({ item, onPr }: { item: QueueItem; onPr: (number: number, c
 // An item that asks the user something: its agent asks, or the triager has questions.
 const asksUser = (item: QueueItem) => item.agent_asking || item.state === "clarify";
 
-// The marks before a row's or tile's text: red where it waits on the user, blue where it is unread, a panda where it
-// waits for a working tree.
-function ItemDots({ item, unread }: { item: QueueItem; unread: Set<string> }) {
+// The mark before a row's or tile's text: a panda where it waits for a working tree.
+function ItemDots({ item }: { item: QueueItem }) {
+  return <>{item.waiting && <SadPanda reason={item.waiting} />}</>;
+}
+
+// The orbs left of a card's border: red where it waits on the user, blue where it is unread. A card with neither has no
+// gutter, so it sits further left.
+function ItemOrbs({ item, unread }: { item: QueueItem; unread: Set<string> }) {
+  const asking = asksUser(item);
+  const isUnread = unread.has(unreadKey.item(item.id));
+  if (!asking && !isUnread) return null;
   return (
-    <>
-      {asksUser(item) && <Dot kind="asking" />}
-      {unread.has(unreadKey.item(item.id)) && <Dot kind="unread" />}
-      {item.waiting && <SadPanda reason={item.waiting} />}
-    </>
+    <span className="gutter">
+      {asking && <Dot kind="asking" />}
+      {isUnread && <Dot kind="unread" />}
+    </span>
   );
 }
+
+const hasOrb = (item: QueueItem, unread: Set<string>) => asksUser(item) || unread.has(unreadKey.item(item.id));
 
 const stateLabel = (item: QueueItem) => (item.state === "queued" && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]);
 
 // A row's number, state and kinds, and what its triager is doing.
-function ItemStateLine({ item, unread }: { item: QueueItem; unread: Set<string> }) {
+function ItemStateLine({ item }: { item: QueueItem }) {
   const triaging = item.state === "triaging";
   return (
     <div className="queue-state">
-      <ItemDots item={item} unread={unread} />
+      <ItemDots item={item} />
       T{item.id}{" "}
       {triaging && <span className="spinner" aria-hidden="true" />}
       {stateLabel(item)}
@@ -289,8 +298,8 @@ function dragClass(id: number, drag: QueueDrag | null) {
   return drag?.before === id ? "drop" : "";
 }
 
-function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | null, open: number | null) {
-  return ["queue-item", item.state, item.model === "fable" && "fable", pauseClass(item), movable && "movable", dragClass(item.id, drag), open === item.id && "open"].filter(Boolean).join(" ");
+function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | null, open: number | null, orb: boolean) {
+  return [orb && "has-orb", "queue-item", item.state, item.model === "fable" && "fable", pauseClass(item), movable && "movable", dragClass(item.id, drag), open === item.id && "open"].filter(Boolean).join(" ");
 }
 
 function tileTitle(item: QueueItem, unread: Set<string>) {
@@ -402,7 +411,7 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; s
 }
 
 function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
-  const state = <ItemStateLine item={item} unread={env.unread} />;
+  const state = <ItemStateLine item={item} />;
   if (hasWorker(item)) return <WorkerMeta item={item} env={env} state={state} />;
   if (item.state === "queued" || item.state === "hold") return <WaitingMeta item={item} env={env} state={state} />;
   return state;
@@ -457,17 +466,19 @@ const canMove = (item: QueueItem) => item.state === "queued" || item.state === "
 // row in the list. `to` is the section a drop on it lands in.
 function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
-  const liProps = { className: rowClass(item, movable, env.drag, env.open), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined };
+  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined };
   if (env.grid)
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
-        <ItemDots item={item} unread={env.unread} />
+        <ItemOrbs item={item} unread={env.unread} />
+        <ItemDots item={item} />
         {itemTitle(item)}
       </li>
     );
   const why = fableReason(item, env.verdicts);
   return (
     <li {...liProps}>
+      <ItemOrbs item={item} unread={env.unread} />
       <RowMeta item={item} env={env} />
       <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
         {why && <RobotHead title={why} />}
