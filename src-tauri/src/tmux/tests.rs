@@ -480,7 +480,8 @@ fn assistant_ends_a_new_session_whose_claude_cannot_start() {
 
 #[test]
 fn assistant_reports_a_session_with_no_panes() {
-    let log = fake(|line| if line.starts_with("list-panes") { printed("") } else { printed("") });
+    // Every call prints nothing, so list-panes lists no pane.
+    let log = fake(|_| printed(""));
     assert_eq!(assistant("/f", "start-2", "claude"), Err("The tmux session harness-dev-assistant has ended.".into()));
     assert_eq!(calls(&log).last().unwrap(), "kill-session -t =harness-dev-assistant");
 }
