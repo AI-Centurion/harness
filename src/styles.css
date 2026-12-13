@@ -412,12 +412,20 @@ span.name {
   text-overflow: ellipsis;
 }
 
-.line .top /* The line under a pull request's row: its spinner and what is running, in line with the row's label (mark 11px + gap 6px). */
+.line .top .mark {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* The line under a pull request's row: its spinner under the row's mark (the row's 1px border + its padding, both 11px
+   wide), and what is running after it, on one line. */
 .pr-status {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
-  padding: 0 16px 1px calc(27px + 17px + var(--depth, 0) * 14px);
+  padding: 0 16px 1px calc(28px + var(--depth, 0) * 14px);
   color: var(--muted);
 }
 
@@ -427,16 +435,10 @@ span.name {
 }
 
 .pr-status-text {
-  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mark {
-  flex: none;
-  font-size: 11px;
-  color: var(--muted);
+  min-width: 0;
 }
 
 /* An agent's intent, on its own line under the name. */
@@ -3167,14 +3169,12 @@ li.muted,
   border-left-color: var(--muted);
 }
 
-/* Newly briefed (no worker takes it for its first 30 seconds) or selected (no worker takes it until a click elsewhere): paused. */
-.queue-item.delayed,
+/* Paused by the user: no worker takes it until it is resumed. */
 .queue-item.paused {
   border-left-color: var(--warn);
   outline: 1px dashed var(--warn);
 }
 
-.queue-item.delayed .queue-state,
 .queue-item.paused .queue-state {
   color: var(--warn);
 }
@@ -3929,12 +3929,18 @@ body.resizing {
   display: none;
 }
 
-/* Wide windows: the queue dragged closed leaves the main area's top bar with only the button that opens it again. */
+/* Wide windows: the sidebar or the queue dragged closed leaves the main area's top bar with only the buttons that open them again. */
 @media (min-width: 1101px) {
+  .app.sidebar-closed {
+    --sidebar-w: 0px;
+  }
+
+  .app.sidebar-closed aside,
   .app.queue-closed .queue {
     display: none;
   }
 
+  .app.sidebar-closed .main-bar,
   .app.queue-closed .main-bar {
     flex: none;
     display: flex;
@@ -3943,8 +3949,22 @@ body.resizing {
     border-bottom: 1px solid var(--border);
   }
 
-  .app.queue-closed .main-bar > :not(.queue-open-button) {
+  .app.sidebar-closed .main-bar > :not(.sidebar-open-button, .queue-open-button),
+  .app.queue-closed .main-bar > :not(.sidebar-open-button, .queue-open-button) {
     display: none;
+  }
+
+  /* With only the sidebar closed the queue's button stays hidden, as it is outside the narrow layouts. */
+  .app.sidebar-closed:not(.queue-closed) .main-bar > .queue-open-button {
+    display: none;
+  }
+
+  .app.sidebar-closed .sidebar-open-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    margin-right: auto;
   }
 
   .app.queue-closed .queue-open-button {
@@ -3960,6 +3980,7 @@ body.resizing {
 .main-bar,
 .nav-backdrop,
 .queue-backdrop,
+.sidebar-open-button,
 .queue-open-button {
   display: none;
 }

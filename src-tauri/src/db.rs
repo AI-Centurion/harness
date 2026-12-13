@@ -824,7 +824,7 @@ pub struct QueueItem {
     pub waiting: Option<String>,
     /// When it started waiting (Unix seconds); the oldest waiter is served first.
     pub waiting_since: Option<i64>,
-    /// While triaging, the triager's newest step (`list_queue`); while a worker or conversation runs, its newest tool call's description (`list_all_queue`).
+    /// While triaging, the triager's newest step (`list_queue`); while a worker or conversation runs, what its newest tool call does (`sessions::last_intent`, `list_all_queue`).
     pub step: Option<String>,
     /// While a worker or conversation runs, whether its agent is mid-turn, and whether its last turn asks the user
     /// something (`list_all_queue`).
@@ -834,8 +834,6 @@ pub struct QueueItem {
     pub agent_asked: Option<crate::sessions::Asked>,
     /// The tokens its context holds, from its last turn (`list_all_queue`).
     pub agent_tokens: Option<u64>,
-    /// Seconds left before a newly briefed item may start (queue.rs `WAIT`); set by the `list_queue` command only.
-    pub wait: Option<u64>,
     /// The live deklonk item this item's pull request waits for before it may merge (`list_all_queue`).
     pub deklonk: Option<i64>,
     /// The triager's questions while the item is in `clarify`; empty otherwise.
@@ -900,7 +898,6 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         agent_asking: false,
         agent_asked: None,
         agent_tokens: None,
-        wait: None,
         deklonk: None,
     })
 }
