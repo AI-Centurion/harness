@@ -176,7 +176,7 @@ function AskControls({ name, onTalk, production, onToggleProduction, start, end 
       {start}
       <strong className="ask-project">{name}</strong>
       <button className="ask-open" title={`${TALK_HINT} (${isMac ? "⌘⇧N" : "Ctrl+Shift+N"})`} onClick={onTalk}>
-        Chat
+        New chat
       </button>
       <div className="quality-row">
         <button role="switch" className="quality-switch" aria-checked={production} aria-label="Production quality" aria-describedby="quality-help-bar" onClick={onToggleProduction}>
