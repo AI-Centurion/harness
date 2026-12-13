@@ -255,6 +255,8 @@ const MIGRATIONS: &[&str] = &[
     // A running worker's number, shown on its robot (`start_work`): the lowest no other live pane holds, across
     // projects; cleared when its pane ends.
     "ALTER TABLE queue_items ADD COLUMN agent_number INTEGER;",
+    // A held item whose text was edited is triaged again at once; its new brief puts it back on hold, not in the queue.
+    "ALTER TABLE queue_items ADD COLUMN hold_after_triage INTEGER NOT NULL DEFAULT 0;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -1912,6 +1914,27 @@ pub fn answer_clarify(conn: &Connection, id: i64, text: &str, triager_session_id
     Ok(n > 0)
 }
 
+/// Replaces the text of an item no worker has taken (proposed, queued, hold or clarify) with `text`. A proposed item has
+/// no brief yet and keeps its state; any other goes back to triage under session `triager_session_id`, as its brief came
+/// from the old text, and a held one goes back on hold once its new brief is written (`finish_triage`). False when a
+/// worker has taken the item since it was read.
+pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_id: &str) -> Result<bool, String> {
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE queue_items SET text = ?2,
+                    hold_after_triage = CASE WHEN state = 'hold' THEN 1 ELSE hold_after_triage END,
+                    triager_session_id = CASE WHEN state = 'proposed' THEN triager_session_id ELSE ?3 END,
+                    state = CASE WHEN state = 'proposed' THEN 'proposed' ELSE 'triaging' END,
+                    clarify = NULL, error = NULL, updated_at = {NOW}
+                 WHERE id = ?1 AND state IN ('proposed', 'queued', 'hold', 'clarify')"
+            ),
+            params![id, text, triager_session_id],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 /// The brief a triager wrote, saved unless a later run (Retry or Request changes) has taken the item since.
 /// A brief rewritten at the user's request goes to the bottom of the queue; one rewritten from a worker's report
 /// keeps its place. Either way the worker's attempts start again from 0.
@@ -1929,7 +1952,8 @@ pub struct Brief<'a> {
 
 pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &Brief) -> Result<bool, String> {
     let sql = format!(
-        "UPDATE queue_items SET state = CASE WHEN ?10 IS NULL THEN 'queued' ELSE 'clarify' END, clarify = ?10, name = NULLIF(?9, ''),
+        "UPDATE queue_items SET state = CASE WHEN ?10 IS NOT NULL THEN 'clarify' WHEN hold_after_triage THEN 'hold' ELSE 'queued' END,
+            hold_after_triage = CASE WHEN ?10 IS NULL THEN 0 ELSE hold_after_triage END, clarify = ?10, name = NULLIF(?9, ''),
             description = ?3, persona = ?4, model = ?5, model_reason = ?6, size = ?7,
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
