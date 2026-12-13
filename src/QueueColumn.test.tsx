@@ -237,17 +237,17 @@ test("puts each item in its section", () => {
   expect(li(106).dataset.to).toBe("overnight");
 });
 
-test("sets how many items are worked on at a time", () => {
+test("sets how many of the project's items are worked on at a time", () => {
   const { p, rerender } = show({ limit: [2, 4] });
-  const select = screen.getByRole("combobox", { name: /^Concurrent/ }) as HTMLSelectElement;
-  expect(select.closest("label")!.title).toBe("Items worked on at a time");
+  const select = screen.getByRole("combobox", { name: /^Work in Progress Limit/ }) as HTMLSelectElement;
+  expect(select.closest("label")!.title).toBe("The most items of this project worked on at a time");
   expect([...select.options].map((o) => o.value)).toEqual(["0", "1", "2", "3", "4"]);
   expect([...select.options].map((o) => o.textContent)).toEqual(["0", "1", "2", "3", "4"]);
   expect(select.value).toBe("2");
   fireEvent.change(select, { target: { value: "3" } });
-  expect(p.call).toHaveBeenCalledWith("set_queue_working_limit", { n: 3 });
+  expect(p.call).toHaveBeenCalledWith("set_queue_working_limit", { project: p.project, n: 3 });
   rerender({ limit: null });
-  expect(screen.queryByRole("combobox", { name: /^Concurrent/ })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: /^Work in Progress Limit/ })).toBeNull();
 });
 
 // --- the archive ---
@@ -265,7 +265,7 @@ test("opening the archive folds the other sections under headings that close it"
   expect(archive.getAttribute("aria-expanded")).toBe("true");
   expect(aside.className).toBe("queue archive-open");
   expect(folds()).toEqual([["false", true], ["true", false]]);
-  expect(screen.queryByRole("combobox", { name: /^Concurrent/ })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: /^Work in Progress Limit/ })).toBeNull();
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false, search: null, offset: 0, limit: 100, untilId: null });
   fireEvent.click(btn("Next", heading("Next")));
   expect(archive.getAttribute("aria-expanded")).toBe("false");

@@ -84,19 +84,21 @@ pub(crate) fn set_queue_paused(db: State<Db>, project: String, on: bool) -> Resu
     Ok(())
 }
 
-/// How many queue items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
+/// How many of project `project`'s queue items may be worked on at a time (its Work in Progress Limit), and the
+/// "Agents in parallel" setting that bounds it.
 #[tauri::command]
-pub(crate) fn queue_working_limit(db: State<Db>) -> Result<(usize, usize), String> {
+pub(crate) fn queue_working_limit(db: State<Db>, project: String) -> Result<(usize, usize), String> {
     with_db(&db, |c| {
         let max = queue::agents_at_once(c)?;
-        Ok((queue::working_limit(c, max)?, max))
+        Ok((queue::working_limit(c, &project, max)?, max))
     })
 }
 
-/// Caps how many queue items are worked on at a time; lowering it stops new starts, running workers carry on.
+/// Caps how many of project `project`'s queue items are worked on at a time; lowering it stops new starts, running
+/// workers carry on.
 #[tauri::command]
-pub(crate) fn set_queue_working_limit(db: State<Db>, n: usize) -> Result<(), String> {
-    with_db(&db, |c| queue::set_working_limit(c, n, queue::agents_at_once(c)?))?;
+pub(crate) fn set_queue_working_limit(db: State<Db>, project: String, n: usize) -> Result<(), String> {
+    with_db(&db, |c| queue::set_working_limit(c, &project, n, queue::agents_at_once(c)?))?;
     queue::nudge();
     Ok(())
 }

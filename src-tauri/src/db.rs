@@ -383,6 +383,11 @@ pub fn production_key(id: &str) -> String {
     format!("project_production:{id}")
 }
 
+/// The settings key of a project's Work in Progress Limit: how many of its queue items are worked on at a time.
+pub fn working_limit_key(id: &str) -> String {
+    format!("project_working_limit:{id}")
+}
+
 /// The settings key of a project's Dependabot pull requests switch: "0" when off, on when never saved.
 pub fn dependabot_prs_key(id: &str) -> String {
     format!("project_dependabot_prs:{id}")
