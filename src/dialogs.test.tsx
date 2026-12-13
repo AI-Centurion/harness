@@ -3,7 +3,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
-import { FolderDialog, RepoDialog } from "./dialogs";
+import { FolderDialog, ProjectSettingsDialog, RepoDialog } from "./dialogs";
+import { makeProject } from "./mock/fixtures";
 import type { Project } from "./util";
 
 type Handler = (args: any) => unknown;
@@ -494,4 +495,24 @@ test("the focus stays put on close when the button that opened the dialog is gon
   const focus = vi.spyOn(opener, "focus");
   view.unmount();
   expect(focus).not.toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ProjectSettingsDialog
+
+// The settings dialog for a project with two folders, its settings and accounts loaded.
+async function settingsDialog(busy: boolean) {
+  backend({ get_project_settings: () => ({ instructions: "" }), list_claude_accounts: () => ["work"] });
+  const project = makeProject("p1", "Alpha", { project_contexts: [{ path: "/a", tmux_session: null }, { path: "/b", tmux_session: null }] });
+  render(<ProjectSettingsDialog project={project} busy={busy} onAccount={vi.fn()} onDependabotPrs={vi.fn()} onClose={vi.fn()} />);
+  await screen.findByRole("option", { name: "work" });
+  return [screen.getByRole("combobox", { name: /Claude account/ }), screen.getByRole("checkbox", { name: /Show Dependabot/ }), screen.getByRole("combobox", { name: /^a/ }), screen.getByRole("combobox", { name: /^b/ })] as HTMLInputElement[];
+}
+
+test("project settings: the account and Dependabot controls are enabled once loaded", async () => {
+  expect((await settingsDialog(false)).map((c) => c.disabled)).toEqual([false, false, false, false]);
+});
+
+test("project settings: while an account or Dependabot change saves, their controls are disabled", async () => {
+  expect((await settingsDialog(true)).map((c) => c.disabled)).toEqual([true, true, true, true]);
 });
