@@ -138,7 +138,7 @@ function ReleaseColumns({ notes }: { notes: ReleaseNotes[] }) {
   return (
     <div className="whats-new">
       {notes.map((n) => (
-        <section key={n.version} aria-label={`Version ${n.version}`}>
+        <section key={n.version} className="release-row" aria-label={`Version ${n.version}`}>
           <div className="release-versions">
             <span>{releaseLink(n.version)}</span>
             {n.items.some(isBreaking) && (
@@ -160,9 +160,9 @@ function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes
   return (
     <section className="whats-new" aria-labelledby="since-install">
       <h3 id="since-install">Changes since last install</h3>
-      <div className="release-versions">
-        <span>
-          Version {releaseLink(running)}
+      <div className="release-row">
+        <div className="release-versions">
+          <span>{releaseLink(running)}</span>
           {skipped.length > 0 && (
             <span className="muted">
               skipped{" "}
@@ -174,9 +174,9 @@ function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes
               ))}
             </span>
           )}
-        </span>
+        </div>
+        <KindList items={notes.flatMap((n) => n.items)} />
       </div>
-      <KindList items={notes.flatMap((n) => n.items)} />
     </section>
   );
 }

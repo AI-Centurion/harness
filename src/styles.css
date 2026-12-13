@@ -585,6 +585,31 @@ span.name {
   }
 }
 
+/* The red and blue orbs sit in the gutter left of a row's first icon, so rows with and without them keep their icons lined up. */
+.gutter {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+}
+
+.gutter .dot,
+.queue.grid .queue-item .gutter .dot {
+  display: block;
+  margin: 0;
+}
+
+.line,
+.item.pr {
+  position: relative;
+}
+
+.item.pr > .gutter {
+  left: calc(4px + var(--depth, 0) * 14px);
+}
+
 .fable {
   flex: none;
   margin-left: 4px;
@@ -2567,20 +2592,26 @@ li.muted,
   display: flex;
 }
 
-/* The version on the left, its breaking-changes link on the right. */
-.release-versions {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+/* One version per row: the version and its links in a left column, its list on the right. */
+.release-row {
+  display: grid;
+  grid-template-columns: 14ch 1fr;
+  column-gap: 12px;
+  align-items: start;
   margin: 12px 0 4px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
-.release-versions > span {
+.release-versions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.release-versions .muted {
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .release-versions a {
@@ -2705,6 +2736,7 @@ li.muted,
 
 .whats-new ul {
   margin: 0;
+  align-self: start;
   padding-left: 0;
   list-style: none;
   line-height: 1.5;
@@ -3102,11 +3134,24 @@ li.muted,
 }
 
 .queue-item {
+  position: relative;
   margin: 4px 8px;
   padding: 6px 8px;
+  transition: margin-left 200ms ease;
   border-left: 4px solid var(--accent);
   border-radius: 4px;
   background: var(--menu-bg);
+}
+
+/* An unread or asking card sits right of its orbs; reading it removes the class and the card slides left. */
+.queue-item.has-orb {
+  margin-left: 26px;
+}
+
+.queue-item > .gutter {
+  right: 100%;
+  left: auto;
+  margin-right: 8px; /* the 4px border and a 4px gap */
 }
 
 .queue-item.fable {
@@ -3604,6 +3649,14 @@ li.muted,
   display: inline-block;
   margin: 0 4px 0 0;
   vertical-align: middle;
+}
+
+.queue.grid .queue-item.has-orb {
+  margin-left: 22px;
+}
+
+.queue.grid .queue-item > .gutter {
+  margin-right: 7px; /* the 3px border and a 4px gap */
 }
 
 .queue.grid .queue-item.movable {
