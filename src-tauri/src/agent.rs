@@ -22,10 +22,14 @@ pub const PREFIX: &str = "json:";
 const FLAGS: &str = "-p --verbose --input-format stream-json --output-format stream-json --permission-prompt-tool stdio";
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
+/// usage.rs's folder, which `tail` writes the accounts' usage into.
+static USAGE: OnceLock<PathBuf> = OnceLock::new();
 
-/// Sets the folder the agents' folders go in: `<app data>/agents`. Called once at app start.
+/// Sets the folder the agents' folders go in, `<app data>/agents`, and the usage folder, `<app data>/usage` (see
+/// `commands::settings::usage_dir`). Called once at app start.
 pub fn init(data: &Path) {
     let _ = ROOT.set(data.join("agents"));
+    let _ = USAGE.set(data.join("usage"));
 }
 
 pub fn is_json(handle: &str) -> bool {
@@ -335,17 +339,38 @@ fn tail(handle: &str) {
         return;
     }
     let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else { return };
+    let mut limits = None;
     for m in read(&bytes[..=end], t.offset, &HashSet::new()).messages {
         match m {
             Message::Known(m) => {
                 if let Some(id) = m.session_id() {
                     t.session = Some(id.to_string());
                 }
+                if m.is_rate_limit_event() {
+                    limits = serde_json::to_value(&m).ok().and_then(|v| crate::usage::from_rate_limit_event(&v)).or(limits);
+                }
             }
-            Message::Unknown(v) => t.unknown.push(v),
+            // An event the crate cannot read, a field of a newer Claude Code for one, still carries the windows.
+            Message::Unknown(v) => {
+                limits = crate::usage::from_rate_limit_event(&v).or(limits);
+                t.unknown.push(v);
+            }
         }
     }
     t.offset += end as u64 + 1;
+    record_usage(handle, limits);
+}
+
+/// Writes the account's usage from the last `rate_limit_event` of a read: `claude -p` never runs the status line that
+/// writes it in a terminal. The first read after the app starts reads the whole outbox, so an event whose five-hour
+/// window has reset already is old and left out, not to overwrite newer numbers another agent on the account wrote.
+// shortcut: an old event whose window has not reset yet still overwrites until the next request; compare with the file if that shows.
+fn record_usage(handle: &str, limits: Option<(Option<Value>, Option<Value>)>) {
+    let (Some((five, seven)), Some(dir), Some(account)) = (limits, USAGE.get(), account(handle)) else { return };
+    let ended = five.as_ref().and_then(|w| w["resets_at"].as_u64()).is_some_and(|t| t <= crate::usage::now());
+    if !ended {
+        crate::usage::record(dir, account.trim(), five, seven);
+    }
 }
 
 /// The messages of agent `handle`'s outbox that Harness does not know, raw, for the session log.
@@ -577,6 +602,34 @@ mod tests {
         assert_eq!(out.offset, whole);
         assert!(out.requests.is_empty());
         assert_eq!(out.messages.len(), 1);
+    }
+
+    #[test]
+    fn tail_writes_the_accounts_usage_from_the_last_rate_limit_event() {
+        let _ = data();
+        let agent = data().join("agents/usage-event");
+        std::fs::create_dir_all(&agent).unwrap();
+        std::fs::write(agent.join("account"), "events\n").unwrap();
+        let event = |used: f64, resets: u64| json!({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "unifiedWindows": {
+            "five_hour": {"utilization": used, "resetsAt": resets, "status": "allowed"},
+            "seven_day": {"utilization": 0.64, "resetsAt": 4_000_000_000u64, "status": "allowed"}}}, "session_id": "s"}).to_string();
+        let later = 3_999_999_999;
+        std::fs::write(agent.join("outbox.jsonl"), lines(&[&event(0.05, later), RESULT, &event(0.12, later)])).unwrap();
+        tail("json:usage-event");
+        let usage = data().join("usage");
+        assert_eq!(crate::usage::windows(&usage, "events"), vec![(12.0, later, "five-hour"), (64.0, 4_000_000_000, "weekly")]);
+        // An event whose five-hour window has reset already leaves the file as it was.
+        let mut f = std::fs::OpenOptions::new().append(true).open(agent.join("outbox.jsonl")).unwrap();
+        f.write_all(&lines(&[&event(0.9, 1)])).unwrap();
+        tail("json:usage-event");
+        assert_eq!(crate::usage::windows(&usage, "events")[0], (12.0, later, "five-hour"));
+        // One the crate cannot read is still recorded.
+        let mut odd: Value = serde_json::from_str(&event(0.2, later)).unwrap();
+        odd["session_id"] = json!(5);
+        f.write_all(&lines(&[&odd.to_string()])).unwrap();
+        tail("json:usage-event");
+        assert_eq!(crate::usage::windows(&usage, "events")[0], (20.0, later, "five-hour"));
+        assert_eq!(unknown("json:usage-event"), vec![odd]);
     }
 
     /// The data folder every test in this process shares (ROOT is set once), with a fake `claude` first on PATH that
