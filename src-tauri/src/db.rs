@@ -1070,14 +1070,53 @@ pub struct Archived {
     pub group_usage_line: Option<String>,
 }
 
-/// A project's archived items and conversations, newest first; discarded ones only with `deleted`.
-pub fn archived_queue_items(conn: &Connection, project: &str, deleted: bool) -> Result<Vec<Archived>, String> {
-    let sql = format!(
-        "SELECT {QUEUE_COLUMNS} FROM queue_items WHERE project_id = ?1 AND archived_at IS NOT NULL AND (?2 OR deleted = 0)
-         ORDER BY archived_at DESC"
-    );
-    let mut stmt = conn.prepare(&sql).map_err(err)?;
-    let items: Vec<QueueItem> = stmt.query_map(params![project, deleted], to_queue_item).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+/// Which of a project's archived items `archived_queue_items` returns: `limit` of them from `offset`, newest first,
+/// only those whose title contains `search` ignoring case, and with `until_id` at least every item down to that one.
+pub struct ArchivePage<'a> {
+    pub offset: usize,
+    pub limit: usize,
+    pub search: Option<&'a str>,
+    pub until_id: Option<i64>,
+}
+
+impl ArchivePage<'_> {
+    /// Every archived item.
+    pub const ALL: ArchivePage<'static> = ArchivePage { offset: 0, limit: usize::MAX, search: None, until_id: None };
+}
+
+/// An item's title as the queue shows it (`itemTitle` in util.tsx): its description, else its text's first line.
+fn item_title<'a>(description: Option<&'a str>, text: &'a str) -> &'a str {
+    [description.unwrap_or_default(), text.split('\n').next().unwrap_or_default()].into_iter().find(|t| !t.is_empty()).unwrap_or("Images only")
+}
+
+/// A project's archived items and conversations, newest first; discarded ones only with `deleted`; the ones `page` picks.
+/// The search runs in Rust, not SQL: SQLite's `lower` folds only ASCII letters, and `LIKE` reads `%` and `_` as wildcards.
+/// With a page, a group's lines (`add_group_lines`) add up only the group's items on that page.
+pub fn archived_queue_items(conn: &Connection, project: &str, deleted: bool, page: &ArchivePage) -> Result<Vec<Archived>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, description, text FROM queue_items WHERE project_id = ?1 AND archived_at IS NOT NULL AND (?2 OR deleted = 0)
+             ORDER BY archived_at DESC, id DESC",
+        )
+        .map_err(err)?;
+    let search = page.search.filter(|s| !s.is_empty()).map(str::to_lowercase);
+    let ids: Vec<i64> = stmt
+        .query_map(params![project, deleted], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?
+        .into_iter()
+        .filter(|(_, d, t)| search.as_ref().is_none_or(|s| item_title(d.as_deref(), t).to_lowercase().contains(s.as_str())))
+        .map(|(id, ..)| id)
+        .collect();
+    let until = page.until_id.and_then(|u| ids.iter().position(|&id| id == u)).map_or(0, |n| (n + 1).saturating_sub(page.offset));
+    let mut row = conn.prepare(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1")).map_err(err)?;
+    let items: Vec<QueueItem> = ids
+        .iter()
+        .skip(page.offset)
+        .take(page.limit.max(until))
+        .map(|&id| row.query_row([id], to_queue_item).map_err(err))
+        .collect::<Result<_, _>>()?;
     let mut events = conn
         .prepare(
             "SELECT kind, detail, unixepoch(at, 'subsec'),
@@ -1505,7 +1544,7 @@ const TIME_FIGURES: [&str; 8] = ["queued", "working", "total", "agent", "waiting
 /// The archived items the filters keep and not discarded, with their times.
 fn kept_items(conn: &Connection, project: &str, f: &MetricFilters) -> Result<Vec<Archived>, String> {
     let ids: std::collections::HashSet<i64> = metric_rows(conn, project, f, "SELECT id FROM kept", None, |r| r.get(0))?.into_iter().collect();
-    Ok(archived_queue_items(conn, project, false)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
+    Ok(archived_queue_items(conn, project, false, &ArchivePage::ALL)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
 }
 
 /// The project's archived items in figures, narrowed by `f`. Times come from each item's events (`times`), which SQL
@@ -1607,7 +1646,7 @@ pub fn metric_items(conn: &Connection, project: &str, f: &MetricFilters, figure:
         _ => return Err(format!("No such figure: {figure}")),
     };
     let ids: std::collections::HashSet<i64> = metric_rows(conn, project, f, sql, sql.contains(":arg").then_some(arg), |r| r.get(0))?.into_iter().collect();
-    Ok(archived_queue_items(conn, project, true)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
+    Ok(archived_queue_items(conn, project, true, &ArchivePage::ALL)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
 }
 
 /// The live item or conversation running in tmux pane `pane`, if one does.
