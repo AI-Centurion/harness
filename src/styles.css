@@ -3929,12 +3929,18 @@ body.resizing {
   display: none;
 }
 
-/* Wide windows: the queue dragged closed leaves the main area's top bar with only the button that opens it again. */
+/* Wide windows: the sidebar or the queue dragged closed leaves the main area's top bar with only the buttons that open them again. */
 @media (min-width: 1101px) {
+  .app.sidebar-closed {
+    --sidebar-w: 0px;
+  }
+
+  .app.sidebar-closed aside,
   .app.queue-closed .queue {
     display: none;
   }
 
+  .app.sidebar-closed .main-bar,
   .app.queue-closed .main-bar {
     flex: none;
     display: flex;
@@ -3943,8 +3949,22 @@ body.resizing {
     border-bottom: 1px solid var(--border);
   }
 
-  .app.queue-closed .main-bar > :not(.queue-open-button) {
+  .app.sidebar-closed .main-bar > :not(.sidebar-open-button, .queue-open-button),
+  .app.queue-closed .main-bar > :not(.sidebar-open-button, .queue-open-button) {
     display: none;
+  }
+
+  /* With only the sidebar closed the queue's button stays hidden, as it is outside the narrow layouts. */
+  .app.sidebar-closed:not(.queue-closed) .main-bar > .queue-open-button {
+    display: none;
+  }
+
+  .app.sidebar-closed .sidebar-open-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    margin-right: auto;
   }
 
   .app.queue-closed .queue-open-button {
@@ -3960,6 +3980,7 @@ body.resizing {
 .main-bar,
 .nav-backdrop,
 .queue-backdrop,
+.sidebar-open-button,
 .queue-open-button {
   display: none;
 }
