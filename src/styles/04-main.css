@@ -380,30 +380,62 @@
   white-space: nowrap;
 }
 
-.log-bar label {
+/* The page's tab row has no padding below it, so the selected tab's underline sits on the bar's bottom rule. */
+.log-bar:has(> .log-tabs) {
+  padding-bottom: 0;
+}
+
+.log-bar label,
+.log-toggles label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
 
-/* Transcript | Terminal | Raw prompt, at the bar's right end; the selected tab in the accent, as .settings-tabs. */
+/* Timestamps and Trail, under the tab row on the Transcript tab only. */
+.log-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 32px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Transcript | Terminal | Raw prompt, a row of its own at the bar's foot; the selected tab underlined in the accent. */
 .log-tabs {
-  display: inline-flex;
-  flex: none;
+  display: flex;
+  flex: 1 0 100%;
   gap: 4px;
 }
 
 .log-tabs [role="tab"] {
   white-space: nowrap;
-  padding: 2px 8px;
-  font-size: 12px;
-  border-color: var(--border);
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  font-size: 13px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+  color: var(--muted);
 }
 
-.log-tabs [aria-selected="true"] {
-  border-color: var(--accent);
+.log-tabs [role="tab"]:not(:disabled):hover {
+  color: var(--fg);
+}
+
+.log-tabs [aria-selected="true"],
+.log-tabs [aria-selected="true"]:not(:disabled):hover {
+  border-bottom-color: var(--accent);
   color: var(--accent);
+}
+
+.log-tabs [role="tab"]:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 /* The page's tab bar alone, above the agent's terminal. */

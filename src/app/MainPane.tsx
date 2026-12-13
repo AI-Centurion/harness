@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, use
 import { createPortal } from "react-dom";
 import { invoke, isRemote, poll } from "../transport";
 import { type Cold, coldAsk, coldListeners, coldNote, itemTitle, type Persona, phoneLayout, type Project, type Row, SadPanda, type Session, type SetupCheck, SIDEBAR_BREAKS, type View } from "../util";
+import { isMac } from "./Sidebar";
 import { PlusIcon, QueueIcon, SidebarIcon, TalkIcon } from "../icons";
 import { SessionTerminal } from "../terminal";
 import { DiffView } from "../diff";
@@ -174,7 +175,7 @@ function AskControls({ name, onTalk, production, onToggleProduction, start, end 
     <div className="ask-bar" role="group" aria-label="Chat and production quality">
       {start}
       <strong className="ask-project">{name}</strong>
-      <button className="ask-open" title={TALK_HINT} onClick={onTalk}>
+      <button className="ask-open" title={`${TALK_HINT} (${isMac ? "⌘⇧N" : "Ctrl+Shift+N"})`} onClick={onTalk}>
         Chat
       </button>
       <div className="quality-row">

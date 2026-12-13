@@ -58,8 +58,8 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
     } catch {}
   }, [dialog, settingsOpen, pairOpen, newItemOpen, archivedOpen, queueOpen]);
   const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
-  // The keyboard shortcut's effect has empty deps, so it reads the current opener through a ref.
-  const openNewItemRef = useRef<() => void>(() => {});
+  // The keyboard shortcuts' effect has empty deps, so it reads the current opener through a ref. talk: the New chat dialog.
+  const openNewItemRef = useRef<(talk?: boolean) => void>(() => {});
   const openTalk = () => (setQueueError(null), setNewItemOpen("talk"));
   const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
   const [archiveItem, setArchiveItem] = useState<QueueItem | null>(null);

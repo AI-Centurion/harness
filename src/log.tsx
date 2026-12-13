@@ -226,8 +226,10 @@ function LogView({
   const [text, setText] = useDraft(project, `log:${sessionId}`);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  // While "Open in terminal" or "Back to JSON" runs.
+  // While the Terminal tab moves a background run into a terminal, or "Back to JSON" runs.
   const [switching, setSwitching] = useState(false);
+  // Runs in the background, without a terminal; its Terminal tab stops that run and goes on in one (with a handoff).
+  const background = !!agent.pane?.startsWith("json:");
   // Position in the sent messages while Up/Down recalls them (null = not recalling) and the draft to return to.
   const recall = useRef<number | null>(null);
   const draft = useRef("");
@@ -406,22 +408,6 @@ function LogView({
         {agent.model && <span className="persona">{agent.model.replace(/^claude-/, "")}</span>}
         {agent.tokens != null && <span className="persona">{Math.round(agent.tokens / 1000)}k</span>}
         {assistant?.bar}
-        {handoff && onTerminal && agent.pane?.startsWith("json:") && (
-          <button
-            className="close"
-            disabled={switching}
-            title="Stop it here and go on with the same session in a terminal"
-            onClick={() => {
-              setSwitching(true);
-              invoke<string>("open_in_terminal", { id: handoff.id })
-                .then(onTerminal)
-                .catch((e) => setSendError(String(e)))
-                .finally(() => setSwitching(false));
-            }}
-          >
-            Open in terminal
-          </button>
-        )}
         {handoff?.kind === "terminal" && handoff.folder && agent.pane && !agent.pane.startsWith("json:") && (
           <button
             className="close"
@@ -438,23 +424,6 @@ function LogView({
             Back to JSON
           </button>
         )}
-        <label>
-          Timestamps
-          <input
-            type="checkbox"
-            role="switch"
-            className="switch"
-            checked={times}
-            onChange={(e) => {
-              setTimes(e.target.checked);
-              localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(e.target.checked));
-            }}
-          />
-        </label>
-        <label>
-          Trail
-          <input type="checkbox" role="switch" className="switch" checked={trail} onChange={(e) => setTrail(e.target.checked)} />
-        </label>
         {onTerminal && (
           <span className="log-tabs" role="tablist" aria-label="Agent view">
             <button role="tab" aria-selected={shown === "transcript"} onClick={() => pick("transcript")}>
@@ -463,9 +432,18 @@ function LogView({
             <button
               role="tab"
               aria-selected={shown === "terminal"}
-              disabled={!agent.pane || agent.pane.startsWith("json:")}
-              title={!agent.pane ? "This agent has no tmux pane" : agent.pane.startsWith("json:") ? "This agent runs without a terminal" : undefined}
-              onClick={() => agent.pane && onTerminal(agent.pane).catch((e) => setSendError(String(e)))}
+              disabled={switching || !(agent.pane && (!background || handoff))}
+              title={!agent.pane ? "This agent has no tmux pane" : !background ? undefined : handoff ? "Stop the background run and go on in a terminal" : "This agent runs without a terminal"}
+              onClick={() => {
+                if (!agent.pane) return;
+                if (!background) return void onTerminal(agent.pane).catch((e) => setSendError(String(e)));
+                if (!handoff) return;
+                setSwitching(true);
+                invoke<string>("open_in_terminal", { id: handoff.id })
+                  .then(onTerminal)
+                  .catch((e) => setSendError(String(e)))
+                  .finally(() => setSwitching(false));
+              }}
             >
               Terminal
             </button>
@@ -477,6 +455,27 @@ function LogView({
           </span>
         )}
       </div>
+      {shown === "transcript" && (
+        <div className="log-toggles">
+          <label>
+            Timestamps
+            <input
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={times}
+              onChange={(e) => {
+                setTimes(e.target.checked);
+                localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(e.target.checked));
+              }}
+            />
+          </label>
+          <label>
+            Trail
+            <input type="checkbox" role="switch" className="switch" checked={trail} onChange={(e) => setTrail(e.target.checked)} />
+          </label>
+        </div>
+      )}
       {shown === "raw" && (
         <div className="log raw-prompt" tabIndex={0} aria-label="Raw prompt">
           {rawError ? <p className="error">{rawError}</p> : raw === null ? <p className="muted">Loading…</p> : (
