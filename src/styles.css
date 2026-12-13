@@ -964,6 +964,16 @@ button.item.nested {
   margin-left: 0;
 }
 
+/* The robot head (an agent) is always green and the chat bubble (a conversation) always orange, wherever they appear:
+   after, and as specific as, the rules that dim the icons of a heading. */
+svg.icon.agent-icon {
+  color: var(--ok);
+}
+
+svg.icon.chat-icon {
+  color: var(--warn);
+}
+
 .spinner {
   display: inline-block;
   width: 8px;
@@ -2812,6 +2822,73 @@ li.muted,
 .folders-location {
   flex: 1;
   white-space: nowrap;
+}
+
+/* A short number field with what Harness recommends beside it. */
+.count-row {
+  justify-content: flex-start;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.count-row input[type="number"] {
+  width: 5em;
+}
+
+/* Robot head, count, slider, count, chat bubble: the split of the working trees between the two pools. */
+.working-trees .split {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 140px;
+}
+
+.working-trees .split .icon {
+  margin: 0;
+  padding: 0;
+}
+
+.working-trees .split-count {
+  min-width: 1.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.working-trees .agent-count {
+  color: var(--ok);
+}
+
+.working-trees .chat-count {
+  color: var(--warn);
+}
+
+/* Filled green up to the thumb (queue workers) and orange after it (conversations); --split is the thumb's place. */
+.working-trees input[type="range"] {
+  flex: 1;
+  min-width: 60px;
+  height: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: linear-gradient(to right, var(--ok) var(--split), var(--warn) var(--split));
+  cursor: pointer;
+}
+
+.working-trees input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.working-trees input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .request textarea {

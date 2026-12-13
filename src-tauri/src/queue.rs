@@ -4,7 +4,7 @@
 //! varies goes in the message, on stdin.
 //!
 //! Queued items then start as workers (`watch`): one `claude` per item in a tmux session of its own, up to the
-//! "Agents at once" setting, taking projects in the order of the left-hand list (`to_start`). A worker reports by
+//! "Agents in parallel" setting, taking projects in the order of the left-hand list (`to_start`). A worker reports by
 //! writing a file whose first line is `done`, `failed` or `brief wrong`; Harness reads it, closes the worker, and
 //! either removes the item (its pull request is open), puts it in Clarify with a conversation open on it (`brief wrong`),
 //! or sends it back to the triager with the report.
@@ -112,7 +112,7 @@ fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
 /// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
 /// A conflict also finds the rest: every other open pull request of the user's that conflicts joins the same item.
 /// `manual`: a deklonk the user asked for with the Deklonk button, which skips the triager and starts its worker at once,
-/// whatever the project's pause and the "Agents at once" limit.
+/// whatever the project's pause and the "Agents in parallel" limit.
 /// Returns `added`, `started` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
@@ -740,7 +740,7 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
     Ok(())
 }
 
-/// "Do it now": starts a worker for item `id` at once, whatever its project's pause, the "Agents at once" limit and the
+/// "Do it now": starts a worker for item `id` at once, whatever its project's pause, the "Agents in parallel" limit and the
 /// project's place in the list, none of which `start_worker` looks at (they live in `to_start`).
 pub fn force_start(app: &AppHandle, id: i64) -> Result<(), String> {
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
@@ -755,17 +755,57 @@ static FORCED: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
 /// Held for the whole of a worker's start, so `step` and `force_start` never start two workers for one item.
 static STARTING: Mutex<()> = Mutex::new(());
 
-/// The "Agents at once" setting: how many workers run at the same time, across all projects.
+/// The "Agents in parallel" setting: how many workers run at the same time, across all projects.
 pub const AGENTS_AT_ONCE: &str = "agents_at_once";
 
-/// The setting's value; until the user sets it, one worker per 4 GB of installed memory, at least one.
+/// The setting's value; until the user sets it, `recommended_agents`.
 pub fn agents_at_once(c: &rusqlite::Connection) -> Result<usize, String> {
     if let Some(n) = db::get_setting(c, AGENTS_AT_ONCE)?.and_then(|v| v.parse().ok()).filter(|&n: &usize| n > 0) {
         return Ok(n);
     }
+    Ok(recommended_agents(ram_gb()?))
+}
+
+/// The installed memory in GB (GiB, as macOS names it).
+pub fn ram_gb() -> Result<u64, String> {
     let out = Command::new("sysctl").args(["-n", "hw.memsize"]).output().map_err(|e| e.to_string())?;
     let bytes: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0);
-    Ok(((bytes >> 30) / 4).max(1) as usize)
+    Ok(bytes >> 30)
+}
+
+/// One worker per 4 GB of memory, at least one.
+pub fn recommended_agents(ram_gb: u64) -> usize {
+    (ram_gb / 4).max(1) as usize
+}
+
+/// One working tree per 4 GB of free disk space.
+pub fn recommended_trees(free_gb: u64) -> usize {
+    (free_gb / 4) as usize
+}
+
+/// The "Working trees" settings: how many working trees the two pools keep together (`TREES_MIN` to `TREES_MAX`), and
+/// how many of them are the queue workers' pool; the conversations' pool has the rest.
+pub const WORKING_TREES_TOTAL: &str = "working_trees_total";
+pub const WORKER_TREES: &str = "worker_trees";
+pub const TREES_MIN: usize = 4;
+pub const TREES_MAX: usize = 16;
+
+/// The saved total of working trees, within `TREES_MIN` to `TREES_MAX`; 8 until the user sets it.
+pub fn working_trees_total(c: &rusqlite::Connection) -> Result<usize, String> {
+    let saved = db::get_setting(c, WORKING_TREES_TOTAL)?.and_then(|v| v.parse().ok()).unwrap_or(8);
+    Ok(saved.clamp(TREES_MIN, TREES_MAX))
+}
+
+/// How many working trees the queue workers' pool keeps (git.rs `worker_pool`): the saved split, at most the total;
+/// half the total until the user sets it.
+pub fn worker_pool_size(c: &rusqlite::Connection) -> Result<usize, String> {
+    let total = working_trees_total(c)?;
+    Ok(db::get_setting(c, WORKER_TREES)?.and_then(|v| v.parse().ok()).unwrap_or(total / 2).min(total))
+}
+
+/// How many working trees the conversations' pool keeps (git.rs `conversation_pool`): the total's rest.
+pub fn conversation_pool_size(c: &rusqlite::Connection) -> Result<usize, String> {
+    Ok(working_trees_total(c)? - worker_pool_size(c)?)
 }
 
 /// The setting that holds the ids of the projects whose queue is paused, as a JSON list: no new worker starts in them,
@@ -786,10 +826,10 @@ pub fn set_paused(c: &rusqlite::Connection, project: &str, on: bool) -> Result<(
     db::set_setting(c, QUEUE_PAUSED, &serde_json::to_string(&list).map_err(|e| e.to_string())?)
 }
 
-/// The setting that caps how many queue items are worked on at a time, under "Agents at once"; unset means no cap.
+/// The setting that caps how many queue items are worked on at a time, under "Agents in parallel"; unset means no cap.
 const WORKING_LIMIT: &str = "queue_working_limit";
 
-/// How many queue items may be worked on at a time: the saved cap, never more than "Agents at once" (`max`).
+/// How many queue items may be worked on at a time: the saved cap, never more than "Agents in parallel" (`max`).
 pub fn working_limit(c: &rusqlite::Connection, max: usize) -> Result<usize, String> {
     Ok(db::get_setting(c, WORKING_LIMIT)?.and_then(|v| v.parse().ok()).map_or(max, |n: usize| n.min(max)))
 }
@@ -1781,7 +1821,8 @@ fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now:
     } else {
         crate::git::Checkout::Branch(branch)
     };
-    let take = take_slot_for(&home(app)?, folder, item.id, checkout, false, now, &|| with_db(&db, db::all_queue_items), &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))))?;
+    let size = with_db(&db, worker_pool_size)?;
+    let take = take_slot_for(&home(app)?, folder, item.id, checkout, size, false, now, &|| with_db(&db, db::all_queue_items), &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))))?;
     if let crate::git::Take::Wait(reason) = &take {
         with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
     }
@@ -1789,7 +1830,7 @@ fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now:
 }
 
 /// Takes a slot for the repository at `folder` (git.rs `take_slot`) for item `id`: from the workers' pool, or the
-/// conversations' when `conversation` (main.rs `harness worktree`). `grow`: a "do it now" start. A conversation or a
+/// conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a "do it now" start. A conversation or a
 /// growing take reads the disk first and, when it is below `LOW_DISK`, removes the ignored files of every free slot
 /// (git.rs `clean_pools`) before it decides. A slot is held while another item that is queued, at work, waiting on its
 /// checks, in review or talking has it (`items`, read inside the pool's lock). `hold` records the slot on item `id`.
@@ -1799,6 +1840,7 @@ pub fn take_slot_for(
     folder: &str,
     id: i64,
     checkout: crate::git::Checkout,
+    size: usize,
     conversation: bool,
     grow: bool,
     items: &dyn Fn() -> Result<Vec<QueueItem>, String>,
@@ -1813,7 +1855,7 @@ pub fn take_slot_for(
         free = clean_pools(home, &held).1;
     }
     let root = if conversation { crate::git::conversation_pool(home) } else { crate::git::worker_pool(home) };
-    let need = crate::git::Need { grow, disk: conversation, free };
+    let need = crate::git::Need { size, grow, disk: conversation, free };
     crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| hold(&p.to_string_lossy()))
 }
 
@@ -1833,8 +1875,9 @@ pub fn sweep_pools(app: &AppHandle) {
         Ok(items) => holder(&items, -1, p),
         Err(e) => Some(e),
     };
-    for root in [crate::git::worker_pool(&home), crate::git::conversation_pool(&home)] {
-        crate::git::sweep_pools(&root, &held).iter().for_each(|l| eprintln!("{l}"));
+    let Ok((workers, conversations)) = with_db(&db, |c| Ok((worker_pool_size(c)?, conversation_pool_size(c)?))) else { return };
+    for (root, size) in [(crate::git::worker_pool(&home), workers), (crate::git::conversation_pool(&home), conversations)] {
+        crate::git::sweep_pools(&root, size, &held).iter().for_each(|l| eprintln!("{l}"));
     }
     forget_removed_slots(&db);
 }
@@ -1883,7 +1926,8 @@ fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Result<(), Str
     let db = app.state::<Db>();
     let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
     let root = crate::git::worker_pool(&home(app)?);
-    match crate::git::release_slot(&root, Path::new(slot), in_use) {
+    let size = with_db(&db, worker_pool_size)?;
+    match crate::git::release_slot(&root, size, Path::new(slot), in_use) {
         Ok(()) => {
             with_db(&db, |c| db::set_worktree(c, item.id, None))?;
             // A waiting item can take it now.
