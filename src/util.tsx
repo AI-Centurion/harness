@@ -366,7 +366,7 @@ type FixTarget = { cwd: string; number: number; title: string; branch: string; n
 // Adds an item at the front of the queue that fixes `kind` ("checks" or "conflict") on a pull request, with no button
 // to show its progress: a failure shows in the queue's error line, and the next poll or merge tries again.
 const queueFix = (kind: "checks" | "conflict", target: FixTarget) =>
-  void invoke("add_finishing_item", { cwd: target.cwd, kind, number: target.number, title: target.title, branch: target.branch, note: target.note }).catch((e) =>
+  void invoke("add_finishing_item", { ...target, kind }).catch((e) =>
     reportQueueError(`The ${kind === "checks" ? "failed checks" : "conflict"} on #${target.number} could not be queued for fixing: ${e}`),
   );
 

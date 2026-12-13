@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { makeItem } from "../mock/fixtures";
 import { type QueueItem, reportQueueError } from "../util";
 import { UNREACHABLE } from "../transport";
-import { busyKey, endedWorker, expectedChange, type QueueData, queueBusy, readOpen, useQueueState } from "./useQueueState";
+import { busyKey, endWorkerChange, expectedChange, type QueueData, queueBusy, readOpen, useQueueState } from "./useQueueState";
 
 const data = (): QueueData => ({
   queue: [makeItem({ id: 1 }), makeItem({ id: 2 }), makeItem({ id: 3 })],
@@ -66,9 +66,9 @@ test("commands whose result shows only after the next load expect no change", ()
 test("ending a worker archives a conversation, stops a working item, and closes the worker of an item on its checks", () => {
   const items = [makeItem({ id: 1, state: "talking", worker_pane: "%1" }), makeItem({ id: 2, state: "working", worker_pane: "%2" }), makeItem({ id: 3, state: "checks", worker_pane: "%3" })];
   const d = { ...data(), queue: items, allQueue: items };
-  expect(ids(endedWorker(items[0])(d).allQueue)).toEqual([2, 3]);
-  expect(endedWorker(items[1])(d).allQueue.map((i) => [i.state, i.worker_pane])).toEqual([["talking", "%1"], ["stopped", null], ["checks", "%3"]]);
-  expect(endedWorker(items[2])(d).queue.map((i) => [i.state, i.worker_pane])).toEqual([["talking", "%1"], ["working", "%2"], ["checks", null]]);
+  expect(ids(endWorkerChange(items[0])(d).allQueue)).toEqual([2, 3]);
+  expect(endWorkerChange(items[1])(d).allQueue.map((i) => [i.state, i.worker_pane])).toEqual([["talking", "%1"], ["stopped", null], ["checks", "%3"]]);
+  expect(endWorkerChange(items[2])(d).queue.map((i) => [i.state, i.worker_pane])).toEqual([["talking", "%1"], ["working", "%2"], ["checks", null]]);
 });
 
 test("a command is busy on its item, else on its project", () => {

@@ -64,7 +64,7 @@ export const expectedChange = (cmd: string, args: Args): Change | undefined => E
 // What ending worker `w` should change (terminals.rs `end_agent`): a conversation is archived, a working item goes to
 // Stopped, and an item waiting on its checks keeps waiting without its worker. Each leaves the Agents list, which
 // shows only workers with a pane.
-export const endedWorker = (w: QueueItem): Change =>
+export const endWorkerChange = (w: QueueItem): Change =>
   w.state === "talking" ? removeItem(w.id) : setItem(w.id, w.state === "working" ? { state: "stopped", worker_pane: null } : { worker_pane: null });
 
 // What a queue command works on: its item, else its project.
@@ -236,6 +236,6 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   // shown, if it failed or a command already runs on its item or project.
   const queueCall: QueueCall = (cmd, args) => optimistic.run({ cmd, args, key: busyKey(args), expect: expectedChange(cmd, args) });
   // Ends worker `w`, taking it off the Agents list at once; a failure puts it back and shows in the queue's error line.
-  const endWorker = (w: QueueItem) => void optimistic.run({ cmd: "end_agent", args: { pane: w.worker_pane }, key: String(w.id), expect: endedWorker(w) });
+  const endWorker = (w: QueueItem) => void optimistic.run({ cmd: "end_agent", args: { pane: w.worker_pane }, key: String(w.id), expect: endWorkerChange(w) });
   return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker };
 }
