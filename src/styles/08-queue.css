@@ -757,7 +757,7 @@
   justify-content: space-between;
 }
 
-/* An item's state and its menus, kept on one line on the desktop; Brief and Agent wrap below when they do not fit. */
+/* An item's state and its menus, on one line while they fit in the left of the card; the menus wrap below when they do not. */
 .queue-lead {
   display: flex;
   align-items: center;
@@ -766,7 +766,7 @@
 }
 
 .queue-lead .queue-badges {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .queue-lead .queue-item.fable .queue-badge.model {
@@ -802,9 +802,23 @@
   cursor: default;
 }
 
-.queue-links {
-  flex-wrap: nowrap;
-  margin-left: auto;
+/* A row's brief, agent and pull request: a column on the right edge of the card, the body of the card left of it. */
+.queue-item:has(> .queue-links) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+}
+
+.queue-badges.queue-links {
+  display: grid;
+  justify-items: start;
+  align-self: start;
+  gap: 2px;
+  min-width: 96px; /* the same column on every card, whatever the pull request's number */
+}
+
+.queue-body {
+  min-width: 0;
 }
 
 /* The green orb on the link a click on the item opens: the size of a Dot, in the app's green. */
@@ -814,6 +828,11 @@
   height: 7px;
   border-radius: 50%;
   background: var(--ok);
+}
+
+/* The slot on a link without the orb, so the icons and labels line up down the column. */
+.link-orb.spare {
+  background: transparent;
 }
 
 /* A queued item waiting for another that changes the same files; the hover names it. */
