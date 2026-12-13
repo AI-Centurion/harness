@@ -298,7 +298,7 @@ fn sessions_folder(name: &str) -> PathBuf {
 
 /// `list`'s sessions by name, as the page receives them, with each one's question.
 fn listed(claude: &Path) -> BTreeMap<String, (Value, Option<String>)> {
-    list(claude).into_iter().map(|s| (s.name.clone().unwrap(), (serde_json::to_value(&s).unwrap(), s.question))).collect()
+    list(claude, &claude.join("usage")).into_iter().map(|s| (s.name.clone().unwrap(), (serde_json::to_value(&s).unwrap(), s.question))).collect()
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn list_shows_running_project_sessions_with_their_state() {
     let (live, question) = &got["live"];
     assert_eq!(question.as_deref(), Some("Shall I push?"));
     assert_eq!(live, &serde_json::json!({"pid": std::process::id(), "bridgeSessionId": "b1", "name": "live", "cwd": "/w", "sessionId": "S1",
-        "tmuxSession": "proj", "tmuxPane": "%999901", "working": false, "asking": true, "asked": null, "fable": true, "cold": null}));
+        "tmuxSession": "proj", "tmuxPane": "%999901", "working": false, "asking": true, "asked": null, "blocked": "Waiting for your answer", "fable": true, "cold": null}));
 
     let (asker, question) = &got["asker"];
     assert_eq!(question.as_deref(), Some("Pick one?"));
@@ -328,7 +328,7 @@ fn list_shows_running_project_sessions_with_their_state() {
     let (cloud, question) = &got["cloud"];
     assert_eq!(question, &None);
     assert_eq!(cloud, &serde_json::json!({"pid": std::process::id(), "bridgeSessionId": null, "name": "cloud", "cwd": "/c", "sessionId": "S2",
-        "tmuxSession": format!("{}cloud-7", crate::tmux::PREFIX), "tmuxPane": "%999902", "working": false, "asking": false, "asked": null, "fable": false, "cold": null}));
+        "tmuxSession": format!("{}cloud-7", crate::tmux::PREFIX), "tmuxPane": "%999902", "working": false, "asking": false, "asked": null, "blocked": null, "fable": false, "cold": null}));
 
     // A tmux name with no pane part gives the session but no pane.
     let (plain, _) = &got["plain"];
@@ -338,7 +338,7 @@ fn list_shows_running_project_sessions_with_their_state() {
 #[test]
 fn list_without_a_sessions_folder_is_empty() {
     let claude = fresh_dir("list-none");
-    let got = list(&claude);
+    let got = list(&claude, &claude.join("usage"));
     std::fs::remove_dir_all(&claude).unwrap();
     assert!(got.is_empty());
 }

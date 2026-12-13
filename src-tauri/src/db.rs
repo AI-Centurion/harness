@@ -830,6 +830,9 @@ pub struct QueueItem {
     /// something (`list_all_queue`).
     pub agent_working: bool,
     pub agent_asking: bool,
+    /// While a worker or conversation runs, why its agent has stopped until the user acts (`sessions::blocked_reason`,
+    /// `list_all_queue`); None while it works, or while Harness can move it off a usage limit.
+    pub agent_blocked: Option<String>,
     /// Its unanswered AskUserQuestion, for the agent pane's question card (`list_all_queue`).
     pub agent_asked: Option<crate::sessions::Asked>,
     /// The tokens its context holds, from its last turn (`list_all_queue`).
@@ -896,6 +899,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         step: None,
         agent_working: false,
         agent_asking: false,
+        agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,
         deklonk: None,

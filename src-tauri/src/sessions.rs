@@ -43,6 +43,10 @@ pub struct Session {
     pub question: Option<String>,
     #[serde(skip_deserializing)]
     pub asked: Option<Asked>,
+    /// Why it has stopped until the user acts: a question or prompt waiting (`asking`), or a turn that failed
+    /// (`blocked_reason`). None while it works or has simply finished.
+    #[serde(skip_deserializing)]
+    pub blocked: Option<String>,
     #[serde(skip_deserializing)]
     fable: bool,
     #[serde(skip_deserializing)]
@@ -110,9 +114,9 @@ const COLD_TOKENS: u64 = 100_000;
 const STALE: Duration = Duration::from_secs(15 * 60);
 
 /// Running sessions with Remote Control on, and the app's cloud sessions (`claude --teleport` runs
-/// without Remote Control), read from `claude` (the `~/.claude` directory).
-/// A missing or unreadable directory gives none.
-pub fn list(claude: &Path) -> Vec<Session> {
+/// without Remote Control), read from `claude` (the `~/.claude` directory); `usage` is the folder of usage.rs, where
+/// failed turns are recorded. A missing or unreadable directory gives none.
+pub fn list(claude: &Path, usage: &Path) -> Vec<Session> {
     let Ok(entries) = std::fs::read_dir(claude.join("sessions")) else {
         return Vec::new();
     };
@@ -122,7 +126,7 @@ pub fn list(claude: &Path) -> Vec<Session> {
         .filter_map(|e| serde_json::from_slice::<Session>(&std::fs::read(e.path()).ok()?).ok())
         .filter(is_project_session)
         .map(|mut s| {
-            fill_session(&mut s, claude);
+            fill_session(&mut s, claude, usage);
             s
         })
         .collect()
@@ -138,7 +142,7 @@ fn is_project_session(s: &Session) -> bool {
 }
 
 /// Fills in `s`'s tmux names, its state from its transcript and any question on screen.
-fn fill_session(s: &mut Session, claude: &Path) {
+fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
     s.tmux_session = s.tmux.as_deref().and_then(|t| t.split(':').next()).map(String::from);
     s.tmux_pane = s.tmux.as_deref().and_then(|t| t.rsplit('.').next()).filter(|p| p.starts_with('%')).map(String::from);
     if let Some(id) = &s.session_id {
@@ -153,6 +157,36 @@ fn fill_session(s: &mut Session, claude: &Path) {
         s.fable = is_fable(model.as_deref());
     }
     add_questions_on_screen(s);
+    // Harness never moves these sessions to another account, so a usage limit stops them as any other failure does.
+    let stop = s.session_id.as_deref().zip(s.session_id.as_deref().and_then(|id| project_dir(claude, id)));
+    let stop = stop.and_then(|(id, dir)| crate::usage::stop_failure(usage, &dir, id));
+    s.blocked = blocked_reason(s.asking, stop.as_deref(), false);
+}
+
+/// Why an agent has stopped until the user acts, for the page's pulsing red mark: it is `asking` (a question, a dialog,
+/// a permission prompt or a secret request waits for the user), or its last turn failed with error type `stop`
+/// (`usage::stop_failure`). A usage-limit stop is not, while `moves` (Harness can move it to an account with usage left,
+/// see queue.rs `moves_off_limit`).
+pub fn blocked_reason(asking: bool, stop: Option<&str>, moves: bool) -> Option<String> {
+    if asking {
+        return Some("Waiting for your answer".into());
+    }
+    match stop? {
+        "rate_limit" if moves => None,
+        "rate_limit" => Some("Stopped at its usage limit".into()),
+        error => Some(format!("Stopped by an error ({})", error.replace('_', " "))),
+    }
+}
+
+/// Whether the transcript at `path` holds a prompt or a reply written after `at` (Unix seconds): the session went on.
+/// Claude Code's own notices, such as the usage-limit message, do not count.
+pub fn active_since(path: &Path, at: f64) -> bool {
+    read_tail(path).into_iter().flatten().any(|v| {
+        let synthetic = v["message"]["model"].as_str().is_some_and(|m| m.starts_with('<')) || v["isApiErrorMessage"] == true;
+        (v["type"] == "assistant" || v["type"] == "user")
+            && !synthetic
+            && v["timestamp"].as_str().and_then(unix_secs).is_some_and(|t| t > at)
+    })
 }
 
 /// The question the session's pane shows, where the transcript has none.
