@@ -465,7 +465,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
             <p id="agent-mode-help" className="muted">
               How queue workers, conversations and Meta started from now on run. Without a terminal, Claude Code runs in the
               background, answers come from Harness's own question cards, and an agent stopped by a sleep or restart of
-              the Mac starts again by itself; "Open in terminal" on its page moves it into a terminal. In a terminal,
+              the Mac starts again by itself; the Terminal tab on its page moves it into a terminal. In a terminal,
               each has a tmux pane you can open.
             </p>
           </div>

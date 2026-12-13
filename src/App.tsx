@@ -255,6 +255,11 @@ export default function App() {
         e.stopPropagation();
         openNewItemRef.current();
       }
+      if (e.key.toLowerCase() === "n" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        openNewItemRef.current(true);
+      }
       if (e.key.toLowerCase() === "f" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
@@ -493,9 +498,10 @@ export default function App() {
   const selected = active.find((p) => p.id === selectedId);
   // The project the queue and the project buttons act on.
   const context = selected;
-  openNewItemRef.current = () => {
+  openNewItemRef.current = (talk) => {
     if (!context || newItemOpen || setupLockedRef.current) return;
-    openNewItem();
+    if (talk) openTalk();
+    else openNewItem();
   };
   // The setup-finished message stays until a project is picked or created.
   useEffect(() => setSetup((s) => (s?.done ? null : s)), [selectedId]);

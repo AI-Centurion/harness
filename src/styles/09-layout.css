@@ -26,7 +26,9 @@ body.resizing {
   display: none;
 }
 
-/* Wide windows: the sidebar or the queue dragged closed leaves the main area's top bar with only the buttons that open them again. */
+/* Wide windows: a sidebar or queue dragged closed leaves a button that opens it again, at the left or right end
+   of the project's title row (.ask-bar). With no title row (no project selected, setup), the top bar lies over
+   the top of the view, holding only the sidebar's button, so the view does not move down. */
 @media (min-width: 1101px) {
   .app.sidebar-closed {
     --sidebar-w: 0px;
@@ -37,39 +39,39 @@ body.resizing {
     display: none;
   }
 
-  .app.sidebar-closed .main-bar,
-  .app.queue-closed .main-bar {
+  /* Sticky with no height: on top of the view and taking no room in the layout. */
+  .app.sidebar-closed .main:not(:has(> .ask-bar)) > .main-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     flex: none;
     display: flex;
-    justify-content: flex-end;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--border);
+    height: 0;
+    padding: 0 8px;
+    overflow: visible;
   }
 
-  .app.sidebar-closed .main-bar > :not(.sidebar-open-button, .queue-open-button),
-  .app.queue-closed .main-bar > :not(.sidebar-open-button, .queue-open-button) {
+  .app.sidebar-closed .main:not(:has(> .ask-bar)) > .main-bar > :not(.sidebar-open-button) {
     display: none;
   }
 
-  /* With only the sidebar closed the queue's button stays hidden, as it is outside the narrow layouts. */
-  .app.sidebar-closed:not(.queue-closed) .main-bar > .queue-open-button {
-    display: none;
-  }
-
-  .app.sidebar-closed .sidebar-open-button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    margin-right: auto;
-  }
-
-  .app.queue-closed .queue-open-button {
+  .app.sidebar-closed .sidebar-open-button,
+  .app.queue-closed .ask-bar > .queue-open-button {
     display: flex;
     align-items: center;
     justify-content: center;
     min-width: 44px;
   }
+
+  .app.queue-closed .ask-bar > .queue-open-button {
+    margin-left: auto;
+  }
+}
+
+/* The title row's copies of the buttons are for wide windows only; narrower ones use the top bar's. */
+.ask-bar > .sidebar-open-button,
+.ask-bar > .queue-open-button {
+  display: none;
 }
 
 /* The terminal key bar, the main area's top bar and the drawers' backdrops exist on the phone layout only. */
@@ -335,6 +337,7 @@ body.resizing {
   .log-tool,
   .log-time,
   .log-bar,
+  .log-toggles,
   .diff-file h3,
   .diff-note,
   .diff-body table,
@@ -400,6 +403,7 @@ body.resizing {
   }
 
   .log-bar,
+  .log-toggles,
   .log-send,
   .diff-head {
     padding-left: 12px;

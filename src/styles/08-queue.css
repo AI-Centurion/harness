@@ -20,11 +20,25 @@
   justify-content: space-between;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
+  /* Stays at the top while the column scrolls, so New item is always in reach. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
 }
 
-/* New item, just after the Queue heading. */
+/* New item, just after the Queue heading: a filled blue button. */
 .queue-new {
   margin: 0 auto 0 8px;
+  border-color: var(--unread);
+  background: var(--unread);
+  color: #fff;
+  font-weight: 600;
+}
+
+.queue-new:hover {
+  border-color: var(--accent);
+  background: #1d4ed8;
 }
 
 .queue-head h2,
@@ -77,18 +91,11 @@
   text-decoration: underline;
 }
 
-.queue-archive h3 button::after {
-  content: " ▸";
-}
-
-.queue-archive h3 button[aria-expanded="true"]::after {
-  content: " ▾";
-}
-
 /* Archive sits at the bottom of the column; open, the other sections fold up to their headings above it.
    Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest. */
 .queue-archive {
   margin-top: auto;
+  padding-bottom: 0;
   transition: flex-grow 250ms ease;
 }
 
@@ -150,6 +157,22 @@
 
 .queue-section-head h3 {
   padding-bottom: 0;
+}
+
+/* The Working row's band spans the whole row, its select included. */
+.queue-section-head.queue-heading-working {
+  padding: 0 12px 4px 0;
+  color: var(--ok);
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.queue-section-head.queue-heading-working h3 {
+  background: none;
+}
+
+.queue-section-head label {
+  color: var(--ok);
+  font-size: 12px;
 }
 
 .queue-section.drop {
@@ -254,39 +277,6 @@
 .queue-pr {
   display: block;
   font-size: 12px;
-}
-
-/* List or grid: two icon buttons, the active one highlighted. */
-.queue-view {
-  display: flex;
-}
-
-.queue-view button {
-  display: flex;
-  padding: 3px 5px;
-  color: var(--muted);
-}
-
-.queue-view button:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.queue-view button:not(:first-child):not(:last-child) {
-  margin-left: -1px;
-  border-radius: 0;
-}
-
-.queue-view button:last-child {
-  margin-left: -1px;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
-.queue-view button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--hover);
-  color: var(--fg);
 }
 
 /* Archive: one row per archived item; its report opens below. */
