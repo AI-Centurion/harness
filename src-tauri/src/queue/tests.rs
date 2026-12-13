@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -141,7 +141,6 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_asking: false,
         agent_asked: None,
         agent_tokens: None,
-        wait: None,
         deklonk: None,
         clarify: Vec::new(),
     }
@@ -202,7 +201,7 @@ fn a_saved_merged_clean_up_never_starts_or_holds_the_queue() {
     let merged = |id, project| QueueItem { kind: Some("merged".into()), pr_folder: Some("/r".into()), ..item(id, project, "queued") };
     let items = vec![merged(1, "a"), merged(2, "b"), item(3, "b", "queued"), item(4, "c", "queued")];
     // Project a has only the old clean-up, so b comes first and c, below it, also starts.
-    assert_eq!(to_start(&projects, &items, 5, false, &|_| true, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
+    assert_eq!(to_start(&projects, &items, 5, false, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
 }
 
 #[test]
@@ -210,13 +209,13 @@ fn starts_the_first_waiting_project_and_the_one_below_it() {
     let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
     let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "b", "queued"), item(4, "c", "queued")];
     // a's items take places first, then b's; spare places do not pass down to c.
-    assert_eq!(to_start(&projects, &items, 5, false, &|_| true, &|_| Vec::new()), (vec![1, 2, 3], Some(("a".into(), 2))));
-    assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()), (vec![1, 2], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &items, 5, false, &|_| Vec::new()), (vec![1, 2, 3], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &items, 2, false, &|_| Vec::new()), (vec![1, 2], Some(("a".into(), 2))));
     // With a empty, b and c share the places.
-    assert_eq!(to_start(&projects, &items[2..], 5, false, &|_| true, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
+    assert_eq!(to_start(&projects, &items[2..], 5, false, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
     // The project directly below counts even with no items: c still waits.
     let gap = vec![item(1, "a", "queued"), item(4, "c", "queued")];
-    assert_eq!(to_start(&projects, &gap, 5, false, &|_| true, &|_| Vec::new()), (vec![1], Some(("a".into(), 1))));
+    assert_eq!(to_start(&projects, &gap, 5, false, &|_| Vec::new()), (vec![1], Some(("a".into(), 1))));
 }
 
 #[test]
@@ -231,9 +230,9 @@ fn the_working_cap_limits_how_many_items_start() {
     let projects = vec!["a".to_string()];
     let items = vec![item(1, "a", "queued"), item(2, "a", "queued")];
     set_working_limit(&c, 1, 4).unwrap();
-    assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| true, &|_| Vec::new()).0, vec![1]);
+    assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| Vec::new()).0, vec![1]);
     set_working_limit(&c, 0, 4).unwrap();
-    assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
+    assert_eq!(to_start(&projects, &items, working_limit(&c, 4).unwrap(), false, &|_| Vec::new()).0, Vec::<i64>::new());
 }
 
 #[test]
@@ -267,18 +266,18 @@ fn recommendations_give_one_agent_and_one_working_tree_per_4_gb() {
 fn running_workers_take_places_and_an_item_waits_for_the_ones_above_it() {
     let projects = vec!["a".to_string()];
     let items = vec![item(1, "b", "working"), item(2, "a", "queued")];
-    assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()).0, vec![2]);
-    assert_eq!(to_start(&projects, &items, 1, false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
+    assert_eq!(to_start(&projects, &items, 2, false, &|_| Vec::new()).0, vec![2]);
+    assert_eq!(to_start(&projects, &items, 1, false, &|_| Vec::new()).0, Vec::<i64>::new());
     let below = vec![item(1, "a", "working"), item(2, "a", "queued")];
-    assert_eq!(to_start(&projects, &below, 4, false, &|_| true, &|_| Vec::new()).0, vec![2]);
+    assert_eq!(to_start(&projects, &below, 4, false, &|_| Vec::new()).0, vec![2]);
 }
 
 #[test]
 fn a_working_item_does_not_stop_the_items_below_it() {
     let projects = vec!["a".to_string()];
     let items = vec![item(1, "a", "working"), item(2, "a", "queued"), item(3, "a", "queued"), item(4, "a", "queued")];
-    assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()), (vec![2, 3, 4], Some(("a".into(), 4))));
-    assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()).0, vec![2]);
+    assert_eq!(to_start(&projects, &items, 4, false, &|_| Vec::new()), (vec![2, 3, 4], Some(("a".into(), 4))));
+    assert_eq!(to_start(&projects, &items, 2, false, &|_| Vec::new()).0, vec![2]);
 }
 
 #[test]
@@ -289,11 +288,11 @@ fn two_queued_items_that_overlap_start_one_at_a_time() {
         1 | 2 => vec!["src/queue.rs (to_start)".to_string()],
         _ => vec!["src/queue.rs (message)".to_string()],
     };
-    assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &files).0, vec![1, 3]);
+    assert_eq!(to_start(&projects, &items, 4, false, &files).0, vec![1, 3]);
     // Once the first runs, the second still waits; when it has gone, the second starts.
     let running = vec![item(1, "a", "working"), item(2, "a", "queued")];
-    assert_eq!(to_start(&projects, &running, 4, false, &|_| true, &files).0, Vec::<i64>::new());
-    assert_eq!(to_start(&projects, &running[1..], 4, false, &|_| true, &files).0, vec![2]);
+    assert_eq!(to_start(&projects, &running, 4, false, &files).0, Vec::<i64>::new());
+    assert_eq!(to_start(&projects, &running[1..], 4, false, &files).0, vec![2]);
 }
 
 #[test]
@@ -311,30 +310,17 @@ fn any_item_left_in_a_project_holds_lower_projects() {
     let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
     for state in ["triaging", "working", "checks", "hold", "failed"] {
         let items = vec![item(1, "a", state), item(2, "c", "queued")];
-        assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()), (vec![], Some(("a".into(), 1))), "{state}");
+        assert_eq!(to_start(&projects, &items, 4, false, &|_| Vec::new()), (vec![], Some(("a".into(), 1))), "{state}");
     }
     let idle = vec![item(1, "a", "hold"), item(4, "a", "failed"), item(2, "c", "queued")];
-    assert_eq!(to_start(&projects, &idle, 4, false, &|_| true, &|_| Vec::new()), (vec![], Some(("a".into(), 2))));
-}
-
-#[test]
-fn a_new_item_waits() {
-    let now = Instant::now();
-    let waits = HashMap::from([(1, now + WAIT), (2, now - WAIT)]);
-    assert!(!ready(1, &waits, now), "briefed under 30 seconds ago");
-    assert!(ready(2, &waits, now), "briefed over 30 seconds ago");
-    assert!(ready(3, &waits, now), "briefed before Harness started");
-    // An item that is not ready is passed over, and it still holds lower projects back.
-    let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
-    let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(4, "c", "queued")];
-    assert_eq!(to_start(&projects, &items, 4, false, &|id| ready(id, &waits, now), &|_| Vec::new()), (vec![2], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &idle, 4, false, &|_| Vec::new()), (vec![], Some(("a".into(), 2))));
 }
 
 #[test]
 fn a_paused_item_does_not_start_and_the_items_below_it_do() {
     let projects = vec!["a".to_string()];
     let items = vec![QueueItem { paused: true, ..item(1, "a", "queued") }, item(2, "a", "queued"), item(3, "a", "queued")];
-    assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()).0, vec![2, 3]);
+    assert_eq!(to_start(&projects, &items, 4, false, &|_| Vec::new()).0, vec![2, 3]);
 }
 
 #[test]
@@ -342,12 +328,12 @@ fn an_untriaged_item_stops_the_items_below_it_and_lower_projects() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let untriaged = vec![item(1, "a", "triaging"), item(2, "a", "queued"), item(3, "b", "queued")];
     // The project directly below a is not stopped.
-    assert_eq!(to_start(&projects, &untriaged, 4, false, &|_| true, &|_| Vec::new()), (vec![3], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &untriaged, 4, false, &|_| Vec::new()), (vec![3], Some(("a".into(), 2))));
     let triaged = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "b", "queued")];
-    assert_eq!(to_start(&projects, &triaged, 1, false, &|_| true, &|_| Vec::new()).0, vec![1]);
+    assert_eq!(to_start(&projects, &triaged, 1, false, &|_| Vec::new()).0, vec![1]);
     // Items above it still start.
     let below = vec![item(1, "a", "queued"), item(2, "a", "triaging"), item(3, "a", "queued")];
-    assert_eq!(to_start(&projects, &below, 4, false, &|_| true, &|_| Vec::new()).0, vec![1]);
+    assert_eq!(to_start(&projects, &below, 4, false, &|_| Vec::new()).0, vec![1]);
 }
 
 #[test]
@@ -355,29 +341,29 @@ fn a_held_item_stops_every_item_below_it_and_an_overlapping_one_does_not() {
     let projects = vec!["a".to_string()];
     let overlap = vec![item(9, "b", "working"), item(1, "a", "queued"), item(2, "a", "queued"), item(3, "a", "queued")];
     let files = |id: i64| if id == 9 || id == 1 { vec!["src/App.tsx (QueueRow)".to_string()] } else { Vec::new() };
-    assert_eq!(to_start(&projects, &overlap, 4, false, &|_| true, &files).0, vec![2, 3]);
+    assert_eq!(to_start(&projects, &overlap, 4, false, &files).0, vec![2, 3]);
     let held = vec![item(1, "a", "hold"), item(2, "a", "queued"), item(3, "a", "queued")];
-    assert_eq!(to_start(&projects, &held, 4, false, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
+    assert_eq!(to_start(&projects, &held, 4, false, &|_| Vec::new()).0, Vec::<i64>::new());
     // Once the held item leaves the queue, the items below it start.
-    assert_eq!(to_start(&projects, &held[1..], 4, false, &|_| true, &|_| Vec::new()).0, vec![2, 3]);
+    assert_eq!(to_start(&projects, &held[1..], 4, false, &|_| Vec::new()).0, vec![2, 3]);
 }
 
 #[test]
 fn a_proposed_item_neither_starts_nor_counts_nor_holds_lower_items() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let only = vec![item(1, "a", "proposed"), item(2, "b", "queued")];
-    assert_eq!(to_start(&projects, &only, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
+    assert_eq!(to_start(&projects, &only, 4, false, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
     let above = vec![item(1, "a", "proposed"), item(2, "a", "queued"), item(3, "a", "queued")];
-    assert_eq!(to_start(&projects, &above, 2, false, &|_| true, &|_| Vec::new()), (vec![2, 3], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &above, 2, false, &|_| Vec::new()), (vec![2, 3], Some(("a".into(), 2))));
 }
 
 #[test]
 fn a_clarify_item_neither_starts_nor_counts_nor_holds_lower_items() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let only = vec![item(1, "a", "clarify"), item(2, "b", "queued")];
-    assert_eq!(to_start(&projects, &only, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
+    assert_eq!(to_start(&projects, &only, 4, false, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
     let above = vec![item(1, "a", "clarify"), item(2, "a", "queued")];
-    assert_eq!(to_start(&projects, &above, 4, false, &|_| true, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))));
+    assert_eq!(to_start(&projects, &above, 4, false, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))));
 }
 
 #[test]
@@ -385,7 +371,7 @@ fn a_project_left_out_of_to_start_neither_starts_nor_holds_lower_projects() {
     // A paused project is left out of `projects`; its running worker still takes a place.
     let projects = vec!["b".to_string()];
     let items = vec![item(1, "a", "queued"), item(2, "a", "working"), item(3, "b", "queued"), item(4, "b", "queued")];
-    assert_eq!(to_start(&projects, &items, 2, false, &|_| true, &|_| Vec::new()), (vec![3], Some(("b".into(), 2))));
+    assert_eq!(to_start(&projects, &items, 2, false, &|_| Vec::new()), (vec![3], Some(("b".into(), 2))));
 }
 
 #[test]
@@ -489,34 +475,33 @@ fn overnight(id: i64, project: &str, state: &str) -> QueueItem {
 fn an_overnight_item_does_not_block_the_item_below_it() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let items = vec![overnight(1, "a", "queued"), item(2, "a", "queued")];
-    assert_eq!(to_start(&projects, &items, 4, true, &|_| true, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))));
+    assert_eq!(to_start(&projects, &items, 4, true, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))));
     // Nor does it hold a lower project.
     let lower = vec![overnight(1, "a", "queued"), item(2, "b", "queued")];
-    assert_eq!(to_start(&projects, &lower, 4, true, &|_| true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
+    assert_eq!(to_start(&projects, &lower, 4, true, &|_| Vec::new()), (vec![2], Some(("b".into(), 1))));
 }
 
 #[test]
 fn an_overnight_item_waits_while_another_item_is_queued_or_working() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let queued = vec![overnight(1, "a", "queued"), item(2, "b", "queued")];
-    assert!(!to_start(&projects, &queued, 4, true, &|_| false, &|_| Vec::new()).0.contains(&1));
+    assert!(!to_start(&projects, &queued, 4, true, &|_| Vec::new()).0.contains(&1));
     let working = vec![overnight(1, "a", "queued"), item(2, "b", "working")];
-    assert_eq!(to_start(&projects, &working, 4, true, &|_| true, &|_| Vec::new()), (vec![], Some(("b".into(), 1))));
+    assert_eq!(to_start(&projects, &working, 4, true, &|_| Vec::new()), (vec![], Some(("b".into(), 1))));
     let triaging = vec![overnight(1, "a", "queued"), item(2, "b", "triaging")];
-    assert_eq!(to_start(&projects, &triaging, 4, true, &|_| true, &|_| Vec::new()).0, Vec::<i64>::new());
+    assert_eq!(to_start(&projects, &triaging, 4, true, &|_| Vec::new()).0, Vec::<i64>::new());
 }
 
 #[test]
 fn an_overnight_item_starts_at_night_once_the_queues_are_empty() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let items = vec![item(1, "a", "proposed"), overnight(2, "b", "queued"), overnight(3, "b", "queued")];
-    assert_eq!(to_start(&projects, &items, 4, true, &|_| true, &|_| Vec::new()), (vec![2], None));
-    assert_eq!(to_start(&projects, &items, 4, false, &|_| true, &|_| Vec::new()), (vec![], None));
-    assert_eq!(to_start(&projects, &items, 4, true, &|_| false, &|_| Vec::new()), (vec![], None));
+    assert_eq!(to_start(&projects, &items, 4, true, &|_| Vec::new()), (vec![2], None));
+    assert_eq!(to_start(&projects, &items, 4, false, &|_| Vec::new()), (vec![], None));
     // A running overnight item does not stop the next one.
     let next = vec![overnight(2, "b", "working"), overnight(3, "b", "queued")];
-    assert_eq!(to_start(&projects, &next, 4, true, &|_| true, &|_| Vec::new()), (vec![3], None));
-    assert_eq!(to_start(&projects, &next, 1, true, &|_| true, &|_| Vec::new()), (vec![], None));
+    assert_eq!(to_start(&projects, &next, 4, true, &|_| Vec::new()), (vec![3], None));
+    assert_eq!(to_start(&projects, &next, 1, true, &|_| Vec::new()), (vec![], None));
 }
 
 #[test]
