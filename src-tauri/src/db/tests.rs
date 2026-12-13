@@ -572,13 +572,13 @@ fn deklonk_of_finds_the_tickets_deklonk_item_even_after_it_has_its_own_pull_requ
     let p = create_project(&conn, "p").unwrap();
     let ticket = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
     conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [ticket]).unwrap();
-    assert_eq!(deklonk_of(&conn, ticket, false).unwrap(), None);
+    assert_eq!(deklonk_of(&conn, ticket).unwrap(), None);
     let n = NewFinishing { project: &p.id, position: 0, kind: "deklonk", text: "t", model: "m", branch: Some("b"), worktree: None, number: 7, folder: "/f", triager: None, merged: None };
     let d = add_finishing_item(&conn, &n).unwrap();
     conn.execute("UPDATE queue_items SET pr_number = 8 WHERE id = ?1", [d]).unwrap();
-    assert_eq!((deklonk_of(&conn, ticket, true).unwrap(), deklonk_of(&conn, d, true).unwrap()), (Some(d), None));
+    assert_eq!((deklonk_of(&conn, ticket).unwrap(), deklonk_of(&conn, d).unwrap()), (Some(d), None));
     archive_queue_item(&conn, d, false).unwrap();
-    assert_eq!((deklonk_of(&conn, ticket, true).unwrap(), deklonk_of(&conn, ticket, false).unwrap()), (None, Some(d)));
+    assert_eq!(deklonk_of(&conn, ticket).unwrap(), Some(d));
 }
 
 /// Reads item `id` through `to_queue_item`, archived or not.
