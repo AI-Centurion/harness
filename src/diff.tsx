@@ -980,9 +980,9 @@ type FileSource = { cwd: string; head: string; base: string };
 const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 const isImage = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path);
 
-// A set of file paths, as state.
-function usePathSet() {
-  const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set());
+// A set of file paths, as state, holding `initial` at first.
+function usePathSet(initial: string[] = []) {
+  const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set(initial));
   const add = (path: string) => setPaths((s) => new Set(s).add(path));
   const toggle = (path: string) =>
     setPaths((s) => {
@@ -993,9 +993,9 @@ function usePathSet() {
   return { has: (path: string) => paths.has(path), add, toggle };
 }
 
-// `documents`: the Markdown files switched to show as documents; switching one opens it.
-function DiffFiles({ files, source }: { files: DiffFile[]; source: FileSource }) {
-  const opened = usePathSet();
+// `documents`: the Markdown files switched to show as documents; switching one opens it. `open`: the files start open.
+function DiffFiles({ files, source, open = false }: { files: DiffFile[]; source: FileSource; open?: boolean }) {
+  const opened = usePathSet(open ? files.map((f) => f.path) : []);
   const documents = usePathSet();
   return (
     <>
@@ -1109,6 +1109,43 @@ function ImageVersion({ caption, ...file }: { caption: string; cwd: string; refe
       {caption && <figcaption className="muted">{caption}</figcaption>}
       <RepoImage {...file} alt={file.path} />
     </figure>
+  );
+}
+
+// One file a branch changed, as src-tauri/src/git.rs `branch_file_diff` gives it: the name of the branch it is compared
+// with, the commit at the branch's tip, and the file's diff, null if the branch no longer changes it.
+type BranchFile = { base: string; head: string; file: DiffFile | null };
+
+// The changes to `path` (renamed from `from`) on `branch` since it left its base branch, drawn open as a file of the
+// pull request page.
+function BranchFileDiff({ cwd, branch, path, from }: { cwd: string; branch: string; path: string; from?: string }) {
+  const [answer, setAnswer] = useState<BranchFile | string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setAnswer(null);
+    invoke<BranchFile>("branch_file_diff", { cwd, branch, path, from: from ?? null }).then(
+      (a) => live && setAnswer(a),
+      (e) => live && setAnswer(String(e)),
+    );
+    return () => void (live = false);
+  }, [cwd, branch, path, from]);
+  if (answer === null) return <p className="muted">Loading…</p>;
+  if (typeof answer === "string") return <p className="error">{answer}</p>;
+  return (
+    <div className="pane">
+      <div className="diff" tabIndex={0} aria-label={`Changes to ${path} on ${branch}`}>
+        <header className="diff-head">
+          <h2>
+            {branch} compared with {answer.base}
+          </h2>
+        </header>
+        {answer.file ? (
+          <DiffFiles files={[answer.file]} source={{ cwd, head: answer.head, base: answer.base }} open />
+        ) : (
+          <p className="muted diff-note">This branch no longer changes {path}.</p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1250,5 +1287,5 @@ function RequestDialog({
   );
 }
 
-export { ChecksMark, DiffBody, DiffView, MergedMark, RequestDialog };
+export { BranchFileDiff, ChecksMark, DiffBody, DiffView, MergedMark, RequestDialog };
 export type { DiffLine };

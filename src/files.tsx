@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
@@ -49,34 +49,122 @@ export function FileTree({
 }) {
   const entries = useDir(project, dir);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const indent = { "--depth": depth } as CSSProperties;
   if (!Array.isArray(entries) || !entries.length)
-    return (
-      <p className="muted file-tree-note" style={indent}>
-        {entries === null ? "Loading…" : typeof entries === "string" ? entries : "Nothing to show in this folder."}
-      </p>
-    );
+    return <TreeNote depth={depth} text={entries === null ? "Loading…" : typeof entries === "string" ? entries : "Nothing to show in this folder."} />;
   return (
     <ul className="file-tree">
       {entries.map((e) => (
-        <li key={e.path} title={e.path}>
-          <button
-            className={e.dir ? "item tree" : "item tree-file"}
-            style={indent}
-            aria-expanded={e.dir ? expanded.has(e.path) : undefined}
-            aria-current={!e.dir && current === e.path ? "true" : undefined}
-            onClick={() => (e.dir ? setExpanded(toggled(expanded, e.path)) : onOpen(e.path, e.name))}
-          >
-            <span className="expand" aria-hidden="true">
-              {e.dir && (expanded.has(e.path) ? "−" : "+")}
-            </span>
-            <span className="label">{e.name}</span>
-          </button>
-          {e.dir && expanded.has(e.path) && <FileTree project={project} dir={e.path} depth={depth + 1} current={current} onOpen={onOpen} />}
-        </li>
+        <TreeRow
+          key={e.path}
+          name={e.name}
+          title={e.path}
+          dir={e.dir}
+          open={expanded.has(e.path)}
+          current={current === e.path}
+          depth={depth}
+          onClick={() => (e.dir ? setExpanded(toggled(expanded, e.path)) : onOpen(e.path, e.name))}
+        >
+          <FileTree project={project} dir={e.path} depth={depth + 1} current={current} onOpen={onOpen} />
+        </TreeRow>
       ))}
     </ul>
   );
+}
+
+// A file tree's line in place of its rows: loading, an error, or that there is nothing to show.
+function TreeNote({ depth, text }: { depth: number; text: string }) {
+  return (
+    <p className="muted file-tree-note" style={{ "--depth": depth } as CSSProperties}>
+      {text}
+    </p>
+  );
+}
+
+// One row of a file tree, `depth` steps in: a folder opens in place to show `children`, a file opens in the main area.
+function TreeRow(props: { name: string; title: string; dir: boolean; open: boolean; current: boolean; depth: number; onClick: () => void; children: ReactNode }) {
+  const { dir, open } = props;
+  return (
+    <li title={props.title}>
+      <button
+        className={dir ? "item tree" : "item tree-file"}
+        style={{ "--depth": props.depth } as CSSProperties}
+        aria-expanded={dir ? open : undefined}
+        aria-current={!dir && props.current ? "true" : undefined}
+        onClick={props.onClick}
+      >
+        <span className="expand" aria-hidden="true">
+          {dir && (open ? "−" : "+")}
+        </span>
+        <span className="label">{props.name}</span>
+      </button>
+      {dir && open && props.children}
+    </li>
+  );
+}
+
+// A file a branch changed, as src-tauri/src/git.rs `branch_changes` lists it: `status` is "", added, deleted or
+// renamed, and `from` its old path.
+export type ChangedFile = { path: string; from: string; status: "" | "added" | "deleted" | "renamed" };
+
+// A folder or file of a list of changed files: a file has `file`, a folder `children`.
+type PathNode = { name: string; path: string; file?: ChangedFile; children: PathNode[] };
+
+// `files` as a tree of folders and files, folders first in each, then by name.
+export function buildPathTree(files: ChangedFile[]): PathNode[] {
+  const root: PathNode = { name: "", path: "", children: [] };
+  for (const f of files) {
+    const parts = f.path.split("/");
+    let node = root;
+    parts.forEach((name, i) => {
+      const file = i === parts.length - 1 ? f : undefined;
+      let next = file ? undefined : node.children.find((c) => !c.file && c.name === name);
+      if (!next) node.children.push((next = { name, path: parts.slice(0, i + 1).join("/"), file, children: [] }));
+      node = next;
+    });
+  }
+  const sort = (nodes: PathNode[]): PathNode[] =>
+    nodes.sort((a, b) => Number(!!a.file) - Number(!!b.file) || a.name.localeCompare(b.name)).map((n) => ((n.children = sort(n.children)), n));
+  return sort(root.children);
+}
+
+// Folders of changed files, open until clicked, in the rows FileTree draws.
+function ChangedFileTree({ nodes, depth, current, onOpen }: { nodes: PathNode[]; depth: number; current?: string; onOpen: (f: ChangedFile) => void }) {
+  const [shut, setShut] = useState<Set<string>>(() => new Set());
+  return (
+    <ul className="file-tree">
+      {nodes.map((n) => (
+        <TreeRow
+          key={n.path}
+          name={n.name}
+          title={n.file?.status ? `${n.path} (${n.file.status})` : n.path}
+          dir={!n.file}
+          open={!shut.has(n.path)}
+          current={current === n.path}
+          depth={depth}
+          onClick={() => (n.file ? onOpen(n.file) : setShut(toggled(shut, n.path)))}
+        >
+          <ChangedFileTree nodes={n.children} depth={depth + 1} current={current} onOpen={onOpen} />
+        </TreeRow>
+      ))}
+    </ul>
+  );
+}
+
+// The files `branch` of the repository at `cwd` changed since it left its base branch, read once when it is shown. They
+// come from git, not the disk, as the branch may not be checked out anywhere.
+export function BranchFileTree({ cwd, branch, current, onOpen }: { cwd: string; branch: string; current?: string; onOpen: (f: ChangedFile) => void }) {
+  const [files, setFiles] = useState<ChangedFile[] | string | null>(null);
+  useEffect(() => {
+    let live = true;
+    invoke<{ base: string; files: ChangedFile[] }>("branch_changes", { cwd, branch }).then(
+      (c) => live && setFiles(c.files),
+      (e) => live && setFiles(String(e)),
+    );
+    return () => void (live = false);
+  }, [cwd, branch]);
+  const nodes = useMemo(() => (Array.isArray(files) ? buildPathTree(files) : []), [files]);
+  if (!nodes.length) return <TreeNote depth={1} text={files === null ? "Loading…" : typeof files === "string" ? files : "This branch changes no files."} />;
+  return <ChangedFileTree nodes={nodes} depth={1} current={current} onOpen={onOpen} />;
 }
 
 // The artifact webview's calls, one at a time, so a hide never lands after the show that followed it.

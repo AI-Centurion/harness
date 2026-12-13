@@ -7,7 +7,7 @@ import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBo
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
-import { FileTree, toggled } from "./files";
+import { BranchFileTree, FileTree, toggled } from "./files";
 
 const usagePercent = (u: number) => (u === 0 ? "none" : u < 1 ? "less than 1%" : `about ${Math.round(u)}%`);
 const usageText = ([fiveHour, week]: [number, number]) =>
@@ -1239,15 +1239,40 @@ function ArtifactsGroup({ project, sessionId, open, rowKey, view, onView }: { pr
 
 // The pull request row stands for its branch; while pull requests load or fail, all branches show.
 // shortcut: a pull request from a fork with the same branch name also hides the local branch.
-function renderBranchRows(repoList: FolderRepo[], pre: (cwd: string) => string) {
-  return repoList.flatMap((r) =>
-    r.branches
-      .filter((b) => !prCache.get(r.cwd)?.some((p) => p.headRefName === b.name))
-      .map((b) => (
-        <li key={formatBranchKey(r.cwd, b.name)} className="item branch" title={b.name}>
-          <span className="label">{`${pre(r.cwd)}${b.name}`}</span>
-        </li>
-      )),
+const listBranches = (repoList: FolderRepo[]) =>
+  repoList.flatMap((r) => r.branches.filter((b) => !prCache.get(r.cwd)?.some((p) => p.headRefName === b.name)).map((b) => ({ cwd: r.cwd, name: b.name })));
+
+type BranchRowsProps = { branches: { cwd: string; name: string }[]; pre: (cwd: string) => string; rowKey: string; view: View | null; onView: (v: View) => void };
+
+// The Branches group's rows: a branch's name shows or hides the files it changed; a file shows its diff in the main area.
+function BranchRows({ branches, pre, rowKey, view, onView }: BranchRowsProps) {
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  return (
+    <ul>
+      {branches.flatMap(({ cwd, name }) => {
+        const key = formatBranchKey(cwd, name);
+        const on = expanded.has(key);
+        const label = `${on ? "Hide" : "Show"} the files changed on ${name}`;
+        const current = view?.session === rowKey && view.cwd === cwd && view.branch === name ? view.file : undefined;
+        return [
+          <li key={key} className="item branch" title={name}>
+            <button className="label toggle" aria-expanded={on} aria-label={label} title={label} onClick={() => setExpanded(toggled(expanded, key))}>
+              {`${pre(cwd)}${name}`}
+            </button>
+          </li>,
+          on && (
+            <li key={`${key}\nfiles`}>
+              <BranchFileTree
+                cwd={cwd}
+                branch={name}
+                current={current}
+                onOpen={(f) => onView({ session: rowKey, cwd, branch: name, file: f.path, from: f.status === "renamed" ? f.from : undefined, label: `${baseName(f.path)} on ${name}` })}
+              />
+            </li>
+          ),
+        ];
+      })}
+    </ul>
   );
 }
 
@@ -1334,7 +1359,7 @@ function SessionPanel(props: SessionPanelProps) {
   const running = workers.filter((w) => w.worker_pane);
   const reposKnown = cwds.every((cwd) => cwd in repos);
   const filesKnown = cwds.every((cwd) => cwd in filesBy);
-  const branches = renderBranchRows(repoList, pre);
+  const branches = listBranches(repoList);
   const trees = useFileTrees(project, rowKey, view, onView);
   const worktreeCount = repoList.reduce((n, r) => n + listShownTrees(r, workers).length, 0);
   // While Working trees is collapsed, each held tree shows under its agent instead.
@@ -1389,7 +1414,7 @@ function SessionPanel(props: SessionPanelProps) {
         />
         <ArtifactsGroup project={project} sessionId={session?.sessionId} open={open} rowKey={rowKey} view={view} onView={onView} />
         <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, branches.length)}>
-          <ul>{branches}</ul>
+          <BranchRows branches={branches} pre={pre} rowKey={rowKey} view={view} onView={onView} />
         </Group>
         <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
           <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
