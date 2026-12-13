@@ -866,7 +866,48 @@ fn command_tail_reads_the_prompt_file_then_adds_each_working_tree_once() {
 
 /// What `list_all` gives a worker: why it is blocked, from its question, its stop record and whether it can be moved.
 fn blocked(asking: bool, stop: Option<&str>, on_auto: bool, limited: bool, next_limited: bool) -> Option<String> {
-    super::sessions::blocked_reason(asking, stop, moves_off_limit(on_auto, limited, next_limited))
+    super::sessions::blocked_reason(asking, stop, moves_off_limit(on_auto, limited, next_limited), false)
+}
+
+#[test]
+fn a_worker_whose_turn_ended_without_a_report_is_blocked() {
+    let reason = |asking, stop, stopped| super::sessions::blocked_reason(asking, stop, false, stopped);
+    assert_eq!(reason(false, None, true).as_deref(), Some("Stopped without a report"));
+    assert_eq!(reason(false, None, false), None);
+    // A question or a failed turn says more about why it stopped.
+    assert_eq!(reason(true, None, true).as_deref(), Some("Waiting for your answer"));
+    assert_eq!(reason(false, Some("server_error"), true).as_deref(), Some("Stopped by an error (server error)"));
+    // A worker Harness can move off its usage limit is not blocked by the limit, but it still stopped without a report.
+    assert_eq!(super::sessions::blocked_reason(false, Some("rate_limit"), true, true), None);
+}
+
+#[test]
+fn a_turns_end_counts_until_its_transcript_goes_on() {
+    let dir = std::env::temp_dir().join(format!("harness-end-{}", uuid::Uuid::new_v4()));
+    let (usage, records) = (dir.join("usage"), dir.join("records"));
+    std::fs::create_dir_all(usage.join("ends")).unwrap();
+    std::fs::create_dir_all(&records).unwrap();
+    let id = "0f6c2b1e-0000-4000-8000-000000000002";
+    let line = |kind: &str, time: &str| json!({"type": kind, "timestamp": time, "message": {"model": "claude-opus", "content": "x"}}).to_string() + "\n";
+    // No record: the turn has not ended.
+    assert!(!crate::usage::turn_ended(&usage, &records, id));
+    // 2026-01-01T00:00:00Z is 1767225600.
+    let transcript = line("user", "2026-01-01T00:00:00Z") + &line("assistant", "2026-01-01T00:00:10Z");
+    std::fs::write(records.join(format!("{id}.jsonl")), &transcript).unwrap();
+    std::fs::write(usage.join("ends").join(id), "1767225611.5").unwrap();
+    assert!(crate::usage::turn_ended(&usage, &records, id));
+    assert!(crate::usage::turn_ended(&usage, &records, id), "reading the record keeps it");
+    // The next prompt is written after the turn's end: the record is forgotten.
+    std::fs::write(records.join(format!("{id}.jsonl")), transcript + &line("user", "2026-01-01T00:01:00Z")).unwrap();
+    assert!(!crate::usage::turn_ended(&usage, &records, id));
+    assert!(!usage.join("ends").join(id).exists());
+    // A restart on another account forgets it too.
+    std::fs::write(usage.join("ends").join(id), "1767225700").unwrap();
+    crate::usage::clear_stop(&usage, id);
+    assert!(!usage.join("ends").join(id).exists());
+    // A name that is not a session id is never read.
+    assert!(!crate::usage::turn_ended(&usage, &records, "../x"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

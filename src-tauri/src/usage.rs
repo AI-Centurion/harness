@@ -1,8 +1,10 @@
 //! Each Claude account's usage limits, as Claude Code reports them, in one file per account in a folder of the app's
-//! data folder. The app binary itself is the status line and the `StopFailure` hook of every Claude session it starts
-//! (`harness statusline <folder>`, `harness limit-hit <folder>` and `harness stop-failure <folder>`, see `settings`); the
-//! account comes from the session's `HARNESS_ACCOUNT` (see `tmux::set_account`). The files hold percentages and times
-//! only, and in `stops`, the time and error type of each session's last failed turn (see `stop_failure`). No Tauri.
+//! data folder. The app binary itself is the status line and the `StopFailure` and `Stop` hook of every Claude session it
+//! starts (`harness statusline <folder>`, `harness limit-hit <folder>`, `harness stop-failure <folder>` and
+//! `harness turn-end <folder>`, see `settings`); the account comes from the session's `HARNESS_ACCOUNT` (see
+//! `tmux::set_account`). The files hold percentages and times only, in `stops` the time and error type of each session's
+//! last failed turn (see `stop_failure`), and in `ends` the time each session's last turn ended (see `turn_ended`).
+//! No Tauri.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -21,8 +23,8 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// The `--settings` JSON that makes the running binary the status line, the rate-limit hook and the hook of every other
-/// failed turn, writing into `dir`, and lets sandboxed commands reach the secrets socket.
+/// The `--settings` JSON that makes the running binary the status line, the rate-limit hook, the hook of every other
+/// failed turn and the hook of every turn's end, writing into `dir`, and lets sandboxed commands reach the secrets socket.
 pub fn settings(dir: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let run = |what: &str| {
@@ -38,6 +40,9 @@ pub fn settings(dir: &Path) -> Result<String, String> {
             { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": run("limit-hit") }] },
             // No matcher: every error type, the usage limit too.
             { "hooks": [{ "type": "command", "command": run("stop-failure") }] }
+        ], "Stop": [
+            // The end of every turn that did not fail.
+            { "hooks": [{ "type": "command", "command": run("turn-end") }] }
         ] },
         // So `harness secret request` reaches the app from a sandboxed Bash command.
         "sandbox": { "network": { "allowUnixSockets": crate::secrets::socket_paths() } }
@@ -81,6 +86,10 @@ pub fn run(what: &str, dir: &Path) -> i32 {
             record_failed_turn(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
             0
         }
+        "turn-end" => {
+            record_turn_end(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
+            0
+        }
         _ => {
             let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
             if let Some(a) = account {
@@ -105,6 +114,14 @@ fn record_failed_turn(dir: &Path, data: &Value) {
     let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     write(&stop_file(dir, id), &format!("{at} {error}"));
+}
+
+/// Writes the time the turn the `Stop` hook's input `data` reports ended, for its session. In its own folder, so a
+/// turn's end never replaces a failure's record.
+fn record_turn_end(dir: &Path, data: &Value) {
+    let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) else { return };
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    write(&end_file(dir, id), &at.to_string());
 }
 
 /// Writes `account`'s usage from the status line's input `data`, when it has `rate_limits`: only the two windows'
@@ -195,6 +212,10 @@ fn stop_file(dir: &Path, session: &str) -> PathBuf {
     dir.join("stops").join(session)
 }
 
+fn end_file(dir: &Path, session: &str) -> PathBuf {
+    dir.join("ends").join(session)
+}
+
 /// The error type (`rate_limit`, `server_error`, …) of session `session`'s last failed turn, while nothing came after
 /// it: its transcript in `records` (`sessions::records_dir`) holds no prompt or reply newer than the failure. One that
 /// did is forgotten.
@@ -213,10 +234,27 @@ pub fn stop_failure(dir: &Path, records: &Path, session: &str) -> Option<String>
     Some(error.to_string())
 }
 
-/// Forgets session `session`'s failed turn, once Harness has started it again on another account.
+/// Whether session `session`'s last turn ended and nothing came after it: its transcript in `records`
+/// (`sessions::records_dir`) holds no prompt or reply newer than the turn's end. One that did is forgotten.
+pub fn turn_ended(dir: &Path, records: &Path, session: &str) -> bool {
+    if !is_session_id(session) {
+        return false;
+    }
+    let path = end_file(dir, session);
+    let Some(at) = std::fs::read_to_string(&path).ok().and_then(|t| t.trim().parse::<f64>().ok()) else { return false };
+    if crate::sessions::active_since(&records.join(format!("{session}.jsonl")), at) {
+        let _ = std::fs::remove_file(&path);
+        return false;
+    }
+    true
+}
+
+/// Forgets session `session`'s failed turn and the end of its last turn, once Harness has started it again on another
+/// account.
 pub fn clear_stop(dir: &Path, session: &str) {
     if is_session_id(session) {
         let _ = std::fs::remove_file(stop_file(dir, session));
+        let _ = std::fs::remove_file(end_file(dir, session));
     }
 }
 
@@ -511,6 +549,25 @@ mod tests {
         files.sort();
         assert_eq!(files, ["new.hit", "work.hit", "work.json"]);
         assert!(!folder.join("x.hit").exists());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn turn_end_writes_the_time_the_sessions_turn_ended_apart_from_its_failures() {
+        let folder = case("turn-end");
+        let usage = folder.join("usage");
+        let end = |input: &[u8]| harness(&folder, "turn-end", None, input);
+        let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        assert_eq!(end(json!({"session_id": "abc-123"}).to_string().as_bytes()), 0);
+        let after = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        let at: f64 = read(usage.join("ends/abc-123")).unwrap().parse().unwrap();
+        assert!(before <= at && at <= after, "{at}");
+        assert!(!usage.join("stops").exists(), "a turn's end is not a failure");
+        // A session id that cannot be Claude Code's, or input that is not JSON: nothing is written.
+        assert_eq!(end(json!({"session_id": "../x"}).to_string().as_bytes()), 0);
+        assert_eq!(end(b"{not json"), 0);
+        let files: Vec<_> = std::fs::read_dir(usage.join("ends")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        assert_eq!(files, ["abc-123"]);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
