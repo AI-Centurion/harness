@@ -240,7 +240,7 @@ export default function App() {
   const newFocus = useRefocus();
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
-  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, openWorker, workerAsked, projectWorkers, workerRows, queueCall } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
+  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
 
   // Capture phase on the window, so the shortcut works inside a terminal and never reaches xterm.
   useEffect(() => {
@@ -564,21 +564,16 @@ export default function App() {
       return false;
     }
   }
-  // Opens the conversation that settles clarify item `id`, starting it on Opus the first time with `answers`, the user's
-  // answer to each of the triager's questions; false when it could not.
-  async function openClarify(id: number, answers?: string[]) {
-    try {
-      const item = await invoke<QueueItem>("open_clarify", { id, answers: answers ?? null });
-      setQueueError(null);
-      setAllQueue((w) => (w.some((i) => i.id === item.id) ? w : [...w, item]));
-      setBriefId(item.id);
-      setShowBrief(false);
-      return true;
-    } catch (e) {
-      setQueueError(String(e));
-      return false;
-    }
-  }
+  // A selected clarify item shows its conversation, which the back end starts as soon as the item reaches Clarify. When
+  // it has none (its start failed, or the item is from before), one starts on Opus now and shows once the queue lists it.
+  const clarifyStarting = briefItem?.state === "clarify" && !clarifyTalk ? briefItem.id : null;
+  useEffect(() => {
+    if (clarifyStarting === null) return;
+    invoke<QueueItem>("open_clarify", { id: clarifyStarting }).then(
+      (talk) => (setQueueError(null), setAllQueue((w) => (w.some((i) => i.id === talk.id) ? w : [...w, talk]))),
+      (e) => setQueueError(String(e)),
+    );
+  }, [clarifyStarting]);
   // The tmux session shown below an agent's tab bar (its Terminal tab); null shows the transcript.
   const [paneTerminal, setPaneTerminal] = useState<string | null>(null);
   useEffect(() => setPaneTerminal(null), [view, briefId, showBrief, selectedId, archivedItem]);
@@ -618,7 +613,7 @@ export default function App() {
       style={{ "--sidebar-w": `${sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
       <Sidebar {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, onPrs, cloudNote, setDialog, adds, removePath, load, loadTmux, setLoadError, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />
-      <MainPane {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, openClarify, startConversation }} />
+      <MainPane {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {context && !setup && !metricsShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} />}
       {context && newItemOpen && (
         <NewItemDialog

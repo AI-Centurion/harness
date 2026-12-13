@@ -111,8 +111,10 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   }, [contextId, queueReload]);
   const queueHere = queue.filter((i) => i.project_id === contextId);
   const briefItem = queueHere.find((i) => i.id === briefId);
+  // A clarify item's conversation, which puts the triager's questions to the user: selecting the item shows it.
+  const clarifyTalk = briefItem?.state === "clarify" ? workers.find((w) => w.state === "talking" && w.parent_id === briefItem.id && w.spawn_kind === "clarify") : undefined;
   // The open worker, also when its project's queue is not loaded yet.
-  const openWorker = showBrief ? undefined : workers.find((i) => i.id === briefId) ?? (briefItem && hasWorker(briefItem) ? briefItem : undefined);
+  const openWorker = showBrief ? undefined : workers.find((i) => i.id === briefId) ?? clarifyTalk ?? (briefItem && hasWorker(briefItem) ? briefItem : undefined);
   // A Claude Code dialog in the open worker's pane, such as a choice of model, which its transcript never holds.
   const workerPane = openWorker?.worker_pane;
   const [workerAsked, setWorkerAsked] = useState<Asked | null>(null);
@@ -143,5 +145,5 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
       setQueueReload((n) => n + 1);
     }
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, openWorker, workerAsked, projectWorkers, workerRows, queueCall };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall };
 }

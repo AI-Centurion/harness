@@ -243,7 +243,7 @@ function AskMenu({ production, onToggleProduction }: Pick<AskProps, "production"
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, openClarify, startConversation }: {
+export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, startConversation }: {
   navButtonRef: D["navButtonRef"];
   navOpen: boolean;
   openNav: D["openNav"];
@@ -308,7 +308,6 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
   setDeleteItem: Q["setDeleteItem"];
   setArchiveItem: Q["setArchiveItem"];
   personas: Persona[] | null;
-  openClarify: (id: number, answers?: string[]) => Promise<boolean>;
   startConversation: (p: Project, text: string, images: string[], model?: string) => Promise<boolean>;
 }) {
   function paneContent() {
@@ -349,7 +348,6 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
           onPr={(pr, cwd) => (context && setSelectedId(context.id), setView({ session: "project", pr, cwd }))}
-          onClarify={(answers) => openClarify(briefItem.id, answers)}
         />
       ) : (
         <p className="muted">This item is no longer in the queue.</p>
