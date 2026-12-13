@@ -250,6 +250,72 @@ fn a_brief_with_questions_waits_in_clarify_until_answered() {
     assert_eq!(queue_item(&conn, id).unwrap().state, "queued");
 }
 
+fn item_in(conn: &Connection, state: &str) -> i64 {
+    let p = create_project(conn, state).unwrap();
+    let id = add_proposed_queue_item(conn, &p.id, "Old text").unwrap();
+    conn.execute(r#"UPDATE queue_items SET state = ?2, clarify = '["Which list?"]', error = 'e' WHERE id = ?1"#, params![id, state]).unwrap();
+    id
+}
+
+fn hold_after_triage(conn: &Connection, id: i64) -> bool {
+    conn.query_row("SELECT hold_after_triage FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn edit_queue_text_replaces_a_proposed_tasks_text_and_leaves_it_proposed() {
+    let conn = open(":memory:").unwrap();
+    let id = item_in(&conn, "proposed");
+    assert!(edit_queue_text(&conn, id, "New text", "s1").unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.state.as_str(), item.text.as_str(), item.triager_session_id), ("proposed", "New text", None));
+    assert!(!hold_after_triage(&conn, id));
+}
+
+#[test]
+fn edit_queue_text_sends_a_queued_held_or_clarify_task_back_to_triage() {
+    let conn = open(":memory:").unwrap();
+    for state in ["queued", "hold", "clarify"] {
+        let id = item_in(&conn, state);
+        assert!(edit_queue_text(&conn, id, "New text", "s1").unwrap(), "{state}");
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.text.as_str(), item.triager_session_id.as_deref()), ("triaging", "New text", Some("s1")), "{state}");
+        assert_eq!((item.clarify.len(), item.error), (0, None), "{state}");
+        assert_eq!(hold_after_triage(&conn, id), state == "hold", "{state}");
+    }
+}
+
+#[test]
+fn edit_queue_text_refuses_a_task_no_longer_waiting_and_keeps_its_text() {
+    let conn = open(":memory:").unwrap();
+    for state in ["working", "checks", "triaging", "failed", "work_failed", "stopped", "talking"] {
+        let id = item_in(&conn, state);
+        assert!(!edit_queue_text(&conn, id, "New text", "s1").unwrap(), "{state}");
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.text.as_str()), (state, "Old text"), "{state}");
+    }
+}
+
+#[test]
+fn a_held_task_edited_goes_back_on_hold_once_triaged_even_after_questions() {
+    let conn = open(":memory:").unwrap();
+    let id = item_in(&conn, "hold");
+    assert!(edit_queue_text(&conn, id, "New text", "s1").unwrap());
+    let questions = [crate::sessions::Ask { question: "Which list?".into(), header: String::new(), options: vec![], multi_select: false }];
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &questions };
+    assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
+    assert_eq!(queue_item(&conn, id).unwrap().state, "clarify");
+    assert!(hold_after_triage(&conn, id));
+    assert!(answer_clarify(&conn, id, "The archive list", "s2").unwrap());
+    assert!(finish_triage(&conn, id, "s2", &Brief { clarify: &[], ..brief }).unwrap());
+    assert_eq!(queue_item(&conn, id).unwrap().state, "hold");
+    assert!(!hold_after_triage(&conn, id));
+    // Held only once: put back in the queue and edited again, it returns to the queue.
+    set_queue_state(&conn, id, "queued").unwrap();
+    assert!(edit_queue_text(&conn, id, "Newer text", "s3").unwrap());
+    assert!(finish_triage(&conn, id, "s3", &Brief { clarify: &[], ..brief }).unwrap());
+    assert_eq!(queue_item(&conn, id).unwrap().state, "queued");
+}
+
 #[test]
 fn a_brief_wrong_report_waits_in_clarify_with_the_report_until_answered() {
     let conn = open(":memory:").unwrap();
