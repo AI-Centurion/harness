@@ -161,12 +161,13 @@
 
 /* The Working row's band spans the whole row, its select included. */
 .queue-section-head.queue-heading-working {
-  padding: 0 12px 4px 0;
+  padding: 4px 12px 4px 0;
   color: var(--ok);
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 .queue-section-head.queue-heading-working h3 {
+  padding-top: 0;
   background: none;
 }
 
