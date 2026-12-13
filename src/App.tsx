@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
 import { AssistantView, LogView } from "./log";
 import { AccountUsageRows, Updates } from "./about";
-import { BreakAlert, HandsOnTime, type Settings, SettingsDialog, Setup } from "./settings";
+import { BreakAlert, HandsOnTime, NewPluginAlert, type Settings, SettingsDialog, Setup } from "./settings";
 import { PairPhoneDialog, PhoneWelcome } from "./phone";
 import { MetricsPane } from "./metrics";
 import { ArchiveItemDialog, BriefView, DeleteItemDialog, itemRank, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
@@ -818,7 +818,7 @@ export default function App() {
   useEffect(() => {
     invoke<Settings>("get_settings").then((s) => {
       setRelevantPrsOnly(s.relevant_prs_only);
-      setPersonas(s.personas.personas);
+      setPersonas(workPersonas(s.personas.personas));
     }, () => {});
     // The per-project ids of the "Only Relevant PRs" menu switch this setting replaced.
     try {
@@ -1788,12 +1788,13 @@ export default function App() {
         {settingsOpen && (
           <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => {
               setRelevantPrsOnly(s.relevant_prs_only);
-              setPersonas(s.personas.personas);
+              setPersonas(workPersonas(s.personas.personas));
             }} />
         )}
         <AccountUsageRows />
         {!isRemote && <HandsOnTime />}
         {!isRemote && <BreakAlert />}
+        {!isRemote && <NewPluginAlert />}
         <Updates />
       </aside>
       <ResizeHandle label="Sidebar width" side="left" value={sidebarWidth} min={260} max={520} set={setSidebarWidth} />
