@@ -98,6 +98,7 @@
 
 /* Images added to a message (ImageField), above its field. */
 .images {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -115,11 +116,26 @@
   border-radius: 4px;
 }
 
-.image > .zoom-open > img,
 .image-empty {
   width: 48px;
   height: 48px;
   flex: none;
+  border-radius: 3px;
+  background: var(--hover);
+}
+
+/* A pasted image keeps its shape at a fixed height; one wider than 70% of the field is cropped. */
+.image > .zoom-open {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 70cqw;
+}
+
+.image > .zoom-open > img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 48px;
   object-fit: cover;
   border-radius: 3px;
   background: var(--hover);
