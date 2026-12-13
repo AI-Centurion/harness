@@ -168,6 +168,7 @@ function SettingsForm<T>({
   const titleId = useId();
   const [values, setValues] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Focus goes back here on close; done by hand because xterm's hidden textarea may not get it back.
   // Read during the first render, so StrictMode's second effect run cannot replace it.
@@ -180,12 +181,15 @@ function SettingsForm<T>({
   }, [before]);
 
   async function submit() {
-    if (!values) return;
+    if (!values || saving) return;
+    setSaving(true);
+    setError(null);
     try {
       await save(values);
       dialog.current?.close();
     } catch (e) {
       setError(String(e));
+      setSaving(false);
     }
   }
 
@@ -195,17 +199,19 @@ function SettingsForm<T>({
       className="connect settings"
       aria-labelledby={titleId}
       onClose={onClose}
+      // Escape would close the dialog before the save finishes.
+      onCancel={(e) => saving && e.preventDefault()}
     >
       <h2 id={titleId}>{title}</h2>
       {children(values, setValues)}
       {error && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
         {actions?.(values, setValues)}
-        <button className="close" onClick={() => dialog.current?.close()}>
+        <button className="close" disabled={saving} onClick={() => dialog.current?.close()}>
           Cancel
         </button>
-        <button className="close" disabled={!values} data-primary onClick={submit}>
-          Save
+        <button className="close" disabled={!values || saving} data-primary onClick={submit}>
+          {saving ? "Saving…" : "Save"}
         </button>
       </div>
     </dialog>
