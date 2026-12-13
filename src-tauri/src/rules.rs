@@ -24,6 +24,7 @@ const PAST: &[&str] = &[
     prompts::text(include_str!("../../prompts/past-rules/010.md")),
     prompts::text(include_str!("../../prompts/past-rules/011.md")),
     prompts::text(include_str!("../../prompts/past-rules/012.md")),
+    prompts::text(include_str!("../../prompts/past-rules/013.md")),
 ];
 
 /// The setting holding the default the last rules conversation was opened for.
@@ -36,21 +37,45 @@ pub fn sync(c: &Connection, dir: &Path, talk: bool) -> Result<Option<String>, St
     let Some(saved) = db::get_setting(c, "rules")? else { return Ok(None) };
     // Settings may save the text with or without its last newline.
     let saved = saved.trim_end();
-    let default = tmux::DEFAULT_RULES.trim_end();
-    if saved == default {
+    if saved == tmux::DEFAULT_RULES.trim_end() {
         return Ok(None);
     }
-    if PAST.iter().any(|p| p.trim_end() == saved) {
-        tmux::write_rules(dir, "rules.md", tmux::DEFAULT_RULES)?;
-        db::set_setting(c, "rules", tmux::DEFAULT_RULES)?;
+    if is_past_default(saved) {
+        install_default(c, dir)?;
         return Ok(None);
     }
-    if !talk || db::get_setting(c, TALK_FOR)?.as_deref() == Some(tmux::DEFAULT_RULES) {
+    if !talk {
         return Ok(None);
     }
-    let text = prompts::fill(prompts::text(include_str!("../../prompts/rules-talk.md")), &[("diff", diff(saved, default)?.trim_end())]);
+    start_talk_once(c, saved)
+}
+
+/// Whether `saved` (trimmed) is a default Harness shipped before this one.
+fn is_past_default(saved: &str) -> bool {
+    PAST.iter().any(|p| p.trim_end() == saved)
+}
+
+/// Saves the current default as the rules, in `rules.md` under `dir` and in the settings.
+fn install_default(c: &Connection, dir: &Path) -> Result<(), String> {
+    tmux::write_rules(dir, "rules.md", tmux::DEFAULT_RULES)?;
+    db::set_setting(c, "rules", tmux::DEFAULT_RULES)
+}
+
+/// The first message of a conversation about the current default, unless one was already opened for it; records
+/// that it was.
+fn start_talk_once(c: &Connection, saved: &str) -> Result<Option<String>, String> {
+    if db::get_setting(c, TALK_FOR)?.as_deref() == Some(tmux::DEFAULT_RULES) {
+        return Ok(None);
+    }
+    let text = talk_message(saved)?;
     db::set_setting(c, TALK_FOR, tmux::DEFAULT_RULES)?;
     Ok(Some(text))
+}
+
+/// The rules conversation's first message, showing the diff from `saved` to the current default.
+fn talk_message(saved: &str) -> Result<String, String> {
+    let changes = diff(saved, tmux::DEFAULT_RULES.trim_end())?;
+    Ok(prompts::fill(prompts::text(include_str!("../../prompts/rules-talk.md")), &[("diff", changes.trim_end())]))
 }
 
 /// A unified diff from `old` (the user's rules) to `new` (the new default), by `diff -u`.
