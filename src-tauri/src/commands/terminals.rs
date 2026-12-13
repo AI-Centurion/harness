@@ -93,7 +93,7 @@ pub(crate) fn tmux_sessions() -> Vec<String> {
 
 #[tauri::command]
 pub(crate) fn list_remote_sessions(app: AppHandle) -> Result<Vec<sessions::Session>, String> {
-    Ok(sessions::list(&home(&app)?.join(".claude")))
+    Ok(sessions::list(&home(&app)?.join(".claude"), &crate::commands::settings::usage_dir(&app)?))
 }
 
 /// The assistant's session for its conversation page, with no pane while one of Claude Code's choices shows in
