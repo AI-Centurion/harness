@@ -1024,7 +1024,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         name={w.label}
         intent={w.step ?? undefined}
         working={w.agent_working}
-        kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" />}
+        kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} />}
         mark={w.waiting ? <SadPanda reason={w.waiting} /> : undefined}
         waiting={!w.agent_working}
         waitingLabel={describeWorkerWait(w)}
