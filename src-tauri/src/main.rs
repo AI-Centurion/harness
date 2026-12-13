@@ -11,6 +11,7 @@ mod files;
 mod git;
 mod notify;
 mod personas;
+mod plugins;
 mod prompts;
 mod push;
 mod queue;
@@ -241,6 +242,9 @@ fn main() {
             commands::projects::folder_repos,
             commands::settings::get_settings,
             commands::settings::save_settings,
+            commands::settings::get_plugins,
+            commands::settings::pending_plugins,
+            commands::settings::decide_plugin,
             commands::settings::get_project_settings,
             commands::settings::save_project_settings,
             commands::settings::get_project_state,

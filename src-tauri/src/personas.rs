@@ -1,9 +1,11 @@
-//! Personas: the agent types queue workers and conversations run as (queue.rs). Each is a Claude Code agent definition
-//! (name, description, model, a short tool list, and instructions that replace the default system prompt), so an
-//! agent starts with a much smaller context than one with every tool. The defaults are the files in
-//! `prompts/personas/` in this repository, copied into the settings table at first start; the table holds the user's edits.
-//! The JSON for `claude --agents` is written to the data folder, where each worker's command reads it.
-//! No Tauri.
+//! Personas: every kind of agent Harness starts. Most are the agent types queue workers and conversations run as
+//! (queue.rs): each a Claude Code agent definition (name, description, model, a short tool list, and instructions that
+//! replace the default system prompt), so an agent starts with a much smaller context than one with every tool. The
+//! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge and the assistant, whose
+//! instructions and model the user can change, but whose name and tools Harness fixes, since their answers must keep
+//! the shape Harness reads. The defaults are the files in `prompts/personas/` in this repository, copied into the
+//! settings table at first start; the table holds the user's edits. The JSON for `claude --agents` is written to the
+//! data folder, where each worker's command reads it. No Tauri.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +20,18 @@ const DEFAULTS: &[&str] = &[
     include_str!("../../prompts/personas/coder.md"),
     include_str!("../../prompts/personas/simple-coder.md"),
     include_str!("../../prompts/personas/chat.md"),
+    include_str!("../../prompts/personas/triager.md"),
+    include_str!("../../prompts/personas/context-mapper.md"),
+    include_str!("../../prompts/personas/judge.md"),
+    include_str!("../../prompts/personas/assistant.md"),
 ];
+
+/// The roles of Harness's own agents, each the `role` of one shipped default.
+pub const TRIAGER: &str = "triager";
+pub const MAPPER: &str = "context-mapper";
+pub const JUDGE: &str = "judge";
+pub const ASSISTANT: &str = "assistant";
+pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, ASSISTANT];
 
 /// Defaults no longer shipped: the conversation personas that `chat` replaced.
 const RETIRED: &[&str] = &["researcher", "actor"];
@@ -32,6 +45,16 @@ pub struct Persona {
     /// Comma-separated tool names; empty for every tool.
     pub tools: String,
     pub body: String,
+    /// One of ROLES for Harness's own agents, empty for an agent type workers and conversations run as.
+    #[serde(default)]
+    pub role: String,
+}
+
+impl Persona {
+    /// The tools as `claude --tools` takes them: names separated by commas, without spaces.
+    pub fn tool_flag(&self) -> String {
+        self.tools.split(',').map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(",")
+    }
 }
 
 /// What the database holds. A default's base is the shipped text the user's copy was last brought up to date with;
@@ -50,7 +73,7 @@ pub struct Store {
 /// is read as a JSON string.
 pub fn parse(text: &str) -> Option<Persona> {
     let (head, body) = text.strip_prefix("---\n")?.split_once("\n---\n")?;
-    let mut p = Persona { name: String::new(), description: String::new(), model: String::new(), tools: String::new(), body: body.trim().to_string() };
+    let mut p = Persona { name: String::new(), description: String::new(), model: String::new(), tools: String::new(), body: body.trim().to_string(), role: String::new() };
     for line in head.lines() {
         let Some((key, value)) = line.split_once(':') else { continue };
         let value = value.trim();
@@ -60,6 +83,7 @@ pub fn parse(text: &str) -> Option<Persona> {
             "description" => p.description = value,
             "model" => p.model = value,
             "tools" => p.tools = value,
+            "role" => p.role = value,
             _ => {}
         }
     }
@@ -89,6 +113,13 @@ pub fn reconcile(shipped: &[Persona], stored: Option<Store>) -> Store {
         s.newer.remove(*name);
     }
     update(shipped, |p| &p.name, &mut s.personas, &mut s.bases, &mut s.newer);
+    // Harness's own agents cannot go: one missing (from a store saved before it shipped as a persona) comes back.
+    for d in shipped.iter().filter(|d| !d.role.is_empty()) {
+        if !s.personas.iter().any(|p| p.role == d.role) {
+            s.personas.push(d.clone());
+            s.bases.insert(d.name.clone(), d.clone());
+        }
+    }
     s
 }
 
@@ -135,6 +166,12 @@ pub fn load(c: &Connection) -> Result<Store, String> {
     Ok(load_store(c)?.unwrap_or_else(|| reconcile(&defaults(), None)))
 }
 
+/// The persona of Harness's agent `role` (one of ROLES): the user's copy, else the shipped default.
+pub fn role(c: &Connection, role: &str) -> Result<Persona, String> {
+    let mine = load(c)?.personas.into_iter().find(|p| p.role == role);
+    mine.or_else(|| defaults().into_iter().find(|p| p.role == role)).ok_or_else(|| format!("No persona has the role {role}."))
+}
+
 /// Saves the user's personas. `pending` names the newer defaults the user has not chosen for yet; for each newer
 /// default no longer pending, the choice was made (the user's copy or the new default is in `personas`), so it
 /// becomes the base.
@@ -151,9 +188,11 @@ pub fn save(c: &Connection, personas: Vec<Persona>, pending: &[String]) -> Resul
 }
 
 /// The JSON for Claude Code's `--agents`: each persona's description, instructions, and its model and tools when set.
+/// Harness's own agents are left out: no worker or conversation runs as one.
 pub fn agents_json(personas: &[Persona]) -> String {
     let all: serde_json::Map<String, serde_json::Value> = personas
         .iter()
+        .filter(|p| p.role.is_empty())
         .map(|p| {
             let mut a = serde_json::json!({ "description": p.description, "prompt": p.body });
             if !p.model.is_empty() {
@@ -197,7 +236,25 @@ pub fn validate(personas: &[Persona], models: &[&str]) -> Result<(), String> {
             return Err(format!("The tools of the persona {} must be on one line.", p.name));
         }
     }
+    // Harness reads its own agents' answers in a fixed shape, so each stays, under its name and with its tools.
+    for d in defaults().iter().filter(|d| !d.role.is_empty()) {
+        match personas.iter().find(|p| p.role == d.role) {
+            None => return Err(format!("The persona {} is one of Harness's own agents and cannot be deleted.", d.name)),
+            Some(p) if p.name != d.name || p.tools != d.tools => {
+                return Err(format!("The persona {} is one of Harness's own agents: its name and tools cannot change.", d.name));
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(p) = personas.iter().find(|p| !p.role.is_empty() && !ROLES.contains(&p.role.as_str())) {
+        return Err(format!("The persona {} has an unknown role, {}.", p.name, p.role));
+    }
     Ok(())
+}
+
+/// The personas a queue item or a conversation can run as: all but Harness's own agents.
+pub fn for_work(personas: &[Persona]) -> impl Iterator<Item = &Persona> {
+    personas.iter().filter(|p| p.role.is_empty())
 }
 
 #[cfg(test)]

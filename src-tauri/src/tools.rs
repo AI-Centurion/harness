@@ -97,9 +97,6 @@ pub fn flags(app: &AppHandle) -> Result<String, String> {
     ))
 }
 
-/// Appended to the assistant's system prompt.
-pub const RULES: &str = crate::prompts::text(include_str!("../../prompts/assistant.md"));
-
 /// The config file Claude Code reads with `--mcp-config`. It holds the token, so only the user may read it.
 pub fn config_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(crate::commands::settings::data_dir(app)?.join("assistant-mcp.json"))
