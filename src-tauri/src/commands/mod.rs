@@ -4,3 +4,59 @@ pub(crate) mod prs;
 pub(crate) mod queue;
 pub(crate) mod settings;
 pub(crate) mod terminals;
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// Commands that stay on the main thread: both place a webview in the main window and must apply in call order
+    /// (see the shortcut note above `open_artifact`).
+    const MAIN_THREAD: [&str; 2] = ["open_artifact", "place_artifact"];
+
+    /// The names of the commands in `source` that are plain `fn`s with a bare `#[tauri::command]`.
+    fn main_thread_commands(source: &str) -> Vec<String> {
+        let mut lines = source.lines();
+        let mut found = Vec::new();
+        while let Some(line) = lines.next() {
+            if line.trim() != "#[tauri::command]" {
+                continue;
+            }
+            let Some(signature) = lines.by_ref().find(|l| !l.trim_start().starts_with("#[")) else { break };
+            if let Some(name) = signature.split_once(" fn ").filter(|_| !signature.contains("async fn")).map(|(_, rest)| rest) {
+                found.push(name.split('(').next().unwrap_or_default().to_string());
+            }
+        }
+        found
+    }
+
+    fn sources(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flat_map(|entry| {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    return sources(&path);
+                }
+                let is_test_file = path.file_name().is_some_and(|n| n == "tests.rs");
+                let is_rust = path.extension().is_some_and(|e| e == "rs");
+                if is_rust && !is_test_file { vec![std::fs::read_to_string(&path).unwrap()] } else { vec![] }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn finds_only_bare_commands_on_plain_fns() {
+        let source = "#[tauri::command]\npub(crate) fn a() {}\n#[tauri::command(async)]\npub(crate) fn b() {}\n\
+                      #[tauri::command]\npub(crate) async fn c() {}\n#[tauri::command]\n#[allow(unused)]\npub(crate) fn d(x: u8) {}\n\
+                      #[tauri::command]\n";
+        assert_eq!(main_thread_commands(source), ["a", "d"]);
+    }
+
+    #[test]
+    fn only_the_listed_commands_run_on_the_main_thread() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
+        let mut found: Vec<String> = sources(&dir).iter().flat_map(|s| main_thread_commands(s)).collect();
+        found.sort();
+        assert_eq!(found, MAIN_THREAD, "a plain `fn` command runs on the main thread; use `#[tauri::command(async)]`");
+    }
+}

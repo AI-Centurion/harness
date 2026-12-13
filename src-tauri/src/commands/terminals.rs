@@ -86,12 +86,12 @@ pub(crate) async fn start_assistant(app: AppHandle) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn tmux_sessions() -> Vec<String> {
     tmux::sessions()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_remote_sessions(app: AppHandle) -> Result<Vec<sessions::Session>, String> {
     Ok(sessions::list(&home(&app)?.join(".claude"), &crate::commands::settings::usage_dir(&app)?))
 }
@@ -118,7 +118,7 @@ pub(crate) async fn assistant_state(app: AppHandle) -> Result<Option<sessions::A
 }
 
 /// `pane`: the agent's tmux pane (`%<number>`), read for a call it shows running before the transcript has it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn transcript_log(app: AppHandle, session_id: String, transcript: String, pane: Option<String>) -> Result<Vec<sessions::Entry>, String> {
     let running = pane.as_deref().and_then(tmux::running_command);
     let mut log = sessions::transcript_log(&home(&app)?.join(".claude"), &session_id, &transcript, running.as_deref())?;
@@ -130,7 +130,7 @@ pub(crate) fn transcript_log(app: AppHandle, session_id: String, transcript: Str
 }
 
 /// What queue item `item_id`'s agent was started with, for its Raw prompt tab (queue.rs `raw_prompt`).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn raw_prompt(app: AppHandle, item_id: i64) -> Result<String, String> {
     queue::raw_prompt(&app, item_id)
 }
@@ -276,7 +276,7 @@ pub(crate) async fn pane_dialog(app: AppHandle, pane: String) -> Result<Option<s
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_terminal(
     terms: State<Terminals>,
     id: String,
@@ -290,17 +290,17 @@ pub(crate) fn open_terminal(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn write_terminal(terms: State<Terminals>, id: String, data: String) -> Result<(), String> {
     terms.write(&id, data.as_bytes())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn resize_terminal(terms: State<Terminals>, id: String, rows: u16, cols: u16) -> Result<(), String> {
     terms.resize(&id, rows, cols)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn close_terminal(terms: State<Terminals>, id: String) -> Result<(), String> {
     terms.close(&id)
 }
@@ -323,7 +323,7 @@ fn setup_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// Starts the temporary Claude Code session that installs what is missing, in a terminal of its own (not tmux).
 /// `missing` names checklist items; only those the app knows reach the first prompt.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_setup_terminal(
     app: AppHandle,
     terms: State<Terminals>,
@@ -340,7 +340,7 @@ pub(crate) fn open_setup_terminal(
 }
 
 /// Runs `gh auth login` in the setup terminal, in place of the Claude Code session, for the user to answer.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_gh_login(
     app: AppHandle,
     terms: State<Terminals>,
@@ -356,7 +356,7 @@ pub(crate) fn open_gh_login(
 }
 
 /// Ends the setup session and removes its folder if it is empty.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn end_setup(app: AppHandle, terms: State<Terminals>) -> Result<(), String> {
     terms.close(SETUP_TERMINAL)?;
     // remove_dir refuses a folder with anything in it, which is then left for the user.
@@ -365,17 +365,17 @@ pub(crate) fn end_setup(app: AppHandle, terms: State<Terminals>) -> Result<(), S
 }
 
 /// The secrets agents are waiting for (see secrets.rs): name and reason, never a value.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn secret_requests() -> Vec<secrets::Request> {
     secrets::requests()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_secret(id: String, value: String) -> Result<(), String> {
     secrets::save(&id, &value)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn cancel_secret(id: String) {
     secrets::cancel(&id)
 }

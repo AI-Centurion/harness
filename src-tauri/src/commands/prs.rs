@@ -71,7 +71,7 @@ fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<ser
 }
 
 /// The judge's verdicts on open pull requests (queue.rs `judge_prs`), for the 🤖 on those it may merge.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pr_verdicts(db: State<'_, Db>) -> Result<Vec<db::Verdict>, String> {
     with_db(&db, db::verdicts)
 }
@@ -110,7 +110,7 @@ pub(crate) fn prefetch_pr_view(app: &AppHandle, cwd: &str, number: u32) {
 
 /// The view `pull_request_diff` last saved for pull request `number` in `cwd`, or null; never touches the network.
 /// A view saved by an older version has the raw `diff` and no `files`; it is parsed here, so it still draws.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn saved_pull_request_diff(db: State<'_, Db>, cwd: String, number: u32) -> Result<Option<serde_json::Value>, String> {
     let data = with_db(&db, |c| db::pr_view(c, &cwd, number.into()))?;
     Ok(data.and_then(|d| serde_json::from_str(&d).ok()).map(|mut pr: serde_json::Value| {
@@ -183,7 +183,7 @@ impl PendingMerges {
 /// `merge_head`; a failed fetch waits for the next one. `after_head` is the head commit before "Update and merge"
 /// updated the branch, empty if it did not: until GitHub shows a newer one, the state it shows is stale.
 /// Conflicts the merge leaves are queued here, as the view may be closed.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32, after_head: String) {
     static WAITS: AtomicU64 = AtomicU64::new(0);
     let wait = WAITS.fetch_add(1, Ordering::Relaxed);
@@ -252,7 +252,7 @@ fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>
 }
 
 /// Stops the wait to merge pull request `number` in `cwd`; its thread ends on its next check.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn cancel_wait_to_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) {
     let mut pending = pending.lock();
     if let Some(Pending::Waiting(_)) = pending.get(&(cwd.clone(), number)) {
@@ -262,7 +262,7 @@ pub(crate) fn cancel_wait_to_merge(pending: State<'_, PendingMerges>, cwd: Strin
 
 /// The wait to merge pull request `number` in `cwd`: null if there is none, `{state: "waiting"}`, or once it has ended,
 /// `{state: "merged", reviewer, note, conflicts}` or `{state: "failed", error}`, handed over once.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pending_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) -> Option<serde_json::Value> {
     let mut pending = pending.lock();
     match pending.get(&(cwd.clone(), number))? {
