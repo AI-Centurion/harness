@@ -854,12 +854,12 @@ function PluginMatrix({ settings, setSettings }: { settings: Settings; setSettin
   );
 }
 
-// Minutes (since the epoch) in which the Mac window had any mouse or keyboard input, kept for 10 hours across restarts.
+// Minutes (since the epoch) in which the Mac window had any mouse or keyboard input, kept for 24 hours across restarts.
 // A run of such minutes with no pause longer than BREAK_GAP minutes is continuous use; BREAK_AFTER minutes of it opens
 // the Take a break dialog. Closing that dialog starts the run again from there.
 const HANDS_ON_KEY = "handsOnMinutes";
 const BREAK_KEY = "breakTaken";
-const BREAK_MINUTES_KEY = "breakMinutes"; // minutes in which "I took a break" was answered, kept 10 hours
+const BREAK_MINUTES_KEY = "breakMinutes"; // minutes in which "I took a break" was answered, kept 24 hours
 const BREAK_GAP = 5;
 const BREAK_AFTER = 120;
 const handsOn = (() => {
@@ -874,7 +874,7 @@ const handsOn = (() => {
     mark() {
       const now = minute();
       if (minutes[minutes.length - 1] === now) return;
-      minutes = [...minutes.filter((m) => m > now - 600), now];
+      minutes = [...minutes.filter((m) => m > now - 1440), now];
       localStorage.setItem(HANDS_ON_KEY, JSON.stringify(minutes));
       listeners.forEach((l) => l());
     },
@@ -892,41 +892,47 @@ const handsOn = (() => {
     breaks: () => breaks,
     answer(took: boolean) {
       if (!took) return;
-      breaks = [...breaks.filter((b) => b > minute() - 600), minute()];
+      breaks = [...breaks.filter((b) => b > minute() - 1440), minute()];
       localStorage.setItem(BREAK_MINUTES_KEY, JSON.stringify(breaks));
       listeners.forEach((l) => l());
     },
   };
 })();
 
-// Under the Claude usage rows on the Mac: how many minutes of the last 10 hours had input in this window.
+// Under the Claude usage rows on the Mac: how many minutes of each hour of today had input in this window.
 // shortcut: the figure updates only when a new minute of input arrives, so it can stay high while the Mac sits idle.
 function HandsOnTime() {
   const minutes = useSyncExternalStore(handsOn.subscribe, handsOn.get);
   const breaks = handsOn.breaks();
-  // One bar per clock hour, the current one last. shortcut: the store keeps 600 minutes, so the oldest bar can be short.
-  const thisHour = Math.floor(Date.now() / 3_600_000);
-  const hours = Array.from({ length: 10 }, (_, i) => thisHour - 9 + i).map((h) => ({
-    h,
-    count: minutes.filter((m) => Math.floor(m / 60) === h).length,
-    breaks: breaks.filter((b) => Math.floor(b / 60) === h),
-  }));
+  // One bar per local hour of today, 0 to 23; hours that have not happened yet stay empty.
+  const midnight = new Date().setHours(0, 0, 0, 0) / 60_000;
+  const hours = Array.from({ length: 24 }, (_, i) => {
+    const start = midnight + i * 60;
+    const inHour = (m: number) => m >= start && m < start + 60;
+    return { start, count: minutes.filter(inHour).length, breaks: breaks.filter(inHour) };
+  });
   const clock = (m: number) => new Date(m * 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return (
-    <div className="muted account-usage" title="Minutes in the last 10 hours with any mouse or keyboard input in Harness">
-      <div className="hands-on-bars" role="img" aria-label="Share of each of the last 10 hours with input in Harness">
-        {hours.map(({ h, count, breaks }) => (
+    <div className="muted account-usage" title="Minutes in each hour of today with any mouse or keyboard input in Harness">
+      <div className="hands-on-bars" role="img" aria-label="Share of each hour of today with input in Harness">
+        {hours.map(({ start, count, breaks }) => (
           <div
-            key={h}
-            title={`${new Date(h * 3_600_000).toLocaleTimeString([], { hour: "numeric" })}: ${Math.round((count / 60) * 100)}% (${count} min)${breaks.map((b) => `, break at ${clock(b)}`).join("")}`}
+            key={start}
+            title={`${new Date(start * 60_000).toLocaleTimeString([], { hour: "numeric" })}: ${Math.round((count / 60) * 100)}% (${count} min)${breaks.map((b) => `, break at ${clock(b)}`).join("")}`}
           >
             <span style={{ height: `${(count / 60) * 100}%` }} />
             {breaks.map((b) => (
-              <i key={b} className="break-line" style={{ left: `${((b % 60) / 60) * 100}%` }} />
+              <i key={b} className="break-line" style={{ left: `${((b - start) / 60) * 100}%` }} />
             ))}
-            <b className="hour-label">{String(new Date(h * 3_600_000).getHours()).padStart(2, "0")}</b>
           </div>
         ))}
+        <div className="hour-labels">
+          {[0, 6, 12, 18, 24].map((h) => (
+            <b key={h} style={{ left: `${(h / 24) * 100}%` }}>
+              {h}
+            </b>
+          ))}
+        </div>
       </div>
     </div>
   );
