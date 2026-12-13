@@ -77,6 +77,8 @@ const TOOL_FAMILY: Record<string, string> = {
 // The Assistant's tools by their own names, without the prefix Claude Code gives a tool server's tools.
 const toolName = (name: string) => name.replace(/^mcp__harness__/, "");
 
+const LOCKED_MESSAGE = "Answer or dismiss the question above before you continue.";
+
 // A step box's letter: the tool's initial, and E for every kind of edit.
 const toolMark = (name: string) => (TOOL_FAMILY[name] === "edit" ? "E" : toolName(name)[0]);
 
@@ -378,6 +380,14 @@ function LogView({
     if (el.current && top !== undefined) el.current.scrollTop = top;
   }, [text, agent.pane]);
 
+  // The box takes focus back when the question closes, so typing carries on.
+  const locked = !!agent.asked;
+  const wasLocked = useRef(false);
+  useEffect(() => {
+    if (wasLocked.current && !locked) box.current?.focus();
+    wasLocked.current = locked;
+  }, [locked]);
+
   async function send() {
     const pane = agent.pane;
     if (!pane || (!text.trim() && !pictures.ready) || pictures.uploading || sending) return;
@@ -568,17 +578,24 @@ function LogView({
                 {sendError}
               </p>
             )}
-            <ImageField state={pictures} disabled={sending} />
-            <div className="log-send-row">
-              <AddImageButton state={pictures} disabled={sending} />
+            {locked && (
+              <span id="log-send-locked" hidden>
+                {LOCKED_MESSAGE}
+              </span>
+            )}
+            <ImageField state={pictures} disabled={sending || locked} />
+            <div className="log-send-row" title={locked ? LOCKED_MESSAGE : undefined}>
+              <AddImageButton state={pictures} disabled={sending || locked} />
               <textarea
                 ref={box}
                 rows={1}
                 aria-label={`Message to ${agent.name}`}
-                aria-describedby={sendError ? "log-send-error" : undefined}
+                aria-describedby={sendError ? "log-send-error" : locked ? "log-send-locked" : undefined}
+                placeholder={locked ? "Answer or dismiss the question above to continue" : undefined}
                 autoFocus={!!assistant}
                 value={text}
                 readOnly={sending}
+                disabled={locked}
                 onChange={(e) => {
                   recall.current = null;
                   setText(e.target.value);
@@ -605,7 +622,7 @@ function LogView({
                   }
                 }}
               />
-              <button className="close" disabled={!agent.pane || (!text.trim() && !pictures.ready) || pictures.uploading || sending} onClick={send}>
+              <button className="close" disabled={locked || !agent.pane || (!text.trim() && !pictures.ready) || pictures.uploading || sending} onClick={send}>
                 {sending ? "Sending…" : pictures.uploading ? "Uploading…" : "Send"}
               </button>
             </div>

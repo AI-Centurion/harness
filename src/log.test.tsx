@@ -321,3 +321,35 @@ test("with its terminal shown, the conversation is hidden and Back to conversati
   expect(box().closest("[hidden]")).toBeNull();
   expect(document.activeElement).toBe(box());
 });
+
+const asking = { time: "2026-12-09T10:00:00Z", questions: [{ question: "Ready?", header: "Next", options: [], multiSelect: false }] };
+function lockedLog(asked: unknown) {
+  return (
+    <LogView sessionId="s1" transcript="s1" agent={{ name: "Fix it", working: false, pane: "%7", asked: asked as never }} />
+  );
+}
+
+test("while a question is open the message box and Send are disabled, with the reason on the row, and the draft is kept", async () => {
+  backend({ transcript_log: () => [] });
+  const page = render(lockedLog(null));
+  await settle();
+  const box = screen.getByLabelText("Message to Fix it") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "my draft" } });
+  page.rerender(lockedLog(asking));
+  await settle();
+  const row = document.querySelector(".log-send-row")!;
+  expect(box.disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
+  expect(row.getAttribute("title")).toBe("Answer or dismiss the question above before you continue.");
+  expect(box.placeholder).toBe("Answer or dismiss the question above to continue");
+  expect(document.getElementById(box.getAttribute("aria-describedby")!)?.textContent).toBe(row.getAttribute("title"));
+  page.rerender(lockedLog(null));
+  await settle();
+  expect(box.disabled).toBe(false);
+  expect(box.value).toBe("my draft");
+  expect(row.hasAttribute("title")).toBe(false);
+  expect(box.placeholder).toBe("");
+  expect(box.getAttribute("aria-describedby")).toBeNull();
+  expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(box);
+});
