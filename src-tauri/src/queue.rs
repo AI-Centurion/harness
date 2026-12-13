@@ -410,9 +410,8 @@ pub(crate) fn mark_ready(prs: &mut Value, busy: &[&str]) {
     }
 }
 
-/// Every project's queue items, each running worker's and conversation's `step` set to the description of its newest
-/// tool call (`sessions::last_intent`), not the command, which
-/// the page shows under its name as what it is doing now.
+/// Every project's queue items, each running worker's and conversation's `step` set to what its newest tool call does
+/// (`sessions::last_intent`), which the page shows under its name and its pull request's row as what it is doing now.
 pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let db = app.state::<Db>();
     let mut items = with_db(&db, db::all_queue_items)?;
@@ -427,9 +426,10 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let claude = home(app)?.join(".claude");
     for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
-        // Workers and conversations run in the project's main folder (`start_worker`), so their transcript is there.
+        // Workers and conversations start in the project's main folder (`start_worker`), so their transcript is there,
+        // unless the project's folders changed since; `session_dir` then finds it where it is.
         let (Some(s), Some(p)) = (&item.worker_session_id, projects.iter().find(|p| p.id == item.project_id)) else { continue };
-        let dir = sessions::records_dir(&claude, &main_folder(app, p)?);
+        let dir = sessions::session_dir(&claude, &main_folder(app, p)?, s);
         let path = dir.join(format!("{s}.jsonl"));
         item.step = sessions::last_intent(&path, STEP_CHARS);
         (item.agent_working, item.agent_asking, item.agent_asked, item.agent_tokens) = sessions::turn(&dir, s);
