@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::db::{self, instructions_key, state_key};
 use crate::{Db, with_db, home};
 use crate::commands::projects::folders_location;
-use crate::{accounts, notify, personas, plugins, push, queue, remote, sessions, tmux, update, usage, workspace};
+use crate::{accounts, awake, notify, personas, plugins, push, queue, remote, sessions, tmux, update, usage, workspace};
 
 /// The personas as JSON for Claude Code's `--agents`, in the app's data folder; written at app start and on each
 /// Settings save, and read by each queue worker's and conversation's start.
@@ -32,6 +32,8 @@ pub(crate) struct Settings {
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
+    /// Keep the Mac from sleeping when idle while Harness runs (awake.rs).
+    keep_awake: bool,
     /// How many queue workers run at the same time (queue.rs).
     agents_at_once: usize,
     /// How many working trees the two pools keep together, and how many of them are the queue workers' (queue.rs
@@ -81,6 +83,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         notify_mac: db::get_setting(c, notify::MAC)?.as_deref() != Some("false"),
         // Never saved: off.
         auto_update: db::get_setting(c, update::AUTO)?.as_deref() == Some("true"),
+        keep_awake: awake::enabled(c)?,
         agents_at_once: queue::agents_at_once(c)?,
         working_trees_total: queue::working_trees_total(c)?,
         worker_trees: queue::worker_pool_size(c)?,
@@ -126,6 +129,7 @@ pub(crate) fn save_settings(
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
+    keep_awake: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     worker_trees: usize,
@@ -168,12 +172,14 @@ pub(crate) fn save_settings(
         db::set_setting(c, "folders_location", &folders_location)?;
         db::set_setting(c, notify::MAC, &notify_mac.to_string())?;
         db::set_setting(c, update::AUTO, &auto_update.to_string())?;
+        db::set_setting(c, awake::KEY, &keep_awake.to_string())?;
         db::set_setting(c, queue::AGENTS_AT_ONCE, &agents_at_once.to_string())?;
         db::set_setting(c, queue::WORKING_TREES_TOTAL, &working_trees_total.to_string())?;
         db::set_setting(c, queue::WORKER_TREES, &worker_trees.to_string())?;
         db::set_setting(c, PERMISSION_MODE, &permission_mode)?;
         db::set_setting(c, AGENT_MODE, &agent_mode)
     })?;
+    awake::apply(keep_awake);
     queue::nudge();
     Ok(())
 }
@@ -711,6 +717,14 @@ mod tests {
         assert!(all.len() > 1000);
         assert!(check_collapsed_groups(&["".to_string()]).is_err());
         assert!(check_collapsed_groups(&["x".repeat(101)]).is_err());
+    }
+
+    #[test]
+    fn keep_awake_reads_on_until_saved_off() {
+        let c = db::open(":memory:").unwrap();
+        assert!(read_settings(&c).unwrap().keep_awake);
+        db::set_setting(&c, awake::KEY, "false").unwrap();
+        assert!(!read_settings(&c).unwrap().keep_awake);
     }
 
     #[test]
