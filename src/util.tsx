@@ -220,6 +220,8 @@ type PullRequest = {
   // Set by the backend from the queue as it was at the fetch (queue.rs `ready_to_merge`); missing from lists stored by
   // an older version of the app, which count as not ready until the next fetch.
   readyToMerge?: boolean;
+  // The paths it changes, at most 100; missing from merged ones and from lists stored by an older version of the app.
+  files?: string[];
 };
 
 // Calls `cmd` for `cwd` now, then again `ms` after each answer while `open`, so calls never overlap
@@ -401,8 +403,12 @@ function useRefocus() {
   };
 }
 
-// An agent type queue workers and conversations run as (see personas.rs). tools: comma-separated, empty for all.
-type Persona = { name: string; description: string; model: string; tools: string; body: string };
+// A kind of agent Harness starts (see personas.rs). tools: comma-separated, empty for all. role: empty for an agent type
+// queue workers and conversations run as; otherwise the Harness agent it is (triager, context-mapper, judge, assistant).
+type Persona = { name: string; description: string; model: string; tools: string; body: string; role: string };
+
+// The personas a queue item or a conversation can run as: all but Harness's own agents.
+const workPersonas = (all: Persona[]) => all.filter((p) => !p.role);
 
 const MODELS = ["fable", "opus", "sonnet", "haiku"];
 
@@ -425,7 +431,7 @@ type QueueItem = {
   text: string;
   images: string[];
   // The triager's questions while in "clarify"; empty otherwise.
-  clarify: string[];
+  clarify: Asked["questions"];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.
   name: string | null;
   description: string | null;
@@ -596,5 +602,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

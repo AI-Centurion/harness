@@ -735,6 +735,11 @@ span.name {
   color: var(--branch);
 }
 
+/* A Files group under its repo's heading. */
+.item.pr-branch.pr-group {
+  color: var(--muted);
+}
+
 .panel .line {
   color: var(--agent);
 }
@@ -2300,6 +2305,47 @@ li.muted,
 .accounts-list .settings-row {
   margin-top: 4px;
   min-height: 28px;
+}
+
+/* Marks Harness's own agents in the Personas list. */
+.persona-role {
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+/* Settings → Personas: plugins down the side, a persona per column; scrolls sideways when the personas do not fit. */
+.plugin-matrix {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.plugin-matrix table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.plugin-matrix th,
+.plugin-matrix td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.plugin-matrix thead th {
+  font-weight: 600;
+  text-align: center;
+}
+
+.plugin-matrix tbody th {
+  font-weight: normal;
+  text-align: left;
+}
+
+.plugin-matrix td {
+  text-align: center;
 }
 
 .settings-row .orb {

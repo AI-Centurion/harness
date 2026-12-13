@@ -27,8 +27,6 @@ pub const CATEGORIES: &[&str] = &["bug", "feature", "chore"];
 /// How much of the triager's newest step a row shows.
 const STEP_CHARS: usize = 60;
 
-const RULES: &str = prompts::text(include_str!("../../prompts/triager.md"));
-
 /// The address a queue item's number is linked to, followed by its id; App.tsx `openTerminalLink` opens the item on a
 /// click. It stays http(s) because the terminal drops links in other schemes.
 const QUEUE_LINK: &str = "https://harness.invalid/queue/";
@@ -453,13 +451,17 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         .into_iter()
         .find(|p| p.id == item.project_id)
         .ok_or("This item's project no longer exists.")?;
-    let personas = with_db(&db, personas::load)?.personas;
+    let all = with_db(&db, personas::load)?.personas;
+    let personas: Vec<&personas::Persona> = personas::for_work(&all).collect();
+    let me = with_db(&db, |c| personas::role(c, personas::TRIAGER))?;
+    let home_dir = home(app)?;
+    let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let token = accounts::token_for(&account)?;
     let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
 
-    let mut rules = format!("{RULES}\n\nPersonas (name, own model, what it is for):\n");
+    let mut rules = format!("{}\n\nPersonas (name, own model, what it is for):\n", me.body);
     for p in &personas {
         let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
         rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
@@ -482,7 +484,28 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
-            "clarify": { "type": "array", "items": { "type": "string" } },
+            "clarify": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "question": { "type": "string" },
+                        "header": { "type": "string" },
+                        "options": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": { "label": { "type": "string" }, "description": { "type": "string" } },
+                                "required": ["label", "description"],
+                                "additionalProperties": false,
+                            },
+                        },
+                        "multiSelect": { "type": "boolean" },
+                    },
+                    "required": ["question", "header", "options", "multiSelect"],
+                    "additionalProperties": false,
+                },
+            },
         },
         "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
         "additionalProperties": false,
@@ -492,13 +515,15 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let transcript = sessions::records_dir(&home(app)?.join(".claude"), &folder).join(format!("{triager_session_id}.jsonl"));
     let schema = schema.to_string();
     let session = triager_session_id.to_string();
-    // Starts the triager on Opus, or on tmux::MODELS[m] after a retry; --fallback-model covers a busy model, and the models below it in order.
+    let tools = me.tool_flag();
+    // Starts the triager on its persona's model (Opus when it has none), or on tmux::MODELS[m] after a retry;
+    // --fallback-model covers a busy model, and the models below it in order.
     let spawn = move |m: usize| {
         let mut cmd = Command::new("claude");
         cmd.current_dir(&folder)
             .args(["-p", "--session-id", &session, "--model", tmux::MODELS[m]])
             .args(["--output-format", "json", "--json-schema", &schema])
-            .args(["--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk"])
+            .args(["--tools", &tools, "--permission-mode", "dontAsk", "--settings", &settings])
             .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
             .args(["--append-system-prompt", &rules])
             .arg("--add-dir")
@@ -514,7 +539,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         }
         cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))
     };
-    let first = tmux::MODELS.iter().position(|m| *m == "opus").unwrap_or(0);
+    let own = if me.model.is_empty() { "opus" } else { me.model.as_str() };
+    let first = tmux::MODELS.iter().position(|m| *m == own).unwrap_or(0);
     let mut child = spawn(first)?;
     let app = app.clone();
     let triager_session_id = triager_session_id.to_string();
@@ -652,7 +678,7 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
-        clarify: &strings(&b["clarify"]),
+        clarify: &sessions::Ask::list(&b["clarify"]),
     };
     let db = app.state::<Db>();
     let kept = with_db(&db, |c| {
@@ -673,11 +699,6 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         });
     }
     kept.map(|_| ())
-}
-
-/// The non-empty strings of a JSON array, trimmed.
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array().into_iter().flatten().filter_map(|q| q.as_str()).map(str::trim).filter(|q| !q.is_empty()).map(String::from).collect()
 }
 
 /// How long a newly briefed item stays out of workers' reach, so the user sees it and can decide on it first.
@@ -1183,7 +1204,7 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     if report.lines().next().is_some_and(|l| l.trim() == "brief wrong") {
         with_db(&db, |c| db::report_brief_wrong(c, item.id, report.trim()))?;
         // The item waits in Clarify either way; if the conversation cannot start, its button starts one.
-        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id) {
+        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id, None) {
             eprintln!("queue: item {}: {e}", item.id);
         }
         return Ok(());
@@ -1583,12 +1604,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     // free.
     let branch = match item.branch.clone() {
         Some(b) => b,
-        None => {
-            let name = [item.name.as_deref(), item.description.as_deref()].into_iter().flatten().find(|n| !n.trim().is_empty());
-            let mut branch = tmux::slug(name.unwrap_or(&item.text));
-            branch.truncate(branch.char_indices().nth(48).map_or(branch.len(), |(i, _)| i));
-            free_branch(Path::new(item.pr_folder.as_deref().unwrap_or(&folder)), branch.trim_end_matches('-'))
-        }
+        None => free_branch(Path::new(item.pr_folder.as_deref().unwrap_or(&folder)), &branch_base(&item)),
     };
     let repo = item.pr_folder.as_deref().unwrap_or(&folder);
     // A conflict is resolved in the working tree its pull request was built in; a slot is taken only for those with none.
@@ -1597,10 +1613,9 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     // An item started before slots keeps the branch-named working tree it has until it finishes.
     let legacy = item.worktree.clone().filter(|w| !crate::git::is_slot(Path::new(w)) && Path::new(w).join(".git").exists());
     let resumed = legacy.is_some();
-    let worktree = match (legacy, prs.first().and_then(|pr| pr.worktree.clone())) {
-        (Some(w), _) => w,
-        (None, Some(own)) if prs.iter().all(|pr| pr.worktree.is_some()) => own,
-        _ => match take_slot(app, repo, &item, shared, now)? {
+    let worktree = match kept_worktree(legacy, &prs) {
+        Some(w) => w,
+        None => match take_slot(app, repo, &item, shared, now)? {
             crate::git::Take::Got(slot) => slot.to_string_lossy().into_owned(),
             crate::git::Take::Wait(_) => return Ok(()),
         },
@@ -1613,6 +1628,48 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
     let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
+    let prompt = worker_prompt(&item, &folder, &branch, &worktree, &report, resumed, &brief(app, id));
+    let prompts = data.join("queue-prompts");
+    std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
+    let prompt_file = prompts.join(format!("{id}.md"));
+    let json = json_agents(app)?;
+    if !json {
+        std::fs::write(&prompt_file, &prompt).map_err(|e| e.to_string())?;
+    }
+
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
+    let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail((!json).then_some(prompt_file.as_path()), &worktree, &prs);
+
+    save_launch(&data, id, &command)?;
+    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &account, token.as_deref(), &command, &prompt)?;
+    if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
+        // The item left the queue (deleted, put on hold) while its worker started.
+        let _ = tmux::kill_pane(&pane);
+        remove_worker_files(app, id);
+    }
+    Ok(())
+}
+
+/// The branch name a new worker for `item` starts from, before `free_branch` makes it unique: a slug of the item's name,
+/// else its description, else its text, cut to 48 characters, with no trailing hyphen.
+fn branch_base(item: &QueueItem) -> String {
+    let name = [item.name.as_deref(), item.description.as_deref()].into_iter().flatten().find(|n| !n.trim().is_empty());
+    let mut branch = tmux::slug(name.unwrap_or(&item.text));
+    branch.truncate(branch.char_indices().nth(48).map_or(branch.len(), |(i, _)| i));
+    branch.trim_end_matches('-').to_string()
+}
+
+/// The working tree a worker keeps instead of taking a slot: `legacy`, a branch-named tree from before slots, else the
+/// tree its first pull request was built in when every one of `prs` has one. None when it needs a slot.
+fn kept_worktree(legacy: Option<String>, prs: &[db::MergedPr]) -> Option<String> {
+    legacy.or_else(|| prs.first().and_then(|pr| pr.worktree.clone()).filter(|_| prs.iter().all(|pr| pr.worktree.is_some())))
+}
+
+/// The first message of `item`'s worker: where it works, whether it resumes an earlier worker's tree, the open pull
+/// request it works on and the checks that failed there, then `brief`, the item's own text and its images.
+fn worker_prompt(item: &QueueItem, folder: &str, branch: &str, worktree: &str, report: &Path, resumed: bool, brief: &str) -> String {
+    let id = item.id;
     let mut prompt = format!("Main checkout: {folder}\nItem number: {id}\nBranch: {branch}\nWorking tree: {worktree}\nReport file: {}\n", report.display());
     if resumed {
         prompt.push_str("\nAn earlier worker on this item left the working tree; continue its work there.\n");
@@ -1629,42 +1686,29 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
         "\nThe brief:\n\nDescription: {}\nSize: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",
         item.description.as_deref().unwrap_or_default(),
         item.size.as_deref().unwrap_or_default(),
-        brief(app, id).trim(),
+        brief.trim(),
         item.text.trim()
     ));
     if !item.images.is_empty() {
         prompt.push_str("\nImages that come with it; Read each one:\n");
         item.images.iter().for_each(|i| prompt.push_str(&format!("- {i}\n")));
     }
-    let prompts = data.join("queue-prompts");
-    std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
-    let prompt_file = prompts.join(format!("{id}.md"));
-    let json = json_agents(app)?;
-    if !json {
-        std::fs::write(&prompt_file, &prompt).map_err(|e| e.to_string())?;
-    }
+    prompt
+}
 
-    let q = |p: &std::path::Path| tmux::shell_quote(&p.to_string_lossy());
-    let session_id = uuid::Uuid::new_v4().to_string();
-    let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
-    let mut command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)?;
+/// What follows `claude`'s own arguments in a worker's command: the prompt file, read then removed (`prompt_file`, None
+/// when the prompt goes in as JSON), then `--add-dir` with `worktree` and the other trees of `prs`.
+fn command_tail(prompt_file: Option<&Path>, worktree: &str, prs: &[db::MergedPr]) -> String {
+    let mut tail = String::new();
     // The prompt file is removed once read; `--add-dir` takes every word after it, so it comes last.
-    if !json {
-        command += &format!(" \"$(cat {f} && rm {f})\"", f = q(&prompt_file));
+    if let Some(f) = prompt_file {
+        tail += &format!(" \"$(cat {f} && rm {f})\"", f = tmux::shell_quote(&f.to_string_lossy()));
     }
-    command += &format!(" --add-dir {}", tmux::shell_quote(&worktree));
+    tail += &format!(" --add-dir {}", tmux::shell_quote(worktree));
     for w in prs.iter().filter_map(|pr| pr.worktree.as_deref()).filter(|w| *w != worktree) {
-        command += &format!(" {}", tmux::shell_quote(w));
+        tail += &format!(" {}", tmux::shell_quote(w));
     }
-
-    save_launch(&data, id, &command)?;
-    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &account, token.as_deref(), &command, &prompt)?;
-    if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
-        // The item left the queue (deleted, put on hold) while its worker started.
-        let _ = tmux::kill_pane(&pane);
-        remove_worker_files(app, id);
-    }
-    Ok(())
+    tail
 }
 
 /// The pull requests of `conflict` item `item` in the repository at `folder`, each with the working tree an earlier item
@@ -2222,6 +2266,10 @@ fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Opti
     // An absolute path in a rule starts with `//`.
     let mut settings: serde_json::Value = serde_json::from_str(&crate::usage::settings(&data.join("usage"))?).map_err(|e| e.to_string())?;
     settings["permissions"] = serde_json::json!({ "allow": [format!("Read(/{}/**)", data.join("attachments").to_string_lossy())] });
+    // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them.
+    let runs_as = if tools { CONVERSATION_PERSONA } else { persona.unwrap_or_default() };
+    let home_dir = home(app)?;
+    settings["enabledPlugins"] = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?["enabledPlugins"].take();
     // The tools' flags come before another option: `--mcp-config` and `--allowedTools` take every word up to the next one.
     let mut command = format!(
         "exec claude --session-id {session_id} --agents \"$(cat {})\" --settings {}{} --append-system-prompt-file {}",
@@ -2378,11 +2426,6 @@ fn watch_start(app: &AppHandle, id: i64, pane: &str, m: usize) {
     STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
 }
 
-/// The judge's instructions. The criteria are a first set, for the owner to tune.
-const JUDGE_RULES: &str = prompts::text(include_str!("../../prompts/judge.md"));
-
-/// The judge's model.
-const JUDGE_MODEL: &str = "claude-fable-5-2";
 /// How long a pull request's head commit is open before it is judged.
 const JUDGE_AFTER: Duration = Duration::from_secs(60);
 /// A diff longer than this is a no without asking the judge.
@@ -2451,7 +2494,7 @@ fn deklonk_pr(merged: &Value) -> Option<&Value> {
     merged.as_array()?.iter().find(|p| named(p, "headRefName") || named(p, "title"))
 }
 
-/// Asks the judge (`JUDGE_RULES`) about pull request `number` in `folder`: whether it could merge by itself, and why.
+/// Asks the judge (its persona, personas::JUDGE) about pull request `number` in `folder`: whether it could merge by itself, and why.
 /// With no deklonk pull request merged into its branch, the answer is no without asking.
 fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> Result<(bool, String), String> {
     let cwd = Path::new(folder);
@@ -2479,11 +2522,15 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         deklonk["title"].as_str().unwrap_or_default(),
         deklonk["body"].as_str().unwrap_or_default()
     );
+    let db = app.state::<Db>();
     let token = {
-        let db = app.state::<Db>();
         let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
         accounts::token_for(&account)?
     };
+    let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
+    let home_dir = home(app)?;
+    let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
+    let model = if me.model.is_empty() { "fable" } else { me.model.as_str() };
     let schema = json!({
         "type": "object",
         "properties": { "yes": { "type": "boolean" }, "reason": { "type": "string" } },
@@ -2493,11 +2540,11 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
     .to_string();
     let mut cmd = Command::new("claude");
     cmd.current_dir(cwd)
-        .args(["-p", "--no-session-persistence", "--model", JUDGE_MODEL])
+        .args(["-p", "--no-session-persistence", "--model", model])
         .args(["--output-format", "json", "--json-schema", &schema])
-        .args(["--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk"])
+        .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
-        .args(["--append-system-prompt", JUDGE_RULES])
+        .args(["--append-system-prompt", &me.body])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

@@ -10,7 +10,7 @@ use crate::{Db, with_db, home};
 use crate::commands::settings::data_dir;
 use crate::commands::prs::pane_action;
 use crate::commands::settings::read_settings;
-use crate::{accounts, agent, attachments, queue, secrets, sessions, setup, tmux, tools};
+use crate::{accounts, agent, attachments, personas, plugins, queue, secrets, sessions, setup, tmux, tools};
 
 /// The project's rules for a queue worker: the project's instructions, and the Production rules when it is set to
 /// production quality. A worker gets the rules from Settings first, then these, then the secrets rules and
@@ -42,9 +42,13 @@ pub(crate) async fn start_assistant(app: AppHandle) -> Result<String, String> {
         let tools = app.try_state::<tools::Tools>().ok_or("The assistant's tools did not start with Harness. Quit Harness and open it again.")?;
         let dir = home(&app)?.join("harness-harness").join("assistant");
         std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-        let rules = tmux::write_rules(&data_dir(&app)?, "assistant-rules.md", tools::RULES)?.ok_or("The assistant has no rules.")?;
-        let model = with_db(&app.state::<Db>(), read_settings)?.model;
-        let mut command = format!("claude --name {}", tmux::ASSISTANT);
+        let me = with_db(&app.state::<Db>(), |c| personas::role(c, personas::ASSISTANT))?;
+        let rules = tmux::write_rules(&data_dir(&app)?, "assistant-rules.md", &me.body)?.ok_or("The assistant has no rules.")?;
+        // Its persona's model, else the model from Settings.
+        let model = if me.model.is_empty() { with_db(&app.state::<Db>(), read_settings)?.model } else { me.model.clone() };
+        let home_dir = home(&app)?;
+        let settings = with_db(&app.state::<Db>(), |c| plugins::settings_for(c, &home_dir, &me.name))?.to_string();
+        let mut command = format!("claude --name {} --settings {}", tmux::ASSISTANT, tmux::shell_quote(&settings));
         if tmux::MODELS.contains(&model.as_str()) {
             command += &format!(" --model {model}");
         }

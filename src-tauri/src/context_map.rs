@@ -1,5 +1,5 @@
 //! Each project context's map: its folders and files in `context_entries`, with short descriptions a Haiku run (the
-//! mapper, prompts/context-map.md) writes when the context is first seen and updates after a pull request in it merges.
+//! mapper, its persona prompts/personas/context-mapper.md) writes when the context is first seen and updates after a pull request in it merges.
 //! The triager gets the most changed part of it in its system prompt (`section`), so it need not search for where the
 //! work lives.
 
@@ -12,10 +12,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use crate::db::{self, ContextEntry};
-use crate::{accounts, prompts, with_db, Db};
+use crate::{accounts, personas, with_db, Db};
 
-const RULES: &str = prompts::text(include_str!("../../prompts/context-map.md"));
-const MODEL: &str = "haiku";
 /// Listing lines per mapper run: about 15k tokens, well inside what Haiku reads well at once.
 const CHUNK: usize = 600;
 /// Lines of the map in a triage prompt, across all of a project's contexts: about 3k tokens.
@@ -258,6 +256,10 @@ fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<V
         let choice = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).and_then(|p| p.choice().map(String::from));
         accounts::token_for(&accounts::pick(c, choice.as_deref(), &crate::commands::settings::usage_dir(app)?)?)
     })?;
+    let me = with_db(&db, |c| personas::role(c, personas::MAPPER))?;
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home, &me.name))?.to_string();
+    let model = if me.model.is_empty() { "haiku" } else { me.model.as_str() };
     let schema = json!({
         "type": "object",
         "properties": { "entries": { "type": "array", "items": {
@@ -272,11 +274,11 @@ fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<V
     .to_string();
     let mut cmd = Command::new("claude");
     cmd.current_dir(context)
-        .args(["-p", "--no-session-persistence", "--model", MODEL])
+        .args(["-p", "--no-session-persistence", "--model", model])
         .args(["--output-format", "json", "--json-schema", &schema])
-        .args(["--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk"])
+        .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
-        .args(["--append-system-prompt", RULES])
+        .args(["--append-system-prompt", &me.body])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
