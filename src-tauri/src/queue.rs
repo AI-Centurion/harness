@@ -960,10 +960,14 @@ fn pick_project_items<'a>(items: impl Iterator<Item = &'a QueueItem>, picked: &m
 /// For project `project`'s column: the project ahead of it whose queue must empty first, with its count of items left
 /// in that queue, when nothing of this project runs and it has items waiting to start.
 pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<(String, usize)>, String> {
-    let db = app.state::<Db>();
-    let projects = with_db(&db, |c| db::list_projects(c, false))?;
-    let items = with_db(&db, db::all_queue_items)?;
-    let stopped = with_db(&db, paused)?;
+    with_db(&app.state::<Db>(), |c| project_ahead(c, project))
+}
+
+/// `ahead`, read from the database `c`.
+pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str) -> Result<Option<(String, usize)>, String> {
+    let projects = db::list_projects(c, false)?;
+    let items = db::all_queue_items(c)?;
+    let stopped = paused(c)?;
     if stopped.iter().any(|p| p == project) {
         return Ok(None);
     }
