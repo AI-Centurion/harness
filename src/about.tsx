@@ -50,7 +50,7 @@ function usePoll<T>(cmd: string, ms: number, onAnswer: (answer: T) => void, onEr
 
 // After a command that restarts the Mac failed: true when this is the phone and the Mac has gone, since its quitting
 // can cut off the answer. The "Can't connect" screen covers that.
-async function macWentAway(trigger: string) {
+async function detectMacGone(trigger: string) {
   if (!isRemote) return false;
   await checkConnection(trigger);
   return !connection.reachable();
@@ -239,7 +239,7 @@ function useRestart() {
     setRestarting(true);
     setError(null);
     invoke("restart_app").catch(async (e) => {
-      if (await macWentAway("restart button")) return;
+      if (await detectMacGone("restart button")) return;
       setRestarting(false);
       setError(String(e));
     });
@@ -262,7 +262,7 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
   useModal(dialog, close);
   const { history, error } = useReleaseHistory();
   const { since, rest } = splitReleases(history, version);
-  const restart = useRestart();
+  const { restarting, error: restartError, restart } = useRestart();
   return (
     <dialog ref={dialog} className="connect about" aria-labelledby="about-title" onClose={onClose}>
       <h2 id="about-title" className="about-title">
@@ -275,15 +275,15 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
       {since.length > 0 && <SinceSeen running={version} notes={since} />}
       <h3>Release notes</h3>
       <ReleaseNotesBody error={error} notes={rest} />
-      {restart.error && <p className="error">Could not restart: {restart.error}</p>}
+      {restartError && <p className="error">Could not restart: {restartError}</p>}
       <div className="settings-row settings-actions">
         <button
           className="close"
-          disabled={restart.restarting || updating}
+          disabled={restarting || updating}
           aria-label={isRemote ? "Restart Harness on your Mac" : "Restart Harness"}
-          onClick={restart.restart}
+          onClick={restart}
         >
-          {restart.restarting ? "Restarting…" : "Restart"}
+          {restarting ? "Restarting…" : "Restart"}
         </button>
         <button ref={close} className="close" data-primary onClick={() => dialog.current?.close()}>
           Close
@@ -306,7 +306,7 @@ function useCloseOnEscapeOrOutside(open: boolean, box: RefObject<HTMLElement | n
 }
 
 // For a pointer handler that only a mouse triggers, since a phone has no hover.
-const byMouse = (act: () => void) => (e: { pointerType: string }) => e.pointerType === "mouse" && act();
+const requireMouse = (act: () => void) => (e: { pointerType: string }) => e.pointerType === "mouse" && act();
 
 // The notes popover's open state and the handlers on the box around the upgrade button that open and close it:
 // hovering with a mouse, keyboard focus on the button, Escape, and focus leaving the box.
@@ -314,10 +314,10 @@ function useNotesPopover(hasNotes: boolean) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useCloseOnEscapeOrOutside(open, box, setOpen);
-  const boxHandlers = {
+  const boxProps = {
     ref: box,
-    onPointerEnter: byMouse(() => setOpen(true)),
-    onPointerLeave: byMouse(() => setOpen(false)),
+    onPointerEnter: requireMouse(() => setOpen(true)),
+    onPointerLeave: requireMouse(() => setOpen(false)),
     onKeyDown: (e: KeyboardEvent) => {
       // Prevented, so the phone's sidebar drawer stays open (see closeNav).
       if (open && hasNotes && e.key === "Escape") (e.preventDefault(), setOpen(false));
@@ -325,17 +325,17 @@ function useNotesPopover(hasNotes: boolean) {
     onBlur: (e: FocusEvent) => box.current?.contains(e.relatedTarget as Node) || setOpen(false),
   };
   const openOnKeyboardFocus = (e: FocusEvent<HTMLButtonElement>) => e.currentTarget.matches(":focus-visible") && setOpen(true);
-  return { open, toggle: () => setOpen((o) => !o), boxHandlers, openOnKeyboardFocus };
+  return { open, toggle: () => setOpen((o) => !o), boxProps, openOnKeyboardFocus };
 }
 
-function upgradeButtonText(state: string, busy: boolean, version: string) {
+function captionUpgradeButton(state: string, busy: boolean, version: string) {
   if (state === "restarting") return "Restarting…";
   return busy ? "Downloading…" : `↑ ${version}`;
 }
 
-const upgradeLabel = (version: string) => `Update${isRemote ? " Harness on your Mac" : ""} to ${version} and restart`;
+const nameUpgradeButton = (version: string) => `Update${isRemote ? " Harness on your Mac" : ""} to ${version} and restart`;
 
-const progressFill = (progress: number | null) => (progress === null ? undefined : ({ "--progress": `${progress * 100}%` } as CSSProperties));
+const fillProgress = (progress: number | null) => (progress === null ? undefined : ({ "--progress": `${progress * 100}%` } as CSSProperties));
 
 // The upgrade button's notes, hidden until opened, and on a phone, which has no hover, a "?" button that toggles them.
 function UpgradeNotes({ version, notes, open, toggle }: { version: string; notes: ReleaseNotes[]; open: boolean; toggle: () => void }) {
@@ -364,26 +364,26 @@ function RestartToUpdate({ version, state, notes, progress }: { version: string;
   const [clicked, setClicked] = useState(false);
   const busy = clicked || state !== "available";
   const hasNotes = !busy && notes.length > 0;
-  const { open, toggle, boxHandlers, openOnKeyboardFocus } = useNotesPopover(hasNotes);
+  const { open, toggle, boxProps, openOnKeyboardFocus } = useNotesPopover(hasNotes);
   const upgrade = () => {
     setClicked(true);
     invoke("restart_to_update").catch(async () => {
-      if (await macWentAway("update button")) return;
+      if (await detectMacGone("update button")) return;
       setClicked(false);
     });
   };
   return (
-    <span {...boxHandlers}>
+    <span {...boxProps}>
       <button
         className="update-restart"
         disabled={busy}
-        style={progressFill(progress)}
-        aria-label={busy ? undefined : upgradeLabel(version)}
+        style={fillProgress(progress)}
+        aria-label={busy ? undefined : nameUpgradeButton(version)}
         aria-describedby={hasNotes ? "whats-new" : undefined}
         onFocus={openOnKeyboardFocus}
         onClick={upgrade}
       >
-        {upgradeButtonText(state, busy, version)}
+        {captionUpgradeButton(state, busy, version)}
       </button>
       {hasNotes && <UpgradeNotes version={version} notes={notes} open={open} toggle={toggle} />}
     </span>
@@ -403,7 +403,7 @@ function describeHealth(warnings: Health) {
   return n ? `Status: ${n} warning${n === 1 ? "" : "s"}` : "Status: all good";
 }
 
-function orbClass(warnings: Health) {
+function pickOrbClass(warnings: Health) {
   if (!Array.isArray(warnings)) return "orb unknown";
   return warnings.length ? "orb warning" : "orb";
 }
@@ -419,7 +419,7 @@ function StatusOrb() {
   return (
     <>
       <button className="status-open" aria-label={label} title={label} onClick={() => setOpen(true)}>
-        <span className={orbClass(warnings)} />
+        <span className={pickOrbClass(warnings)} />
         {n > 0 && <span aria-hidden="true">{n}</span>}
       </button>
       {open && <StatusDialog warnings={warnings} onClose={() => setOpen(false)} />}
@@ -541,7 +541,7 @@ function describeUpdate(s: UpdateStatus) {
 }
 
 // The share of the download done, from 0 to 1; null when not downloading or GitHub does not list the size.
-function downloadProgress(s: UpdateStatus) {
+function measureDownload(s: UpdateStatus) {
   return s.state === "updating" && s.size ? Math.min(s.downloaded / s.size, 1) : null;
 }
 
@@ -564,7 +564,7 @@ function UpgradeButton({ status }: { status: UpdateStatus }) {
       version={status.version}
       state={status.state}
       notes={status.state === "available" ? status.notes : []}
-      progress={downloadProgress(status)}
+      progress={measureDownload(status)}
     />
   );
 }
