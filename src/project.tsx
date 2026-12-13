@@ -654,8 +654,9 @@ function MergeNotes({ notes, onDismiss }: { notes: string[]; onDismiss: (i: numb
   ));
 }
 
-// What the status line says of the agents working on a pull request.
-const describeWorkingAgents = (on: AgentWork[]) => (on.length === 1 ? on[0].text || `${on[0].name} is working on this` : "Agents are working on this");
+// What the status line says of the agents working on a pull request: one agent's newest step, never its item's title,
+// which reads as the agent's prompt.
+const describeWorkingAgents = (on: AgentWork[]) => (on.length === 1 ? on[0].text || "Working…" : "Agents are working on this");
 
 // What is spinning on a pull request, for the line under its row: the agents' step, else running checks.
 function prStatus(p: FolderPr, agents: AgentWork[]) {
