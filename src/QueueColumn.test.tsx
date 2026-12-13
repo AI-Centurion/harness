@@ -595,9 +595,9 @@ test("a triaging row spins and says what the triager does", () => {
   expect(s1.textContent).toBe("T1 Triaging: Reading");
   expect(li(2).querySelector(".queue-step")).toBeNull();
   expect(li(2).className).toBe("queue-item triaging movable");
-  // Triaging rows are neither queued nor hold: only the state line, no menus.
+  // Triaging rows are neither queued nor hold: the state line and the links, no menus.
   expect(within(li(2)).queryByRole("combobox")).toBeNull();
-  expect(li(2).firstElementChild!.className).toBe("queue-state");
+  expect(li(2).querySelector(".queue-meta > .queue-lead > .queue-state")).toBeTruthy();
 });
 
 test("marks Fable's rows and the open one", () => {
@@ -623,12 +623,57 @@ test("a working row shows its badges and opens its brief, agent and pull request
   expect(p.onOpen).toHaveBeenLastCalledWith(7, true);
   fireEvent.click(btn("Agent", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(7);
-  expect(within(row).queryByRole("button", { name: /^PR/ })).toBeNull();
+  expect((btn("PR", row) as HTMLButtonElement).disabled).toBe(true);
   const title = btn("Build", row);
   expect(title.title).toBe("Show the agent");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(3);
   expect(p.onOpen).toHaveBeenLastCalledWith(7);
+});
+
+const enabled = (name: string, row: HTMLElement) => !(btn(name, row) as HTMLButtonElement).disabled;
+const orbed = (row: HTMLElement) => [...row.querySelectorAll<HTMLButtonElement>("button.queue-brief")].filter((b) => b.querySelector(".link-orb")).map((b) => b.textContent);
+
+test("a queued row has Brief with the orb, and Agent and PR disabled", () => {
+  show({ items: [item({ id: 20, state: "queued" })] });
+  const row = li(20);
+  expect([...row.querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Brief", "Agent", "PR"]);
+  expect([enabled("Brief", row), enabled("Agent", row), enabled("PR", row)]).toEqual([true, false, false]);
+  expect(orbed(row)).toEqual(["Brief"]);
+  expect(btn("Brief", row).getAttribute("aria-current")).toBe("true");
+  expect(btn("Agent", row).getAttribute("aria-current")).toBeNull();
+});
+
+test("a working row has the orb on Agent", () => {
+  show({ items: [item({ id: 21, state: "working" })] });
+  expect(orbed(li(21))).toEqual(["Agent"]);
+  expect(enabled("Agent", li(21))).toBe(true);
+});
+
+test("a review row with a pull request has the orb on PR #n", () => {
+  show({ items: [item({ id: 22, state: "review", pr_number: 9, pr_folder: "/r" })] });
+  expect(orbed(li(22))).toEqual(["PR #9"]);
+  expect(enabled("PR #9", li(22))).toBe(true);
+});
+
+test("a review row without a pull request has the orb on Brief", () => {
+  show({ items: [item({ id: 25, state: "review" })] });
+  expect(orbed(li(25))).toEqual(["Brief"]);
+});
+
+test("a triaging or failed row has all three buttons, with Brief disabled", () => {
+  show({ items: [item({ id: 23, state: "triaging" }), item({ id: 24, state: "failed" })] });
+  for (const id of [23, 24]) {
+    expect([...li(id).querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Brief", "Agent", "PR"]);
+    expect([enabled("Brief", li(id)), enabled("Agent", li(id)), enabled("PR", li(id))]).toEqual([false, false, false]);
+  }
+});
+
+test("a clarify row enables Agent, and a button click does not open the card", () => {
+  const { p } = show({ items: [item({ id: 26, state: "clarify" })] });
+  fireEvent.click(btn("Agent", li(26)));
+  expect(p.onOpen).toHaveBeenCalledTimes(1);
+  expect(p.onOpen).toHaveBeenLastCalledWith(26);
 });
 
 test("a working row without badges shows none", () => {
