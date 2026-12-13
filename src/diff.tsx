@@ -1,9 +1,9 @@
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "./transport";
 import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDraft, usePoll, useRefocus, workOn } from "./util";
-import { AgentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
+import { AgentIcon, CodeIcon, DocumentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
 import { NewItemDialog } from "./queue";
-import { highlight, lowlight, Markdown } from "./markdown";
+import { highlight, lowlight, Markdown, RepoImage } from "./markdown";
 
 // One pull request with its diff parsed into files, as `pull_request_diff` returns it.
 type PullRequestDiff = {
@@ -468,7 +468,7 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
           <PinnedFacts facts={facts} unpinned={unpinned} />
         </header>
         {description && <div className="pr-description">{description}</div>}
-        <DiffFiles files={files} />
+        <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName }} />
       </div>
       {asking && (
         <RequestDialog
@@ -948,25 +948,52 @@ function CheckRunsRow({ runs, elapsed }: { runs: Run[]; elapsed: string }) {
   );
 }
 
-function DiffFiles({ files }: { files: DiffFile[] }) {
-  const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  const toggle = (path: string) =>
-    setOpened((s) => {
+// Where a file's whole content comes from: the repository's folder, the pull request's head commit and its base branch.
+type FileSource = { cwd: string; head: string; base: string };
+
+const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
+const isImage = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path);
+
+// A set of file paths, as state.
+function usePathSet() {
+  const [paths, setPaths] = useState<ReadonlySet<string>>(() => new Set());
+  const set = (path: string, on: boolean) =>
+    setPaths((s) => {
       const next = new Set(s);
-      if (!next.delete(path)) next.add(path);
+      if (on) next.add(path);
+      else next.delete(path);
       return next;
     });
+  return { has: (path: string) => paths.has(path), set };
+}
+
+// `documents`: the Markdown files switched to show as documents; switching one opens it.
+function DiffFiles({ files, source }: { files: DiffFile[]; source: FileSource }) {
+  const opened = usePathSet();
+  const documents = usePathSet();
   return (
     <>
       {files.length === 0 && <p className="muted diff-note">This pull request changes no files.</p>}
       {files.map((f) => (
-        <DiffFileSection key={f.path} f={f} open={opened.has(f.path)} onToggle={() => toggle(f.path)} />
+        <DiffFileSection
+          key={f.path}
+          f={f}
+          source={source}
+          open={opened.has(f.path)}
+          document={documents.has(f.path)}
+          onToggle={() => opened.set(f.path, !opened.has(f.path))}
+          onDocument={() => (documents.set(f.path, !documents.has(f.path)), opened.set(f.path, true))}
+        />
       ))}
     </>
   );
 }
 
-function DiffFileSection({ f, open, onToggle }: { f: DiffFile; open: boolean; onToggle: () => void }) {
+type DiffFileSectionProps = { f: DiffFile; source: FileSource; open: boolean; document: boolean; onToggle: () => void; onDocument: () => void };
+
+// A deleted Markdown file has no document at the head commit, so it has no switch.
+function DiffFileSection({ f, source, open, document, onToggle, onDocument }: DiffFileSectionProps) {
+  const switchable = isMarkdown(f.path) && f.status !== "deleted" && !f.binary;
   return (
     <section className="diff-file">
       <h3>
@@ -976,13 +1003,50 @@ function DiffFileSection({ f, open, onToggle }: { f: DiffFile; open: boolean; on
           {f.status && <span className="status">{f.status}</span>}
           <Counts f={f} />
         </button>
+        {switchable && <ViewSwitch document={document} onChange={onDocument} />}
       </h3>
-      {open && <FileChanges f={f} />}
+      {open && (switchable && document ? <FileDocument source={source} path={f.path} /> : <FileChanges f={f} source={source} />)}
     </section>
   );
 }
 
-function FileChanges({ f }: { f: DiffFile }) {
+// Switches a Markdown file between its changed lines (the code icon) and the document it renders to (the page icon).
+function ViewSwitch({ document, onChange }: { document: boolean; onChange: () => void }) {
+  return (
+    <button className="view-switch" role="switch" aria-checked={document} aria-label="Show as document" title={document ? "Show the changed lines" : "Show the document"} onClick={onChange}>
+      <span className="view-code">
+        <CodeIcon />
+      </span>
+      <span className="view-document">
+        <DocumentIcon />
+      </span>
+    </button>
+  );
+}
+
+// A Markdown file rendered as it stands at the pull request's head commit, with its images and diagrams.
+function FileDocument({ source, path }: { source: FileSource; path: string }) {
+  const [file, setFile] = useState<{ text?: string; error?: string }>({});
+  useEffect(() => {
+    let live = true;
+    setFile({});
+    invoke<string>("pull_request_text", { cwd: source.cwd, reference: source.head, path }).then(
+      (text) => live && setFile({ text }),
+      (e) => live && setFile({ error: String(e) }),
+    );
+    return () => void (live = false);
+  }, [source.cwd, source.head, path]);
+  if (file.error !== undefined) return <p className="error diff-note">Could not load the document: {file.error}</p>;
+  if (file.text === undefined) return <p className="muted diff-note">Loading…</p>;
+  return (
+    <div className="diff-document">
+      <Markdown text={file.text} html cwd={source.cwd} file={{ reference: source.head, path }} />
+    </div>
+  );
+}
+
+function FileChanges({ f, source }: { f: DiffFile; source: FileSource }) {
+  if (f.binary && isImage(f.path)) return <ImageChanges f={f} source={source} />;
   if (f.binary) return <p className="muted diff-note">Binary file, not shown.</p>;
   if (f.lines.length === 0 && f.left === 0) return <p className="muted diff-note">No changes to the text.</p>;
   return (
@@ -990,6 +1054,27 @@ function FileChanges({ f }: { f: DiffFile }) {
       {f.lines.length > 0 && <DiffBody f={f} />}
       {f.left > 0 && <p className="muted diff-note">{f.left} more lines not shown.</p>}
     </>
+  );
+}
+
+// An image file as it was on the base branch and as it is at the head commit; an added file has no before, a deleted
+// one no after, and only a changed one has captions.
+function ImageChanges({ f, source }: { f: DiffFile; source: FileSource }) {
+  const both = f.status !== "added" && f.status !== "deleted";
+  return (
+    <div className="diff-images">
+      {f.status !== "added" && <ImageVersion caption={both ? "Before" : ""} cwd={source.cwd} reference={source.base} path={f.from} />}
+      {f.status !== "deleted" && <ImageVersion caption={both ? "After" : ""} cwd={source.cwd} reference={source.head} path={f.path} />}
+    </div>
+  );
+}
+
+function ImageVersion({ caption, ...file }: { caption: string; cwd: string; reference: string; path: string }) {
+  return (
+    <figure>
+      {caption && <figcaption className="muted">{caption}</figcaption>}
+      <RepoImage {...file} alt={file.path} />
+    </figure>
   );
 }
 
