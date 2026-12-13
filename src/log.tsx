@@ -698,12 +698,12 @@ function AssistantNotice({ error, session, state, onRetry, showTerminal }: {
   return null;
 }
 
-// Meta's tmux pane while it runs in a terminal; its Show terminal button then sits in the bar.
-const terminalPane = (session: string | null, state: AssistantState | null) =>
+// Whether Meta runs in a terminal pane, not in the background; its Show terminal button then sits in the bar.
+const runsInTerminal = (session: string | null, state: AssistantState | null) =>
   !!session && !!state?.pane && !state.pane.startsWith("json:");
 
 // Meta as LogView shows it: its transcript ("" before its first message), and whether it works.
-function assistantLog(state: AssistantState | null) {
+function buildMetaLog(state: AssistantState | null) {
   const transcript = state?.transcript ?? "";
   return { transcript, agent: { name: "Meta", working: !!state?.working, pane: state?.pane ?? null } };
 }
@@ -726,7 +726,7 @@ function AssistantView({ session, error, onRetry, terminal, onTerminal }: {
 
   const showTerminal = <button className="close" onClick={() => onTerminal(true)}>Show terminal</button>;
   const notice = <AssistantNotice error={error} session={session} state={state} onRetry={onRetry} showTerminal={showTerminal} />;
-  const { transcript, agent } = assistantLog(state);
+  const { transcript, agent } = buildMetaLog(state);
 
   return (
     <>
@@ -740,7 +740,7 @@ function AssistantView({ session, error, onRetry, terminal, onTerminal }: {
           sessionId={transcript}
           transcript={transcript}
           agent={agent}
-          assistant={{ intro: ASSISTANT_INTRO, notice, bar: terminalPane(session, state) && showTerminal }}
+          assistant={{ intro: ASSISTANT_INTRO, notice, bar: runsInTerminal(session, state) && showTerminal }}
         />
       </div>
     </>
