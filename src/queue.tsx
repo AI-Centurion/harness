@@ -158,7 +158,7 @@ function DeleteItemDialog({ item, error, onDelete, onClose }: { item: QueueItem;
 
 // What archiving the item does: its agent, if it has one, is closed, its working tree is freed, and its pull request,
 // if it has one, stays open or is closed.
-function archiveEffects(item: QueueItem) {
+function describeArchive(item: QueueItem) {
   const agent = hasWorker(item) || item.state === "talking" ? "Its agent is closed. " : "";
   const pr = item.pr_number ? ` Pull request #${item.pr_number} can stay open or be closed on GitHub.` : "";
   return `${agent}It leaves the queue and its working tree goes back to the pool.${pr}`;
@@ -194,7 +194,7 @@ function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: QueueIte
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="archive-item-title" onClose={onClose} onCancel={(e) => archiving && e.preventDefault()}>
       <h2 id="archive-item-title">Archive “{itemTitle(item)}”?</h2>
-      <p>{archiveEffects(item)}</p>
+      <p>{describeArchive(item)}</p>
       {error && !archiving && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
         <button type="button" className="close" disabled={archiving} onClick={() => dialog.current?.close()}>
