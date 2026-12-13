@@ -312,15 +312,6 @@ pub fn brief(app: &AppHandle, id: i64) -> String {
     brief_path(app, id).and_then(|p| std::fs::read_to_string(p).map_err(|e| e.to_string())).unwrap_or_default()
 }
 
-/// Adds the user's note to the end of the brief under "Requested changes". Fails when there is no brief.
-pub fn append_to_brief(app: &AppHandle, id: i64, note: &str) -> Result<(), String> {
-    let old = brief(app, id);
-    if old.trim().is_empty() {
-        return Err("This item has no brief to add the changes to.".to_string());
-    }
-    std::fs::write(brief_path(app, id)?, format!("{old}\n\n## Requested changes\n\n{note}")).map_err(|e| e.to_string())
-}
-
 pub fn remove_brief(app: &AppHandle, id: i64) {
     if let Ok(p) = brief_path(app, id) {
         let _ = std::fs::remove_file(p);
