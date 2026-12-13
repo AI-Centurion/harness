@@ -704,11 +704,15 @@ function MergeNotes({ notes, onDismiss }: { notes: string[]; onDismiss: (i: numb
 // which reads as the agent's prompt.
 const describeWorkingAgents = (on: AgentWork[]) => (on.length === 1 ? on[0].text || "Working…" : "Agents are working on this");
 
-// What is spinning on a pull request, for the line under its row: the agents' step, else running checks.
-function prStatus(p: FolderPr, agents: AgentWork[]) {
+type PrStatus = { text: string; agent?: AgentWork };
+
+// What is spinning on a pull request, for the line under its row: the agents' step (with the first agent working, whose
+// pane the line opens), else running checks.
+function prStatus(p: FolderPr, agents: AgentWork[]): PrStatus | null {
   if (p.state === "MERGED") return null;
   const working = agents.filter((w) => w.working);
-  return working.length ? describeWorkingAgents(working) : p.checks.state === "pending" ? "Running checks" : null;
+  if (working.length) return { text: describeWorkingAgents(working), agent: working[0] };
+  return p.checks.state === "pending" ? { text: "Running checks" } : null;
 }
 
 // The mark before a pull request: merged, an agent waiting on it, or its checks.
@@ -842,13 +846,30 @@ type PrRowProps = {
   stripe: boolean;
   relevant: boolean;
   current: boolean;
-  status: string | null;
+  status: PrStatus | null;
   ready: boolean;
   onOpen: () => void;
+  onOpenAgent: (item: number) => void;
   children: ReactNode;
 };
 
-function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, children }: PrRowProps) {
+// The line under a pull request's row: its spinner under the row's title, and what is running after it. With an agent
+// working, it shows the agent's number and opens the agent's pane; running checks alone is not a button.
+function PrStatusLine({ status, depth, onOpenAgent }: { status: PrStatus; depth: number; onOpenAgent: (item: number) => void }) {
+  const style = { "--depth": depth } as CSSProperties;
+  const { text, agent } = status;
+  const body = (
+    <>
+      <span className="spinner" aria-hidden="true" />
+      {agent && <AgentIcon label="Worker" number={agent.number} />}
+      <span className="pr-status-text" title={text}>{text}</span>
+    </>
+  );
+  if (!agent) return <div className="pr-status" style={style}>{body}</div>;
+  return <button className="pr-status" style={style} onClick={() => onOpenAgent(agent.item)}>{body}</button>;
+}
+
+function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, onOpenAgent, children }: PrRowProps) {
   const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
     <li className={stripe ? "stripe" : undefined} title={p.title}>
@@ -861,12 +882,7 @@ function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, chi
         {ready && <span className="gutter"><Dot kind="ready" /></span>}
         {children}
       </button>
-      {status && (
-        <div className="pr-status" style={style}>
-          <span className="spinner" aria-hidden="true" />
-          <span className="pr-status-text" title={status}>{status}</span>
-        </div>
-      )}
+      {status && <PrStatusLine status={status} depth={depth} onOpenAgent={onOpenAgent} />}
     </li>
   );
 }
@@ -891,13 +907,14 @@ type PrListProps = {
   relevant: (p: FolderPr) => boolean;
   rowKey: string;
   onView: (v: View) => void;
+  onWorker?: (id: number) => void;
   workers: Worker[];
   verdicts: Verdicts;
   commented: Record<string, number[] | string>;
   children: ReactNode;
 };
 
-function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, workers, verdicts, commented, children }: PrListProps) {
+function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, children }: PrListProps) {
   return (
     <ul>
       {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
@@ -925,6 +942,7 @@ function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onVie
           status={prStatus(p, workOn(workers, p.headRefName))}
           ready={arranged.ready(p)}
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
+          onOpenAgent={(item) => onWorker?.(item)}
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
@@ -944,6 +962,7 @@ type PullRequestsGroupProps = {
   rowKey: string;
   view: View | null;
   onView: (v: View) => void;
+  onWorker?: (id: number) => void;
   workers: Worker[];
   verdicts: Verdicts;
   worktreePrsOnly: boolean;
@@ -1387,6 +1406,7 @@ function SessionPanel(props: SessionPanelProps) {
           rowKey={rowKey}
           view={view}
           onView={onView}
+          onWorker={props.onWorker}
           workers={workers}
           verdicts={verdicts}
           worktreePrsOnly={props.worktreePrsOnly}

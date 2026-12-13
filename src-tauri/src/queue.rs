@@ -97,7 +97,7 @@ fn change_brief(number: i64, title: &str, branch: &str, instruction: &str) -> St
 }
 
 /// What the item's worker does to run `/deklonk` on the files pull request `number` changed, in a pull request into its
-/// branch `branch` (Production: `check_pr` adds it when the pull request opens).
+/// branch `branch` (the Deklonk button adds it).
 fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
     prompts::fill(DEKLONK, &[("number", &number.to_string()), ("title", title), ("branch", branch), ("detached", &detached(branch))])
 }
@@ -170,7 +170,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
         // Its item reports with its own pull request's number, so it no longer covers this one: found by its parent.
         let deklonked = || -> Result<bool, String> {
             Ok(match db::item_for_pr(c, folder, number)? {
-                Some(ticket) => db::deklonk_of(c, ticket, false)?.is_some(),
+                Some(ticket) => db::deklonk_of(c, ticket)?.is_some(),
                 None => false,
             })
         };
@@ -386,8 +386,8 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
 
 /// The branches of project `project`'s queue items that hold their pull request back from merging (`ready_to_merge`):
 /// a worker on it (`working`, or `checks` while its checks run), or an item still open (`review` or `talking`) whose
-/// live deklonk item has not finished; and the pull request of each live deklonk item, which no queue item may have
-/// opened. `items` is every unarchived item (`db::all_queue_items`).
+/// live deklonk item (the Deklonk button's) has not finished; and the pull request of each live deklonk item, which no
+/// queue item may have opened. `items` is every unarchived item (`db::all_queue_items`).
 pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'a str> {
     let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
     let busy = |i: &QueueItem| match i.state.as_str() {
@@ -455,15 +455,38 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         }
         let stop = crate::usage::stop_failure(&usage, &dir, s);
         let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
-        // A worker whose turn ended before it wrote its report has stopped with its item unfinished. A failed command
-        // does not end a turn, so only the end of the whole turn counts.
         let stopped = item.state == "working"
-            && !item.agent_asking
-            && !report_path(app, item.id)?.exists()
-            && crate::usage::turn_ended(&usage, &dir, s);
+            && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || crate::usage::turn_ended(&usage, &dir, s));
         item.agent_blocked = sessions::blocked_reason(item.agent_asking, stop.as_deref(), moves, stopped);
     }
     Ok(items)
+}
+
+/// What a triager in Production mode is told on top of its persona: end each brief with a `/deklonk` step.
+const PRODUCTION_TRIAGE: &str = prompts::text(include_str!("../../prompts/production-triage.md"));
+
+/// The triager's system prompt: its persona's instructions `body`, the `personas` a worker can run as, the project's
+/// `contexts` (`context_map::section`, empty for none) and, for a project in Production mode, `PRODUCTION_TRIAGE`.
+fn triage_rules(body: &str, personas: &[&personas::Persona], contexts: &str, production: bool) -> String {
+    let mut rules = format!("{body}\n\nPersonas (name, own model, what it is for):\n");
+    for p in personas {
+        let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
+        rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
+    }
+    if !contexts.is_empty() {
+        rules.push_str(&format!("\n{contexts}"));
+    }
+    if production {
+        rules.push_str(&format!("\n{PRODUCTION_TRIAGE}\n"));
+    }
+    rules
+}
+
+/// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)
+/// before it wrote its report, and it is neither `asking` nor `working` (waiting on its own background task). A failed
+/// command does not end a turn, so only the end of the whole turn counts.
+fn has_stopped(working: bool, asking: bool, reported: bool, turn_ended: impl FnOnce() -> bool) -> bool {
+    !working && !asking && !reported && turn_ended()
 }
 
 /// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread.
@@ -484,16 +507,9 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
 
-    let mut rules = format!("{}\n\nPersonas (name, own model, what it is for):\n", me.body);
-    for p in &personas {
-        let model = if p.model.is_empty() { "the session's" } else { p.model.as_str() };
-        rules.push_str(&format!("- {} ({model}): {}\n", p.name, p.description.replace('\n', " ")));
-    }
     // From the database at each triage, so the list cannot drift from the project's contexts.
     let contexts = crate::context_map::section(app, &project)?;
-    if !contexts.is_empty() {
-        rules.push_str(&format!("\n{contexts}"));
-    }
+    let rules = triage_rules(&me.body, &personas, &contexts, project.production);
     let names: Vec<&str> = personas.iter().map(|p| p.name.as_str()).chain([""]).collect();
     let schema = json!({
         "type": "object",
@@ -1046,9 +1062,6 @@ fn step(app: &AppHandle) -> Result<(), String> {
             _ => {}
         }
     }
-    if let Err(e) = merge_deklonk_prs(app) {
-        eprintln!("queue: {e}");
-    }
     // Paused projects neither start items nor hold lower ones back; their running workers still count toward the limit.
     let stopped = with_db(&db, paused)?;
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
@@ -1328,11 +1341,11 @@ const CHECKS_EVERY: Duration = Duration::from_secs(30);
 static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Mutex::default);
 
 /// `check_pr` reads a kept worker's pull request. The pure helpers below decide from `gh pr view`'s JSON and the item
-/// (`conflict_event`, `changed_head_branch`, `just_opened_ticket`, `is_deklonk_pr`, `pr_outcome`); `check_pr` and the
+/// (`conflict_event`, `changed_head_branch`, `merges_itself`, `pr_outcome`); `check_pr` and the
 /// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
 /// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
 /// item in review until the merge. Harness merges a
-/// deklonk item's pull request, and any whose description passes `deklonk_ready`, once its checks pass
+/// deklonk item's pull request once its checks pass
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
 /// review goes back to waiting on its checks.
@@ -1356,18 +1369,6 @@ fn conflict_event(pr: &Value, last: Option<&str>) -> Option<&'static str> {
 /// another's branch has it from now on.
 fn changed_head_branch<'a>(pr: &'a Value, item: &QueueItem) -> Option<&'a str> {
     pr["headRefName"].as_str().filter(|b| !b.is_empty() && item.branch.as_deref() != Some(b))
-}
-
-/// Whether `item` is a user's ticket whose pull request `pr` just opened; in production it gets a deklonk item, before
-/// its checks can archive it.
-fn just_opened_ticket(item: &QueueItem, pr: &Value) -> bool {
-    item.kind.is_none() && item.pr_url.is_none() && pr["state"] == "OPEN"
-}
-
-/// Whether `pr` is a deklonk pull request: a deklonk item's, or one whose description passes `deklonk_ready` unless
-/// `item` waits for a live deklonk item, which `waits_for_deklonk` reads only when the description passes.
-fn is_deklonk_pr(item: &QueueItem, pr: &Value, waits_for_deklonk: impl FnOnce() -> Result<bool, String>) -> Result<bool, String> {
-    Ok(item.kind.as_deref() == Some("deklonk") || deklonk_ready(pr["body"].as_str().unwrap_or_default()) && !waits_for_deklonk()?)
 }
 
 /// What `check_pr` does with an item once it has read its pull request.
@@ -1489,19 +1490,19 @@ fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, 
     Ok(())
 }
 
-/// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: in production, a deklonk item for a ticket
-/// whose pull request just opened; and for an open deklonk pull request, its merge
-/// once its checks pass (`merge_when_ready`), after which the next poll sees it merged and archives the item.
+/// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request of a deklonk item
+/// (the Deklonk button's), its merge into the branch it cleans once its checks pass (`merge_when_ready`), after which
+/// the next poll sees it merged and archives the item.
 fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value) -> Result<(), String> {
-    let db = app.state::<Db>();
-    if just_opened_ticket(item, pr) && with_db(&db, |c| db::get_setting(c, &db::production_key(&item.project_id)))?.as_deref() == Some("1") {
-        let s = |k: &str| pr[k].as_str().unwrap_or_default();
-        add_finishing(app, folder, "deklonk", number, s("title"), s("headRefName"), "", false)?;
-    }
-    if is_deklonk_pr(item, pr, || Ok(with_db(&db, |c| db::deklonk_of(c, item.id, true))?.is_some()))? && pr["state"] == "OPEN" {
+    if merges_itself(item, pr) {
         merge_when_ready(app, folder, number, pr)?;
     }
     Ok(())
+}
+
+/// Whether `pr` is the open pull request of deklonk item `item`, which Harness merges once its checks pass.
+fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
+    item.kind.as_deref() == Some("deklonk") && pr["state"] == "OPEN"
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and archives the item.
@@ -1592,54 +1593,6 @@ fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value) -> R
         merge_deklonk(app, folder, number, s("headRefOid"));
     }
     Ok(())
-}
-
-static POLLED: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// Every CHECKS_EVERY: merges the open pull requests that queue items are concerned with (one whose head or base is an
-/// item's branch, or whose number an item's report names) and whose description passes `deklonk_ready`, with one
-/// `gh pr list` per folder. Pull requests an item in checks or review tracks are left to its `check_pr`; every other one is ignored.
-fn merge_deklonk_prs(app: &AppHandle) -> Result<(), String> {
-    {
-        let mut polled = POLLED.lock().unwrap_or_else(|e| e.into_inner());
-        if polled.is_some_and(|t| t.elapsed() < CHECKS_EVERY) {
-            return Ok(());
-        }
-        *polled = Some(Instant::now());
-    }
-    let items = with_db(&app.state::<Db>(), db::pr_items)?;
-    let folders: std::collections::BTreeSet<&str> = items.iter().filter_map(|i| i.pr_folder.as_deref()).collect();
-    for folder in folders {
-        let mine: Vec<&QueueItem> = items.iter().filter(|i| i.pr_folder.as_deref() == Some(folder)).collect();
-        let fields = "number,title,body,headRefName,baseRefName,headRefOid,statusCheckRollup,mergeable";
-        let prs = crate::git::run("gh", Path::new(folder), &["pr", "list", "--state", "open", "--limit", "100", "--json", fields])
-            .and_then(|out| serde_json::from_str::<Vec<Value>>(&out).map_err(|e| e.to_string()));
-        let prs = match prs {
-            Ok(prs) => prs,
-            Err(e) => {
-                eprintln!("queue: {folder}: could not list pull requests: {e}");
-                continue;
-            }
-        };
-        for pr in prs {
-            let Some(number) = pr["number"].as_i64() else { continue };
-            if concerned(&mine, &pr, number) && deklonk_ready(pr["body"].as_str().unwrap_or_default()) {
-                if let Err(e) = merge_when_ready(app, folder, number, &pr) {
-                    eprintln!("queue: pull request #{number}: {e}");
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Whether open pull request `number` (`pr`, from `gh pr list`) is one of `items`' and not tracked by an item waiting on
-/// its checks or in review.
-fn concerned(items: &[&QueueItem], pr: &Value, number: i64) -> bool {
-    let branch = |i: &QueueItem| i.branch.as_deref().is_some_and(|b| pr["headRefName"] == b || pr["baseRefName"] == b);
-    let named = |i: &QueueItem| i.worker_report.as_deref().is_some_and(|r| report_prs(r).contains(&number));
-    let kept = items.iter().any(|i| i.archived_at.is_none() && matches!(i.state.as_str(), "checks" | "review") && i.pr_number == Some(number));
-    !kept && items.iter().any(|i| branch(i) || named(i))
 }
 
 /// Merges deklonk pull request `number` in `folder` at `head`, as the Merge button does: its saved view goes, and the open
@@ -2620,40 +2573,31 @@ fn judge_step(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// The newest merged pull request in `merged` (`gh pr list`, newest first) whose head branch or title names deklonk.
-fn deklonk_pr(merged: &Value) -> Option<&Value> {
-    let named = |p: &Value, k: &str| p[k].as_str().is_some_and(|s| s.to_lowercase().contains("deklonk"));
-    merged.as_array()?.iter().find(|p| named(p, "headRefName") || named(p, "title"))
+/// Why the judge says no to pull request `number` (`pr`, from `gh pr view`) with diff `diff` without being asked: its
+/// description has no deklonk "Before and after" table that passes (`deklonk_ready`), or its diff is too long. Otherwise
+/// the message the judge is asked with.
+fn judge_message(number: i64, pr: &Value, diff: &str) -> Result<String, &'static str> {
+    let body = pr["body"].as_str().unwrap_or_default();
+    if !deklonk_ready(body) {
+        return Err("The description has no deklonk Before and after table at 100% coverage and CRAP under 10.");
+    }
+    if diff.len() > JUDGE_MAX_DIFF {
+        return Err("The diff is too long to merge without the user.");
+    }
+    Ok(format!("Pull request #{number}: {}\n\n## Description\n{body}\n\n## Diff\n```diff\n{diff}\n```\n", pr["title"].as_str().unwrap_or_default()))
 }
 
 /// Asks the judge (its persona, personas::JUDGE) about pull request `number` in `folder`: whether it could merge by itself, and why.
-/// With no deklonk pull request merged into its branch, the answer is no without asking.
+/// A pull request `judge_message` refuses gets no without asking.
 fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> Result<(bool, String), String> {
     let cwd = Path::new(folder);
     let n = number.to_string();
-    let pr: Value = serde_json::from_str(&crate::git::run("gh", cwd, &["pr", "view", &n, "--json", "title,body,headRefName"])?).map_err(|e| e.to_string())?;
-    let branch = pr["headRefName"].as_str().unwrap_or_default();
-    let merged: Value = serde_json::from_str(&crate::git::run(
-        "gh",
-        cwd,
-        &["pr", "list", "--base", branch, "--state", "merged", "--json", "number,title,body,headRefName"],
-    )?)
-    .map_err(|e| e.to_string())?;
-    let Some(deklonk) = deklonk_pr(&merged) else {
-        return Ok((false, "No deklonk pull request merged into this branch.".into()));
-    };
+    let pr: Value = serde_json::from_str(&crate::git::run("gh", cwd, &["pr", "view", &n, "--json", "title,body"])?).map_err(|e| e.to_string())?;
     let diff = crate::git::run("gh", cwd, &["pr", "diff", &n])?;
-    if diff.len() > JUDGE_MAX_DIFF {
-        return Ok((false, "The diff is too long to merge without the user.".into()));
-    }
-    let message = format!(
-        "Pull request #{number}: {}\n\n## Description\n{}\n\n## Deklonk pull request #{}: {}\n{}\n\n## Diff\n```diff\n{diff}\n```\n",
-        pr["title"].as_str().unwrap_or_default(),
-        pr["body"].as_str().unwrap_or_default(),
-        deklonk["number"],
-        deklonk["title"].as_str().unwrap_or_default(),
-        deklonk["body"].as_str().unwrap_or_default()
-    );
+    let message = match judge_message(number, &pr, &diff) {
+        Ok(m) => m,
+        Err(no) => return Ok((false, no.into())),
+    };
     let db = app.state::<Db>();
     let token = {
         let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;

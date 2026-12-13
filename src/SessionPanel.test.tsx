@@ -165,7 +165,7 @@ const prList = () =>
   );
 const prButton = (label: string) => screen.getByText(label).closest("button")!;
 const marks = (label: string) => [...prButton(label).querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
-const status = (label: string) => prButton(label).closest("li")!.querySelector(".pr-status")?.textContent ?? null;
+const status = (label: string) => prButton(label).closest("li")!.querySelector(".pr-status-text")?.textContent ?? null;
 const heading = (text: string) => screen.getByRole("button", { name: text, expanded: true });
 const settle = () => act(async () => {});
 
@@ -303,6 +303,28 @@ test("agents on a pull request's branch show their step under the row, and an id
   expect(status("#4 b4")).toBe("Working…");
   expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
   expect(status("#5 b5")).toBe("Working…");
+});
+
+test("the status line under a pull request with a working agent shows its number and opens its pane", async () => {
+  backend({ pull_requests: () => [pr(1), pr(2, { checks: { state: "pending", failing: [] } })] });
+  const { onWorker, onView } = panel({
+    workers: [
+      worker(7, { branch: "b1", agent_working: true, step: "Running tests", agent_number: 3 }),
+      worker(8, { branch: "b1", agent_working: true, agent_number: 4 }),
+    ],
+  });
+  await screen.findByText("#1 b1");
+  const line = prButton("#1 b1").closest("li")!.querySelector(".pr-status")!;
+  expect(line.tagName).toBe("BUTTON");
+  expect(line.querySelector(".pr-status-text")!.textContent).toBe("Agents are working on this");
+  expect(line.querySelector("[aria-label='Agent 3']")).toBeTruthy();
+  expect(line.querySelector("[aria-label='Agent 4']")).toBeNull();
+  fireEvent.click(line);
+  expect(onWorker).toHaveBeenCalledWith(7);
+  expect(onView).not.toHaveBeenCalled();
+  const checks = prButton("#2 b2").closest("li")!.querySelector(".pr-status")!;
+  expect(checks.tagName).toBe("DIV");
+  expect(checks.querySelector("[aria-label]")).toBeNull();
 });
 
 test("the grouping is chosen on the heading, saved per project, and read back", async () => {

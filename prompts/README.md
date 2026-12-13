@@ -17,9 +17,9 @@ The system prompt files are joined in this order, with a blank line between them
 | Agent | System prompt, in order | First message |
 | --- | --- | --- |
 | Worker | Persona the triager picked (`personas/*.md`, as `--agent`); then appended: the rules from Settings (`default-rules.md` until the user saves their own), the project's instructions and, in Production, `production.md`, then `secrets.md`, `queue-links.md`, `worker.md`, `worker-tick.md`, `worker-cleanup.md` (Fable only) | Written in queue.rs `start_worker`: the project contexts, the brief (the triager's, or one of `briefs/*.md` for follow-up work on a pull request) and the item. While its pull request is open: `messages/checks-failed.md` when the checks fail. After a usage limit: `messages/continue.md` |
-| Triager | Its persona's instructions (`personas/triager.md`, editable in Settings), then the list of personas, then the project contexts' folder map (context_map.rs `section`) | The item, then one of `messages/triage-report.md`, `messages/triage-note.md` or `messages/triage-follow-up.md` |
+| Triager | Its persona's instructions (`personas/triager.md`, editable in Settings), then the list of personas, then the project contexts' folder map (context_map.rs `section`), then, in Production, `production-triage.md` | The item, then one of `messages/triage-report.md`, `messages/triage-note.md` or `messages/triage-follow-up.md` |
 | Mapper | Its persona's instructions (`personas/context-mapper.md`) | Written in context_map.rs: the context's folders and files with their line counts, or after a merge the pull request's diff and the entries it may change |
-| Judge | Its persona's instructions (`personas/judge.md`) | The pull request's title, description and diff, and the description of the deklonk pull request merged into its branch |
+| Judge | Its persona's instructions (`personas/judge.md`) | The pull request's title, description and diff |
 | Conversation | Persona (`personas/chat.md`); then appended: the rules from Settings, the project's instructions and `production.md` as for a worker, then `secrets.md`, `queue-links.md`, `conversation.md`, `conversation-harness.md` (when the Harness tools are running), `conversation-cleanup.md` (Fable only) | The user's text; for a Clarify item, `messages/clarify.md` with the triager's questions and the user's answers from the item's page, or `messages/brief-wrong.md` with the brief and the worker's report. When the triager asks again while it is open: `messages/clarify-again.md` with the new questions and answers |
 | Assistant | Its persona's instructions (`personas/assistant.md`), appended to Claude Code's own | The user's instruction |
 
@@ -31,5 +31,4 @@ change `default-rules.md`, copy its old text there as the next file and add it t
 ## Briefs for follow-up work
 
 `briefs/` holds the briefs Harness writes itself when a pull request merged, its checks failed, it conflicts with its
-base branch, the user asked for a change on it, or, in Production, it opened and needs its `/deklonk` clean-up
-(`briefs/deklonk.md`). `briefs/detached.md` goes inside all but the first.
+base branch, the user asked for a change on it, or the user pressed its Deklonk button (`briefs/deklonk.md`). `briefs/detached.md` goes inside all but the first.
