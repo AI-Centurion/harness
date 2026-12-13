@@ -377,7 +377,8 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     // If the login can't be read, `mine` is false and GitHub's refusal shows instead.
     pr["mine"] = viewer(cwd).is_ok_and(|me| pr["author"]["login"] == me.as_str()).into();
     pr["reviewers"] = reviewers(cwd, &n).unwrap_or(Value::Null);
-    pr["commits"] = commits(cwd, &n).unwrap_or(Value::Null);
+    let (base, head) = (pr["baseRefName"].as_str().unwrap_or_default().to_string(), pr["headRefName"].as_str().unwrap_or_default().to_string());
+    pr["commits"] = commits(cwd, &n, &base, &head).unwrap_or(Value::Null);
     let rollup = rollup.as_ref().and_then(Value::as_array).map_or(&[][..], |v| v);
     pr["checks"] = checks(rollup, &pr["headRefOid"]);
     // One REST call per running Actions job, for its current step; only here, not in the list poll.
@@ -408,21 +409,31 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     Ok(pr)
 }
 
-/// The pull request's commits, oldest first: `[{oid, message, date, pr}]`, with the message's first line and the commit date.
-/// For a merge commit, `pr` is `{number, title, url}` of the pull request behind the branch merged in (its second parent),
-/// as GitHub finds it, which for a squash commit on the base branch is the pull request squashed; null if there is none or
-/// the lookup fails. REST, not `gh pr view`'s commits, which lack the parents.
-fn commits(cwd: &Path, n: &str) -> Result<Value, String> {
+/// The pull request's commits, oldest first: `[{oid, message, date, fromBase, pr}]`, with the message's first line and the
+/// commit date. For a merge commit whose second parent is already in `base`, `fromBase` is `base` and `pr` is null: the
+/// base branch merged in. For any other merge commit, `fromBase` is null and `pr` is `{number, title, url}` of the pull
+/// request into `head` behind the branch merged in (its second parent), as GitHub finds it; null if there is none (a
+/// pull request that went into another branch on its own is left out) or the lookup fails. REST, not `gh pr view`'s
+/// commits, which lack the parents.
+fn commits(cwd: &Path, n: &str, base: &str, head: &str) -> Result<Value, String> {
     let jq = r#".[] | {oid: .sha, message: (.commit.message | split("\n")[0]), date: .commit.committer.date, merged: .parents[1].sha}"#;
     let out = run("gh", cwd, &["api", "--paginate", &format!("repos/{{owner}}/{{repo}}/pulls/{n}/commits"), "--jq", jq])?;
+    // `gh api --jq` takes no variables, so the head branch goes into the filter as a JSON string.
+    let head = serde_json::to_string(head).map_err(|e| e.to_string())?;
     out.lines()
         .map(|line| {
             let mut c: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
             let merged = c.as_object_mut().and_then(|o| o.remove("merged"));
-            // One call per merge commit; a pull request rarely has more than a few.
-            c["pr"] = merged.as_ref().and_then(Value::as_str).and_then(|sha| {
-                let jq = ".[0] | select(.) | {number, title, url: .html_url}";
-                let out = run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/commits/{sha}/pulls"), "--jq", jq]).ok()?;
+            let merged = merged.as_ref().and_then(Value::as_str);
+            // Up to two calls per merge commit; a pull request rarely has more than a few.
+            let from_base = merged.is_some_and(|sha| {
+                let path = format!("repos/{{owner}}/{{repo}}/compare/{base}...{sha}");
+                run("gh", cwd, &["api", &path, "--jq", ".status"]).is_ok_and(|s| matches!(s.trim(), "behind" | "identical"))
+            });
+            c["fromBase"] = if from_base { base.into() } else { Value::Null };
+            c["pr"] = merged.filter(|_| !from_base).and_then(|sha| {
+                let jq = format!("[.[] | select(.base.ref == {head})][0] | select(.) | {{number, title, url: .html_url}}");
+                let out = run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/commits/{sha}/pulls"), "--jq", &jq]).ok()?;
                 serde_json::from_str(out.trim()).ok()
             }).unwrap_or(Value::Null);
             Ok(c)

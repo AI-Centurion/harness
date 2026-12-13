@@ -844,7 +844,38 @@ test("a pull request in the commit list opens in place, or on GitHub with Comman
   expect(on.onOpenPr).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(/#7 Child/));
   expect(on.onOpenPr).toHaveBeenCalledWith(7);
-  expect(screen.queryByText(/#7 Child/)).toBeNull();
+});
+
+test("the commit list opens in place under its toggle, last on the page, and stays open on Escape or a click outside", async () => {
+  backend({ pull_request_diff: () => prd({ commits: [{ oid: "c1", message: "Plain", date: "2026-01-01T11:00:00Z", pr: null }] }) });
+  view();
+  const toggle = await screen.findByRole("button", { name: /1 commit ▾/ });
+  const meta = document.querySelector(".pr-meta")!;
+  expect(meta.lastElementChild).toBe(toggle.parentElement);
+  fireEvent.click(toggle);
+  expect(toggle.textContent).toBe("1 commit ▴");
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  // The list follows the toggle inside the fact itself, not in a layer over the page.
+  expect(toggle.nextElementSibling).toBe(meta.querySelector(".pr-commits-list"));
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.pointerDown(document.body);
+  expect(screen.getByText("Plain")).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(screen.queryByText("Plain")).toBeNull();
+  expect(toggle.textContent).toBe("1 commit ▾");
+});
+
+test("a merge of the base branch reads merged from it, with its date and no pull request", async () => {
+  backend({
+    pull_request_diff: () =>
+      prd({ commits: [{ oid: "c1", message: "Merge branch 'main' into feat-x", date: "2026-01-01T10:00:00Z", fromBase: "main", pr: null }] }),
+  });
+  view();
+  fireEvent.click(await screen.findByRole("button", { name: /1 commit/ }));
+  const item = document.querySelector(".pr-commits-list li")!;
+  expect(item.querySelector(".pr-commit-message")!.textContent).toBe("merged from main");
+  expect(item.querySelector("time")!.getAttribute("dateTime")).toBe("2026-01-01T10:00:00Z");
+  expect(item.querySelector("a")).toBeNull();
 });
 
 test("no commit list for an empty or missing list", async () => {
@@ -869,7 +900,7 @@ test.each(["OPEN", "MERGED", "CLOSED"])("a %s pull request has Chat, which opens
   expect(document.activeElement).toBe(button("Chat"));
 });
 
-const PIN_LABELS = ["Repository", "Branches", "Files changed", "Commits", "Opened", "Tokens", "Reviewers", "Agents", "Checks"];
+const PIN_LABELS = ["Repository", "Branches", "Files changed", "Opened", "Tokens", "Reviewers", "Agents", "Checks", "Commits"];
 
 test("Info lists every fact with a pin, all pinned by default, and closes on Escape", async () => {
   view();
