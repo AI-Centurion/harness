@@ -83,12 +83,12 @@ const LogEntry = memo(function LogEntry({ e, newest }: { e: Entry; newest?: bool
   switch (e.kind) {
     case "task":
     case "message": {
-      const { text, names } = splitImages(e.text);
+      const { text, images } = splitImages(e.text);
       return (
         <div className="log-message">
           <div className="log-from">{e.kind === "task" ? "Task" : "Message"}</div>
           {text && <Markdown text={text} />}
-          {names.length > 0 && <div className="log-images">{names.map((n) => <AttachmentImage key={n} name={n} />)}</div>}
+          {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
         </div>
       );
     }

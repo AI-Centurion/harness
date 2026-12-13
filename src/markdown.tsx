@@ -84,37 +84,41 @@ function PrImage({ cwd, src, alt }: { cwd: string; src?: string; alt?: string })
 }
 
 // A sent message's images: Claude Code records each pasted one as `[Image: source: <path>]`, and a queue worker's
-// prompt lists them under IMAGES_HEADING as `- <path>`. Only a file name in Harness's attachments folder counts.
+// prompt lists them under IMAGES_HEADING as `- <path>`. A file name in Harness's attachments folder counts, and so
+// does an image Claude Code saved in its own temporary folder (`/private/tmp/claude-<uid>/…/images/<n>.png`), kept
+// whole as an absolute path.
 const IMAGES_HEADING = "Images that come with it; Read each one:";
 const ATTACHMENT_LINE = /^(?:- |\[Image: source: )?\/.*\/dev\.harness\.desktop\/attachments\/([\w-]+\.(?:png|jpg|gif|webp))\]?$/;
+const CLAUDE_IMAGE_LINE = /^\[Image: source: (\/(?:private\/)?tmp\/claude-\d+\/.*\/images\/[\w-]+\.(?:png|jpg|gif|webp))\]$/;
 const splitImages = (text: string) => {
-  const names: string[] = [];
+  const images: string[] = [];
   const rest = text.split("\n").filter((l) => {
-    const name = ATTACHMENT_LINE.exec(l.trim())?.[1];
-    if (name) names.push(name);
-    return !name;
+    const image = ATTACHMENT_LINE.exec(l.trim())?.[1] ?? CLAUDE_IMAGE_LINE.exec(l.trim())?.[1];
+    if (image) images.push(image);
+    return !image;
   });
   const out = rest.join("\n");
-  return { text: (names.length ? out.replace(IMAGES_HEADING, "") : out).trim(), names };
+  return { text: (images.length ? out.replace(IMAGES_HEADING, "") : out).trim(), images };
 };
 
-// Saved images by file name, kept for the life of the page; a failure is forgotten, so the next view asks again.
+// Images by file name or path, kept for the life of the page; a failure is forgotten, so the next view asks again.
 const attachmentImages = new Map<string, Promise<string>>();
 
-// One image sent with a message, read back from the Mac (src-tauri/src/attachments.rs `read`).
-function AttachmentImage({ name }: { name: string }) {
+// One image sent with a message (a `splitImages` entry), read back from the Mac: a file name from the attachments folder
+// (src-tauri/src/attachments.rs `read`), or a path in Claude Code's temporary folder (`read_claude_image`).
+function AttachmentImage({ source }: { source: string }) {
   const [shown, setShown] = useState<{ url?: string; error?: string }>({});
   useEffect(() => {
-    let image = attachmentImages.get(name);
+    let image = attachmentImages.get(source);
     if (!image) {
-      image = invoke<string>("read_attachment", { name });
-      image.catch(() => attachmentImages.delete(name));
-      attachmentImages.set(name, image);
+      image = source.startsWith("/") ? invoke<string>("read_claude_image", { path: source }) : invoke<string>("read_attachment", { name: source });
+      image.catch(() => attachmentImages.delete(source));
+      attachmentImages.set(source, image);
     }
     let live = true;
     image.then((url) => live && setShown({ url }), (e) => live && setShown({ error: String(e) }));
     return () => void (live = false);
-  }, [name]);
+  }, [source]);
   if (shown.url) return <ZoomImage className="log-image" src={shown.url} alt="Sent image" />;
   return <span className="muted">{shown.error ? `Image not shown: ${shown.error}` : "Image"}</span>;
 }
