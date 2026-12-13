@@ -439,6 +439,36 @@ pub(crate) async fn answer_clarify(app: AppHandle, id: i64, text: String) -> Res
     .map_err(|e| e.to_string())?
 }
 
+/// Replaces the text of item `id`, which no worker has taken, with `text`, and keeps the old text in its history. A
+/// clarify item is answered (`answer_clarify`); a queued or held one is triaged again, as its brief came from the old
+/// text (`db::edit_queue_text`); a proposed one has no brief yet and only takes the new text.
+#[tauri::command]
+pub(crate) async fn edit_queue_text(app: AppHandle, id: i64, text: String) -> Result<(), String> {
+    let old = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
+    if old.state == "clarify" {
+        return answer_clarify(app, id, text).await;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("Write the task's new text.".to_string());
+        }
+        let db = app.state::<Db>();
+        let session = uuid::Uuid::new_v4().to_string();
+        if !with_db(&db, |c| db::edit_queue_text(c, id, text, &session))? {
+            return Err(format!("Task {id} has been taken by a worker, so its text can't change. Add a note instead."));
+        }
+        with_db(&db, |c| db::add_queue_note(c, id, &format!("Text before it was edited:\n\n{}", old.text)))?;
+        with_db(&db, |c| db::add_event(c, id, "action", Some("edited")))?;
+        if with_db(&db, |c| db::queue_item(c, id))?.state == "triaging" {
+            return start_triager(&app, id, &session);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Starts the worker again on an item whose worker failed or was ended, without a new brief.
 #[tauri::command]
 pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {

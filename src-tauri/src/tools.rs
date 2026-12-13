@@ -68,6 +68,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "rename_task", ask: false, description: "Sets the title a task shows in the queue. The old title is kept in the task's history.", args: &[TASK, ("name", "string", "The new title, one short line.")] },
     Tool { name: "add_task_note", ask: false, description: "Adds a note, with the time, to a task's history, shown in the task's History section.", args: &[TASK, ("text", "string", "The note.")] },
     Tool { name: "answer_task_questions", ask: false, description: "For a task in state clarify, whose triager had questions or whose worker found its brief wrong: replaces its text with one that answers them, keeps the old text in the task's history, and sends the task back to triage.", args: &[TASK, ("text", "string", "The task's new text, in the user's words, with the answers in it.")] },
+    Tool { name: "edit_task", ask: false, description: "Replaces the text of a task no worker has taken yet: proposed, queued, hold or clarify. The old text is kept in the task's history. A proposed task only takes the new text, as it has no brief yet. A queued, held or clarify task is triaged again, since its brief came from the old text: a queued or clarify one then goes back in the queue, a held one back on hold. A task a worker has taken (working, checks) cannot be edited; add a note instead.", args: &[TASK, ("text", "string", "The task's new text.")] },
     Tool { name: "set_queue_paused", ask: false, description: "Pauses (true) or resumes (false) a project's queue: while paused no new worker starts in it; workers already running carry on.", args: &[ID, ("paused", "boolean", "True to pause.")] },
     Tool { name: "start_conversation", ask: false, description: "Starts a conversation in a project: a Claude session the user talks to on the project's page, to answer questions or do work.", args: &[ID, ("text", "string", "The first message, in the user's words.")] },
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
@@ -298,6 +299,7 @@ async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<String, String
         "rename_task" => rename_task(app, args).await,
         "add_task_note" => add_task_note(app, args).await,
         "answer_task_questions" => answer_task_questions(app, args).await,
+        "edit_task" => edit_task(app, args).await,
         "set_queue_paused" => set_queue_paused(app, args).await,
         "create_project" => create_project(app, args).await,
         "rename_project" => rename_project(app, args).await,
@@ -400,6 +402,33 @@ async fn answer_task_questions(app: &AppHandle, args: &Value) -> Result<String, 
     let new = text(args, "text", MAX_TEXT)?;
     command(app, "answer_clarify", json!({ "id": item.id, "text": new })).await?;
     Ok(format!("Task {} has its new text and is being triaged again.", item.id))
+}
+
+async fn edit_task(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let item = task(app, args)?;
+    let new = text(args, "text", MAX_TEXT)?;
+    refuse_edit(item.id, &item.state)?;
+    command(app, "edit_queue_text", json!({ "id": item.id, "text": new })).await?;
+    Ok(edited_reply(item.id, &item.state))
+}
+
+/// Refuses to edit task `id`'s text unless it is in `state` proposed, queued, hold or clarify, with the reason.
+fn refuse_edit(id: i64, state: &str) -> Result<(), String> {
+    match state {
+        "proposed" | "queued" | "hold" | "clarify" => Ok(()),
+        "working" | "checks" => Err(format!("Task {id} is {state}: a worker has taken it, so its text can't change. Add a note instead.")),
+        "triaging" => Err(format!("Task {id} is triaging: its brief is being written from its text. Edit it once it is queued.")),
+        _ => Err(format!("Task {id} is {state}: only a proposed, queued, held or clarify task's text can change. Add a note instead.")),
+    }
+}
+
+/// What `edit_task` did to task `id`, which was in `state`.
+fn edited_reply(id: i64, state: &str) -> String {
+    match state {
+        "proposed" => format!("Task {id} has its new text."),
+        "hold" => format!("Task {id} has its new text and is being triaged again; it goes back on hold after."),
+        _ => format!("Task {id} has its new text and is being triaged again."),
+    }
 }
 
 /// The window command that takes task `id` from `state` to `to`: none when it is `to` already, an error unless it is

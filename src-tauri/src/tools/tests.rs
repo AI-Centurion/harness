@@ -40,6 +40,30 @@ fn refuse_move_keeps_a_task_out_of_its_own_project_and_away_from_workers() {
 }
 
 #[test]
+fn refuse_edit_lets_through_only_a_task_no_worker_has_taken() {
+    for state in ["proposed", "queued", "hold", "clarify"] {
+        assert_eq!(refuse_edit(12, state), Ok(()), "{state}");
+    }
+    assert_eq!(refuse_edit(12, "working"), Err("Task 12 is working: a worker has taken it, so its text can't change. Add a note instead.".into()));
+    assert_eq!(refuse_edit(12, "checks"), Err("Task 12 is checks: a worker has taken it, so its text can't change. Add a note instead.".into()));
+    assert_eq!(refuse_edit(12, "triaging"), Err("Task 12 is triaging: its brief is being written from its text. Edit it once it is queued.".into()));
+    for state in ["failed", "work_failed", "stopped", "review"] {
+        assert_eq!(
+            refuse_edit(12, state),
+            Err(format!("Task 12 is {state}: only a proposed, queued, held or clarify task's text can change. Add a note instead.")),
+        );
+    }
+}
+
+#[test]
+fn edited_reply_says_whether_the_task_is_triaged_again_and_where_it_goes() {
+    assert_eq!(edited_reply(12, "proposed"), "Task 12 has its new text.");
+    assert_eq!(edited_reply(12, "hold"), "Task 12 has its new text and is being triaged again; it goes back on hold after.");
+    assert_eq!(edited_reply(12, "queued"), "Task 12 has its new text and is being triaged again.");
+    assert_eq!(edited_reply(12, "clarify"), "Task 12 has its new text and is being triaged again.");
+}
+
+#[test]
 fn status_command_holds_unholds_moves_out_of_checks_or_does_nothing() {
     let (queued, held, checks) = (&["queued"][..], &["hold", "checks"][..], &["checks"][..]);
     assert_eq!(status_command(3, "queued", "hold", queued), Ok(Some("hold_queue_item")));

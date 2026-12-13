@@ -550,6 +550,9 @@ const itemTitle = (i: QueueItem) => i.description || i.text.split("\n")[0] || "I
 
 type QueueCall = (cmd: string, args: Record<string, unknown>) => Promise<boolean>;
 
+// The commands running on the queue: on each item, by its id, and whether one runs on the project itself.
+type QueueBusy = { items: ReadonlyMap<number, string>; project: boolean };
+
 // An archived item's times in seconds and the user's actions on it, from its events (db.rs `times`).
 type Times = {
   total: number;
@@ -653,4 +656,4 @@ function SadPanda({ reason }: { reason: string }) {
 }
 
 export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
-export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
+export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

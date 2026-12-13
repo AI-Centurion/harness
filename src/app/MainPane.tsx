@@ -243,7 +243,7 @@ function AskMenu({ production, onToggleProduction }: Pick<AskProps, "production"
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   navButtonRef: D["navButtonRef"];
   navOpen: boolean;
   openNav: D["openNav"];
@@ -305,6 +305,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
   queueError: Q["queueError"];
   setQueueError: Q["setQueueError"];
   queueCall: Q["queueCall"];
+  queueBusy: Q["queueBusy"];
   setDeleteItem: Q["setDeleteItem"];
   setArchiveItem: Q["setArchiveItem"];
   personas: Persona[] | null;
@@ -344,6 +345,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
           personas={personas}
           projects={projects}
           call={queueCall}
+          running={queueBusy.items.get(briefItem.id)}
           onDelete={() => (setQueueError(null), setDeleteItem(briefItem))}
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
