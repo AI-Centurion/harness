@@ -583,7 +583,7 @@ test("a working row shows its badges and opens its brief, agent and pull request
 });
 
 const enabled = (name: string, row: HTMLElement) => !(btn(name, row) as HTMLButtonElement).disabled;
-const orbed = (row: HTMLElement) => [...row.querySelectorAll<HTMLButtonElement>("button.queue-brief")].filter((b) => b.querySelector(".link-orb")).map((b) => b.textContent);
+const orbed = (row: HTMLElement) => [...row.querySelectorAll<HTMLButtonElement>("button.queue-brief")].filter((b) => b.querySelector(".link-orb:not(.spare)")).map((b) => b.textContent);
 
 test("a queued row has Brief with the orb, and Agent and PR disabled", () => {
   show({ items: [item({ id: 20, state: "queued" })] });
@@ -593,6 +593,16 @@ test("a queued row has Brief with the orb, and Agent and PR disabled", () => {
   expect(orbed(row)).toEqual(["Brief"]);
   expect(btn("Brief", row).getAttribute("aria-current")).toBe("true");
   expect(btn("Agent", row).getAttribute("aria-current")).toBeNull();
+});
+
+test("every link has an orb slot before its icon, filled on the target only, and the links are the card's last child", () => {
+  show({ items: [item({ id: 20, state: "queued" })] });
+  const row = li(20);
+  const buttons = [...row.querySelectorAll("button.queue-brief")];
+  expect(buttons.map((b) => b.firstElementChild!.className)).toEqual(["link-orb", "link-orb spare", "link-orb spare"]);
+  expect(buttons.map((b) => b.children[1].tagName)).toEqual(["svg", "svg", "svg"]);
+  expect(row.lastElementChild!.classList.contains("queue-links")).toBe(true);
+  expect(row.querySelector(".queue-body .queue-links")).toBeNull();
 });
 
 test("a working row has the orb on Agent", () => {
