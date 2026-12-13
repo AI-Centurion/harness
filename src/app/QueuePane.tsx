@@ -11,7 +11,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -29,6 +29,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   queuePaused: Q["queuePaused"];
   queueLimit: Q["queueLimit"];
   queueCall: Q["queueCall"];
+  queueBusy: Q["queueBusy"];
   queueAdded: D["queueAdded"];
   setDeleteItem: Q["setDeleteItem"];
   setSelectedId: Setter<string | null>;
@@ -60,6 +61,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         paused={queuePaused}
         limit={queueLimit}
         call={queueCall}
+        busy={queueBusy}
         added={queueAdded}
         onOpen={(id, brief = false) => {
           setBriefId(id);

@@ -3,64 +3,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { makeItem, makeProject } from "./mock/fixtures";
 import { ArchiveItemDialog, BriefView } from "./queue";
-import type { Project, QueueItem } from "./util";
 
-const item = (over: Partial<QueueItem> = {}): QueueItem => ({
-  id: 7,
-  project_id: "p",
-  state: "queued",
-  text: "Do the thing\nmore",
-  images: [],
-  clarify: [],
-  name: null,
-  description: null,
-  persona: null,
-  model: null,
-  model_reason: null,
-  size: null,
-  overlaps: [],
-  note: null,
-  error: null,
-  updated_at: "",
-  step: null,
-  agent_working: false,
-  agent_asking: false,
-  agent_blocked: null,
-  agent_asked: null,
-  agent_tokens: null,
-  agent_context_window: null,
-  worker_pane: null,
-  agent_kind: null,
-  agent_folder: null,
-  worker_session_id: null,
-  branch: null,
-  worktree: null,
-  worker_report: null,
-  pr_number: null,
-  pr_url: null,
-  pr_folder: null,
-  category: null,
-  added_by: null,
-  overnight: false,
-  paused: false,
-  created_at: "",
-  kind: null,
-  merged_prs: [],
-  deklonk: null,
-  archived_at: null,
-  deleted: false,
-  mode: null,
-  group_id: null,
-  parent_id: null,
-  spawn_type: null,
-  spawn_kind: null,
-  waiting: null,
-  waiting_since: null,
-  ...over,
-});
+const item = makeItem;
 
-const project = (id: string, name: string, archived = false) => ({ id, name, archived }) as Project;
+const project = (id: string, name: string, archived = false) => makeProject(id, name, { archived });
 
 type Handler = (args: any) => unknown;
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
@@ -106,6 +54,7 @@ const briefProps = (over: Partial<BriefProps> = {}): BriefProps => ({
   personas: null,
   projects: [],
   call: vi.fn(async () => true),
+  running: undefined,
   onDelete: vi.fn(),
   onArchive: vi.fn(),
   onMoved: vi.fn(),
@@ -274,40 +223,45 @@ test("Overnight and Pause toggle the item", async () => {
   expect(p.call).toHaveBeenLastCalledWith("set_queue_item_paused", { id: 7, on: false });
 });
 
-test("Do it now says Starting… until the item leaves the queue or waits for a working tree", async () => {
-  const started = later<boolean>();
-  const call = vi.fn((cmd: string) => (cmd === "start_queue_item_now" ? started.promise : Promise.resolve(true)));
-  const { rerender } = await brief({ call });
+test("Do it now starts the item, and says Starting… while that command runs", async () => {
+  const { p, rerender } = await brief();
   fireEvent.click(btn("Do it now"));
-  expect(call).toHaveBeenLastCalledWith("start_queue_item_now", { id: 7 });
-  expect(btn("Do it now").disabled).toBe(false);
-  await act(async () => started.resolve(true));
+  expect(p.call).toHaveBeenLastCalledWith("start_queue_item_now", { id: 7 });
+  await rerender({ running: "start_queue_item_now" });
   expect(btn("Starting…").disabled).toBe(true);
-  await rerender({ item: item({ waiting: "wt" }) });
-  expect(btn("Do it now").disabled).toBe(false);
-  await rerender({ item: item() });
-  expect(btn("Starting…").disabled).toBe(true);
-  // Held, it still counts as starting once back in the queue.
-  await rerender({ item: item({ state: "hold" }) });
-  expect(btn("Do it now").disabled).toBe(false);
-  await rerender({ item: item() });
-  expect(btn("Starting…")).toBeTruthy();
-  await rerender({ item: item({ state: "working" }) });
-  await rerender({ item: item() });
+  await rerender({ running: undefined });
   expect(btn("Do it now").disabled).toBe(false);
 });
 
-test("Do it now that the back end refuses, or another item, does not say Starting…", async () => {
-  const call = vi.fn(async (cmd: string) => cmd !== "start_queue_item_now");
-  const { p, rerender } = await brief({ call });
-  await act(async () => fireEvent.click(btn("Do it now")));
-  expect(btn("Do it now").disabled).toBe(false);
-  p.call = vi.fn(async () => true);
-  await rerender({ call: p.call });
-  await act(async () => fireEvent.click(btn("Do it now")));
-  expect(btn("Starting…")).toBeTruthy();
-  await rerender({ call: p.call, item: item({ id: 8 }) });
-  expect(btn("Do it now").disabled).toBe(false);
+test("while any command runs on a queued item, its buttons and menus are disabled and Do it now keeps its name", async () => {
+  await brief({ running: "hold_queue_item", projects: [project("p", "This one"), project("q", "Other")] });
+  expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([
+    ["Request changes", true],
+    ["Overnight", true],
+    ["Pause", true],
+    ["Do it now", true],
+    ["Archive", true],
+    ["Delete", true],
+  ]);
+  expect(screen.getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true, true]);
+});
+
+test("while a command runs on an item in any other state, its buttons are disabled", async () => {
+  const { rerender } = await brief({ running: "x", item: item({ state: "hold" }) });
+  expect(btn("Cancel").disabled).toBe(true);
+  for (const state of ["proposed", "checks", "failed", "work_failed"] as const) {
+    await rerender({ running: "x", item: item({ state }) });
+    expect(screen.getAllByRole<HTMLButtonElement>("button").filter((b) => !b.disabled).map((b) => [state, b.textContent])).toEqual([]);
+  }
+  // Done, the held item's buttons work again; Send to triage waits for a note.
+  await rerender({ running: undefined });
+  expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([
+    ["Cancel", false],
+    ["Send to triage", true],
+    ["Do it now", false],
+    ["Archive", false],
+    ["Delete", false],
+  ]);
 });
 
 test("Move to project lists the other live projects and moves the item to the one picked", async () => {
