@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { type FolderPrs, findWaiting, pickSoleTarget } from "./waiting";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, PR_LINK, PR_LINK_EVENT, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, SidebarIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -1332,23 +1332,46 @@ export default function App() {
       return;
     }
   }
-  // Queue item links clicked outside App (markdown, the setup terminal), through openLink.
-  const queueLink = useRef(openQueueLink);
-  queueLink.current = openQueueLink;
-  useEffect(() => {
-    const clicked = (e: Event) => queueLink.current((e as CustomEvent<string>).detail);
-    addEventListener(QUEUE_LINK_EVENT, clicked);
-    return () => removeEventListener(QUEUE_LINK_EVENT, clicked);
-  }, []);
-  async function openTerminalLink(url: string) {
-    if (openQueueLink(url)) return;
-    const pr = url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#]|$)/);
-    if (pr && selected && viewRow) {
-      const paths = [...viewRow.cwds, ...selected.project_contexts.map((f) => f.path)];
-      const cwd = await invoke<string | null>("checkout_folder", { paths, repo: pr[1] }).catch(() => null);
-      if (cwd) return setView({ session: viewRow.key, pr: Number(pr[2]), cwd });
+  // A GitHub pull request link opens in the pull request view: in the shown row when a folder of the row, or else of
+  // its project, is a checkout of the repository; else in the project row of the first project with such a folder, the
+  // open project first. With no such folder, or on the phone, or for any other link, it opens in the browser.
+  async function openPrLink(url: string) {
+    const pr = url.match(PR_LINK);
+    if (pr && !isRemote) {
+      const number = Number(pr[2]);
+      const checkout = (paths: string[]) => invoke<string | null>("checkout_folder", { paths, repo: pr[1] }).catch(() => null);
+      if (selected && viewRow) {
+        const cwd = await checkout([...viewRow.cwds, ...selected.project_contexts.map((f) => f.path)]);
+        if (cwd) return setView({ session: viewRow.key, pr: number, cwd });
+      }
+      const order = [...active].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
+      for (const p of order) {
+        const cwd = await checkout(p.project_contexts.map((f) => f.path));
+        if (!cwd) continue;
+        if (p.id !== selectedId) setSelectedId(p.id);
+        setView({ session: "project", pr: number, cwd });
+        return closeQueue();
+      }
     }
     invoke("open_url", { url }).catch(() => {});
+  }
+  // Queue item and pull request links clicked outside App (markdown, the queue, the setup terminal), through openLink.
+  const queueLink = useRef(openQueueLink);
+  queueLink.current = openQueueLink;
+  const prLink = useRef(openPrLink);
+  prLink.current = openPrLink;
+  useEffect(() => {
+    const queueClicked = (e: Event) => queueLink.current((e as CustomEvent<string>).detail);
+    const prClicked = (e: Event) => void prLink.current((e as CustomEvent<string>).detail);
+    addEventListener(QUEUE_LINK_EVENT, queueClicked);
+    addEventListener(PR_LINK_EVENT, prClicked);
+    return () => {
+      removeEventListener(QUEUE_LINK_EVENT, queueClicked);
+      removeEventListener(PR_LINK_EVENT, prClicked);
+    };
+  }, []);
+  function openTerminalLink(url: string) {
+    if (!openQueueLink(url)) void openPrLink(url);
   }
   // Ignores a second click until the first is saved, so both cannot send the same value.
   const qualitySaving = useRef(new Set<string>());

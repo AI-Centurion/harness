@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
+import { Markdown } from "./markdown";
 import { prCache, setWorktrees } from "./util";
 
 const project = (id: string, name: string, over: Record<string, unknown> = {}) => ({
@@ -91,6 +92,8 @@ type Backend = {
   swept?: Record<string, ReturnType<typeof pr>[]>;
   trees?: Record<string, { path: string; branch: string | null }[]>;
   seen?: Record<string, number>;
+  // The GitHub repository ("owner/name") each folder is a checkout of.
+  origins?: Record<string, string>;
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -121,6 +124,12 @@ const serve = (b: Backend) =>
         return b.swept[cwd];
       case "git_repo":
         return { worktrees: b.trees?.[cwd] ?? [], branches: [] };
+      case "checkout_folder": {
+        const { paths, repo } = args as { paths: string[]; repo: string };
+        return paths.find((p) => b.origins?.[p] === repo) ?? null;
+      }
+      case "open_url":
+        return null;
       default:
         throw new Error(`not mocked: ${cmd}`);
     }
@@ -515,4 +524,33 @@ test("a click on a project with two changed sessions restores its last view", as
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
   click("Beta");
   await waitFor(() => expect(restored("p2")).toBe(true));
+});
+
+test("a Markdown link to a pull request of a repository with a folder here opens the pull request view", async () => {
+  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], origins: { "/p2": "o/r" } });
+  select("p1");
+  render(
+    <>
+      <App />
+      <Markdown text="[the pull request](https://github.com/o/r/pull/7)" />
+    </>,
+  );
+  await screen.findAllByText("Alpha");
+  fireEvent.click(screen.getByText("the pull request"));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 7, cwd: "/p2" } }));
+  expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "open_url")).toBe(false);
+});
+
+test("a Markdown link to a pull request of a repository with no folder here opens in the browser", async () => {
+  serve({ projects: [project("p1", "Alpha")] });
+  select("p1");
+  render(
+    <>
+      <App />
+      <Markdown text="[the pull request](https://github.com/o/r/pull/7)" />
+    </>,
+  );
+  await screen.findAllByText("Alpha");
+  fireEvent.click(screen.getByText("the pull request"));
+  await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_url", { url: "https://github.com/o/r/pull/7" }));
 });

@@ -46,7 +46,7 @@ const MD_COMPONENTS: Components = {
   img: ({ alt }) => <>{alt}</>,
   a: ({ href, children }) =>
     /^https?:\/\//.test(href ?? "") ? (
-      <a href={href} onClick={(e) => (e.preventDefault(), openLink(href!))}>{children}</a>
+      <a href={href} onClick={(e) => (e.preventDefault(), openLink(href!, e.metaKey))}>{children}</a>
     ) : (
       <>{children}</>
     ),

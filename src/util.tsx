@@ -89,10 +89,15 @@ const baseName = (path: string) => path.split("/").pop() || path;
 // The address agents write a queue item's number as (queue.rs QUEUE_LINK); http(s), since xterm drops other schemes.
 const QUEUE_LINK = "https://harness.invalid/queue/";
 const QUEUE_LINK_EVENT = "harness-queue-link";
-// A link clicked outside App: a queue item link goes to App, which opens the item's brief; anything else opens in the
-// browser.
-function openLink(url: string) {
-  if (url.startsWith(QUEUE_LINK)) dispatchEvent(new CustomEvent(QUEUE_LINK_EVENT, { detail: url }));
+// A GitHub pull request's address; [1] is the repository ("owner/name"), [2] the number.
+const PR_LINK = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#]|$)/;
+const PR_LINK_EVENT = "harness-pr-link";
+// A link clicked outside App: a queue item link goes to App, which opens the item's brief; a pull request link goes to
+// App, which opens it in the pull request view when a folder here is a checkout of its repository; anything else, or
+// any link with `browser` (a Cmd-click), opens in the browser.
+function openLink(url: string, browser = false) {
+  if (!browser && url.startsWith(QUEUE_LINK)) dispatchEvent(new CustomEvent(QUEUE_LINK_EVENT, { detail: url }));
+  else if (!browser && PR_LINK.test(url)) dispatchEvent(new CustomEvent(PR_LINK_EVENT, { detail: url }));
   else invoke("open_url", { url }).catch(() => {});
 }
 
@@ -607,5 +612,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
