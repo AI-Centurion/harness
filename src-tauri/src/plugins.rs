@@ -4,10 +4,12 @@
 //! through for that agent's persona in Settings. Plugins the organization turns on (managed settings) cannot be turned
 //! off by any session, and plugins a repository turns on are left as the repository says. A plugin the user installs
 //! later is noticed when an agent next starts: it stays off until the user answers whether every agent may load it.
+//! Every agent also loads Harness's own plugin, `harness` (the repository's skills/ folder, bundled with the app), and
+//! a skill of the user's with the name of one of its skills is turned off, so agents run Harness's copy (`dir`).
 //! No Tauri.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -19,6 +21,17 @@ const KEY: &str = "plugin_access";
 
 /// Where macOS keeps the organization's managed settings for Claude Code.
 const MANAGED: &str = "/Library/Application Support/ClaudeCode";
+
+/// The skills of the `harness` plugin, which a session lists as `harness:<name>`. A personal skill of the same name,
+/// as the copy of `deklonk` Harness once wrote to ~/.claude/skills, is turned off (`settings_for`).
+pub const SKILLS: &[&str] = &["deklonk"];
+
+/// The `harness` plugin's folder for `claude --plugin-dir`: `skills` in the app's resources folder `resources`, or the
+/// repository's skills/ folder when the app has none bundled there, as when it runs from a build of the repository.
+pub fn dir(resources: Option<&Path>) -> PathBuf {
+    let bundled = resources.map(|r| r.join("skills")).filter(|d| d.join(".claude-plugin").join("plugin.json").is_file());
+    bundled.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("skills"))
+}
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Access {
@@ -103,8 +116,9 @@ pub fn set_allowed(c: &Connection, home: &Path, allowed: BTreeMap<String, Vec<St
 }
 
 /// The settings an agent running as `persona` starts with (`claude --settings`): `enabledPlugins` turning off each of
-/// the user's plugins the persona may not load; the rest stay as the user's own settings have them. A plugin seen here
-/// for the first time goes into `pending`, for the user to answer for. `persona` empty: every plugin of the user's off.
+/// the user's plugins the persona may not load, the rest staying as the user's own settings have them; and
+/// `skillOverrides` turning off the user's own skills named as the `harness` plugin's (SKILLS). A plugin seen here for
+/// the first time goes into `pending`, for the user to answer for. `persona` empty: every plugin of the user's off.
 pub fn settings_for(c: &Connection, home: &Path, persona: &str) -> Result<Value, String> {
     let mut a = load(c, home)?;
     let yours = yours(home);
@@ -115,7 +129,8 @@ pub fn settings_for(c: &Connection, home: &Path, persona: &str) -> Result<Value,
     }
     let allowed = a.allowed.get(persona).map(Vec::as_slice).unwrap_or_default();
     let off: serde_json::Map<String, Value> = yours.into_iter().filter(|id| !allowed.contains(id)).map(|id| (id, Value::Bool(false))).collect();
-    Ok(json!({ "enabledPlugins": off }))
+    let skills: serde_json::Map<String, Value> = SKILLS.iter().map(|s| (s.to_string(), json!("off"))).collect();
+    Ok(json!({ "enabledPlugins": off, "skillOverrides": skills }))
 }
 
 /// The plugins waiting for the user's answer that are still installed.
@@ -142,3 +157,6 @@ pub fn decide(c: &Connection, home: &Path, id: &str, allow: bool, personas: &[St
     }
     save(c, &a)
 }
+
+#[cfg(test)]
+mod tests;

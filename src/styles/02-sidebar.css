@@ -827,6 +827,16 @@ button.pr-status:hover {
   color: var(--branch);
 }
 
+.item.branch:hover {
+  background: var(--hover);
+  cursor: pointer;
+}
+
+/* The toggle fills the row, so a click anywhere on the highlighted row opens or closes its files. */
+.item.branch button.toggle {
+  flex: 1 1 auto;
+}
+
 /* A pull request row is a button: the same box as the plain rows (1px border + 26px padding). */
 button.item {
   width: 100%;
