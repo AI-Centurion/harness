@@ -322,6 +322,7 @@ fn main() {
             commands::terminals::interrupt_pane,
             commands::files::save_attachment,
             commands::files::read_attachment,
+            commands::files::read_claude_image,
             commands::terminals::pane_prompting,
             commands::terminals::pane_dialog,
             commands::terminals::answer_question,

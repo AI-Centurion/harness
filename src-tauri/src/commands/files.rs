@@ -161,3 +161,9 @@ pub(crate) async fn save_attachment(app: AppHandle, request: tauri::ipc::Request
 pub(crate) async fn read_attachment(app: AppHandle, name: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || attachments::read(&app, &name)).await.map_err(|e| e.to_string())?
 }
+
+/// An image Claude Code saved in its temporary folder when one was pasted into it (attachments.rs `read_claude_image`).
+#[tauri::command]
+pub(crate) async fn read_claude_image(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || attachments::read_claude_image(&path)).await.map_err(|e| e.to_string())?
+}
