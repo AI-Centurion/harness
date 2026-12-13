@@ -907,3 +907,12 @@ describe("FindBar", () => {
     expect(highlights.has("find")).toBe(false);
   });
 });
+
+test("the default right-click menu is blocked, but a project row still opens its own", async () => {
+  serve({ projects: [project("p1", "Alpha")] });
+  render(<App />);
+  await screen.findAllByText("Alpha");
+  expect(fireEvent.contextMenu(document.body)).toBe(false);
+  fireEvent.contextMenu(rowOf("Alpha"));
+  expect(screen.getByRole("menu").getAttribute("aria-label")).toBe("Actions for Alpha");
+});
