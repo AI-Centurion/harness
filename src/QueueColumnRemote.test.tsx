@@ -12,7 +12,7 @@ test("on the phone a pull request opens in the middle pane", () => {
   const base = { id: 1, project_id: "p", state: "review", text: "T", images: [], clarify: [], name: null, description: "Merge me", pr_number: 9, pr_folder: "/repo", pr_url: "https://x/9", overlaps: [] };
   render(
     <QueueColumn
-      {...({ items: [base], onPr, onOpen, projects: [], unread: new Set(), verdicts: [], width: 600 } as any)}
+      {...({ items: [base], onPr, onOpen, projects: [], unread: new Set(), verdicts: [], width: 600, busy: { items: new Map(), project: false } } as any)}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Merge me" }));

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ArchivedItemView } from "./metrics";
 import { makeItem } from "./mock/fixtures";
 import { BriefView, QueueColumn } from "./queue";
+import { readOpen, useQueueState } from "./app/useQueueState";
 import type { ArchivedItem, QueueItem } from "./util";
 
 let nextId = 1;
@@ -23,6 +24,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   paused: false,
   limit: null,
   call: vi.fn(async () => true),
+  busy: { items: new Map(), project: false },
   added: 0,
   onOpen: vi.fn(),
   onDelete: vi.fn(),
@@ -45,7 +47,7 @@ const settle = () => act(async () => {});
 const li = (id: number) => document.querySelector<HTMLLIElement>(`li[data-id="${id}"]`)!;
 const section = (to: string) => document.querySelector<HTMLElement>(`section[data-to="${to}"]`)!;
 const heading = (label: string) => screen.getByRole("heading", { name: label });
-const btn = (name: string | RegExp, el: HTMLElement = document.body) => within(el).getByRole("button", { name });
+const btn = (name: string | RegExp, el: HTMLElement = document.body) => within(el).getByRole<HTMLButtonElement>("button", { name });
 
 let frames: FrameRequestCallback[];
 beforeEach(() => {
@@ -902,14 +904,14 @@ test("dropping on Working starts the item, unless its triage failed", () => {
   expect(p.call).toHaveBeenCalledTimes(1);
 });
 
-test("dropping into Overnight marks the item overnight, and back into Next unmarks it", () => {
+test("dropping into Overnight marks the item overnight, and back into Next unmarks it", async () => {
   const { aside, p } = dragSetup();
   under(section("overnight"));
   down(li(51));
   moveTo(aside, 10, 30);
   expect(section("overnight").className).toBe("queue-section drop");
   expect(section("next").className).toBe("queue-section");
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([
     ["set_queue_item_overnight", { id: 51, on: true }],
     ["move_queue_item", { id: 51, before: null }],
@@ -919,7 +921,7 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   down(li(53));
   moveTo(aside, 10, 30);
   expect(section("next").className).toBe("queue-section drop");
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([
     ["set_queue_item_overnight", { id: 53, on: false }],
     ["move_queue_item", { id: 53, before: null }],
@@ -929,13 +931,13 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   under(section("next"));
   down(li(51));
   moveTo(aside, 10, 30);
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([["move_queue_item", { id: 51, before: null }]]);
   vi.mocked(p.call).mockClear();
   under(section("overnight"));
   down(li(53));
   moveTo(aside, 10, 30);
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([["move_queue_item", { id: 53, before: null }]]);
 });
 
@@ -1113,7 +1115,7 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const call = vi.fn(async () => true);
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("checks"));
   await settle();
@@ -1130,7 +1132,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
   let done: (ok: boolean) => void = () => {};
   const call = vi.fn(async (cmd: string) => (cmd === "revise_queue_item" ? new Promise<boolean>((r) => (done = r)) : true));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("queued"));
   await settle();
@@ -1162,7 +1164,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
 test("while an agent runs the brief shows only the title, the robot and the status", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("triaging"));
   await settle();
@@ -1183,7 +1185,7 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const questions = [{ question: "Which list?", header: "List", options: [{ label: "Archive", description: "" }, { label: "Queue", description: "" }], multiSelect: false }];
   const brief = (over: Partial<QueueItem>) => (
-    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief({ clarify: questions }));
   await settle();
@@ -1197,4 +1199,130 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   expect(screen.getByRole("heading", { name: "The brief was wrong" })).toBeTruthy();
   expect(screen.getByText(/Starting the conversation…/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Talk/ })).toBeNull();
+});
+
+// --- a command running on an item or the project ---
+
+const busyOn = (items: [number, string][], project = false) => ({ items: new Map(items), project });
+
+test("a row with a command running says it is busy and disables its buttons and menus, not its links", () => {
+  show({ items: [item({ id: 81, state: "work_failed" }), item({ id: 82, state: "proposed" }), item({ id: 83 }), item({ id: 84, state: "failed" })], busy: busyOn([[81, "retry_work"], [82, "x"], [83, "x"], [84, "x"]]) });
+  expect(li(81).getAttribute("aria-busy")).toBe("true");
+  expect([btn("Retry", li(81)).disabled, btn("Delete", li(81)).disabled]).toEqual([true, true]);
+  expect([btn("Add", li(82)).disabled, btn("Discard", li(82)).disabled]).toEqual([true, true]);
+  expect(within(li(83)).getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true]);
+  expect(btn("Brief", li(83)).disabled).toBe(false);
+  expect(btn("Retry", li(84)).disabled).toBe(true);
+});
+
+test("a row with no command running is not busy", () => {
+  show({ items: [item({ id: 85, state: "stopped" })], busy: busyOn([[99, "x"]]) });
+  expect(li(85).hasAttribute("aria-busy")).toBe(false);
+  expect(btn("Retry", li(85)).disabled).toBe(false);
+});
+
+test("while a command runs on the project, Pause and the working limit are disabled", () => {
+  const { rerender } = show({ limit: [2, 4], busy: busyOn([], true) });
+  const limit = () => screen.getByRole("combobox", { name: /^Work in Progress Limit/ }) as HTMLSelectElement;
+  expect(btn("Pause the queue").disabled).toBe(true);
+  expect(limit().disabled).toBe(true);
+  rerender({ busy: busyOn([]) });
+  expect(btn("Pause the queue").disabled).toBe(false);
+  expect(limit().disabled).toBe(false);
+});
+
+test("on the phone, Move to top and Move to bottom move an item, and are disabled while a command runs on it", () => {
+  localStorage.setItem("queueArchive:proj", "1");
+  const items = [item({ id: 86 }), item({ id: 87 })];
+  const { p, rerender } = show({ items, phone: true });
+  expect([btn("Move to top", li(86)).disabled, btn("Move to bottom", li(86)).disabled]).toEqual([true, false]);
+  fireEvent.click(btn("Move to top", li(87)));
+  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 87, before: 86 });
+  fireEvent.click(btn("Move to bottom", li(86)));
+  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 86, before: null });
+  rerender({ busy: busyOn([[87, "x"]]) });
+  expect([btn("Move to top", li(87)).disabled, btn("Move to bottom", li(87)).disabled]).toEqual([true, true]);
+});
+
+test("a drop into Overnight does not move the item when marking it overnight failed", async () => {
+  const call = vi.fn(async (cmd: string) => cmd !== "set_queue_item_overnight");
+  const { aside } = dragSetup({ call });
+  under(section("overnight"));
+  down(li(51));
+  moveTo(aside, 10, 30);
+  await act(async () => void up(aside));
+  expect(call.mock.calls).toEqual([["set_queue_item_overnight", { id: 51, on: true }]]);
+});
+
+// The column as the app runs it: its items, call and busy state from useQueueState, over the mocked back end.
+function Connected() {
+  const q = useQueueState({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
+  return <QueueColumn {...props()} items={q.queueHere} error={q.queueError ?? q.queueListError} paused={q.queuePaused} limit={q.queueLimit} call={q.queueCall} busy={q.queueBusy} />;
+}
+
+// A back end with `items` in the queue whose command `cmd` waits until the test settles it.
+function slowBackend(items: QueueItem[], cmd: string) {
+  const done = { resolve: (_: unknown) => {}, reject: (_: unknown) => {} };
+  let listed = items;
+  vi.mocked(invoke).mockImplementation((async (c: string) => {
+    if (c === cmd) return new Promise((resolve, reject) => Object.assign(done, { resolve, reject }));
+    if (c === "list_queue") return listed;
+    if (c === "list_all_queue") return [];
+    if (c === "queue_ahead") return null;
+    if (c === "queue_working_limit") return [1, 3];
+    if (c === "queue_paused") return false;
+    return quiet(c);
+  }) as typeof invoke);
+  return { done, list: (next: QueueItem[]) => (listed = next) };
+}
+
+test("Discard removes the row at once and the next load keeps it gone", async () => {
+  const items = [item({ id: 91, project_id: "proj", state: "proposed" }), item({ id: 92, project_id: "proj" })];
+  const back = slowBackend(items, "delete_queue_item");
+  render(<Connected />);
+  await settle();
+  fireEvent.click(btn("Discard", li(91)));
+  expect(li(91)).toBeNull();
+  expect(li(92)).toBeTruthy();
+  back.list([items[1]]);
+  await act(async () => back.done.resolve(undefined));
+  await settle();
+  expect(li(91)).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a Discard the back end refuses brings the row back with the error", async () => {
+  const back = slowBackend([item({ id: 93, project_id: "proj", state: "proposed" })], "delete_queue_item");
+  render(<Connected />);
+  await settle();
+  fireEvent.click(btn("Discard", li(93)));
+  expect(li(93)).toBeNull();
+  await act(async () => back.done.reject("No such item"));
+  expect(li(93)).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("No such item");
+});
+
+test("a row's buttons are disabled while its command runs, and a second click sends nothing", async () => {
+  const back = slowBackend([item({ id: 94, project_id: "proj", state: "work_failed" })], "retry_work");
+  render(<Connected />);
+  await settle();
+  fireEvent.click(btn("Retry", li(94)));
+  expect(li(94).getAttribute("aria-busy")).toBe("true");
+  expect(btn("Retry", li(94)).disabled).toBe(true);
+  expect(btn("Delete", li(94)).disabled).toBe(true);
+  await act(async () => back.done.resolve(undefined));
+  expect(li(94).hasAttribute("aria-busy")).toBe(false);
+  expect(btn("Retry", li(94)).disabled).toBe(false);
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "retry_work")).toHaveLength(1);
+});
+
+test("Pause shows the queue paused at once and is disabled until the command ends", async () => {
+  const back = slowBackend([], "set_queue_paused");
+  render(<Connected />);
+  await settle();
+  fireEvent.click(btn("Pause the queue"));
+  expect(btn("Resume the queue").disabled).toBe(true);
+  expect(screen.getByText(/^Paused: /)).toBeTruthy();
+  await act(async () => back.done.resolve(undefined));
+  expect(btn(/the queue/).disabled).toBe(false);
 });
