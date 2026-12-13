@@ -1,7 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "./transport";
 import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDraft, usePoll, useRefocus, workOn } from "./util";
-import { AgentIcon, ExternalIcon, GitHubIcon, PullIcon } from "./icons";
+import { AgentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
+import { NewItemDialog } from "./queue";
 import { highlight, lowlight, Markdown } from "./markdown";
 
 // One pull request with its diff parsed into files, as `pull_request_diff` returns it.
@@ -38,18 +39,23 @@ type PullRequestDiff = {
 // A commit's first message line and commit date; for a merge commit, the pull request behind the branch merged in, if any.
 type Commit = { oid: string; message: string; date: string; pr: { number: number; title: string; url: string } | null };
 
-// "N commits ▾", opening a list of the pull request's commits, oldest first. Escape or a click outside closes it.
-function CommitList({ commits, onOpenPr }: { commits: Commit[]; onOpenPr: (number: number) => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
+// While `open`, Escape or a click outside `box` calls `close`.
+function useDismiss(open: boolean, close: () => void, box: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
-    const escape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const outside = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
+    const escape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close();
+    const outside = (e: PointerEvent) => box.current?.contains(e.target as Node) || close();
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside);
     return () => (document.removeEventListener("keydown", escape), document.removeEventListener("pointerdown", outside));
   }, [open]);
+}
+
+// "N commits ▾", opening a list of the pull request's commits, oldest first. Escape or a click outside closes it.
+function CommitList({ commits, onOpenPr }: { commits: Commit[]; onOpenPr: (number: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useDismiss(open, () => setOpen(false), box);
   return (
     <span ref={box} className="pr-commits">
       <button className="pr-commits-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -356,7 +362,25 @@ function formatClock(secs: number) {
   return `${hours ? `${Math.floor(secs / 3600)}:` : ""}${String(Math.floor((secs % 3600) / 60)).padStart(hours ? 2 : 1, "0")}:${String(secs % 60).padStart(2, "0")}`;
 }
 
-type DiffViewProps = { project: string; cwd: string; number: number; workers: QueueItem[]; production: boolean; multi: boolean; onMerged: () => void; onOpenPr: (number: number) => void; onSent: () => void; onWorker: (id: number) => void };
+// The app's New chat dialog, opened from the pull request page: `error` from the last start, `onOpen` on opening, and
+// `onStart` starting the conversation, false when it could not.
+type ChatStarter = { error: string | null; onOpen: () => void; onStart: (text: string, images: string[], model?: string) => Promise<boolean> };
+
+type DiffViewProps = {
+  project: string;
+  // The project's name, for the chat dialog.
+  name: string;
+  cwd: string;
+  number: number;
+  workers: QueueItem[];
+  production: boolean;
+  multi: boolean;
+  chat: ChatStarter;
+  onMerged: () => void;
+  onOpenPr: (number: number) => void;
+  onSent: () => void;
+  onWorker: (id: number) => void;
+};
 
 // A pull request's diff, one column, refreshed every 30 seconds (5 while waiting to merge, so the checks stay current), with a
 // button to squash-merge it, first updating its branch with the base branch if GitHub requires that.
@@ -391,9 +415,9 @@ const formatPrRef = (cwd: string, number: number, multi: boolean) => `${multi ? 
 // The worker kept for this pull request while its checks run, if any.
 const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find((w) => w.state === "checks" && w.branch === branch && w.worker_pane);
 
-// The loaded pull request: its heading, actions, facts, description and files. A merged or closed pull request (a child
-// opened from its parent's commits) shows read-only, with no actions.
-function PullRequestPage({ project, cwd, number, workers, production, multi, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
+// The loaded pull request: its heading, actions, pinned facts, description and files. A merged or closed pull request (a
+// child opened from its parent's commits) shows read-only, with only Open on GitHub, Chat and Info.
+function PullRequestPage({ project, name, cwd, number, workers, production, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
   const ref = formatPrRef(cwd, number, multi);
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
@@ -408,6 +432,11 @@ function PullRequestPage({ project, cwd, number, workers, production, multi, onO
   const deklonk = deklonkOn(workers, pr.headRefName);
   const holder = findChecksHolder(workers, pr.headRefName);
   const request = makeRequestSender(cwd, number, pr, ref, holder);
+  const [chatting, setChatting] = useState(false);
+  const chatButton = useRef<HTMLButtonElement>(null);
+  const pins = usePrPins();
+  const facts: FactContext = { pr, files, tokens, closed, busy: workOn(workers, pr.headRefName), onOpenPr, onWorker };
+  const unpinned = pins.unpinned(closed);
   return (
     <div className="pane">
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
@@ -430,13 +459,13 @@ function PullRequestPage({ project, cwd, number, workers, production, multi, onO
                 Request changes
               </button>
             )}
+            <button ref={chatButton} className="open" onClick={() => (chat.onOpen(), setChatting(true))}>
+              Chat
+            </button>
+            <InfoDropdown facts={facts} unpinned={unpinned} onPin={(id, pinned) => pins.set(closed, id, pinned)} />
           </div>
-          <PrErrors errors={[flow.mergeError, approval.approveError, openError, refreshError && `Could not refresh this pull request: ${refreshError}`]} />
-          <div className="pr-meta">
-            <PrFacts pr={pr} files={files} tokens={tokens} onOpenPr={onOpenPr} />
-            {!closed && <BusyWorkers busy={workOn(workers, pr.headRefName)} onWorker={onWorker} />}
-            <CheckRuns checks={pr.checks} />
-          </div>
+          <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, refreshError && `Could not refresh this pull request: ${refreshError}`]} />
+          <PinnedFacts facts={facts} unpinned={unpinned} />
         </header>
         {description && <div className="pr-description">{description}</div>}
         <DiffFiles files={files} />
@@ -452,6 +481,21 @@ function PullRequestPage({ project, cwd, number, workers, production, multi, onO
           onClose={() => {
             setAsking(false);
             requestButton.current?.focus();
+          }}
+        />
+      )}
+      {chatting && (
+        <NewItemDialog
+          project={project}
+          name={name}
+          talk
+          subject={`${ref} ${pr.title}`}
+          draft={`talk:${cwd}#${number}`}
+          error={chat.error}
+          onAdd={(text, images, model) => chat.onStart(`About pull request ${ref} (${pr.title}, branch ${pr.headRefName}, ${pr.url}):\n\n${text}`, images, model)}
+          onClose={() => {
+            setChatting(false);
+            chatButton.current?.focus();
           }}
         />
       )}
@@ -670,35 +714,155 @@ function ApproveButton({ pr, approval }: { pr: PullRequestDiff; approval: Return
   );
 }
 
-function PrFacts({ pr, files, tokens, onOpenPr }: { pr: PullRequestDiff; files: DiffFile[]; tokens: Tokens | string | null; onOpenPr: (number: number) => void }) {
+// What the facts are drawn from.
+type FactContext = {
+  pr: PullRequestDiff;
+  files: DiffFile[];
+  tokens: Tokens | string | null;
+  closed: boolean;
+  busy: ReturnType<typeof workOn>;
+  onOpenPr: (number: number) => void;
+  onWorker: (id: number) => void;
+};
+
+// One fact about the pull request: what it is called under Info, and its markup, null when it has nothing to show.
+// `row`: drawn on its own line below the others, not in the wrapping row of facts.
+type Fact = { id: string; label: string; row?: boolean; show: (c: FactContext) => ReactNode };
+
+// The pull request's owner/name on GitHub, from its link.
+const repoOf = (pr: PullRequestDiff) => pr.url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\//)?.[1];
+
+const RepositoryFact = ({ repo }: { repo: string }) => (
+  <span>
+    <span className="muted">Repository</span> {repo}
+  </span>
+);
+
+const BranchesFact = ({ pr }: { pr: PullRequestDiff }) => (
+  <span>
+    <span className="muted">Branch</span> <code className="pr-branch">{pr.baseRefName}</code> <span aria-label="from">←</span> <code className="pr-branch">{pr.headRefName}</code>
+  </span>
+);
+
+const FilesFact = ({ files }: { files: DiffFile[] }) => (
+  <span>
+    {files.length} {files.length === 1 ? "file" : "files"} changed <Counts f={{ add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0) }} />
+  </span>
+);
+
+const OpenedFact = ({ pr }: { pr: PullRequestDiff }) => (
+  <span>
+    <span className="muted">Opened</span> <time dateTime={pr.createdAt}>{new Date(pr.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</time>
+    {pr.author && <span className="muted"> by</span>}
+    {pr.author && ` ${who(pr.author)}`}
+  </span>
+);
+
+// In the order the page shows them.
+const FACTS: Fact[] = [
+  { id: "repository", label: "Repository", show: (c) => {
+      const repo = repoOf(c.pr);
+      return repo ? <RepositoryFact repo={repo} /> : null;
+    } },
+  { id: "branches", label: "Branches", show: (c) => <BranchesFact pr={c.pr} /> },
+  { id: "files", label: "Files changed", show: (c) => <FilesFact files={c.files} /> },
+  { id: "commits", label: "Commits", show: (c) => (c.pr.commits && c.pr.commits.length > 0 ? <CommitList commits={c.pr.commits} onOpenPr={c.onOpenPr} /> : null) },
+  { id: "opened", label: "Opened", show: (c) => <OpenedFact pr={c.pr} /> },
+  { id: "tokens", label: "Tokens", show: (c) => (hasTokens(c.tokens) ? <TokensFact tokens={c.tokens} /> : null) },
+  { id: "reviewers", label: "Reviewers", show: (c) => (c.pr.reviewers ? <ReviewersFact reviewers={c.pr.reviewers} /> : null) },
+  { id: "agents", label: "Agents", row: true, show: (c) => (!c.closed && c.busy.length > 0 ? <BusyWorkers busy={c.busy} onWorker={c.onWorker} /> : null) },
+  { id: "checks", label: "Checks", row: true, show: (c) => (showsChecks(c.pr.checks) ? <CheckRuns checks={c.pr.checks} /> : null) },
+];
+
+// The facts pinned for the pull request's state, in the row of facts and the rows below it, as the page always showed them.
+function PinnedFacts({ facts, unpinned }: { facts: FactContext; unpinned: string[] }) {
+  const shown = FACTS.filter((f) => !unpinned.includes(f.id)).map((f) => ({ ...f, node: f.show(facts) }));
+  const inline = shown.filter((f) => !f.row && f.node);
   return (
-    <div className="pr-facts">
-      {pr.url.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\//)?.slice(1).map((repo) => (
-        <span key={repo}>
-          <span className="muted">Repository</span> {repo}
-        </span>
-      ))}
-      <span>
-        <span className="muted">Branch</span> <code className="pr-branch">{pr.baseRefName}</code> <span aria-label="from">←</span> <code className="pr-branch">{pr.headRefName}</code>
-      </span>
-      <span>
-        {files.length} {files.length === 1 ? "file" : "files"} changed{" "}
-        <Counts f={{ add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0) }} />
-      </span>
-      {pr.commits && pr.commits.length > 0 && <CommitList commits={pr.commits} onOpenPr={onOpenPr} />}
-      <span>
-        <span className="muted">Opened</span> <time dateTime={pr.createdAt}>{new Date(pr.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</time>
-        {pr.author && <span className="muted"> by</span>}
-        {pr.author && ` ${who(pr.author)}`}
-      </span>
-      <TokensFact tokens={tokens} />
-      <ReviewersFact reviewers={pr.reviewers} />
+    <div className="pr-meta">
+      {inline.length > 0 && (
+        <div className="pr-facts">
+          {inline.map((f) => (
+            <Fragment key={f.id}>{f.node}</Fragment>
+          ))}
+        </div>
+      )}
+      {shown.filter((f) => f.row).map((f) => <Fragment key={f.id}>{f.node}</Fragment>)}
     </div>
   );
 }
 
-function TokensFact({ tokens }: { tokens: Tokens | string | null }) {
-  if (!Array.isArray(tokens) || !tokens.some((t) => t > 0)) return null;
+// Unpinned fact ids, one list for open pull requests and one for merged and closed ones (src-tauri/src/commands/settings.rs).
+type PrPins = { open_unpinned: string[]; closed_unpinned: string[] };
+
+// The pins as saved; until they load, and if they cannot, every fact is pinned. A pin click shows at once and saves on its own.
+function usePrPins() {
+  const [pins, setPins] = useState<PrPins>({ open_unpinned: [], closed_unpinned: [] });
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<PrPins | undefined>("get_pr_pins").then((p) => p && setPins(p), () => {});
+  }, []);
+  const unpinned = (closed: boolean) => (closed ? pins.closed_unpinned : pins.open_unpinned);
+  const set = (closed: boolean, id: string, pinned: boolean) => {
+    const key = closed ? "closed_unpinned" : "open_unpinned";
+    setPins((p) => ({ ...p, [key]: pinned ? p[key].filter((u) => u !== id) : [...p[key].filter((u) => u !== id), id] }));
+    setError(null);
+    invoke<PrPins | undefined>("set_pr_pins", { closed, id, pinned }).then(
+      (p) => p && setPins(p),
+      (e) => setError(`Could not save the pin: ${e}`),
+    );
+  };
+  return { unpinned, set, error };
+}
+
+const InfoIcon = () => (
+  <Icon>
+    <circle cx="6" cy="6" r="4.8" />
+    <path d="M6 5.4v3M6 3.6h0" />
+  </Icon>
+);
+
+// A pushpin: filled when pinned, an outline when not.
+const PinIcon = () => (
+  <Icon className="pin-icon">
+    <path className="pin-head" d="M4.2 1.5h3.6l-.5 3.2 1.9 2.1H2.8l1.9-2.1z" />
+    <path d="M6 6.8v3.7" />
+  </Icon>
+);
+
+// "Info", opening every fact on its own line with a pin button; a pinned fact also shows on the page. Escape or a click
+// outside closes it.
+function InfoDropdown({ facts, unpinned, onPin }: { facts: FactContext; unpinned: string[]; onPin: (id: string, pinned: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useDismiss(open, () => setOpen(false), box);
+  return (
+    <span ref={box} className="pr-info">
+      <button className="open" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <InfoIcon /> Info
+      </button>
+      {open && (
+        <ul className="pr-info-list" aria-label="Pull request info">
+          {FACTS.map((f) => {
+            const pinned = !unpinned.includes(f.id);
+            return (
+              <li key={f.id}>
+                <button className={pinned ? "pin pinned" : "pin"} aria-pressed={pinned} aria-label={`Pin ${f.label}`} title={pinned ? "Pinned: shown on the page" : "Not pinned: shown only here"} onClick={() => onPin(f.id, !pinned)}>
+                  <PinIcon />
+                </button>
+                <div className="pr-info-fact">{f.show(facts) ?? <span className="muted">{f.label}: none</span>}</div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </span>
+  );
+}
+
+const hasTokens = (tokens: Tokens | string | null): tokens is Tokens => Array.isArray(tokens) && tokens.some((t) => t > 0);
+
+function TokensFact({ tokens }: { tokens: Tokens }) {
   const n = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format;
   // Price weights as in `assistant_tokens` in src-tauri/src/usage.rs.
   const estimate = tokens[0] + 5 * tokens[1] + 0.1 * tokens[2] + 1.25 * tokens[3];
@@ -712,8 +876,7 @@ function TokensFact({ tokens }: { tokens: Tokens | string | null }) {
   );
 }
 
-function ReviewersFact({ reviewers }: { reviewers: PullRequestDiff["reviewers"] }) {
-  if (!reviewers) return null;
+function ReviewersFact({ reviewers }: { reviewers: NonNullable<PullRequestDiff["reviewers"]> }) {
   if (reviewers.length === 0) return <span className="muted">No reviewers</span>;
   return (
     <span>
@@ -748,6 +911,8 @@ function BusyWorkers({ busy, onWorker }: { busy: ReturnType<typeof workOn>; onWo
     </>
   );
 }
+
+const showsChecks = (checks: PullRequestDiff["checks"]) => (checks.runs ?? []).some((r) => r.result !== "skipped") || checks.state === "failed";
 
 // The check runs with the time they have taken, or which checks failed when GitHub lists no runs.
 function CheckRuns({ checks }: { checks: PullRequestDiff["checks"] }) {
@@ -842,43 +1007,44 @@ function MergedMark() {
   );
 }
 
-function ChecksMark({ checks, conflict, gap, locked = false }: { checks: PullRequest["checks"]; conflict: boolean; gap: boolean; locked?: boolean }) {
-  if (conflict) {
-    const label = checks.state === "failed" ? `Has conflicts. Checks failed: ${checks.failing.join(", ")}` : "Has conflicts";
-    return (
-      <svg className="mark failed" viewBox="0 0 12 12" role="img" aria-label="Has conflicts" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <title>{label}</title>
-        <path d="M6 1.5L11 10.5H1zM6 5v2.3M6 9h0" />
-      </svg>
-    );
-  }
-  if (checks.state === "pending" || checks.state === "none") return gap ? <span className="mark" /> : null;
-  const passed = checks.state === "passed";
-  const label = passed ? "Checks passed" : `Checks failed: ${checks.failing.join(", ")}`;
-  const mark = (
-    <svg
-      className={passed ? "mark passed" : "mark failed"}
-      viewBox="0 0 12 12"
-      role="img"
-      aria-label={passed ? "Checks passed" : "Checks failed"}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <title>{label}</title>
-      {passed ? <path d="M2 6.5l2.8 2.8L10 3" /> : <path d="M6 1.5L11 10.5H1zM6 5v2.3M6 9h0" />}
-    </svg>
-  );
-  if (!(passed && locked)) return mark;
-  const lockLabel = "Checks passed. Merge blocked by a required review or branch rule";
+// The path of the warning triangle, shown for a merge conflict and for failing checks.
+const WARNING_PATH = "M6 1.5L11 10.5H1zM6 5v2.3M6 9h0";
+
+// One 12-pixel stroked icon of the checks mark: green ("passed") or red ("failed"), with a name for screen readers and
+// a tooltip.
+function MarkIcon({ tone, label, tooltip, path }: { tone: "passed" | "failed"; label: string; tooltip: string; path: string }) {
   return (
-    <svg className="mark passed" viewBox="0 0 12 12" role="img" aria-label={lockLabel} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <title>{lockLabel}</title>
-      <path d="M1.5 5.5h9v5.5h-9zM3.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2M4 8.3l1.4 1.4L8 7" />
+    <svg className={`mark ${tone}`} viewBox="0 0 12 12" role="img" aria-label={label} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <title>{tooltip}</title>
+      <path d={path} />
     </svg>
   );
+}
+
+function ConflictMark({ checks }: { checks: PullRequest["checks"] }) {
+  const tooltip = checks.state === "failed" ? `Has conflicts. Checks failed: ${checks.failing.join(", ")}` : "Has conflicts";
+  return <MarkIcon tone="failed" label="Has conflicts" tooltip={tooltip} path={WARNING_PATH} />;
+}
+
+function FailedChecksMark({ failing }: { failing: string[] }) {
+  return <MarkIcon tone="failed" label="Checks failed" tooltip={`Checks failed: ${failing.join(", ")}`} path={WARNING_PATH} />;
+}
+
+function PassedChecksMark() {
+  return <MarkIcon tone="passed" label="Checks passed" tooltip="Checks passed" path="M2 6.5l2.8 2.8L10 3" />;
+}
+
+// Checks passed, but GitHub blocks the merge: a padlock with a tick on it.
+function BlockedMergeMark() {
+  const label = "Checks passed. Merge blocked by a required review or branch rule";
+  return <MarkIcon tone="passed" label={label} tooltip={label} path="M1.5 5.5h9v5.5h-9zM3.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2M4 8.3l1.4 1.4L8 7" />;
+}
+
+function ChecksMark({ checks, conflict, gap, locked = false }: { checks: PullRequest["checks"]; conflict: boolean; gap: boolean; locked?: boolean }) {
+  if (conflict) return <ConflictMark checks={checks} />;
+  if (checks.state === "pending" || checks.state === "none") return gap ? <span className="mark" /> : null;
+  if (checks.state !== "passed") return <FailedChecksMark failing={checks.failing} />;
+  return locked ? <BlockedMergeMark /> : <PassedChecksMark />;
 }
 
 type RunResult = "running" | "passed" | "failed" | "skipped" | "cancelled";
