@@ -791,7 +791,29 @@
 }
 
 .queue-brief {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
+}
+
+.queue-brief:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.queue-links {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+
+/* The green orb on the link a click on the item opens: the size of a Dot, in the app's green. */
+.link-orb {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
 }
 
 /* A queued item waiting for another that changes the same files; the hover names it. */
