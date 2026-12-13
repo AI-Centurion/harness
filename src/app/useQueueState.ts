@@ -55,7 +55,7 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
   set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),
   move_queue_item: (a) => (data) => ({ ...data, queue: moveBefore(data.queue, a.id, a.before) }),
-  move_queue_item_to_project: (a) => (data) => ({ ...data, queue: data.queue.filter((i) => i.id !== a.id), allQueue: data.allQueue.map((i) => (i.id === a.id ? { ...i, project_id: a.project as string } : i)) }),
+  move_queue_item_to_project: (a) => (data) => ({ ...setItem(a.id, { project_id: a.project as string })(data), queue: removeItem(a.id)(data).queue }),
   set_queue_paused: (a) => (data) => ({ ...data, paused: a.on as boolean }),
   set_queue_working_limit: (a) => (data) => ({ ...data, limit: data.limit && [a.n as number, data.limit[1]] }),
 };
@@ -83,7 +83,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   contextId: string | null;
 }) {
   // The selected project's queue, loaded every 2 seconds, and the item whose brief the middle pane shows.
-  const [loadedQueue, setQueue] = useState<QueueItem[]>([]);
+  const [loadedQueue, setLoadedQueue] = useState<QueueItem[]>([]);
   const [queueListError, setQueueListError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueReload, setQueueReload] = useState(0);
@@ -94,8 +94,8 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const [loadedAll, setAllQueue] = useState<QueueItem[]>([]);
   // The project higher in the list whose queue must empty before this one's starts, and its item count.
   const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
-  const [loadedPaused, setQueuePaused] = useState(false);
-  const [loadedLimit, setQueueLimit] = useState<[number, number] | null>(null);
+  const [loadedPaused, setLoadedPaused] = useState(false);
+  const [loadedLimit, setLoadedLimit] = useState<[number, number] | null>(null);
   // What the queue shows: the last load, with the changes of the commands since then.
   const loaded = useMemo<QueueData>(() => ({ queue: loadedQueue, allQueue: loadedAll, paused: loadedPaused, limit: loadedLimit }), [loadedQueue, loadedAll, loadedPaused, loadedLimit]);
   const optimistic = useOptimisticCall(loaded, { onSuccess: () => setQueueError(null), onError: setQueueError, reload: () => setQueueReload((n) => n + 1) });
@@ -133,7 +133,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
     briefNext.current = null;
   }, [selectedId, view]);
   // Another project's pause must not show, even for a moment, before this project's state loads.
-  useEffect(() => (setQueueError(null), setQueuePaused(false)), [contextId]);
+  useEffect(() => (setQueueError(null), setLoadedPaused(false)), [contextId]);
   useEffect(() => {
     if (!contextId) return;
     let stopped = false;
@@ -141,7 +141,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
     const load = async () => {
       try {
         await shown();
-        const number = optimistic.loadStarted();
+        const loadNumber = optimistic.loadStarted();
         const [q, a, w, p, l] = await Promise.all([
           poll<QueueItem[]>("list_queue", { project: contextId }),
           poll<[string, number] | null>("queue_ahead", { project: contextId }),
@@ -149,7 +149,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
           poll<boolean>("queue_paused", { project: contextId }),
           poll<[number, number]>("queue_working_limit", { project: contextId }),
         ]);
-        if (!stopped) (setQueue(q), setQueueAhead(a), setAllQueue(w), setQueuePaused(p), setQueueLimit(l), setQueueListError(null), optimistic.loadLanded(number));
+        if (!stopped) (setLoadedQueue(q), setQueueAhead(a), setAllQueue(w), setLoadedPaused(p), setLoadedLimit(l), setQueueListError(null), optimistic.loadLanded(loadNumber));
       } catch (e) {
         if (!stopped && e !== UNREACHABLE) setQueueListError(`The queue could not be loaded: ${String(e)}`);
       }
