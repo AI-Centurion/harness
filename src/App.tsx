@@ -1525,11 +1525,13 @@ export default function App() {
         <DiffView
           key={`${view.cwd}#${view.pr}`}
           project={selected!.id}
+          name={selected!.name}
           cwd={view.cwd}
           number={view.pr}
           workers={projectWorkers}
           production={selected!.production}
           multi={viewRow.cwds.length > 1}
+          chat={{ error: queueError, onOpen: () => setQueueError(null), onStart: (text, images, model) => startConversation(selected!, text, images, model) }}
           onMerged={showTerminal}
           onOpenPr={(pr) => setView({ session: view.session, pr, cwd: view.cwd })}
           onSent={showTerminal}
