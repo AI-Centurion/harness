@@ -268,7 +268,7 @@ pub(crate) async fn pane_prompting(app: AppHandle, pane: String) -> Result<bool,
 pub(crate) async fn pane_dialog(app: AppHandle, pane: String) -> Result<Option<sessions::Asked>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if agent::is_json(&pane) {
-            return with_db(&app.state::<Db>(), |c| agent::pending(c, &pane)).ok().and_then(|r| r.first().map(agent::asked));
+            return with_db(&app.state::<Db>(), |c| agent::waiting(c, &pane)).ok().flatten();
         }
         sessions::on_screen(Some(&pane))
     })
