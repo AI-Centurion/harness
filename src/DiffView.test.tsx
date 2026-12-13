@@ -270,7 +270,7 @@ test("keeps the files of a refresh with the same head commit, and takes them fro
 test("a merged pull request shows read-only", async () => {
   backend({ pull_request_diff: () => prd({ state: "MERGED", reviewRequested: true }) });
   view({ workers: [worker(7)] });
-  expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("#5 Add things Merged");
+  expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("#5 Add things");
   expect(status()).toEqual(["Merged into main"]);
   for (const name of ["Merge", "LGTM", "Request changes", "Open the queue worker's log"]) expect(screen.queryByRole("button", { name })).toBeNull();
   expect(button("Open on GitHub")).toBeTruthy();
@@ -279,7 +279,7 @@ test("a merged pull request shows read-only", async () => {
 test("a closed pull request shows read-only", async () => {
   backend({ pull_request_diff: () => prd({ state: "CLOSED", mine: false }) });
   view();
-  expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("#5 Add things Closed");
+  expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("#5 Add things");
   expect(status()).toEqual(["Closed"]);
   expect(screen.queryByRole("button", { name: /LGTM/ })).toBeNull();
 });
