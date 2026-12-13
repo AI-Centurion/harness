@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
-import { type FolderPrs, findWaiting, soleTarget } from "./waiting";
+import { type FolderPrs, findWaiting, pickSoleTarget } from "./waiting";
 import { createPortal } from "react-dom";
 import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
@@ -1635,7 +1635,7 @@ export default function App() {
               onSelect={() => {
                 // Selecting another project replaces the old one's page, brief and terminal with its own last view.
                 if (p.id === selectedId) return;
-                const target = soleTarget(waitingTargets(p), [...unread(p)]);
+                const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
                 setSelectedId(p.id);
                 if (target === null) {
                   setView(null);
