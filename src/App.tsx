@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
-import { PlusIcon, QrIcon, QueueIcon, TalkIcon } from "./icons";
+import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
+import { PlusIcon, QrIcon, QueueIcon, SidebarIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
 import { AssistantView, LogView } from "./log";
@@ -150,12 +150,13 @@ function SecretSaved({ onClose }: { onClose: () => void }) {
 // so focus lands somewhere sensible when an inline field or menu closes.
 // A drag handle on the edge between two panes; side says which side of the handle the resized pane is on.
 // The pane's width is the pointer's distance from the window edge on that side. done runs when a drag or key press ends.
-function ResizeHandle({ label, side, value, min, max, set, done }: {
+function ResizeHandle({ label, side, value, min, max, floor, set, done }: {
   label: string;
   side: "left" | "right";
   value: number;
   min: number;
   max: number;
+  floor?: number; // a width the pointer holds above; an arrow key stepping down from it hides the pane (width 0)
   set: (width: number) => void;
   done?: () => void;
 }) {
@@ -183,7 +184,8 @@ function ResizeHandle({ label, side, value, min, max, set, done }: {
         const step = { ArrowRight: 10, ArrowLeft: -10 }[e.key];
         if (!step) return;
         e.preventDefault();
-        set(clamp(value + (side === "left" ? step : -step)));
+        const next = value + (side === "left" ? step : -step);
+        set(floor !== undefined && next < floor ? 0 : clamp(next));
         done?.();
       }}
     />
@@ -571,8 +573,8 @@ export default function App() {
   // The queue drawer of narrow windows, from the right; a history entry like the sidebar drawer's, so Back closes it.
   const [queueOpen, setQueueOpen] = useState(() => wasOpen.queue && queueLayout.matches);
   const [queueAdded, setQueueAdded] = useState(0);
-  // Desktop widths of the sidebar and the queue, dragged by their edges; a queue dragged under QUEUE_BREAKS.hide closes (width 0).
-  const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebarWidth")) || 260);
+  // Desktop widths of the sidebar and the queue, dragged by their edges; a queue dragged under QUEUE_BREAKS.hide, or a sidebar under SIDEBAR_BREAKS.hide, closes (width 0).
+  const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebarWidth") ?? SIDEBAR_BREAKS.min));
   const [queueWidth, setQueueWidth] = useState(() => Number(localStorage.getItem("queueWidth") ?? 500));
   useEffect(() => localStorage.setItem("sidebarWidth", String(sidebarWidth)), [sidebarWidth]);
   useEffect(() => localStorage.setItem("queueWidth", String(queueWidth)), [queueWidth]);
@@ -1570,8 +1572,8 @@ export default function App() {
 
   return (
     <div
-      className={["app", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed"].filter(Boolean).join(" ")}
-      style={{ "--sidebar-w": `${sidebarWidth}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
+      className={["app", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
+      style={{ "--sidebar-w": `${sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
       <aside
         id="nav"
@@ -1798,7 +1800,18 @@ export default function App() {
         {!isRemote && <NewPluginAlert />}
         <Updates />
       </aside>
-      <ResizeHandle label="Sidebar width" side="left" value={sidebarWidth} min={260} max={520} set={setSidebarWidth} />
+      {sidebarWidth > 0 && (
+        <ResizeHandle
+          label="Sidebar width"
+          side="left"
+          value={Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}
+          min={1}
+          max={520}
+          floor={SIDEBAR_BREAKS.min}
+          set={setSidebarWidth}
+          done={() => setSidebarWidth((w) => (w < SIDEBAR_BREAKS.hide ? 0 : Math.max(w, SIDEBAR_BREAKS.min)))}
+        />
+      )}
       {navOpen && <div className="nav-backdrop" onClick={closeNav} />}
       <main className="main">
         <div className="main-bar">
@@ -1811,6 +1824,9 @@ export default function App() {
             onClick={openNav}
           >
             ☰
+          </button>
+          <button className="sidebar-open-button" aria-label="Show sidebar" title="Show sidebar" onClick={() => setSidebarWidth(SIDEBAR_BREAKS.min)}>
+            <SidebarIcon />
           </button>
           <h1 className="main-title">
             {view && viewRow && (
