@@ -280,28 +280,50 @@ fn read_tail(path: &Path) -> Option<Vec<Value>> {
 
 /// As `read_tail`, with the window doubling further until `found` holds for its lines, up to the whole file or 16 MiB.
 fn read_back(path: &Path, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>> {
-    const TAIL: usize = 256 * 1024;
-    const BIG: usize = 64 * 1024;
-    const MAX: u64 = 16 * 1024 * 1024;
     let mut file = std::fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
-    let mut window = TAIL as u64;
+    let mut window = TAIL_BYTES as u64;
     loop {
         let start = len.saturating_sub(window);
-        file.seek(SeekFrom::Start(start)).ok()?;
-        let mut tail = Vec::new();
-        file.read_to_end(&mut tail).ok()?;
-        let big: usize = tail.split(|&b| b == b'\n').map(<[u8]>::len).filter(|&n| n >= BIG).sum();
-        let last = start == 0 || window >= MAX;
-        if last || tail.len() - big >= TAIL {
-            // The first line is usually cut off and fails to parse.
-            let lines: Vec<Value> = String::from_utf8_lossy(&tail).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
-            if last || found(&lines) {
-                return Some(lines);
-            }
+        let tail = read_from(&mut file, start)?;
+        let last = start == 0 || window >= MAX_WINDOW_BYTES;
+        if let Some(lines) = parse_final_window(&tail, last, &found) {
+            return Some(lines);
         }
         window *= 2;
     }
+}
+
+/// The bytes of lines under `BIG_LINE_BYTES` that a tail window must hold before `read_back` parses it.
+const TAIL_BYTES: usize = 256 * 1024;
+/// A line this long or longer, such as a pasted image saved as base64, does not count toward `TAIL_BYTES`.
+const BIG_LINE_BYTES: usize = 64 * 1024;
+/// The widest window `read_back` reads.
+const MAX_WINDOW_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The bytes of `file` from `start` to its end.
+fn read_from(file: &mut std::fs::File, start: u64) -> Option<Vec<u8>> {
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail).ok()?;
+    Some(tail)
+}
+
+/// The JSON lines of window `tail` when `read_back` can stop there: it is the `last` window, or it holds enough small
+/// lines and `found` holds for them.
+fn parse_final_window(tail: &[u8], last: bool, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>> {
+    if !last && count_small_line_bytes(tail) < TAIL_BYTES {
+        return None;
+    }
+    // The first line is usually cut off and fails to parse.
+    let lines: Vec<Value> = String::from_utf8_lossy(tail).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    (last || found(&lines)).then_some(lines)
+}
+
+/// The bytes of `tail` outside its lines of `BIG_LINE_BYTES` or more.
+fn count_small_line_bytes(tail: &[u8]) -> usize {
+    let big: usize = tail.split(|&b| b == b'\n').map(<[u8]>::len).filter(|&n| n >= BIG_LINE_BYTES).sum();
+    tail.len() - big
 }
 
 /// What a session used, from its transcript and those in its `subagents` folder (`usage`).
@@ -336,39 +358,73 @@ fn add_usage(u: &mut Usage, lines: impl Iterator<Item = Value>, main: bool, seen
     let (mut start, mut last) = (None::<f64>, None::<f64>);
     for v in lines {
         let at = v["timestamp"].as_str().and_then(unix_secs);
-        let m = &v["message"];
-        if v["type"] == "assistant" && !m["model"].as_str().is_some_and(|m| m.starts_with('<')) {
+        if is_answer(&v) {
             last = at.or(last);
-            // Claude Code writes each content block of one answer as its own record, each with the answer's usage.
-            if m["usage"].is_object() && seen.insert(format!("{}/{}", m["id"].as_str().unwrap_or_default(), v["requestId"].as_str().unwrap_or_default())) {
-                let n = |k: &str| m["usage"][k].as_u64().unwrap_or(0);
-                for (t, k) in u.tokens.iter_mut().zip(["input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]) {
-                    *t += n(k);
-                }
-            }
-            if main && v["isSidechain"] != true {
-                u.model = m["model"].as_str().map(String::from).or(u.model.take());
-            }
-            for b in m["content"].as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use") {
-                if !seen.insert(b["id"].as_str().unwrap_or_default().to_string()) {
-                    continue;
-                }
-                let program = if b["name"] == "Bash" { b["input"]["command"].as_str().and_then(|c| c.split_whitespace().find(|w| !w.contains('='))).unwrap_or_default() } else { "" };
-                *u.tools.entry((b["name"].as_str().unwrap_or_default().to_string(), program.to_string())).or_default() += 1;
-            }
+            add_answer(u, &v, main, seen);
         }
-        let content = &m["content"];
-        let prompt = v["type"] == "user"
-            && v["isMeta"] != true
-            && v["isSidechain"] != true
-            && (content.as_str().is_some_and(|c| !c.starts_with('<'))
-                || content.as_array().is_some_and(|b| b.iter().any(|b| b["type"] == "text")));
-        if main && prompt {
-            u.agent_secs += start.zip(last).map_or(0.0, |(s, l)| (l - s).max(0.0));
+        if main && is_prompt(&v) {
+            u.agent_secs += time_turn(start, last);
             (start, last) = (at, None);
         }
     }
-    u.agent_secs += start.zip(last).map_or(0.0, |(s, l)| (l - s).max(0.0));
+    u.agent_secs += time_turn(start, last);
+}
+
+/// Whether record `v` is an answer from a real model, not a notice Claude Code writes as model `<synthetic>`.
+fn is_answer(v: &Value) -> bool {
+    v["type"] == "assistant" && !v["message"]["model"].as_str().is_some_and(|m| m.starts_with('<'))
+}
+
+/// Adds answer `v`'s tokens, model (for the `main` transcript) and tool calls to `u`, counting what `seen` holds once.
+fn add_answer(u: &mut Usage, v: &Value, main: bool, seen: &mut HashSet<String>) {
+    let m = &v["message"];
+    // Claude Code writes each content block of one answer as its own record, each with the answer's usage.
+    if m["usage"].is_object() && seen.insert(format!("{}/{}", m["id"].as_str().unwrap_or_default(), v["requestId"].as_str().unwrap_or_default())) {
+        add_tokens(&mut u.tokens, &m["usage"]);
+    }
+    if main && v["isSidechain"] != true {
+        u.model = m["model"].as_str().map(String::from).or(u.model.take());
+    }
+    add_tool_calls(&mut u.tools, &m["content"], seen);
+}
+
+/// Adds an answer's `usage` to the input, output, cache-read and cache-write `tokens`.
+fn add_tokens(tokens: &mut [u64; 4], usage: &Value) {
+    for (t, k) in tokens.iter_mut().zip(["input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]) {
+        *t += usage[k].as_u64().unwrap_or(0);
+    }
+}
+
+/// Adds the tool calls in an answer's `content` to `tools`, by tool and program, counting each call `seen` holds once.
+fn add_tool_calls(tools: &mut BTreeMap<(String, String), i64>, content: &Value, seen: &mut HashSet<String>) {
+    for b in content.as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use") {
+        if !seen.insert(b["id"].as_str().unwrap_or_default().to_string()) {
+            continue;
+        }
+        *tools.entry((b["name"].as_str().unwrap_or_default().to_string(), name_bash_program(b).to_string())).or_default() += 1;
+    }
+}
+
+/// The program a Bash call `b` runs: its command's first word after any `NAME=value`; empty for other tools.
+fn name_bash_program(b: &Value) -> &str {
+    if b["name"] != "Bash" {
+        return "";
+    }
+    b["input"]["command"].as_str().and_then(|c| c.split_whitespace().find(|w| !w.contains('='))).unwrap_or_default()
+}
+
+/// Whether record `v` is a prompt typed in the main conversation, not a tool result or Claude Code's own text.
+fn is_prompt(v: &Value) -> bool {
+    let content = &v["message"]["content"];
+    v["type"] == "user"
+        && v["isMeta"] != true
+        && v["isSidechain"] != true
+        && (content.as_str().is_some_and(|c| !c.starts_with('<')) || content.as_array().is_some_and(|b| b.iter().any(|b| b["type"] == "text")))
+}
+
+/// The seconds of a turn from its prompt at `start` to its last answer at `last`; none before the first prompt or with no answer.
+fn time_turn(start: Option<f64>, last: Option<f64>) -> f64 {
+    start.zip(last).map_or(0.0, |(s, l)| (l - s).max(0.0))
 }
 
 /// The unix time of a UTC time such as `2026-12-06T12:34:56.789Z`, by Howard Hinnant's `days_from_civil`.
@@ -433,25 +489,60 @@ fn intent_of(lines: &[Value], max: usize) -> Option<String> {
 
 /// What a tool call with no `description` does, in a few words: "Reading diff.tsx", "Running /deklonk".
 fn call_phrase(name: &str, input: &Value) -> String {
-    let arg = |k: &str| input[k].as_str().map(str::trim).unwrap_or_default();
-    let file = |k: &str| Path::new(arg(k)).file_name().and_then(|f| f.to_str()).unwrap_or_default().to_string();
-    let say = |verb: &str, what: String, otherwise: &str| if what.is_empty() { otherwise.to_string() } else { format!("{verb} {what}") };
-    match name {
-        "Bash" => say("Running", program(arg("command")), "Running a command"),
-        "Read" => say("Reading", file("file_path"), "Reading a file"),
-        "Edit" | "MultiEdit" => say("Editing", file("file_path"), "Editing a file"),
-        "NotebookEdit" => say("Editing", file("notebook_path"), "Editing a notebook"),
-        "Write" => say("Writing", file("file_path"), "Writing a file"),
-        "Grep" => say("Searching for", arg("pattern").to_string(), "Searching the code"),
-        "Glob" => say("Finding", arg("pattern").to_string(), "Finding files"),
-        "Skill" => say("Running", Some(arg("skill").trim_start_matches('/')).filter(|s| !s.is_empty()).map(|s| format!("/{s}")).unwrap_or_default(), "Running a skill"),
-        "Agent" | "Task" => "Starting an agent".to_string(),
-        "WebSearch" => say("Searching the web for", arg("query").to_string(), "Searching the web"),
-        "WebFetch" => say("Reading", arg("url").split('/').nth(2).unwrap_or_default().to_string(), "Reading a web page"),
-        "AskUserQuestion" => "Asking a question".to_string(),
-        "TodoWrite" => "Updating its to-do list".to_string(),
-        _ => format!("Using {}", name.rsplit("__").next().unwrap_or(name).replace('_', " ")),
+    if let Some((_, phrase)) = FIXED_PHRASES.iter().find(|(tool, _)| *tool == name) {
+        return phrase.to_string();
     }
+    let Some(phrase) = ARGUMENT_PHRASES.iter().find(|p| p.tools.contains(&name)) else {
+        return format!("Using {}", name.rsplit("__").next().unwrap_or(name).replace('_', " "));
+    };
+    let what = (phrase.show)(input[phrase.key].as_str().map(str::trim).unwrap_or_default());
+    if what.is_empty() { phrase.otherwise.to_string() } else { format!("{} {what}", phrase.verb) }
+}
+
+/// The phrases of tools whose argument `call_phrase` does not show.
+const FIXED_PHRASES: [(&str, &str); 4] = [
+    ("Agent", "Starting an agent"),
+    ("Task", "Starting an agent"),
+    ("AskUserQuestion", "Asking a question"),
+    ("TodoWrite", "Updating its to-do list"),
+];
+
+/// How `call_phrase` words a call to one of `tools`: `verb` and what `show` makes of its `key` argument, or
+/// `otherwise` when that is empty.
+struct ArgumentPhrase {
+    tools: &'static [&'static str],
+    key: &'static str,
+    show: fn(&str) -> String,
+    verb: &'static str,
+    otherwise: &'static str,
+}
+
+const ARGUMENT_PHRASES: [ArgumentPhrase; 10] = [
+    ArgumentPhrase { tools: &["Bash"], key: "command", show: program, verb: "Running", otherwise: "Running a command" },
+    ArgumentPhrase { tools: &["Read"], key: "file_path", show: name_file, verb: "Reading", otherwise: "Reading a file" },
+    ArgumentPhrase { tools: &["Edit", "MultiEdit"], key: "file_path", show: name_file, verb: "Editing", otherwise: "Editing a file" },
+    ArgumentPhrase { tools: &["NotebookEdit"], key: "notebook_path", show: name_file, verb: "Editing", otherwise: "Editing a notebook" },
+    ArgumentPhrase { tools: &["Write"], key: "file_path", show: name_file, verb: "Writing", otherwise: "Writing a file" },
+    ArgumentPhrase { tools: &["Grep"], key: "pattern", show: str::to_string, verb: "Searching for", otherwise: "Searching the code" },
+    ArgumentPhrase { tools: &["Glob"], key: "pattern", show: str::to_string, verb: "Finding", otherwise: "Finding files" },
+    ArgumentPhrase { tools: &["Skill"], key: "skill", show: name_skill, verb: "Running", otherwise: "Running a skill" },
+    ArgumentPhrase { tools: &["WebSearch"], key: "query", show: str::to_string, verb: "Searching the web for", otherwise: "Searching the web" },
+    ArgumentPhrase { tools: &["WebFetch"], key: "url", show: name_host, verb: "Reading", otherwise: "Reading a web page" },
+];
+
+/// The file name at the end of `path`; empty when it has none.
+fn name_file(path: &str) -> String {
+    Path::new(path).file_name().and_then(|f| f.to_str()).unwrap_or_default().to_string()
+}
+
+/// A skill as its slash command, `/deklonk`; empty for an empty name.
+fn name_skill(skill: &str) -> String {
+    Some(skill.trim_start_matches('/')).filter(|s| !s.is_empty()).map(|s| format!("/{s}")).unwrap_or_default()
+}
+
+/// The host of `url`; empty when it has none.
+fn name_host(url: &str) -> String {
+    url.split('/').nth(2).unwrap_or_default().to_string()
 }
 
 /// A shell command's program and subcommand ("cargo test", "git rebase"), from the first part of its first line that
@@ -770,72 +861,93 @@ fn read_published_artifact(record: &Value, block: &Value, name: &str) -> Option<
 /// Tool results, system reminders and other records give none.
 /// shortcut: relies on Claude Code's private transcript records and tool argument names.
 fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry> {
-    let uuid = v["uuid"].as_str().unwrap_or_default();
-    let time = v["timestamp"].as_str().map(String::from);
-    let entry = |key: String, kind: Kind| Entry { key, time: time.clone(), kind };
     // A message typed while the agent is working is saved only as a queued_command attachment, never as a user record.
-    let queued = v["type"] == "attachment" && v["attachment"]["type"] == "queued_command";
-    let content = if queued { &v["attachment"]["prompt"] } else { &v["message"]["content"] };
-    let blocks = content.as_array().into_iter().flatten();
-    if v["type"] == "user" || queued {
-        let texts = content.as_str().into_iter().chain(
-            blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()),
-        );
-        return texts.filter_map(message).enumerate().map(|(i, k)| entry(format!("{uuid}:{i}"), k)).collect();
+    if v["type"] == "attachment" && v["attachment"]["type"] == "queued_command" {
+        return list_prompts(v, &v["attachment"]["prompt"]);
+    }
+    if v["type"] == "user" {
+        return list_prompts(v, &v["message"]["content"]);
     }
     if v["type"] != "assistant" {
         return Vec::new();
     }
-    blocks
-        .enumerate()
-        .filter_map(|(i, b)| {
-            let mut key = format!("{uuid}:{i}");
-            let kind = match b["type"].as_str()? {
-                "text" => Kind::Text { text: b["text"].as_str()?.trim().to_string() },
-                "tool_use" if b["name"] == "AskUserQuestion" => {
-                    let record = results.get(b["id"].as_str().unwrap_or_default())?;
-                    // Claude Code keeps the answers by question text; a declined or failed call has none, so show what the model was told.
-                    let answers = &record["toolUseResult"]["answers"];
-                    let told = tool_output(&record["message"]["content"][0]["content"]);
-                    let str = |q: &Value, k: &str| q[k].as_str().unwrap_or_default().to_string();
-                    let questions = b["input"]["questions"].as_array().into_iter().flatten().map(|q| Answered {
-                        header: str(q, "header"),
-                        question: str(q, "question"),
-                        answer: answers[q["question"].as_str().unwrap_or_default()].as_str().map_or_else(|| told.clone(), String::from),
-                    });
-                    Kind::Answered { questions: questions.collect() }
-                }
-                "tool_use" => {
-                    let input = &b["input"];
-                    let arg = ["file_path", "command", "pattern", "to", "description", "prompt", "query", "url", "path", "skill"]
-                        .iter()
-                        .find_map(|k| input[k].as_str())
-                        .and_then(|a| a.lines().find(|l| !l.trim().is_empty()))
-                        .unwrap_or_default()
-                        .trim();
-                    // A file inside the agent's folder by its path from there.
-                    let cwd = v["cwd"].as_str().unwrap_or_default();
-                    let arg = arg.strip_prefix(cwd).and_then(|a| a.strip_prefix('/')).filter(|_| !cwd.is_empty()).unwrap_or(arg);
-                    let arg = match arg.char_indices().nth(200) {
-                        Some((i, _)) => format!("{}…", &arg[..i]),
-                        None => arg.to_string(),
-                    };
-                    let record = results.get(b["id"].as_str().unwrap_or_default()).copied();
-                    // Claude Code's record of what the call did, beside the result the model was given.
-                    let result = record.map(|r| &r["toolUseResult"]);
-                    let diff = diff(b, result);
-                    // Entries are drawn once per key, so the result's patch replacing the fallback needs a new one.
-                    if diff.is_some() && result.is_some() {
-                        key.push_str(":done");
-                    }
-                    let result = record.map(|r| tool_output(&r["message"]["content"][0]["content"]));
-                    Kind::Tool { name: b["name"].as_str()?.to_string(), arg, diff, result }
-                }
-                _ => return None,
-            };
-            Some(entry(key, kind))
-        })
-        .collect()
+    let blocks = v["message"]["content"].as_array().into_iter().flatten();
+    blocks.enumerate().filter_map(|(i, b)| show_block(v, i, b, results)).collect()
+}
+
+/// The messages in `content` of user or queued_command record `v`, one entry each.
+fn list_prompts(v: &Value, content: &Value) -> Vec<Entry> {
+    read_texts(content).filter_map(message).enumerate().map(|(i, kind)| make_entry(v, make_key(v, i), kind)).collect()
+}
+
+/// Content block `b`, the `i`th of assistant record `v`, as an entry: its text, or its tool call with the call's
+/// result from `results`. None for other blocks.
+fn show_block(v: &Value, i: usize, b: &Value, results: &HashMap<&str, &Value>) -> Option<Entry> {
+    let key = make_key(v, i);
+    let record = results.get(b["id"].as_str().unwrap_or_default()).copied();
+    let (key, kind) = match b["type"].as_str()? {
+        "text" => (key, Kind::Text { text: b["text"].as_str()?.trim().to_string() }),
+        "tool_use" => show_call(v, b, record, key)?,
+        _ => return None,
+    };
+    Some(make_entry(v, key, kind))
+}
+
+/// The key of the `i`th block of record `v`.
+fn make_key(v: &Value, i: usize) -> String {
+    format!("{}:{i}", v["uuid"].as_str().unwrap_or_default())
+}
+
+/// An entry of record `v` under `key`, at the record's time.
+fn make_entry(v: &Value, key: String, kind: Kind) -> Entry {
+    Entry { key, time: v["timestamp"].as_str().map(String::from), kind }
+}
+
+/// Tool call `b` of record `v`, with the user `record` holding its result, as its entry's key and kind: an
+/// AskUserQuestion with its answers once answered, else the call with its argument, change and result.
+fn show_call(v: &Value, b: &Value, record: Option<&Value>, key: String) -> Option<(String, Kind)> {
+    if b["name"] == "AskUserQuestion" {
+        return Some((key, show_answers(b, record?)));
+    }
+    // Claude Code's record of what the call did, beside the result the model was given.
+    let result = record.map(|r| &r["toolUseResult"]);
+    let diff = diff(b, result);
+    // Entries are drawn once per key, so the result's patch replacing the fallback needs a new one.
+    let key = if diff.is_some() && result.is_some() { format!("{key}:done") } else { key };
+    let arg = show_argument(v, &b["input"]);
+    let result = record.map(|r| tool_output(&r["message"]["content"][0]["content"]));
+    Some((key, Kind::Tool { name: b["name"].as_str()?.to_string(), arg, diff, result }))
+}
+
+/// The questions of AskUserQuestion call `b`, each with its answer from the user `record` holding the call's result.
+fn show_answers(b: &Value, record: &Value) -> Kind {
+    // Claude Code keeps the answers by question text; a declined or failed call has none, so show what the model was told.
+    let answers = &record["toolUseResult"]["answers"];
+    let told = tool_output(&record["message"]["content"][0]["content"]);
+    let str = |q: &Value, k: &str| q[k].as_str().unwrap_or_default().to_string();
+    let questions = b["input"]["questions"].as_array().into_iter().flatten().map(|q| Answered {
+        header: str(q, "header"),
+        question: str(q, "question"),
+        answer: answers[q["question"].as_str().unwrap_or_default()].as_str().map_or_else(|| told.clone(), String::from),
+    });
+    Kind::Answered { questions: questions.collect() }
+}
+
+/// A tool call's argument for its log line, from the call's `input` in record `v`: the first non-blank line of its
+/// first known argument, a file inside the agent's folder by its path from there, cut to 200 characters.
+fn show_argument(v: &Value, input: &Value) -> String {
+    let arg = ["file_path", "command", "pattern", "to", "description", "prompt", "query", "url", "path", "skill"]
+        .iter()
+        .find_map(|k| input[k].as_str())
+        .and_then(|a| a.lines().find(|l| !l.trim().is_empty()))
+        .unwrap_or_default()
+        .trim();
+    let cwd = v["cwd"].as_str().unwrap_or_default();
+    let arg = arg.strip_prefix(cwd).and_then(|a| a.strip_prefix('/')).filter(|_| !cwd.is_empty()).unwrap_or(arg);
+    match arg.char_indices().nth(200) {
+        Some((i, _)) => format!("{}…", &arg[..i]),
+        None => arg.to_string(),
+    }
 }
 
 /// A tool result's text (a string, or text blocks), cut to its first 12 lines and 2,000 characters.
@@ -937,74 +1049,114 @@ fn read_transcript(
     let idle = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
     let mut lines = read_tail(&path)?;
     lines.reverse();
-    let model = lines
+    let model = find_newest_model(&lines);
+    let last_turn = lines.iter().find(|v| is_turn(v));
+    let working = recent && last_turn.is_some_and(is_mid_turn);
+    let asking = last_turn.is_some_and(|v| is_asking(v, working));
+    let question = last_turn.filter(|_| asking).and_then(find_question);
+    let asked = last_turn.filter(|_| asking).and_then(asked_in);
+    let context = count_context_tokens(&lines);
+    let cold = find_cold_cache(idle, context);
+    Some((model, working, asking, question, asked, cold, context))
+}
+
+/// The model of the newest assistant record, newest first in `lines`.
+fn find_newest_model(lines: &[Value]) -> Option<String> {
+    lines
         .iter()
         .filter(|v| v["type"] == "assistant")
         // Claude Code writes notices such as a usage-limit message as model "<synthetic>".
-        .find_map(|v| v["message"]["model"].as_str().filter(|m| !m.starts_with('<')).map(String::from));
-    let last_turn = lines.iter().find(|v| {
-        let content = &v["message"]["content"];
-        v["isSidechain"] != true
-            && (v["type"] == "assistant" || v["type"] == "user")
-            // Local slash-command records such as <command-name>, not prompts.
-            && !(v["type"] == "user" && content.as_str().is_some_and(|c| c.starts_with('<')))
-    });
-    let working = recent
-        && last_turn.is_some_and(|v| {
-            let message = &v["message"];
-            if v["type"] == "assistant" {
-                return matches!(message["stop_reason"].as_str(), None | Some("tool_use"));
-            }
-            let content = &message["content"];
-            let blocks = content.as_array().into_iter().flatten();
-            let mut texts = content
-                .as_str()
-                .into_iter()
-                .chain(blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()));
-            !texts.any(|t| t.starts_with("[Request interrupted"))
-        });
+        .find_map(|v| v["message"]["model"].as_str().filter(|m| !m.starts_with('<')).map(String::from))
+}
+
+/// Whether record `v` is a turn of the main conversation: an answer or a prompt.
+fn is_turn(v: &Value) -> bool {
+    let content = &v["message"]["content"];
+    v["isSidechain"] != true
+        && (v["type"] == "assistant" || v["type"] == "user")
+        // Local slash-command records such as <command-name>, not prompts.
+        && !(v["type"] == "user" && content.as_str().is_some_and(|c| c.starts_with('<')))
+}
+
+/// Whether the session is mid-task with turn `v` its last: an answer that calls a tool or is still being written,
+/// or a prompt that is not an interruption.
+fn is_mid_turn(v: &Value) -> bool {
+    let message = &v["message"];
+    if v["type"] == "assistant" {
+        return matches!(message["stop_reason"].as_str(), None | Some("tool_use"));
+    }
+    !read_texts(&message["content"]).any(|t| t.starts_with("[Request interrupted"))
+}
+
+/// A message's text: the content when it is a string, else its text blocks.
+fn read_texts(content: &Value) -> impl Iterator<Item = &str> {
+    let blocks = content.as_array().into_iter().flatten();
+    content.as_str().into_iter().chain(blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()))
+}
+
+/// Whether the session waits on the user with turn `v` its last: an answer holding a question call or a secret
+/// request, or, when not `working`, ending in a question.
+fn is_asking(v: &Value, working: bool) -> bool {
     // Each content block is its own record, and an answered or declined question writes a user
     // tool_result record, so a last turn holding the AskUserQuestion (or a secret request) means it is unanswered.
-    let asking = last_turn.is_some_and(|v| {
-        let mut blocks = v["message"]["content"].as_array().into_iter().flatten();
-        let ends_in_question = |t: &str| {
-            t.trim_end_matches(|c: char| c.is_whitespace() || "*_)\"'”’".contains(c)).ends_with('?')
-        };
-        let last_text = blocks.clone().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).last();
-        // A Bash call still running `harness secret request` waits for the user to paste the secret.
-        let secret = |b: &Value| b["name"] == "Bash" && b["input"]["command"].as_str().is_some_and(|c| c.contains("harness") && c.contains(" secret request "));
-        v["type"] == "assistant"
-            && (blocks.any(|b| b["type"] == "tool_use" && (b["name"] == "AskUserQuestion" || secret(b)))
-                || !working && last_text.is_some_and(ends_in_question))
-    });
-    let question = last_turn.filter(|_| asking).and_then(|v| {
-        let blocks = v["message"]["content"].as_array().into_iter().flatten();
-        let asked = blocks.clone().find(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion");
-        asked
-            .and_then(|b| b["input"]["questions"][0]["question"].as_str())
-            .or_else(|| {
-                let text = blocks.filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).last()?;
-                text.lines().rev().find(|l| !l.trim().is_empty())
-            })
-            .map(String::from)
-    });
-    let asked = last_turn.filter(|_| asking).and_then(asked_in);
-    // What the next message re-sends: the newest request's whole context, or the summary of a newer compaction.
-    let context = lines.iter().filter(|v| v["isSidechain"] != true).find_map(|v| {
-        if v["subtype"] == "compact_boundary" {
-            return Some(v["compactMetadata"]["postTokens"].as_u64().unwrap_or(0));
-        }
-        let usage = &v["message"]["usage"];
-        let synthetic = v["message"]["model"].as_str().is_some_and(|m| m.starts_with('<'));
-        (v["type"] == "assistant" && !synthetic && usage.is_object()).then(|| {
-            ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].iter().filter_map(|k| usage[k].as_u64()).sum::<u64>()
-        })
-    });
-    let cold = idle
-        .filter(|age| *age >= CACHE_LIFE)
+    let mut blocks = v["message"]["content"].as_array().into_iter().flatten();
+    let last_text = find_last_text(&v["message"]["content"]);
+    v["type"] == "assistant" && (blocks.any(waits_for_answer) || !working && last_text.is_some_and(ends_in_question))
+}
+
+/// Whether content block `b` is a call that waits for the user: an AskUserQuestion or a secret request.
+fn waits_for_answer(b: &Value) -> bool {
+    b["type"] == "tool_use" && (b["name"] == "AskUserQuestion" || asks_for_secret(b))
+}
+
+/// Whether content block `b` is a Bash call running `harness secret request`, which waits for the user to paste the secret.
+fn asks_for_secret(b: &Value) -> bool {
+    b["name"] == "Bash" && b["input"]["command"].as_str().is_some_and(|c| c.contains("harness") && c.contains(" secret request "))
+}
+
+/// Whether `text` ends in a question mark, past any spaces, closing quotes, brackets and markdown emphasis.
+fn ends_in_question(text: &str) -> bool {
+    text.trim_end_matches(|c: char| c.is_whitespace() || "*_)\"'”’".contains(c)).ends_with('?')
+}
+
+/// The text of the last text block in `content`.
+fn find_last_text(content: &Value) -> Option<&str> {
+    content.as_array().into_iter().flatten().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).next_back()
+}
+
+/// What answer `v` asks: its AskUserQuestion's first question, else the last non-blank line of its last text.
+fn find_question(v: &Value) -> Option<String> {
+    let mut blocks = v["message"]["content"].as_array().into_iter().flatten();
+    let asked = blocks.find(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion");
+    asked
+        .and_then(|b| b["input"]["questions"][0]["question"].as_str())
+        .or_else(|| find_last_text(&v["message"]["content"])?.lines().rev().find(|l| !l.trim().is_empty()))
+        .map(String::from)
+}
+
+/// What the next message re-sends, from `lines` newest first: the newest request's whole context, or the summary
+/// of a newer compaction.
+fn count_context_tokens(lines: &[Value]) -> Option<u64> {
+    lines.iter().filter(|v| v["isSidechain"] != true).find_map(count_record_context)
+}
+
+/// The context tokens record `v` gives: a compaction's summary, or a real answer's input, cache-read and cache-write tokens.
+fn count_record_context(v: &Value) -> Option<u64> {
+    if v["subtype"] == "compact_boundary" {
+        return Some(v["compactMetadata"]["postTokens"].as_u64().unwrap_or(0));
+    }
+    let usage = &v["message"]["usage"];
+    let synthetic = v["message"]["model"].as_str().is_some_and(|m| m.starts_with('<'));
+    (v["type"] == "assistant" && !synthetic && usage.is_object()).then(|| {
+        ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].iter().filter_map(|k| usage[k].as_u64()).sum::<u64>()
+    })
+}
+
+/// The session's `Cold` cache: idle for the cache's life, with more than `COLD_TOKENS` to re-send.
+fn find_cold_cache(idle: Option<Duration>, context: Option<u64>) -> Option<Cold> {
+    idle.filter(|age| *age >= CACHE_LIFE)
         .zip(context.filter(|t| *t > COLD_TOKENS))
-        .map(|(age, tokens)| Cold { minutes: age.as_secs() / 60, tokens });
-    Some((model, working, asking, question, asked, cold, context))
+        .map(|(age, tokens)| Cold { minutes: age.as_secs() / 60, tokens })
 }
 
 /// A dialog Claude Code draws in `pane` and never writes to the transcript, such as a choice of model, as an `Asked`

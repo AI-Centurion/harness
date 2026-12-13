@@ -608,3 +608,513 @@ fn blocked_reason_puts_a_question_then_a_failure_then_a_missing_report() {
     assert_eq!(blocked_reason(false, Some("server_error"), false, true).as_deref(), Some("Stopped by an error (server error)"));
     assert_eq!(blocked_reason(false, Some("rate_limit"), false, true).as_deref(), Some("Stopped at its usage limit"));
 }
+
+#[test]
+fn call_phrase_names_each_tool_and_its_argument() {
+    let phrase = |name: &str, input: Value| call_phrase(name, &input);
+    assert_eq!(phrase("Bash", serde_json::json!({"command": "ls -la"})), "Running ls");
+    assert_eq!(phrase("Bash", serde_json::json!({})), "Running a command");
+    assert_eq!(phrase("Read", serde_json::json!({"file_path": "  /a/src/diff.tsx  "})), "Reading diff.tsx");
+    assert_eq!(phrase("Read", serde_json::json!({"file_path": "/"})), "Reading a file");
+    assert_eq!(phrase("Read", serde_json::json!({})), "Reading a file");
+    assert_eq!(phrase("Edit", serde_json::json!({"file_path": "/a/b.rs"})), "Editing b.rs");
+    assert_eq!(phrase("Edit", serde_json::json!({})), "Editing a file");
+    assert_eq!(phrase("MultiEdit", serde_json::json!({"file_path": "/a/c.rs"})), "Editing c.rs");
+    assert_eq!(phrase("MultiEdit", serde_json::json!({})), "Editing a file");
+    assert_eq!(phrase("NotebookEdit", serde_json::json!({"notebook_path": "/n/x.ipynb", "file_path": "/n/y.rs"})), "Editing x.ipynb");
+    assert_eq!(phrase("NotebookEdit", serde_json::json!({"file_path": "/n/y.rs"})), "Editing a notebook");
+    assert_eq!(phrase("Write", serde_json::json!({"file_path": "/a/notes.md"})), "Writing notes.md");
+    assert_eq!(phrase("Write", serde_json::json!({})), "Writing a file");
+    assert_eq!(phrase("Grep", serde_json::json!({"pattern": "  fn main "})), "Searching for fn main");
+    assert_eq!(phrase("Grep", serde_json::json!({"pattern": "   "})), "Searching the code");
+    assert_eq!(phrase("Glob", serde_json::json!({"pattern": "**/*.rs"})), "Finding **/*.rs");
+    assert_eq!(phrase("Glob", serde_json::json!({})), "Finding files");
+    assert_eq!(phrase("Skill", serde_json::json!({"skill": "/deklonk"})), "Running /deklonk");
+    assert_eq!(phrase("Skill", serde_json::json!({"skill": "clean-code"})), "Running /clean-code");
+    assert_eq!(phrase("Skill", serde_json::json!({"skill": " / "})), "Running a skill");
+    assert_eq!(phrase("Agent", serde_json::json!({"prompt": "x"})), "Starting an agent");
+    assert_eq!(phrase("Task", serde_json::json!({})), "Starting an agent");
+    assert_eq!(phrase("WebSearch", serde_json::json!({"query": "rust llvm-cov"})), "Searching the web for rust llvm-cov");
+    assert_eq!(phrase("WebSearch", serde_json::json!({})), "Searching the web");
+    assert_eq!(phrase("WebFetch", serde_json::json!({"url": "https://docs.rs/serde/latest"})), "Reading docs.rs");
+    assert_eq!(phrase("WebFetch", serde_json::json!({"url": "docs.rs"})), "Reading a web page");
+    assert_eq!(phrase("WebFetch", serde_json::json!({})), "Reading a web page");
+    assert_eq!(phrase("AskUserQuestion", serde_json::json!({"questions": []})), "Asking a question");
+    assert_eq!(phrase("TodoWrite", serde_json::json!({})), "Updating its to-do list");
+    assert_eq!(phrase("mcp__claude-artifacts__publish_files", serde_json::json!({})), "Using publish files");
+    assert_eq!(phrase("Some_Tool", serde_json::json!({})), "Using Some Tool");
+    assert_eq!(phrase("", serde_json::json!({})), "Using ");
+}
+
+#[test]
+fn read_back_of_a_missing_file_is_none() {
+    assert!(read_back(&std::env::temp_dir().join("harness-pin-no-such-back.jsonl"), |_| true).is_none());
+}
+
+#[test]
+fn read_back_widens_the_window_until_the_lines_hold_what_is_looked_for() {
+    let dir = fresh_dir("read-back-found");
+    let path = dir.join("t.jsonl");
+    // 40 records of 20 KiB: 800 KiB, so the first window of 256 KiB holds only the newest dozen.
+    let records: Vec<Value> = (0..40).map(|n| serde_json::json!({"n": n, "pad": "x".repeat(20 * 1024)})).collect();
+    write_jsonl(&path, &records);
+    let ns = |lines: Vec<Value>| lines.iter().map(|v| v["n"].as_u64().unwrap()).collect::<Vec<_>>();
+    let calls = std::cell::Cell::new(0);
+    let tail = read_back(&path, |_| {
+        calls.set(calls.get() + 1);
+        true
+    })
+    .unwrap();
+    assert_eq!(calls.get(), 1);
+    // The first line of a window is cut off and left out.
+    assert_eq!(ns(tail), (28..40).collect::<Vec<_>>());
+    let sought = read_back(&path, |lines| lines.iter().any(|v| v["n"] == 5)).unwrap();
+    assert_eq!(ns(sought), (0..40).collect::<Vec<_>>());
+    let middle = read_back(&path, |lines| lines.iter().any(|v| v["n"] == 20)).unwrap();
+    assert_eq!(ns(middle), (15..40).collect::<Vec<_>>());
+    // Never found: the whole file, with the predicate not asked once the window starts at the beginning.
+    let never = std::cell::Cell::new(0);
+    let all = read_back(&path, |_| {
+        never.set(never.get() + 1);
+        false
+    })
+    .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(ns(all).len(), 40);
+    assert_eq!(never.get(), 2);
+}
+
+#[test]
+fn read_back_counts_a_line_of_exactly_64_kib_as_big() {
+    let dir = fresh_dir("read-back-big");
+    let path = dir.join("t.jsonl");
+    // 100 KiB of small records, one record serialised to exactly 64 KiB, then 150 KiB of small records.
+    let small = |n: usize| serde_json::json!({"n": n, "pad": "y".repeat(4 * 1024)});
+    let mut big = serde_json::json!({"n": 100, "pad": ""});
+    let pad = 64 * 1024 - big.to_string().len();
+    big["pad"] = "x".repeat(pad).into();
+    assert_eq!(big.to_string().len(), 64 * 1024);
+    let mut records: Vec<Value> = (0..25).map(small).collect();
+    records.push(big);
+    records.extend((25..62).map(small));
+    write_jsonl(&path, &records);
+    // The first window (256 KiB) holds the big line whole, but it does not count, so the window doubles to the start.
+    let got = read_back(&path, |_| true).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(got.len(), 63);
+}
+
+#[test]
+fn read_back_stops_at_16_mib() {
+    let dir = fresh_dir("read-back-max");
+    let path = dir.join("t.jsonl");
+    // 17 MiB of 1 KiB records, so the window stops growing before it reaches the start.
+    let line = |n: usize| {
+        let head = format!("{{\"n\":{n},\"pad\":\"");
+        format!("{head}{}\"}}\n", "x".repeat(1024 - head.len() - 3))
+    };
+    assert_eq!((line(0).len(), line(17_000).len()), (1024, 1024));
+    let text: String = (0..17 * 1024).map(line).collect();
+    std::fs::write(&path, text).unwrap();
+    let got = read_back(&path, |_| false).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(got.len(), 16 * 1024);
+    assert_eq!(got[0]["n"], 1024);
+}
+
+/// What `add_usage` makes of `lines`, starting from nothing.
+fn usage_of(lines: Vec<Value>, main: bool) -> Usage {
+    let mut u = Usage::default();
+    add_usage(&mut u, lines.into_iter(), main, &mut HashSet::new());
+    u
+}
+
+fn answer(time: Option<&str>, id: &str, model: &str, usage: Option<Value>, content: Value) -> Value {
+    let mut v = serde_json::json!({"type": "assistant", "requestId": "r", "message": {"id": id, "model": model, "content": content}});
+    if let Some(time) = time {
+        v["timestamp"] = time.into();
+    }
+    if let Some(usage) = usage {
+        v["message"]["usage"] = usage;
+    }
+    v
+}
+
+fn ask(time: &str, content: Value) -> Value {
+    serde_json::json!({"type": "user", "timestamp": time, "message": {"content": content}})
+}
+
+#[test]
+fn add_usage_counts_a_tool_call_once_across_records() {
+    let bash = |id: &str, command: Value| serde_json::json!([{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}]);
+    let lines = vec![
+        answer(None, "a", "m", None, bash("t1", "make".into())),
+        // The same call in a record of another answer: not counted again.
+        answer(None, "b", "m", None, bash("t1", "make".into())),
+        answer(None, "c", "m", None, bash("t2", "A=1 B=2".into())),
+        answer(None, "d", "m", None, bash("t3", Value::Null)),
+        answer(None, "e", "m", None, serde_json::json!([{"type": "tool_use", "id": "t4", "input": {}}, {"type": "text", "id": "t5", "name": "Read"}])),
+    ];
+    let u = usage_of(lines, true);
+    assert_eq!(u.tools.into_iter().collect::<Vec<_>>(), [
+        ((String::new(), String::new()), 1),
+        (("Bash".into(), String::new()), 2),
+        (("Bash".into(), "make".into()), 1),
+    ]);
+    assert_eq!(u.tokens, [0; 4]);
+}
+
+#[test]
+fn add_usage_counts_each_answers_tokens_once() {
+    let usage = |n: u64| serde_json::json!({"input_tokens": n, "output_tokens": 10 * n, "cache_read_input_tokens": 100 * n, "cache_creation_input_tokens": 1000 * n});
+    let mut no_request = answer(None, "c", "m", Some(usage(3)), serde_json::json!([]));
+    no_request.as_object_mut().unwrap().remove("requestId");
+    let mut no_id = answer(None, "", "m", Some(usage(4)), serde_json::json!([]));
+    no_id["message"].as_object_mut().unwrap().remove("id");
+    let lines = vec![
+        answer(None, "a", "m", Some(usage(1)), serde_json::json!([])),
+        answer(None, "a", "m", Some(usage(1)), serde_json::json!([])),
+        // The same message id from another request is another answer.
+        {
+            let mut v = answer(None, "a", "m", Some(usage(2)), serde_json::json!([]));
+            v["requestId"] = "s".into();
+            v
+        },
+        no_request.clone(),
+        no_request,
+        no_id,
+        answer(None, "e", "m", Some(serde_json::json!("not an object")), serde_json::json!([])),
+        answer(None, "f", "m", Some(serde_json::json!({"output_tokens": 5})), serde_json::json!([])),
+        // A synthetic notice is not an answer.
+        answer(None, "g", "<synthetic>", Some(usage(100)), serde_json::json!([])),
+        serde_json::json!({"type": "user", "requestId": "r", "message": {"id": "h", "usage": usage(100)}}),
+    ];
+    let u = usage_of(lines, true);
+    assert_eq!(u.tokens, [10, 105, 1000, 10_000]);
+}
+
+#[test]
+fn add_usage_takes_the_newest_model_of_the_main_transcript_only() {
+    let model = |lines: Vec<Value>, main: bool| usage_of(lines, main).model;
+    let said = |m: &str| answer(None, "a", m, None, serde_json::json!([]));
+    assert_eq!(model(vec![said("m1"), said("m2")], true).as_deref(), Some("m2"));
+    // A record with no model keeps the one before.
+    let mut none = said("x");
+    none["message"].as_object_mut().unwrap().remove("model");
+    assert_eq!(model(vec![said("m1"), none], true).as_deref(), Some("m1"));
+    let mut side = said("m3");
+    side["isSidechain"] = true.into();
+    assert_eq!(model(vec![said("m1"), side.clone()], true).as_deref(), Some("m1"));
+    let mut not_side = said("m4");
+    not_side["isSidechain"] = false.into();
+    assert_eq!(model(vec![said("m1"), not_side], true).as_deref(), Some("m4"));
+    assert_eq!(model(vec![said("m1"), said("<synthetic>")], true).as_deref(), Some("m1"));
+    assert_eq!(model(vec![said("m1")], false), None);
+}
+
+#[test]
+fn add_usage_times_each_turn_from_its_prompt_to_its_last_answer() {
+    let t = |s: &str| format!("2026-12-06T10:00:{s}Z");
+    let said = |at: &str| answer(Some(&t(at)), "a", "m", None, serde_json::json!([]));
+    let secs = |lines: Vec<Value>, main: bool| usage_of(lines, main).agent_secs;
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("05"), said("07.5")], true), 7.5);
+    // Two turns; an answer without a time keeps the turn's last time.
+    let untimed = answer(None, "a", "m", None, serde_json::json!([]));
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("04"), untimed, ask(&t("10"), "more".into()), said("13")], true), 7.0);
+    // A prompt with no answer after it, and an answer before any prompt, add nothing.
+    assert_eq!(secs(vec![said("01"), ask(&t("02"), "go".into())], true), 0.0);
+    // An answer timed before its prompt adds nothing.
+    assert_eq!(secs(vec![ask(&t("10"), "go".into()), said("04")], true), 0.0);
+    // A prompt with a text block counts; tool results, meta and sidechain records, and slash commands do not.
+    let blocks = serde_json::json!([{"type": "image"}, {"type": "text", "text": "look"}]);
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), ask(&t("10"), blocks), said("13")], true), 5.0);
+    let tool_result = serde_json::json!([{"type": "tool_result", "content": "x"}]);
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), ask(&t("10"), tool_result), said("13")], true), 13.0);
+    let mut meta = ask(&t("10"), "meta".into());
+    meta["isMeta"] = true.into();
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), meta, said("13")], true), 13.0);
+    let mut not_meta = ask(&t("10"), "real".into());
+    not_meta["isMeta"] = false.into();
+    not_meta["isSidechain"] = false.into();
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), not_meta, said("13")], true), 5.0);
+    let mut side = ask(&t("10"), "side".into());
+    side["isSidechain"] = true.into();
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), side, said("13")], true), 13.0);
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), ask(&t("10"), "<command-name>".into()), said("13")], true), 13.0);
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), ask(&t("10"), 7.into()), said("13")], true), 13.0);
+    // A synthetic notice does not end a turn.
+    let notice = answer(Some(&t("30")), "n", "<synthetic>", None, serde_json::json!([]));
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("02"), notice], true), 2.0);
+    // A subagent's transcript adds no time of its own.
+    assert_eq!(secs(vec![ask(&t("00"), "go".into()), said("05")], false), 0.0);
+}
+
+#[test]
+fn log_lines_shows_prompts_and_queued_messages() {
+    let lines = |v: Value| serde_json::to_value(log_lines(&v, &HashMap::new())).unwrap();
+    let typed = serde_json::json!({"type": "user", "uuid": "u", "timestamp": "T", "message": {"content": [
+        {"type": "text", "text": " First "}, {"type": "image"}, {"type": "text"}, {"type": "text", "text": "<system-reminder>x"}, {"type": "text", "text": "Second"}]}});
+    assert_eq!(lines(typed), serde_json::json!([
+        {"key": "u:0", "time": "T", "kind": "message", "text": "First"},
+        {"key": "u:1", "time": "T", "kind": "message", "text": "Second"},
+    ]));
+    let queued = serde_json::json!({"type": "attachment", "uuid": "q", "attachment": {"type": "queued_command", "prompt": "Also this"}, "message": {"content": "not this"}});
+    assert_eq!(lines(queued), serde_json::json!([{"key": "q:0", "time": null, "kind": "message", "text": "Also this"}]));
+    let queued_blocks = serde_json::json!({"type": "attachment", "uuid": "q", "attachment": {"type": "queued_command", "prompt": [{"type": "text", "text": "Block"}]}});
+    assert_eq!(lines(queued_blocks), serde_json::json!([{"key": "q:0", "time": null, "kind": "message", "text": "Block"}]));
+    let other = serde_json::json!({"type": "attachment", "uuid": "o", "attachment": {"type": "file", "prompt": "x"}, "message": {"content": [{"type": "text", "text": "x"}]}});
+    assert_eq!(lines(other), serde_json::json!([]));
+    let no_uuid = serde_json::json!({"type": "user", "message": {"content": "Hi"}});
+    assert_eq!(lines(no_uuid), serde_json::json!([{"key": ":0", "time": null, "kind": "message", "text": "Hi"}]));
+    let system = serde_json::json!({"type": "system", "uuid": "s", "message": {"content": [{"type": "text", "text": "x"}]}});
+    assert_eq!(lines(system), serde_json::json!([]));
+}
+
+#[test]
+fn log_lines_shows_an_answers_text_and_skips_other_blocks() {
+    let v = serde_json::json!({"type": "assistant", "uuid": "a", "timestamp": "T", "message": {"content": [
+        {"type": "thinking", "thinking": "hm"}, {"type": "text", "text": "  Done.\n"}, {"type": "text"}, {"text": "untyped"},
+        {"type": "tool_use", "id": "t1", "input": {"command": "ls"}}]}});
+    assert_eq!(serde_json::to_value(log_lines(&v, &HashMap::new())).unwrap(), serde_json::json!([
+        {"key": "a:1", "time": "T", "kind": "text", "text": "Done."},
+    ]));
+}
+
+#[test]
+fn log_lines_shows_a_calls_first_argument_line_cut_and_relative_to_its_folder() {
+    let call = |cwd: Option<&str>, input: Value| {
+        let mut v = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "X", "input": input}]}});
+        if let Some(cwd) = cwd {
+            v["cwd"] = cwd.into();
+        }
+        serde_json::to_value(log_lines(&v, &HashMap::new())).unwrap()[0]["arg"].clone()
+    };
+    // The keys in order of preference.
+    let keys = ["file_path", "command", "pattern", "to", "description", "prompt", "query", "url", "path", "skill"];
+    for (i, k) in keys.iter().enumerate() {
+        let mut input = serde_json::Map::new();
+        for later in &keys[i..] {
+            input.insert(later.to_string(), format!("by {later}").into());
+        }
+        assert_eq!(call(None, input.into()), format!("by {k}"));
+    }
+    assert_eq!(call(None, serde_json::json!({"file_path": 3, "command": "ls"})), "ls");
+    assert_eq!(call(None, serde_json::json!({"other": "x"})), "");
+    assert_eq!(call(None, serde_json::json!({"command": "\n  \n  make all  \nmake test"})), "make all");
+    assert_eq!(call(None, serde_json::json!({"command": "\n \n"})), "");
+    assert_eq!(call(Some("/w"), serde_json::json!({"file_path": "/w/src/a.rs"})), "src/a.rs");
+    assert_eq!(call(Some("/w"), serde_json::json!({"file_path": "/wx/a.rs"})), "/wx/a.rs");
+    assert_eq!(call(Some("/w"), serde_json::json!({"file_path": "/other/a.rs"})), "/other/a.rs");
+    assert_eq!(call(Some(""), serde_json::json!({"file_path": "/a.rs"})), "/a.rs");
+    assert_eq!(call(None, serde_json::json!({"file_path": "a.rs"})), "a.rs");
+    let long = "é".repeat(201);
+    assert_eq!(call(None, serde_json::json!({"command": long})), format!("{}…", "é".repeat(200)));
+    let exact = "é".repeat(200);
+    assert_eq!(call(None, serde_json::json!({"command": exact.clone()})), exact);
+}
+
+#[test]
+fn log_lines_shows_a_calls_change_and_result() {
+    let edit = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [
+        {"type": "tool_use", "id": "e1", "name": "Edit", "input": {"file_path": "a.rs", "old_string": "x", "new_string": "y"}}]}});
+    let patch = serde_json::json!([{"oldStart": 3, "lines": [" a", "-x", "+y"]}]);
+    let done = serde_json::json!({"type": "user", "toolUseResult": {"structuredPatch": patch}, "message": {"content": [{"type": "tool_result", "tool_use_id": "e1", "content": "Edited"}]}});
+    let lines = |results: &HashMap<&str, &Value>| serde_json::to_value(log_lines(&edit, results)).unwrap();
+    assert_eq!(lines(&HashMap::new()), serde_json::json!([{"key": "a:0", "time": null, "kind": "tool", "name": "Edit", "arg": "a.rs",
+        "diff": [{"lines": ["-x", "+y"]}]}]));
+    assert_eq!(lines(&HashMap::from([("e1", &done)])), serde_json::json!([{"key": "a:0:done", "time": null, "kind": "tool", "name": "Edit", "arg": "a.rs",
+        "diff": patch, "result": "Edited"}]));
+    // A call that changes nothing keeps its key when its result lands.
+    let read = serde_json::json!({"type": "assistant", "uuid": "r", "message": {"content": [{"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": "a.rs"}}]}});
+    let read_done = serde_json::json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "r1", "content": [{"type": "text", "text": "fn a"}]}]}});
+    assert_eq!(serde_json::to_value(log_lines(&read, &HashMap::from([("r1", &read_done)]))).unwrap(),
+        serde_json::json!([{"key": "r:0", "time": null, "kind": "tool", "name": "Read", "arg": "a.rs", "result": "fn a"}]));
+}
+
+#[test]
+fn log_lines_answers_a_question_with_what_the_model_was_told_when_unanswered() {
+    let call = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion", "input": {"questions": [
+        {"question": "One?", "header": "H1"}, {"question": "Two?"}, {"header": "H3"}]}}]}});
+    let declined = serde_json::json!({"type": "user", "toolUseResult": {"answers": {"One?": "Yes", "Two?": 3}},
+        "message": {"content": [{"type": "tool_result", "tool_use_id": "q1", "content": "The user declined."}]}});
+    let got = serde_json::to_value(log_lines(&call, &HashMap::from([("q1", &declined)]))).unwrap();
+    assert_eq!(got, serde_json::json!([{"key": "a:0", "time": null, "kind": "answered", "questions": [
+        {"header": "H1", "question": "One?", "answer": "Yes"},
+        {"header": "", "question": "Two?", "answer": "The user declined."},
+        {"header": "H3", "question": "", "answer": "The user declined."},
+    ]}]));
+    let no_input = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion"}]}});
+    assert_eq!(serde_json::to_value(log_lines(&no_input, &HashMap::from([("q1", &declined)]))).unwrap(),
+        serde_json::json!([{"key": "a:0", "time": null, "kind": "answered", "questions": []}]));
+    let no_id = serde_json::json!({"type": "assistant", "uuid": "a", "message": {"content": [{"type": "tool_use", "name": "AskUserQuestion"}]}});
+    let blank_id = serde_json::json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": "x"}]}});
+    assert_eq!(serde_json::to_value(log_lines(&no_id, &HashMap::from([("", &blank_id)]))).unwrap()[0]["kind"], "answered");
+}
+
+type Transcript = (Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>);
+
+/// `read_transcript` of a transcript of `records` last written `age` ago.
+fn transcript_state(name: &str, records: &[Value], age: Duration) -> Transcript {
+    let dir = fresh_dir(name);
+    let path = dir.join("s.jsonl");
+    write_jsonl(&path, records);
+    set_age(&path, age);
+    let got = read_transcript(&dir, "s").unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    got
+}
+
+fn reply(model: &str, stop: Value, content: Value) -> Value {
+    serde_json::json!({"type": "assistant", "timestamp": "T", "message": {"model": model, "stop_reason": stop, "content": content}})
+}
+
+fn text(t: &str) -> Value {
+    serde_json::json!([{"type": "text", "text": t}])
+}
+
+const NOW: Duration = Duration::ZERO;
+
+#[test]
+fn read_transcript_of_a_missing_transcript_is_none() {
+    let dir = fresh_dir("transcript-missing");
+    let got = read_transcript(&dir, "s");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(got.is_none());
+}
+
+#[test]
+fn read_transcript_takes_the_newest_real_model() {
+    let model = |records: &[Value]| transcript_state("transcript-model", records, NOW).0;
+    let end = |m: &str| reply(m, "end_turn".into(), text("ok"));
+    assert_eq!(model(&[end("m1"), end("m2")]).as_deref(), Some("m2"));
+    assert_eq!(model(&[end("m1"), end("<synthetic>")]).as_deref(), Some("m1"));
+    let user = serde_json::json!({"type": "user", "message": {"model": "u", "content": "hi"}});
+    assert_eq!(model(&[end("m1"), user]).as_deref(), Some("m1"));
+    let no_model = serde_json::json!({"type": "assistant", "message": {"content": []}});
+    assert_eq!(model(&[end("m1"), no_model]).as_deref(), Some("m1"));
+    assert_eq!(model(&[]), None);
+}
+
+#[test]
+fn read_transcript_is_working_until_the_last_turn_ends() {
+    let working = |records: &[Value], age: Duration| transcript_state("transcript-working", records, age).1;
+    assert!(working(&[reply("m", "tool_use".into(), text("x"))], NOW));
+    assert!(working(&[reply("m", Value::Null, text("x"))], NOW));
+    assert!(!working(&[reply("m", "end_turn".into(), text("x"))], NOW));
+    assert!(!working(&[reply("m", "max_tokens".into(), text("x"))], NOW));
+    // A transcript not written for 15 minutes is idle, mid-turn or not.
+    assert!(!working(&[reply("m", "tool_use".into(), text("x"))], Duration::from_secs(16 * 60)));
+    assert!(working(&[reply("m", "tool_use".into(), text("x"))], Duration::from_secs(14 * 60)));
+    // A prompt waits on the answer, unless it is the interrupt notice.
+    let prompt = |content: Value| serde_json::json!({"type": "user", "message": {"content": content}});
+    assert!(working(&[prompt("Go".into())], NOW));
+    assert!(working(&[prompt(serde_json::json!([{"type": "tool_result", "content": "[Request interrupted"}]))], NOW));
+    assert!(!working(&[prompt("[Request interrupted by user]".into())], NOW));
+    assert!(!working(&[prompt(serde_json::json!([{"type": "image"}, {"type": "text", "text": "[Request interrupted by user for tool use]"}]))], NOW));
+    assert!(working(&[prompt(serde_json::json!([{"type": "text", "text": "Go [Request interrupted"}]))], NOW));
+    // Records that are not turns are passed over.
+    let end = reply("m", "end_turn".into(), text("x"));
+    let mut side = prompt("Go".into());
+    side["isSidechain"] = true.into();
+    assert!(!working(&[end.clone(), side], NOW));
+    let mut not_side = prompt("Go".into());
+    not_side["isSidechain"] = false.into();
+    assert!(working(&[end.clone(), not_side], NOW));
+    assert!(!working(&[end.clone(), prompt("<command-name>/clear</command-name>".into())], NOW));
+    assert!(!working(&[end.clone(), serde_json::json!({"type": "system", "message": {"content": "x"}})], NOW));
+    assert!(!working(&[end, serde_json::json!({"type": "attachment"})], NOW));
+    assert!(!working(&[], NOW));
+}
+
+#[test]
+fn read_transcript_is_asking_on_a_question_call_or_an_idle_question() {
+    let state = |records: &[Value]| {
+        let (_, working, asking, question, ..) = transcript_state("transcript-asking", records, NOW);
+        (working, asking, question)
+    };
+    let end = |content: Value| reply("m", "end_turn".into(), content);
+    assert_eq!(state(&[end(text("Done.\n\nShall I push?\n\n"))]), (false, true, Some("Shall I push?".into())));
+    assert_eq!(state(&[end(text("Push it **now?**_)\"'”’ \n"))]), (false, true, Some("Push it **now?**_)\"'”’ ".into())));
+    assert_eq!(state(&[end(text("Done."))]), (false, false, None));
+    assert_eq!(state(&[end(text("Why? Because.\n"))]), (false, false, None));
+    // The last text block counts, whatever comes after it.
+    let blocks = serde_json::json!([{"type": "text", "text": "Ready?"}, {"type": "text"}, {"type": "text", "text": "Pushed."}, {"type": "tool_use", "name": "Read"}]);
+    assert_eq!(state(&[end(blocks)]), (false, false, None));
+    let blocks = serde_json::json!([{"type": "text", "text": "Pushed."}, {"type": "text", "text": "Next?"}, {"type": "thinking", "text": "Hm."}]);
+    assert_eq!(state(&[end(blocks)]), (false, true, Some("Next?".into())));
+    // A question while working is not asking yet.
+    assert_eq!(state(&[reply("m", "tool_use".into(), text("Shall I?"))]), (true, false, None));
+    // A prompt ending in a question is the user's.
+    assert_eq!(state(&[serde_json::json!({"type": "user", "message": {"content": [{"type": "text", "text": "Why?"}]}})]), (true, false, None));
+    let ask_call = serde_json::json!([{"type": "text", "text": "Thinking about it."}, {"type": "tool_use", "name": "AskUserQuestion", "input": {"questions": [{"question": "Pick?"}]}}]);
+    assert_eq!(state(&[reply("m", "tool_use".into(), ask_call)]), (true, true, Some("Pick?".into())));
+    // A question call with no questions gives the last line of its text.
+    let ask_empty = serde_json::json!([{"type": "text", "text": "Over to you.\nYour call.\n  \n"}, {"type": "tool_use", "name": "AskUserQuestion", "input": {}}]);
+    assert_eq!(state(&[reply("m", "tool_use".into(), ask_empty)]), (true, true, Some("Your call.".into())));
+    let ask_bare = serde_json::json!([{"type": "tool_use", "name": "AskUserQuestion"}]);
+    assert_eq!(state(&[reply("m", "tool_use".into(), ask_bare)]), (true, true, None));
+    let ask_blank = serde_json::json!([{"type": "text", "text": "\n \n"}, {"type": "tool_use", "name": "AskUserQuestion"}]);
+    assert_eq!(state(&[reply("m", "tool_use".into(), ask_blank)]), (true, true, None));
+    let other_call = serde_json::json!([{"type": "text", "name": "AskUserQuestion", "text": "x"}, {"type": "tool_use", "name": "Read"}]);
+    assert_eq!(state(&[reply("m", "tool_use".into(), other_call)]), (true, false, None));
+    // A Bash call that waits for a secret, and calls that only look like one.
+    let bash = |command: &str| reply("m", "tool_use".into(), serde_json::json!([{"type": "tool_use", "name": "Bash", "input": {"command": command}}]));
+    assert_eq!(state(&[bash("harness secret request KEY why")]), (true, true, None));
+    assert_eq!(state(&[bash("harness secret done /tmp/x")]), (true, false, None));
+    assert_eq!(state(&[bash("tool secret request KEY")]), (true, false, None));
+    assert_eq!(state(&[bash("harness secret request")]), (true, false, None));
+    let not_bash = reply("m", "tool_use".into(), serde_json::json!([{"type": "tool_use", "name": "Run", "input": {"command": "harness secret request K"}}]));
+    assert_eq!(state(&[not_bash]), (true, false, None));
+    let not_call = reply("m", "tool_use".into(), serde_json::json!([{"type": "text", "name": "Bash", "input": {"command": "harness secret request K"}}]));
+    assert_eq!(state(&[not_call]), (true, false, None));
+}
+
+#[test]
+fn read_transcript_gives_an_unanswered_question_call_with_its_time() {
+    let asked = |records: &[Value]| transcript_state("transcript-asked", records, NOW).4;
+    let call = |questions: Value| reply("m", "tool_use".into(), serde_json::json!([{"type": "tool_use", "name": "AskUserQuestion", "input": {"questions": questions}}]));
+    let got = asked(&[call(serde_json::json!([{"question": "Pick?"}]))]).unwrap();
+    assert_eq!((got.time.as_str(), got.questions.len(), got.screen), ("T", 1, false));
+    assert_eq!(asked(&[call(serde_json::json!([]))]), None);
+    assert_eq!(asked(&[call(serde_json::json!("not a list"))]), None);
+    assert_eq!(asked(&[reply("m", "end_turn".into(), text("Ready?"))]), None);
+}
+
+#[test]
+fn read_transcript_counts_the_context_the_next_message_resends() {
+    let state = |records: &[Value], age: Duration| {
+        let (.., cold, tokens) = transcript_state("transcript-context", records, age);
+        (cold.map(|c| (c.minutes, c.tokens)), tokens)
+    };
+    let used = |model: &str, usage: Value| {
+        let mut v = reply(model, "end_turn".into(), text("ok"));
+        v["message"]["usage"] = usage;
+        v
+    };
+    let big = serde_json::json!({"input_tokens": 1, "output_tokens": 1000, "cache_read_input_tokens": 100_000, "cache_creation_input_tokens": 10});
+    assert_eq!(state(&[used("m", big.clone())], NOW), (None, Some(100_011)));
+    let hours = |h: u64| Duration::from_secs(h * 60 * 60);
+    assert_eq!(state(&[used("m", big.clone())], hours(2)), (Some((120, 100_011)), Some(100_011)));
+    assert_eq!(state(&[used("m", big.clone())], hours(1) + Duration::from_secs(5)), (Some((60, 100_011)), Some(100_011)));
+    assert_eq!(state(&[used("m", big.clone())], hours(1) - Duration::from_secs(60)), (None, Some(100_011)));
+    // Exactly the threshold is not cold.
+    assert_eq!(state(&[used("m", serde_json::json!({"input_tokens": 100_000}))], hours(2)), (None, Some(100_000)));
+    assert_eq!(state(&[used("m", serde_json::json!({"input_tokens": 100_001}))], hours(2)), (Some((120, 100_001)), Some(100_001)));
+    // The newest record with usage counts; synthetic notices, sidechains, prompts and records without usage do not.
+    let mut side = used("m", serde_json::json!({"input_tokens": 9}));
+    side["isSidechain"] = true.into();
+    let mut prompt = used("m", serde_json::json!({"input_tokens": 8}));
+    prompt["type"] = "user".into();
+    let records = [used("m", serde_json::json!({"input_tokens": 5})), used("<synthetic>", serde_json::json!({"input_tokens": 7})), side, prompt,
+        used("m", serde_json::json!("none")), reply("m", "end_turn".into(), text("ok"))];
+    assert_eq!(state(&records, NOW), (None, Some(5)));
+    // A compaction newer than the last request: its summary is what is sent.
+    let compact = serde_json::json!({"type": "system", "subtype": "compact_boundary", "compactMetadata": {"postTokens": 200_000}});
+    assert_eq!(state(&[used("m", big.clone()), compact.clone()], hours(2)), (Some((120, 200_000)), Some(200_000)));
+    let bare = serde_json::json!({"type": "system", "subtype": "compact_boundary"});
+    assert_eq!(state(&[used("m", big.clone()), bare], NOW), (None, Some(0)));
+    let mut side_compact = compact;
+    side_compact["isSidechain"] = true.into();
+    assert_eq!(state(&[used("m", big), side_compact], NOW), (None, Some(100_011)));
+    assert_eq!(state(&[reply("m", "end_turn".into(), text("ok"))], hours(2)), (None, None));
+}
