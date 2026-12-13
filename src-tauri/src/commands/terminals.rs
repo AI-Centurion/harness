@@ -206,11 +206,7 @@ pub(crate) async fn end_agent(app: AppHandle, pane: String) -> Result<(), String
         }
         // A conversation ends with its pane.
         if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| i.state == "talking" && i.worker_pane.as_deref() == Some(pane.as_str())) {
-            with_db(&db, |c| db::add_event(c, item.id, "action", Some("end")))?;
-            queue::record_usage(&app, &item);
-            with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
-            queue::remove_worker_files(&app, item.id);
-            return tmux::kill_pane(&pane);
+            return end_conversation(&app, &item);
         }
         if !sessions::is_agent_pane(&claude, &pane) {
             return Err("That pane is not an agent's.".into());
@@ -219,6 +215,16 @@ pub(crate) async fn end_agent(app: AppHandle, pane: String) -> Result<(), String
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Ends conversation `item`: archives it and closes its pane.
+pub(crate) fn end_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
+    let db = app.state::<Db>();
+    with_db(&db, |c| db::add_event(c, item.id, "action", Some("end")))?;
+    queue::record_usage(app, item);
+    with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
+    queue::remove_worker_files(app, item.id);
+    item.worker_pane.as_deref().map_or(Ok(()), tmux::kill_pane)
 }
 
 /// Brings an agent's tmux pane (`%<number>`) to the front of its session and returns the session's name, so the

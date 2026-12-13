@@ -17,4 +17,6 @@ Settle it with the user:
 - Start by telling the user in a few sentences what the worker found wrong with the brief, and what you found in the code.
 - Then ask how to proceed in one AskUserQuestion block, up to four questions, each with concrete options. Ask follow-ups the same way if an answer leaves something open.
 - Then rewrite the task's text in the user's voice, with what you settled in it, so a new brief can be written from it alone. Show it to the user and change it until they agree. If the title no longer fits, rename the task with mcp__harness__rename_task.
-- Then call mcp__harness__answer_task_questions with task {{task}} and the new text. It keeps the old text in the task's history and sends the task back to triage, which writes a new brief from the text and the report. Tell the user it is done; there is nothing more to do here.
+- Last, ask one AskUserQuestion question, header "Next", with two options:
+  - "Create the ticket and close": call mcp__harness__answer_task_questions with task {{task}} and the new text. It keeps the old text in the task's history, sends the task back to triage, which writes a new brief from the text and the report, and closes this conversation at once, so write nothing after the call.
+  - "Talk more about this": keep talking with the user and change the text as you go; when they are done, ask this same two-option question again.

@@ -1019,7 +1019,7 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const call = vi.fn(async () => true);
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} onClarify={vi.fn(async () => true)} />
+    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("checks"));
   await settle();
@@ -1034,7 +1034,7 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
 test("while an agent runs the brief shows only the title, the robot and the status", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} onClarify={vi.fn(async () => true)} />
+    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("triaging"));
   await settle();
@@ -1049,4 +1049,21 @@ test("while an agent runs the brief shows only the title, the robot and the stat
   expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   expect(screen.queryByText("Agent is working")).toBeNull();
+});
+
+test("a clarify item's brief shows neither the questions nor a button to talk: its conversation asks them", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
+  const questions = [{ question: "Which list?", header: "List", options: [{ label: "Archive", description: "" }, { label: "Queue", description: "" }], multiSelect: false }];
+  const brief = (over: Partial<QueueItem>) => (
+    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+  );
+  const { rerender } = render(brief({ clarify: questions }));
+  await settle();
+  expect(screen.getByRole("heading", { name: "Questions for you" })).toBeTruthy();
+  expect(screen.queryByText("Which list?")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Submit|Talk/ })).toBeNull();
+  rerender(brief({ clarify: [], worker_report: "brief wrong\nWrong file." }));
+  await settle();
+  expect(screen.getByRole("heading", { name: "The brief was wrong" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Talk/ })).toBeNull();
 });
