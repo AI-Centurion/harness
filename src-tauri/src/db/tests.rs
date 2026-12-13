@@ -297,6 +297,57 @@ fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
     assert_eq!(queue_item(&conn, user.id).unwrap().description.as_deref(), Some("d"));
 }
 
+// Archives items with these titles in order, so the last is the newest, and gives their ids.
+fn archive_titled(conn: &Connection, project: &str, titles: &[&str]) -> Vec<i64> {
+    titles
+        .iter()
+        .enumerate()
+        .map(|(n, t)| {
+            let id = add_queue_item(conn, project, t, &[], "s", false).unwrap().id;
+            archive_queue_item(conn, id, false).unwrap();
+            conn.execute("UPDATE queue_items SET archived_at = ?2 WHERE id = ?1", params![id, format!("2026-01-01 00:00:{n:02}")]).unwrap();
+            id
+        })
+        .collect()
+}
+
+fn page_ids(conn: &Connection, project: &str, page: &ArchivePage) -> Vec<i64> {
+    archived_queue_items(conn, project, false, page).unwrap().iter().map(|a| a.item.id).collect()
+}
+
+#[test]
+fn an_archive_page_gives_the_next_items_newest_first() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let ids = archive_titled(&conn, &p.id, &["a", "b", "c", "d", "e"]);
+    let page = |offset, limit| page_ids(&conn, &p.id, &ArchivePage { offset, limit, search: None, until_id: None });
+    assert_eq!(page(0, 2), [ids[4], ids[3]]);
+    assert_eq!(page(2, 2), [ids[2], ids[1]]);
+    assert_eq!(page(4, 2), [ids[0]]);
+    assert!(page(5, 2).is_empty());
+    // Down to a linked item past the first page, and no further; a page already past it is unchanged.
+    let until = |offset, id| page_ids(&conn, &p.id, &ArchivePage { offset, limit: 2, search: None, until_id: Some(id) });
+    assert_eq!(until(0, ids[1]), [ids[4], ids[3], ids[2], ids[1]]);
+    assert_eq!(until(0, ids[4]), [ids[4], ids[3]]);
+    assert_eq!(until(2, ids[4]), [ids[2], ids[1]]);
+}
+
+#[test]
+fn the_archive_search_matches_titles_containing_the_text_ignoring_case() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let ids = archive_titled(&conn, &p.id, &["Fix login", "Add 100% coverage", "Add 1000 coverage", "Rename x_y", "Rename xay", "Ünïcode TITLE\nfix in body"]);
+    conn.execute("UPDATE queue_items SET description = 'Named fix' WHERE id = ?1", [ids[2]]).unwrap();
+    let search = |s: &str| page_ids(&conn, &p.id, &ArchivePage { offset: 0, limit: 100, search: Some(s), until_id: None });
+    assert_eq!(search("fix"), [ids[2], ids[0]]);
+    assert_eq!(search("FIX LOGIN"), [ids[0]]);
+    assert_eq!(search("0%"), [ids[1]]);
+    assert_eq!(search("x_y"), [ids[3]]);
+    assert_eq!(search("ünïcode title"), [ids[5]]);
+    assert_eq!(search("").len(), 6);
+    assert_eq!(page_ids(&conn, &p.id, &ArchivePage { offset: 1, limit: 1, search: Some("rename"), until_id: None }), [ids[3]]);
+}
+
 #[test]
 fn an_archived_item_leaves_the_queue_keeps_its_row_and_its_state() {
     let conn = open(":memory:").unwrap();
@@ -308,9 +359,9 @@ fn an_archived_item_leaves_the_queue_keeps_its_row_and_its_state() {
     archive_queue_item(&conn, b, true).unwrap();
     assert!(queue_items(&conn, &p.id).unwrap().is_empty() && all_queue_items(&conn).unwrap().is_empty());
     assert!(queue_item(&conn, a).is_err());
-    let kept = archived_queue_items(&conn, &p.id, false).unwrap();
+    let kept = archived_queue_items(&conn, &p.id, false, &ArchivePage::ALL).unwrap();
     assert_eq!(kept.iter().map(|a| (a.item.id, a.item.deleted, a.item.mode.as_deref())).collect::<Vec<_>>(), [(a, false, Some("production"))]);
-    assert_eq!(archived_queue_items(&conn, &p.id, true).unwrap().len(), 2);
+    assert_eq!(archived_queue_items(&conn, &p.id, true, &ArchivePage::ALL).unwrap().len(), 2);
     // An archived row's state stays as it ended, and a new item never takes its number.
     fail_all_triage(&conn).unwrap();
     conn.execute("UPDATE queue_items SET state = 'queued' WHERE id = ?1", [a]).unwrap();
@@ -366,7 +417,7 @@ fn state_changes_and_archiving_are_recorded_as_events() {
     archive_queue_item(&conn, id, true).unwrap();
     let kinds: Vec<String> = conn.prepare("SELECT kind FROM queue_events WHERE item_id = ?1 ORDER BY rowid").unwrap().query_map([id], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
     assert_eq!(kinds, ["created", "triaging", "failed", "archived"]);
-    assert_eq!(archived_queue_items(&conn, &p.id, true).unwrap()[0].times.touches.len(), 0);
+    assert_eq!(archived_queue_items(&conn, &p.id, true, &ArchivePage::ALL).unwrap()[0].times.touches.len(), 0);
 }
 
 #[test]
@@ -380,7 +431,7 @@ fn usage_saved_twice_for_a_session_keeps_one_row_and_counts_tools_by_filter() {
     save_usage(&conn, id, "worker", "s1", &u).unwrap();
     save_usage(&conn, id, "worker", "s2", &u).unwrap();
     archive_queue_item(&conn, id, false).unwrap();
-    let a = &archived_queue_items(&conn, &p.id, false).unwrap()[0].usage;
+    let a = &archived_queue_items(&conn, &p.id, false, &ArchivePage::ALL).unwrap()[0].usage;
     assert_eq!((a.input, a.cache_write, a.agent_secs, a.sessions, a.models.clone()), (2, 8, 10.0, 2, vec!["m".to_string()]));
     let git = ToolCount { tool: "Bash".into(), program: "git".into(), calls: 4, items: 1 };
     assert_eq!(tool_counts(&conn, &p.id, Some("prototype"), Some("m"), None, None).unwrap()[0], git);
@@ -463,7 +514,7 @@ fn a_groups_first_archived_item_carries_the_groups_lines() {
     for id in [root, child, lone] {
         archive_queue_item(&conn, id, false).unwrap();
     }
-    let list = archived_queue_items(&conn, &p.id, false).unwrap();
+    let list = archived_queue_items(&conn, &p.id, false, &ArchivePage::ALL).unwrap();
     let get = |id| list.iter().find(|a| a.item.id == id).unwrap();
     assert_eq!(get(root).usage_line, "m · agent 5 s over 1 session · tokens in 1, out 2, cache read 3, cache write 4");
     assert_eq!(get(root).group_usage_line.as_deref(), Some("m · agent 10 s over 2 sessions · tokens in 2, out 4, cache read 6, cache write 8"));
