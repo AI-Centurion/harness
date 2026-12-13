@@ -168,9 +168,11 @@ type AskProps = { onTalk: () => void; production: boolean; onToggleProduction: (
 
 // The selected project's name, its Chat button and the Production switch, over every view of the
 // project (the phone layout hides all three for AskMenu).
-function AskControls({ name, onTalk, production, onToggleProduction }: AskProps & { name: string }) {
+// On wide windows the buttons that reopen a closed sidebar (start) or queue (end) sit on this row too.
+function AskControls({ name, onTalk, production, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
   return (
     <div className="ask-bar" role="group" aria-label="Chat and production quality">
+      {start}
       <strong className="ask-project">{name}</strong>
       <button className="ask-open" title={TALK_HINT} onClick={onTalk}>
         Chat
@@ -186,6 +188,7 @@ function AskControls({ name, onTalk, production, onToggleProduction }: AskProps 
           {QUALITY_HELP}
         </span>
       </div>
+      {end}
     </div>
   );
 }
@@ -434,6 +437,19 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
     );
   }
 
+  // Rendered in the top bar (narrow windows and the phone) and on the project's title row (wide windows); CSS shows one.
+  const sidebarOpenButton = (
+    <button className="sidebar-open-button" aria-label="Show sidebar" title="Show sidebar" onClick={() => setSidebarWidth(SIDEBAR_BREAKS.min)}>
+      <SidebarIcon />
+    </button>
+  );
+  const queueOpenButton = context && !setupLocked && !metricsShown && (
+    <button className="queue-open-button" aria-label={`Queue of ${context.name}`} aria-controls="queue" aria-expanded={queueOpen} onClick={() => (queueLayout.matches ? openQueue() : setQueueWidth(500))}>
+      <QueueIcon />
+      {context.queue > 0 && <span className="queue-count">{context.queue}</span>}
+    </button>
+  );
+
   return (
       <main className="main">
         <div className="main-bar">
@@ -447,9 +463,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
           >
             ☰
           </button>
-          <button className="sidebar-open-button" aria-label="Show sidebar" title="Show sidebar" onClick={() => setSidebarWidth(SIDEBAR_BREAKS.min)}>
-            <SidebarIcon />
-          </button>
+          {sidebarOpenButton}
           <h1 className="main-title">
             {view && viewRow && (
               <span className="muted">
@@ -469,12 +483,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
               <AskMenu production={context.production} onToggleProduction={() => toggleQuality(context)} />
             </>
           )}
-          {context && !setupLocked && !metricsShown && (
-            <button className="queue-open-button" aria-label={`Queue of ${context.name}`} aria-controls="queue" aria-expanded={queueOpen} onClick={() => (queueLayout.matches ? openQueue() : setQueueWidth(500))}>
-              <QueueIcon />
-              {context.queue > 0 && <span className="queue-count">{context.queue}</span>}
-            </button>
-          )}
+          {queueOpenButton}
         </div>
         {dialog?.kind === "connect" && dialogProject && (
           <ConnectDialog
@@ -563,6 +572,8 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
             onTalk={openTalk}
             production={context.production}
             onToggleProduction={() => toggleQuality(context)}
+            start={sidebarOpenButton}
+            end={queueOpenButton}
           />
         )}
         {setup && !setup.done ? (
