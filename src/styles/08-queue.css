@@ -283,7 +283,9 @@
 /* Archive: one row per archived item, its title only; a click opens it in the middle pane. */
 .queue-archive h3 {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
+  gap: 8px;
 }
 
 .queue-archive-deleted {
@@ -296,10 +298,12 @@
   white-space: nowrap;
 }
 
-/* The base rule gives every input the full width, which put the box on a line above its label. */
+/* The global input rule makes inputs full width with padding, which put the box on a line above its label. */
 .queue-archive-deleted input {
+  flex: none;
   width: auto;
   margin: 0;
+  padding: 0;
 }
 
 /* Edge to edge with the rows under it (`.queue-item` margins). */

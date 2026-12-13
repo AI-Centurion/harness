@@ -891,7 +891,7 @@ function ArchivedRow({ item, group, open, onOpen }: { item: ArchivedItem; group:
   return (
     <div data-id={item.id} className={open ? "queue-item archived open" : "queue-item archived"}>
       <button className="queue-title" aria-current={open || undefined} onClick={() => onOpen({ item, group })}>
-        {itemTitle(item)}
+        <span className="muted">T{item.id}</span> {itemTitle(item)}
       </button>
     </div>
   );

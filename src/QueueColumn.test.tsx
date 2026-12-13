@@ -319,28 +319,28 @@ const openArchive = async (over: Partial<Props> = {}) => {
 };
 const archiveRow = (id: number) => document.querySelector<HTMLElement>(`.queue-archive [data-id="${id}"]`)!;
 
-test("an archive row shows only the item's title, with spawned items nested under their group's first", async () => {
+test("an archive row shows the item's number and title, with spawned items nested under their group's first", async () => {
   await openArchive();
-  expect(archiveRow(40).textContent).toBe("Head item");
-  expect(archiveRow(41).textContent).toBe("First spawned");
-  expect(archiveRow(50).textContent).toBe("Lone item");
+  expect(archiveRow(40).textContent).toBe("T40 Head item");
+  expect(archiveRow(41).textContent).toBe("T41 First spawned");
+  expect(archiveRow(50).textContent).toBe("T50 Lone item");
   expect(archiveRow(40).closest("ol")!.querySelector("details")).toBeNull();
   expect(screen.queryByText(/Group of/)).toBeNull();
   expect(screen.queryByText("The report")).toBeNull();
   const spawned = archiveRow(40).closest("li")!.querySelector(".queue-archive-spawned")!;
-  expect([...spawned.querySelectorAll("[data-id]")].map((e) => e.textContent)).toEqual(["First spawned", "Second spawned"]);
+  expect([...spawned.querySelectorAll("[data-id]")].map((e) => e.textContent)).toEqual(["T41 First spawned", "T42 Second spawned"]);
   expect(archiveRow(50).closest("li")!.querySelector(".queue-archive-spawned")).toBeNull();
 });
 
 test("clicking an archive row opens it, with its group's size when it leads one, and marks the open one", async () => {
   const { p, head, kid1, rerender } = await openArchive();
-  fireEvent.click(btn("Head item"));
+  fireEvent.click(btn("T40 Head item"));
   expect(p.onOpenArchived).toHaveBeenLastCalledWith({ item: head, group: 3 });
-  fireEvent.click(btn("First spawned"));
+  fireEvent.click(btn("T41 First spawned"));
   expect(p.onOpenArchived).toHaveBeenLastCalledWith({ item: kid1, group: 1 });
   rerender({ openArchived: 41 });
   expect(archiveRow(41).className).toBe("queue-item archived open");
-  expect(btn("First spawned").getAttribute("aria-current")).toBe("true");
+  expect(btn("T41 First spawned").getAttribute("aria-current")).toBe("true");
   expect(archiveRow(40).className).toBe("queue-item archived");
 });
 
@@ -396,7 +396,7 @@ test("the archive loads 100 rows, and the next ones when its end scrolls into vi
   const pages = vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_archived_queue").map(([, a]) => (a as { offset: number }).offset);
   expect(pages).toEqual([0, 100]);
   expect(shownRows()).toBe(105);
-  expect(btn("Item 104")).toBeTruthy();
+  expect(btn(/Item 104$/)).toBeTruthy();
   expect(more()).toBeNull();
 });
 
@@ -407,14 +407,14 @@ test("the archive search asks for matching titles and says when none match", asy
   show();
   fireEvent.click(btn("Archive"));
   await settle();
-  expect(btn("Fix login")).toBeTruthy();
+  expect(btn("T70 Fix login")).toBeTruthy();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search archived titles" }), { target: { value: " zzz " } });
   await act(() => new Promise((r) => setTimeout(r, 250)));
   expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("list_archived_queue", { project: "proj", deleted: false, search: "zzz", offset: 0, limit: 100, untilId: null });
   expect(screen.getByText("No titles match.")).toBeTruthy();
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
   await act(() => new Promise((r) => setTimeout(r, 250)));
-  expect(btn("Fix login")).toBeTruthy();
+  expect(btn("T70 Fix login")).toBeTruthy();
 });
 
 test("the archive with nothing in it says so", async () => {
