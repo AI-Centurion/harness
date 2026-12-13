@@ -5,85 +5,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { invoke } from "@tauri-apps/api/core";
 import App, { FindBar } from "./App";
 import { Markdown } from "./markdown";
-import { prCache, setWorktrees } from "./util";
+import { makeItem, makePr, makeProject, makeSession } from "./mock/fixtures";
+import { prCache, setWorktrees, type QueueItem } from "./util";
 
-const project = (id: string, name: string, over: Record<string, unknown> = {}) => ({
-  id,
-  name,
-  archived: false,
-  created_at: "",
-  updated_at: "",
-  session_ids: [],
-  project_contexts: [{ path: `/${id}`, tmux_session: null }],
-  files: [],
-  cloud_sessions: [],
-  account: null,
-  automatic: false,
-  production: false,
-  dependabot_prs: false,
-  dependabot_overrides: {},
-  usage: null,
-  queue: 0,
-  ...over,
-});
-
-const session = (bridge: string, over: Record<string, unknown> = {}) => ({
-  pid: 1,
-  bridgeSessionId: bridge,
-  name: null,
-  cwd: `/cwd-${bridge}`,
-  working: false,
-  asking: false,
-  blocked: null,
-  sessionId: `sid-${bridge}`,
-  tmuxSession: null,
-  tmuxPane: null,
-  fable: false,
-  ...over,
-});
-
-const item = (id: number, project_id: string, over: Record<string, unknown> = {}) => ({
-  id,
-  project_id,
-  state: "working",
-  text: `item ${id}`,
-  images: [],
-  clarify: [],
-  name: null,
-  description: null,
-  persona: null,
-  model: null,
-  model_reason: null,
-  size: null,
-  overlaps: [],
-  note: null,
-  error: null,
-  updated_at: "",
-  step: null,
-  agent_working: true,
-  agent_asking: false,
-  agent_blocked: null,
-  agent_asked: null,
-  agent_tokens: null,
-  agent_context_window: null,
-  worker_pane: null,
-  worker_session_id: null,
-  parent_id: null,
-  spawn_kind: null,
-  branch: null,
-  ...over,
-});
-
-const pr = (number: number, over: Record<string, unknown> = {}) => ({
-  number,
-  title: `PR ${number}`,
-  headRefName: `branch-${number}`,
-  url: `https://github.com/o/r/pull/${number}`,
-  checks: { state: "passed" as const, failing: [] },
-  readyToMerge: true,
-  involved: true,
-  ...over,
-});
+const project = makeProject;
+const session = makeSession;
+const pr = makePr;
+// A working item, as most of these tests need, numbered and placed in a project.
+const item = (id: number, project_id: string, over: Partial<QueueItem> = {}) =>
+  makeItem({ id, project_id, state: "working", text: `item ${id}`, agent_working: true, ...over });
 
 type Backend = {
   projects: ReturnType<typeof project>[];

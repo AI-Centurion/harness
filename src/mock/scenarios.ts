@@ -1,0 +1,131 @@
+// The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
+// address of /mock.html: busy-queue (the default), empty or offline.
+import type { Project, PullRequest, QueueItem, Repo, Session } from "../util";
+import { makeItem, makePr, makeProject, makeSession } from "./fixtures";
+
+export type Scenario = {
+  name: ScenarioName;
+  projects: Project[];
+  sessions: Session[];
+  // Every live queue item, of every project.
+  items: QueueItem[];
+  // Each folder's open pull requests and working trees.
+  prs: Record<string, PullRequest[]>;
+  trees: Record<string, Repo["worktrees"]>;
+  tmux: string[];
+  // The project the page opens on, saved as the selection before the app loads; null for none.
+  selected: string | null;
+  // Every command fails, as when the back end cannot be reached.
+  offline: boolean;
+};
+
+export const SCENARIOS = ["busy-queue", "empty", "offline"] as const;
+export type ScenarioName = (typeof SCENARIOS)[number];
+
+// The time every fixture's dates count from; the Playwright checks fix the page's clock to it, so ages do not change.
+export const NOW = Date.parse("2026-12-01T12:00:00Z");
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+const HARNESS = "/Users/me/workspace/harness";
+const SITE = "/Users/me/workspace/marketing-site-with-a-very-long-folder-name";
+const API = "/Users/me/workspace/billing-api";
+
+const projects: Project[] = [
+  makeProject("harness", "Harness", { project_contexts: [{ path: HARNESS, tmux_session: null }], automatic: true, production: true, queue: 4, usage: [12, 30] }),
+  makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {
+    project_contexts: [{ path: SITE, tmux_session: null }],
+    queue: 1,
+  }),
+  makeProject("api", "Billing API", { project_contexts: [{ path: API, tmux_session: "api-main" }], dependabot_prs: true }),
+  makeProject("old", "Old experiments", { archived: true }),
+];
+
+let id = 100;
+const item = (over: Partial<QueueItem>) =>
+  makeItem({ id: id++, project_id: "harness", created_at: ago(90), updated_at: ago(5), category: "feature", size: "medium", model: "opus", ...over });
+
+const working = { agent_kind: "terminal", agent_working: true, worker_pane: "%3", worktree: "/Users/me/harness-harness/worktrees/wt-1" };
+
+const items: QueueItem[] = [
+  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, ...working }),
+  item({
+    state: "checks",
+    name: "fix-sidebar-overflow",
+    description: "Stop long project names from pushing the sidebar wider",
+    category: "bug",
+    branch: "fix-sidebar-overflow",
+    pr_number: 42,
+    pr_url: "https://github.com/me/harness/pull/42",
+    pr_folder: HARNESS,
+    step: "Waiting for checks",
+    agent_number: 2,
+    ...working,
+    agent_working: false,
+    worker_pane: "%4",
+  }),
+  item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS }),
+  item({ state: "triaging", text: "The queue column jumps when an item finishes", step: "Reading src/queue.tsx", description: null, category: null, size: null, model: null }),
+  item({ state: "clarify", name: "export-history", description: "Export the queue history as CSV", clarify: [{ question: "Which columns?", header: "Columns", options: [], multiSelect: false }] }),
+  item({ state: "queued", name: "keyboard-shortcuts", description: "Add keyboard shortcuts for the queue" }),
+  item({ state: "queued", name: "overnight-cleanup", description: "Clean up merged branches overnight", overnight: true, category: "chore", size: "small" }),
+  item({ state: "queued", name: "paused-item", description: "A paused item waits until resumed", paused: true }),
+  item({ state: "hold", text: "Rewrite the About dialog\nso it lists every account", description: null }),
+  item({ state: "failed", text: "Something the triager could not read", error: "The triager stopped: no answer within 10 minutes", description: null }),
+  item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
+  item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
+  item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
+  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, worker_pane: "%5", agent_kind: "terminal" }),
+  item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, ...working, worker_pane: "%6" }),
+];
+
+const prs: Record<string, PullRequest[]> = {
+  [HARNESS]: [
+    makePr(42, {
+      title: "fix: stop long project names from pushing the sidebar wider",
+      headRefName: "fix-sidebar-overflow",
+      baseRefName: "main",
+      url: "https://github.com/me/harness/pull/42",
+      mine: true,
+      state: "OPEN",
+      checks: { state: "pending", failing: [], running: ["test", "lint"] },
+      readyToMerge: false,
+    }),
+    makePr(41, { title: "feat: retry GitHub calls that time out", headRefName: "retry-on-timeout", baseRefName: "main", url: "https://github.com/me/harness/pull/41", mine: true, state: "OPEN" }),
+    makePr(39, {
+      title: "fix: the terminal loses its scroll position after a resize",
+      headRefName: "terminal-scroll",
+      baseRefName: "main",
+      url: "https://github.com/me/harness/pull/39",
+      mine: true,
+      state: "OPEN",
+      checks: { state: "failed", failing: ["test"], running: [] },
+      readyToMerge: false,
+    }),
+  ],
+  [API]: [
+    makePr(7, { title: "chore(deps): bump serde from 1.0.1 to 1.0.2", headRefName: "dependabot/cargo/serde-1.0.2", url: "https://github.com/me/billing-api/pull/7", dependabot: true, state: "OPEN" }),
+  ],
+};
+
+const trees: Record<string, Repo["worktrees"]> = {
+  [HARNESS]: [
+    { path: HARNESS, branch: "main" },
+    { path: "/Users/me/harness-harness/worktrees/wt-1", branch: "dark-mode-toggle" },
+  ],
+};
+
+const sessions: Session[] = [
+  makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
+];
+
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], selected: "harness", offline: false };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], selected: null, offline: false };
+const offline: Scenario = { ...empty, name: "offline", offline: true };
+const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline };
+
+// The scenario `?scenario=` names in `search` (a page address's query string); busy-queue when it names none or an
+// unknown one.
+export function scenarioFrom(search: string): Scenario {
+  const name = new URLSearchParams(search).get("scenario");
+  return byName[SCENARIOS.find((s) => s === name) ?? "busy-queue"];
+}
