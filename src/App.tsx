@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { invoke, isRemote, shown } from "./transport";
 import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
@@ -39,62 +39,95 @@ function findRanges(query: string, bar: HTMLElement): Range[] {
   return ranges;
 }
 
-// Cmd/Ctrl+F: highlights matching on-screen text in yellow with the CSS Custom Highlight API, which leaves the DOM alone.
-// `focus` changes each time the shortcut is pressed, to focus the input again.
-export function FindBar({ focus, onClose }: { focus: number; onClose: () => void }) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [ranges, setRanges] = useState<Range[]>([]);
-  const [current, setCurrent] = useState(-1);
-  const highlight = useRef<Highlight | null>(null);
-  // Empty the Highlight before removing it, so the yellow goes even if WebKit misses the removal alone.
-  const clearMarks = () => {
-    highlight.current?.clear();
-    highlight.current = null;
-    CSS.highlights.delete("find");
+// Empties the Highlight before removing it, so the yellow goes even if WebKit misses the removal alone.
+function clearMarks(highlight: RefObject<Highlight | null>) {
+  highlight.current?.clear();
+  highlight.current = null;
+  CSS.highlights.delete("find");
+}
+
+function markRanges(highlight: RefObject<Highlight | null>, found: Range[]) {
+  highlight.current = new Highlight(...found);
+  CSS.highlights.set("find", highlight.current);
+}
+
+// Calls `run` 150 ms after the page's text last changed outside `bar`, as new transcript text settles; returns a
+// function that stops watching.
+function watchPageText(bar: RefObject<HTMLElement | null>, run: () => void): () => void {
+  let timer = 0;
+  const observer = new MutationObserver((records) => {
+    // The bar's own count changing is not new text.
+    if (records.every((r) => bar.current?.contains(r.target))) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(run, 150);
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  return () => {
+    observer.disconnect();
+    clearTimeout(timer);
   };
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, [focus]);
+}
+
+// The on-screen matches of `query`, highlighted, and found again while the bar is open as the page's text changes.
+function useHighlightedMatches(query: string, bar: RefObject<HTMLElement | null>): Range[] {
+  const [ranges, setRanges] = useState<Range[]>([]);
+  const highlight = useRef<Highlight | null>(null);
   useEffect(() => {
     if (!query) {
-      clearMarks();
+      clearMarks(highlight);
       setRanges([]);
       return;
     }
     let stopped = false;
     const run = () => {
       if (stopped) return;
-      clearMarks();
-      const found = findRanges(query, barRef.current!);
-      highlight.current = new Highlight(...found);
-      CSS.highlights.set("find", highlight.current);
+      clearMarks(highlight);
+      const found = findRanges(query, bar.current!);
+      markRanges(highlight, found);
       setRanges(found);
     };
     run();
-    // New transcript text arrives while the bar is open; find again once it settles.
-    let timer = 0;
-    const observer = new MutationObserver((records) => {
-      // The bar's own count changing is not new text.
-      if (records.every((r) => barRef.current?.contains(r.target))) return;
-      clearTimeout(timer);
-      timer = window.setTimeout(run, 150);
-    });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const stopWatching = watchPageText(bar, run);
     return () => {
       stopped = true;
-      observer.disconnect();
-      clearTimeout(timer);
+      stopWatching();
     };
   }, [query]);
-  useEffect(() => clearMarks, []);
+  useEffect(() => () => clearMarks(highlight), []);
+  return ranges;
+}
+
+// The bar's count: nothing without a query, the match stepped to once there is one, otherwise how many match.
+function describeMatches(query: string, current: number, count: number): string {
+  if (!query) return "";
+  if (current >= 0) return `${current + 1} of ${count}`;
+  return `${count} ${count === 1 ? "match" : "matches"}`;
+}
+
+// The match `by` steps from `current`, wrapping at either end.
+const stepIndex = (current: number, by: number, count: number) => (current + by + count) % count;
+
+// Cmd/Ctrl+F: highlights matching on-screen text in yellow with the CSS Custom Highlight API, which leaves the DOM alone.
+// `focus` changes each time the shortcut is pressed, to focus the input again.
+export function FindBar({ focus, onClose }: { focus: number; onClose: () => void }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [current, setCurrent] = useState(-1);
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [focus]);
+  const ranges = useHighlightedMatches(query, barRef);
   const step = (by: number) => {
     if (!ranges.length) return;
-    const i = (current + by + ranges.length) % ranges.length;
+    const i = stepIndex(current, by, ranges.length);
     setCurrent(i);
     ranges[i].startContainer.parentElement?.scrollIntoView({ block: "center" });
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") onClose();
+    else if (e.key === "Enter") step(e.shiftKey ? -1 : 1);
   };
   return (
     <div ref={barRef} className="find-bar" role="search">
@@ -104,13 +137,10 @@ export function FindBar({ focus, onClose }: { focus: number; onClose: () => void
         placeholder="Find on screen"
         value={query}
         onChange={(e) => (setQuery(e.target.value), setCurrent(-1))}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-          else if (e.key === "Enter") step(e.shiftKey ? -1 : 1);
-        }}
+        onKeyDown={onKeyDown}
       />
       <span className="muted" aria-live="polite">
-        {query && (current >= 0 ? `${current + 1} of ${ranges.length}` : `${ranges.length} ${ranges.length === 1 ? "match" : "matches"}`)}
+        {describeMatches(query, current, ranges.length)}
       </span>
       <button aria-label="Close find" onClick={onClose}>✕</button>
     </div>
