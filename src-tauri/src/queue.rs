@@ -96,8 +96,8 @@ fn change_brief(number: i64, title: &str, branch: &str, instruction: &str) -> St
     prompts::fill(CHANGE, &[("number", &number), ("title", title), ("instruction", instruction), ("detached", &detached(branch)), ("how", &how)])
 }
 
-/// What the item's worker does to run `/deklonk` on the files pull request `number` changed, in a pull request into its
-/// branch `branch` (the Deklonk button adds it).
+/// What the item's worker does to run `/harness:deklonk` on the files pull request `number` changed, in a pull request
+/// into its branch `branch` (the Deklonk button adds it).
 fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
     prompts::fill(DEKLONK, &[("number", &number.to_string()), ("title", title), ("branch", branch), ("detached", &detached(branch))])
 }
@@ -105,8 +105,8 @@ fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
 /// Adds an item at the front of the queue of the project with folder `folder`, for pull request `number` there (a
 /// `change` goes through triage there first, which holds back the items below it: see `to_start`):
 /// `kind` is `checks` (fix its failed checks, `note` naming them), `conflict` (resolve its conflicts), `change` (make the
-/// change `note` asks for), `deklonk` (run `/deklonk` on it, in a pull request into its branch; one per pull request
-/// ever, archived or not). `merged` is refused: Harness cleans up after a merge itself. Nothing is added when the folder is no
+/// change `note` asks for), `deklonk` (run `/harness:deklonk` on it, in a pull request into its branch; one per pull
+/// request ever, archived or not). `merged` is refused: Harness cleans up after a merge itself. Nothing is added when the folder is no
 /// project's, when an item for the same pull request and event exists, or, for checks, when any item has the pull
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added. A
 /// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
@@ -154,7 +154,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
         "change" => {
             (format!("Pull request #{number}: {note}"), change_brief(number, title, branch, note), "opus")
         }
-        "deklonk" => (format!("Run /deklonk on pull request #{number}: {title}"), deklonk_brief(number, title, branch), "opus"),
+        "deklonk" => (format!("Run /harness:deklonk on pull request #{number}: {title}"), deklonk_brief(number, title, branch), "opus"),
         _ => return Err(format!("No item is added for {kind}.")),
     };
     // A change is follow-up work in the user's words, and a deklonk item needs a model picked for the code it cleans, so a
@@ -465,7 +465,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     Ok(items)
 }
 
-/// What a triager in Production mode is told on top of its persona: end each brief with a `/deklonk` step.
+/// What a triager in Production mode is told on top of its persona: end each brief with a `/harness:deklonk` step.
 const PRODUCTION_TRIAGE: &str = prompts::text(include_str!("../../prompts/production-triage.md"));
 
 /// The triager's system prompt: its persona's instructions `body`, the `personas` a worker can run as, the project's
@@ -509,6 +509,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let token = accounts::token_for(&account)?;
     let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
+    let plugin = crate::plugin_dir(app);
 
     // From the database at each triage, so the list cannot drift from the project's contexts.
     let contexts = crate::context_map::section(app, &project)?;
@@ -568,6 +569,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             .args(["--tools", &tools, "--permission-mode", "dontAsk", "--settings", &settings])
             .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
             .args(["--append-system-prompt", &rules])
+            .arg("--plugin-dir")
+            .arg(&plugin)
             .arg("--add-dir")
             .arg(&attachments)
             .stdin(Stdio::piped())
@@ -2354,15 +2357,19 @@ fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Opti
     // An absolute path in a rule starts with `//`.
     let mut settings: serde_json::Value = serde_json::from_str(&crate::usage::settings(&data.join("usage"))?).map_err(|e| e.to_string())?;
     settings["permissions"] = serde_json::json!({ "allow": [format!("Read(/{}/**)", data.join("attachments").to_string_lossy())] });
-    // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them.
+    // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them. So are the user's
+    // skills named as the harness plugin's, which `--plugin-dir` loads.
     let runs_as = if tools { CONVERSATION_PERSONA } else { persona.unwrap_or_default() };
     let home_dir = home(app)?;
-    settings["enabledPlugins"] = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?["enabledPlugins"].take();
+    let mut plugins = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?;
+    settings["enabledPlugins"] = plugins["enabledPlugins"].take();
+    settings["skillOverrides"] = plugins["skillOverrides"].take();
     // The tools' flags come before another option: `--mcp-config` and `--allowedTools` take every word up to the next one.
     let mut command = format!(
-        "exec claude --session-id {session_id} --agents \"$(cat {})\" --settings {}{} --append-system-prompt-file {}",
+        "exec claude --session-id {session_id} --agents \"$(cat {})\" --settings {} --plugin-dir {}{} --append-system-prompt-file {}",
         q(&data.join(crate::commands::settings::AGENTS_FILE)),
         tmux::shell_quote(&settings.to_string()),
+        q(&crate::plugin_dir(app)),
         if tools { crate::tools::flags(app)? } else { String::new() },
         q(rules),
     );
@@ -2624,6 +2631,8 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
         .args(["--append-system-prompt", &me.body])
+        .arg("--plugin-dir")
+        .arg(crate::plugin_dir(app))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
