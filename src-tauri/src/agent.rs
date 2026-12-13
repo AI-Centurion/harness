@@ -349,6 +349,14 @@ fn tail(handle: &str) {
                 if m.is_rate_limit_event() {
                     limits = serde_json::to_value(&m).ok().and_then(|v| crate::usage::from_rate_limit_event(&v)).or(limits);
                 }
+                // `claude -p` never runs the status line that records the context window's size in a terminal; each
+                // result gives it per model.
+                // shortcut: the largest is taken as the main model's; a subagent on a model with a larger window would overstate it.
+                if let (ClaudeOutput::Result(r), Some(dir)) = (m.as_ref(), USAGE.get()) {
+                    if let Some(size) = r.model_usage.iter().flat_map(|u| u.values()).map(|u| u.context_window).max() {
+                        crate::usage::record_context_window(dir, &r.session_id, size);
+                    }
+                }
             }
             // An event the crate cannot read, a field of a newer Claude Code for one, still carries the windows.
             Message::Unknown(v) => {

@@ -842,6 +842,8 @@ pub struct QueueItem {
     pub agent_asked: Option<crate::sessions::Asked>,
     /// The tokens its context holds, from its last turn (`list_all_queue`).
     pub agent_tokens: Option<u64>,
+    /// The size of its context window in tokens, as Claude Code last reported it (`usage::context_window`).
+    pub agent_context_window: Option<u64>,
     /// The live deklonk item this item's pull request waits for before it may merge (`list_all_queue`).
     pub deklonk: Option<i64>,
     /// The triager's questions while the item is in `clarify`; empty otherwise.
@@ -908,6 +910,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,
+        agent_context_window: None,
         deklonk: None,
     })
 }

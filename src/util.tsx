@@ -463,6 +463,8 @@ type QueueItem = {
   agent_asked: Asked | null;
   // The tokens its context holds, from its last turn.
   agent_tokens: number | null;
+  // The size of its context window in tokens, as Claude Code last reported it; null until it has.
+  agent_context_window: number | null;
   worker_pane: string | null;
   // While its worker's pane runs, the worker's number, shown on its robot; null otherwise and for conversations.
   agent_number?: number | null;
