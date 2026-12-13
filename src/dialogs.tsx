@@ -80,7 +80,7 @@ function stepHighlight(active: number, key: string, count: number) {
 }
 
 // Runs `onAdd` with the dialog's value: the dialog closes on success, and shows the error it returns otherwise.
-function useAdd(onAdd: (value: string) => Promise<string | null>, dialog: RefObject<HTMLDialogElement | null>) {
+function useAddThenClose(onAdd: (value: string) => Promise<string | null>, dialog: RefObject<HTMLDialogElement | null>) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,7 +116,7 @@ function useRepoSuggestions() {
 const CLONE_URL = /^(https?:|git@|ssh:)/;
 
 // Typed text gets suggestions unless it is blank, a clone URL, or a suggestion exactly.
-function wantsSuggestions(typed: string, repos: string[]) {
+function shouldSuggest(typed: string, repos: string[]) {
   return !!typed && !CLONE_URL.test(typed) && !repos.some((r) => r.toLowerCase() === typed);
 }
 
@@ -147,7 +147,7 @@ function useRepoCombobox(repo: string, setRepo: (repo: string) => void, cloning:
 
   const typed = repo.trim().toLowerCase();
   // Nothing while cloning, nor once the list is closed.
-  const matches = useRankedRepos(listOpen && !cloning && wantsSuggestions(typed, repos), typed, repos);
+  const matches = useRankedRepos(listOpen && !cloning && shouldSuggest(typed, repos), typed, repos);
   const highlighted = matches[active];
 
   function pick(r: string) {
@@ -241,7 +241,7 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
   // showModal focuses the field, the first control.
   useEffect(() => dialog.current?.showModal(), []);
   const [repo, setRepo] = useState("");
-  const { adding: cloning, error, add } = useAdd(onAdd, dialog);
+  const { adding: cloning, error, add } = useAddThenClose(onAdd, dialog);
   const { repos, note } = useRepoSuggestions();
   const combobox = useRepoCombobox(repo, setRepo, cloning, repos);
 
@@ -293,7 +293,7 @@ function filterFolders(folders: FolderOptions["folders"], projectContexts: Folde
 }
 
 // The folder Enter adds: the highlighted one, or the only one left when none is.
-function enterFolder(matches: FolderOptions["folders"], active: number) {
+function findEnterFolder(matches: FolderOptions["folders"], active: number) {
   return matches[active] ?? (matches.length === 1 ? matches[0] : undefined);
 }
 
@@ -304,12 +304,11 @@ function FolderLocation({ options, error }: { options: FolderOptions | null; err
         Folders in {options.location}
       </p>
     );
+  if (error) return null;
   return (
-    !error && (
-      <p id="folder-location" className="muted repo-note">
-        Loading folders…
-      </p>
-    )
+    <p id="folder-location" className="muted repo-note">
+      Loading folders…
+    </p>
   );
 }
 
@@ -332,7 +331,7 @@ function FolderPicker({
 
   const typed = filter.trim().toLowerCase();
   const matches = filterFolders(options.folders, projectContexts, typed);
-  const highlighted = enterFolder(matches, active);
+  const highlighted = findEnterFolder(matches, active);
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (isArrowKey(e.key)) {
@@ -403,7 +402,7 @@ export function FolderDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<FolderOptions | null>(null);
-  const { adding, error, setError, add } = useAdd(onAdd, dialog);
+  const { adding, error, setError, add } = useAddThenClose(onAdd, dialog);
   useRestoreFocus();
   // On a phone, focus in the field would bring the keyboard up over the list, so the dialog takes it instead.
   const [phone] = useState(() => matchMedia("(max-width: 700px)").matches);
