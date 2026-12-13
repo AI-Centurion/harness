@@ -707,7 +707,7 @@ test("a tile shows the title, its marks in the hover text, and opens like the ro
   const { p } = show({ items, unread: new Set(["q\n42"]), width: 300 });
   const t1 = li(41);
   expect(t1.title).toBe("T41, Waiting for you, Queued, Bug, opus, dev, small");
-  expect(t1.textContent).toBe("Waiting for a working tree: busyTile one");
+  expect(t1.textContent).toBe("Waiting for a working tree: busyT41 Tile one");
   expect(t1.querySelector('.dot[aria-label="Waiting for you"]')).toBeTruthy();
   expect(t1.querySelector(".queue-state")).toBeNull();
   expect(t1.dataset.to).toBe("next");

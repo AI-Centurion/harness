@@ -481,6 +481,7 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
         <ItemOrbs item={item} unread={env.unread} />
         <ItemDots item={item} />
+        <span className="muted">T{item.id}</span>{" "}
         {itemTitle(item)}
       </li>
     );
