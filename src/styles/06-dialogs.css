@@ -532,6 +532,11 @@
   font-size: 14px;
 }
 
+/* "Release notes" under the section of what is new since the dialog was last opened. */
+.about .whats-new + h3 {
+  margin-top: 16px;
+}
+
 /* 1.5 times the 420px of .connect. The max-width rules still shrink it on narrow windows. */
 .connect.about {
   width: 630px;

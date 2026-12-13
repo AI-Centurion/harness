@@ -65,9 +65,9 @@ const compareVersions = (a: string, b: string) => {
   return x.map((n, i) => n - (y[i] ?? 0)).find((d) => d !== 0) ?? 0;
 };
 
-// For "Changes since last install", newest first: the releases newer than previous, up to the running one. Empty with no previous.
-function sinceInstall(notes: ReleaseNotes[], previous: string | null, running: string): ReleaseNotes[] {
-  return previous ? notes.filter((n) => compareVersions(n.version, previous) > 0 && compareVersions(n.version, running) <= 0) : [];
+// For "New since you last looked", newest first: the releases newer than the version running when the dialog was last opened, up to the running one. Empty with no such version.
+function sinceSeen(notes: ReleaseNotes[], seen: string | null, running: string): ReleaseNotes[] {
+  return seen ? notes.filter((n) => compareVersions(n.version, seen) > 0 && compareVersions(n.version, running) <= 0) : [];
 }
 
 // Its prefix picks the icon.
@@ -154,12 +154,12 @@ function ReleaseColumns({ notes }: { notes: ReleaseNotes[] }) {
   );
 }
 
-// Above the per-version list: the items of every version since the one that ran before, together.
-function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes[] }) {
+// Above the per-version list: the items of every version since the one running when the dialog was last opened, together.
+function SinceSeen({ running, notes }: { running: string; notes: ReleaseNotes[] }) {
   const skipped = notes.map((n) => n.version).filter((v) => v !== running);
   return (
-    <section className="whats-new" aria-labelledby="since-install">
-      <h3 id="since-install">Changes since last install</h3>
+    <section className="whats-new" aria-labelledby="since-seen">
+      <h3 id="since-seen">New since you last looked</h3>
       <div className="release-row">
         <div className="release-versions">
           <span>{releaseLink(running)}</span>
@@ -186,7 +186,7 @@ function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes
 function AboutDialog({ version, updating, onClose }: { version: string; updating: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const [history, setHistory] = useState<{ previous: string | null; notes: ReleaseNotes[] } | null>(null);
+  const [history, setHistory] = useState<{ seen: string | null; notes: ReleaseNotes[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
@@ -196,11 +196,13 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
     dialog.current?.showModal();
     // showModal() focuses the first control, the GitHub link.
     close.current?.focus();
-    invoke<{ previous: string | null; notes: ReleaseNotes[] }>("release_history").then(setHistory, (e) => setError(String(e)));
+    invoke<{ seen: string | null; notes: ReleaseNotes[] }>("release_history").then(setHistory, (e) => setError(String(e)));
     return () => before?.focus();
   }, [before]);
   const shown = history?.notes.filter((n) => n.items.length > 0);
-  const since = history && shown ? sinceInstall(shown, history.previous, version) : [];
+  const since = history && shown ? sinceSeen(shown, history.seen, version) : [];
+  // The versions in the section above are left out of the list below.
+  const rest = shown?.filter((n) => !since.some((s) => s.version === n.version));
   return (
     <dialog ref={dialog} className="connect about" aria-labelledby="about-title" onClose={onClose}>
       <h2 id="about-title" className="about-title">
@@ -210,12 +212,12 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
         </a>
       </h2>
       <p className="muted about-tagline">Your projects and their Claude Code sessions in one window, on your Mac and your phone.</p>
-      {since.length > 0 && <SinceInstall running={version} notes={since} />}
+      {since.length > 0 && <SinceSeen running={version} notes={since} />}
       <h3>Release notes</h3>
       {error ? (
         <p className="error">Could not load the release notes: {error}</p>
-      ) : shown?.length ? (
-        <ReleaseColumns notes={shown} />
+      ) : rest?.length ? (
+        <ReleaseColumns notes={rest} />
       ) : shown ? (
         <p className="muted">No release notes yet.</p>
       ) : (
