@@ -874,13 +874,12 @@ svg.icon.agent-icon {
   color: var(--ok);
 }
 
-/* A running agent's robot: its number in place of the antenna, overlapping the head's top by 1px. The column takes
-   the place of an icon (.icon); the head inside it keeps no spacing of its own. */
+/* A running agent's robot: its number to the left of the head. The row takes the place of an icon (.icon); the head
+   inside it keeps no spacing of its own. */
 .agent-icon-numbered {
   display: inline-flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  width: 12px;
   vertical-align: middle;
 }
 
@@ -890,7 +889,7 @@ svg.icon.agent-icon {
 }
 
 .agent-icon-numbered .agent-number {
-  margin-bottom: -1px;
+  margin-right: 1px;
   color: var(--ok);
   font-size: 9px;
   font-weight: 700;

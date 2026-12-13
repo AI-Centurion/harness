@@ -50,8 +50,8 @@ const CommentIcon = () => (
   </Icon>
 );
 
-// Always green (styles.css .agent-icon). With a running agent's `number`, the digit takes the antenna's place above the
-// head, and the label is "Agent N".
+// Always green (styles.css .agent-icon). With a running agent's `number`, the digit sits to the left of the head, and the
+// label is "Agent N".
 function AgentIcon({ label, number }: { label?: string; number?: number }) {
   if (number === undefined) {
     return (
@@ -71,9 +71,9 @@ function AgentIcon({ label, number }: { label?: string; number?: number }) {
       </span>
       <svg
         className="icon agent-icon"
-        viewBox="0 3 12 8"
+        viewBox="0 0 12 12"
         width="12"
-        height="8"
+        height="12"
         aria-hidden="true"
         fill="none"
         stroke="currentColor"
@@ -82,6 +82,7 @@ function AgentIcon({ label, number }: { label?: string; number?: number }) {
         strokeLinejoin="round"
       >
         <rect x="2" y="4" width="8" height="6" rx="1.5" />
+        <path d="M6 4V2" />
         <circle cx="4.5" cy="7" r="0.5" />
         <circle cx="7.5" cy="7" r="0.5" />
       </svg>
