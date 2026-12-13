@@ -41,7 +41,7 @@ function findRanges(query: string, bar: HTMLElement): Range[] {
 
 // Cmd/Ctrl+F: highlights matching on-screen text in yellow with the CSS Custom Highlight API, which leaves the DOM alone.
 // `focus` changes each time the shortcut is pressed, to focus the input again.
-function FindBar({ focus, onClose }: { focus: number; onClose: () => void }) {
+export function FindBar({ focus, onClose }: { focus: number; onClose: () => void }) {
   const barRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
