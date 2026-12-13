@@ -191,9 +191,7 @@ function AskFieldset({ hidden, question, picked, other, disabled, screen, onPick
   return (
     <fieldset disabled={disabled} hidden={hidden}>
       <legend className="log-from">{question.header || "Question"}</legend>
-      <div className="ask-question">
-        <Markdown text={question.question} />
-      </div>
+      <Markdown text={question.question} />
       <div className="ask-choices">
         {question.options.map((c, n) => (
           <AskChoice key={n} choice={c} multi={question.multiSelect} pressed={picked.includes(n + 1)} onClick={() => onPick(n + 1)} />

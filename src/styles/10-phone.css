@@ -104,16 +104,6 @@
   border: 0;
 }
 
-.ask-question {
-  max-height: 50vh;
-  overflow-y: auto;
-}
-
-/* A paragraph keeps the line breaks of the question, such as a task's text with its lines. */
-.ask-question p {
-  white-space: pre-line;
-}
-
 .ask-choices {
   display: flex;
   flex-wrap: wrap;
