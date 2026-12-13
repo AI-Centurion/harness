@@ -223,29 +223,50 @@ type FolderPr = PullRequest & { cwd: string };
 const prKey = (p: FolderPr) => `${p.cwd}#${p.number}`;
 
 type Nestable = { cwd: string; headRefName: string; baseRefName?: string; state?: string; files?: string[] };
+type Nested<T> = { pr: T; depth: number };
 
-// `prs` in the same order, except that a pull request into another listed one's branch in the same folder comes right
-// after it (after its earlier children), one level deeper, to any depth. Only those `nests` allows are moved or nested.
-// A merged one is listed only under its parent.
-export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean): { pr: T; depth: number }[] {
-  // Each pull request's parent and children worked out once: the panel nests on every render, and `nests` scans the list.
-  const nesting = prs.filter(nests);
+// A branch in its own repository, as working trees and pull requests are matched by both.
+const formatBranchKey = (cwd: string, branch: string | null | undefined) => `${cwd}\n${branch}`;
+
+// The pull requests on each branch, under the branch's key.
+function indexByHead<T extends Nestable>(prs: T[]) {
   const byHead = new Map<string, T[]>();
-  for (const q of nesting) {
-    const k = `${q.cwd}\n${q.headRefName}`;
-    byHead.set(k, [...(byHead.get(k) ?? []), q]);
+  for (const p of prs) {
+    const k = formatBranchKey(p.cwd, p.headRefName);
+    byHead.set(k, [...(byHead.get(k) ?? []), p]);
   }
+  return byHead;
+}
+
+// Each pull request's parent: the first other one in `prs` whose branch it goes into.
+function findParents<T extends Nestable>(prs: T[]) {
+  const byHead = indexByHead(prs);
   const parent = new Map<T, T>();
-  const children = new Map<T, T[]>();
-  for (const p of nesting) {
-    const q = byHead.get(`${p.cwd}\n${p.baseRefName}`)?.find((q) => q !== p);
+  for (const p of prs) {
+    const q = byHead.get(formatBranchKey(p.cwd, p.baseRefName))?.find((q) => q !== p);
     if (q) parent.set(p, q);
   }
+  return parent;
+}
+
+// Each parent's children, in `prs` order.
+function listChildren<T>(prs: T[], parent: Map<T, T>) {
+  const children = new Map<T, T[]>();
   for (const p of prs) {
     const q = parent.get(p);
     if (q) children.set(q, [...(children.get(q) ?? []), p]);
   }
-  const out: { pr: T; depth: number }[] = [];
+  return children;
+}
+
+// `prs` in the same order, except that a pull request into another listed one's branch in the same folder comes right
+// after it (after its earlier children), one level deeper, to any depth. Only those `nests` allows are moved or nested.
+// A merged one is listed only under its parent.
+export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean): Nested<T>[] {
+  // Each pull request's parent and children worked out once: the panel nests on every render, and `nests` scans the list.
+  const parent = findParents(prs.filter(nests));
+  const children = listChildren(prs, parent);
+  const out: Nested<T>[] = [];
   const seen = new Set<T>();
   const add = (p: T, depth: number) => {
     if (seen.has(p)) return;
@@ -263,6 +284,59 @@ export function nestPrs<T extends Nestable>(prs: T[], nests: (p: T) => boolean):
 export type PrGrouping = "files" | "repo" | "branch";
 export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Conflicts"], ["repo", "Repo"], ["branch", "Branch name"]];
 
+// One folder's pull requests nested, then split into chains: a top pull request and those nested under it.
+function splitChains<T extends Nestable>(prs: T[]) {
+  const chains: Nested<T>[][] = [];
+  for (const r of nestPrs(prs, () => true)) {
+    if (r.depth === 0) chains.push([r]);
+    else chains[chains.length - 1].push(r);
+  }
+  return chains;
+}
+
+// For each chain, whether it changes a file another chain changes.
+function findFileSharing<T extends Nestable>(chains: Nested<T>[][]) {
+  const paths = chains.map((c) => new Set(c.flatMap((r) => r.pr.files ?? [])));
+  const count = new Map<string, number>();
+  for (const set of paths) for (const f of set) count.set(f, (count.get(f) ?? 0) + 1);
+  return paths.map((set) => [...set].some((f) => count.get(f)! > 1));
+}
+
+// One folder's rows for the "files" grouping: the chains that share no file, then those that do.
+function groupRepoByFiles<T extends Nestable>(prs: T[], cwd: string, multi: boolean) {
+  const chains = splitChains(prs.filter((p) => p.cwd === cwd));
+  const sharesFiles = findFileSharing(chains);
+  const repo = multi ? baseName(cwd) : undefined;
+  const group = (yes: boolean, heading: string) => chains.filter((_, i) => sharesFiles[i] === yes).flatMap((c) => c.map((r) => ({ ...r, heading, repo })));
+  return [...group(false, "No shared files"), ...group(true, "Shared files")];
+}
+
+type Ordering<T> = { ordered: T[]; headingOf: (p: T) => string | undefined };
+
+// The "repo" grouping: by repo in `cwds` order, under the repo's name when there are several.
+function orderByRepo<T extends Nestable>(prs: T[], cwds: string[], multi: boolean): Ordering<T> {
+  return {
+    ordered: [...prs].sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd)),
+    headingOf: (p) => (multi ? baseName(p.cwd) : undefined),
+  };
+}
+
+// The "branch" grouping: each shared branch's pull requests together under its name, then the rest.
+function orderByBranch<T extends Nestable>(prs: T[], sharesBranch: (p: T) => boolean): Ordering<T> {
+  const anyShared = prs.some(sharesBranch);
+  return {
+    ordered: [
+      ...prs.flatMap((p, _, all) => {
+        if (!sharesBranch(p)) return [];
+        const group = all.filter((q) => q.headRefName === p.headRefName);
+        return group[0] === p ? group : [];
+      }),
+      ...prs.filter((p) => !sharesBranch(p)),
+    ],
+    headingOf: (p) => (sharesBranch(p) ? p.headRefName : anyShared ? "Not grouped" : undefined),
+  };
+}
+
 // `prs` ordered and nested (`nestPrs`) for the Pull requests list, each row with the heading it sits under and, in
 // "files", the repo heading above that; a nested row has its top row's headings. Headings are left out where they
 // would tell nothing (one repo, an empty group, no shared branch). "files": by repo in `cwds` order, then the chains
@@ -271,43 +345,12 @@ export const PR_GROUPINGS: [PrGrouping, string][] = [["files", "Conflicts"], ["r
 // its name, the rest after them under "Not grouped".
 export function groupPrs<T extends Nestable>(prs: T[], mode: PrGrouping, cwds: string[]): { pr: T; depth: number; heading?: string; repo?: string }[] {
   const multi = cwds.length > 1;
-  if (mode === "files") {
-    return cwds.flatMap((cwd) => {
-      const chains: { pr: T; depth: number }[][] = [];
-      for (const r of nestPrs(prs.filter((p) => p.cwd === cwd), () => true)) {
-        if (r.depth === 0) chains.push([r]);
-        else chains[chains.length - 1].push(r);
-      }
-      const paths = chains.map((c) => new Set(c.flatMap((r) => r.pr.files ?? [])));
-      const count = new Map<string, number>();
-      for (const set of paths) for (const f of set) count.set(f, (count.get(f) ?? 0) + 1);
-      const shared = paths.map((set) => [...set].some((f) => count.get(f)! > 1));
-      const repo = multi ? baseName(cwd) : undefined;
-      const group = (yes: boolean, heading: string) => chains.filter((_, i) => shared[i] === yes).flatMap((c) => c.map((r) => ({ ...r, heading, repo })));
-      return [...group(false, "No shared files"), ...group(true, "Shared files")];
-    });
-  }
-  const shared = (p: T) => mode === "branch" && multi && prs.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
-  let ordered: T[];
-  let headingOf: (p: T) => string | undefined;
-  if (mode === "repo") {
-    ordered = [...prs].sort((a, b) => cwds.indexOf(a.cwd) - cwds.indexOf(b.cwd));
-    headingOf = (p) => (multi ? baseName(p.cwd) : undefined);
-  } else {
-    const anyShared = prs.some(shared);
-    ordered = [
-      ...prs.flatMap((p, _, all) => {
-        if (!shared(p)) return [];
-        const group = all.filter((q) => q.headRefName === p.headRefName);
-        return group[0] === p ? group : [];
-      }),
-      ...prs.filter((p) => !shared(p)),
-    ];
-    headingOf = (p) => (shared(p) ? p.headRefName : anyShared ? "Not grouped" : undefined);
-  }
+  if (mode === "files") return cwds.flatMap((cwd) => groupRepoByFiles(prs, cwd, multi));
+  const sharesBranch = (p: T) => mode === "branch" && multi && prs.some((q) => q.cwd !== p.cwd && q.headRefName === p.headRefName);
+  const { ordered, headingOf } = mode === "repo" ? orderByRepo(prs, cwds, multi) : orderByBranch(prs, sharesBranch);
   // Shared-branch groups keep their place under the branch's name; the others nest under the pull request they go into.
   let top: string | undefined;
-  return nestPrs(ordered, (p) => !shared(p)).map((n) => {
+  return nestPrs(ordered, (p) => !sharesBranch(p)).map((n) => {
     if (n.depth === 0) top = headingOf(n.pr);
     return { ...n, heading: top };
   });
@@ -364,9 +407,6 @@ type Verdicts = ReturnType<typeof useVerdicts>;
 type AgentWork = ReturnType<typeof workOn>[number];
 // A working tree row with the files under it, which its button shows and hides.
 type FileTrees = { expandLabel: (path: string, name: ReactNode) => ReactNode; fileTree: (path: string) => ReactNode };
-
-// A branch in its own repository, as working trees and pull requests are matched by both.
-const formatBranchKey = (cwd: string, branch: string | null) => `${cwd}\n${branch}`;
 
 // The folders' git answers split into the repositories that loaded and the errors of those that did not.
 function splitRepos(repos: Record<string, Repo | string>, cwds: string[], pre: (cwd: string) => string) {
@@ -1362,6 +1402,30 @@ function SessionPanel(props: SessionPanelProps) {
 // Resolves to null on success, or the error message to show.
 type Submit = (name: string) => Promise<string | null>;
 
+// What a key in the name field does: Enter (outside an input method's composing) saves, Escape cancels.
+function readNameKey(e: KeyboardEvent<HTMLInputElement>): "submit" | "cancel" | undefined {
+  if (e.key === "Enter" && !e.nativeEvent.isComposing) return "submit";
+  if (e.key === "Escape") return "cancel";
+}
+
+// An empty name, or the one the field started with, is not worth saving.
+function isUnchangedName(value: string, initial: string) {
+  const name = value.trim();
+  return !name || name === initial;
+}
+
+// The input's attributes that point at the error below it, while there is one.
+const describeError = (error: string | null, errorId: string) => (error ? { "aria-invalid": true, "aria-describedby": errorId } : {});
+
+function NameError({ id, error }: { id: string; error: string | null }) {
+  if (!error) return null;
+  return (
+    <p id={id} className="error">
+      {error}
+    </p>
+  );
+}
+
 function NameField({
   id,
   label,
@@ -1388,25 +1452,25 @@ function NameField({
     setError(err);
   }
 
+  function cancel() {
+    done.current = true;
+    onCancel();
+  }
+
   async function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      if (!done.current) await submit();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      done.current = true;
-      onCancel();
-    }
+    const action = readNameKey(e);
+    if (!action) return;
+    e.preventDefault();
+    if (action === "cancel") cancel();
+    else if (!done.current) await submit();
   }
 
   // Clicking out saves, unless the name is empty or unchanged; then the field just closes.
   function onBlur() {
     // The window losing focus (switching apps) is not clicking out; the field keeps its edit.
     if (done.current || !document.hasFocus()) return;
-    if (!value.trim() || value.trim() === initial) {
-      done.current = true;
-      onCancel();
-    } else submit();
+    if (isUnchangedName(value, initial)) cancel();
+    else submit();
   }
 
   return (
@@ -1420,14 +1484,9 @@ function NameField({
         onKeyDown={onKeyDown}
         onBlur={onBlur}
         onFocus={(e) => e.target.select()}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
+        {...describeError(error, errorId)}
       />
-      {error && (
-        <p id={errorId} className="error">
-          {error}
-        </p>
-      )}
+      <NameError id={errorId} error={error} />
     </div>
   );
 }
