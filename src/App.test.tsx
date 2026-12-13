@@ -77,7 +77,7 @@ const pr = (number: number, over: Record<string, unknown> = {}) => ({
   title: `PR ${number}`,
   headRefName: `branch-${number}`,
   url: `https://github.com/o/r/pull/${number}`,
-  checks: { state: "passed", failing: [] },
+  checks: { state: "passed" as const, failing: [] },
   readyToMerge: true,
   involved: true,
   ...over,
