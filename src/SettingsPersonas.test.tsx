@@ -1,0 +1,228 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { beforeEach, expect, test, vi } from "vitest";
+import { SettingsDialog } from "./settings";
+import type { Persona } from "./util";
+
+// Settings → Personas, driven through the Settings dialog; what Save sends to save_settings is what a caller sees.
+
+const persona = (over: Partial<Persona> = {}): Persona => ({ name: "dev", description: "Writes code", model: "opus", tools: "Bash", body: "Be brief.", role: "", ...over });
+const judge = persona({ name: "judge", description: "Judges pull requests", model: "", tools: "", body: "Judge.", role: "judge" });
+
+type Loaded = { personas: Persona[]; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
+
+function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "get_settings")
+      return {
+        rules: "",
+        model: "",
+        relevant_prs_only: true,
+        folders_location: "",
+        notify_mac: true,
+        auto_update: false,
+        agents_at_once: 1,
+        permission_mode: "",
+        agent_mode: "json",
+        automatic: false,
+        default_rules: "",
+        production_rules: "",
+        personas: { personas, newer },
+        default_personas: defaults,
+      };
+    if (cmd === "get_plugins") return { org, yours, allowed };
+    if (cmd === "list_claude_accounts" || cmd === "list_paused_claude_accounts") return [];
+    return undefined;
+  });
+}
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
+
+async function open(loaded: Loaded) {
+  load(loaded);
+  const onSaved = vi.fn();
+  render(<SettingsDialog onClose={() => {}} onSaved={onSaved} />);
+  await act(async () => {});
+  return onSaved;
+}
+
+const panel = () => document.getElementById(screen.getByRole("tab", { hidden: true, name: "Personas" }).getAttribute("aria-controls")!)!;
+const rows = () => within(screen.getByRole("list", { hidden: true, name: "Personas" })).getAllByRole("listitem", { hidden: true });
+const inPanel = (name: string | RegExp) => within(panel()).getByRole("button", { hidden: true, name });
+const field = (name: string | RegExp) => within(panel()).getByLabelText(name) as HTMLInputElement;
+
+// Clicks the dialog's own Save and returns what it sent.
+async function saved() {
+  const dialogSave = screen.getAllByRole("button", { hidden: true, name: "Save" }).at(-1)!;
+  await act(async () => void fireEvent.click(dialogSave));
+  const call = vi.mocked(invoke).mock.calls.find(([c]) => c === "save_settings");
+  return call?.[1] as { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]> };
+}
+
+test("lists each persona with its badge, description and newer note, and no Delete for Harness's own", async () => {
+  await open({ personas: [persona(), judge, persona({ name: "" })], newer: { dev: persona({ body: "New." }) } });
+  expect(rows().map((r) => r.textContent)).toEqual([
+    "dev  Writes code (a newer default is available)OpenDelete",
+    "judge Harness Judges pull requestsOpen",
+    "(no name)  Writes codeOpenDelete",
+  ]);
+  expect(within(rows()[1]).queryByRole("button", { hidden: true, name: /Delete/ })).toBeNull();
+});
+
+test("shows nothing while the settings load", async () => {
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+  render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
+  await act(async () => {});
+  expect(panel().textContent).toBe("");
+});
+
+test("Delete asks first; Cancel keeps the persona", async () => {
+  await open({ personas: [persona(), persona({ name: "" })] });
+  fireEvent.click(within(rows()[1]).getByRole("button", { hidden: true, name: "Delete" }));
+  expect(rows()[1].textContent).toBe("Delete the persona with no name?DeleteCancel");
+  fireEvent.click(within(rows()[1]).getByRole("button", { hidden: true, name: "Cancel" }));
+  expect(rows()[1].textContent).toBe("(no name)  Writes codeOpenDelete");
+  expect((await saved()).personas.map((p) => p.name)).toEqual(["dev", ""]);
+});
+
+test("Delete, confirmed, drops the persona and closes the open one", async () => {
+  await open({ personas: [persona(), persona({ name: "ops" })] });
+  fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
+  fireEvent.click(inPanel("Delete ops"));
+  expect(rows()[1].textContent).toBe("Delete the persona ops?DeleteCancel");
+  fireEvent.click(within(rows()[1]).getByRole("button", { hidden: true, name: "Delete" }));
+  expect(rows()).toHaveLength(1);
+  expect(within(panel()).queryByLabelText("Instructions for dev")).toBeNull();
+  expect((await saved()).personas.map((p) => p.name)).toEqual(["dev"]);
+});
+
+test("Open edits a draft of the user's persona; Save puts it in the list", async () => {
+  await open({ personas: [persona(), persona({ name: "ops" })] });
+  const openButton = within(rows()[0]).getByRole("button", { hidden: true, name: "Open" });
+  fireEvent.click(openButton);
+  expect(openButton.getAttribute("aria-expanded")).toBe("true");
+  expect((openButton as HTMLButtonElement).disabled).toBe(true);
+  expect(field(/^Name/).readOnly).toBe(false);
+  expect(within(panel()).getByText("Lower-case letters, digits and hyphens.")).toBeTruthy();
+  expect(within(panel()).getByRole("option", { hidden: true, name: "No model of its own" })).toBeTruthy();
+  fireEvent.change(field(/^Name/), { target: { value: "coder" } });
+  fireEvent.change(within(panel()).getByRole("combobox", { hidden: true, name: /^Model/ }), { target: { value: "haiku" } });
+  fireEvent.change(field(/^Description/), { target: { value: "Codes" } });
+  fireEvent.change(field(/^Tools/), { target: { value: "Read" } });
+  fireEvent.change(field("Instructions for coder"), { target: { value: "Go." } });
+  fireEvent.click(inPanel("Save"));
+  expect(within(panel()).queryByLabelText("Instructions for coder")).toBeNull();
+  expect((await saved()).personas).toEqual([
+    { name: "coder", description: "Codes", model: "haiku", tools: "Read", body: "Go.", role: "" },
+    persona({ name: "ops" }),
+  ]);
+});
+
+test("Cancel drops the draft", async () => {
+  await open({ personas: [persona()] });
+  fireEvent.click(inPanel("Open"));
+  fireEvent.change(field("Instructions for dev"), { target: { value: "Changed." } });
+  fireEvent.click(inPanel("Cancel"));
+  expect(within(panel()).queryByLabelText("Instructions for dev")).toBeNull();
+  expect((await saved()).personas).toEqual([persona()]);
+});
+
+test("Harness's own persona keeps its name and tools", async () => {
+  await open({ personas: [judge, persona({ name: "x", tools: "" })] });
+  fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
+  expect(field(/^Name/).readOnly).toBe(true);
+  expect(within(panel()).getByText("Harness's own agents keep their names.")).toBeTruthy();
+  expect(within(panel()).getByRole("option", { hidden: true, name: "Harness's default" })).toBeTruthy();
+  expect(within(panel()).getByText(/^Tools: the Harness tools only\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).queryByLabelText(/^Tools/)).toBeNull();
+});
+
+test("Harness's own persona shows the tools it has", async () => {
+  await open({ personas: [{ ...judge, tools: "Read, Grep" }] });
+  fireEvent.click(inPanel("Open"));
+  expect(within(panel()).getByText(/^Tools: Read, Grep\. Harness sets these/)).toBeTruthy();
+});
+
+test("a renamed persona takes its plugins with it", async () => {
+  await open({ personas: [persona(), persona({ name: "ops" })], allowed: { dev: ["p1"], ops: ["p2"] }, yours: ["p1", "p2"] });
+  fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
+  fireEvent.change(field(/^Name/), { target: { value: "coder" } });
+  fireEvent.click(inPanel("Save"));
+  expect((await saved()).pluginAllowed).toEqual({ coder: ["p1"], ops: ["p2"] });
+});
+
+test("a persona saved under its own name keeps its plugins", async () => {
+  await open({ personas: [persona()], allowed: { dev: ["p1"] }, yours: ["p1"] });
+  fireEvent.click(inPanel("Open"));
+  fireEvent.change(field(/^Description/), { target: { value: "Other" } });
+  fireEvent.click(inPanel("Save"));
+  const sent = await saved();
+  expect(sent.pluginAllowed).toEqual({ dev: ["p1"] });
+  expect(sent.personas[0].description).toBe("Other");
+});
+
+test("a renamed persona with no plugins gets none, and others keep theirs", async () => {
+  await open({ personas: [persona(), persona({ name: "ops" })], allowed: { ops: ["p2"] }, yours: ["p2"] });
+  fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
+  fireEvent.change(field(/^Name/), { target: { value: "coder" } });
+  fireEvent.click(inPanel("Save"));
+  expect((await saved()).pluginAllowed).toEqual({ coder: [], ops: ["p2"] });
+});
+
+test("Add persona opens a blank one, added to the end on Save", async () => {
+  await open({ personas: [persona()], allowed: { "": ["p1"] }, yours: ["p1"] });
+  fireEvent.click(inPanel("Add persona"));
+  expect(field(/^Tools/).value).toBe("Bash, Read, Edit, Write, SendMessage");
+  expect((within(panel()).getByRole("combobox", { hidden: true, name: /^Model/ }) as HTMLSelectElement).value).toBe("opus");
+  fireEvent.change(field(/^Name/), { target: { value: "new" } });
+  fireEvent.click(inPanel("Save"));
+  const sent = await saved();
+  expect(sent.personas).toEqual([persona(), { name: "new", description: "", model: "opus", tools: "Bash, Read, Edit, Write, SendMessage", body: "", role: "" }]);
+  expect(sent.pluginAllowed).toEqual({ dev: [], new: [] });
+});
+
+test("Restore adds back the defaults that are missing", async () => {
+  await open({ personas: [persona()], defaults: [persona(), judge, persona({ name: "triager", role: "triager" })] });
+  fireEvent.click(inPanel("Restore judge, triager"));
+  expect(within(panel()).queryByRole("button", { hidden: true, name: /^Restore/ })).toBeNull();
+  expect((await saved()).personas.map((p) => p.name)).toEqual(["dev", "judge", "triager"]);
+});
+
+test("no Restore when every default is there", async () => {
+  await open({ personas: [persona()], defaults: [persona()] });
+  expect(within(panel()).queryByRole("button", { hidden: true, name: /^Restore/ })).toBeNull();
+});
+
+test("a newer default is shown with the persona; Use the new default takes it", async () => {
+  const newer = persona({ description: "New desc", model: "", tools: "", body: "New body." });
+  await open({ personas: [persona(), persona({ name: "ops" })], newer: { dev: newer, ops: persona({ name: "ops", body: "o" }) } });
+  fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
+  expect((within(panel()).getByLabelText("The new default") as HTMLTextAreaElement).value).toBe(
+    "Description: New desc\nModel: No model of its own\nTools: Every tool\n\nNew body.",
+  );
+  fireEvent.click(inPanel("Use the new default"));
+  expect(field("Instructions for dev").value).toBe("New body.");
+  expect(within(panel()).queryByLabelText("The new default")).toBeNull();
+  const sent = await saved();
+  expect(sent.personas).toEqual([newer, persona({ name: "ops" })]);
+  expect(sent.newerPending).toEqual(["ops"]);
+});
+
+test("Keep mine drops the newer default and keeps the user's copy", async () => {
+  await open({ personas: [persona()], newer: { dev: persona({ body: "New." }) } });
+  fireEvent.click(inPanel("Open"));
+  fireEvent.click(inPanel("Keep mine"));
+  expect(within(panel()).queryByLabelText("The new default")).toBeNull();
+  expect(field("Instructions for dev").value).toBe("Be brief.");
+  const sent = await saved();
+  expect(sent.personas).toEqual([persona()]);
+  expect(sent.newerPending).toEqual([]);
+});
