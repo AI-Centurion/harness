@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -64,6 +65,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert_eq!(s.folders_location, "~/Documents");
     assert!(s.notify_mac);
     assert!(!s.auto_update);
+    assert!(s.keep_awake);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
     assert_eq!(s.worker_trees, 4);
@@ -89,6 +91,7 @@ fn read_settings_gives_the_saved_values() {
             ("folders_location", "~/code"),
             (notify::MAC, "false"),
             (update::AUTO, "true"),
+            (awake::KEY, "false"),
             (queue::AGENTS_AT_ONCE, "5"),
             (queue::WORKING_TREES_TOTAL, "12"),
             (queue::WORKER_TREES, "7"),
@@ -108,6 +111,7 @@ fn read_settings_gives_the_saved_values() {
     assert_eq!(s.folders_location, "~/code");
     assert!(!s.notify_mac);
     assert!(s.auto_update);
+    assert!(!s.keep_awake);
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
     assert_eq!(s.worker_trees, 7);
@@ -128,6 +132,7 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
             ("relevant_prs_only", "true"),
             (notify::MAC, "no"),
             (update::AUTO, "yes"),
+            (awake::KEY, "off"),
             (db::AUTOMATIC, "0"),
             (queue::AGENTS_AT_ONCE, "1"),
         ],
@@ -136,6 +141,7 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
     assert!(s.relevant_prs_only);
     assert!(s.notify_mac);
     assert!(!s.auto_update);
+    assert!(s.keep_awake);
     assert!(s.automatic);
 }
 
@@ -165,6 +171,7 @@ struct Form {
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
+    keep_awake: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     worker_trees: usize,
@@ -184,6 +191,7 @@ impl Form {
             folders_location: "~/code".into(),
             notify_mac: false,
             auto_update: true,
+            keep_awake: true,
             agents_at_once: 3,
             working_trees_total: 10,
             worker_trees: 6,
@@ -206,6 +214,7 @@ impl Form {
             self.folders_location,
             self.notify_mac,
             self.auto_update,
+            self.keep_awake,
             self.agents_at_once,
             self.working_trees_total,
             self.worker_trees,
@@ -214,6 +223,7 @@ impl Form {
             self.personas,
             self.newer_pending,
             self.plugin_allowed,
+            |on| AWAKE_APPLIED.set(Some(on)),
         )
     }
 
@@ -224,6 +234,16 @@ impl Form {
     }
 }
 
+thread_local! {
+    /// What the last save on this test's thread passed to `apply_awake`, if it got that far.
+    static AWAKE_APPLIED: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Takes what the last save passed to `apply_awake`.
+fn awake_applied() -> Option<bool> {
+    AWAKE_APPLIED.take()
+}
+
 /// Saves `form`, expecting `error` and nothing written.
 fn refused(form: Form, error: &str) {
     let db = Mutex::new(memory_db());
@@ -231,6 +251,7 @@ fn refused(form: Form, error: &str) {
     assert_eq!(result.err().unwrap(), error);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     assert_eq!(setting(&db.lock().unwrap(), "rules"), None);
+    assert_eq!(awake_applied(), None);
 }
 
 #[test]
@@ -239,6 +260,7 @@ fn save_settings_saves_every_setting() {
     let form = Form::new();
     let (result, dir) = form.clone().save(&db);
     assert_eq!(result, Ok(()));
+    assert_eq!(awake_applied(), Some(true));
     assert_eq!(std::fs::read_to_string(dir.join(AGENTS_FILE)).unwrap(), personas::agents_json(&form.personas));
     assert_eq!(std::fs::read_to_string(dir.join("rules.md")).unwrap(), "Keep it short.");
     let c = db.lock().unwrap();
@@ -249,6 +271,7 @@ fn save_settings_saves_every_setting() {
         ("folders_location", "~/code"),
         (notify::MAC, "false"),
         (update::AUTO, "true"),
+        (awake::KEY, "true"),
         (queue::AGENTS_AT_ONCE, "3"),
         (queue::WORKING_TREES_TOTAL, "10"),
         (queue::WORKER_TREES, "6"),
@@ -271,6 +294,7 @@ fn save_settings_saves_the_other_choices() {
         relevant_prs_only: true,
         notify_mac: true,
         auto_update: false,
+        keep_awake: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
         worker_trees: queue::TREES_MIN,
@@ -280,6 +304,7 @@ fn save_settings_saves_the_other_choices() {
     };
     let (result, dir) = form.save(&db);
     assert_eq!(result, Ok(()));
+    assert_eq!(awake_applied(), Some(false));
     // Blank rules write no rules file.
     assert!(!dir.join("rules.md").exists());
     let c = db.lock().unwrap();
@@ -289,6 +314,7 @@ fn save_settings_saves_the_other_choices() {
         ("relevant_prs_only", "true"),
         (notify::MAC, "true"),
         (update::AUTO, "false"),
+        (awake::KEY, "false"),
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),
         (queue::WORKER_TREES, "4"),
@@ -352,6 +378,7 @@ fn save_settings_fails_without_the_data_folder() {
     let result = Form::new().save_to(Err("no data folder".into()), Ok(temp_dir("home")), &db);
     assert_eq!(result.err().unwrap(), "no data folder");
     assert_eq!(setting(&db.lock().unwrap(), "rules"), None);
+    assert_eq!(awake_applied(), None);
 }
 
 #[test]
@@ -361,6 +388,7 @@ fn save_settings_fails_when_the_personas_file_cannot_be_written() {
     let result = Form::new().save_to(Ok(missing), Ok(temp_dir("home")), &db);
     assert!(result.err().unwrap().starts_with("Could not save the personas file: No such file or directory"));
     assert_eq!(setting(&db.lock().unwrap(), "rules"), None);
+    assert_eq!(awake_applied(), None);
 }
 
 #[test]
@@ -371,6 +399,7 @@ fn save_settings_fails_when_the_rules_file_cannot_be_written() {
     let result = Form::new().save_to(Ok(dir), Ok(temp_dir("home")), &db);
     assert!(result.err().unwrap().starts_with("Could not save the rules file: "));
     assert_eq!(setting(&db.lock().unwrap(), "rules"), None);
+    assert_eq!(awake_applied(), None);
 }
 
 #[test]
@@ -381,6 +410,7 @@ fn save_settings_writes_the_files_but_saves_nothing_without_the_home_folder() {
     assert_eq!(result.err().unwrap(), "no home folder");
     assert!(dir.join(AGENTS_FILE).exists());
     assert_eq!(setting(&db.lock().unwrap(), "rules"), None);
+    assert_eq!(awake_applied(), None);
 }
 
 #[test]
@@ -388,6 +418,7 @@ fn save_settings_fails_when_the_database_cannot_be_written() {
     let db = Mutex::new(Connection::open_in_memory().unwrap());
     let (result, _) = Form::new().save(&db);
     assert_eq!(result.err().unwrap(), "Database error: no such table: settings");
+    assert_eq!(awake_applied(), None);
 }
 
 // set_project_account

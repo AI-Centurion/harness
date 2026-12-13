@@ -21,6 +21,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         folders_location: "",
         notify_mac: true,
         auto_update: false,
+        keep_awake: true,
         agents_at_once: 1,
         working_trees_total: 8,
         worker_trees: 4,
@@ -249,4 +250,22 @@ test("General shows the recommendations, and lowering the working trees clamps t
   expect(total.value).toBe("4");
   const sent = await saved();
   expect([sent.workingTreesTotal, sent.workerTrees]).toEqual([4, 4]);
+});
+
+test("Keep this Mac awake is on and disabled while the settings load", async () => {
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+  render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
+  await act(async () => {});
+  const box = screen.getByRole("checkbox", { hidden: true, name: "Keep this Mac awake while Harness is open" }) as HTMLInputElement;
+  expect([box.checked, box.disabled]).toEqual([true, true]);
+});
+
+test("Keep this Mac awake shows the saved value and sends the one ticked", async () => {
+  await open({ personas: [persona()] });
+  const box = screen.getByRole("checkbox", { hidden: true, name: "Keep this Mac awake while Harness is open" }) as HTMLInputElement;
+  expect([box.checked, box.disabled]).toEqual([true, false]);
+  fireEvent.click(box);
+  expect(box.checked).toBe(false);
+  const sent = (await saved()) as unknown as { keepAwake: boolean };
+  expect(sent.keepAwake).toBe(false);
 });
