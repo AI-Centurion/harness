@@ -2646,20 +2646,26 @@ li.muted,
   display: flex;
 }
 
-/* The version on the left, its breaking-changes link on the right. */
-.release-versions {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+/* One version per row: the version and its links in a left column, its list on the right. */
+.release-row {
+  display: grid;
+  grid-template-columns: 14ch 1fr;
+  column-gap: 12px;
+  align-items: start;
   margin: 12px 0 4px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
-.release-versions > span {
+.release-versions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.release-versions .muted {
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .release-versions a {
@@ -2784,6 +2790,7 @@ li.muted,
 
 .whats-new ul {
   margin: 0;
+  align-self: start;
   padding-left: 0;
   list-style: none;
   line-height: 1.5;
@@ -3238,14 +3245,12 @@ li.muted,
   border-left-color: var(--muted);
 }
 
-/* Newly briefed (no worker takes it for its first 30 seconds) or selected (no worker takes it until a click elsewhere): paused. */
-.queue-item.delayed,
+/* Paused by the user: no worker takes it until it is resumed. */
 .queue-item.paused {
   border-left-color: var(--warn);
   outline: 1px dashed var(--warn);
 }
 
-.queue-item.delayed .queue-state,
 .queue-item.paused .queue-state {
   color: var(--warn);
 }
@@ -4000,12 +4005,18 @@ body.resizing {
   display: none;
 }
 
-/* Wide windows: the queue dragged closed leaves the main area's top bar with only the button that opens it again. */
+/* Wide windows: the sidebar or the queue dragged closed leaves the main area's top bar with only the buttons that open them again. */
 @media (min-width: 1101px) {
+  .app.sidebar-closed {
+    --sidebar-w: 0px;
+  }
+
+  .app.sidebar-closed aside,
   .app.queue-closed .queue {
     display: none;
   }
 
+  .app.sidebar-closed .main-bar,
   .app.queue-closed .main-bar {
     flex: none;
     display: flex;
@@ -4014,8 +4025,22 @@ body.resizing {
     border-bottom: 1px solid var(--border);
   }
 
-  .app.queue-closed .main-bar > :not(.queue-open-button) {
+  .app.sidebar-closed .main-bar > :not(.sidebar-open-button, .queue-open-button),
+  .app.queue-closed .main-bar > :not(.sidebar-open-button, .queue-open-button) {
     display: none;
+  }
+
+  /* With only the sidebar closed the queue's button stays hidden, as it is outside the narrow layouts. */
+  .app.sidebar-closed:not(.queue-closed) .main-bar > .queue-open-button {
+    display: none;
+  }
+
+  .app.sidebar-closed .sidebar-open-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    margin-right: auto;
   }
 
   .app.queue-closed .queue-open-button {
@@ -4031,6 +4056,7 @@ body.resizing {
 .main-bar,
 .nav-backdrop,
 .queue-backdrop,
+.sidebar-open-button,
 .queue-open-button {
   display: none;
 }

@@ -270,7 +270,7 @@ function ItemOrbs({ item, unread }: { item: QueueItem; unread: Set<string> }) {
 
 const hasOrb = (item: QueueItem, unread: Set<string>) => asksUser(item) || unread.has(unreadKey.item(item.id));
 
-const stateLabel = (item: QueueItem) => (item.state === "queued" && item.wait ? `Paused for analysis for ${item.wait} s` : QUEUE_LABEL[item.state]);
+const stateLabel = (item: QueueItem) => QUEUE_LABEL[item.state];
 
 // A row's number, state and kinds, and what its triager is doing.
 function ItemStateLine({ item }: { item: QueueItem }) {
@@ -293,8 +293,7 @@ function ItemStateLine({ item }: { item: QueueItem }) {
 type QueueDrag = { id: number; before: number | null; to: string };
 
 function pauseClass(item: QueueItem) {
-  if (item.paused) return "paused";
-  return item.state === "queued" && item.wait ? "delayed" : "";
+  return item.paused ? "paused" : "";
 }
 
 function dragClass(id: number, drag: QueueDrag | null) {
