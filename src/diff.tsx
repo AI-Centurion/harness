@@ -70,7 +70,7 @@ function CommitList({ commits, onOpenPr }: { commits: Commit[]; onOpenPr: (numbe
                 {new Date(c.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </time>
               {c.pr && (
-                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), e.metaKey ? openLink(e.currentTarget.href) : (setOpen(false), onOpenPr(c.pr!.number)))}>
+                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), e.metaKey ? openLink(e.currentTarget.href, true) : (setOpen(false), onOpenPr(c.pr!.number)))}>
                   <PullIcon /> #{c.pr.number} {c.pr.title}
                 </a>
               )}

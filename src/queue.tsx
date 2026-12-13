@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { AskCard } from "./ask";
@@ -234,7 +234,8 @@ function ItemBadges({ item, personas, call, children }: { item: QueueItem; perso
   );
 }
 
-// A checks item's pull request: opens in Harness when the folder is on this Mac, else in the browser.
+// A checks item's pull request: opens in Harness when its folder, or another folder that is a checkout of its
+// repository, is on this Mac, else in the browser.
 function QueuePrLink({ item, onPr }: { item: QueueItem; onPr: (number: number, cwd: string) => void }) {
   return (
     <a
@@ -243,7 +244,7 @@ function QueuePrLink({ item, onPr }: { item: QueueItem; onPr: (number: number, c
       onClick={(e) => {
         e.preventDefault();
         if (item.pr_folder && !isRemote) onPr(item.pr_number!, item.pr_folder);
-        else if (item.pr_url) invoke("open_url", { url: item.pr_url }).catch(() => {});
+        else if (item.pr_url) openLink(item.pr_url, e.metaKey);
       }}
     >
       Pull request #{item.pr_number}
@@ -314,10 +315,11 @@ function tileTitle(item: QueueItem, unread: Set<string>) {
   return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
 }
 
-// An item's pull request: in Harness when its folder is on this Mac, else in the browser.
+// An item's pull request: in Harness when its folder, or another folder that is a checkout of its repository, is on
+// this Mac, else in the browser.
 function openItemPr(item: QueueItem, onPr: (number: number, cwd: string) => void) {
   if (item.pr_folder && !isRemote) onPr(item.pr_number!, item.pr_folder);
-  else if (item.pr_url) invoke("open_url", { url: item.pr_url }).catch(() => {});
+  else if (item.pr_url) openLink(item.pr_url);
 }
 
 // A click on the card: a working item shows its pull request, or its agent until it has one; any other item its brief.
