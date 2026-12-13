@@ -67,7 +67,22 @@ function view(props: Props = {}) {
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const status = () => screen.getAllByRole("status").map((s) => s.textContent);
 
+// jsdom has no ResizeObserver; the test fires the one the pinned bar registers.
+let resizeBar: () => void;
+let barObserver: { observe: Mock<(el: Element) => void>; disconnect: Mock<() => void> };
+
 beforeEach(() => {
+  barObserver = { observe: vi.fn(), disconnect: vi.fn() };
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resizeBar = callback;
+      }
+      observe = barObserver.observe;
+      disconnect = barObserver.disconnect;
+    },
+  );
   localStorage.clear();
   backend();
   // jsdom has no modal dialogs.
@@ -79,7 +94,25 @@ beforeEach(() => {
     this.dispatchEvent(new Event("close"));
   };
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("writes the pinned title and buttons' height to the page, again when it changes, and stops watching on close", async () => {
+  const { unmount } = view();
+  await screen.findByText(/Add things/);
+  const page = screen.getByLabelText(/Changes in pull request/);
+  const bar = document.querySelector<HTMLElement>(".pr-bar")!;
+  expect(bar.contains(screen.getByRole("heading", { level: 2 }))).toBe(true);
+  expect(bar.contains(button("Chat"))).toBe(true);
+  expect(page.style.getPropertyValue("--pr-bar-height")).toBe("0px");
+  expect(barObserver.observe).toHaveBeenCalledWith(bar);
+  Object.defineProperty(bar, "offsetHeight", { value: 88 });
+  resizeBar();
+  expect(page.style.getPropertyValue("--pr-bar-height")).toBe("88px");
+  unmount();
+  expect(barObserver.disconnect).toHaveBeenCalled();
+});
 
 test("shows Loading until the pull request answers", async () => {
   backend({ pull_request_diff: () => new Promise(() => {}) });
