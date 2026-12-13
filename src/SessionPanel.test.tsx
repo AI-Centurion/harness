@@ -316,36 +316,33 @@ test("the grouping is chosen on the heading, saved per project, and read back", 
   const first = panel({ cwds: [a, b] });
   await screen.findByText("#3 shared");
   await screen.findByText("#1 shared");
-  const choice = (name: string) => screen.getByRole("button", { name });
-  expect(screen.getByRole("group", { name: "Group pull requests by" })).toBeTruthy();
-  expect(choice("Files").getAttribute("aria-pressed")).toBe("true");
-  expect(choice("Files").title).toBe("Group by shared changed files");
-  expect(choice("Repo").title).toBe("Group by repo");
-  expect(choice("Branch").title).toBe("Group by branch name");
+  const select = () => screen.getByRole("combobox", { name: "Group pull requests by" }) as HTMLSelectElement;
+  const choose = (value: string) => fireEvent.change(select(), { target: { value } });
+  expect(Array.from(select().options).map((o) => o.textContent)).toEqual(["Conflicts", "Repo", "Branch name"]);
+  expect(select().value).toBe("files");
   // The same path in two repos is not shared.
   expect(prList()).toEqual(["[alpha]", "[Shared files]", "#1 shared", "#2 b2", "[beta]", "[No shared files]", "#3 shared", "#4 b4"]);
   expect(screen.getAllByText("Shared files")[0].closest("li")!.className).toBe("item pr-branch pr-group");
-  fireEvent.click(choice("Repo"));
-  expect(choice("Repo").getAttribute("aria-pressed")).toBe("true");
-  expect(choice("Files").getAttribute("aria-pressed")).toBe("false");
+  choose("repo");
+  expect(select().value).toBe("repo");
   expect(prList()).toEqual(["[alpha]", "#1 shared", "#2 b2", "[beta]", "#3 shared", "#4 b4"]);
   expect(localStorage.getItem(`${id}/prGrouping`)).toBe("repo");
-  fireEvent.click(choice("Branch"));
+  choose("branch");
   expect(prList()).toEqual(["[shared]", "alpha #1 shared", "beta #3 shared", "[Not grouped]", "alpha #2 b2", "beta #4 b4"]);
-  // The click on a grouping button does not fold the group.
+  // Choosing from the dropdown does not fold the group.
   expect(heading("Pull requests")).toBeTruthy();
   first.unmount();
   panel({ cwds: [a, b] });
   await screen.findByText("alpha #1 shared");
-  expect(choice("Branch").getAttribute("aria-pressed")).toBe("true");
+  expect(select().value).toBe("branch");
 });
 
-test.each(["mergeable", "bogus"])("a saved grouping of %s opens in Files", async (saved) => {
+test.each(["mergeable", "bogus"])("a saved grouping of %s opens in Conflicts", async (saved) => {
   localStorage.setItem(`${id}/prGrouping`, saved);
   backend({ pull_requests: () => [pr(1)] });
   panel();
   await screen.findByText("#1 b1");
-  expect(screen.getByRole("button", { name: "Files" }).getAttribute("aria-pressed")).toBe("true");
+  expect((screen.getByRole("combobox", { name: "Group pull requests by" }) as HTMLSelectElement).value).toBe("files");
   expect(localStorage.getItem(`${id}/prGrouping`)).toBe("files");
 });
 
