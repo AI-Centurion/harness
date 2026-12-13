@@ -337,6 +337,7 @@ body.resizing {
   .log-tool,
   .log-time,
   .log-bar,
+  .log-toggles,
   .diff-file h3,
   .diff-note,
   .diff-body table,
@@ -402,6 +403,7 @@ body.resizing {
   }
 
   .log-bar,
+  .log-toggles,
   .log-send,
   .diff-head {
     padding-left: 12px;
