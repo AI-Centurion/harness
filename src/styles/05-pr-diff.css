@@ -504,3 +504,24 @@
   max-width: 100%;
   height: auto;
 }
+
+/* On a desktop-width window the title and buttons stay at the top while the page scrolls; the file headings stick
+   just below them (--pr-bar-height is measured in diff.tsx). A phone scrolls the whole header. */
+@media (min-width: 701px) {
+  .pr-head {
+    padding-top: 0;
+  }
+
+  .pr-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 -32px;
+    padding: 8px 32px 8px;
+    background: var(--bg);
+  }
+
+  .diff-file h3 {
+    top: var(--pr-bar-height, 0);
+  }
+}
