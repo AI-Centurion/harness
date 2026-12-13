@@ -51,8 +51,9 @@ struct Tool {
 
 const ID: (&str, &str, &str) = ("id", "string", "The project's id, from list_projects.");
 const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from list_tasks.");
-/// The states `set_task_status` may set, as the queue page lets the user: on hold, or back in the queue.
-const STATUSES: [&str; 2] = ["hold", "queued"];
+/// The states `set_task_status` may set, as the queue page lets the user: on hold, back in the queue, or, for a task
+/// waiting on its checks, done (archived) or failed.
+const STATUSES: [&str; 4] = ["hold", "queued", "done", "failed"];
 
 const TOOLS: &[Tool] = &[
     Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its project contexts (the repositories and folders linked to it).", args: &[] },
@@ -63,7 +64,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "add_task", ask: false, description: "Adds a task to a project's queue, where a worker picks it up. Add the project's project contexts first.", args: &[ID, ("text", "string", "The task, in the user's words.")] },
     Tool { name: "list_tasks", ask: false, description: "Lists a project's queue in order: each task's number, state, title and first line. States: triaging, clarify, queued, hold, failed, working, checks, work_failed, stopped, proposed.", args: &[ID] },
     Tool { name: "move_task", ask: false, description: "Moves a queued or held task to the bottom of another project's queue, on hold. A task a worker has taken cannot be moved.", args: &[TASK, ("id", "string", "The id of the project to move it to, from list_projects.")] },
-    Tool { name: "set_task_status", ask: false, description: "Puts a queued task on hold (hold), or a held task back in the queue in the same place (queued).", args: &[TASK, ("status", "string", "hold or queued.")] },
+    Tool { name: "set_task_status", ask: false, description: "Puts a queued task on hold (hold), or a held task back in the queue in the same place (queued). A task in state checks (its pull request is open and its checks run) can be marked done, which archives it, marked failed, which sets it to work_failed, or put back in the queue for a new worker (queued); its worker is closed if it still runs. A task being worked on cannot be changed.", args: &[TASK, ("status", "string", "hold, queued, done or failed.")] },
     Tool { name: "rename_task", ask: false, description: "Sets the title a task shows in the queue. The old title is kept in the task's history.", args: &[TASK, ("name", "string", "The new title, one short line.")] },
     Tool { name: "add_task_note", ask: false, description: "Adds a note, with the time, to a task's history, shown in the task's History section.", args: &[TASK, ("text", "string", "The note.")] },
     Tool { name: "answer_task_questions", ask: false, description: "For a task in state clarify, whose triager had questions or whose worker found its brief wrong: replaces its text with one that answers them, keeps the old text in the task's history, and sends the task back to triage.", args: &[TASK, ("text", "string", "The task's new text, in the user's words, with the answers in it.")] },
@@ -253,11 +254,13 @@ fn task(app: &AppHandle, args: &Value) -> Result<db::QueueItem, String> {
     Ok(item)
 }
 
-/// The `status` argument, one of `STATUSES`, and the state a task must be in to take it.
-fn status(args: &Value) -> Result<(&'static str, &'static str), String> {
+/// The `status` argument, one of `STATUSES`, and the states a task must be in to take it.
+fn status(args: &Value) -> Result<(&'static str, &'static [&'static str]), String> {
     match args["status"].as_str() {
-        Some("hold") => Ok(("hold", "queued")),
-        Some("queued") => Ok(("queued", "hold")),
+        Some("hold") => Ok(("hold", &["queued"])),
+        Some("queued") => Ok(("queued", &["hold", "checks"])),
+        Some("done") => Ok(("done", &["checks"])),
+        Some("failed") => Ok(("failed", &["checks"])),
         _ => Err(format!("status must be one of {}.", STATUSES.join(", "))),
     }
 }
@@ -358,7 +361,7 @@ fn refuse_move(id: i64, state: &str, from: &str, to: &db::Project) -> Result<(),
     if from == to.id {
         return Err(format!("Task {id} is already in {}.", to.name));
     }
-    if !STATUSES.contains(&state) {
+    if !matches!(state, "queued" | "hold") {
         return Err(format!("Task {id} is {state}: only a queued or held task can be moved."));
     }
     Ok(())
@@ -370,7 +373,8 @@ async fn set_task_status(app: &AppHandle, args: &Value) -> Result<String, String
     let Some(cmd) = status_command(item.id, &item.state, to, from)? else {
         return Ok(format!("Task {} is already {to}.", item.id));
     };
-    command(app, cmd, json!({ "id": item.id })).await?;
+    let args = if cmd == "leave_checks" { json!({ "id": item.id, "to": to }) } else { json!({ "id": item.id }) };
+    command(app, cmd, args).await?;
     Ok(format!("Task {} is now {to}.", item.id))
 }
 
@@ -398,15 +402,20 @@ async fn answer_task_questions(app: &AppHandle, args: &Value) -> Result<String, 
     Ok(format!("Task {} has its new text and is being triaged again.", item.id))
 }
 
-/// The window command that takes task `id` from `state` to `to`: none when it is `to` already, an error unless it is `from`.
-fn status_command(id: i64, state: &str, to: &str, from: &str) -> Result<Option<&'static str>, String> {
+/// The window command that takes task `id` from `state` to `to`: none when it is `to` already, an error unless it is
+/// one of `from`.
+fn status_command(id: i64, state: &str, to: &str, from: &[&str]) -> Result<Option<&'static str>, String> {
     if state == to {
         return Ok(None);
     }
-    if state != from {
-        return Err(format!("Task {id} is {state}: only a {from} task can be set to {to}."));
+    if !from.contains(&state) {
+        return Err(format!("Task {id} is {state}: only a {} task can be set to {to}.", from.join(" or ")));
     }
-    Ok(Some(if to == "hold" { "hold_queue_item" } else { "unhold_queue_item" }))
+    Ok(Some(match (state, to) {
+        ("checks", _) => "leave_checks",
+        (_, "hold") => "hold_queue_item",
+        _ => "unhold_queue_item",
+    }))
 }
 
 async fn set_queue_paused(app: &AppHandle, args: &Value) -> Result<String, String> {

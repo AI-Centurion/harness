@@ -605,6 +605,36 @@ fn only_a_conflict_item_for_the_pull_request_takes_a_conflict() {
 }
 
 #[test]
+fn a_conflict_item_takes_a_new_conflict_only_while_it_can_still_act_on_it() {
+    // A combined conflict item that resolved #20 and #22 earlier.
+    let conflict = |id: i64, state: &str, pane: Option<&str>| QueueItem {
+        kind: Some("conflict".into()),
+        pr_number: Some(20),
+        pr_folder: Some("/repo".into()),
+        merged_prs: vec![conflicting(20, "feat-a"), conflicting(22, "feat-b")],
+        worker_pane: pane.map(Into::into),
+        ..item(id, "p", state)
+    };
+    let taken = |items: &[QueueItem]| super::taken_by(items, "conflict", "/repo", 22, "feat-b").map(|i| i.id);
+    // Idle on its checks, its worker gone: no agent is resolving anything.
+    assert_eq!(taken(&[conflict(657, "checks", None)]), None);
+    assert_eq!(taken(&[conflict(657, "review", None)]), None);
+    // Its worker is still kept on the checks, and is told of new conflicts.
+    assert_eq!(taken(&[conflict(657, "checks", Some("%5"))]), Some(657));
+    assert_eq!(taken(&[conflict(657, "working", Some("%5"))]), Some(657));
+    // Not started yet: it resolves them when it starts.
+    for state in ["queued", "hold", "triaging"] {
+        assert_eq!(taken(&[conflict(657, state, None)]), Some(657), "{state}");
+    }
+    // Finished: a new item is added.
+    for state in ["failed", "work_failed", "stopped"] {
+        assert_eq!(taken(&[conflict(657, state, None)]), None, "{state}");
+    }
+    // Once a new item is added beside the idle one, the new one owns the conflict.
+    assert_eq!(taken(&[conflict(657, "checks", None), conflict(700, "queued", None)]), Some(700));
+}
+
+#[test]
 fn ticks_the_one_box_that_matches_and_nothing_else() {
     let brief = "## Approach\n### Phase 1: base\n- [ ] Add the command\n- [ ] Add the command's tests\n  - [x] Done before\nText - [ ] not a box\n- [ x] not a box\n";
     assert_eq!(
