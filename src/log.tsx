@@ -309,11 +309,20 @@ function LogView({
   useEffect(() => {
     if (atBottom.current && el.current) el.current.scrollTop = el.current.scrollHeight;
   }, [log]);
-  // The field growing, or a phone's keyboard opening, shortens the log: keep its last line in view.
+  // The field growing, or a phone's keyboard opening, shortens the log from below: scroll it by as much, so the
+  // lines above the field stay where they were, and one at its end stays there.
   useEffect(() => {
     const p = el.current;
     if (!p) return;
-    const o = new ResizeObserver(() => atBottom.current && (p.scrollTop = p.scrollHeight));
+    let last = p.clientHeight;
+    const o = new ResizeObserver(() => {
+      // Hidden behind another tab: keep the height it had while shown.
+      if (!p.clientHeight) return;
+      const shrunk = last - p.clientHeight;
+      last = p.clientHeight;
+      if (atBottom.current) p.scrollTop = p.scrollHeight;
+      else if (shrunk > 0) p.scrollTop += shrunk;
+    });
     o.observe(p);
     return () => o.disconnect();
   }, []);
@@ -321,8 +330,12 @@ function LogView({
   useEffect(() => {
     const t = box.current;
     if (!t) return;
+    // Measuring at one row makes the log taller for a moment, which pulls a log near its end back up and fires a
+    // scroll that marks it as not at the end; the log is put back where it was before the field takes its height.
+    const top = el.current?.scrollTop;
     t.style.height = "auto";
     t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`;
+    if (el.current && top !== undefined) el.current.scrollTop = top;
   }, [text, agent.pane]);
 
   async function send() {
