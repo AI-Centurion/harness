@@ -366,9 +366,8 @@
 .log-bar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
-  gap: 12px;
+  gap: 6px 24px;
   padding: 6px 32px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
@@ -376,8 +375,12 @@
 }
 
 .log-bar .persona {
-  margin-right: auto;
   white-space: nowrap;
+}
+
+/* Show terminal or Back to JSON, at the right end of the persona, model and tokens. */
+.log-bar > button:first-of-type {
+  margin-left: auto;
 }
 
 /* The page's tab row has no padding below it, so the selected tab's underline sits on the bar's bottom rule. */
@@ -410,6 +413,8 @@
   display: flex;
   flex: 1 0 100%;
   gap: 4px;
+  /* The first tab's text lines up with the persona above it. */
+  margin-left: -12px;
 }
 
 .log-tabs [role="tab"] {
