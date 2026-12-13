@@ -6,8 +6,8 @@ import { invoke } from "../transport";
 type Overlay<T> = { expect: (data: T) => T; doneAt: number | null };
 
 // A command to run: `key` names what it works on, such as an item id or `project:<id>`, and stays busy while it runs;
-// `expect` is the change it should make, shown at once.
-export type OptimisticRun<T> = { cmd: string; args: Record<string, unknown>; key: string; expect?: (data: T) => T };
+// `expect` is the change it should make, shown at once; `onError`, when given, gets its error in place of the hook's.
+export type OptimisticRun<T> = { cmd: string; args: Record<string, unknown>; key: string; expect?: (data: T) => T; onError?: (message: string) => void };
 
 // Runs commands whose result shows at once. `shown` is `loaded` with the changes the commands should make applied; a
 // load that starts after a command succeeded replaces its change, and a command that fails drops it and calls `onError`
@@ -28,7 +28,7 @@ export function useOptimisticCall<T>(loaded: T, { onSuccess, onError, reload }: 
     setBusy(new Map(busyNow.current));
   };
 
-  const run = async ({ cmd, args, key, expect = (data) => data }: OptimisticRun<T>) => {
+  const run = async ({ cmd, args, key, expect = (data) => data, onError: failed = onError }: OptimisticRun<T>) => {
     if (busyNow.current.has(key)) return false;
     setBusyKey(key, cmd);
     const overlay: Overlay<T> = { expect, doneAt: null };
@@ -41,7 +41,7 @@ export function useOptimisticCall<T>(loaded: T, { onSuccess, onError, reload }: 
       return true;
     } catch (e) {
       setOverlays((os) => os.filter((o) => o !== overlay));
-      onError(String(e));
+      failed(String(e));
       return false;
     } finally {
       setBusyKey(key, null);

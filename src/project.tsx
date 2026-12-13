@@ -1633,10 +1633,12 @@ function NameBadges({
 
 // A project's actions menu, fixed to the right of the sidebar at the row's top: the sidebar's list scrolls and so
 // clips. It is placed once on opening; scrolling the sidebar or resizing the window closes it. A backdrop takes every
-// click outside it, the menu button's included, and only closes the menu.
+// click outside it, the menu button's included, and only closes the menu. While `busy`, a command runs on the project:
+// the items are aria-disabled, not disabled, so the focused item keeps focus and the arrow keys still move through them.
 function ProjectMenu({
   name,
   automatic,
+  busy,
   trigger,
   actions,
   onToggleAutomatic,
@@ -1644,6 +1646,7 @@ function ProjectMenu({
 }: {
   name: string;
   automatic: boolean;
+  busy: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
   // Each item's label and what it does once the menu has closed.
   actions: [string, () => void][];
@@ -1712,6 +1715,7 @@ function ProjectMenu({
         ref={menu}
         role="menu"
         aria-label={`Actions for ${name}`}
+        aria-busy={busy || undefined}
         className="menu"
         onKeyDown={onMenuKeyDown}
         // Mousedown would blur the menu (WebKit does not focus a clicked button), so keep focus where it is.
@@ -1726,7 +1730,9 @@ function ProjectMenu({
             key={label}
             role="menuitem"
             tabIndex={-1}
+            aria-disabled={busy || undefined}
             onClick={() => {
+              if (busy) return;
               onClose();
               action();
             }}
@@ -1738,10 +1744,11 @@ function ProjectMenu({
         <button
           role="menuitemcheckbox"
           aria-checked={automatic}
+          aria-disabled={busy || undefined}
           tabIndex={-1}
           title="Move to the next Claude account when one reaches its usage limit"
           onClick={(e) => {
-            onToggleAutomatic();
+            if (!busy) onToggleAutomatic();
             e.currentTarget.focus();
           }}
         >
@@ -2052,6 +2059,7 @@ function ProjectRow({
   worktreePrsOnly,
   sessionsFetches,
   sessionsBusy,
+  busy,
   onToggleAutomatic,
   productionQuality,
   accountTag,
@@ -2097,6 +2105,8 @@ function ProjectRow({
   worktreePrsOnly: boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
+  // A command runs on the project, so its menu's items do nothing until it ends.
+  busy: boolean;
   onToggleAutomatic: () => void;
   productionQuality: boolean;
   // Short text and tooltip; see accountTag.
@@ -2140,6 +2150,7 @@ function ProjectRow({
     <li
       className={rowClass(dragClass)}
       data-id={project.id}
+      aria-busy={busy || undefined}
       onKeyDown={(e) => {
         if (!opensMenu(e)) return;
         e.preventDefault();
@@ -2180,6 +2191,7 @@ function ProjectRow({
           <ProjectMenu
             name={project.name}
             automatic={project.automatic}
+            busy={busy}
             trigger={trigger}
             actions={actions}
             onToggleAutomatic={onToggleAutomatic}

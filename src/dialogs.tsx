@@ -629,7 +629,7 @@ export function CloudDialog({
 }
 
 // The account choice that means Automatic; accounts::AUTO in Rust.
-const AUTO = "@auto";
+export const AUTO = "@auto";
 // `account` is AUTO, "" for the main login, or a saved account; `accounts` are the saved names to choose from.
 type ProjectSettings = { instructions: string; account: string; accounts: string[]; dependabotPrs: boolean; dependabotOverrides: Record<string, boolean> };
 
@@ -651,11 +651,14 @@ ${text}
 // `onAccount` stores a changed account, `onDependabotPrs` a changed Dependabot switch or per-folder choice.
 export function ProjectSettingsDialog({
   project,
+  busy,
   onAccount,
   onDependabotPrs,
   onClose,
 }: {
   project: Project;
+  // The account or Dependabot change is saving, so their controls are disabled until it ends.
+  busy: boolean;
   onAccount: (account: string) => Promise<void>;
   onDependabotPrs: (on: boolean, overrides: Record<string, boolean>) => Promise<void>;
   onClose: () => void;
@@ -755,7 +758,7 @@ export function ProjectSettingsDialog({
               Claude account{" "}
               <select
                 aria-describedby="account-help"
-                disabled={!settings}
+                disabled={!settings || busy}
                 value={settings?.account ?? ""}
                 onChange={(e) => settings && setSettings({ ...settings, account: e.target.value })}
               >
@@ -785,7 +788,7 @@ export function ProjectSettingsDialog({
               <input
                 type="checkbox"
                 aria-describedby="dependabot-help"
-                disabled={!settings}
+                disabled={!settings || busy}
                 checked={settings?.dependabotPrs ?? true}
                 onChange={(e) => settings && setSettings({ ...settings, dependabotPrs: e.target.checked })}
               />{" "}
@@ -801,7 +804,7 @@ export function ProjectSettingsDialog({
                     {baseName(f.path)}{" "}
                     <select
                       aria-describedby="dependabot-help"
-                      disabled={!settings}
+                      disabled={!settings || busy}
                       value={own === undefined ? "" : own ? "show" : "hide"}
                       onChange={(e) => {
                         if (!settings) return;

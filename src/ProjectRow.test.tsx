@@ -103,6 +103,7 @@ function row(over: Partial<Props> = {}) {
     worktreePrsOnly: false,
     sessionsFetches: 0,
     sessionsBusy: false,
+    busy: false,
     productionQuality: false,
     accountTag: null,
     view: null,
