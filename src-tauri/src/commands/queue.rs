@@ -122,14 +122,14 @@ fn start_or_fail(db: &Db, id: i64, session: &str, start: impl FnOnce() -> Result
 fn spawn_triager(app: &AppHandle, id: i64, session: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Some(line) = failure_line(id, start_triager(&app, id, &session)) {
+        if let Some(line) = describe_failed_start(id, start_triager(&app, id, &session)) {
             eprintln!("{line}");
         }
     });
 }
 
 /// The log line for item `id`'s triager start, when even marking it failed did not work.
-fn failure_line(id: i64, started: Result<(), String>) -> Option<String> {
+fn describe_failed_start(id: i64, started: Result<(), String>) -> Option<String> {
     started.err().map(|e| format!("queue: item {id}: {e}"))
 }
 
@@ -160,7 +160,7 @@ pub(crate) async fn add_queue_item(app: AppHandle, project: String, text: String
             if !images.iter().all(|i| attachments::is_saved(app, i)) {
                 return Err("An image of this item is no longer on the Mac. Remove it and add it again.".into());
             }
-            add_item(&app.state::<Db>(), &project, &text, &images, agent_written.unwrap_or(false))
+            record_add(&app.state::<Db>(), &project, &text, &images, agent_written.unwrap_or(false))
         },
         spawn_triager,
     )
@@ -168,7 +168,7 @@ pub(crate) async fn add_queue_item(app: AppHandle, project: String, text: String
 }
 
 /// Writes a new Triaging item with the trimmed `text` and its "add" event; returns its number and its triager's session.
-fn add_item(db: &Db, project: &str, text: &str, images: &[String], agent_written: bool) -> Result<(i64, String), String> {
+fn record_add(db: &Db, project: &str, text: &str, images: &[String], agent_written: bool) -> Result<(i64, String), String> {
     let text = text.trim();
     if text.is_empty() && images.is_empty() {
         return Err("Write what the work is, or add an image.".to_string());
@@ -182,11 +182,11 @@ fn add_item(db: &Db, project: &str, text: &str, images: &[String], agent_written
 /// Adds an item a conversation proposed: Triaging, with its triager started. Refused unless it is still proposed.
 #[tauri::command]
 pub(crate) async fn confirm_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
-    write_then_triage(app, move |app| confirm_item(&app.state::<Db>(), id).map(|session| (id, session)), spawn_triager).await
+    write_then_triage(app, move |app| record_accept(&app.state::<Db>(), id).map(|session| (id, session)), spawn_triager).await
 }
 
 /// Moves proposed item `id` to Triaging with its "accept" event; returns its triager's session.
-fn confirm_item(db: &Db, id: i64) -> Result<String, String> {
+fn record_accept(db: &Db, id: i64) -> Result<String, String> {
     let session = uuid::Uuid::new_v4().to_string();
     with_db(db, |c| db::confirm_proposed(c, id, &session))?;
     with_db(db, |c| db::add_event(c, id, "action", Some("accept")))?;
@@ -326,11 +326,11 @@ fn conversation(conn: &Connection) -> Result<(String, Option<String>, String), S
 /// Runs the triager again on an item whose triager failed.
 #[tauri::command]
 pub(crate) async fn retry_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
-    write_then_triage(app, move |app| retry_item(&app.state::<Db>(), id).map(|session| (id, session)), spawn_triager).await
+    write_then_triage(app, move |app| record_retry(&app.state::<Db>(), id).map(|session| (id, session)), spawn_triager).await
 }
 
 /// Moves failed item `id` back to Triaging with its "restart" event; returns its triager's session.
-fn retry_item(db: &Db, id: i64) -> Result<String, String> {
+fn record_retry(db: &Db, id: i64) -> Result<String, String> {
     let session = uuid::Uuid::new_v4().to_string();
     with_db(db, |c| db::start_triage(c, id, &session, None))?;
     with_db(db, |c| db::add_event(c, id, "action", Some("restart")))?;
@@ -452,12 +452,12 @@ pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
 /// The new brief puts the item at the bottom of the queue (db::finish_triage).
 #[tauri::command]
 pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> Result<(), String> {
-    write_then_triage(app, move |app| revise_item(&app.state::<Db>(), id, &note).map(|session| (id, session)), spawn_triager).await
+    write_then_triage(app, move |app| record_request_changes(&app.state::<Db>(), id, &note).map(|session| (id, session)), spawn_triager).await
 }
 
 /// Moves held item `id` back to Triaging with the user's `note`, kept in its history, and a "message" event; returns
 /// its triager's session.
-fn revise_item(db: &Db, id: i64, note: &str) -> Result<String, String> {
+fn record_request_changes(db: &Db, id: i64, note: &str) -> Result<String, String> {
     let note = note.trim();
     if note.is_empty() {
         return Err("Write what to change.".to_string());
