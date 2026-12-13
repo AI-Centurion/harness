@@ -36,8 +36,9 @@ type PullRequestDiff = {
   commits?: Commit[] | null;
 };
 
-// A commit's first message line and commit date; for a merge commit, the pull request behind the branch merged in, if any.
-type Commit = { oid: string; message: string; date: string; pr: { number: number; title: string; url: string } | null };
+// A commit's first message line and commit date. `fromBase` names the base branch when the commit merges it in; for
+// another merge commit, `pr` is the pull request into this one's branch behind the branch merged in, if any.
+type Commit = { oid: string; message: string; date: string; fromBase?: string | null; pr: { number: number; title: string; url: string } | null };
 
 // While `open`, Escape or a click outside `box` calls `close`.
 function useDismiss(open: boolean, close: () => void, box: RefObject<HTMLElement | null>) {
@@ -51,26 +52,25 @@ function useDismiss(open: boolean, close: () => void, box: RefObject<HTMLElement
   }, [open]);
 }
 
-// "N commits ▾", opening a list of the pull request's commits, oldest first. Escape or a click outside closes it.
+// "N commits ▾", opening in place a list of the pull request's commits, oldest first; a merge of the base branch reads
+// "merged from <base>".
 function CommitList({ commits, onOpenPr }: { commits: Commit[]; onOpenPr: (number: number) => void }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  useDismiss(open, () => setOpen(false), box);
   return (
-    <span ref={box} className="pr-commits">
+    <span className="pr-commits">
       <button className="pr-commits-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {plural(commits.length, "commit", "commits")} ▾
+        {plural(commits.length, "commit", "commits")} {open ? "▴" : "▾"}
       </button>
       {open && (
         <ol className="pr-commits-list">
           {commits.map((c) => (
             <li key={c.oid}>
-              <span className="pr-commit-message">{c.message}</span>
+              <span className="pr-commit-message">{c.fromBase ? <span className="muted">merged from {c.fromBase}</span> : c.message}</span>
               <time className="muted" dateTime={c.date}>
                 {new Date(c.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
               </time>
               {c.pr && (
-                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), e.metaKey ? openLink(e.currentTarget.href, true) : (setOpen(false), onOpenPr(c.pr!.number)))}>
+                <a className="pr-commit-pr" href={c.pr.url} onClick={(e) => (e.preventDefault(), e.metaKey ? openLink(e.currentTarget.href, true) : onOpenPr(c.pr!.number))}>
                   <PullIcon /> #{c.pr.number} {c.pr.title}
                 </a>
               )}
@@ -765,12 +765,12 @@ const FACTS: Fact[] = [
     } },
   { id: "branches", label: "Branches", show: (c) => <BranchesFact pr={c.pr} /> },
   { id: "files", label: "Files changed", show: (c) => <FilesFact files={c.files} /> },
-  { id: "commits", label: "Commits", show: (c) => (c.pr.commits && c.pr.commits.length > 0 ? <CommitList commits={c.pr.commits} onOpenPr={c.onOpenPr} /> : null) },
   { id: "opened", label: "Opened", show: (c) => <OpenedFact pr={c.pr} /> },
   { id: "tokens", label: "Tokens", show: (c) => (hasTokens(c.tokens) ? <TokensFact tokens={c.tokens} /> : null) },
   { id: "reviewers", label: "Reviewers", show: (c) => (c.pr.reviewers ? <ReviewersFact reviewers={c.pr.reviewers} /> : null) },
   { id: "agents", label: "Agents", row: true, show: (c) => (!c.closed && c.busy.length > 0 ? <BusyWorkers busy={c.busy} onWorker={c.onWorker} /> : null) },
   { id: "checks", label: "Checks", row: true, show: (c) => (showsChecks(c.pr.checks) ? <CheckRuns checks={c.pr.checks} /> : null) },
+  { id: "commits", label: "Commits", row: true, show: (c) => (c.pr.commits && c.pr.commits.length > 0 ? <CommitList commits={c.pr.commits} onOpenPr={c.onOpenPr} /> : null) },
 ];
 
 // The facts pinned for the pull request's state, in the row of facts and the rows below it, as the page always showed them.
