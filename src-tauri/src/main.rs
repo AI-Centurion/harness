@@ -174,7 +174,7 @@ fn main() {
             });
             // A triager does not outlive the app (see queue.rs).
             let _ = db::fail_all_triage(&conn);
-            if let Err(e) = update::record_version(&conn) {
+            if let Err(e) = update::record_version(&conn, &app.package_info().version.to_string()) {
                 eprintln!("Could not record the running version: {e}");
             }
             app.manage::<Db>(Mutex::new(conn));
