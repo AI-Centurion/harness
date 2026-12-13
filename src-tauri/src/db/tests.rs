@@ -134,6 +134,27 @@ fn review_takes_finished_work_and_passed_checks_and_gives_them_back() {
 }
 
 #[test]
+fn the_user_moves_an_item_out_of_checks_to_failed_or_the_queue() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    let set = |state: &str| conn.execute("UPDATE queue_items SET state = ?2, worker_pane = '%1', attempts = 2 WHERE id = ?1", params![id, state]).unwrap();
+    let got = || queue_item(&conn, id).map(|i| (i.state, i.worker_pane, i.error)).unwrap();
+    set("checks");
+    assert_eq!(leave_checks_by_hand(&conn, id, "work_failed"), Ok(true));
+    assert_eq!(got(), ("work_failed".into(), None, Some("Marked failed while its checks ran.".into())));
+    set("checks");
+    assert_eq!(leave_checks_by_hand(&conn, id, "queued"), Ok(true));
+    assert_eq!(got(), ("queued".into(), None, None));
+    assert_eq!(conn.query_row("SELECT attempts FROM queue_items WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    // Only from checks: a working item keeps its worker.
+    set("working");
+    assert_eq!(leave_checks_by_hand(&conn, id, "queued"), Ok(false));
+    assert_eq!(got().0, "working");
+    assert!(leave_checks_by_hand(&conn, id, "review").is_err());
+}
+
+#[test]
 fn a_proposed_item_is_added_only_from_proposed() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();

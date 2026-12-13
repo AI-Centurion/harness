@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { QueueColumn } from "./queue";
+import { BriefView, QueueColumn } from "./queue";
 import type { QueueItem } from "./util";
 
 let nextId = 1;
@@ -920,4 +920,20 @@ test("unmounting stops the scrolling frame", () => {
   const { unmount } = show();
   unmount();
   expect(cancelAnimationFrame).toHaveBeenCalled();
+});
+
+test("an item waiting on its checks is marked done or failed, or sent back to the queue", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
+  const call = vi.fn(async () => true);
+  const brief = (state: QueueItem["state"]) => (
+    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} onClarify={vi.fn(async () => true)} />
+  );
+  const { rerender } = render(brief("checks"));
+  await settle();
+  for (const [name, to] of [["Mark done", "done"], ["Mark failed", "failed"], ["Back to queue", "queued"]]) {
+    fireEvent.click(btn(name));
+    expect(call).toHaveBeenLastCalledWith("leave_checks", { id: 31, to });
+  }
+  rerender(brief("working"));
+  for (const name of ["Mark done", "Mark failed", "Back to queue"]) expect(screen.queryByRole("button", { name })).toBeNull();
 });

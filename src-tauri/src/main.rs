@@ -365,6 +365,7 @@ fn main() {
             commands::queue::set_queue_item_overnight,
             commands::queue::delete_queue_item,
             commands::queue::archive_item,
+            commands::queue::leave_checks,
             commands::queue::list_archived_queue,
             commands::queue::queue_tool_counts,
             commands::queue::project_metrics,
