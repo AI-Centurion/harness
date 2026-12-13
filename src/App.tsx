@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
+import { type FolderPrs, findWaiting, pickSoleTarget } from "./waiting";
 import { createPortal } from "react-dom";
 import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, SidebarIcon, TalkIcon } from "./icons";
@@ -1130,49 +1131,16 @@ export default function App() {
       );
     return [own, ...old, ...cloud, ...linked];
   }
-  // What the project's red count counts: each session and each queue worker waiting on the user (a question, a
-  // permission prompt, a secret request), and each item whose triager has questions for the user, as the view or item
-  // id that opens it, and each pull request ready to merge.
-  const waitingTargets = (p: Project) => {
-    const asking = workers.filter((w) => w.project_id === p.id && w.agent_asking);
-    // An item whose questions conversation is asking already counts once, as that conversation.
-    const clarify = allQueue.filter(
-      (i) => i.project_id === p.id && i.state === "clarify" && !asking.some((w) => w.parent_id === i.id && w.spawn_kind === "clarify"),
-    );
-    // A worker's session listed as a row too counts once, as the worker.
-    const rows = projectRows(p).flatMap((r) =>
-      r.session && !asking.some((w) => w.worker_session_id && w.worker_session_id === r.session!.sessionId) ? [{ key: r.key, session: r.session }] : [],
-    );
-    const cwds = [...new Set(projectRows(p).flatMap((r) => r.cwds))];
-    const prs = cwds.flatMap((c) => {
-      const list = (p.id === selectedId ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [];
-      const trees = worktreesOf[c] ?? swept[c]?.worktrees ?? [];
-      // As SessionPanel's `relevant`, less "commented on", which the sweep does not fetch.
-      const involved = (pr: PullRequest) =>
-        pr.involved !== false || (showsDependabot(p, c) && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
-      return list
-        .filter((pr) => involved(pr) && pr.readyToMerge)
-        .map((pr): View => ({ session: "project", pr: pr.number, cwd: c }));
-    });
-    return {
-      questions: [...rows.flatMap((r): View[] => (r.session.asking ? [{ session: r.key }] : [])), ...asking.map((w) => w.id), ...clarify.map((i) => i.id)],
-      prs,
-    };
-  };
+  // A folder's pull requests: the open project's page's own list first, so the sidebar counts what the project shows,
+  // else the sweep's, else the page's last list.
+  const folderPrs = (p: Project, c: string): FolderPrs => ({
+    list: (p.id === selectedId ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [],
+    trees: worktreesOf[c] ?? swept[c]?.worktrees ?? [],
+  });
+  const waitingTargets = (p: Project) => findWaiting(p, projectRows(p), allQueue, workers, (c) => folderPrs(p, c));
   const waiting = (p: Project) => {
     const t = waitingTargets(p);
-    return { questions: t.questions.length, prs: t.prs.length };
-  };
-  // The one thing a click on project `p` opens: its only red item when nothing is blue, or its only blue item when
-  // nothing is red; a view, or a queue item's id. Null for anything else.
-  const soleTarget = (p: Project): View | number | null => {
-    const t = waitingTargets(p);
-    const red = [...t.questions, ...t.prs];
-    const blue = [...unread(p)];
-    if (red.length === 1 && !blue.length) return red[0];
-    if (blue.length !== 1 || red.length) return null;
-    const [kind, a] = blue[0].split("\n");
-    return kind === "s" ? { session: a } : Number(a);
+    return { questions: t.questions.length, prs: t.prs.length, blocked: t.blocked };
   };
   // How far each thing that can turn blue has come (`unreadKey` → rank), by project: a session or queue
   // worker is 1 once it stops working (it has replied), a queue item `itemRank`.
@@ -1671,7 +1639,7 @@ export default function App() {
               onSelect={() => {
                 // Selecting another project replaces the old one's page, brief and terminal with its own last view.
                 if (p.id === selectedId) return;
-                const target = soleTarget(p);
+                const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
                 setSelectedId(p.id);
                 if (target === null) {
                   setView(null);

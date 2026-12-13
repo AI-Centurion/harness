@@ -1,7 +1,8 @@
 //! Each Claude account's usage limits, as Claude Code reports them, in one file per account in a folder of the app's
 //! data folder. The app binary itself is the status line and the `StopFailure` hook of every Claude session it starts
-//! (`harness statusline <folder>` and `harness limit-hit <folder>`, see `settings`); the account comes from the
-//! session's `HARNESS_ACCOUNT` (see `tmux::set_account`). The files hold percentages and times only. No Tauri.
+//! (`harness statusline <folder>`, `harness limit-hit <folder>` and `harness stop-failure <folder>`, see `settings`); the
+//! account comes from the session's `HARNESS_ACCOUNT` (see `tmux::set_account`). The files hold percentages and times
+//! only, and in `stops`, the time and error type of each session's last failed turn (see `stop_failure`). No Tauri.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -20,8 +21,8 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// The `--settings` JSON that makes the running binary the status line and the rate-limit hook, writing into `dir`, and
-/// lets sandboxed commands reach the secrets socket.
+/// The `--settings` JSON that makes the running binary the status line, the rate-limit hook and the hook of every other
+/// failed turn, writing into `dir`, and lets sandboxed commands reach the secrets socket.
 pub fn settings(dir: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let run = |what: &str| {
@@ -33,7 +34,11 @@ pub fn settings(dir: &Path) -> Result<String, String> {
     };
     Ok(json!({
         "statusLine": { "type": "command", "command": run("statusline") },
-        "hooks": { "StopFailure": [{ "matcher": "rate_limit", "hooks": [{ "type": "command", "command": run("limit-hit") }] }] },
+        "hooks": { "StopFailure": [
+            { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": run("limit-hit") }] },
+            // No matcher: every error type, the usage limit too.
+            { "hooks": [{ "type": "command", "command": run("stop-failure") }] }
+        ] },
         // So `harness secret request` reaches the app from a sandboxed Bash command.
         "sandbox": { "network": { "allowUnixSockets": crate::secrets::socket_paths() } }
     })
@@ -70,6 +75,15 @@ pub fn run(what: &str, dir: &Path) -> i32 {
                 let open = windows(dir, &a).into_iter().filter(|w| w.1 > now);
                 let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
                 write(&file(dir, &a, "hit"), &until.to_string());
+            }
+            0
+        }
+        "stop-failure" => {
+            let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
+            if let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) {
+                let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
+                let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+                write(&stop_file(dir, id), &format!("{at} {error}"));
             }
             0
         }
@@ -132,6 +146,40 @@ pub fn limited_until(dir: &Path, account: &str, now: u64) -> Option<u64> {
     let full = windows(dir, account).into_iter().filter(|w| w.0 >= 100.0 && w.1 > now).map(|w| w.1).max();
     let hit = std::fs::read_to_string(file(dir, account, "hit")).ok().and_then(|t| t.trim().parse::<u64>().ok()).filter(|&t| t > now);
     full.max(hit)
+}
+
+/// Claude Code's session ids are UUIDs; nothing else names a file.
+fn is_session_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn stop_file(dir: &Path, session: &str) -> PathBuf {
+    dir.join("stops").join(session)
+}
+
+/// The error type (`rate_limit`, `server_error`, …) of session `session`'s last failed turn, while nothing came after
+/// it: its transcript in `records` (`sessions::records_dir`) holds no prompt or reply newer than the failure. One that
+/// did is forgotten.
+pub fn stop_failure(dir: &Path, records: &Path, session: &str) -> Option<String> {
+    if !is_session_id(session) {
+        return None;
+    }
+    let path = stop_file(dir, session);
+    let text = std::fs::read_to_string(&path).ok()?;
+    let (at, error) = text.trim().split_once(' ')?;
+    let at: f64 = at.parse().ok()?;
+    if crate::sessions::active_since(&records.join(format!("{session}.jsonl")), at) {
+        let _ = std::fs::remove_file(&path);
+        return None;
+    }
+    Some(error.to_string())
+}
+
+/// Forgets session `session`'s failed turn, once Harness has started it again on another account.
+pub fn clear_stop(dir: &Path, session: &str) {
+    if is_session_id(session) {
+        let _ = std::fs::remove_file(stop_file(dir, session));
+    }
 }
 
 /// The latest `shares`, written by the app's usage watcher and read by the project list.

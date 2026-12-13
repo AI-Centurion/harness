@@ -47,6 +47,8 @@ type Session = {
   // Waiting on the user: an unanswered AskUserQuestion, or an idle reply ending in a question.
   asking: boolean;
   asked?: Asked | null;
+  // Why it has stopped until the user acts (a question, a prompt or a failed turn); null while it works or is done.
+  blocked?: string | null;
   sessionId: string | null;
   // The tmux session Claude Code runs in, or null when it is not inside tmux.
   tmuxSession: string | null;
@@ -449,6 +451,9 @@ type QueueItem = {
   // While a worker or conversation runs: whether its agent is mid-turn, and whether its last turn asks the user something.
   agent_working: boolean;
   agent_asking: boolean;
+  // Why its agent has stopped until the user acts: a question, a prompt, a usage limit Harness cannot move it off, or
+  // another failed turn. Null otherwise.
+  agent_blocked: string | null;
   // Its unanswered AskUserQuestion, for the agent pane's question card.
   agent_asked: Asked | null;
   // The tokens its context holds, from its last turn.
