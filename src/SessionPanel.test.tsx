@@ -826,7 +826,8 @@ test("Important files lists the folders' files, then added ones, each opening in
     ],
   });
   const r = panel({ cwds: [cwd], project: { files: [`${cwd}/README.md`, `${cwd}/docs/x.md`, "/elsewhere/y.md"] } });
-  await screen.findByText("README.md");
+  // README.md shows at once as an added file; the global CLAUDE.md only once the folder's files arrive.
+  await screen.findByText("CLAUDE.md (global)");
   const labels = [...document.querySelectorAll(".item.file .label")].map((e) => e.textContent);
   expect(labels).toEqual(["README.md", "CLAUDE.md (global)", "x.md", "y.md"]);
   expect(document.querySelector(".file-context")).toBeNull();
