@@ -487,9 +487,6 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
   const setStore = (change: Partial<PersonaStore>) => setSettings({ ...settings, personas: { ...store, ...change } });
   const list = store.personas;
   const setList = (personas: Persona[]) => setStore({ personas });
-  // Either choice settles the newer default: it is dropped from newer, and the save records the choice.
-  const settle = (name: string) => Object.fromEntries(Object.entries(store.newer).filter(([n]) => n !== name));
-  const edit = (change: Partial<Persona>) => setDraft((d) => d && { ...d, ...change });
   const close = () => {
     setOpen(null);
     setDraft(null);
@@ -499,7 +496,6 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
     setDraft(p);
   };
   const missing = settings.default_personas.filter((d) => !list.some((p) => p.name === d.name));
-  const p = draft;
   return (
     <div className="accounts">
       <h3 id="personas-title">Personas</h3>
@@ -514,136 +510,37 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
         {list.map((q, i) => (
           <li key={i} className="settings-row">
             {confirming === i ? (
-              <>
-                <span>Delete the persona {q.name || "with no name"}?</span>
-                <span className="accounts-confirm">
-                  <button
-                    className="close"
-                    onClick={() => {
-                      setList(list.filter((_, j) => j !== i));
-                      setConfirming(null);
-                      close();
-                    }}
-                  >
-                    Delete
-                  </button>
-                  <button className="close" autoFocus onClick={() => setConfirming(null)}>
-                    Cancel
-                  </button>
-                </span>
-              </>
+              <ConfirmPersonaDelete
+                name={q.name}
+                remove={() => {
+                  setList(list.filter((_, j) => j !== i));
+                  setConfirming(null);
+                  close();
+                }}
+                cancel={() => setConfirming(null)}
+              />
             ) : (
-              <>
-                <span>
-                  <strong>{q.name || "(no name)"}</strong> {q.role && <span className="persona-role">Harness</span>}{" "}
-                  <span className="muted">{q.description}</span>
-                  {store.newer[q.name] && <span className="muted"> (a newer default is available)</span>}
-                </span>
-                <span className="accounts-confirm">
-                  <button className="close" aria-expanded={open === i} disabled={open === i} onClick={() => openPersona(i, q)}>
-                    Open
-                  </button>
-                  {!q.role && (
-                    <button className="close" aria-label={`Delete ${q.name}`} onClick={() => setConfirming(i)}>
-                      Delete
-                    </button>
-                  )}
-                </span>
-              </>
+              <PersonaSummary persona={q} hasNewer={!!store.newer[q.name]} isOpen={open === i} open={() => openPersona(i, q)} askDelete={() => setConfirming(i)} />
             )}
           </li>
         ))}
       </ul>
-      {p && open !== null && (
-        <div className="persona-edit">
-          <div className="settings-row">
-            <label className="folders-location">
-              Name{" "}
-              <input
-                aria-describedby="persona-name-help"
-                autoComplete="off"
-                spellCheck={false}
-                readOnly={!!p.role}
-                value={p.name}
-                onChange={(e) => edit({ name: e.target.value })}
-              />
-            </label>
-            <label>
-              Model{" "}
-              <select value={p.model} onChange={(e) => edit({ model: e.target.value })}>
-                <option value="">{p.role ? "Harness's default" : "No model of its own"}</option>
-                {MODELS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <p id="persona-name-help" className="muted">
-            {p.role ? "Harness's own agents keep their names." : "Lower-case letters, digits and hyphens."}
-          </p>
-          <div className="settings-row">
-            <label className="folders-location">
-              Description <input autoComplete="off" value={p.description} onChange={(e) => edit({ description: e.target.value })} />
-            </label>
-          </div>
-          {p.role ? (
-            <p className="muted">
-              Tools: {p.tools || "the Harness tools only"}. Harness sets these, so the agent's answers keep the shape
-              Harness reads.
-            </p>
-          ) : (
-            <>
-              <div className="settings-row">
-                <label className="folders-location">
-                  Tools{" "}
-                  <input aria-describedby="persona-tools-help" autoComplete="off" spellCheck={false} value={p.tools} onChange={(e) => edit({ tools: e.target.value })} />
-                </label>
-              </div>
-              <p id="persona-tools-help" className="muted">
-                Claude Code tool names, separated by commas, for example Bash, Read, Edit. Leave empty for every tool.
-              </p>
-            </>
-          )}
-          <textarea
-            className="rules"
-            aria-label={`Instructions for ${p.name}`}
-            spellCheck={false}
-            value={p.body}
-            onChange={(e) => edit({ body: e.target.value })}
-          />
-          {store.newer[p.name] && (
-            <NewerDefault
-              what="this persona"
-              text={personaText(store.newer[p.name])}
-              useNew={() => {
-                setStore({ personas: list.map((q, j) => (j === open ? store.newer[p.name] : q)), newer: settle(p.name) });
-                setDraft(store.newer[p.name]);
-              }}
-              keep={() => setStore({ newer: settle(p.name) })}
-            />
-          )}
-          <div className="settings-row settings-actions">
-            <button className="close" onClick={close}>
-              Cancel
-            </button>
-            <button
-              className="close"
-              onClick={() => {
-                const personas = open >= 0 ? list.map((q, j) => (j === open ? p : q)) : [...list, p];
-                // A renamed persona keeps the plugins its agents may load.
-                const was = open >= 0 ? list[open].name : null;
-                const { [was ?? ""]: kept, ...rest } = settings.plugins.allowed;
-                const allowed = was !== null && was !== p.name && kept ? { ...rest, [p.name]: kept } : settings.plugins.allowed;
-                setSettings({ ...settings, personas: { ...store, personas }, plugins: { ...settings.plugins, allowed } });
-                close();
-              }}
-            >
-              Save
-            </button>
-          </div>
-        </div>
+      {draft && open !== null && (
+        <PersonaEditor
+          draft={draft}
+          setDraft={setDraft}
+          newer={store.newer[draft.name]}
+          takeNewer={(newer) => {
+            setStore({ personas: list.map((q, j) => (j === open ? newer : q)), newer: withoutNewer(store.newer, draft.name) });
+            setDraft(newer);
+          }}
+          keepMine={() => setStore({ newer: withoutNewer(store.newer, draft.name) })}
+          cancel={close}
+          save={() => {
+            setSettings(withSavedPersona(settings, open, draft));
+            close();
+          }}
+        />
       )}
       <div className="settings-row">
         <button
@@ -661,6 +558,153 @@ function Personas({ settings, setSettings }: { settings: Settings | null; setSet
         )}
       </div>
       <PluginMatrix settings={settings} setSettings={setSettings} />
+    </div>
+  );
+}
+
+// The newer defaults without the one for `name`. Either choice settles a newer default: it is dropped from newer, and
+// the save records the choice.
+const withoutNewer = (newer: Record<string, Persona>, name: string) => Object.fromEntries(Object.entries(newer).filter(([n]) => n !== name));
+
+// The settings with `draft` saved at place `open` in the persona list, or added at its end when `open` is -1.
+function withSavedPersona(settings: Settings, open: number, draft: Persona): Settings {
+  const list = settings.personas.personas;
+  const personas = open >= 0 ? list.map((q, j) => (j === open ? draft : q)) : [...list, draft];
+  // A renamed persona keeps the plugins its agents may load.
+  const was = open >= 0 ? list[open].name : null;
+  const { [was ?? ""]: kept, ...rest } = settings.plugins.allowed;
+  const allowed = was !== null && was !== draft.name && kept ? { ...rest, [draft.name]: kept } : settings.plugins.allowed;
+  return { ...settings, personas: { ...settings.personas, personas }, plugins: { ...settings.plugins, allowed } };
+}
+
+// A persona's row while its deletion waits for the user's yes.
+function ConfirmPersonaDelete({ name, remove, cancel }: { name: string; remove: () => void; cancel: () => void }) {
+  return (
+    <>
+      <span>Delete the persona {name || "with no name"}?</span>
+      <span className="accounts-confirm">
+        <button className="close" onClick={remove}>
+          Delete
+        </button>
+        <button className="close" autoFocus onClick={cancel}>
+          Cancel
+        </button>
+      </span>
+    </>
+  );
+}
+
+// A persona's row in the list: its name, a Harness badge for Harness's own, its description, and Open and Delete.
+function PersonaSummary({ persona, hasNewer, isOpen, open, askDelete }: { persona: Persona; hasNewer: boolean; isOpen: boolean; open: () => void; askDelete: () => void }) {
+  return (
+    <>
+      <span>
+        <strong>{persona.name || "(no name)"}</strong> {persona.role && <span className="persona-role">Harness</span>}{" "}
+        <span className="muted">{persona.description}</span>
+        {hasNewer && <span className="muted"> (a newer default is available)</span>}
+      </span>
+      <span className="accounts-confirm">
+        <button className="close" aria-expanded={isOpen} disabled={isOpen} onClick={open}>
+          Open
+        </button>
+        {!persona.role && (
+          <button className="close" aria-label={`Delete ${persona.name}`} onClick={askDelete}>
+            Delete
+          </button>
+        )}
+      </span>
+    </>
+  );
+}
+
+// The open persona's fields, its newer default if an update brought one, and Cancel and Save.
+function PersonaEditor({
+  draft,
+  setDraft,
+  newer,
+  takeNewer,
+  keepMine,
+  cancel,
+  save,
+}: {
+  draft: Persona;
+  setDraft: (update: (d: Persona | null) => Persona | null) => void;
+  newer: Persona | undefined;
+  takeNewer: (newer: Persona) => void;
+  keepMine: () => void;
+  cancel: () => void;
+  save: () => void;
+}) {
+  const edit = (change: Partial<Persona>) => setDraft((d) => d && { ...d, ...change });
+  const p = draft;
+  return (
+    <div className="persona-edit">
+      <div className="settings-row">
+        <label className="folders-location">
+          Name{" "}
+          <input
+            aria-describedby="persona-name-help"
+            autoComplete="off"
+            spellCheck={false}
+            readOnly={!!p.role}
+            value={p.name}
+            onChange={(e) => edit({ name: e.target.value })}
+          />
+        </label>
+        <label>
+          Model{" "}
+          <select value={p.model} onChange={(e) => edit({ model: e.target.value })}>
+            <option value="">{p.role ? "Harness's default" : "No model of its own"}</option>
+            {MODELS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p id="persona-name-help" className="muted">
+        {p.role ? "Harness's own agents keep their names." : "Lower-case letters, digits and hyphens."}
+      </p>
+      <div className="settings-row">
+        <label className="folders-location">
+          Description <input autoComplete="off" value={p.description} onChange={(e) => edit({ description: e.target.value })} />
+        </label>
+      </div>
+      {p.role ? (
+        <p className="muted">
+          Tools: {p.tools || "the Harness tools only"}. Harness sets these, so the agent's answers keep the shape
+          Harness reads.
+        </p>
+      ) : (
+        <>
+          <div className="settings-row">
+            <label className="folders-location">
+              Tools{" "}
+              <input aria-describedby="persona-tools-help" autoComplete="off" spellCheck={false} value={p.tools} onChange={(e) => edit({ tools: e.target.value })} />
+            </label>
+          </div>
+          <p id="persona-tools-help" className="muted">
+            Claude Code tool names, separated by commas, for example Bash, Read, Edit. Leave empty for every tool.
+          </p>
+        </>
+      )}
+      <textarea
+        className="rules"
+        aria-label={`Instructions for ${p.name}`}
+        spellCheck={false}
+        value={p.body}
+        onChange={(e) => edit({ body: e.target.value })}
+      />
+      {newer && <NewerDefault what="this persona" text={personaText(newer)} useNew={() => takeNewer(newer)} keep={keepMine} />}
+      <div className="settings-row settings-actions">
+        <button className="close" onClick={cancel}>
+          Cancel
+        </button>
+        <button className="close" onClick={save}>
+          Save
+        </button>
+      </div>
     </div>
   );
 }
