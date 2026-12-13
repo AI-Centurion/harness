@@ -78,6 +78,7 @@ function AgentLine({
       aria-expanded={expanded}
       onClick={onSelect}
     >
+      {dot && <span className="gutter">{dot}</span>}
       {kind}
       {mark ?? (working ? (
         <span className="spinner" role="img" aria-label="Working" />
@@ -104,7 +105,6 @@ function AgentLine({
           🧠
         </span>
       )}
-      {dot}
       {icon}
     </button>
   );
@@ -677,7 +677,7 @@ const findYesVerdict = (verdicts: Verdicts, p: FolderPr) => verdicts.find((v) =>
 const findItemWait = (workers: Worker[], p: FolderPr) => workers.find((w) => w.branch === p.headRefName && w.waiting)?.waiting;
 
 // The marks after a pull request's title.
-function PrBadges({ p, workers, verdicts, ready, commented }: { p: FolderPr; workers: Worker[]; verdicts: Verdicts; ready: boolean; commented: boolean }) {
+function PrBadges({ p, workers, verdicts, commented }: { p: FolderPr; workers: Worker[]; verdicts: Verdicts; commented: boolean }) {
   const verdict = findYesVerdict(verdicts, p);
   const deklonk = deklonkOn(workers, p.headRefName);
   const waiting = findItemWait(workers, p);
@@ -686,7 +686,6 @@ function PrBadges({ p, workers, verdicts, ready, commented }: { p: FolderPr; wor
       {verdict && <RobotHead title={`Would merge by itself: ${verdict.reason}`} />}
       {deklonk && <DeklonkMark item={deklonk} />}
       {waiting && <SadPanda reason={waiting} />}
-      {ready && <Dot kind="ready" />}
       {p.reviewer && <ReviewIcon />}
       {commented && <CommentIcon />}
     </>
@@ -797,11 +796,12 @@ type PrRowProps = {
   relevant: boolean;
   current: boolean;
   status: string | null;
+  ready: boolean;
   onOpen: () => void;
   children: ReactNode;
 };
 
-function PrRow({ p, depth, stripe, relevant, current, status, onOpen, children }: PrRowProps) {
+function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, children }: PrRowProps) {
   const style = depth ? ({ "--depth": depth } as CSSProperties) : undefined;
   return (
     <li className={stripe ? "stripe" : undefined} title={p.title}>
@@ -811,6 +811,7 @@ function PrRow({ p, depth, stripe, relevant, current, status, onOpen, children }
         aria-current={current ? "true" : undefined}
         onClick={onOpen}
       >
+        {ready && <span className="gutter"><Dot kind="ready" /></span>}
         {children}
       </button>
       {status && (
@@ -875,11 +876,12 @@ function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onVie
           relevant={relevant(p)}
           current={isOpen(p)}
           status={prStatus(p, workOn(workers, p.headRefName))}
+          ready={arranged.ready(p)}
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
-          <PrBadges p={p} workers={workers} verdicts={verdicts} ready={arranged.ready(p)} commented={isCommentedOn(commented, p)} />
+          <PrBadges p={p} workers={workers} verdicts={verdicts} commented={isCommentedOn(commented, p)} />
         </PrRow>,
       ])}
       {children}
