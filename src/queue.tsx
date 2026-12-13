@@ -656,7 +656,7 @@ function NonEmptySection({ label, dot, section, archive, onClose, env }: { label
   );
 }
 
-// How many items may be worked on at a time, up to the "Agents at once" setting.
+// How many items may be worked on at a time, up to the "Agents in parallel" setting.
 function WorkingLimit({ limit, call }: { limit: [number, number]; call: QueueCall }) {
   return (
     <select aria-label="Items worked on at a time" title="Items worked on at a time" value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
@@ -806,7 +806,7 @@ function QueueColumn({
   open: number | null;
   ahead: [string, number] | null;
   paused: boolean;
-  // How many items may be worked on at a time, and the "Agents at once" setting that bounds it.
+  // How many items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
   limit: [number, number] | null;
   call: QueueCall;
   // Bumped once per item the user adds: the list scrolls to the bottom when the new item arrives.

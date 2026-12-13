@@ -82,7 +82,7 @@ pub(crate) fn set_queue_paused(db: State<Db>, project: String, on: bool) -> Resu
     Ok(())
 }
 
-/// How many queue items may be worked on at a time, and the "Agents at once" setting that bounds it.
+/// How many queue items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
 #[tauri::command]
 pub(crate) fn queue_working_limit(db: State<Db>) -> Result<(usize, usize), String> {
     with_db(&db, |c| {
@@ -244,7 +244,8 @@ pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
         let items = db::all_queue_items(&conn)?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         let reason = if queue::conversations_turn(&items, item.id, now) {
-            match queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), true, false, &|| db::all_queue_items(&conn), &|slot| db::set_worktree(&conn, item.id, Some(slot)))? {
+            let size = queue::conversation_pool_size(&conn)?;
+            match queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), size, true, false, &|| db::all_queue_items(&conn), &|slot| db::set_worktree(&conn, item.id, Some(slot)))? {
                 git::Take::Got(slot) => return Ok(slot.display().to_string()),
                 git::Take::Wait(reason) => reason,
             }
