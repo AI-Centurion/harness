@@ -1092,13 +1092,24 @@ function BriefView({
     setSending(false);
   };
 
+  if (item.state === "triaging" || item.state === "working") {
+    return (
+      <div className="brief">
+        <h2>{itemTitle(item)}</h2>
+        <div className="brief-working">
+          <p>Agent is working</p>
+          <RobotHead title="Agent is working" />
+          {item.step && <p className="muted">{item.step}</p>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="brief">
       <h2>{itemTitle(item)}</h2>
       <p className={`queue-state ${item.state}`}>
-        {item.state === "triaging" && <span className="spinner" aria-hidden="true" />}
         {QUEUE_LABEL[item.state]}
-        {item.state === "triaging" && item.step && `: ${item.step}`}
         {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
         {item.overnight && <span className="queue-kind kind-overnight">Overnight</span>}
         {item.paused && <span className="queue-kind kind-paused">Paused</span>}
@@ -1226,7 +1237,7 @@ function BriefView({
         </>
       )}
       <h3>Brief</h3>
-      {(item.state === "triaging" || item.state === "proposed") && !item.description ? (
+      {item.state === "proposed" && !item.description ? (
         <p className="muted">Not written yet.</p>
       ) : (
         <>

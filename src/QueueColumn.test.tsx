@@ -883,3 +883,23 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
   rerender(brief("working"));
   for (const name of ["Mark done", "Mark failed", "Back to queue"]) expect(screen.queryByRole("button", { name })).toBeNull();
 });
+
+test("while an agent runs the brief shows only the title, the robot and the status", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
+  const brief = (state: QueueItem["state"]) => (
+    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} onClarify={vi.fn(async () => true)} />
+  );
+  const { rerender } = render(brief("triaging"));
+  await settle();
+  expect(screen.getByText("Agent is working")).toBeTruthy();
+  expect(screen.getByTitle("Agent is working")).toBeTruthy();
+  expect(screen.getByText("Reading")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Brief" })).toBeNull();
+  rerender(brief("queued"));
+  await settle();
+  expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+  expect(screen.queryByText("Agent is working")).toBeNull();
+});
