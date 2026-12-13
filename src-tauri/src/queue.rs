@@ -386,8 +386,8 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
 
 /// The branches of project `project`'s queue items that hold their pull request back from merging (`ready_to_merge`):
 /// a worker on it (`working`, or `checks` while its checks run), or an item still open (`review` or `talking`) whose
-/// live deklonk item has not finished; and the pull request of each live deklonk item, which no queue item may have
-/// opened. `items` is every unarchived item (`db::all_queue_items`).
+/// live deklonk item (the Deklonk button's) has not finished; and the pull request of each live deklonk item, which no
+/// queue item may have opened. `items` is every unarchived item (`db::all_queue_items`).
 pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'a str> {
     let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
     let busy = |i: &QueueItem| match i.state.as_str() {
