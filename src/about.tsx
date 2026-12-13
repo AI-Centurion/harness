@@ -185,6 +185,7 @@ function SinceInstall({ running, notes }: { running: string; notes: ReleaseNotes
 // Restart is off while an update is under way, which restarts by itself.
 function AboutDialog({ version, updating, onClose }: { version: string; updating: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
   const [history, setHistory] = useState<{ previous: string | null; notes: ReleaseNotes[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
@@ -193,6 +194,8 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
     dialog.current?.showModal();
+    // showModal() focuses the first control, the GitHub link.
+    close.current?.focus();
     invoke<{ previous: string | null; notes: ReleaseNotes[] }>("release_history").then(setHistory, (e) => setError(String(e)));
     return () => before?.focus();
   }, [before]);
@@ -237,7 +240,7 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
         >
           {restarting ? "Restarting…" : "Restart"}
         </button>
-        <button className="close" data-primary onClick={() => dialog.current?.close()}>
+        <button ref={close} className="close" data-primary onClick={() => dialog.current?.close()}>
           Close
         </button>
       </div>
