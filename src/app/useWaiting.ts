@@ -5,6 +5,8 @@ import { prCache, type Project, type QueueItem, type Row, unreadKey, type View, 
 import { itemRank } from "../queue";
 import type { Swept } from "./usePrSweep";
 
+const itemPrefix = unreadKey.item(0).slice(0, 2);
+
 export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, active, briefId, view }: {
   projectRows: (p: Project) => Row[];
   selectedId: string | null;
@@ -27,7 +29,7 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
     return { questions: t.questions.length, prs: t.prs.length, blocked: t.blocked };
   };
   // How far each thing that can turn blue has come (`unreadKey` → rank), by project: a session or queue
-  // worker is 1 once it stops working (it has replied), a queue item `itemRank`.
+  // worker is 1 once it stops working (it has replied), a queue item `itemRank` (1 while proposed or in Clarify).
   const ranks = (p: Project): [string, number][] => [
     ...projectRows(p).flatMap((r) =>
       r.session
@@ -38,8 +40,10 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
     ...workers.filter((i) => i.project_id === p.id && i.worker_pane).map((i): [string, number] => [unreadKey.worker(i.id), i.agent_working ? 0 : 1]),
   ];
   const allRanks = active.flatMap(ranks);
-  // The rank the user last saw of each key, stored so what changed while the app was closed is still blue. A key seen
-  // for the first time is taken as seen; a rank that falls (an agent working again) is too, so its next rise shows.
+  // The rank the user last saw of each key, stored so what changed while the app was closed is still blue. A session or
+  // worker key seen for the first time is taken as seen; a queue item's key seen for the first time with a rank above 0
+  // (one that arrives already proposed) is saved as 0, so it is unread, unless it is open. A rank that falls (an item
+  // leaving Clarify, an agent working again) is saved too, so its next rise shows.
   // shortcut: keys of things gone from the lists stay stored; prune them if the stored list grows large.
   // Kept in the database's settings table, so the Mac's window and the phone agree; null until the first load answers,
   // so nothing is taken as seen for the first time before the stored ranks are known.
@@ -81,7 +85,10 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
   useEffect(() => {
     if (!seen) return;
     const changed: Record<string, number> = {};
-    for (const [k, r] of allRanks) if (seen[k] === undefined || r < seen[k] || (opened.has(k) && r !== seen[k])) changed[k] = r;
+    for (const [k, r] of allRanks) {
+      if (seen[k] === undefined) changed[k] = k.startsWith(itemPrefix) && r > 0 && !opened.has(k) ? 0 : r;
+      else if (r < seen[k] || (opened.has(k) && r !== seen[k])) changed[k] = r;
+    }
     if (!Object.keys(changed).length) return;
     seenSaves.current++;
     // Only the changed keys are sent; the back end merges them into the stored ranks.

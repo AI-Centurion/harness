@@ -436,7 +436,7 @@ test("a click on a project with one pull request ready opens that pull request",
 });
 
 test("a click on a project with one item with questions opens its brief", async () => {
-  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], queue: [item(5, "p2", { state: "clarify", agent_working: false })] });
+  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], queue: [item(5, "p2", { state: "clarify", agent_working: false })], seen: { "q\n5": 1 } });
   select("p1");
   render(<App />);
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
