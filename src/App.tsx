@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { invoke, isRemote, poll, shown, UNREACHABLE } from "./transport";
-import { type FolderPrs, findWaiting, pickSoleTarget } from "./waiting";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { invoke, isRemote, poll, shown } from "./transport";
+import { pickSoleTarget } from "./waiting";
 import { createPortal } from "react-dom";
-import { type ArchivedItem, type ArchiveTarget, type Asked, type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, hasWorker, itemTitle, noteCold, type Persona, phoneLayout, PR_LINK, PR_LINK_EVENT, prCache, type Project, type PullRequest, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueCall, type QueueItem, type Repo, type Row, SadPanda, seedCollapsed, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, unreadKey, useRefocus, useSavedScroll, type View, type Worker, workPersonas, worktreesOf } from "./util";
+import { type Cold, coldAsk, coldListeners, coldNote, collapsedError, focusMessageBox, itemTitle, type Persona, phoneLayout, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, SadPanda, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, useRefocus, type View, workPersonas } from "./util";
 import { PlusIcon, QrIcon, QueueIcon, SidebarIcon, TalkIcon } from "./icons";
 import { SessionTerminal } from "./terminal";
 import { DiffView } from "./diff";
@@ -11,10 +11,17 @@ import { AccountUsageRows, Updates } from "./about";
 import { BreakAlert, HandsOnTime, NewPluginAlert, type Settings, SettingsDialog, Setup } from "./settings";
 import { PairPhoneDialog, PhoneWelcome } from "./phone";
 import { MetricsPane } from "./metrics";
-import { ArchiveItemDialog, BriefView, DeleteItemDialog, itemRank, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
+import { ArchiveItemDialog, BriefView, DeleteItemDialog, NewItemDialog, QueueColumn, TALK_HINT } from "./queue";
 import { ArchiveDialog, CloudDialog, ConnectDialog, DeleteDialog, FileDialog, FolderDialog, ProjectSettingsDialog, RepoDialog } from "./dialogs";
 import { ArtifactView, FileView } from "./files";
 import { NameField, ProjectRow } from "./project";
+import { type Open, readOpen, useQueueState } from "./app/useQueueState";
+import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
+import { useSessions } from "./app/useSessions";
+import { useProjectDrag } from "./app/useProjectDrag";
+import { useWaiting } from "./app/useWaiting";
+import { type Swept, usePrSweep } from "./app/usePrSweep";
+import { useNotificationTargets } from "./app/useNotificationTargets";
 
 // The faded line under a project's name, short, and the full sentence for its tooltip: its fixed account; none on
 // Automatic or the main login.
@@ -415,60 +422,11 @@ function readSelection(): { project: string | null; view: View | null } {
     return { project: null, view: null };
   }
 }
-// The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
-// shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
-const OPEN_KEY = "openDialogs";
-type Open = { dialog: { kind: "repo" | "folder" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
-function readOpen(): Open {
-  const none: Open = { dialog: null, settings: false, pair: false, newItem: null, archived: false, queue: false };
-  try {
-    const o = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "null");
-    return {
-      dialog: typeof o?.dialog?.kind === "string" && typeof o.dialog.id === "string" ? o.dialog : null,
-      settings: o?.settings === true,
-      pair: o?.pair === true,
-      newItem: o?.newItem === "item" || o?.newItem === "talk" ? o.newItem : null,
-      archived: o?.archived === true,
-      queue: o?.queue === true,
-    };
-  } catch {
-    return none;
-  }
-}
-// Up to this width (see styles.css) the queue is a drawer from the right, opened from the main area's top bar.
-const queueLayout = matchMedia("(max-width: 1100px)");
-
-// What a tapped phone notification is about (public/sw.js): "project=…", plus "pr=…&repo=owner/name" for a pull
-// request or "item=…" for the queue worker that asked; in the address of a page it opened, or in a message to a page
-// already open. Kept in this tab's session storage until App applies it, so the reload the phone does on coming back
-// from the background does not lose it.
-// Input from outside the page: App only compares it with what it has loaded.
-const TARGET_KEY = "notification-target";
-const TARGET_EVENT = "harness-notification-target";
-function keepTarget(open: string) {
-  try {
-    sessionStorage.setItem(TARGET_KEY, open);
-  } catch {}
-  dispatchEvent(new Event(TARGET_EVENT));
-}
-const readTarget = () => {
-  try {
-    return sessionStorage.getItem(TARGET_KEY);
-  } catch {
-    return null;
-  }
-};
-if (new URLSearchParams(location.hash.slice(1)).has("project")) {
-  keepTarget(location.hash.slice(1));
-  history.replaceState(history.state, "", location.pathname + location.search);
-}
-// At module load, before the page finishes loading, so a message sent while it reloads is not missed.
-navigator.serviceWorker?.addEventListener("message", (e) => typeof e.data?.open === "string" && keepTarget(e.data.open));
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   // Each folder's open pull requests and working trees, as the sweep below last found them.
-  const [swept, setSwept] = useState<Record<string, { prs: PullRequest[]; worktrees: Repo["worktrees"] }>>({});
+  const [swept, setSwept] = useState<Swept>({});
   // The open project's 5 s poll replaces the sweep's older list, so the sidebar counts what the project shows.
   const onPrs = useCallback(
     (cwd: string, prs: PullRequest[]) =>
@@ -557,226 +515,9 @@ export default function App() {
   const viewNow = useRef(view);
   viewNow.current = view;
   const newFocus = useRefocus();
-  // The phone layout's drawer. Opening it pushes a history entry, so the phone's Back pops it and closing pops it too.
-  // It starts open when there is no session to show, so the phone does not open on an empty screen.
-  const [navOpen, setNavOpen] = useState(() => phoneLayout.matches && !saved.view);
-  const contextId = selectedId;
-  const sidebarRef = useRef<HTMLElement>(null);
-  const navButtonRef = useRef<HTMLButtonElement>(null);
-  const navWasOpen = useRef(false);
-  // On the phone each page shown (project and view) is a history entry { i, page, nav? }, so Back shows the one before.
-  // i is the entry's place in the stack, telling a step back from a step forward.
-  const page = { project: selectedId, view };
-  const pageNow = useRef(page);
-  pageNow.current = page;
-  const navNow = useRef(navOpen);
-  navNow.current = navOpen;
-  // The queue drawer of narrow windows, from the right; a history entry like the sidebar drawer's, so Back closes it.
-  const [queueOpen, setQueueOpen] = useState(() => wasOpen.queue && queueLayout.matches);
-  const [queueAdded, setQueueAdded] = useState(0);
-  // Desktop widths of the sidebar and the queue, dragged by their edges; a queue dragged under QUEUE_BREAKS.hide, or a sidebar under SIDEBAR_BREAKS.hide, closes (width 0).
-  const [sidebarWidth, setSidebarWidth] = useState(() => Number(localStorage.getItem("sidebarWidth") ?? SIDEBAR_BREAKS.min));
-  const [queueWidth, setQueueWidth] = useState(() => Number(localStorage.getItem("queueWidth") ?? 500));
-  useEffect(() => localStorage.setItem("sidebarWidth", String(sidebarWidth)), [sidebarWidth]);
-  useEffect(() => localStorage.setItem("queueWidth", String(queueWidth)), [queueWidth]);
-  const queueNow = useRef(queueOpen);
-  queueNow.current = queueOpen;
-  const entry = useRef(0);
-  const undoing = useRef(false);
-  const samePage = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  // A selection cleared (its project archived or deleted) replaces the entry, so Back does not return to a gone project.
-  const recordPage = () =>
-    pageNow.current.project === null
-      ? history.replaceState({ ...history.state, page: pageNow.current }, "")
-      : history.pushState({ i: ++entry.current, page: pageNow.current }, "");
-  useEffect(() => {
-    // The saved selection wins over the entry's own page after a reload; they differ only if the selection changed meanwhile.
-    // Not again when the drawer's entry is already there: after a reload, or React's second development mount.
-    const nav = navOpen && history.state?.nav;
-    // The same for a queue drawer put back open: Back closes it, also after a restart, when its entry is not there.
-    const queue = queueOpen && history.state?.queue;
-    entry.current = history.state?.i ?? 0;
-    history.replaceState({ i: entry.current, page, ...(nav && { nav }), ...(queue && { queue }) }, "");
-    if (navOpen && !nav) history.pushState({ i: ++entry.current, page, nav: true }, "");
-    if (queueOpen && !queue) history.pushState({ i: ++entry.current, page, queue: true }, "");
-    const back = (e: PopStateEvent) => {
-      const s = e.state;
-      if (undoing.current) return void (undoing.current = false);
-      // Back with a dialog or a menu open closes it as Escape would and steps forward again, so the page behind stays.
-      const shut = document.querySelector("dialog[open]") ?? document.querySelector('[role="menu"]');
-      if (shut && typeof s?.i === "number" && s.i !== entry.current) {
-        undoing.current = true;
-        history.go(entry.current - s.i);
-        if (!(shut instanceof HTMLDialogElement)) shut.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-        else if (shut.dispatchEvent(new Event("cancel", { cancelable: true }))) shut.close();
-        return;
-      }
-      entry.current = s?.i ?? 0;
-      if (queueNow.current) {
-        queueNow.current = false;
-        setQueueOpen(false);
-        return;
-      }
-      if (navNow.current) {
-        // The drawer's entry is gone (Back, the backdrop, or a row chosen in it): a new page takes its place.
-        navNow.current = false;
-        setNavOpen(false);
-        if (s?.page && !samePage(s.page, pageNow.current)) recordPage();
-        return;
-      }
-      setNavOpen(!!s?.nav);
-      // A page whose project or session has gone shows what a stale saved selection shows: the "Select…" placeholder.
-      if (s?.page) (setSelectedId(s.page.project), setView(s.page.view));
-    };
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
-  useEffect(() => {
-    // While the drawer is open its entry is on top; the change is recorded when the drawer closes (see above).
-    if (!phoneLayout.matches || navNow.current || !history.state || samePage(history.state.page, page)) return;
-    recordPage();
-  }, [selectedId, view]);
-  useEffect(() => {
-    if (navOpen) sidebarRef.current?.focus();
-    else if (navWasOpen.current) navButtonRef.current?.focus();
-    navWasOpen.current = navOpen;
-  }, [navOpen]);
-  const openNav = () => {
-    if (!phoneLayout.matches || navOpen) return;
-    history.pushState({ i: ++entry.current, page, nav: true }, "");
-    setNavOpen(true);
-  };
-  const closeNav = () => {
-    if (navOpen) history.back();
-  };
-  const openQueue = () => {
-    if (queueOpen) return;
-    history.pushState({ i: ++entry.current, page, queue: true }, "");
-    setQueueOpen(true);
-  };
-  const closeQueue = () => {
-    if (queueOpen) history.back();
-  };
-  useEffect(() => {
-    if (queueOpen) document.getElementById("queue")?.focus();
-  }, [queueOpen]);
-  useEffect(() => {
-    if (!queueOpen) return;
-    // The window grown past the drawer's width puts the queue back in the layout: close the drawer and its entry.
-    const grown = () => queueLayout.matches || history.back();
-    // Capture, so an open dialog or menu is still in the page and takes Escape for itself.
-    const escape = (e: globalThis.KeyboardEvent) =>
-      e.key === "Escape" && !document.querySelector('dialog[open], [role="menu"]') && history.back();
-    queueLayout.addEventListener("change", grown);
-    window.addEventListener("keydown", escape, true);
-    return () => (queueLayout.removeEventListener("change", grown), window.removeEventListener("keydown", escape, true));
-  }, [queueOpen]);
+  const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
-  // The selected project's queue, loaded every 2 seconds, and the item whose brief the middle pane shows.
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-  const [queueListError, setQueueListError] = useState<string | null>(null);
-  const [queueError, setQueueError] = useState<string | null>(null);
-  const [queueReload, setQueueReload] = useState(0);
-  const [briefId, setBriefId] = useState<number | null>(null);
-  // A working item's Brief button shows its brief instead of its worker's page.
-  const [showBrief, setShowBrief] = useState(false);
-  // Every project's queue items; those being worked on (`workers`) are listed in the Agents panel.
-  const [allQueue, setAllQueue] = useState<QueueItem[]>([]);
-  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "review", "talking"].includes(i.state)), [allQueue]);
-  // The project higher in the list whose queue must empty before this one's starts, and its item count.
-  const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
-  const [queuePaused, setQueuePaused] = useState(false);
-  const [queueLimit, setQueueLimit] = useState<[number, number] | null>(null);
-  const [newItemOpen, setNewItemOpen] = useState(wasOpen.newItem);
-  useEffect(() => {
-    try {
-      const open: Open = { dialog, settings: settingsOpen, pair: pairOpen, newItem: newItemOpen, archived: archivedOpen, queue: queueOpen && queueLayout.matches };
-      localStorage.setItem(OPEN_KEY, JSON.stringify(open));
-    } catch {}
-  }, [dialog, settingsOpen, pairOpen, newItemOpen, archivedOpen, queueOpen]);
-  const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
-  // The keyboard shortcut's effect has empty deps, so it reads the current opener through a ref.
-  const openNewItemRef = useRef<() => void>(() => {});
-  openNewItemRef.current = () => {
-    if (!context || newItemOpen || setupLockedRef.current) return;
-    openNewItem();
-  };
-  const openTalk = () => (setQueueError(null), setNewItemOpen("talk"));
-  const [deleteItem, setDeleteItem] = useState<QueueItem | null>(null);
-  const [archiveItem, setArchiveItem] = useState<QueueItem | null>(null);
-  const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
-  // The brief a queue item link in a terminal opens once its project is selected; otherwise a project or view change closes the brief.
-  const briefNext = useRef<number | null>(null);
-  // The page the Metrics view returns to when closed.
-  const beforeMetrics = useRef<{ project: string | null; view: View | null } | null>(null);
-  // Metrics hide the queue, unless a queue item or worker took the main pane meanwhile.
-  const metricsShown = !!view?.metrics && briefId === null;
-  useEffect(() => {
-    setBriefId(briefNext.current);
-    briefNext.current = null;
-  }, [selectedId, view]);
-  // Another project's pause must not show, even for a moment, before this project's state loads.
-  useEffect(() => (setQueueError(null), setQueuePaused(false)), [contextId]);
-  useEffect(() => {
-    if (!contextId) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      shown()
-        .then(() =>
-          Promise.all([
-            poll<QueueItem[]>("list_queue", { project: contextId }),
-            poll<[string, number] | null>("queue_ahead", { project: contextId }),
-            poll<QueueItem[]>("list_all_queue"),
-            poll<boolean>("queue_paused", { project: contextId }),
-            poll<[number, number]>("queue_working_limit"),
-          ]),
-        )
-        .then(
-          ([q, a, w, p, l]) => !stopped && (setQueue(q), setQueueAhead(a), setAllQueue(w), setQueuePaused(p), setQueueLimit(l), setQueueListError(null)),
-          (e) => !stopped && e !== UNREACHABLE && setQueueListError(`The queue could not be loaded: ${String(e)}`),
-        )
-        .then(() => void (!stopped && (timer = setTimeout(load, 2000))));
-    load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [contextId, queueReload]);
-  const queueHere = queue.filter((i) => i.project_id === contextId);
-  const briefItem = queueHere.find((i) => i.id === briefId);
-  // The open worker, also when its project's queue is not loaded yet.
-  const openWorker = showBrief ? undefined : workers.find((i) => i.id === briefId) ?? (briefItem && hasWorker(briefItem) ? briefItem : undefined);
-  // A Claude Code dialog in the open worker's pane, such as a choice of model, which its transcript never holds.
-  const workerPane = openWorker?.worker_pane;
-  const [workerAsked, setWorkerAsked] = useState<Asked | null>(null);
-  useEffect(() => {
-    setWorkerAsked(null);
-    if (!workerPane) return;
-    let stopped = false;
-    const load = () => invoke<Asked | null>("pane_dialog", { pane: workerPane }).then((a) => !stopped && setWorkerAsked(a), () => {});
-    load();
-    const timer = setInterval(load, 2000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [workerPane]);
-  const projectWorkers = workers.filter((w) => w.project_id === selectedId);
-  const workerRows: Worker[] = workers.filter((w) => w.project_id === contextId).map((w) => ({ ...w, label: (w.state !== "talking" && w.branch) || itemTitle(w) }));
-  // Runs a queue command, then loads the queue again; false, with the error shown, if it failed.
-  const queueCall: QueueCall = async (cmd, args) => {
-    try {
-      await invoke(cmd, args);
-      setQueueError(null);
-      return true;
-    } catch (e) {
-      setQueueError(String(e));
-      return false;
-    } finally {
-      setQueueReload((n) => n + 1);
-    }
-  };
+  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, openWorker, workerAsked, projectWorkers, workerRows, queueCall } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
 
   // Capture phase on the window, so the shortcut works inside a terminal and never reaches xterm.
   useEffect(() => {
@@ -840,44 +581,7 @@ export default function App() {
     } catch {}
   }, []);
 
-  // Both fail only when the phone loses the Mac: the last lists stay, so the terminal on screen stays.
-  const loadSessions = useCallback(
-    () => {
-      setSessionsFetches((n) => n + 1);
-      return invoke<Session[]>("list_remote_sessions")
-        .then((s) => {
-          setSessions(s);
-          noteCold(s);
-        }, () => {})
-        .finally(() => setSessionsDone((n) => n + 1));
-    },
-    [],
-  );
-
-  const loadTmux = useCallback(
-    () => invoke<string[]>("tmux_sessions").then(setTmuxSessions, () => {}),
-    [],
-  );
-
-  // Only the latest call's answer is shown, so a poll that answers after a change cannot put back the list from before it.
-  // The poll's (quiet) keeps the last list and shows no error when the Mac cannot be reached.
-  const loads = useRef(0);
-  const load = useCallback((quiet = false) => {
-    const n = ++loads.current;
-    return invoke<Project[]>("list_projects", { includeArchived: true }).then(
-      (p) => {
-        if (n !== loads.current) return;
-        setProjects(p);
-        // A dialog put back by a reload, for a project deleted or archived meanwhile, does not reopen.
-        setDialog((d) => (d && p.some((x) => x.id === d.id && !x.archived) ? d : null));
-        seedCollapsed(p.map((x) => x.id));
-        setLoadError(null);
-      },
-      (e) => void (n === loads.current && !quiet && setLoadError(String(e))),
-    );
-  }, []);
-
-  useEffect(() => void load(), [load]);
+  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects, setDialog, setLoadError });
 
   // Copies the switch an older version kept in this window's storage into the database, once; on the phone that list
   // is the phone's own, so it is left alone. Each id leaves the list once saved, and the key goes when none is left.
@@ -1062,53 +766,14 @@ export default function App() {
   const active = projects.filter((p) => !p.archived);
   const archived = projects.filter((p) => p.archived);
 
-  // Dragging a project's name in the sidebar moves it; `to` is the index in `active` it goes in front of.
-  const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
-  // A touch starts the drag after a still press of 300 ms (`timer`, then `live`), so a finger can still scroll and tap.
-  const dragStart = useRef<{ id: string; y: number; timer?: ReturnType<typeof setTimeout>; live?: boolean } | null>(null);
-  const dragged = useRef(false);
-  const projectList = useRef<HTMLUListElement>(null);
-  useSavedScroll(projectList, "sidebarScroll", projects.length > 0);
-  // A pointer listener cannot stop the page scrolling under a finger; a non-passive touchmove can.
-  useEffect(() => {
-    const list = projectList.current;
-    const hold = (e: TouchEvent) => void (dragStart.current?.live && e.preventDefault());
-    list?.addEventListener("touchmove", hold, { passive: false });
-    return () => list?.removeEventListener("touchmove", hold);
-  }, []);
-  const dragFrom = drag ? active.findIndex((p) => p.id === drag.id) : -1;
-  const dragMoves = drag && drag.to !== dragFrom && drag.to !== dragFrom + 1;
-  const dragClass = (i: number) =>
-    !drag ? undefined
-    : i === dragFrom ? "dragging"
-    : dragMoves && i === drag.to ? "drop-before"
-    : dragMoves && drag.to === active.length && i === active.length - 1 ? "drop-after"
-    : undefined;
-  function dropIndex(list: Element, y: number) {
-    const i = [...list.children].findIndex((li) => {
-      const r = li.getBoundingClientRect();
-      return y < r.top + r.height / 2;
-    });
-    return i < 0 ? list.children.length : i;
-  }
-  function endDrag() {
-    clearTimeout(dragStart.current?.timer);
-    dragStart.current = null;
-    setDrag(null);
-  }
-  function dropProject() {
-    if (!drag || !dragMoves) return endDrag();
-    const ids = active.map((p) => p.id);
-    ids.splice(dragFrom, 1);
-    ids.splice(drag.to > dragFrom ? drag.to - 1 : drag.to, 0, drag.id);
-    loads.current++; // a list_projects answer already on its way holds the old order: ignore it
-    setProjects((ps) => [...ids.map((id) => ps.find((p) => p.id === id)!), ...ps.filter((p) => p.archived)]);
-    invoke("reorder_projects", { ids }).catch((e) => setLoadError(String(e))).finally(() => load());
-    endDrag();
-  }
+  const { drag, setDrag, dragStart, dragged, projectList, dragClass, dropIndex, endDrag, dropProject } = useProjectDrag({ projects, active, loads, setProjects, setLoadError, load });
   const selected = active.find((p) => p.id === selectedId);
   // The project the queue and the project buttons act on.
   const context = selected;
+  openNewItemRef.current = () => {
+    if (!context || newItemOpen || setupLockedRef.current) return;
+    openNewItem();
+  };
   // The setup-finished message stays until a project is picked or created.
   useEffect(() => setSetup((s) => (s?.done ? null : s)), [selectedId]);
   const dialogProject = active.find((p) => p.id === dialog?.id);
@@ -1142,237 +807,9 @@ export default function App() {
       );
     return [own, ...old, ...cloud, ...linked];
   }
-  // A folder's pull requests: the open project's page's own list first, so the sidebar counts what the project shows,
-  // else the sweep's, else the page's last list.
-  const folderPrs = (p: Project, c: string): FolderPrs => ({
-    list: (p.id === selectedId ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [],
-    trees: worktreesOf[c] ?? swept[c]?.worktrees ?? [],
-  });
-  const waitingTargets = (p: Project) => findWaiting(p, projectRows(p), allQueue, workers, (c) => folderPrs(p, c));
-  const waiting = (p: Project) => {
-    const t = waitingTargets(p);
-    return { questions: t.questions.length, prs: t.prs.length, blocked: t.blocked };
-  };
-  // How far each thing that can turn blue has come (`unreadKey` → rank), by project: a session or queue
-  // worker is 1 once it stops working (it has replied), a queue item `itemRank`.
-  const ranks = (p: Project): [string, number][] => [
-    ...projectRows(p).flatMap((r) =>
-      r.session
-        ? [[unreadKey.session(r.key), r.session.working ? 0 : 1] as [string, number]]
-        : [],
-    ),
-    ...allQueue.filter((i) => i.project_id === p.id).map((i): [string, number] => [unreadKey.item(i.id), itemRank(i)]),
-    ...workers.filter((i) => i.project_id === p.id && i.worker_pane).map((i): [string, number] => [unreadKey.worker(i.id), i.agent_working ? 0 : 1]),
-  ];
-  const allRanks = active.flatMap(ranks);
-  // The rank the user last saw of each key, stored so what changed while the app was closed is still blue. A key seen
-  // for the first time is taken as seen; a rank that falls (an agent working again) is too, so its next rise shows.
-  // shortcut: keys of things gone from the lists stay stored; prune them if the stored list grows large.
-  // Kept in the database's settings table, so the Mac's window and the phone agree; null until the first load answers,
-  // so nothing is taken as seen for the first time before the stored ranks are known.
-  const [seen, setSeen] = useState<Record<string, number> | null>(null);
-  const [seenError, setSeenError] = useState<string | null>(null);
-  // Bumped by each save, so a load that started before it cannot put back the ranks from before it.
-  const seenSaves = useRef(0);
-  // Read again every 5 s, so what another device opened stops being blue here too.
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () => {
-      const n = seenSaves.current;
-      shown()
-        .then(() => invoke<Record<string, number> | null>("get_seen"))
-        .then(
-          (s) => {
-            if (stopped || n !== seenSaves.current) return;
-            const next = s ?? {};
-            setSeen((old) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next));
-            setSeenError((e) => (e?.startsWith("Could not load") ? null : e));
-          },
-          (e) => !stopped && e !== UNREACHABLE && setSeenError(`Could not load which items were already read: ${e}`),
-        )
-        .then(() => void (!stopped && (timer = setTimeout(load, 5000))));
-    };
-    load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, []);
-  // What is open now is seen as it changes: the selected session and the open queue item. Opening an item's pull
-  // request does not: the two change apart, so the item's dot goes only when the item is opened.
-  const opened = new Set<string>();
-  if (briefId !== null) opened.add(unreadKey.item(briefId)).add(unreadKey.worker(briefId));
-  if (selectedId && view && view.pr === undefined && view.file === undefined && view.artifact === undefined) opened.add(unreadKey.session(view.session));
-  const ranksKey = JSON.stringify([allRanks, [...opened]]);
-  useEffect(() => {
-    if (!seen) return;
-    const changed: Record<string, number> = {};
-    for (const [k, r] of allRanks) if (seen[k] === undefined || r < seen[k] || (opened.has(k) && r !== seen[k])) changed[k] = r;
-    if (!Object.keys(changed).length) return;
-    seenSaves.current++;
-    // Only the changed keys are sent; the back end merges them into the stored ranks.
-    invoke("save_seen", { changed }).then(
-      () => setSeenError(null),
-      (e) => setSeenError(`Could not save which items were already read: ${e}`),
-    );
-    setSeen({ ...seen, ...changed });
-  }, [ranksKey, seen]);
-  const unread = (p: Project) => new Set(ranks(p).flatMap(([k, r]) => (r > 0 && seen?.[k] !== undefined && r > seen[k] ? [k] : [])));
-  // Every sidebar project's folders, checked one after another every 5 minutes, from when the
-  // projects have loaded, for open pull requests (a Dependabot one, and those ready to merge); kept in memory.
-  // The open project reads its session panel's own list instead, which it refreshes every 5 s.
-  const sweepCwds = useRef<string[]>([]);
-  sweepCwds.current = [...new Set(active.flatMap((p) => projectRows(p).flatMap((r) => r.cwds)))];
-  const projectsLoaded = projects.length > 0;
-  useEffect(() => {
-    if (!projectsLoaded) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const sweep = async () => {
-      for (const cwd of sweepCwds.current) {
-        if (stopped) return;
-        // A folder that is not a GitHub repository, or a failed call, counts as none.
-        const found = await shown()
-          .then(() => Promise.all([invoke<PullRequest[]>("swept_pull_requests", { cwd }), invoke<Repo>("git_repo", { cwd })]))
-          .catch(() => null);
-        setSwept(({ [cwd]: _, ...s }) => (found ? { ...s, [cwd]: { prs: found[0], worktrees: found[1].worktrees } } : s));
-      }
-      if (!stopped) timer = setTimeout(sweep, 5 * 60_000);
-    };
-    sweep();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [projectsLoaded]);
-  // A tapped notification's target, once the projects have loaded: its project's queue, the pull request in the
-  // project's checkout of its repository, or the queue worker that asked; only the project when that is not found,
-  // nothing when the project is not.
-  const [target, setTarget] = useState(readTarget);
-  useEffect(() => {
-    const changed = () => setTarget(readTarget());
-    addEventListener(TARGET_EVENT, changed);
-    return () => removeEventListener(TARGET_EVENT, changed);
-  }, []);
-  useEffect(() => {
-    if (!target || !projectsLoaded) return;
-    setTarget(null);
-    const t = new URLSearchParams(target);
-    const p = active.find((p) => p.id === t.get("project"));
-    const pr = Number(t.get("pr"));
-    const repo = t.get("repo") ?? "";
-    const item = Number(t.get("item"));
-    (async () => {
-      if (p) {
-        const cwd =
-          Number.isSafeInteger(pr) && pr > 0 && /^[\w.-]+\/[\w.-]+$/.test(repo)
-            ? await invoke<string | null>("checkout_folder", { paths: p.project_contexts.map((f) => f.path), repo }).catch(() => null)
-            : null;
-        setSelectedId(p.id);
-        if (Number.isSafeInteger(item) && item > 0) {
-          // The worker's own terminal: the project's last view may be an agent with none to answer in. A view
-          // still being restored would close it, so that restore is dropped.
-          viewLoading.current = null;
-          briefNext.current = item;
-          setBriefId(item);
-          setShowBrief(false);
-          setView(null);
-        } else {
-          setView(cwd ? { session: "project", pr, cwd } : null);
-          restoreView(p.id);
-        }
-        setAssistantShown(false);
-        if (navNow.current) history.back();
-      }
-      // Not one that came in meanwhile.
-      try {
-        if (readTarget() === target) sessionStorage.removeItem(TARGET_KEY);
-      } catch {}
-    })();
-  }, [target, projectsLoaded]);
-  // One terminal per tmux session behind a row, opened as soon as it appears.
-  const terminals = [...new Set(active.flatMap((p) => projectRows(p).flatMap((r) => (r.tmux ? [r.tmux] : []))))];
-  const viewRow = selected && view ? projectRows(selected).find((r) => r.key === view.session) : undefined;
-  const viewSession = viewRow?.session;
-  // A link clicked in the shown terminal: a GitHub pull request opens in the pull request view when a folder of the
-  // terminal's row, or else of its project, is a checkout of that repository; a queue item link opens the item's brief
-  // in its project, nothing when the item is gone; anything else opens in the browser.
-  function openQueueLink(url: string) {
-    if (!url.startsWith(QUEUE_LINK)) return false;
-    const id = url.slice(QUEUE_LINK.length).replace(/[/?#].*/, "");
-    const item = allQueue.find((i) => String(i.id) === id);
-    if (!item) {
-      void openArchived(Number(id));
-      return true;
-    }
-    setShowBrief(true);
-    if (item.project_id === selectedId) setBriefId(item.id);
-    else {
-      briefNext.current = item.id;
-      setSelectedId(item.project_id);
-      setView(null);
-    }
-    return true;
-  }
-  // An item not in any live queue: its project's archive, opened on it; nothing when no project has it. The selected
-  // project is searched first, since the page does not know which project an archived item belongs to.
-  async function openArchived(id: number) {
-    if (!Number.isSafeInteger(id)) return;
-    const order = [...active].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
-    for (const p of order) {
-      const found = (await invoke<ArchivedItem[]>("list_archived_queue", { project: p.id, deleted: true }).catch(() => [])).find((i) => i.id === id);
-      if (!found) continue;
-      setArchiveTarget({ id, deleted: !!found.deleted });
-      if (p.id !== selectedId) {
-        setSelectedId(p.id);
-        setView(null);
-      }
-      if (phoneLayout.matches) openQueue();
-      return;
-    }
-  }
-  // A GitHub pull request link opens in the pull request view: in the shown row when a folder of the row, or else of
-  // its project, is a checkout of the repository; else in the project row of the first project with such a folder, the
-  // open project first. With no such folder, or on the phone, or for any other link, it opens in the browser.
-  async function openPrLink(url: string) {
-    const pr = url.match(PR_LINK);
-    if (pr && !isRemote) {
-      const number = Number(pr[2]);
-      const checkout = (paths: string[]) => invoke<string | null>("checkout_folder", { paths, repo: pr[1] }).catch(() => null);
-      if (selected && viewRow) {
-        const cwd = await checkout([...viewRow.cwds, ...selected.project_contexts.map((f) => f.path)]);
-        if (cwd) return setView({ session: viewRow.key, pr: number, cwd });
-      }
-      const order = [...active].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId));
-      for (const p of order) {
-        const cwd = await checkout(p.project_contexts.map((f) => f.path));
-        if (!cwd) continue;
-        if (p.id !== selectedId) setSelectedId(p.id);
-        setView({ session: "project", pr: number, cwd });
-        return closeQueue();
-      }
-    }
-    invoke("open_url", { url }).catch(() => {});
-  }
-  // Queue item and pull request links clicked outside App (markdown, the queue, the setup terminal), through openLink.
-  const queueLink = useRef(openQueueLink);
-  queueLink.current = openQueueLink;
-  const prLink = useRef(openPrLink);
-  prLink.current = openPrLink;
-  useEffect(() => {
-    const queueClicked = (e: Event) => queueLink.current((e as CustomEvent<string>).detail);
-    const prClicked = (e: Event) => void prLink.current((e as CustomEvent<string>).detail);
-    addEventListener(QUEUE_LINK_EVENT, queueClicked);
-    addEventListener(PR_LINK_EVENT, prClicked);
-    return () => {
-      removeEventListener(QUEUE_LINK_EVENT, queueClicked);
-      removeEventListener(PR_LINK_EVENT, prClicked);
-    };
-  }, []);
-  function openTerminalLink(url: string) {
-    if (!openQueueLink(url)) void openPrLink(url);
-  }
+  const { waitingTargets, waiting, unread, seenError } = useWaiting({ projectRows, selectedId, swept, allQueue, workers, active, briefId, view });
+  const { projectsLoaded } = usePrSweep({ projects, active, projectRows, setSwept });
+  const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
   // Ignores a second click until the first is saved, so both cannot send the same value.
   const qualitySaving = useRef(new Set<string>());
   async function toggleQuality(p: Project) {
