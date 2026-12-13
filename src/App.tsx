@@ -362,7 +362,7 @@ export default function App() {
   const busyProjects = projectCalls.busy;
   const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects: setLoadedProjects, setDialog, setLoadError, loadStarted: projectCalls.loadStarted, loadLanded: projectCalls.loadLanded });
   // Runs `cmd` on project `id`, showing `change` at once; an error puts the project back and goes to `onError`, else
-  // to the sidebar's load error. False if it failed, or a command already runs on the project.
+  // to the sidebar's project error. False if it failed, or a command already runs on the project.
   const projectCall = (id: string, cmd: string, args: Record<string, unknown>, change: Partial<Project>, onError?: (message: string) => void) =>
     projectCalls.run({ cmd, args: { id, ...args }, key: id, expect: patchProject(id, change), onError });
   // A project command for a form that shows its own error: throws the command's error, or says another one is running.
