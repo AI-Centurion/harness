@@ -599,3 +599,12 @@ fn usage_counts_tokens_once_tools_by_program_and_time_mid_turn() {
     assert_eq!(u.tools.into_iter().collect::<Vec<_>>(), [(("Bash".into(), "cargo".into()), 1), (("Read".into(), String::new()), 1)]);
     assert_eq!(unix_secs("1970-01-02T00:01:01.5Z"), Some(86_461.5));
 }
+
+#[test]
+fn blocked_reason_puts_a_question_then_a_failure_then_a_missing_report() {
+    assert_eq!(blocked_reason(false, None, false, false), None);
+    assert_eq!(blocked_reason(false, None, false, true).as_deref(), Some("Stopped without a report"));
+    assert_eq!(blocked_reason(true, Some("server_error"), false, true).as_deref(), Some("Waiting for your answer"));
+    assert_eq!(blocked_reason(false, Some("server_error"), false, true).as_deref(), Some("Stopped by an error (server error)"));
+    assert_eq!(blocked_reason(false, Some("rate_limit"), false, true).as_deref(), Some("Stopped at its usage limit"));
+}
