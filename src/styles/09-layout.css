@@ -34,7 +34,7 @@ body.resizing {
     --sidebar-w: 0px;
   }
 
-  .app.sidebar-closed aside,
+  .app.sidebar-closed .sidebar,
   .app.queue-closed .queue {
     display: none;
   }
