@@ -71,6 +71,85 @@ export function queueBusy(busy: ReadonlyMap<string, string>, project: string | n
   return { items, project: busy.has(`project:${project}`) };
 }
 
+// Saves which dialogs and panels are open, so a reload opens them again. The queue drawer counts only in the layout
+// that has one. Storage that refuses the write leaves them unsaved.
+function useSaveOpen({ dialog, settings, pair, newItem, archived, queue }: Open) {
+  useEffect(() => {
+    try {
+      const open: Open = { dialog, settings, pair, newItem, archived, queue: queue && queueLayout.matches };
+      localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+    } catch {}
+  }, [dialog, settings, pair, newItem, archived, queue]);
+}
+
+// What one load of project `project`'s queue returns: its items, the project ahead of it, every project's items, its
+// pause and its working limit.
+type QueueLoad = [QueueItem[], [string, number] | null, QueueItem[], boolean, [number, number]];
+
+// Loads project `project`'s queue while the window shows, then every 2 seconds, and again from the start when `reload`
+// changes. `started` numbers each load as it starts; `landed` gets its data and number, `failed` the error's message,
+// except when the Mac cannot be reached. Nothing is reported once the project changes or the queue closes.
+function usePollQueue(project: string | null, reload: number, on: { started: () => number; landed: (data: QueueLoad, load: number) => void; failed: (message: string) => void }) {
+  useEffect(() => {
+    if (!project) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        await shown();
+        const loadNumber = on.started();
+        const data = await Promise.all([
+          poll<QueueItem[]>("list_queue", { project }),
+          poll<[string, number] | null>("queue_ahead", { project }),
+          poll<QueueItem[]>("list_all_queue"),
+          poll<boolean>("queue_paused", { project }),
+          poll<[number, number]>("queue_working_limit", { project }),
+        ]);
+        if (!stopped) on.landed(data, loadNumber);
+      } catch (e) {
+        if (!stopped && e !== UNREACHABLE) on.failed(String(e));
+      }
+      if (!stopped) timer = setTimeout(load, 2000);
+    };
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [project, reload]);
+}
+
+// A clarify item's conversation, which puts the triager's questions to the user: selecting the item shows it.
+function findClarifyTalk(item: QueueItem | undefined, workers: QueueItem[]) {
+  if (item?.state !== "clarify") return undefined;
+  return workers.find((w) => w.state === "talking" && w.parent_id === item.id && w.spawn_kind === "clarify");
+}
+
+// The worker the opened item `id` shows: the worker itself, the item's clarify conversation, or the item while it works,
+// also when its project's queue is not loaded yet.
+function findOpenWorker(id: number | null, item: QueueItem | undefined, clarifyTalk: QueueItem | undefined, workers: QueueItem[]) {
+  return workers.find((i) => i.id === id) ?? clarifyTalk ?? (item && hasWorker(item) ? item : undefined);
+}
+
+// A Claude Code dialog in worker pane `pane`, such as a choice of model, which its transcript never holds: asked every
+// 2 seconds, null while there is none or no pane. An answer that comes after the pane changed is dropped.
+function useWorkerAsked(pane: string | null | undefined) {
+  const [asked, setAsked] = useState<Asked | null>(null);
+  useEffect(() => {
+    setAsked(null);
+    if (!pane) return;
+    let stopped = false;
+    const load = () => invoke<Asked | null>("pane_dialog", { pane }).then((a) => !stopped && setAsked(a), () => {});
+    load();
+    const timer = setInterval(load, 2000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [pane]);
+  return asked;
+}
+
 export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId }: {
   wasOpen: Open;
   dialog: Open["dialog"];
@@ -103,12 +182,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const busy = useMemo(() => queueBusy(optimistic.busy, contextId), [optimistic.busy, contextId]);
   const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "review", "talking"].includes(i.state)), [allQueue]);
   const [newItemOpen, setNewItemOpen] = useState(wasOpen.newItem);
-  useEffect(() => {
-    try {
-      const open: Open = { dialog, settings: settingsOpen, pair: pairOpen, newItem: newItemOpen, archived: archivedOpen, queue: queueOpen && queueLayout.matches };
-      localStorage.setItem(OPEN_KEY, JSON.stringify(open));
-    } catch {}
-  }, [dialog, settingsOpen, pairOpen, newItemOpen, archivedOpen, queueOpen]);
+  useSaveOpen({ dialog, settings: settingsOpen, pair: pairOpen, newItem: newItemOpen, archived: archivedOpen, queue: queueOpen });
   const openNewItem = () => (setQueueError(null), setNewItemOpen("item"));
   // The keyboard shortcuts' effect has empty deps, so it reads the current opener through a ref. talk: the New chat dialog.
   const openNewItemRef = useRef<(talk?: boolean) => void>(() => {});
@@ -134,54 +208,16 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   }, [selectedId, view]);
   // Another project's pause must not show, even for a moment, before this project's state loads.
   useEffect(() => (setQueueError(null), setLoadedPaused(false)), [contextId]);
-  useEffect(() => {
-    if (!contextId) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = async () => {
-      try {
-        await shown();
-        const loadNumber = optimistic.loadStarted();
-        const [q, a, w, p, l] = await Promise.all([
-          poll<QueueItem[]>("list_queue", { project: contextId }),
-          poll<[string, number] | null>("queue_ahead", { project: contextId }),
-          poll<QueueItem[]>("list_all_queue"),
-          poll<boolean>("queue_paused", { project: contextId }),
-          poll<[number, number]>("queue_working_limit", { project: contextId }),
-        ]);
-        if (!stopped) (setLoadedQueue(q), setQueueAhead(a), setAllQueue(w), setLoadedPaused(p), setLoadedLimit(l), setQueueListError(null), optimistic.loadLanded(loadNumber));
-      } catch (e) {
-        if (!stopped && e !== UNREACHABLE) setQueueListError(`The queue could not be loaded: ${String(e)}`);
-      }
-      if (!stopped) timer = setTimeout(load, 2000);
-    };
-    load();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [contextId, queueReload]);
+  usePollQueue(contextId, queueReload, {
+    started: optimistic.loadStarted,
+    landed: ([q, a, w, p, l], loadNumber) => (setLoadedQueue(q), setQueueAhead(a), setAllQueue(w), setLoadedPaused(p), setLoadedLimit(l), setQueueListError(null), optimistic.loadLanded(loadNumber)),
+    failed: (message) => setQueueListError(`The queue could not be loaded: ${message}`),
+  });
   const queueHere = queue.filter((i) => i.project_id === contextId);
   const briefItem = queueHere.find((i) => i.id === briefId);
-  // A clarify item's conversation, which puts the triager's questions to the user: selecting the item shows it.
-  const clarifyTalk = briefItem?.state === "clarify" ? workers.find((w) => w.state === "talking" && w.parent_id === briefItem.id && w.spawn_kind === "clarify") : undefined;
-  // The open worker, also when its project's queue is not loaded yet.
-  const openWorker = showBrief ? undefined : workers.find((i) => i.id === briefId) ?? clarifyTalk ?? (briefItem && hasWorker(briefItem) ? briefItem : undefined);
-  // A Claude Code dialog in the open worker's pane, such as a choice of model, which its transcript never holds.
-  const workerPane = openWorker?.worker_pane;
-  const [workerAsked, setWorkerAsked] = useState<Asked | null>(null);
-  useEffect(() => {
-    setWorkerAsked(null);
-    if (!workerPane) return;
-    let stopped = false;
-    const load = () => invoke<Asked | null>("pane_dialog", { pane: workerPane }).then((a) => !stopped && setWorkerAsked(a), () => {});
-    load();
-    const timer = setInterval(load, 2000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [workerPane]);
+  const clarifyTalk = findClarifyTalk(briefItem, workers);
+  const openWorker = showBrief ? undefined : findOpenWorker(briefId, briefItem, clarifyTalk, workers);
+  const workerAsked = useWorkerAsked(openWorker?.worker_pane);
   const projectWorkers = workers.filter((w) => w.project_id === selectedId);
   const workerRows: Worker[] = workers.filter((w) => w.project_id === contextId).map((w) => ({ ...w, label: (w.state !== "talking" && w.branch) || itemTitle(w) }));
   // Runs a queue command, showing the change it should make at once, then loads the queue again; false, with the error
