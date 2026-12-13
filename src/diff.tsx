@@ -1007,43 +1007,44 @@ function MergedMark() {
   );
 }
 
-function ChecksMark({ checks, conflict, gap, locked = false }: { checks: PullRequest["checks"]; conflict: boolean; gap: boolean; locked?: boolean }) {
-  if (conflict) {
-    const label = checks.state === "failed" ? `Has conflicts. Checks failed: ${checks.failing.join(", ")}` : "Has conflicts";
-    return (
-      <svg className="mark failed" viewBox="0 0 12 12" role="img" aria-label="Has conflicts" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <title>{label}</title>
-        <path d="M6 1.5L11 10.5H1zM6 5v2.3M6 9h0" />
-      </svg>
-    );
-  }
-  if (checks.state === "pending" || checks.state === "none") return gap ? <span className="mark" /> : null;
-  const passed = checks.state === "passed";
-  const label = passed ? "Checks passed" : `Checks failed: ${checks.failing.join(", ")}`;
-  const mark = (
-    <svg
-      className={passed ? "mark passed" : "mark failed"}
-      viewBox="0 0 12 12"
-      role="img"
-      aria-label={passed ? "Checks passed" : "Checks failed"}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <title>{label}</title>
-      {passed ? <path d="M2 6.5l2.8 2.8L10 3" /> : <path d="M6 1.5L11 10.5H1zM6 5v2.3M6 9h0" />}
-    </svg>
-  );
-  if (!(passed && locked)) return mark;
-  const lockLabel = "Checks passed. Merge blocked by a required review or branch rule";
+// The path of the warning triangle, shown for a merge conflict and for failing checks.
+const WARNING_PATH = "M6 1.5L11 10.5H1zM6 5v2.3M6 9h0";
+
+// One 12-pixel stroked icon of the checks mark: green ("passed") or red ("failed"), with a name for screen readers and
+// a tooltip.
+function MarkIcon({ tone, label, tooltip, path }: { tone: "passed" | "failed"; label: string; tooltip: string; path: string }) {
   return (
-    <svg className="mark passed" viewBox="0 0 12 12" role="img" aria-label={lockLabel} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <title>{lockLabel}</title>
-      <path d="M1.5 5.5h9v5.5h-9zM3.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2M4 8.3l1.4 1.4L8 7" />
+    <svg className={`mark ${tone}`} viewBox="0 0 12 12" role="img" aria-label={label} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <title>{tooltip}</title>
+      <path d={path} />
     </svg>
   );
+}
+
+function ConflictMark({ checks }: { checks: PullRequest["checks"] }) {
+  const tooltip = checks.state === "failed" ? `Has conflicts. Checks failed: ${checks.failing.join(", ")}` : "Has conflicts";
+  return <MarkIcon tone="failed" label="Has conflicts" tooltip={tooltip} path={WARNING_PATH} />;
+}
+
+function FailedChecksMark({ failing }: { failing: string[] }) {
+  return <MarkIcon tone="failed" label="Checks failed" tooltip={`Checks failed: ${failing.join(", ")}`} path={WARNING_PATH} />;
+}
+
+function PassedChecksMark() {
+  return <MarkIcon tone="passed" label="Checks passed" tooltip="Checks passed" path="M2 6.5l2.8 2.8L10 3" />;
+}
+
+// Checks passed, but GitHub blocks the merge: a padlock with a tick on it.
+function BlockedMergeMark() {
+  const label = "Checks passed. Merge blocked by a required review or branch rule";
+  return <MarkIcon tone="passed" label={label} tooltip={label} path="M1.5 5.5h9v5.5h-9zM3.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2M4 8.3l1.4 1.4L8 7" />;
+}
+
+function ChecksMark({ checks, conflict, gap, locked = false }: { checks: PullRequest["checks"]; conflict: boolean; gap: boolean; locked?: boolean }) {
+  if (conflict) return <ConflictMark checks={checks} />;
+  if (checks.state === "pending" || checks.state === "none") return gap ? <span className="mark" /> : null;
+  if (checks.state !== "passed") return <FailedChecksMark failing={checks.failing} />;
+  return locked ? <BlockedMergeMark /> : <PassedChecksMark />;
 }
 
 type RunResult = "running" | "passed" | "failed" | "skipped" | "cancelled";
