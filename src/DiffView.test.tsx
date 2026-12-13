@@ -2,7 +2,7 @@
 // the pull request, and which commands its buttons send.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { DiffView } from "./diff";
 import { QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem } from "./util";
 
@@ -57,7 +57,7 @@ const file = (over: Record<string, unknown> = {}) => ({ path: "a.txt", from: "a.
 const worker = (id: number, over: Partial<QueueItem> = {}) =>
   ({ id, text: `item ${id}`, description: null, state: "working", branch: "feat-x", worker_pane: `%${id}`, step: null, agent_working: false, deklonk: null, kind: null, merged_prs: [], ...over }) as unknown as QueueItem;
 
-let on: { onMerged: ReturnType<typeof vi.fn>; onOpenPr: ReturnType<typeof vi.fn>; onSent: ReturnType<typeof vi.fn>; onWorker: ReturnType<typeof vi.fn> };
+let on: { onMerged: Mock<() => void>; onOpenPr: Mock<(number: number) => void>; onSent: Mock<() => void>; onWorker: Mock<(id: number) => void> };
 function view(props: Props = {}) {
   on = { onMerged: vi.fn(), onOpenPr: vi.fn(), onSent: vi.fn(), onWorker: vi.fn() };
   return render(<DiffView project="p" cwd="/src/widgets" number={5} workers={[]} production={false} multi={false} {...on} {...props} />);
