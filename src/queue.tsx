@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { invoke, isRemote } from "./transport";
+import { invoke } from "./transport";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
@@ -258,7 +258,7 @@ function QueuePrLink({ item, onPr }: { item: QueueItem; onPr: (number: number, c
       href={item.pr_url ?? undefined}
       onClick={(e) => {
         e.preventDefault();
-        if (item.pr_folder && !isRemote) onPr(item.pr_number!, item.pr_folder);
+        if (item.pr_folder) onPr(item.pr_number!, item.pr_folder);
         else if (item.pr_url) openLink(item.pr_url, e.metaKey);
       }}
     >
@@ -333,20 +333,24 @@ function tileTitle(item: QueueItem, unread: Set<string>) {
 // An item's pull request: in Harness when its folder, or another folder that is a checkout of its repository, is on
 // this Mac, else in the browser.
 function openItemPr(item: QueueItem, onPr: (number: number, cwd: string) => void) {
-  if (item.pr_folder && !isRemote) onPr(item.pr_number!, item.pr_folder);
+  if (item.pr_folder) onPr(item.pr_number!, item.pr_folder);
   else if (item.pr_url) openLink(item.pr_url);
 }
 
-// A click on the card: a working item shows its pull request, or its agent until it has one; any other item its brief.
+// A click on the card: an item whose agent asks the user or works opens that agent, or the conversation that asks
+// the triager's questions; an item whose work is done opens its pull request; any other item opens its brief.
 function showItem(item: QueueItem, env: RowContext) {
-  if (!hasWorker(item)) env.onOpen(item.id, true);
-  else if (item.pr_number) openItemPr(item, env.onPr);
-  else env.onOpen(item.id);
+  if (item.state === "clarify" || item.state === "working") env.onOpen(item.id);
+  else if (item.pr_number && (item.state === "checks" || item.state === "review")) openItemPr(item, env.onPr);
+  else if (item.state === "checks") env.onOpen(item.id);
+  else env.onOpen(item.id, true);
 }
 
 function showItemHint(item: QueueItem) {
-  if (!hasWorker(item)) return "Show the brief";
-  return item.pr_number ? "Show the pull request" : "Show the agent";
+  if (item.state === "clarify") return "Show the conversation";
+  if (item.state === "working") return "Show the agent";
+  if ((item.state === "checks" || item.state === "review") && item.pr_number) return "Show the pull request";
+  return item.state === "checks" ? "Show the agent" : "Show the brief";
 }
 
 // The running items a queued item waits for, as pick-up decides it (queue.rs `to_start`): their briefs change the
@@ -1244,13 +1248,13 @@ function ClarifyReason({ item }: { item: QueueItem }) {
     return (
       <>
         <h3>The brief was wrong</h3>
-        <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Select the item in Clarify to open that conversation.</p>
+        <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Starting the conversation…</p>
       </>
     );
   return (
     <>
       <h3>Questions for you</h3>
-      <p className="muted">The triager found this item unclear. A conversation asks you its questions, writes your answers into the item's text with you and sends it back to triage. Select the item in Clarify to open that conversation.</p>
+      <p className="muted">The triager found this item unclear. A conversation asks you its questions, writes your answers into the item's text with you and sends it back to triage. Starting the conversation…</p>
     </>
   );
 }
