@@ -210,7 +210,7 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   const { onView, onPrs } = panel({ cwds: [cwd] });
   await screen.findByText("#2 b2");
   await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
-  expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3"]);
+  expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3", "#6 b6"]);
   expect(marks("#2 b2")).toEqual(["Ready to merge", "Checks passed", "Would merge by itself: small and green"]);
   expect(marks("#5 b5")).toEqual(["Merged"]);
   expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
@@ -224,8 +224,9 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   expect(prButton("#5 b5").parentElement!.className).toBe("stripe");
   expect(prButton("#2 b2").parentElement!.title).toBe("Title 2");
   expect(screen.getByText("No shared files", { selector: ".pr-branch .label" }).closest("li")!.title).toBe("No shared files");
-  // Shown only past the first five rows, and #6 is the sixth.
-  expect(screen.getByText("1 more…")).toBeTruthy();
+  // #6 is the sixth row and is listed with no button to reveal it.
+  expect(screen.getByText("#6 b6")).toBeTruthy();
+  expect(screen.queryByText(/more…/)).toBeNull();
   expect(onPrs).toHaveBeenCalledWith(cwd, expect.arrayContaining([expect.objectContaining({ number: 6 })]));
   fireEvent.click(prButton("#2 b2"));
   expect(onView).toHaveBeenCalledWith({ session: "p", pr: 2, cwd });
@@ -416,34 +417,34 @@ test("an error clears once the folder answers", async () => {
   }
 });
 
-test("more than five rows fold behind N more…; Show fewer folds them back", async () => {
-  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { checks: { state: "passed", failing: [] } })) });
-  panel();
+test("every involved pull request is listed with no more… button; Show all adds the others and Show fewer hides them", async () => {
+  backend({
+    pull_requests: () => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => pr(i, { involved: i <= 7, checks: { state: "passed", failing: [] } })),
+  });
+  panel({ worktreePrsOnly: true });
   await screen.findByText("#1 b1");
-  expect(prList()).toHaveLength(6);
-  const more = screen.getByText("2 more…").closest("button")!;
-  expect(more.getAttribute("aria-expanded")).toBe("false");
-  expect(more.disabled).toBe(false);
-  expect(more.title).toBe("");
-  expect(more.querySelector("span.mark")).toBeTruthy();
-  fireEvent.click(more);
   expect(prList()).toHaveLength(8);
+  expect(screen.queryByText(/more…/)).toBeNull();
+  expect(screen.queryByText("#8 b8")).toBeNull();
+  const all = screen.getByText("Show all").closest("button")!;
+  expect(all.getAttribute("aria-expanded")).toBe("false");
+  expect(all.querySelector("span.mark")).toBeTruthy();
+  fireEvent.click(all);
+  expect(prList()).toHaveLength(10);
+  expect(screen.getByText("#9 b9")).toBeTruthy();
   const fewer = screen.getByText("Show fewer").closest("button")!;
   expect(fewer.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(fewer);
-  expect(prList()).toHaveLength(6);
+  expect(prList()).toHaveLength(8);
+  expect(screen.queryByText("#8 b8")).toBeNull();
 });
 
-test("an open pull request past the first five keeps the list unfolded", async () => {
-  const cwd = folder("r");
-  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i)) });
-  panel({ cwds: [cwd], view: { session: "p", pr: 7, cwd } });
+test("with the involved-only option off, all pull requests list with no button", async () => {
+  backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: false })) });
+  panel();
   await screen.findByText("#1 b1");
-  expect(prList()).toHaveLength(8);
-  const fewer = screen.getByText("Show fewer").closest("button")!;
-  expect(fewer.disabled).toBe(true);
-  expect(fewer.title).toBe("The open pull request is past the first five");
-  expect(fewer.querySelector("span.mark")).toBeNull();
+  expect(screen.getByText("#7 b7")).toBeTruthy();
+  expect(screen.queryByText(/more…|Show all|Show fewer/)).toBeNull();
 });
 
 test("with only my pull requests on, the others come after Show all", async () => {
@@ -485,20 +486,18 @@ test("Dependabot's pull requests count as mine with the project's switch on", as
   expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
 });
 
-test("Show all shows past N more… and stays until the panel closes", async () => {
+test("Show all stays until the panel closes", async () => {
   backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: i < 7 })) });
   const r = panel({ worktreePrsOnly: true });
   await screen.findByText("#1 b1");
-  expect(screen.queryByText("Show all")).toBeNull();
-  fireEvent.click(screen.getByText("1 more…"));
   fireEvent.click(screen.getByText("Show all"));
-  expect(prList()).toHaveLength(8);
+  expect(screen.getByText("#7 b7")).toBeTruthy();
   // Folding the project closes the panel, which folds the list back.
   fireEvent.click(r.container.querySelector("button.name")!);
   fireEvent.click(r.container.querySelector("button.name")!);
   await settle();
-  expect(prList()).toHaveLength(6);
-  expect(screen.getByText("1 more…")).toBeTruthy();
+  expect(screen.queryByText("#7 b7")).toBeNull();
+  expect(screen.getByText("Show all")).toBeTruthy();
 });
 
 test("a closed panel fetches nothing", async () => {
