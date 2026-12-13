@@ -302,10 +302,11 @@
   margin: 0;
 }
 
+/* Edge to edge with the rows under it (`.queue-item` margins). */
 .queue-archive-search {
   display: block;
-  width: calc(100% - 24px);
-  margin: 8px 12px;
+  width: calc(100% - 16px);
+  margin: 8px 8px 4px;
 }
 
 /* In the Metrics list, an archived item's summary and the report it opens. */
