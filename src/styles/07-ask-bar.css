@@ -1,0 +1,28 @@
+/* Above every view of the selected project on the desktop layout; the phone layout has AskMenu's "⋯" in the top bar instead. */
+.ask-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+}
+
+/* The bar's left end; the buttons and the switch follow it. */
+.ask-project {
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
+.ask-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ask-status p {
+  margin: 0;
+}
+
+

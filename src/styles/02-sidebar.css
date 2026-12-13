@@ -1,0 +1,991 @@
+/* Sidebar tones tinted like --sidebar-bg; the Settings dialog, also in the aside, keeps the neutral ones. */
+.sidebar > :not(dialog) {
+  --bg: #141926;
+  --border: #343c50;
+  --hover: #283043;
+  --menu-bg: #252c3d;
+  --heading-bg: #141926;
+}
+
+/* Rows run edge to edge, so square them off and draw focus inside the column's clip. */
+.sidebar .list button:not([role^="menuitem"]) {
+  border-radius: 0;
+}
+
+.sidebar :focus-visible {
+  outline-offset: -2px;
+}
+
+.sidebar-top {
+  padding: 8px;
+  display: flex;
+  gap: 8px;
+}
+
+.sidebar-top > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.new {
+  width: 100%;
+  border-color: var(--border);
+  color: var(--muted); /* resting text of the name field, so it reads as a placeholder */
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sidebar > .list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* A project being dragged in the sidebar, and a line where it will land. */
+.list > .row.dragging {
+  opacity: 0.5;
+  touch-action: none;
+}
+
+.list > .row:is(.drop-before, .drop-after) {
+  position: relative;
+}
+
+/* Drawn above the row, so the selected row's band does not cover it. */
+.list > .row:is(.drop-before, .drop-after)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 1;
+}
+
+.list > .row.drop-before::before {
+  top: 0;
+}
+
+.list > .row.drop-after::before {
+  bottom: 0;
+}
+
+.row-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.row .name {
+  padding-left: 16px;
+  /* A long press drags the project on a phone, so it does not select the name or open the callout. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+span.name {
+  padding: 4px 8px;
+  color: var(--muted);
+}
+
+/* Under the project's name: its share of the Claude account's 5-hour limit, then of its weekly limit, 2px each. */
+.usage-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 16px 4px;
+}
+
+.usage-bars > div {
+  height: 2px;
+  background: var(--border);
+}
+
+.usage-bars span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* The whole row, so the band also runs behind the menu button to the column's edge. */
+.row-main:has(> .name[aria-current="true"]) {
+  background: var(--selected);
+}
+
+.more {
+  flex: none;
+  padding-right: 16px;
+  color: var(--muted);
+}
+
+/* Centred on the text line, without the panel icons' left padding. */
+.more .icon {
+  padding: 0;
+  vertical-align: middle;
+}
+
+/* Fixed, so the sidebar list's scroll clip does not cut it off; App.tsx sets left and top on opening.
+   Above the main area's sticky headings and terminal layers. */
+.menu {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  max-width: 300px;
+  padding: 4px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+/* Under the open menu, over everything else (the terminal's layers reach z-index 11). */
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+.menu hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Label on the left, the drawn switch on the right. */
+.menu [role="menuitemcheckbox"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* The Production switch: Prototype, switch, Production; the word for the state that is not chosen is muted. */
+.quality-switch,
+.menu .quality-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.quality-switch .off {
+  color: var(--muted);
+}
+
+/* At the right end of the project's bar, then its "?". */
+.quality-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.help {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  text-align: center;
+  line-height: 1;
+}
+
+/* Below the bar, right edge on the "?"'s; over the terminal's layers (they reach z-index 11). */
+.quality-row .tip {
+  display: none;
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 240px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.help:hover + .tip,
+.help:focus-visible + .tip {
+  display: block;
+}
+
+.sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Same trick as .panel: the gap stays inside the clip so a shut list has no height. */
+.sessions > :last-child {
+  margin-bottom: 4px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 1px 4px;
+  color: inherit;
+}
+
+/* Inset the text, not the row: .sessions has no padding so the row's background reaches both edges. */
+.sessions .line {
+  padding: 1px 16px 1px 26px;
+}
+
+.line[aria-current="true"] {
+  background: var(--selected);
+}
+
+.line .orb,
+.line .spinner,
+.line .hourglass {
+  flex: none;
+}
+
+.line .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The name's row: the name truncates, an agent's persona, model and tokens after it do not. */
+.line .top {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.line .top .who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.line .top .mark {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* The line under a pull request's row: its spinner under the row's mark (the row's 1px border + its padding, both 11px
+   wide), and what is running after it, on one line. */
+.pr-status {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 1px calc(28px + var(--depth, 0) * 14px);
+  color: var(--muted);
+}
+
+.pr-status .spinner {
+  flex: none;
+  margin-right: 0;
+}
+
+.pr-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* An agent's intent, on its own line under the name. */
+.line .intent {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* With the log's Trail switch on, a run of tool calls: one green box per call with the first letter of its tool's name,
+   wrapping when the line is full. */
+.log-steps {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.log-steps-label {
+  color: var(--muted);
+  margin-right: 0.4em;
+}
+
+.log-steps .step {
+  display: inline-block;
+  vertical-align: bottom;
+  white-space: nowrap;
+  margin-right: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--ok);
+  border-radius: 3px;
+  line-height: 13px;
+}
+
+/* An edit's box in its own colour; other tools keep the default. */
+.log-steps .step.edit {
+  border-color: var(--tool-edit);
+  color: var(--tool-edit);
+}
+
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.row-line {
+  display: flex;
+  align-items: center;
+}
+
+.row-line .line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A repository row's copy-address button, after its name: shown on hover or focus on a desktop, always on a phone. */
+.row-line .copy-address {
+  flex: none;
+  padding: 0 16px 0 4px;
+  line-height: 0;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.row-line:hover .copy-address,
+.row-line .copy-address:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .row-line .copy-address {
+    opacity: 1;
+  }
+}
+
+.start {
+  flex: none;
+  padding: 0 16px 0 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* How many questions and ready pull requests wait in a project, beside its name. */
+.waiting {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--badge);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* How many replies wait unseen in a project, shown after .waiting when both apply. */
+.unread {
+  background: var(--unread);
+}
+
+/* The row inside a project that needs the user: red (.dot) or blue (.dot.unread), with no number. */
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--badge);
+}
+
+.dot.unread {
+  background: var(--unread);
+}
+
+/* An agent has stopped until the user acts: the red count or dot pulses a ring, leaving the white number on solid red. */
+.waiting.blocked,
+.dot.blocked {
+  animation: blocked-pulse 1.4s ease-out infinite;
+}
+
+@keyframes blocked-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgb(220 38 38 / 0);
+  }
+}
+
+/* With motion reduced, a steady ring still tells it from plain red. */
+@media (prefers-reduced-motion: reduce) {
+  .waiting.blocked,
+  .dot.blocked {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--error-light);
+  }
+}
+
+/* The red and blue orbs sit in the gutter left of a row's first icon, so rows with and without them keep their icons lined up. */
+.gutter {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+}
+
+.gutter .dot,
+.queue.grid .queue-item .gutter .dot {
+  display: block;
+  margin: 0;
+}
+
+.line,
+.item.pr {
+  position: relative;
+}
+
+.item.pr > .gutter {
+  left: calc(4px + var(--depth, 0) * 14px);
+}
+
+.fable {
+  flex: none;
+  margin-left: 4px;
+  filter: grayscale(1) sepia(1) hue-rotate(180deg) saturate(2) brightness(0.95); /* colour emoji ignore `color`: tint 🧠 and 💪 to --icon */
+}
+
+/* The selected session's panel slides open: 0fr to 1fr animates to the content's height unmeasured. */
+.slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms ease;
+}
+
+.slide[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+/* Wraps so collapsed groups (.shut), moved after everything else, share rows at the foot; the rest take full rows.
+   The padding indents every row of chips to the rows' text; full rows pull back across it. */
+.panel {
+  min-height: 0;
+  overflow: hidden;
+  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  padding-left: 22px;
+}
+
+/* Specific enough to beat .panel h3's margin. */
+.panel > :not(.shut) {
+  flex: 0 0 calc(100% + 22px);
+  margin-left: -22px;
+  min-width: 0;
+}
+
+/* A collapsed group: its icon and count. */
+.panel > .shut {
+  flex: none;
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 3px 4px 3px 0;
+  padding: 1px 5px;
+  background: var(--heading-bg);
+  color: rgb(168 162 158 / 0.8); /* as .panel h3 */
+}
+
+.panel > .shut .icon {
+  margin: 0;
+  padding: 0;
+  color: color-mix(in srgb, var(--icon) 70%, var(--heading-bg));
+}
+
+.panel > .shut .dot {
+  display: inline-block;
+  margin: 0 0 0 3px;
+  vertical-align: middle;
+}
+
+.panel > .shut:hover {
+  color: var(--muted);
+}
+
+/* A margin, not padding, so it stays inside the clip and the shut panel has no height. */
+.panel > :last-child:not(.shut) {
+  margin-bottom: 4px;
+}
+
+.panel h3 {
+  margin: 6px 0 1px;
+  padding: 3px 16px 3px 27px; /* text in line with the session's; the band spans the column */
+  background: var(--heading-bg);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(168 162 158 / 0.8); /* --muted at 80%, so the band stays full strength */
+  display: flex;
+  align-items: center; /* the words, spinner and group icon on one line, the icon at the right end */
+}
+
+/* Dimmer than --icon, so the group icons do not pull the eye from the project's menu button. */
+.panel h3 .icon {
+  color: color-mix(in srgb, var(--icon) 70%, var(--heading-bg));
+}
+
+/* The words collapse the group; they keep the heading's look. */
+.panel h3 button {
+  padding: 0;
+  border: 0;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+}
+
+.panel h3 button:hover {
+  background: none;
+  color: var(--muted); /* full strength over the heading's 80%; the wave still lightens past it */
+}
+
+/* The sidebar draws focus inside its controls; these words have no padding, so draw it outside. */
+.panel h3 button:focus-visible {
+  outline-offset: 1px;
+}
+
+/* Ready, Repo or Branch: how the Pull requests list is grouped. The chosen one is at full strength. */
+.panel h3 .pr-grouping {
+  display: flex;
+  gap: 6px;
+  margin-left: 10px;
+}
+
+.panel h3 .pr-grouping button {
+  color: color-mix(in srgb, var(--muted) 60%, var(--heading-bg));
+}
+
+.panel h3 .pr-grouping button[aria-pressed="true"] {
+  color: var(--fg);
+}
+
+/* Negative margins keep the spinner from growing the heading's line. */
+.panel h3 .spinner {
+  margin: -3px 0 -3px 6px;
+  vertical-align: middle;
+}
+
+/* Each letter lightens a step in turn as a fetch starts, one pass of about 0.6 s. */
+.wave span {
+  animation: wave 0.3s ease-in-out;
+}
+
+@keyframes wave {
+  50% {
+    color: color-mix(in srgb, var(--muted) 50%, var(--fg));
+  }
+}
+
+.panel h3:not(:first-child) {
+  margin-top: 10px;
+}
+
+.panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.panel .muted {
+  margin: 0;
+  padding: 1px 16px 1px 27px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 16px 1px 27px; /* matches .sessions .line's 1px border + 26px padding */
+}
+
+.item .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The branch name over pull requests of several repositories that share it. */
+.item.pr-branch {
+  font-size: 11px;
+  color: var(--branch);
+}
+
+/* A Files group under its repo's heading. */
+.item.pr-branch.pr-group {
+  color: var(--muted);
+}
+
+.panel .line {
+  color: var(--agent);
+}
+
+.item.tree {
+  color: var(--tree);
+}
+
+/* A working tree under the agent that holds it, while Working trees is collapsed. */
+.item.nested-tree {
+  padding-left: 39px;
+}
+
+/* A working tree row sliding between its group and its agent. */
+::view-transition-group(*) {
+  animation-duration: 0.25s;
+  animation-timing-function: ease-in-out;
+}
+
+/* A folder's + or − in the file tree: in the row's left padding, so the names line up with the rows that have none. */
+.item .expand {
+  flex: none;
+  width: 10px;
+  margin-left: -16px;
+  padding: 0;
+  color: var(--muted);
+  line-height: 1;
+  text-align: center;
+}
+
+/* A working tree or context row's name: it shows or hides the row's files. */
+.item button.toggle {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+/* A file tree's rows, one step further in per folder (a button row has 1px less, as its border takes it). */
+.file-tree .item {
+  padding-left: calc(26px + var(--depth) * 12px);
+}
+
+/* Under a context heading (App.tsx `treeRows`) the trees and their files sit one step further in. */
+.item.tree.nested {
+  padding-left: 38px;
+}
+
+.nested-trees .file-tree .item {
+  padding-left: calc(38px + var(--depth) * 12px);
+}
+
+.file-tree-note.muted {
+  padding-left: calc(27px + var(--depth) * 12px);
+}
+
+.item.tree-file {
+  color: var(--file);
+}
+
+/* An artifact row: its main button shows the artifact in the main area, the button right after the name in the
+   browser. The row, not the button, carries the selected band, so it runs to the panel's edge. */
+.artifact-row {
+  display: flex;
+  padding-right: 15px;
+}
+
+.artifact-row:has(> .item[aria-current="true"]) {
+  background: var(--selected);
+}
+
+.artifact-row .item {
+  width: auto;
+  min-width: 0;
+  padding-right: 6px; /* .item's gap, as before a folder row's remove button */
+}
+
+/* A folder row's remove button (and an artifact row's open-in-browser button): right after the name, which
+   truncates before it; no taller than the row. */
+.item .remove,
+.artifact-row .remove,
+.agent-row .remove {
+  flex: none;
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+.item .remove .icon,
+.artifact-row .remove .icon,
+.agent-row .remove .icon {
+  padding: 0;
+}
+
+/* An agent row: its line, then the button that ends an agent right after the name, as in an artifact row.
+   The row, not the line, carries the selected band, so it runs to the panel's edge. */
+.agent-row {
+  display: flex;
+  padding-right: 15px;
+}
+
+.agent-row .line {
+  width: auto;
+  min-width: 0;
+  padding-right: 6px; /* .item's gap, as before an artifact row's button */
+}
+
+.agent-row:has(> .line[aria-current="true"]) {
+  background: var(--selected);
+}
+
+.item.pr {
+  color: var(--pr);
+  /* A pull request into another's branch sits under it, one step further in per level (App.tsx `nestPrs`). */
+  padding-left: calc(27px + var(--depth, 0) * 14px);
+}
+
+/* The title takes the free width, so the badges after it sit at the right edge on every row, wrapped or not. */
+.item.pr .label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A pull request I am involved in shows its whole title, as on the phone; the others stay on one line. */
+.item.pr.relevant .label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.item.file {
+  color: var(--file);
+}
+
+.item.artifact {
+  color: var(--artifact);
+}
+
+.item.branch {
+  color: var(--branch);
+}
+
+/* A pull request row is a button: the same box as the plain rows (1px border + 26px padding). */
+button.item {
+  width: 100%;
+  padding: 0 15px 0 26px;
+}
+
+/* A file under a context name (App.tsx `fileBlocks`), one step in from it. */
+button.item.nested {
+  padding-left: 38px;
+}
+
+.item[aria-current="true"] {
+  background: var(--selected);
+}
+
+/* Every other pull request is a shade lighter, so adjacent rows are easy to tell apart. On the li, so the
+   button's own hover and selected backgrounds paint over it. */
+.stripe {
+  background: color-mix(in srgb, var(--hover) 45%, transparent);
+}
+
+/* A pull request's checks mark, as wide as the spinner (8px plus its borders); .item's gap spaces it. */
+.item .spinner {
+  flex: none;
+  margin-right: 0;
+}
+
+.mark {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.mark.passed {
+  color: var(--ok);
+}
+
+.mark.failed {
+  color: var(--warn);
+}
+
+.mark.merged {
+  color: var(--icon);
+}
+
+.icon {
+  flex: none;
+  color: var(--icon); /* set on the svg itself, so it wins over the colour each row or button passes down */
+  margin-left: auto;
+  padding-left: 4px;
+  box-sizing: content-box;
+}
+
+/* The kind icon leads the row, next to the state mark, instead of sitting at the far end. */
+.line > .icon:first-child {
+  margin-left: 0;
+  padding: 0 6px 0 0;
+}
+
+/* A second icon sits beside the first instead of sharing the free space with it. */
+.icon + .icon {
+  margin-left: 0;
+}
+
+/* The robot head (an agent) is always green and the chat bubble (a conversation) always orange, wherever they appear:
+   after, and as specific as, the rules that dim the icons of a heading. */
+svg.icon.agent-icon {
+  color: var(--ok);
+}
+
+svg.icon.chat-icon {
+  color: var(--warn);
+}
+
+.spinner {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border: 1.5px solid var(--muted);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Same footprint as .orb so the name does not move. */
+.hourglass {
+  display: inline-block;
+  width: 8px;
+  margin-right: 6px;
+  font-size: 8px;
+  line-height: 1;
+  text-align: center;
+}
+
+/* A full ring, thinner and darker than the spinner's open one. */
+.ring {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border: 1px solid #6b6b6e;
+  border-radius: 50%;
+}
+
+/* A still open ring, still distinct from the filled green dot. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
+  .slide {
+    transition: none;
+  }
+
+  .wave span {
+    animation: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+.archived {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.archived-head {
+  margin: 0 8px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.disclosure {
+  color: var(--muted);
+}
+
+.pair-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.unarchive {
+  flex: none;
+  padding-right: 16px;
+  color: var(--muted);
+}
+
+.field .error,
+.error {
+  margin: 4px 8px;
+  color: var(--error);
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+li.muted,
+.version {
+  padding: 4px 16px;
+}
+
+.version {
+  font-size: 11px;
+  background: var(--version-bg);
+}
+

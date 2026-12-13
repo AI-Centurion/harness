@@ -1,0 +1,388 @@
+/* The phone's "Can't connect" screen (Offline.tsx) and its "Finish setting up" page (main.tsx): the whole viewport, inside the safe areas. */
+.offline {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+    calc(20px + env(safe-area-inset-left));
+  color: var(--fg);
+  background: var(--bg);
+  font-size: 16px;
+}
+
+.offline h1 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.offline ul {
+  padding-left: 20px;
+  line-height: 1.6;
+}
+
+.offline button {
+  min-height: 44px;
+  padding: 0 20px;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* The phone's connection bar (Offline.tsx): over the top 2px of the app, under the status bar of the installed app. */
+.connection-bar {
+  position: fixed;
+  inset: env(safe-area-inset-top) 0 auto;
+  /* Shown before the effect raises it, and where popovers are not supported. */
+  display: block;
+  width: auto;
+  height: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--ok);
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
+.connection-bar.trouble {
+  background: var(--error);
+}
+
+/* The phone's connection log (Offline.tsx): under "Why?" on the "Can't connect" screen. */
+.connection-details {
+  margin-top: 24px;
+}
+
+.connection-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.connection-log .settings-row {
+  justify-content: flex-start;
+}
+
+.connection-log pre {
+  max-height: 40dvh;
+  overflow: auto;
+  margin: 12px 0 0;
+  padding: 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A research agent's latest tool call, beside the spinner that shows it is working. */
+.log-send .muted {
+  margin: 0 0 6px;
+}
+
+/* An agent's question (AskCard, and the answered one in the log) is the agent speaking: orange, not the user's blue. */
+.log-message.ask {
+  border-left-color: var(--agent-say);
+}
+
+.ask .log-from {
+  color: var(--agent-say);
+}
+
+/* An agent's unanswered question (AskCard): its choices as a row of buttons, the chosen ones marked. */
+.ask fieldset {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.ask-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+/* An answered question in the log (LogEntry): the answer chosen, under the question. */
+.ask-answer {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+
+.ask-choices button[aria-pressed="true"] {
+  border-color: var(--agent-say);
+  background: color-mix(in srgb, var(--agent-say) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--agent-say);
+}
+
+/* Several questions: one tab each, the open one in orange. */
+.ask-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
+.ask-tabs [role="tab"] {
+  padding: 2px 8px;
+  font-size: 12px;
+  border-color: var(--border);
+}
+
+.ask-tabs [aria-selected="true"] {
+  border-color: var(--agent-say);
+  color: var(--agent-say);
+}
+
+/* The Other answer: a box the user can drag taller. */
+.ask-other {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+
+.ask-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+/* Submit is the main button, Dismiss the secondary one. */
+.ask-buttons .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.ask-buttons .primary:disabled {
+  opacity: 0.5;
+}
+
+.ask-buttons .secondary {
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Copy buttons over the top and bottom right corners of an entry or a code block (.copy-box): on a desktop they
+   show half transparent while the pointer is over that box and not over a code block inside it, and turn solid under
+   the pointer; on a phone they are always there, faint. */
+.copy-box {
+  position: relative;
+}
+
+.log-copy {
+  position: absolute;
+  right: 4px;
+  opacity: 0;
+  pointer-events: none;
+  padding: 2px 4px;
+  line-height: 0;
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+.log-copy:hover {
+  background: var(--hover);
+}
+
+.log-copy.top {
+  top: 2px;
+}
+
+.log-copy.bottom {
+  bottom: 2px;
+}
+
+/* `tall` is set by the box height in CopyBox (src/App.tsx). */
+.copy-box:not(.tall) > .log-copy.bottom {
+  display: none;
+}
+
+.copy-box:focus-within > .log-copy {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .copy-box:hover:not(:has(.copy-box:hover)) > .log-copy {
+    opacity: 0.5;
+    pointer-events: auto;
+  }
+
+  .copy-box:hover:not(:has(.copy-box:hover)) > .log-copy:hover {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .log-copy {
+    opacity: 0.35;
+    pointer-events: auto;
+  }
+
+  .log-copy:active {
+    opacity: 1;
+  }
+}
+
+.zoom-open {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+dialog.zoom {
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  align-items: center;
+  justify-content: center;
+}
+
+dialog.zoom[open] { display: flex; }
+dialog.zoom::backdrop { background: rgba(0, 0, 0, 0.85); }
+
+dialog.zoom img {
+  max-width: 100vw;
+  max-height: 100vh;
+  object-fit: contain;
+}
+
+dialog.zoom img.can-zoom { cursor: zoom-in; }
+
+/* Original size: scrolls; flex centring would put the top and left of a large image out of reach. */
+dialog.zoom.full {
+  overflow: auto;
+  align-items: normal;
+  justify-content: normal;
+}
+
+dialog.zoom.full img {
+  max-width: none;
+  max-height: none;
+  flex: none;
+  margin: auto;
+  cursor: zoom-out;
+}
+
+.zoom-close {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  font-size: 24px;
+  line-height: 1;
+}
+
+::highlight(find) {
+  background: yellow;
+  color: black;
+}
+
+.find-bar {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, calc(100vw - 16px));
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+}
+
+.find-bar input {
+  flex: 1;
+}
+
+.find-bar span {
+  white-space: nowrap;
+}
+
+/* A file other than Markdown, in the main area. */
+.file-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-head .copy-file {
+  padding: 4px 6px;
+  line-height: 0;
+}
+
+/* NewItemDialog: the four models as one row of buttons; the picked one is filled. */
+.model-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.model-toggle button {
+  border: 0;
+  border-radius: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  background: transparent;
+}
+
+.model-toggle button + button {
+  border-left: 1px solid var(--border);
+}
+
+.model-toggle button[aria-checked="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* An item waiting for a working tree (util.tsx `SadPanda`). */
+.sad-panda {
+  flex: none;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.waiting-tree {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* NewItemDialog: a blue border and title. */
+.new-item {
+  border: 1px solid var(--accent);
+}
+.new-item h2 {
+  color: var(--accent);
+}
+
+/* The chat dialog's subject: what the chat is about, as "#600 feat: pulse red…". */
+.chat-subject {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
