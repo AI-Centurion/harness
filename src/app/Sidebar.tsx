@@ -1,0 +1,341 @@
+import type { MutableRefObject } from "react";
+import { invoke, isRemote } from "../transport";
+import { pickSoleTarget } from "../waiting";
+import { focusMessageBox, type Persona, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, type View, workPersonas } from "../util";
+import { QrIcon } from "../icons";
+import { AccountUsageRows, Updates } from "../about";
+import { BreakAlert, HandsOnTime, NewPluginAlert, SettingsDialog } from "../settings";
+import { PairPhoneDialog } from "../phone";
+import { NameField, ProjectRow } from "../project";
+import { ResizeHandle } from "./ResizeHandle";
+import type { Adds, Mutate, Setter } from "./types";
+import type { Open, useQueueState } from "./useQueueState";
+import type { usePhoneDrawers } from "./usePhoneDrawers";
+import type { useProjectDrag } from "./useProjectDrag";
+import type { useWaiting } from "./useWaiting";
+import type { useSessions } from "./useSessions";
+
+type D = ReturnType<typeof usePhoneDrawers>;
+type Q = ReturnType<typeof useQueueState>;
+type PD = ReturnType<typeof useProjectDrag>;
+type W = ReturnType<typeof useWaiting>;
+type S = ReturnType<typeof useSessions>;
+
+// The faded line under a project's name, short, and the full sentence for its tooltip: its fixed account; none on
+// Automatic or the main login.
+function accountTag(project: Project): [string, string] | null {
+  return !project.automatic && project.account ? [project.account, `On the Claude account ${project.account}`] : null;
+}
+export const isMac = navigator.platform.startsWith("Mac");
+const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
+
+// The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, onPrs, cloudNote, setDialog, adds, removePath, load, loadTmux, setLoadError, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }: {
+  setupLocked: boolean;
+  sidebarRef: D["sidebarRef"];
+  closeNav: D["closeNav"];
+  navOpen: boolean;
+  sidebarWidth: number;
+  setSidebarWidth: D["setSidebarWidth"];
+  creating: boolean;
+  setCreating: Setter<boolean>;
+  mutate: Mutate;
+  stopCreating: () => void;
+  newFocus: ReturnType<typeof useRefocus>;
+  openAssistant: () => Promise<void>;
+  loadError: string | null;
+  collapsedFailed: string | null;
+  seenError: W["seenError"];
+  projectList: PD["projectList"];
+  dragStart: PD["dragStart"];
+  setDrag: PD["setDrag"];
+  dropIndex: PD["dropIndex"];
+  endDrag: PD["endDrag"];
+  drag: PD["drag"];
+  dragged: PD["dragged"];
+  dropProject: PD["dropProject"];
+  dragClass: PD["dragClass"];
+  active: Project[];
+  archived: Project[];
+  context: Project | undefined;
+  projectRows: (p: Project) => Row[];
+  waiting: W["waiting"];
+  unread: W["unread"];
+  waitingTargets: W["waitingTargets"];
+  selectedId: string | null;
+  setSelectedId: Setter<string | null>;
+  view: View | null;
+  setView: Setter<View | null>;
+  restoreView: (id: string, over?: boolean) => void;
+  viewLoading: MutableRefObject<string | null>;
+  briefId: Q["briefId"];
+  setBriefId: Q["setBriefId"];
+  setShowBrief: Q["setShowBrief"];
+  briefNext: Q["briefNext"];
+  beforeMetrics: Q["beforeMetrics"];
+  workerRows: Q["workerRows"];
+  onPrs: (cwd: string, prs: PullRequest[]) => void;
+  cloudNote: { id: string; message: string; error?: true } | null;
+  setDialog: Setter<Open["dialog"]>;
+  adds: Adds;
+  removePath: (p: Project, path: string) => Promise<string | null>;
+  load: S["load"];
+  loadTmux: S["loadTmux"];
+  setLoadError: Setter<string | null>;
+  relevantPrsOnly: boolean;
+  setRelevantPrsOnly: Setter<boolean>;
+  setPersonas: Setter<Persona[] | null>;
+  sessionsFetches: number;
+  sessionsBusy: boolean;
+  archivedOpen: boolean;
+  setArchivedOpen: Setter<boolean>;
+  pairOpen: boolean;
+  setPairOpen: Setter<boolean>;
+  unarchiveError: { id: string; message: string } | null;
+  unarchive: (id: string) => Promise<void>;
+  settingsOpen: boolean;
+  setSettingsOpen: Setter<boolean>;
+}) {
+  return (
+    <>
+      <aside
+        id="nav"
+        className={setupLocked ? "sidebar setup-locked" : "sidebar"}
+        ref={sidebarRef}
+        tabIndex={-1}
+        aria-label="Projects and sessions"
+        onKeyDown={(e) => {
+          // Fields, lists and menus in the drawer take Escape first (they preventDefault); a dialog closes itself.
+          if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("dialog")) closeNav();
+        }}
+      >
+        {/* While setup runs, all but the update check is inert: no clicks, no keyboard focus. */}
+        <div className="sidebar-top" inert={setupLocked}>
+          {creating ? (
+            <NameField
+              id="new-project"
+              label="New project name"
+              onSubmit={(name) =>
+                mutate("create_project", { name }, (p) => {
+                  setSelectedId(p.id);
+                  stopCreating();
+                })
+              }
+              onCancel={stopCreating}
+            />
+          ) : (
+            <>
+              <button ref={newFocus.ref} className="new" onClick={() => setCreating(true)}>
+                New project
+              </button>
+              <button title="Perform workspace actions, report bugs, ask for features." onClick={openAssistant}>
+                Meta
+              </button>
+            </>
+          )}
+        </div>
+        {loadError && <p className="error">{loadError}</p>}
+        {collapsedFailed && <p className="error">{collapsedFailed}</p>}
+        {seenError && <p className="error">{seenError}</p>}
+        <ul
+          ref={projectList}
+          className="list"
+          aria-label="Projects"
+          inert={setupLocked}
+          // Pointer events, not HTML drag and drop: Tauri's window takes drag events for dropped files.
+          onPointerDown={(e) => {
+            const li = (e.target as Element).closest(".row-main .name")?.closest("li.row[data-id]");
+            if (e.button !== 0 || !li) return;
+            const start: NonNullable<typeof dragStart.current> = { id: li.getAttribute("data-id")!, y: e.clientY };
+            const list = e.currentTarget;
+            const pointer = e.pointerId;
+            if (e.pointerType !== "mouse")
+              start.timer = setTimeout(() => {
+                start.live = true;
+                list.setPointerCapture(pointer);
+                setDrag({ id: start.id, to: dropIndex(list, start.y) });
+              }, 300);
+            dragStart.current = start;
+          }}
+          onPointerMove={(e) => {
+            const start = dragStart.current;
+            if (start && !(e.buttons & 1)) return endDrag(); // released outside the list before the drag began
+            if (!start || (!drag && Math.abs(e.clientY - start.y) < 5)) return;
+            if (!drag && start.timer) return endDrag(); // a finger moved before the long press: it scrolls
+            if (!drag) e.currentTarget.setPointerCapture(e.pointerId);
+            setDrag({ id: start.id, to: dropIndex(e.currentTarget, e.clientY) });
+          }}
+          onPointerUp={() => {
+            dragged.current = !!drag;
+            setTimeout(() => (dragged.current = false));
+            dropProject();
+          }}
+          onPointerCancel={endDrag}
+          // The click that ends a drag does not open the project.
+          onClickCapture={(e) => {
+            if (dragged.current) e.stopPropagation();
+          }}
+          // Android's long press opens the project's menu; not while it drags the project.
+          onContextMenuCapture={(e) => {
+            if (dragStart.current?.live) (e.preventDefault(), e.stopPropagation());
+          }}
+        >
+          {active.map((p, i) => (
+            <ProjectRow
+              key={p.id}
+              dragClass={dragClass(i)}
+              project={p}
+              selected={p.id === context?.id}
+              rows={projectRows(p)}
+              waiting={waiting(p)}
+              unread={unread(p)}
+              onSelect={() => {
+                // Selecting another project replaces the old one's page, brief and terminal with its own last view.
+                if (p.id === selectedId) return;
+                const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
+                setSelectedId(p.id);
+                if (target === null) {
+                  setView(null);
+                  restoreView(p.id);
+                  return;
+                }
+                // Not the project's last view: a restore still loading would replace the target.
+                viewLoading.current = null;
+                if (typeof target === "number") {
+                  // The selection change closes the brief unless it is the next one.
+                  briefNext.current = target;
+                  setBriefId(target);
+                  setShowBrief(false);
+                  setView(null);
+                } else {
+                  setView(target);
+                  if (target.pr === undefined) focusMessageBox();
+                }
+                closeNav();
+              }}
+              view={p.id === selectedId ? view : null}
+              onPrs={onPrs}
+              note={cloudNote?.id === p.id ? cloudNote : null}
+              workers={p.id === context?.id ? workerRows : undefined}
+              openWorker={briefId}
+              onWorker={(id) => {
+                setBriefId(id);
+                setShowBrief(false);
+                closeNav();
+              }}
+              onView={(v) => {
+                setSelectedId(p.id);
+                setView(v);
+                closeNav();
+              }}
+              onRename={(name) => mutate("rename_project", { id: p.id, name })}
+              onArchive={async () => {
+                setDialog({ kind: "archive", id: p.id });
+                return null;
+              }}
+              onDelete={() => setDialog({ kind: "delete", id: p.id })}
+              {...adds(p)}
+              onRemoveProjectContext={(path) => removePath(p, path)}
+              onAddFile={() => setDialog({ kind: "file", id: p.id })}
+              onRemoveFile={async (path) => {
+                try {
+                  await invoke("remove_important_file", { id: p.id, path });
+                  await load();
+                  return null;
+                } catch (e) {
+                  return String(e);
+                }
+              }}
+              onSettings={() => setDialog({ kind: "settings", id: p.id })}
+              onMetrics={() => {
+                if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };
+                setSelectedId(p.id);
+                setView({ session: view?.session ?? "project", metrics: true });
+                closeNav();
+              }}
+              worktreePrsOnly={relevantPrsOnly}
+              sessionsFetches={sessionsFetches}
+              sessionsBusy={sessionsBusy}
+              onToggleAutomatic={() =>
+                invoke("set_project_automatic", { id: p.id, on: !p.automatic }).then(
+                  () => Promise.all([load(), loadTmux()]),
+                  (e) => setLoadError(String(e)),
+                )
+              }
+              productionQuality={p.production}
+              accountTag={accountTag(p)}
+            />
+          ))}
+        </ul>
+        <section className="archived" inert={setupLocked}>
+          <div className="archived-head">
+            <button
+              className="disclosure"
+              aria-expanded={archivedOpen}
+              aria-controls="archived-list"
+              onClick={() => setArchivedOpen(!archivedOpen)}
+            >
+              Archived
+            </button>
+            {!isRemote && (
+              <button className="pair-open" onClick={() => setPairOpen(true)}>
+                <QrIcon /> Pair phone
+              </button>
+            )}
+          </div>
+          <ul id="archived-list" className="list" hidden={!archivedOpen}>
+            {archived.map((p) => (
+              <li key={p.id} className="row">
+                <div className="row-main">
+                  <span className="name">{p.name}</span>
+                  <button
+                    className="unarchive"
+                    aria-label={`Unarchive ${p.name}`}
+                    aria-describedby={unarchiveError?.id === p.id ? `unarchive-${p.id}-error` : undefined}
+                    onClick={() => unarchive(p.id)}
+                  >
+                    Unarchive
+                  </button>
+                </div>
+                {unarchiveError?.id === p.id && (
+                  <p id={`unarchive-${p.id}-error`} className="error">
+                    {unarchiveError.message}
+                  </p>
+                )}
+              </li>
+            ))}
+            {archived.length === 0 && <li className="muted">No archived projects</li>}
+          </ul>
+        </section>
+        {pairOpen && <PairPhoneDialog onClose={() => setPairOpen(false)} />}
+        <button className="settings-open" inert={setupLocked} onClick={() => setSettingsOpen(true)}>
+          Settings <kbd>{SETTINGS_SHORTCUT}</kbd>
+        </button>
+        {settingsOpen && (
+          <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => {
+              setRelevantPrsOnly(s.relevant_prs_only);
+              setPersonas(workPersonas(s.personas.personas));
+            }} />
+        )}
+        <AccountUsageRows />
+        {!isRemote && <HandsOnTime />}
+        {!isRemote && <BreakAlert />}
+        {!isRemote && <NewPluginAlert />}
+        <Updates />
+      </aside>
+      {sidebarWidth > 0 && (
+        <ResizeHandle
+          label="Sidebar width"
+          side="left"
+          value={Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}
+          min={1}
+          max={520}
+          floor={SIDEBAR_BREAKS.min}
+          set={setSidebarWidth}
+          done={() => setSidebarWidth((w) => (w < SIDEBAR_BREAKS.hide ? 0 : Math.max(w, SIDEBAR_BREAKS.min)))}
+        />
+      )}
+      {navOpen && <div className="nav-backdrop" onClick={closeNav} />}
+    </>
+  );
+}

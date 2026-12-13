@@ -1,0 +1,76 @@
+import { phoneLayout, type Persona, type Project, QUEUE_BREAKS, type View } from "../util";
+import { QueueColumn } from "../queue";
+import { ResizeHandle } from "./ResizeHandle";
+import type { Setter } from "./types";
+import type { useQueueState } from "./useQueueState";
+import { queueLayout, type usePhoneDrawers } from "./usePhoneDrawers";
+import type { useWaiting } from "./useWaiting";
+
+type D = ReturnType<typeof usePhoneDrawers>;
+type Q = ReturnType<typeof useQueueState>;
+type W = ReturnType<typeof useWaiting>;
+
+// The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, openNewItem }: {
+  context: Project;
+  queueOpen: boolean;
+  closeQueue: D["closeQueue"];
+  queueWidth: number;
+  setQueueWidth: D["setQueueWidth"];
+  queueHere: Q["queueHere"];
+  queueError: Q["queueError"];
+  setQueueError: Q["setQueueError"];
+  queueListError: Q["queueListError"];
+  personas: Persona[] | null;
+  briefId: Q["briefId"];
+  setBriefId: Q["setBriefId"];
+  setShowBrief: Q["setShowBrief"];
+  queueAhead: Q["queueAhead"];
+  queuePaused: Q["queuePaused"];
+  queueLimit: Q["queueLimit"];
+  queueCall: Q["queueCall"];
+  queueAdded: D["queueAdded"];
+  setDeleteItem: Q["setDeleteItem"];
+  setSelectedId: Setter<string | null>;
+  setView: Setter<View | null>;
+  unread: W["unread"];
+  archiveTarget: Q["archiveTarget"];
+  setArchiveTarget: Q["setArchiveTarget"];
+  openNewItem: Q["openNewItem"];
+}) {
+  return (
+    <>
+      {queueOpen && <div className="queue-backdrop" onClick={closeQueue} />}
+      {/* min 1, not 0: the handle stays mounted while a drag hides the queue, so the drag can widen it again. */}
+      {queueWidth > 0 && (
+        <ResizeHandle label="Queue width" side="right" value={queueWidth} min={1} max={750} set={setQueueWidth} done={() => setQueueWidth((w) => (w < QUEUE_BREAKS.hide ? 0 : w))} />
+      )}
+      <QueueColumn
+        project={context.id}
+        name={context.name}
+        items={queueHere}
+        error={queueError ?? queueListError}
+        personas={personas}
+        phone={phoneLayout.matches}
+        width={queueLayout.matches ? null : queueWidth}
+        open={briefId}
+        ahead={queueAhead}
+        paused={queuePaused}
+        limit={queueLimit}
+        call={queueCall}
+        added={queueAdded}
+        onOpen={(id, brief = false) => {
+          setBriefId(id);
+          setShowBrief(brief);
+          closeQueue();
+        }}
+        onDelete={(item) => (setQueueError(null), setDeleteItem(item))}
+        onPr={(pr, cwd) => (setSelectedId(context.id), setView({ session: "project", pr, cwd }), closeQueue())}
+        unread={unread(context)}
+        target={archiveTarget}
+        onTargetShown={() => setArchiveTarget(null)}
+        onNewItem={openNewItem}
+      />
+    </>
+  );
+}
