@@ -413,7 +413,7 @@ const LINK_ICONS: Record<CardTarget, ReactNode> = {
   ),
 };
 
-// An item's brief, agent and pull request, always in this order. One it has none of is disabled; the one a click on
+// An item's brief, agent and pull request, stacked in this order down the right edge of its card. One it has none of is disabled; the one a click on
 // the card opens carries a green orb.
 function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
   const target = cardTarget(item);
@@ -436,16 +436,16 @@ function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
             open();
           }}
         >
+          <span className={key === target ? "link-orb" : "link-orb spare"} title={key === target ? "Opens when you click the item" : undefined} />
           {LINK_ICONS[key]}
           {label}
-          {key === target && <span className="link-orb" title="Opens when you click the item" />}
         </button>
       ))}
     </span>
   );
 }
 
-// The model, persona and size of an item whose worker runs, and its brief, agent and pull request.
+// The model, persona and size of an item whose worker runs.
 function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   return (
     <div className="queue-meta">
@@ -459,12 +459,11 @@ function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; st
           ))}
         </span>
       </span>
-      <ItemLinks item={item} env={env} />
     </div>
   );
 }
 
-// The menus of a queued or held item, what it waits for, and its brief.
+// The menus of a queued or held item, and what it waits for.
 function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   const blocked = blockerText(item, env.items);
   return (
@@ -479,7 +478,6 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; s
           )}
         </ItemBadges>
       </span>
-      <ItemLinks item={item} env={env} />
     </div>
   );
 }
@@ -491,7 +489,6 @@ function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   return (
     <div className="queue-meta">
       <span className="queue-lead">{state}</span>
-      <ItemLinks item={item} env={env} />
     </div>
   );
 }
@@ -559,13 +556,16 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
   return (
     <li {...liProps}>
       <ItemOrbs item={item} unread={env.unread} />
-      <RowMeta item={item} env={env} />
-      <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
-        {why && <RobotHead title={why} />}
-        {itemTitle(item)}
-      </button>
-      <RowActions item={item} env={env} />
-      {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} />}
+      <div className="queue-body">
+        <RowMeta item={item} env={env} />
+        <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
+          {why && <RobotHead title={why} />}
+          {itemTitle(item)}
+        </button>
+        <RowActions item={item} env={env} />
+        {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} />}
+      </div>
+      <ItemLinks item={item} env={env} />
     </li>
   );
 }
