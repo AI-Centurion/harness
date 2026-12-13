@@ -29,8 +29,8 @@ pub const SKILLS: &[&str] = &["deklonk"];
 /// The `harness` plugin's folder for `claude --plugin-dir`: `skills` in the app's resources folder `resources`, or the
 /// repository's skills/ folder when the app has none bundled there, as when it runs from a build of the repository.
 pub fn dir(resources: Option<&Path>) -> PathBuf {
-    let manifest = |d: &Path| d.join(".claude-plugin").join("plugin.json").is_file();
-    resources.map(|r| r.join("skills")).filter(|d| manifest(d)).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("skills"))
+    let bundled = resources.map(|r| r.join("skills")).filter(|d| d.join(".claude-plugin").join("plugin.json").is_file());
+    bundled.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("skills"))
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
