@@ -223,40 +223,45 @@ test("Overnight and Pause toggle the item", async () => {
   expect(p.call).toHaveBeenLastCalledWith("set_queue_item_paused", { id: 7, on: false });
 });
 
-test("Do it now says Starting… until the item leaves the queue or waits for a working tree", async () => {
-  const started = later<boolean>();
-  const call = vi.fn((cmd: string) => (cmd === "start_queue_item_now" ? started.promise : Promise.resolve(true)));
-  const { rerender } = await brief({ call });
+test("Do it now starts the item, and says Starting… while that command runs", async () => {
+  const { p, rerender } = await brief();
   fireEvent.click(btn("Do it now"));
-  expect(call).toHaveBeenLastCalledWith("start_queue_item_now", { id: 7 });
-  expect(btn("Do it now").disabled).toBe(false);
-  await act(async () => started.resolve(true));
+  expect(p.call).toHaveBeenLastCalledWith("start_queue_item_now", { id: 7 });
+  await rerender({ running: "start_queue_item_now" });
   expect(btn("Starting…").disabled).toBe(true);
-  await rerender({ item: item({ waiting: "wt" }) });
-  expect(btn("Do it now").disabled).toBe(false);
-  await rerender({ item: item() });
-  expect(btn("Starting…").disabled).toBe(true);
-  // Held, it still counts as starting once back in the queue.
-  await rerender({ item: item({ state: "hold" }) });
-  expect(btn("Do it now").disabled).toBe(false);
-  await rerender({ item: item() });
-  expect(btn("Starting…")).toBeTruthy();
-  await rerender({ item: item({ state: "working" }) });
-  await rerender({ item: item() });
+  await rerender({ running: undefined });
   expect(btn("Do it now").disabled).toBe(false);
 });
 
-test("Do it now that the back end refuses, or another item, does not say Starting…", async () => {
-  const call = vi.fn(async (cmd: string) => cmd !== "start_queue_item_now");
-  const { p, rerender } = await brief({ call });
-  await act(async () => fireEvent.click(btn("Do it now")));
-  expect(btn("Do it now").disabled).toBe(false);
-  p.call = vi.fn(async () => true);
-  await rerender({ call: p.call });
-  await act(async () => fireEvent.click(btn("Do it now")));
-  expect(btn("Starting…")).toBeTruthy();
-  await rerender({ call: p.call, item: item({ id: 8 }) });
-  expect(btn("Do it now").disabled).toBe(false);
+test("while any command runs on a queued item, its buttons and menus are disabled and Do it now keeps its name", async () => {
+  await brief({ running: "hold_queue_item", projects: [project("p", "This one"), project("q", "Other")] });
+  expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([
+    ["Request changes", true],
+    ["Overnight", true],
+    ["Pause", true],
+    ["Do it now", true],
+    ["Archive", true],
+    ["Delete", true],
+  ]);
+  expect(screen.getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true, true]);
+});
+
+test("while a command runs on an item in any other state, its buttons are disabled", async () => {
+  const { rerender } = await brief({ running: "x", item: item({ state: "hold" }) });
+  expect(btn("Cancel").disabled).toBe(true);
+  for (const state of ["proposed", "checks", "failed", "work_failed"] as const) {
+    await rerender({ running: "x", item: item({ state }) });
+    expect(screen.getAllByRole<HTMLButtonElement>("button").filter((b) => !b.disabled).map((b) => [state, b.textContent])).toEqual([]);
+  }
+  // Done, the held item's buttons work again; Send to triage waits for a note.
+  await rerender({ running: undefined });
+  expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([
+    ["Cancel", false],
+    ["Send to triage", true],
+    ["Do it now", false],
+    ["Archive", false],
+    ["Delete", false],
+  ]);
 });
 
 test("Move to project lists the other live projects and moves the item to the one picked", async () => {

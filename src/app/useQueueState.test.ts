@@ -1,7 +1,10 @@
 // The change each queue command should make before the queue loads again, and what each command marks busy.
-import { expect, test } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { makeItem } from "../mock/fixtures";
-import { busyKey, expectedChange, type QueueData, queueBusy } from "./useQueueState";
+import { UNREACHABLE } from "../transport";
+import { busyKey, expectedChange, type QueueData, queueBusy, readOpen, useQueueState } from "./useQueueState";
 
 const data = (): QueueData => ({
   queue: [makeItem({ id: 1 }), makeItem({ id: 2 }), makeItem({ id: 3 })],
@@ -72,4 +75,41 @@ test("the busy keys split into items, by id, and whether this project is busy", 
   ]);
   expect(queueBusy(busy, "p")).toEqual({ items: new Map([[7, "hold_queue_item"]]), project: true });
   expect(queueBusy(busy, "q").project).toBe(false);
+});
+
+// --- loading the queue ---
+
+const open = () => ({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
+
+test("a queue that fails to load says why, and an unreachable Mac says nothing here", async () => {
+  let failure: unknown = "disk full";
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+    if (cmd === "list_queue") throw failure;
+    return cmd === "queue_paused" ? false : [];
+  }) as typeof invoke);
+  const { result } = renderHook(() => useQueueState(open()));
+  await waitFor(() => expect(result.current.queueListError).toBe("The queue could not be loaded: disk full"));
+  failure = UNREACHABLE;
+  const loads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "list_queue").length;
+  const before = loads();
+  await act(async () => void (await result.current.queueCall("set_queue_paused", { project: "proj", on: true })));
+  await waitFor(() => expect(loads()).toBe(before + 1));
+  await act(async () => {});
+  expect(result.current.queueListError).toBe("The queue could not be loaded: disk full");
+});
+
+test.each(["lands", "fails"])("a load that %s after the queue closed changes nothing and does not load again", async (end) => {
+  vi.useFakeTimers();
+  const pending = { resolve: (_: unknown) => {}, reject: (_: unknown) => {}, promise: new Promise(() => {}) };
+  pending.promise = new Promise((resolve, reject) => Object.assign(pending, { resolve, reject }));
+  let loads = 0;
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => (cmd === "list_queue" ? (loads++, pending.promise) : [])) as typeof invoke);
+  const { result, unmount } = renderHook(() => useQueueState(open()));
+  await act(async () => {});
+  expect(loads).toBe(1);
+  unmount();
+  await act(async () => (end === "lands" ? pending.resolve([makeItem({ id: 1, project_id: "proj" })]) : pending.reject("closed"), await vi.advanceTimersByTimeAsync(5000)));
+  expect(loads).toBe(1);
+  expect([result.current.queueListError, result.current.queueHere]).toEqual([null, []]);
+  vi.useRealTimers();
 });

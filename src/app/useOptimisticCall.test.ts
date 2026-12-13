@@ -59,8 +59,7 @@ test("a load that started before the command ended keeps the change; the next on
   act(() => (rerender({ data: [1] }), result.current.loadLanded(before)));
   expect(result.current.shown).toEqual([1, 2]);
   await act(async () => pending.resolve(undefined));
-  const during = before;
-  act(() => result.current.loadLanded(during));
+  act(() => result.current.loadLanded(before));
   expect(result.current.shown).toEqual([1, 2]);
   const after = result.current.loadStarted();
   act(() => (rerender({ data: [1, 2, 3] }), result.current.loadLanded(after)));
