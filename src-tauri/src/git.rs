@@ -608,13 +608,19 @@ fn commit_of(cwd: &Path, reference: &str) -> Option<String> {
     run("git", cwd, &["rev-parse", "--verify", "--quiet", &format!("{reference}^{{commit}}")]).ok().map(|s| s.trim().to_string())
 }
 
-/// The base `branch` is compared with (`choose_base`) and the commit at its tip, as git's `base...tip` range: the
-/// changes on the branch since it left the base, leaving out what the base gained since.
-fn branch_range(cwd: &Path, branch: &str) -> Result<(Base, String, String), String> {
+/// What `branch`'s changes are read against: its `base` (`choose_base`), the commit at its `tip`, and git's `base...tip`
+/// `range`, the changes on the branch since it left the base, leaving out what the base gained since.
+struct BranchRange {
+    base: Base,
+    tip: String,
+    range: String,
+}
+
+fn branch_range(cwd: &Path, branch: &str) -> Result<BranchRange, String> {
     let tip = commit_of(cwd, &format!("refs/heads/{branch}")).ok_or_else(|| format!("There is no branch {branch} here."))?;
     let base = choose_base(cwd, pull_request_base(cwd, branch))?;
     let range = format!("{}...{tip}", base.rev);
-    Ok((base, tip, range))
+    Ok(BranchRange { base, tip, range })
 }
 
 /// A file a branch changed: `status` is "", added, deleted or renamed, as `DiffFile` has it; `from` is its old path.
@@ -646,7 +652,7 @@ pub(crate) fn name_status(out: &str) -> Vec<ChangedFile> {
 /// `{base, files}`: the name of the branch `branch` is compared with (`choose_base`) and the files it changed since it
 /// left that branch, as `name_status` lists them.
 pub fn branch_changes(cwd: &Path, branch: &str) -> Result<Value, String> {
-    let (base, _, range) = branch_range(cwd, branch)?;
+    let BranchRange { base, range, .. } = branch_range(cwd, branch)?;
     let out = run("git", cwd, &["diff", "--no-ext-diff", "--name-status", "-z", "-M", &range])?;
     Ok(serde_json::json!({ "base": base.name, "files": name_status(&out) }))
 }
@@ -657,7 +663,7 @@ pub fn branch_file_diff(cwd: &Path, branch: &str, path: &str, from: Option<&str>
     if !repo_path_ok(path) || from.is_some_and(|f| !repo_path_ok(f)) {
         return Err("Not a file in this repository.".into());
     }
-    let (base, tip, range) = branch_range(cwd, branch)?;
+    let BranchRange { base, tip, range } = branch_range(cwd, branch)?;
     // Paths from the repository's top, taken as written, not as patterns.
     let specs: Vec<String> = [Some(path), from].into_iter().flatten().map(|p| format!(":(top,literal){p}")).collect();
     let mut args = vec!["diff", "--no-ext-diff", "--no-color", "-M", &range, "--"];

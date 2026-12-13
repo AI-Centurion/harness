@@ -122,9 +122,9 @@ export function buildPathTree(files: ChangedFile[]): PathNode[] {
       node = next;
     });
   }
-  const sort = (nodes: PathNode[]): PathNode[] =>
-    nodes.sort((a, b) => Number(!!a.file) - Number(!!b.file) || a.name.localeCompare(b.name)).map((n) => ((n.children = sort(n.children)), n));
-  return sort(root.children);
+  const sorted = (nodes: PathNode[]): PathNode[] =>
+    nodes.sort((a, b) => Number(!!a.file) - Number(!!b.file) || a.name.localeCompare(b.name)).map((n) => ({ ...n, children: sorted(n.children) }));
+  return sorted(root.children);
 }
 
 // Folders of changed files, open until clicked, in the rows FileTree draws.

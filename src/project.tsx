@@ -7,7 +7,7 @@ import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBo
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
-import { BranchFileTree, FileTree, toggled } from "./files";
+import { BranchFileTree, type ChangedFile, FileTree, toggled } from "./files";
 
 const usagePercent = (u: number) => (u === 0 ? "none" : u < 1 ? "less than 1%" : `about ${Math.round(u)}%`);
 const usageText = ([fiveHour, week]: [number, number]) =>
@@ -1242,6 +1242,16 @@ function ArtifactsGroup({ project, sessionId, open, rowKey, view, onView }: { pr
 const listBranches = (repoList: FolderRepo[]) =>
   repoList.flatMap((r) => r.branches.filter((b) => !prCache.get(r.cwd)?.some((p) => p.headRefName === b.name)).map((b) => ({ cwd: r.cwd, name: b.name })));
 
+// The main area showing the diff of `file` on branch `name` of the repository at `cwd`.
+const branchFileView = (rowKey: string, cwd: string, name: string, file: ChangedFile): View => ({
+  session: rowKey,
+  cwd,
+  branch: name,
+  file: file.path,
+  from: file.status === "renamed" ? file.from : undefined,
+  label: `${baseName(file.path)} on ${name}`,
+});
+
 type BranchRowsProps = { branches: { cwd: string; name: string }[]; pre: (cwd: string) => string; rowKey: string; view: View | null; onView: (v: View) => void };
 
 // The Branches group's rows: a branch's name shows or hides the files it changed; a file shows its diff in the main area.
@@ -1266,7 +1276,7 @@ function BranchRows({ branches, pre, rowKey, view, onView }: BranchRowsProps) {
                 cwd={cwd}
                 branch={name}
                 current={current}
-                onOpen={(f) => onView({ session: rowKey, cwd, branch: name, file: f.path, from: f.status === "renamed" ? f.from : undefined, label: `${baseName(f.path)} on ${name}` })}
+                onOpen={(f) => onView(branchFileView(rowKey, cwd, name, f))}
               />
             </li>
           ),
