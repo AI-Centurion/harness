@@ -8,7 +8,29 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+/// In tests, answers every tmux call in place of a tmux server: `tmux_stdin` passes its commands as a third argument
+/// after `source-file -`.
+#[cfg(test)]
+type FakeTmux = Box<dyn FnMut(&[&str]) -> Result<Output, String>>;
+#[cfg(test)]
+thread_local! {
+    static FAKE_TMUX: std::cell::RefCell<Option<FakeTmux>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The fake's answer to `args` when a test has set one.
+#[cfg(test)]
+fn fake_tmux(args: &[&str]) -> Option<Result<Output, String>> {
+    FAKE_TMUX.with_borrow_mut(|f| f.as_mut().map(|f| f(args)))
+}
+#[cfg(not(test))]
+fn fake_tmux(_: &[&str]) -> Option<Result<Output, String>> {
+    None
+}
+
 fn tmux(args: &[&str]) -> Result<Output, String> {
+    if let Some(out) = fake_tmux(args) {
+        return out;
+    }
     Command::new("tmux")
         .args(args)
         // As in terminal.rs: use the default tmux server, not the one the app may have been started in.
@@ -23,6 +45,9 @@ fn tmux(args: &[&str]) -> Result<Output, String> {
 
 /// Runs tmux commands written to its stdin (`source-file -`), for a value that must not be on a command line.
 fn tmux_stdin(commands: &str) -> Result<(), String> {
+    if let Some(out) = fake_tmux(&["source-file", "-", commands]) {
+        return out.ok().filter(|o| o.status.success()).map(|_| ()).ok_or_else(|| "tmux refused the command.".into());
+    }
     let mut child = Command::new("tmux")
         .args(["source-file", "-"])
         .env_remove("TMUX")
