@@ -129,7 +129,7 @@ if (isRemote)
 type WelcomeStep = "home" | "notify";
 
 // Installed already and notifications on (or impossible here): nothing to offer.
-const isNotifyNeedless = (push: PushState) => push === "on" || push === "unsupported";
+const canSkipNotify = (push: PushState) => push === "on" || push === "unsupported";
 
 // Shown once per phone (and once more in an iPhone's Home Screen app, which has its own storage), and again after each
 // new pairing: add Harness to the home screen, then turn on notifications. Closing it at any step, Escape included,
@@ -145,7 +145,7 @@ function PhoneWelcome() {
   const close = () => dialog.current?.close();
 
   const { push, setPush, prompt, setPrompt } = useWelcomeChecks(done);
-  const skipNotify = isNotifyNeedless(push);
+  const skipNotify = canSkipNotify(push);
   useFinishInHomeScreenApp(done, push, finish);
   const show = isWelcomeShown(done, reachable, push);
   useShowModal(show, dialog);
@@ -190,7 +190,7 @@ function useWelcomeChecks(done: boolean) {
 // In the Home Screen app, with nothing left to offer, the welcome steps end without showing.
 function useFinishInHomeScreenApp(done: boolean, push: PushState, finish: () => void) {
   useEffect(() => {
-    if (!done && push !== "loading" && standalone && isNotifyNeedless(push)) finish();
+    if (!done && push !== "loading" && standalone && canSkipNotify(push)) finish();
   }, [done, push]);
 }
 
@@ -211,7 +211,7 @@ async function installFromWelcome(prompt: InstallPrompt, setPrompt: (prompt: nul
 }
 
 function isWelcomeShown(done: boolean, reachable: boolean, push: PushState) {
-  return !done && reachable && isSecureContext && push !== "loading" && !(standalone && isNotifyNeedless(push));
+  return !done && reachable && isSecureContext && push !== "loading" && !(standalone && canSkipNotify(push));
 }
 
 // A new step's title takes focus, so a screen reader reads the step and its title.
@@ -232,9 +232,9 @@ function useTurnOnFromWelcome(setPush: (push: PushState) => void, close: () => v
     setError(null);
     try {
       await turnOnPush();
-      const s = await pushState();
-      if (s === "on") return close();
-      setPush(s);
+      const state = await pushState();
+      if (state === "on") return close();
+      setPush(state);
     } catch (e) {
       setError(String(e));
     }
