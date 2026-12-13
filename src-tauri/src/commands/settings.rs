@@ -132,6 +132,48 @@ pub(crate) fn save_settings(
     permission_mode: String,
     agent_mode: String,
     personas: Vec<personas::Persona>,
+    newer_pending: Vec<String>,
+    plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
+) -> Result<(), String> {
+    save_settings_in(
+        data_dir(&app),
+        home(&app),
+        &db,
+        rules,
+        model,
+        relevant_prs_only,
+        folders_location,
+        notify_mac,
+        auto_update,
+        agents_at_once,
+        working_trees_total,
+        worker_trees,
+        permission_mode,
+        agent_mode,
+        personas,
+        newer_pending,
+        plugin_allowed,
+    )
+}
+
+/// `save_settings` with the app's data folder and home folder passed in, so tests can save into a temporary folder.
+#[allow(clippy::too_many_arguments)]
+fn save_settings_in(
+    data_dir: Result<PathBuf, String>,
+    home: Result<PathBuf, String>,
+    db: &Db,
+    rules: String,
+    model: String,
+    relevant_prs_only: bool,
+    folders_location: String,
+    notify_mac: bool,
+    auto_update: bool,
+    agents_at_once: usize,
+    working_trees_total: usize,
+    worker_trees: usize,
+    permission_mode: String,
+    agent_mode: String,
+    personas: Vec<personas::Persona>,
     // The newer defaults the user has not yet chosen for, by persona name.
     newer_pending: Vec<String>,
     // By persona name, the user's plugins its agents may load (plugins.rs).
@@ -156,10 +198,11 @@ pub(crate) fn save_settings(
     if !AGENT_MODES.contains(&agent_mode.as_str()) {
         return Err(format!("Unknown agent mode {agent_mode}."));
     }
-    std::fs::write(data_dir(&app)?.join(AGENTS_FILE), personas::agents_json(&personas)).map_err(|e| format!("Could not save the personas file: {e}"))?;
-    tmux::write_rules(&data_dir(&app)?, "rules.md", &rules)?;
-    let home = home(&app)?;
-    with_db(&db, |c| {
+    let data_dir = data_dir?;
+    std::fs::write(data_dir.join(AGENTS_FILE), personas::agents_json(&personas)).map_err(|e| format!("Could not save the personas file: {e}"))?;
+    tmux::write_rules(&data_dir, "rules.md", &rules)?;
+    let home = home?;
+    with_db(db, |c| {
         plugins::set_allowed(c, &home, plugin_allowed)?;
         personas::save(c, personas, &newer_pending)?;
         db::set_setting(c, "rules", &rules)?;
@@ -552,17 +595,27 @@ pub(crate) fn remove_claude_account(db: State<Db>, name: String) -> Result<(), S
 /// login (`account` empty) or a saved account, saving both in one step (see `apply_account`).
 #[tauri::command]
 pub(crate) fn set_project_account(app: AppHandle, db: State<Db>, id: String, account: String) -> Result<(), String> {
+    set_project_account_in(&db, id, account, |project, save| apply_account(&app, project, save))
+}
+
+/// `set_project_account` with `apply_account` passed in as `apply`, so tests can run it without the app.
+fn set_project_account_in(
+    db: &Db,
+    id: String,
+    account: String,
+    apply: impl FnOnce(&db::Project, &dyn Fn(&Connection) -> Result<(), String>) -> Result<(), String>,
+) -> Result<(), String> {
     let auto = account == accounts::AUTO;
-    if !auto && !account.is_empty() && !with_db(&db, accounts::names)?.contains(&account) {
+    if !auto && !account.is_empty() && !with_db(db, accounts::names)?.contains(&account) {
         return Err(format!("There is no saved account named {account}."));
     }
-    let projects = with_db(&db, |c| db::list_projects(c, true))?;
+    let projects = with_db(db, |c| db::list_projects(c, true))?;
     let mut project = projects.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
     project.automatic = auto;
     if !auto {
         project.account = Some(account.clone()).filter(|a| !a.is_empty());
     }
-    apply_account(&app, &project, |c| {
+    apply(&project, &|c| {
         if !auto {
             db::set_setting(c, &db::account_key(&id), &account)?;
         }
