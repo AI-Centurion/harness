@@ -37,8 +37,9 @@
 
 .hands-on-bars {
   display: flex;
-  gap: 2px;
+  gap: 1px;
   height: 20px;
+  position: relative;
 }
 
 .hands-on-bars > div {
@@ -57,15 +58,30 @@
   background: red;
 }
 
-.hands-on-bars .hour-label {
+.hands-on-bars .hour-labels {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  flex: none;
+  display: block;
+  background: none;
+  pointer-events: none;
+}
+
+.hands-on-bars .hour-labels b {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
   color: white;
   font-size: 10px;
   font-weight: normal;
-  pointer-events: none;
+}
+
+.hands-on-bars .hour-labels b:first-child {
+  transform: translateY(-50%);
+}
+
+.hands-on-bars .hour-labels b:last-child {
+  transform: translate(-100%, -50%);
 }
 
 .hands-on-bars span {
