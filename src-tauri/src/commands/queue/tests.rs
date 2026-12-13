@@ -7,3 +7,215 @@ fn only_a_fable_caller_adds_cleanup_items() {
         assert!(cleanup_allowed(model).unwrap_err().contains("harness queue add"));
     }
 }
+
+// The Add, Accept, Retry and Request changes buttons: their checks and database writes, which run before the triager
+// starts on a thread of its own (`spawn_triager`).
+
+/// A database with one project; its id.
+fn memory_db() -> (Db, String) {
+    let conn = db::open(":memory:").unwrap();
+    let project = db::create_project(&conn, "p").unwrap().id;
+    (Db::new(conn), project)
+}
+
+/// A database without tables, so every write fails.
+fn broken_db() -> Db {
+    Db::new(Connection::open_in_memory().unwrap())
+}
+
+fn item(db: &Db, id: i64) -> db::QueueItem {
+    with_db(db, |c| db::queue_item(c, id)).unwrap()
+}
+
+/// Item `id`'s events of kind `kind`, oldest first: their details.
+fn events(db: &Db, id: i64, kind: &str) -> Vec<String> {
+    with_db(db, |c| {
+        let mut stmt = c.prepare("SELECT COALESCE(detail, '') FROM queue_events WHERE item_id = ?1 AND kind = ?2 ORDER BY rowid").unwrap();
+        let rows = stmt.query_map(rusqlite::params![id, kind], |r| r.get(0)).unwrap();
+        Ok(rows.collect::<Result<Vec<String>, _>>().unwrap())
+    })
+    .unwrap()
+}
+
+/// Makes the database refuse to record an event of `kind`, so the write that records it fails.
+fn refuse_event(db: &Db, kind: &str) {
+    let sql = format!("CREATE TRIGGER refuse BEFORE INSERT ON queue_events WHEN NEW.kind = '{kind}' BEGIN SELECT RAISE(ABORT, 'event refused'); END;");
+    with_db(db, |c| c.execute_batch(&sql).map_err(|e| e.to_string())).unwrap();
+}
+
+/// Sets item `id`'s state as the scheduler or a triager would.
+fn set_state(db: &Db, id: i64, state: &str) {
+    with_db(db, |c| c.execute("UPDATE queue_items SET state = ?2 WHERE id = ?1", rusqlite::params![id, state]).map_err(|e| e.to_string())).unwrap();
+}
+
+#[test]
+fn add_writes_a_triaging_item_with_its_trimmed_text() {
+    let (db, project) = memory_db();
+    let (id, session) = add_item(&db, &project, "  Fix it \n", &[], true).unwrap();
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.text.as_str(), it.triager_session_id.as_deref(), it.agent_written), ("triaging", "Fix it", Some(session.as_str()), true));
+    assert_eq!(events(&db, id, "action"), ["add"]);
+}
+
+#[test]
+fn add_takes_an_image_without_text() {
+    let (db, project) = memory_db();
+    let (id, _) = add_item(&db, &project, " ", &["a.png".to_string()], false).unwrap();
+    assert_eq!(item(&db, id).images, ["a.png"]);
+}
+
+#[test]
+fn add_without_text_or_image_writes_nothing() {
+    let (db, project) = memory_db();
+    assert_eq!(add_item(&db, &project, " \n", &[], false).unwrap_err(), "Write what the work is, or add an image.");
+    assert!(with_db(&db, db::all_queue_items).unwrap().is_empty());
+}
+
+#[test]
+fn add_reports_a_database_that_cannot_be_written() {
+    assert!(add_item(&broken_db(), "p", "Fix it", &[], false).unwrap_err().contains("no such table: queue_items"));
+}
+
+#[test]
+fn add_reports_an_event_that_cannot_be_written() {
+    let (db, project) = memory_db();
+    refuse_event(&db, "action");
+    assert!(add_item(&db, &project, "Fix it", &[], false).unwrap_err().contains("event refused"));
+}
+
+#[test]
+fn accept_moves_a_proposed_item_to_triaging() {
+    let (db, project) = memory_db();
+    let id = with_db(&db, |c| db::add_proposed_queue_item(c, &project, "Fix it")).unwrap();
+    let session = confirm_item(&db, id).unwrap();
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.triager_session_id.as_deref()), ("triaging", Some(session.as_str())));
+    assert_eq!(events(&db, id, "action"), ["accept"]);
+}
+
+#[test]
+fn accept_refuses_an_item_no_longer_proposed() {
+    let (db, project) = memory_db();
+    let id = with_db(&db, |c| db::add_proposed_queue_item(c, &project, "Fix it")).unwrap();
+    confirm_item(&db, id).unwrap();
+    assert_eq!(confirm_item(&db, id).unwrap_err(), "This item is no longer waiting to be added.");
+    assert_eq!(events(&db, id, "action"), ["accept"]);
+}
+
+#[test]
+fn accept_reports_an_event_that_cannot_be_written() {
+    let (db, project) = memory_db();
+    let id = with_db(&db, |c| db::add_proposed_queue_item(c, &project, "Fix it")).unwrap();
+    refuse_event(&db, "action");
+    assert!(confirm_item(&db, id).unwrap_err().contains("event refused"));
+}
+
+#[test]
+fn retry_moves_a_failed_item_back_to_triaging_under_a_new_session() {
+    let (db, project) = memory_db();
+    let (id, first) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    with_db(&db, |c| db::fail_triage(c, id, &first, "no repo")).unwrap();
+    let session = retry_item(&db, id).unwrap();
+    let it = item(&db, id);
+    assert_ne!(session, first);
+    assert_eq!((it.state.as_str(), it.triager_session_id.as_deref(), it.error), ("triaging", Some(session.as_str()), None));
+    assert_eq!(events(&db, id, "action"), ["add", "restart"]);
+}
+
+#[test]
+fn retry_reports_a_database_that_cannot_be_written() {
+    assert!(retry_item(&broken_db(), 1).unwrap_err().contains("no such table: queue_items"));
+}
+
+#[test]
+fn retry_reports_an_event_that_cannot_be_written() {
+    let (db, project) = memory_db();
+    let (id, _) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    refuse_event(&db, "action");
+    assert!(retry_item(&db, id).unwrap_err().contains("event refused"));
+}
+
+#[test]
+fn request_changes_sends_a_held_item_back_to_triage_with_the_note() {
+    let (db, project) = memory_db();
+    let (id, _) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    set_state(&db, id, "hold");
+    let session = revise_item(&db, id, "  Use the other file \n").unwrap();
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.triager_session_id.as_deref(), it.note.as_deref()), ("triaging", Some(session.as_str()), Some("Use the other file")));
+    assert_eq!(events(&db, id, "note"), ["Requested changes:\n\nUse the other file"]);
+    assert_eq!(events(&db, id, "action"), ["add", "message"]);
+}
+
+#[test]
+fn request_changes_without_a_note_writes_nothing() {
+    let (db, project) = memory_db();
+    let (id, _) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    set_state(&db, id, "hold");
+    assert_eq!(revise_item(&db, id, " \n").unwrap_err(), "Write what to change.");
+    assert_eq!(item(&db, id).state, "hold");
+}
+
+#[test]
+fn request_changes_reports_a_database_that_cannot_be_written() {
+    assert!(revise_item(&broken_db(), 1, "Use the other file").unwrap_err().contains("no such table: queue_items"));
+}
+
+#[test]
+fn request_changes_reports_a_note_that_cannot_be_written() {
+    let (db, project) = memory_db();
+    let (id, _) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    refuse_event(&db, "note");
+    assert!(revise_item(&db, id, "Use the other file").unwrap_err().contains("event refused"));
+}
+
+#[test]
+fn request_changes_reports_an_event_that_cannot_be_written() {
+    let (db, project) = memory_db();
+    let (id, _) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    // The note goes in, the action after it does not.
+    refuse_event(&db, "action");
+    assert!(revise_item(&db, id, "Use the other file").unwrap_err().contains("event refused"));
+}
+
+// start_or_fail and failure_line: what the thread `spawn_triager` starts does with the outcome.
+
+#[test]
+fn a_triager_that_starts_leaves_its_item_triaging() {
+    let (db, project) = memory_db();
+    let (id, session) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    assert_eq!(start_or_fail(&db, id, &session, || Ok(())), Ok(()));
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.error), ("triaging", None));
+}
+
+#[test]
+fn a_triager_that_cannot_start_fails_its_item_with_the_error() {
+    let (db, project) = memory_db();
+    let (id, session) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    assert_eq!(start_or_fail(&db, id, &session, || Err("The repository is not there.".into())), Ok(()));
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.error.as_deref()), ("failed", Some("The repository is not there.")));
+}
+
+#[test]
+fn a_failed_start_leaves_an_item_a_later_run_has_taken() {
+    let (db, project) = memory_db();
+    let (id, old) = add_item(&db, &project, "Fix it", &[], false).unwrap();
+    let new = retry_item(&db, id).unwrap();
+    assert_eq!(start_or_fail(&db, id, &old, || Err("The repository is not there.".into())), Ok(()));
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.triager_session_id.as_deref(), it.error), ("triaging", Some(new.as_str()), None));
+}
+
+#[test]
+fn a_failure_that_cannot_be_recorded_is_returned_for_the_log() {
+    let started = start_or_fail(&broken_db(), 7, "s", || Err("The repository is not there.".into()));
+    assert!(started.as_ref().unwrap_err().contains("no such table: queue_items"));
+    assert_eq!(failure_line(7, started).unwrap(), "queue: item 7: Database error: no such table: queue_items");
+}
+
+#[test]
+fn a_start_that_worked_logs_nothing() {
+    assert_eq!(failure_line(7, Ok(())), None);
+}

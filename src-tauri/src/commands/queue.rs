@@ -105,12 +105,32 @@ pub(crate) fn set_queue_working_limit(db: State<Db>, project: String, n: usize) 
 
 /// Starts a triager on an item already marked Triaging under `session`; a triager that cannot start marks it failed.
 pub(crate) fn start_triager(app: &AppHandle, id: i64, session: &str) -> Result<(), String> {
-    if let Err(e) = queue::start(app, id, session) {
-        with_db(&app.state::<Db>(), |c| db::fail_triage(c, id, session, &e))?;
-    }
+    let started = start_or_fail(&app.state::<Db>(), id, session, || queue::start(app, id, session));
     // A Triaging item holds back the projects below its own.
     queue::nudge();
-    Ok(())
+    started
+}
+
+/// Runs `start`; if it fails, marks item `id` failed with its error, unless a later run has taken the item from
+/// `session` (`db::fail_triage`).
+fn start_or_fail(db: &Db, id: i64, session: &str, start: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    start().or_else(|e| with_db(db, |c| db::fail_triage(c, id, session, &e)))
+}
+
+/// `start_triager` on a thread of its own, so the button that asked returns at once: the start waits on a git fetch
+/// behind a lock the whole app shares. The item shows as Triaging meanwhile.
+fn spawn_triager(app: &AppHandle, id: i64, session: String) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(line) = failure_line(id, start_triager(&app, id, &session)) {
+            eprintln!("{line}");
+        }
+    });
+}
+
+/// The log line for item `id`'s triager start, when even marking it failed did not work.
+fn failure_line(id: i64, started: Result<(), String>) -> Option<String> {
+    started.err().map(|e| format!("queue: item {id}: {e}"))
 }
 
 /// Adds an item at the bottom of the project's queue and starts its triager. `images` are paths `save_attachment`
@@ -118,32 +138,47 @@ pub(crate) fn start_triager(app: &AppHandle, id: i64, session: &str) -> Result<(
 #[tauri::command]
 pub(crate) async fn add_queue_item(app: AppHandle, project: String, text: String, images: Vec<String>, agent_written: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if text.trim().is_empty() && images.is_empty() {
-            return Err("Write what the work is, or add an image.".to_string());
-        }
         if !images.iter().all(|i| attachments::is_saved(&app, i)) {
             return Err("An image of this item is no longer on the Mac. Remove it and add it again.".into());
         }
-        let session = uuid::Uuid::new_v4().to_string();
-        let item = with_db(&app.state::<Db>(), |c| db::add_queue_item(c, &project, text.trim(), &images, &session, agent_written.unwrap_or(false)))?;
-        with_db(&app.state::<Db>(), |c| db::add_event(c, item.id, "action", Some("add")))?;
-        start_triager(&app, item.id, &session)
+        let (id, session) = add_item(&app.state::<Db>(), &project, &text, &images, agent_written.unwrap_or(false))?;
+        spawn_triager(&app, id, session);
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Writes a new Triaging item with the trimmed `text` and its "add" event; returns its number and its triager's session.
+fn add_item(db: &Db, project: &str, text: &str, images: &[String], agent_written: bool) -> Result<(i64, String), String> {
+    let text = text.trim();
+    if text.is_empty() && images.is_empty() {
+        return Err("Write what the work is, or add an image.".to_string());
+    }
+    let session = uuid::Uuid::new_v4().to_string();
+    let item = with_db(db, |c| db::add_queue_item(c, project, text, images, &session, agent_written))?;
+    with_db(db, |c| db::add_event(c, item.id, "action", Some("add")))?;
+    Ok((item.id, session))
 }
 
 /// Adds an item a conversation proposed: Triaging, with its triager started. Refused unless it is still proposed.
 #[tauri::command]
 pub(crate) async fn confirm_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let session = uuid::Uuid::new_v4().to_string();
-        with_db(&app.state::<Db>(), |c| db::confirm_proposed(c, id, &session))?;
-        with_db(&app.state::<Db>(), |c| db::add_event(c, id, "action", Some("accept")))?;
-        start_triager(&app, id, &session)
+        let session = confirm_item(&app.state::<Db>(), id)?;
+        spawn_triager(&app, id, session);
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Moves proposed item `id` to Triaging with its "accept" event; returns its triager's session.
+fn confirm_item(db: &Db, id: i64) -> Result<String, String> {
+    let session = uuid::Uuid::new_v4().to_string();
+    with_db(db, |c| db::confirm_proposed(c, id, &session))?;
+    with_db(db, |c| db::add_event(c, id, "action", Some("accept")))?;
+    Ok(session)
 }
 
 /// `harness queue add <file>`, run by a conversation: proposes the file's text as an item of the conversation's
@@ -280,13 +315,20 @@ fn conversation(conn: &Connection) -> Result<(String, Option<String>, String), S
 #[tauri::command]
 pub(crate) async fn retry_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let session = uuid::Uuid::new_v4().to_string();
-        with_db(&app.state::<Db>(), |c| db::start_triage(c, id, &session, None))?;
-        with_db(&app.state::<Db>(), |c| db::add_event(c, id, "action", Some("restart")))?;
-        start_triager(&app, id, &session)
+        let session = retry_item(&app.state::<Db>(), id)?;
+        spawn_triager(&app, id, session);
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Moves failed item `id` back to Triaging with its "restart" event; returns its triager's session.
+fn retry_item(db: &Db, id: i64) -> Result<String, String> {
+    let session = uuid::Uuid::new_v4().to_string();
+    with_db(db, |c| db::start_triage(c, id, &session, None))?;
+    with_db(db, |c| db::add_event(c, id, "action", Some("restart")))?;
+    Ok(session)
 }
 
 const CLARIFY: &str = crate::prompts::text(include_str!("../../../prompts/messages/clarify.md"));
@@ -405,19 +447,26 @@ pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
 #[tauri::command]
 pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let note = note.trim();
-        if note.is_empty() {
-            return Err("Write what to change.".to_string());
-        }
-        let session = uuid::Uuid::new_v4().to_string();
-        let db = app.state::<Db>();
-        with_db(&db, |c| db::start_triage(c, id, &session, Some(note)))?;
-        with_db(&db, |c| db::add_queue_note(c, id, &format!("Requested changes:\n\n{note}")))?;
-        with_db(&db, |c| db::add_event(c, id, "action", Some("message")))?;
-        start_triager(&app, id, &session)
+        let session = revise_item(&app.state::<Db>(), id, &note)?;
+        spawn_triager(&app, id, session);
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Moves held item `id` back to Triaging with the user's `note`, kept in its history, and a "message" event; returns
+/// its triager's session.
+fn revise_item(db: &Db, id: i64, note: &str) -> Result<String, String> {
+    let note = note.trim();
+    if note.is_empty() {
+        return Err("Write what to change.".to_string());
+    }
+    let session = uuid::Uuid::new_v4().to_string();
+    with_db(db, |c| db::start_triage(c, id, &session, Some(note)))?;
+    with_db(db, |c| db::add_queue_note(c, id, &format!("Requested changes:\n\n{note}")))?;
+    with_db(db, |c| db::add_event(c, id, "action", Some("message")))?;
+    Ok(session)
 }
 
 /// Puts a queued item on hold while the user writes what to change.
