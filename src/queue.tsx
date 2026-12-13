@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, type ToolCount, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
-import { GridIcon, ListIcon, PauseIcon, PlayIcon } from "./icons";
+import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { AskCard } from "./ask";
 import { Markdown } from "./markdown";
@@ -675,20 +675,23 @@ function NonEmptySection({ label, dot, section, archive, onClose, env }: { label
 // How many items may be worked on at a time, up to the "Agents in parallel" setting.
 function WorkingLimit({ limit, call }: { limit: [number, number]; call: QueueCall }) {
   return (
-    <select aria-label="Items worked on at a time" title="Items worked on at a time" value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
-      {Array.from({ length: limit[1] + 1 }, (_, n) => (
-        <option key={n} value={n}>
-          {n}
-        </option>
-      ))}
-    </select>
+    <label title="Items worked on at a time">
+      Concurrent{" "}
+      <select value={limit[0]} onChange={(e) => call("set_queue_working_limit", { n: Number(e.target.value) })}>
+        {Array.from({ length: limit[1] + 1 }, (_, n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
 function WorkingSection({ section, limit, drag, archive, onClose, env }: { section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
   return (
     <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
-      <div className="queue-section-head">
+      <div className="queue-section-head queue-heading-working">
         <SectionHeading label="Working" dot="working" archive={archive} onClose={onClose} />
         {limit && !archive && <WorkingLimit limit={limit} call={env.call} />}
       </div>
@@ -697,8 +700,8 @@ function WorkingSection({ section, limit, drag, archive, onClose, env }: { secti
   );
 }
 
-// The queue's title, New item, the list and grid views, and Pause or Resume.
-function QueueHead({ gridShown, paused, onView, onPause, onNewItem }: { gridShown: boolean; paused: boolean; onView: (grid: boolean) => void; onPause: () => void; onNewItem: () => void }) {
+// The queue's title, New item, and Pause or Resume.
+function QueueHead({ paused, onPause, onNewItem }: { paused: boolean; onPause: () => void; onNewItem: () => void }) {
   const pause = paused ? "Resume the queue" : "Pause the queue";
   return (
     <div className="queue-head">
@@ -707,14 +710,6 @@ function QueueHead({ gridShown, paused, onView, onPause, onNewItem }: { gridShow
         New item
       </button>
       <span className="queue-badges">
-        <span className="queue-view">
-          <button aria-label="List view" aria-pressed={!gridShown} onClick={() => onView(false)}>
-            <ListIcon />
-          </button>
-          <button aria-label="Grid view" aria-pressed={gridShown} onClick={() => onView(true)}>
-            <GridIcon />
-          </button>
-        </span>
         <button className="queue-brief" aria-label={pause} title={pause} aria-pressed={paused} onClick={onPause}>
           {paused ? <PlayIcon /> : <PauseIcon />}
         </button>
@@ -762,13 +757,6 @@ function useScrollToAdded(listEl: { current: HTMLElement | null }, added: number
       pendingLen.current = null;
     }
   }, [added, length]);
-}
-
-// The grid of tiles, remembered per device; the phone starts on the grid, other devices on the list.
-function useGridView(phone: boolean) {
-  const [gridOn, setGridOn] = useState(() => (localStorage.getItem("queueView") ?? (phone ? "grid" : "list")) === "grid");
-  useEffect(() => localStorage.setItem("queueView", gridOn ? "grid" : "list"), [gridOn]);
-  return [gridOn, setGridOn] as const;
 }
 
 // Whether the Archive section is open, opened by a link to an archived item, and whether it was ever opened: it stays
@@ -835,12 +823,10 @@ function QueueColumn({
   width: number | null;
 }) {
   const { drag, handlers } = useQueueDrag(items, call);
-  const [gridOn, setGridOn] = useGridView(phone);
   const { archive, setArchive, archiveMounted } = useArchiveOpen(target);
-  // A narrow queue shows the grid without saving it, so the saved view returns when it is widened.
+  // The phone and a narrow queue show tiles, a wide one the list; the archive is always a list.
   const fit = width !== null && width < QUEUE_BREAKS.grid;
-  // The archive is a list, whichever view the queue is in.
-  const grid = (gridOn || fit) && !archive;
+  const grid = (phone || fit) && !archive;
   const verdicts = useVerdicts();
   const listEl = useRef<HTMLElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
@@ -853,9 +839,7 @@ function QueueColumn({
   return (
     <aside id="queue" ref={listEl} className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1} {...handlers}>
       <QueueHead
-        gridShown={gridOn || fit}
         paused={paused}
-        onView={(on) => (setGridOn(on), setArchive(false))}
         onPause={() => call("set_queue_paused", { project, on: !paused })}
         onNewItem={onNewItem}
       />

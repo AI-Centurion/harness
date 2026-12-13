@@ -120,45 +120,27 @@ test("names the queue and adds an item from New item", () => {
   expect(p.onNewItem).toHaveBeenCalledTimes(1);
 });
 
-test("starts on the list on a desktop and saves the grid once chosen", () => {
+test("a wide desktop shows the list, with no view buttons and nothing saved", () => {
   const { aside } = show();
-  expect(btn("List view").getAttribute("aria-pressed")).toBe("true");
-  expect(btn("Grid view").getAttribute("aria-pressed")).toBe("false");
-  expect(localStorage.getItem("queueView")).toBe("list");
-  fireEvent.click(btn("Grid view"));
-  expect(aside.className).toBe("queue grid");
-  expect(btn("Grid view").getAttribute("aria-pressed")).toBe("true");
-  expect(localStorage.getItem("queueView")).toBe("grid");
-  fireEvent.click(btn("List view"));
   expect(aside.className).toBe("queue");
-  expect(localStorage.getItem("queueView")).toBe("list");
+  expect(screen.queryByRole("button", { name: "List view" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Grid view" })).toBeNull();
+  expect(localStorage.getItem("queueView")).toBeNull();
 });
 
-test("starts on the grid on the phone, and on the saved view when there is one", () => {
-  const { aside, unmount } = show({ phone: true });
-  expect(aside.className).toBe("queue grid");
-  unmount();
-  localStorage.setItem("queueView", "list");
-  expect(show({ phone: true }).aside.className).toBe("queue");
+test("the phone shows the grid", () => {
+  expect(show({ phone: true }).aside.className).toBe("queue grid");
 });
 
-test("a narrow queue shows the grid without saving it, and a narrower one in one column", () => {
+test("a narrow queue shows the grid, and a narrower one in one column; widening returns to the list", () => {
   const { aside, rerender } = show({ width: 379 });
   expect(aside.className).toBe("queue grid fit");
-  expect(btn("Grid view").getAttribute("aria-pressed")).toBe("true");
-  expect(btn("List view").getAttribute("aria-pressed")).toBe("false");
-  expect(localStorage.getItem("queueView")).toBe("list");
   rerender({ width: 259 });
   expect(aside.className).toBe("queue grid fit one-col");
   rerender({ width: 260 });
   expect(aside.className).toBe("queue grid fit");
   rerender({ width: 380 });
   expect(aside.className).toBe("queue");
-});
-
-test("a saved grid on a wide queue is not fit", () => {
-  localStorage.setItem("queueView", "grid");
-  expect(show({ width: 400 }).aside.className).toBe("queue grid");
 });
 
 test("pauses a running queue", () => {
@@ -253,15 +235,15 @@ test("puts each item in its section", () => {
 
 test("sets how many items are worked on at a time", () => {
   const { p, rerender } = show({ limit: [2, 4] });
-  const select = screen.getByRole("combobox", { name: "Items worked on at a time" }) as HTMLSelectElement;
-  expect(select.title).toBe("Items worked on at a time");
+  const select = screen.getByRole("combobox", { name: /^Concurrent/ }) as HTMLSelectElement;
+  expect(select.closest("label")!.title).toBe("Items worked on at a time");
   expect([...select.options].map((o) => o.value)).toEqual(["0", "1", "2", "3", "4"]);
   expect([...select.options].map((o) => o.textContent)).toEqual(["0", "1", "2", "3", "4"]);
   expect(select.value).toBe("2");
   fireEvent.change(select, { target: { value: "3" } });
   expect(p.call).toHaveBeenCalledWith("set_queue_working_limit", { n: 3 });
   rerender({ limit: null });
-  expect(screen.queryByRole("combobox", { name: "Items worked on at a time" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: /^Concurrent/ })).toBeNull();
 });
 
 // --- the archive ---
@@ -279,7 +261,7 @@ test("opening the archive folds the other sections under headings that close it"
   expect(archive.getAttribute("aria-expanded")).toBe("true");
   expect(aside.className).toBe("queue archive-open");
   expect(folds()).toEqual([["false", true], ["true", false]]);
-  expect(screen.queryByRole("combobox", { name: "Items worked on at a time" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: /^Concurrent/ })).toBeNull();
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false });
   fireEvent.click(btn("Next", heading("Next")));
   expect(archive.getAttribute("aria-expanded")).toBe("false");
@@ -292,21 +274,13 @@ test("opening the archive folds the other sections under headings that close it"
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_archived_queue")).toHaveLength(1);
 });
 
-test("the archive is a list even in the grid, and the view buttons close it", () => {
-  localStorage.setItem("queueView", "grid");
-  const { aside } = show({ items: [item({ id: 5, state: "review" })] });
-  expect(aside.className).toBe("queue grid");
+test("the archive is a list even in the grid", () => {
+  const { aside } = show({ items: [item({ id: 5, state: "review" })], width: 300 });
+  expect(aside.className).toBe("queue grid fit");
   fireEvent.click(btn("Archive"));
   expect(aside.className).toBe("queue archive-open");
   fireEvent.click(btn("Review", heading("Review")));
-  expect(aside.className).toBe("queue grid");
-  fireEvent.click(btn("Archive"));
-  fireEvent.click(btn("Grid view"));
-  expect(aside.className).toBe("queue grid");
-  fireEvent.click(btn("Archive"));
-  fireEvent.click(btn("List view"));
-  expect(aside.className).toBe("queue");
-  expect(btn("Archive").getAttribute("aria-expanded")).toBe("false");
+  expect(aside.className).toBe("queue grid fit");
 });
 
 test("a link to an archived item opens the archive", async () => {
@@ -568,33 +542,6 @@ test("failed and stopped work retries or deletes; only failed work shows its err
   expect(li(14).className).toBe("queue-item work_failed");
 });
 
-test("the phone moves items to the top or bottom of their section", () => {
-  const items = [item({ id: 21 }), item({ id: 22, state: "triaging" }), item({ id: 23, state: "failed" }), item({ id: 24, state: "hold" })];
-  const { p } = show({ items, phone: true });
-  localStorage.setItem("queueView", "list");
-  fireEvent.click(btn("List view"));
-  expect(li(21).className).toBe("queue-item queued");
-  expect(li(21).dataset.movable).toBeUndefined();
-  expect(btn("Move to top", li(21))).toHaveProperty("disabled", true);
-  expect(btn("Move to bottom", li(21))).toHaveProperty("disabled", false);
-  expect(btn("Move to bottom", li(23))).toHaveProperty("disabled", false);
-  expect(btn("Move to top", li(23))).toHaveProperty("disabled", false);
-  fireEvent.click(btn("Move to top", li(23)));
-  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 23, before: 21 });
-  fireEvent.click(btn("Move to bottom", li(22)));
-  expect(p.call).toHaveBeenLastCalledWith("move_queue_item", { id: 22, before: null });
-  expect(within(li(24)).queryByRole("button", { name: "Move to top" })).toBeNull();
-  // The last item that moves is the last of the section only when nothing follows it.
-  expect(btn("Move to bottom", li(23))).toHaveProperty("disabled", false);
-});
-
-test("the phone's last item cannot move to the bottom", () => {
-  show({ items: [item({ id: 31 }), item({ id: 32 })], phone: true });
-  fireEvent.click(btn("List view"));
-  expect(btn("Move to bottom", li(32))).toHaveProperty("disabled", true);
-  expect(btn("Move to top", li(32))).toHaveProperty("disabled", false);
-});
-
 test("a desktop row has no move buttons", () => {
   show({ items: [item({ id: 33 })] });
   expect(screen.queryByRole("button", { name: "Move to top" })).toBeNull();
@@ -603,7 +550,6 @@ test("a desktop row has no move buttons", () => {
 // --- tiles ---
 
 test("a tile shows the title, its marks in the hover text, and opens like the row", () => {
-  localStorage.setItem("queueView", "grid");
   const items = [
     item({ id: 41, agent_asking: true, category: "bug", model: "opus", persona: "dev", size: "small", description: "Tile one", waiting: "busy" }),
     item({ id: 42, state: "clarify" }),
@@ -611,7 +557,7 @@ test("a tile shows the title, its marks in the hover text, and opens like the ro
     item({ id: 44, state: "working" }),
     item({ id: 45, model: "fable" }),
   ];
-  const { p } = show({ items, unread: new Set(["q\n42"]) });
+  const { p } = show({ items, unread: new Set(["q\n42"]), width: 300 });
   const t1 = li(41);
   expect(t1.title).toBe("T41, Waiting for you, Queued, Bug, opus, dev, small");
   expect(t1.textContent).toBe("Waiting for a working tree: busyTile one");
