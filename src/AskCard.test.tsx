@@ -324,3 +324,12 @@ test("Enter in Other goes to the next unanswered tab, and sends once none are le
   fireEvent.keyDown(other(), { key: "Enter" });
   expect(sent().length).toBe(1);
 });
+
+test("shows a multi-paragraph question whole, keeping its line breaks, above the choices", () => {
+  const text = "First line\nsecond line\n\nSecond paragraph\n\nSave this as T1 text?";
+  const { container } = card([q({ question: text })]);
+  const body = container.querySelector(".ask-question") as HTMLElement;
+  expect(body.querySelectorAll("p")).toHaveLength(3);
+  expect(body.querySelector("p")?.textContent).toBe("First line\nsecond line");
+  expect(body.compareDocumentPosition(container.querySelector(".ask-choices")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
