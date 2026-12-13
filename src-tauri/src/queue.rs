@@ -443,15 +443,18 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         item.step = sessions::last_intent(&path, STEP_CHARS);
         (item.agent_working, item.agent_asking, item.agent_asked, item.agent_tokens) = sessions::turn(&dir, s);
         item.agent_context_window = crate::usage::context_window(&usage, s);
-        // A permission prompt is never in the transcript: read it from the pane, as notify.rs `check_sessions` does.
-        if !item.agent_asking {
-            if let Some(pane) = &item.worker_pane {
-                item.agent_asking = if crate::agent::is_json(pane) {
-                    with_db(&db, |c| crate::agent::pending(c, pane)).is_ok_and(|r| !r.is_empty())
-                } else {
-                    crate::tmux::prompting(pane).unwrap_or(false)
-                };
+        // An agent without a terminal is answered by its open requests, so the page shows the one Submit answers
+        // (`agent::waiting`), not the transcript's newest. A permission prompt is never in the transcript: read it
+        // from the pane, as notify.rs `check_sessions` does.
+        match item.worker_pane.as_deref() {
+            Some(pane) if crate::agent::is_json(pane) => {
+                if let Ok(asked) = with_db(&db, |c| crate::agent::waiting(c, pane)) {
+                    item.agent_asking = asked.is_some();
+                    item.agent_asked = asked;
+                }
             }
+            Some(pane) if !item.agent_asking => item.agent_asking = crate::tmux::prompting(pane).unwrap_or(false),
+            _ => {}
         }
         let stop = crate::usage::stop_failure(&usage, &dir, s);
         let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
