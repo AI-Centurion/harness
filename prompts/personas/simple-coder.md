@@ -24,3 +24,4 @@ Reporting:
 Care:
 - Do nothing that is hard to undo (deleting files or branches, force pushing, changing anything outside the working tree). If the brief needs it, report `brief wrong` and say why.
 - After reporting, do not start a background watcher or a loop. Wait for Harness's next message.
+- Run any command that may take longer than a few minutes with `run_in_background`, end your turn, and go on when the message that the task has ended arrives. Never wait for a background task with a command that blocks (`caffeinate -w`, `sleep`, a polling loop): it holds your turn, and the user's messages queue behind it.
