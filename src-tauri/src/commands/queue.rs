@@ -285,11 +285,13 @@ pub(crate) async fn retry_queue_item(app: AppHandle, id: i64) -> Result<(), Stri
 }
 
 const CLARIFY: &str = crate::prompts::text(include_str!("../../../prompts/messages/clarify.md"));
+const CLARIFY_AGAIN: &str = crate::prompts::text(include_str!("../../../prompts/messages/clarify-again.md"));
 const BRIEF_WRONG: &str = crate::prompts::text(include_str!("../../../prompts/messages/brief-wrong.md"));
 
 /// The conversation that resolves `clarify` item `id` with the user: the one already open, or a new Opus conversation
 /// seeded with the item, the triager's questions and `answers`, the user's answer to each from the item's page; or,
-/// when a worker found its brief wrong, with the brief and the report. It answers through the `answer_task_questions` tool.
+/// when a worker found its brief wrong, with the brief and the report. When the triager asks again while that conversation
+/// is still open, `answers` go to it as a message. It answers through the `answer_task_questions` tool.
 #[tauri::command]
 pub(crate) async fn open_clarify(app: AppHandle, id: i64, answers: Option<Vec<String>>) -> Result<db::QueueItem, String> {
     tauri::async_runtime::spawn_blocking(move || clarify_talk(&app, id, answers)).await.map_err(|e| e.to_string())?
@@ -307,20 +309,28 @@ pub(crate) fn clarify_talk(app: &AppHandle, id: i64, answers: Option<Vec<String>
     let open = with_db(&db, db::all_queue_items)?
         .into_iter()
         .find(|i| i.state == "talking" && i.parent_id == Some(id) && i.spawn_kind.as_deref() == Some("clarify"));
+    let task = id.to_string();
+    let answered = || -> Result<String, String> {
+        let answers = answers.as_ref().filter(|a| a.len() == item.clarify.len()).ok_or("Answer every question first.")?;
+        Ok(item.clarify.iter().zip(answers).map(|(q, a)| format!("- {}\n  Answer: {}", q.question, a.trim())).collect::<Vec<_>>().join("\n"))
+    };
     if let Some(open) = open {
+        // The triager asked again after this conversation sent the text back: it gets the new answers.
+        if answers.is_some() {
+            let pane = open.worker_pane.as_deref().ok_or("Its conversation is not running. End it, then answer again.")?;
+            let text = crate::prompts::fill(CLARIFY_AGAIN, &[("task", &task), ("text", &item.text), ("answers", &answered()?)]);
+            tmux::send(pane, &[], &text)?;
+            with_db(&db, |c| db::add_event(c, open.id, "action", Some("message")))?;
+            with_db(&db, |c| db::add_event(c, id, "action", Some("clarify")))?;
+        }
         return Ok(open);
     }
-    let task = id.to_string();
     let text = match (&item.worker_report, item.clarify.is_empty()) {
         (Some(report), true) => {
             let brief = format!("Description: {}\n\n{}", item.description.as_deref().unwrap_or_default(), queue::brief(app, id).trim());
             crate::prompts::fill(BRIEF_WRONG, &[("task", &task), ("text", &item.text), ("brief", &brief), ("report", report)])
         }
-        _ => {
-            let answers = answers.filter(|a| a.len() == item.clarify.len()).ok_or("Answer every question first.")?;
-            let answered: Vec<String> = item.clarify.iter().zip(&answers).map(|(q, a)| format!("- {}\n  Answer: {}", q.question, a.trim())).collect();
-            crate::prompts::fill(CLARIFY, &[("task", &task), ("text", &item.text), ("answers", &answered.join("\n"))])
-        }
+        _ => crate::prompts::fill(CLARIFY, &[("task", &task), ("text", &item.text), ("answers", &answered()?)]),
     };
     let talk = queue::start_conversation(app, &item.project_id, &text, &item.images, Some("opus"), None)?;
     with_db(&db, |c| db::set_spawn(c, talk.id, id, "clarify"))?;
