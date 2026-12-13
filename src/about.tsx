@@ -107,7 +107,7 @@ function WhatsNewList({ notes }: { notes: ReleaseNotes[] }) {
             </span>
           </h3>
           <ul>
-            {n.items.map((item, i) => kindOf(item)?.kind !== "chore" && <WhatsNewItem key={i} item={item} />)}
+            {n.items.map((item, i) => <WhatsNewItem key={i} item={item} />)}
           </ul>
         </section>
       ))}
