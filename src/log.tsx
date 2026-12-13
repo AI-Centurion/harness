@@ -391,8 +391,7 @@ function LogView({
   // lines above the field stay where they were, and one at its end stays there. New lines, or a row growing as it
   // draws, make its content taller: one following them is put back at the end.
   useEffect(() => {
-    const p = el.current;
-    if (!p || !rows.current) return;
+    const p = el.current!;
     let last = p.clientHeight;
     const o = new ResizeObserver(() => {
       // Hidden behind another tab: keep the height it had while shown.
@@ -403,7 +402,7 @@ function LogView({
       else if (shrunk > 0) p.scrollTop += shrunk;
     });
     o.observe(p);
-    o.observe(rows.current);
+    o.observe(rows.current!);
     return () => o.disconnect();
   }, []);
   // One row that grows with its text, up to the max-height in styles.css.
