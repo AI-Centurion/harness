@@ -1758,15 +1758,9 @@ pub fn pr_worktrees(conn: &Connection, folder: &str, number: i64, branch: &str, 
     trees
 }
 
-/// The `deklonk` item spawned by item `id` (queue.rs `add_finishing`), only a live one when `live`: while there is a
-/// live one, `id`'s pull request waits for it.
-pub fn deklonk_of(conn: &Connection, id: i64, live: bool) -> Result<Option<i64>, String> {
-    conn.query_row(
-        "SELECT MIN(id) FROM queue_items WHERE kind = 'deklonk' AND parent_id = ?1 AND (?2 = 0 OR archived_at IS NULL)",
-        params![id, live],
-        |r| r.get(0),
-    )
-    .map_err(err)
+/// The `deklonk` item spawned by item `id` (queue.rs `add_finishing`), archived or not: a pull request gets one ever.
+pub fn deklonk_of(conn: &Connection, id: i64) -> Result<Option<i64>, String> {
+    conn.query_row("SELECT MIN(id) FROM queue_items WHERE kind = 'deklonk' AND parent_id = ?1", params![id], |r| r.get(0)).map_err(err)
 }
 
 /// Whether item `id` has recorded the checks run on head commit `head`.
@@ -1974,19 +1968,6 @@ pub fn fail_all_triage(conn: &Connection) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(err)
-}
-
-/// The items whose pull requests Harness merges when they are deklonk work (queue.rs `merge_deklonk_prs`): those with a
-/// pull request folder, live or archived in the last 7 days, not discarded.
-// shortcut: a ticket archived over a week ago no longer has its other pull requests merged; read its report if that matters.
-pub fn pr_items(conn: &Connection) -> Result<Vec<QueueItem>, String> {
-    let sql = format!(
-        "SELECT {QUEUE_COLUMNS} FROM queue_items WHERE pr_folder IS NOT NULL AND deleted = 0
-         AND (archived_at IS NULL OR archived_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days'))"
-    );
-    let mut stmt = conn.prepare(&sql).map_err(err)?;
-    let items = stmt.query_map([], to_queue_item).map_err(err)?.collect::<Result<_, _>>().map_err(err);
-    items
 }
 
 /// Every queue item of every project, in queue order; the scheduler (queue.rs) groups them by project.
