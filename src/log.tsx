@@ -641,6 +641,73 @@ const ASSISTANT_INTRO = (
   </div>
 );
 
+// Meta's state, polled every second once its session exists (`session`); null until the first answer. An error keeps
+// the last state, as LogView keeps its last log.
+function useAssistantState(session: string | null) {
+  const [state, setState] = useState<AssistantState | null>(null);
+  useEffect(() => {
+    if (!session) return;
+    let stopped = false;
+    const load = () => poll<AssistantState | null>("assistant_state").then((s) => !stopped && setState(s), () => {});
+    load();
+    const timer = setInterval(load, 1000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [session]);
+  return state;
+}
+
+// What stands between the user and Meta, under the conversation: its start failing, its start, or a question waiting
+// in its terminal. Nothing once it has a pane to type into.
+function AssistantNotice({ error, session, state, onRetry, showTerminal }: {
+  error: string | null;
+  session: string | null;
+  state: AssistantState | null;
+  onRetry: () => void;
+  showTerminal: ReactNode;
+}) {
+  if (error)
+    return (
+      <div className="log-send error" role="alert">
+        Meta did not start: {error} <button className="close" onClick={onRetry}>Try again</button>
+      </div>
+    );
+  if (!session)
+    return (
+      <p className="log-send muted" role="status">
+        <span className="spinner" aria-hidden="true" /> Starting Meta…
+      </p>
+    );
+  if (!state)
+    return (
+      <p className="log-send muted" role="status">
+        Claude Code is starting. If it asks something first, such as whether to trust its folder or to sign in, answer
+        it in the terminal. {showTerminal}
+      </p>
+    );
+  if (!state.pane)
+    return (
+      <p className="log-send muted" role="status">
+        Meta is waiting for an answer in its terminal: it asks before it archives a project, creates a GitHub
+        repository or files a feature request, and Claude Code asks its own questions there too. Your message is kept
+        until then. {showTerminal}
+      </p>
+    );
+  return null;
+}
+
+// Whether Meta runs in a terminal pane, not in the background; its Show terminal button then sits in the bar.
+const runsInTerminal = (session: string | null, state: AssistantState | null) =>
+  !!session && !!state?.pane && !state.pane.startsWith("json:");
+
+// Meta as LogView shows it: its transcript ("" before its first message), and whether it works.
+function buildMetaLog(state: AssistantState | null) {
+  const transcript = state?.transcript ?? "";
+  return { transcript, agent: { name: "Meta", working: !!state?.working, pane: state?.pane ?? null } };
+}
+
 // The Assistant's page: its Claude Code session runs hidden in tmux (`session`, once started) and shows here as a
 // conversation. Its terminal (App's SessionTerminal) is shown only to answer a question there; the conversation
 // stays mounted meanwhile, so typed text is kept.
@@ -652,44 +719,14 @@ function AssistantView({ session, error, onRetry, terminal, onTerminal }: {
   onTerminal: (shown: boolean) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<AssistantState | null>(null);
-  useEffect(() => {
-    if (!session) return;
-    let stopped = false;
-    // An error keeps the last state, as LogView keeps its last log.
-    const load = () => poll<AssistantState | null>("assistant_state").then((s) => !stopped && setState(s), () => {});
-    load();
-    const timer = setInterval(load, 1000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, [session]);
+  const state = useAssistantState(session);
   useEffect(() => {
     if (!terminal) el.current?.querySelector("textarea")?.focus();
   }, [terminal]);
 
   const showTerminal = <button className="close" onClick={() => onTerminal(true)}>Show terminal</button>;
-  const notice = error ? (
-    <div className="log-send error" role="alert">
-      Meta did not start: {error} <button className="close" onClick={onRetry}>Try again</button>
-    </div>
-  ) : !session ? (
-    <p className="log-send muted" role="status">
-      <span className="spinner" aria-hidden="true" /> Starting Meta…
-    </p>
-  ) : !state ? (
-    <p className="log-send muted" role="status">
-      Claude Code is starting. If it asks something first, such as whether to trust its folder or to sign in, answer
-      it in the terminal. {showTerminal}
-    </p>
-  ) : !state.pane ? (
-    <p className="log-send muted" role="status">
-      Meta is waiting for an answer in its terminal: it asks before it archives a project, creates a GitHub
-      repository or files a feature request, and Claude Code asks its own questions there too. Your message is kept
-      until then. {showTerminal}
-    </p>
-  ) : null;
+  const notice = <AssistantNotice error={error} session={session} state={state} onRetry={onRetry} showTerminal={showTerminal} />;
+  const { transcript, agent } = buildMetaLog(state);
 
   return (
     <>
@@ -700,10 +737,10 @@ function AssistantView({ session, error, onRetry, terminal, onTerminal }: {
       )}
       <div ref={el} className="pane" hidden={terminal}>
         <LogView
-          sessionId={state?.transcript ?? ""}
-          transcript={state?.transcript ?? ""}
-          agent={{ name: "Meta", working: !!state?.working, pane: state?.pane ?? null }}
-          assistant={{ intro: ASSISTANT_INTRO, notice, bar: session && state?.pane && !state.pane.startsWith("json:") && showTerminal }}
+          sessionId={transcript}
+          transcript={transcript}
+          agent={agent}
+          assistant={{ intro: ASSISTANT_INTRO, notice, bar: runsInTerminal(session, state) && showTerminal }}
         />
       </div>
     </>
