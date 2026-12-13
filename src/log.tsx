@@ -231,7 +231,7 @@ function LogView({
   // Position in the sent messages while Up/Down recalls them (null = not recalling) and the draft to return to.
   const recall = useRef<number | null>(null);
   const draft = useRef("");
-  const pictures = useImages(box);
+  const pictures = useImages(box, project, `log:${sessionId}`);
   const [log, setLog] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The log's length when Escape stopped the agent: hides the spinner until a message is sent after it.
