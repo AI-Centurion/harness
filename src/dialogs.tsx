@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { invoke } from "./transport";
 import { baseName, type Folder, type Project, type Session, useDraft } from "./util";
 import { SettingsForm } from "./settings";
@@ -57,35 +57,73 @@ export function ConnectDialog({
   );
 }
 
+// Closes a dialog, which fires its `close` event and so its onClose.
+function closeDialog(dialog: RefObject<HTMLDialogElement | null>) {
+  dialog.current?.close();
+}
+
+// The Cancel button at the foot of a dialog, off while the dialog's work runs.
+function CancelButton({ dialog, disabled }: { dialog: RefObject<HTMLDialogElement | null>; disabled: boolean }) {
+  return (
+    <button type="button" className="close" disabled={disabled} onClick={() => closeDialog(dialog)}>
+      Cancel
+    </button>
+  );
+}
+
+const isArrowKey = (key: string) => key === "ArrowDown" || key === "ArrowUp";
+
+// The highlighted option after an arrow key: down stops at the last of `count` options, and up from the first goes back
+// to -1, the typed text.
+function stepHighlight(active: number, key: string, count: number) {
+  return key === "ArrowDown" ? Math.min(active + 1, count - 1) : Math.max(active - 1, -1);
+}
+
+// Runs `onAdd` with the dialog's value: the dialog closes on success, and shows the error it returns otherwise.
+function useAddThenClose(onAdd: (value: string) => Promise<string | null>, dialog: RefObject<HTMLDialogElement | null>) {
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function add(value: string) {
+    setAdding(true);
+    const err = await onAdd(value);
+    if (!err) return closeDialog(dialog);
+    setError(err);
+    setAdding(false);
+  }
+
+  return { adding, error, setError, add };
+}
+
 // Kept for the app run, so the dialog suggests at once when opened again; refreshed on each open.
 let repoCache: string[] = [];
 
-// Clones a GitHub repository into the project's folder. Suggests the repositories `gh` can see;
-// any owner/name or clone URL can be typed instead.
-export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promise<string | null>; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [repo, setRepo] = useState("");
+// The repositories `gh` can see, and a note when it could not list them.
+function useRepoSuggestions() {
   const [repos, setRepos] = useState(repoCache);
   const [note, setNote] = useState<string | null>(null);
-  const [cloning, setCloning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [listOpen, setListOpen] = useState(false);
-  const [active, setActive] = useState(-1);
 
-  // showModal focuses the field, the first control.
   useEffect(() => {
-    dialog.current?.showModal();
     invoke<string[]>("repo_suggestions").then(
       (r) => setRepos((repoCache = r)),
       (e) => setNote(`No suggestions: ${e}`),
     );
   }, []);
 
-  const typed = repo.trim().toLowerCase();
-  // Nothing for a clone URL, nor once the text is a suggestion exactly.
-  const suggest =
-    listOpen && !cloning && !!typed && !/^(https?:|git@|ssh:)/.test(typed) && !repos.some((r) => r.toLowerCase() === typed);
+  return { repos, note };
+}
+
+const CLONE_URL = /^(https?:|git@|ssh:)/;
+
+// Typed text gets suggestions unless it is blank, a clone URL, or a suggestion exactly.
+function shouldSuggest(typed: string, repos: string[]) {
+  return !!typed && !CLONE_URL.test(typed) && !repos.some((r) => r.toLowerCase() === typed);
+}
+
+// The best eight of `repos` for the typed text, while `suggest` is on; none while it is off.
+function useRankedRepos(suggest: boolean, typed: string, repos: string[]) {
   const [ranked, setRanked] = useState<string[]>([]);
+
   useEffect(() => {
     if (!suggest) return;
     let current = true;
@@ -98,7 +136,18 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
       current = false;
     };
   }, [suggest, typed, repos]);
-  const matches = suggest ? ranked : [];
+
+  return suggest ? ranked : [];
+}
+
+// The repository field's list of suggestions: which show, which is highlighted, and the keys that move through them.
+function useRepoCombobox(repo: string, setRepo: (repo: string) => void, cloning: boolean, repos: string[]) {
+  const [listOpen, setListOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+
+  const typed = repo.trim().toLowerCase();
+  // Nothing while cloning, nor once the list is closed.
+  const matches = useRankedRepos(listOpen && !cloning && shouldSuggest(typed, repos), typed, repos);
   const highlighted = matches[active];
 
   function pick(r: string) {
@@ -108,10 +157,10 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (!matches.length) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (isArrowKey(e.key)) {
       e.preventDefault();
       // Up from the first suggestion goes back to the typed text.
-      setActive((a) => (e.key === "ArrowDown" ? Math.min(a + 1, matches.length - 1) : Math.max(a - 1, -1)));
+      setActive((a) => stepHighlight(a, e.key, matches.length));
     } else if (e.key === "Enter" && highlighted) {
       e.preventDefault();
       pick(highlighted);
@@ -121,14 +170,85 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
     }
   }
 
-  async function add(e: FormEvent) {
+  function onChange(value: string) {
+    setRepo(value);
+    setListOpen(true);
+    setActive(-1);
+  }
+
+  return { matches, active, highlighted, pick, onKeyDown, onChange, onBlur: () => setListOpen(false) };
+}
+
+type RepoCombobox = ReturnType<typeof useRepoCombobox>;
+
+function RepoField({ repo, cloning, error, combobox }: { repo: string; cloning: boolean; error: string | null; combobox: RepoCombobox }) {
+  const { matches, active, highlighted } = combobox;
+  return (
+    <div className="repo-field">
+      <input
+        id="repo-input"
+        role="combobox"
+        aria-expanded={matches.length > 0}
+        aria-controls="repo-options"
+        aria-autocomplete="list"
+        aria-activedescendant={highlighted ? `repo-option-${active}` : undefined}
+        placeholder="owner/name or clone URL"
+        autoComplete="off"
+        spellCheck={false}
+        // Read-only, not disabled, so focus stays in the field while cloning.
+        readOnly={cloning}
+        value={repo}
+        onChange={(e) => combobox.onChange(e.target.value)}
+        onKeyDown={combobox.onKeyDown}
+        onBlur={combobox.onBlur}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "repo-error" : undefined}
+      />
+      <ul id="repo-options" role="listbox" aria-label="Suggestions" className="repo-options" hidden={!matches.length}>
+        {matches.map((r, i) => (
+          <li
+            key={r}
+            id={`repo-option-${i}`}
+            role="option"
+            aria-selected={i === active}
+            // Keeps focus in the field, so its blur does not close the list before the click.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => combobox.pick(r)}
+          >
+            {r}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RepoActions({ dialog, cloning, blank }: { dialog: RefObject<HTMLDialogElement | null>; cloning: boolean; blank: boolean }) {
+  return (
+    <div className="settings-row settings-actions">
+      <CancelButton dialog={dialog} disabled={cloning} />
+      <button className="close" disabled={blank || cloning} data-primary>
+        {cloning ? "Cloning…" : "Add"}
+      </button>
+    </div>
+  );
+}
+
+// Clones a GitHub repository into the project's folder. Suggests the repositories `gh` can see;
+// any owner/name or clone URL can be typed instead.
+export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promise<string | null>; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  // showModal focuses the field, the first control.
+  useEffect(() => dialog.current?.showModal(), []);
+  const [repo, setRepo] = useState("");
+  const { adding: cloning, error, add } = useAddThenClose(onAdd, dialog);
+  const { repos, note } = useRepoSuggestions();
+  const combobox = useRepoCombobox(repo, setRepo, cloning, repos);
+
+  function submit(e: FormEvent) {
     e.preventDefault();
     if (!repo.trim() || cloning) return;
-    setCloning(true);
-    const err = await onAdd(repo.trim());
-    if (!err) return dialog.current?.close();
-    setError(err);
-    setCloning(false);
+    add(repo.trim());
   }
 
   return (
@@ -138,73 +258,136 @@ export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promis
       aria-labelledby="repo-title"
       onClose={onClose}
       // Escape waits for the clone, so its result is not lost, and closes an open list first.
-      onCancel={(e) => (cloning || matches.length) && e.preventDefault()}
+      onCancel={(e) => (cloning || combobox.matches.length) && e.preventDefault()}
     >
       <h2 id="repo-title">Add repository</h2>
-      <form onSubmit={add}>
+      <form onSubmit={submit}>
         <label className="repo-label" htmlFor="repo-input">
           Repository
         </label>
-        <div className="repo-field">
-          <input
-            id="repo-input"
-            role="combobox"
-            aria-expanded={matches.length > 0}
-            aria-controls="repo-options"
-            aria-autocomplete="list"
-            aria-activedescendant={highlighted ? `repo-option-${active}` : undefined}
-            placeholder="owner/name or clone URL"
-            autoComplete="off"
-            spellCheck={false}
-            // Read-only, not disabled, so focus stays in the field while cloning.
-            readOnly={cloning}
-            value={repo}
-            onChange={(e) => {
-              setRepo(e.target.value);
-              setListOpen(true);
-              setActive(-1);
-            }}
-            onKeyDown={onKeyDown}
-            onBlur={() => setListOpen(false)}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "repo-error" : undefined}
-          />
-          <ul id="repo-options" role="listbox" aria-label="Suggestions" className="repo-options" hidden={!matches.length}>
-            {matches.map((r, i) => (
-              <li
-                key={r}
-                id={`repo-option-${i}`}
-                role="option"
-                aria-selected={i === active}
-                // Keeps focus in the field, so its blur does not close the list before the click.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(r)}
-              >
-                {r}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <RepoField repo={repo} cloning={cloning} error={error} combobox={combobox} />
         {note && <p className="muted repo-note">{note}</p>}
         {error && (
           <p id="repo-error" className="error">
             {error}
           </p>
         )}
-        <div className="settings-row settings-actions">
-          <button type="button" className="close" disabled={cloning} onClick={() => dialog.current?.close()}>
-            Cancel
-          </button>
-          <button className="close" disabled={!repo.trim() || cloning} data-primary>
-            {cloning ? "Cloning…" : "Add"}
-          </button>
-        </div>
+        <RepoActions dialog={dialog} cloning={cloning} blank={!repo.trim()} />
       </form>
     </dialog>
   );
 }
 
 type FolderOptions = { location: string; folders: { name: string; path: string }[] };
+
+// Puts the focus back, on close, on what had it on opening, when that is still on the page, as the empty project's Add
+// folder button is.
+function useRestoreFocus() {
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => () => void (before?.isConnected && before.focus()), [before]);
+}
+
+// The folders whose name contains the typed text, leaving out the project's own contexts.
+function filterFolders(folders: FolderOptions["folders"], projectContexts: Folder[], typed: string) {
+  return folders.filter((o) => !projectContexts.some((f) => f.path === o.path) && o.name.toLowerCase().includes(typed));
+}
+
+// The folder Enter adds: the highlighted one, or the only one left when none is.
+function findEnterFolder(matches: FolderOptions["folders"], active: number) {
+  return matches[active] ?? (matches.length === 1 ? matches[0] : undefined);
+}
+
+function FolderLocation({ options, error }: { options: FolderOptions | null; error: string | null }) {
+  if (options)
+    return (
+      <p id="folder-location" className="muted repo-note">
+        Folders in {options.location}
+      </p>
+    );
+  if (error) return null;
+  return (
+    <p id="folder-location" className="muted repo-note">
+      Loading folders…
+    </p>
+  );
+}
+
+// The filter field and the folders it leaves, once there are folders in the location.
+function FolderPicker({
+  options,
+  projectContexts,
+  adding,
+  phone,
+  onPick,
+}: {
+  options: FolderOptions;
+  projectContexts: Folder[];
+  adding: boolean;
+  phone: boolean;
+  onPick: (path: string) => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const [active, setActive] = useState(-1);
+
+  const typed = filter.trim().toLowerCase();
+  const matches = filterFolders(options.folders, projectContexts, typed);
+  const highlighted = findEnterFolder(matches, active);
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (isArrowKey(e.key)) {
+      e.preventDefault();
+      setActive((a) => stepHighlight(a, e.key, matches.length));
+    } else if (e.key === "Enter" && highlighted) {
+      e.preventDefault();
+      onPick(highlighted.path);
+    }
+  }
+
+  return (
+    <>
+      <input
+        aria-label="Filter folders"
+        // Shown once the folders have loaded, so showModal could not focus it.
+        autoFocus={!phone}
+        role="combobox"
+        aria-expanded={matches.length > 0}
+        aria-controls="folder-options"
+        aria-autocomplete="list"
+        aria-activedescendant={matches[active] ? `folder-option-${active}` : undefined}
+        placeholder="Filter"
+        autoComplete="off"
+        spellCheck={false}
+        readOnly={adding}
+        value={filter}
+        onChange={(e) => {
+          setFilter(e.target.value);
+          setActive(-1);
+        }}
+        onKeyDown={onKeyDown}
+      />
+      <ul id="folder-options" role="listbox" aria-label="Folders" className="repo-options folder-options">
+        {matches.map((o, i) => (
+          <li
+            key={o.path}
+            id={`folder-option-${i}`}
+            role="option"
+            aria-selected={i === active}
+            // Keeps focus in the field.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onPick(o.path)}
+          >
+            {o.name}
+          </li>
+        ))}
+      </ul>
+      {!matches.length && (
+        <p className="muted repo-note">
+          {typed ? "No folders match." : `Every folder in ${options.location} is already one of this project's project contexts.`}
+        </p>
+      )}
+    </>
+  );
+}
 
 // "Add project context" on the phone, where the Mac's folder picker cannot open: every folder inside the folders location set
 // in Settings is listed at once, and typing filters them. Folders already among the project's project contexts are left out.
@@ -219,12 +402,8 @@ export function FolderDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<FolderOptions | null>(null);
-  const [filter, setFilter] = useState("");
-  const [active, setActive] = useState(-1);
-  const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Focus goes back here on close when it is still on the page, as the empty project's Add folder button is.
-  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  const { adding, error, setError, add } = useAddThenClose(onAdd, dialog);
+  useRestoreFocus();
   // On a phone, focus in the field would bring the keyboard up over the list, so the dialog takes it instead.
   const [phone] = useState(() => matchMedia("(max-width: 700px)").matches);
 
@@ -232,33 +411,12 @@ export function FolderDialog({
     dialog.current?.showModal();
     dialog.current?.focus();
     invoke<FolderOptions>("folder_options").then(setOptions, (e) => setError(String(e)));
-    return () => void (before?.isConnected && before.focus());
-  }, [before]);
+  }, [setError]);
 
-  const typed = filter.trim().toLowerCase();
-  const matches = (options?.folders ?? []).filter(
-    (o) => !projectContexts.some((f) => f.path === o.path) && o.name.toLowerCase().includes(typed),
-  );
-  const highlighted = matches[active] ?? (matches.length === 1 ? matches[0] : undefined);
-
-  async function add(path: string) {
+  function pick(path: string) {
     if (adding) return;
-    setAdding(true);
     setError(null);
-    const err = await onAdd(path);
-    if (!err) return dialog.current?.close();
-    setError(err);
-    setAdding(false);
-  }
-
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => (e.key === "ArrowDown" ? Math.min(a + 1, matches.length - 1) : Math.max(a - 1, -1)));
-    } else if (e.key === "Enter" && highlighted) {
-      e.preventDefault();
-      add(highlighted.path);
-    }
+    add(path);
   }
 
   return (
@@ -274,67 +432,16 @@ export function FolderDialog({
       onCancel={(e) => adding && e.preventDefault()}
     >
       <h2 id="folder-title">Add project context</h2>
-      {options ? (
-        <p id="folder-location" className="muted repo-note">
-          Folders in {options.location}
-        </p>
-      ) : (
-        !error && (
-          <p id="folder-location" className="muted repo-note">
-            Loading folders…
-          </p>
-        )
-      )}
-      {options && options.folders.length > 0 && (
-        <>
-          <input
-            aria-label="Filter folders"
-            // Shown once the folders have loaded, so showModal could not focus it.
-            autoFocus={!phone}
-            role="combobox"
-            aria-expanded={matches.length > 0}
-            aria-controls="folder-options"
-            aria-autocomplete="list"
-            aria-activedescendant={matches[active] ? `folder-option-${active}` : undefined}
-            placeholder="Filter"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={adding}
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setActive(-1);
-            }}
-            onKeyDown={onKeyDown}
-          />
-          <ul id="folder-options" role="listbox" aria-label="Folders" className="repo-options folder-options">
-            {matches.map((o, i) => (
-              <li
-                key={o.path}
-                id={`folder-option-${i}`}
-                role="option"
-                aria-selected={i === active}
-                // Keeps focus in the field.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => add(o.path)}
-              >
-                {o.name}
-              </li>
-            ))}
-          </ul>
-          {!matches.length && (
-            <p className="muted repo-note">
-              {typed ? "No folders match." : `Every folder in ${options.location} is already one of this project's project contexts.`}
-            </p>
-          )}
-        </>
-      )}
-      {options && !options.folders.length && <p className="muted">No folders in {options.location}.</p>}
+      <FolderLocation options={options} error={error} />
+      {options &&
+        (options.folders.length > 0 ? (
+          <FolderPicker options={options} projectContexts={projectContexts} adding={adding} phone={phone} onPick={pick} />
+        ) : (
+          <p className="muted">No folders in {options.location}.</p>
+        ))}
       {error && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
-        <button type="button" className="close" disabled={adding} onClick={() => dialog.current?.close()}>
-          Cancel
-        </button>
+        <CancelButton dialog={dialog} disabled={adding} />
       </div>
     </dialog>
   );
