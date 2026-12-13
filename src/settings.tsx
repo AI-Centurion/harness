@@ -903,9 +903,7 @@ const handsOn = (() => {
 // shortcut: the figure updates only when a new minute of input arrives, so it can stay high while the Mac sits idle.
 function HandsOnTime() {
   const minutes = useSyncExternalStore(handsOn.subscribe, handsOn.get);
-  const n = minutes.filter((m) => m > Date.now() / 60_000 - 600).length;
   const breaks = handsOn.breaks();
-  const text = n >= 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n} min`;
   // One bar per clock hour, the current one last. shortcut: the store keeps 600 minutes, so the oldest bar can be short.
   const thisHour = Math.floor(Date.now() / 3_600_000);
   const hours = Array.from({ length: 10 }, (_, i) => thisHour - 9 + i).map((h) => ({
@@ -916,7 +914,6 @@ function HandsOnTime() {
   const clock = (m: number) => new Date(m * 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return (
     <div className="muted account-usage" title="Minutes in the last 10 hours with any mouse or keyboard input in Harness">
-      Hands-on time, last 10 hours: {text}
       <div className="hands-on-bars" role="img" aria-label="Share of each of the last 10 hours with input in Harness">
         {hours.map(({ h, count, breaks }) => (
           <div
