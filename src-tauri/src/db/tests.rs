@@ -556,3 +556,258 @@ fn deklonk_of_finds_the_tickets_deklonk_item_even_after_it_has_its_own_pull_requ
     archive_queue_item(&conn, d, false).unwrap();
     assert_eq!((deklonk_of(&conn, ticket, true).unwrap(), deklonk_of(&conn, ticket, false).unwrap()), (None, Some(d)));
 }
+
+/// Reads item `id` through `to_queue_item`, archived or not.
+fn read_item(conn: &Connection, id: i64) -> rusqlite::Result<QueueItem> {
+    conn.query_row(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1"), [id], to_queue_item)
+}
+
+#[test]
+fn a_queue_row_maps_every_column_to_its_field() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap().id;
+    conn.execute(
+        "UPDATE queue_items SET position = 3, state = 'working', text = 'Do it', images = '[\"a.png\",\"b.png\"]', description = 'Desc',
+            persona = 'Pat', model = 'opus', model_reason = 'Hard', size = 'large', overlaps = '[5]', note = 'Note',
+            triager_session_id = 'tri', error = 'Err', created_at = 'c-at', updated_at = 'u-at', worker_pane = '%4',
+            worker_session_id = 'ws', branch = 'br', worktree = '/wt', attempts = 2, worker_report = 'Rep', kind = 'checks',
+            pr_number = 12, pr_url = 'https://pr', pr_folder = '/f', checks_head = 'abc', pr_failure = 'Fail', category = 'bug',
+            added_by = 'Conv', overnight = 1,
+            merged_prs = '[{\"number\":9,\"title\":\"T\",\"branch\":\"b9\",\"note\":\"main\",\"worktree\":\"/w9\"}]',
+            archived_at = 'a-at', deleted = 1, mode = 'production', group_id = 7, parent_id = 6, spawn_type = 'follow_up',
+            spawn_kind = 'proposed', agent_kind = 'json', agent_folder = 'af', name = 'do the thing', agent_written = 1,
+            waiting = 'all 4 are in use', waiting_since = 1700,
+            clarify = '[\"Which?\", {\"question\":\"How?\",\"header\":\"H\",\"options\":[{\"label\":\"A\",\"description\":\"D\"}],\"multiSelect\":true}, \" \"]',
+            paused = 1, agent_number = 3
+         WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+    let want = QueueItem {
+        id,
+        project_id: p.id.clone(),
+        position: 3,
+        state: "working".into(),
+        text: "Do it".into(),
+        images: vec!["a.png".into(), "b.png".into()],
+        description: Some("Desc".into()),
+        persona: Some("Pat".into()),
+        model: Some("opus".into()),
+        model_reason: Some("Hard".into()),
+        size: Some("large".into()),
+        overlaps: vec![],
+        note: Some("Note".into()),
+        triager_session_id: Some("tri".into()),
+        error: Some("Err".into()),
+        created_at: "c-at".into(),
+        updated_at: "u-at".into(),
+        worker_pane: Some("%4".into()),
+        worker_session_id: Some("ws".into()),
+        branch: Some("br".into()),
+        worktree: Some("/wt".into()),
+        attempts: 2,
+        worker_report: Some("Rep".into()),
+        kind: Some("checks".into()),
+        pr_number: Some(12),
+        pr_url: Some("https://pr".into()),
+        pr_folder: Some("/f".into()),
+        checks_head: Some("abc".into()),
+        pr_failure: Some("Fail".into()),
+        category: Some("bug".into()),
+        added_by: Some("Conv".into()),
+        overnight: true,
+        paused: true,
+        agent_number: Some(3),
+        merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()) }],
+        archived_at: Some("a-at".into()),
+        deleted: true,
+        mode: Some("production".into()),
+        group_id: Some(7),
+        parent_id: Some(6),
+        spawn_type: Some("follow_up".into()),
+        spawn_kind: Some("proposed".into()),
+        agent_kind: Some("json".into()),
+        agent_folder: Some("af".into()),
+        name: Some("do the thing".into()),
+        agent_written: true,
+        waiting: Some("all 4 are in use".into()),
+        waiting_since: Some(1700),
+        step: None,
+        agent_working: false,
+        agent_asking: false,
+        agent_blocked: None,
+        agent_asked: None,
+        agent_tokens: None,
+        agent_context_window: None,
+        deklonk: None,
+        clarify: vec![
+            crate::sessions::Ask { question: "Which?".into(), header: String::new(), options: vec![], multi_select: false },
+            crate::sessions::Ask { question: "How?".into(), header: "H".into(), options: vec![crate::sessions::Choice { label: "A".into(), description: "D".into() }], multi_select: true },
+        ],
+    };
+    assert_eq!(read_item(&conn, id).unwrap(), want);
+}
+
+#[test]
+fn a_queue_row_with_unreadable_json_maps_to_empty_lists() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap().id;
+    let lists = |i: QueueItem| (i.images, i.merged_prs, i.clarify);
+    conn.execute("UPDATE queue_items SET images = 'x', merged_prs = NULL, clarify = NULL WHERE id = ?1", [id]).unwrap();
+    assert_eq!(lists(read_item(&conn, id).unwrap()), (vec![], vec![], vec![]));
+    conn.execute("UPDATE queue_items SET merged_prs = 'x', clarify = 'x' WHERE id = ?1", [id]).unwrap();
+    assert_eq!(lists(read_item(&conn, id).unwrap()), (vec![], vec![], vec![]));
+    let fresh = read_item(&conn, id).unwrap();
+    assert_eq!((fresh.description, fresh.pr_number, fresh.overnight, fresh.paused, fresh.deleted, fresh.agent_written), (None, None, false, false, false, false));
+}
+
+#[test]
+fn a_queue_row_with_a_column_of_the_wrong_type_is_an_error() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap().id;
+    let columns: Vec<&str> = QUEUE_COLUMNS.split(", ").collect();
+    for n in 0..columns.len() {
+        let mut cols = columns.clone();
+        cols[n] = "X'00'";
+        let got = conn.query_row(&format!("SELECT {} FROM queue_items WHERE id = ?1", cols.join(", ")), [id], to_queue_item);
+        // `overlaps` (column 11) is worked out when the list is read, so its column is never read.
+        match got {
+            Err(rusqlite::Error::InvalidColumnType(i, ..)) => assert_eq!(i, n, "{}", columns[n]),
+            other => assert!(n == 11 && other.is_ok(), "{}: {other:?}", columns[n]),
+        }
+    }
+}
+
+#[test]
+fn a_new_project_has_no_links_and_follows_the_app_wide_switches() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let got = rename_project(&conn, &p.id, "q").unwrap();
+    let want = Project { name: "q".into(), updated_at: got.updated_at.clone(), automatic: true, ..p };
+    assert_eq!(got, want);
+    assert_eq!((got.session_ids.len(), got.project_contexts.len(), got.files.len(), got.cloud_sessions.len()), (0, 0, 0, 0));
+    assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len(), got.queue), (None, false, true, 0, 0));
+}
+
+#[test]
+fn a_project_reads_its_links_in_order_and_its_settings() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let other = create_project(&conn, "o").unwrap();
+    for s in ["s2", "s1"] {
+        set_project_session(&conn, &p.id, s, true).unwrap();
+    }
+    set_project_session(&conn, &other.id, "s9", true).unwrap();
+    for c in ["/b", "/a"] {
+        add_project_context(&conn, &p.id, c).unwrap();
+    }
+    conn.execute("UPDATE project_contexts SET tmux_session = 'old' WHERE path = '/a'", []).unwrap();
+    for f in ["/z.md", "/y.md"] {
+        add_file(&conn, &p.id, f).unwrap();
+    }
+    add_cloud_session(&conn, &p.id, "/c2", "t2").unwrap();
+    add_cloud_session(&conn, &p.id, "/c1", "t1").unwrap();
+    set_setting(&conn, &account_key(&p.id), "work").unwrap();
+    set_setting(&conn, &production_key(&p.id), "1").unwrap();
+    set_setting(&conn, &dependabot_prs_key(&p.id), "0").unwrap();
+    set_setting(&conn, &dependabot_overrides_key(&p.id), "{\"/a\":true,\"/b\":false}").unwrap();
+    for t in ["one", "two", "three"] {
+        add_queue_item(&conn, &p.id, t, &[], "s", false).unwrap();
+    }
+    let gone = add_queue_item(&conn, &p.id, "gone", &[], "s", false).unwrap().id;
+    archive_queue_item(&conn, gone, true).unwrap();
+    add_conversation(&conn, &p.id, "hi", &[], "").unwrap();
+    add_queue_item(&conn, &other.id, "elsewhere", &[], "s", false).unwrap();
+    let got = set_project_session(&conn, &p.id, "s3", false).unwrap();
+    let folder = |path: &str, tmux: Option<&str>| Folder { path: path.into(), tmux_session: tmux.map(Into::into) };
+    assert_eq!(got.session_ids, ["s2", "s1"]);
+    assert_eq!(got.project_contexts, [folder("/b", None), folder("/a", Some("old"))]);
+    assert_eq!(got.files, ["/z.md", "/y.md"]);
+    assert_eq!(got.cloud_sessions, [folder("/c2", Some("t2")), folder("/c1", Some("t1"))]);
+    assert_eq!((got.account.as_deref(), got.production, got.dependabot_prs, got.queue), (Some("work"), true, false, 3));
+    assert_eq!(got.dependabot_overrides, HashMap::from([("/a".to_string(), true), ("/b".to_string(), false)]));
+}
+
+#[test]
+fn a_project_reads_an_empty_account_or_unreadable_overrides_as_none() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    set_setting(&conn, &account_key(&p.id), "").unwrap();
+    set_setting(&conn, &production_key(&p.id), "yes").unwrap();
+    set_setting(&conn, &dependabot_prs_key(&p.id), "1").unwrap();
+    set_setting(&conn, &dependabot_overrides_key(&p.id), "x").unwrap();
+    let got = archive_project(&conn, &p.id).unwrap();
+    assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len()), (None, false, true, 0));
+}
+
+#[test]
+fn a_projects_own_automatic_switch_overrides_the_app_wide_one() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let automatic = |app: Option<&str>, own: Option<&str>| {
+        for (key, value) in [(AUTOMATIC.to_string(), app), (automatic_key(&p.id), own)] {
+            match value {
+                Some(v) => set_setting(&conn, &key, v).unwrap(),
+                None => drop(conn.execute("DELETE FROM settings WHERE key = ?1", [key]).unwrap()),
+            }
+        }
+        unarchive_project(&conn, &p.id).unwrap().automatic
+    };
+    assert!(automatic(None, None));
+    assert!(automatic(Some("true"), None));
+    assert!(!automatic(Some("false"), None));
+    assert!(automatic(Some("false"), Some("1")));
+    assert!(!automatic(None, Some("0")));
+    assert!(!automatic(None, Some("true")));
+}
+
+#[test]
+fn metric_items_lists_the_items_behind_each_figure() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let new = |t: &str| add_queue_item(&conn, &p.id, t, &[], "s", false).unwrap().id;
+    let (a, b, gone) = (new("a"), new("b"), new("c"));
+    let talk = add_conversation(&conn, &p.id, "hi", &[], "").unwrap().id;
+    set_spawn(&conn, b, a, "proposed").unwrap();
+    let usage = |model: Option<&str>| crate::sessions::Usage { model: model.map(Into::into), tokens: [1, 2, 3, 4], agent_secs: 5.0, tools: [(("Bash".into(), "git".into()), 1)].into() };
+    save_usage(&conn, a, "worker", "s1", &usage(Some("m1"))).unwrap();
+    save_usage(&conn, talk, "worker", "s2", &usage(None)).unwrap();
+    add_event(&conn, b, "action", None).unwrap();
+    add_event(&conn, a, "action", Some("merge")).unwrap();
+    for (id, deleted) in [(a, false), (b, false), (gone, true), (talk, false)] {
+        archive_queue_item(&conn, id, deleted).unwrap();
+    }
+    conn.execute("UPDATE queue_items SET archived_at = '2026-01-02T00:00:00.000Z' WHERE id = ?1", [b]).unwrap();
+    conn.execute("UPDATE queue_items SET archived_at = '2026-01-01T00:00:00.000Z' WHERE id IN (?1, ?2, ?3)", [a, gone, talk]).unwrap();
+    let all = MetricFilters::default();
+    let ids = |f: &MetricFilters, figure: &str| metric_items(&conn, &p.id, f, figure).map(|l| l.iter().map(|a| a.item.id).collect::<Vec<_>>());
+    let cases: [(&str, Vec<i64>); 14] = [
+        ("finished", vec![b, a]),
+        ("discarded", vec![gone]),
+        ("conversations", vec![talk]),
+        ("touch:merge", vec![a]),
+        ("touch:", vec![b]),
+        ("model:m1", vec![a]),
+        ("model:", vec![talk]),
+        ("tool:Bash:git", vec![talk, a]),
+        ("tool:Bash", vec![]),
+        ("spawned:before_pr", vec![b]),
+        ("time:agent", vec![talk, a]),
+        ("time:checks", vec![]),
+        ("day:2026-01-01", vec![a]),
+        ("day:2026-01-02", vec![b]),
+    ];
+    for (figure, want) in cases {
+        assert_eq!(ids(&all, figure), Ok(want), "{figure}");
+    }
+    let m1 = MetricFilters { model: Some("m1".into()), ..Default::default() };
+    assert_eq!(ids(&m1, "tool:Bash:git"), Ok(vec![a]));
+    assert_eq!(ids(&m1, "finished"), Ok(vec![a]));
+    assert_eq!(ids(&all, "nope:x"), Err("No such figure: nope:x".into()));
+    // Without a colon the figure's argument is empty.
+    assert_eq!(ids(&all, "touch"), Ok(vec![b]));
+    assert_eq!(ids(&all, "time"), Ok(vec![]));
+}
