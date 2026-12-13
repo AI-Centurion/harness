@@ -41,12 +41,13 @@ function listReadyPrViews(p: Project, cwd: string, { list, trees }: FolderPrs): 
   return list.filter((pr) => involved(pr) && pr.readyToMerge).map((pr): View => ({ session: "project", pr: pr.number, cwd }));
 }
 
-// The one thing a click on a project opens: its only red item when nothing is blue, or its only blue item (an
-// `unreadKey`) when nothing is red; a view, or a queue item's id. Null for anything else.
+// The one thing a click on a project opens: its only red item, however many are blue; else, when nothing is red, its
+// only blue item (an `unreadKey`). A view, or a queue item's id: a worker key (`w`) gives its item's id too, which opens
+// that worker. Null for anything else, and the click restores the project's last view.
 function pickSoleTarget({ questions, prs }: Waiting, unread: string[]): View | number | null {
   const red = [...questions, ...prs];
-  if (red.length === 1 && !unread.length) return red[0];
-  if (unread.length !== 1 || red.length) return null;
+  if (red.length === 1) return red[0];
+  if (red.length || unread.length !== 1) return null;
   const [kind, id] = unread[0].split("\n");
   return kind === "s" ? { session: id } : Number(id);
 }

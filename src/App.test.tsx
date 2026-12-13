@@ -553,7 +553,7 @@ test("a click on a project with one changed queue worker and nothing red opens i
   expect(restored("p2")).toBe(false);
 });
 
-test("a click on a project with something red and something blue restores its last view", async () => {
+test("a click on a project with one thing red and one blue opens the red one", async () => {
   serve({
     projects: [project("p1", "Alpha"), project("p2", "Beta", { session_ids: ["b1"] })],
     sessions: [session("b1")],
@@ -565,7 +565,24 @@ test("a click on a project with something red and something blue restores its la
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
   click("Beta");
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 5, cwd: "/p2" } }));
+  expect(restored("p2")).toBe(false);
+});
+
+test("a click on a project with two things red and one blue restores its last view", async () => {
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta", { session_ids: ["b1"] })],
+    sessions: [session("b1")],
+    swept: { "/p2": [pr(5), pr(6)] },
+    seen: { "s\nb1": 0 },
+  });
+  select("p1");
+  render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.text).toBe("2"));
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
+  click("Beta");
   await waitFor(() => expect(restored("p2")).toBe(true));
+  expect(stored()).toEqual({ project: "p2", view: null });
 });
 
 test("a click on a project with two changed sessions restores its last view", async () => {
