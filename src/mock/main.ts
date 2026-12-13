@@ -1,0 +1,12 @@
+// The entry of /mock.html: the app on a mocked back end, for looking at the UI in a browser. mockIPC must be in place
+// before the app loads: src/transport.ts reads window.__TAURI_INTERNALS__ once, when it is first evaluated, and picks
+// the desktop app's transport (not the phone's) only when it is there.
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockBackEnd } from "./ipc";
+import { scenarioFrom } from "./scenarios";
+
+const scenario = scenarioFrom(location.search);
+mockIPC(mockBackEnd(scenario), { shouldMockEvents: true });
+// The scenario's project opens selected, as one picked in an earlier run would.
+localStorage.setItem("selection", JSON.stringify({ project: scenario.selected, view: scenario.selected && { session: "project" } }));
+await import("../main");

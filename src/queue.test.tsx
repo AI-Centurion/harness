@@ -3,64 +3,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { makeItem, makeProject } from "./mock/fixtures";
 import { ArchiveItemDialog, BriefView } from "./queue";
-import type { Project, QueueItem } from "./util";
 
-const item = (over: Partial<QueueItem> = {}): QueueItem => ({
-  id: 7,
-  project_id: "p",
-  state: "queued",
-  text: "Do the thing\nmore",
-  images: [],
-  clarify: [],
-  name: null,
-  description: null,
-  persona: null,
-  model: null,
-  model_reason: null,
-  size: null,
-  overlaps: [],
-  note: null,
-  error: null,
-  updated_at: "",
-  step: null,
-  agent_working: false,
-  agent_asking: false,
-  agent_blocked: null,
-  agent_asked: null,
-  agent_tokens: null,
-  agent_context_window: null,
-  worker_pane: null,
-  agent_kind: null,
-  agent_folder: null,
-  worker_session_id: null,
-  branch: null,
-  worktree: null,
-  worker_report: null,
-  pr_number: null,
-  pr_url: null,
-  pr_folder: null,
-  category: null,
-  added_by: null,
-  overnight: false,
-  paused: false,
-  created_at: "",
-  kind: null,
-  merged_prs: [],
-  deklonk: null,
-  archived_at: null,
-  deleted: false,
-  mode: null,
-  group_id: null,
-  parent_id: null,
-  spawn_type: null,
-  spawn_kind: null,
-  waiting: null,
-  waiting_since: null,
-  ...over,
-});
+const item = makeItem;
 
-const project = (id: string, name: string, archived = false) => ({ id, name, archived }) as Project;
+const project = (id: string, name: string, archived = false) => makeProject(id, name, { archived });
 
 type Handler = (args: any) => unknown;
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.

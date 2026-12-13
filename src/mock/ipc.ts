@@ -1,0 +1,111 @@
+// The mock back end: answers the commands the UI sends to Tauri with a scenario's fixtures (src/mock/scenarios.ts),
+// so the UI runs in a browser. A command with no answer here logs a warning and returns null, so a missing fixture
+// shows in the console and does not stop the page.
+import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
+import type { Scenario } from "./scenarios";
+
+type Args = Record<string, unknown>;
+type Answer = (args: Args) => unknown;
+
+// What every command answers with when the scenario is offline.
+export const OFFLINE_ERROR = "Harness's back end is not answering";
+
+// What a mock terminal shows: a prompt, a coloured line and a cursor, as a Claude Code pane in tmux starts.
+export const TERMINAL_OUTPUT = [
+  "\x1b[1;36m✻ Welcome to Claude Code\x1b[0m\r\n",
+  "\r\n\x1b[2m> \x1b[0mRun the tests and fix what fails\r\n",
+  "\r\n\x1b[32m●\x1b[0m Bash(npm test)\r\n  \x1b[2m⎿  Tests: 412 passed\x1b[0m\r\n",
+  "\r\n\x1b[32m●\x1b[0m All tests pass.\r\n\r\n\x1b[2m> \x1b[0m",
+];
+export const TERMINAL_TICK_MS = 300;
+
+const encoder = new TextEncoder();
+
+// Sends TERMINAL_OUTPUT to `output` one chunk per tick, as a running terminal streams it.
+function streamTerminal(output: Channel<ArrayBuffer>) {
+  TERMINAL_OUTPUT.forEach((chunk, i) => setTimeout(() => output.onmessage(encoder.encode(chunk).buffer as ArrayBuffer), (i + 1) * TERMINAL_TICK_MS));
+}
+
+const settings = {
+  rules: "",
+  model: "opus",
+  relevant_prs_only: false,
+  folders_location: "/Users/me/workspace",
+  notify_mac: true,
+  auto_update: true,
+  keep_awake: false,
+  agents_at_once: 4,
+  working_trees_total: 8,
+  worker_trees: 4,
+  ram_gb: 32,
+  free_disk_gb: 120,
+  recommended_agents: 8,
+  recommended_trees: 16,
+  permission_mode: "",
+  agent_mode: "terminal",
+  automatic: true,
+  default_rules: "",
+  production_rules: "",
+  personas: { personas: [], newer: {} },
+  default_personas: [],
+  plugins: { org: [], yours: [], allowed: {} },
+};
+
+function answers(s: Scenario): Record<string, Answer> {
+  const nothing = () => null;
+  const none = () => [];
+  return {
+    list_projects: () => s.projects,
+    list_remote_sessions: () => s.sessions,
+    tmux_sessions: () => s.tmux,
+    list_queue: (a) => s.items.filter((i) => i.project_id === a.project),
+    list_all_queue: () => s.items,
+    queue_ahead: nothing,
+    queue_paused: () => false,
+    queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
+    swept_pull_requests: (a) => s.prs[a.cwd as string] ?? [],
+    pull_requests: (a) => s.prs[a.cwd as string] ?? [],
+    git_repo: (a) => ({ worktrees: s.trees[a.cwd as string] ?? [{ path: a.cwd, branch: "main" }], branches: [{ name: "main" }] }),
+    origin_url: nothing,
+    folder_repos: (a) => (a.paths as string[]).map(() => null),
+    markdown_files: none,
+    commented_pull_requests: none,
+    save_seen: nothing,
+    save_collapsed_groups: nothing,
+    pr_verdicts: none,
+    get_settings: () => settings,
+    get_project_state: () => ({}),
+    get_seen: nothing,
+    get_collapsed_groups: nothing,
+    get_pr_pins: () => ({}),
+    setup_check: () => ({ items: [], restart: false }),
+    update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
+    health: none,
+    account_usage: none,
+    secret_requests: none,
+    assistant_state: nothing,
+    list_claude_accounts: none,
+    list_paused_claude_accounts: none,
+    pending_plugins: none,
+    transcript_log: none,
+    session_artifacts: none,
+    pane_dialog: nothing,
+    pane_prompting: () => false,
+    open_terminal: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),
+    write_terminal: nothing,
+    resize_terminal: nothing,
+    close_terminal: nothing,
+  };
+}
+
+// The handler for mockIPC: the scenario's answer to `cmd`, or a rejection when the scenario is offline.
+export function mockBackEnd(s: Scenario, warn: (message: string) => void = console.warn) {
+  const table = answers(s);
+  // The UI sends every command's arguments as an object, never raw bytes.
+  return async (cmd: string, args: InvokeArgs = {}) => {
+    if (s.offline) throw OFFLINE_ERROR;
+    if (Object.hasOwn(table, cmd)) return table[cmd](args as Args);
+    warn(`mock back end: no answer for ${cmd}`);
+    return null;
+  };
+}
