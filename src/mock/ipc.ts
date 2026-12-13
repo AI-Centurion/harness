@@ -2,6 +2,7 @@
 // so the UI runs in a browser. A command with no answer here logs a warning and returns null, so a missing fixture
 // shows in the console and does not stop the page.
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
+import { makePrDiff } from "./fixtures";
 import type { Scenario } from "./scenarios";
 
 type Args = Record<string, unknown>;
@@ -51,6 +52,13 @@ const settings = {
   plugins: { org: [], yours: [], allowed: {} },
 };
 
+// The pull request page's view of the scenario's pull request `number` in folder `cwd`; GitHub's error when there is none.
+function pullRequestDiff(s: Scenario, a: Args) {
+  const pr = s.prs[a.cwd as string]?.find((p) => p.number === a.number);
+  if (!pr) throw `no pull request #${a.number} in ${a.cwd}`;
+  return makePrDiff(pr);
+}
+
 function answers(s: Scenario): Record<string, Answer> {
   const nothing = () => null;
   const none = () => [];
@@ -77,7 +85,7 @@ function answers(s: Scenario): Record<string, Answer> {
     get_project_state: () => ({}),
     get_seen: nothing,
     get_collapsed_groups: nothing,
-    get_pr_pins: () => ({}),
+    get_pr_pins: () => ({ open_unpinned: [], closed_unpinned: [] }),
     setup_check: () => ({ items: [], restart: false }),
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
     health: none,
@@ -95,6 +103,14 @@ function answers(s: Scenario): Record<string, Answer> {
     write_terminal: nothing,
     resize_terminal: nothing,
     close_terminal: nothing,
+    queue_brief: (a) => s.items.find((i) => i.id === a.id)?.text ?? "",
+    queue_history: none,
+    list_archived_queue: none,
+    get_project_settings: () => ({ instructions: "" }),
+    get_plugins: () => settings.plugins,
+    pull_request_diff: (a) => pullRequestDiff(s, a),
+    saved_pull_request_diff: nothing,
+    pending_merge: nothing,
   };
 }
 
