@@ -49,6 +49,28 @@ test("answers the settings and the app's state", async () => {
     expect(await send(cmd)).toBeNull();
 });
 
+test("answers an item's brief and history, and the archive", async () => {
+  const first = busy.items[0];
+  expect(await send("queue_brief", { id: first.id })).toBe(first.text);
+  expect(await send("queue_brief", { id: -1 })).toBe("");
+  expect(await send("queue_history", { id: first.id })).toEqual([]);
+  expect(await send("list_archived_queue", { project: "harness" })).toEqual([]);
+});
+
+test("answers the project settings and the plugins", async () => {
+  expect(await send("get_project_settings", { id: "harness" })).toEqual({ instructions: "" });
+  expect(await send("get_plugins")).toEqual({ org: [], yours: [], allowed: {} });
+});
+
+test("answers a scenario pull request's page, and GitHub's error for one that is not there", async () => {
+  const pr = busy.prs[HARNESS][0];
+  expect(await send("pull_request_diff", { cwd: HARNESS, number: pr.number })).toMatchObject({ number: pr.number, title: pr.title, url: pr.url, state: "OPEN" });
+  await expect(send("pull_request_diff", { cwd: HARNESS, number: 999 })).rejects.toBe(`no pull request #999 in ${HARNESS}`);
+  await expect(send("pull_request_diff", { cwd: "/none", number: pr.number })).rejects.toBe(`no pull request #${pr.number} in /none`);
+  expect(await send("saved_pull_request_diff", { cwd: HARNESS, number: pr.number })).toBeNull();
+  expect(await send("pending_merge", { cwd: HARNESS, number: pr.number })).toBeNull();
+});
+
 test("streams the canned terminal output to the open terminal, one chunk a tick", async () => {
   vi.useFakeTimers();
   const onmessage = vi.fn();
