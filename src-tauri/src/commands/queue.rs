@@ -288,14 +288,14 @@ const CLARIFY: &str = crate::prompts::text(include_str!("../../../prompts/messag
 const BRIEF_WRONG: &str = crate::prompts::text(include_str!("../../../prompts/messages/brief-wrong.md"));
 
 /// The conversation that resolves `clarify` item `id` with the user: the one already open, or a new Opus conversation
-/// seeded with the item and its questions, or, when a worker found its brief wrong, with the brief and the report.
-/// It answers through the `answer_task_questions` tool.
+/// seeded with the item, the triager's questions and `answers`, the user's answer to each from the item's page; or,
+/// when a worker found its brief wrong, with the brief and the report. It answers through the `answer_task_questions` tool.
 #[tauri::command]
-pub(crate) async fn open_clarify(app: AppHandle, id: i64) -> Result<db::QueueItem, String> {
-    tauri::async_runtime::spawn_blocking(move || clarify_talk(&app, id)).await.map_err(|e| e.to_string())?
+pub(crate) async fn open_clarify(app: AppHandle, id: i64, answers: Option<Vec<String>>) -> Result<db::QueueItem, String> {
+    tauri::async_runtime::spawn_blocking(move || clarify_talk(&app, id, answers)).await.map_err(|e| e.to_string())?
 }
 
-pub(crate) fn clarify_talk(app: &AppHandle, id: i64) -> Result<db::QueueItem, String> {
+pub(crate) fn clarify_talk(app: &AppHandle, id: i64, answers: Option<Vec<String>>) -> Result<db::QueueItem, String> {
     if app.try_state::<tools::Tools>().is_none() {
         return Err("The Harness tools are not running, so a conversation could not send the answers back. Restart Harness.".into());
     }
@@ -317,8 +317,9 @@ pub(crate) fn clarify_talk(app: &AppHandle, id: i64) -> Result<db::QueueItem, St
             crate::prompts::fill(BRIEF_WRONG, &[("task", &task), ("text", &item.text), ("brief", &brief), ("report", report)])
         }
         _ => {
-            let questions: Vec<String> = item.clarify.iter().map(|q| format!("- {q}")).collect();
-            crate::prompts::fill(CLARIFY, &[("task", &task), ("text", &item.text), ("questions", &questions.join("\n"))])
+            let answers = answers.filter(|a| a.len() == item.clarify.len()).ok_or("Answer every question first.")?;
+            let answered: Vec<String> = item.clarify.iter().zip(&answers).map(|(q, a)| format!("- {}\n  Answer: {}", q.question, a.trim())).collect();
+            crate::prompts::fill(CLARIFY, &[("task", &task), ("text", &item.text), ("answers", &answered.join("\n"))])
         }
     };
     let talk = queue::start_conversation(app, &item.project_id, &text, &item.images, Some("opus"), None)?;
