@@ -3,9 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { makeItem } from "../mock/fixtures";
-import type { QueueItem } from "../util";
+import { type QueueItem, reportQueueError } from "../util";
 import { UNREACHABLE } from "../transport";
-import { busyKey, expectedChange, type QueueData, queueBusy, readOpen, useQueueState } from "./useQueueState";
+import { busyKey, endedWorker, expectedChange, type QueueData, queueBusy, readOpen, useQueueState } from "./useQueueState";
 
 const data = (): QueueData => ({
   queue: [makeItem({ id: 1 }), makeItem({ id: 2 }), makeItem({ id: 3 })],
@@ -61,6 +61,14 @@ test("the queue's pause and working limit change in place", () => {
 test("commands whose result shows only after the next load expect no change", () => {
   for (const cmd of ["start_queue_item_now", "start_queue_item", "retry_queue_item", "retry_work", "leave_checks", "revise_queue_item", "archive_item", "add_queue_item"])
     expect(expectedChange(cmd, { id: 1 })).toBeUndefined();
+});
+
+test("ending a worker archives a conversation, stops a working item, and closes the worker of an item on its checks", () => {
+  const items = [makeItem({ id: 1, state: "talking", worker_pane: "%1" }), makeItem({ id: 2, state: "working", worker_pane: "%2" }), makeItem({ id: 3, state: "checks", worker_pane: "%3" })];
+  const d = { ...data(), queue: items, allQueue: items };
+  expect(ids(endedWorker(items[0])(d).allQueue)).toEqual([2, 3]);
+  expect(endedWorker(items[1])(d).allQueue.map((i) => [i.state, i.worker_pane])).toEqual([["talking", "%1"], ["stopped", null], ["checks", "%3"]]);
+  expect(endedWorker(items[2])(d).queue.map((i) => [i.state, i.worker_pane])).toEqual([["talking", "%1"], ["working", "%2"], ["checks", null]]);
 });
 
 test("a command is busy on its item, else on its project", () => {
@@ -194,4 +202,14 @@ test("the open worker's pane is asked for a dialog every 2 seconds, and an answe
   await act(async () => late.resolve(asked));
   expect(result.current.workerAsked).toBeNull();
   vi.useRealTimers();
+});
+
+test("an error reported from outside the queue column shows in the queue's error line until the hook closes", async () => {
+  backend([]);
+  const { result, unmount } = await loadedWith();
+  act(() => reportQueueError("no queue"));
+  expect(result.current.queueError).toBe("no queue");
+  unmount();
+  act(() => reportQueueError("after"));
+  expect(result.current.queueError).toBe("no queue");
 });

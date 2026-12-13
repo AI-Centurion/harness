@@ -354,10 +354,25 @@ const prCache = new Map<string, PullRequest[]>(
 // it updated itself.
 type Conflict = { number: number; title: string; headRefName: string; baseRefName: string };
 
+// An error from outside the queue column, such as a fix the app queues on its own, for the queue's error line
+// (useQueueState listens).
+const QUEUE_ERROR_EVENT = "harness-queue-error";
+const reportQueueError = (message: string) => dispatchEvent(new CustomEvent(QUEUE_ERROR_EVENT, { detail: message }));
+
+// What a fix item works on: the pull request `number` (title `title`, branch `branch`) in the checkout at `cwd`, and
+// for failed checks the names of the checks that failed.
+type FixTarget = { cwd: string; number: number; title: string; branch: string; note: string };
+
+// Adds an item at the front of the queue that fixes `kind` ("checks" or "conflict") on a pull request, with no button
+// to show its progress: a failure shows in the queue's error line, and the next poll or merge tries again.
+const queueFix = (kind: "checks" | "conflict", target: FixTarget) =>
+  void invoke("add_finishing_item", { cwd: target.cwd, kind, number: target.number, title: target.title, branch: target.branch, note: target.note }).catch((e) =>
+    reportQueueError(`The ${kind === "checks" ? "failed checks" : "conflict"} on #${target.number} could not be queued for fixing: ${e}`),
+  );
+
 // An item at the front of the queue for each conflicting pull request, to merge the base branch in and resolve it.
 const queueConflicts = (cwd: string, conflicts: Conflict[] | undefined) => {
-  for (const c of conflicts ?? [])
-    void invoke("add_finishing_item", { cwd, kind: "conflict", number: c.number, title: c.title, branch: c.headRefName, note: "" }).catch(() => {});
+  for (const c of conflicts ?? []) queueFix("conflict", { cwd, number: c.number, title: c.title, branch: c.headRefName, note: "" });
 };
 
 // The idle sessions of the last sessions poll, by pane, so every send button can warn without new props.
@@ -655,5 +670,5 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_LINK_EVENT, queueConflicts, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
