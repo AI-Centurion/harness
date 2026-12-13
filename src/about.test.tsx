@@ -253,7 +253,7 @@ test("on the phone, the button keeps waiting when the Mac went away during the u
   expect((document.querySelector(".update-restart") as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("the notes describe the button, and list features and fixes but not chores", async () => {
+test("the notes describe the button, and list features, fixes and chores, but not untagged titles", async () => {
   await versionLine({ ...AVAILABLE, notes: NOTES });
   const b = button("Update to 1.1.0 and restart");
   expect(b.getAttribute("aria-describedby")).toBe("whats-new");
@@ -263,6 +263,7 @@ test("the notes describe the button, and list features and fixes but not chores"
   expect(items).toEqual([
     ["whats-new-item whats-new-feature", "Featureshiny button"],
     ["whats-new-item whats-new-bug", "Bug fixcrash on open"],
+    ["whats-new-item whats-new-chore", "Chorebump deps"],
     ["whats-new-item whats-new-feature", "Featurenew start"],
   ]);
   const headings = [...popover().querySelectorAll("h3")].map((h) => h.textContent);
