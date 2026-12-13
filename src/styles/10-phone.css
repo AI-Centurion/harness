@@ -386,3 +386,20 @@ dialog.zoom.full img {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* An agent's tabs (LogView) as one drop-down: the shown tab's name, the others in its list. */
+@media (max-width: 700px) {
+  .log-bar .log-tabs {
+    display: none;
+  }
+
+  .log-bar .log-tab-menu {
+    display: block;
+    width: auto;
+    margin-left: auto;
+  }
+
+  .log-bar:has(> .log-tabs) {
+    padding-bottom: 6px;
+  }
+}

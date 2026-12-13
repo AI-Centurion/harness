@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import Offline, { ConnectionBar } from "./Offline";
 import { connection, isRemote } from "./transport";
+import { dragDialog } from "./util";
 import "./styles.css";
 
 // Reload the window on every hot update instead of swapping modules in place: App.tsx keeps state in
@@ -28,6 +29,9 @@ document.addEventListener("click", (e) => {
   if (d && d === pressed && d.dispatchEvent(new Event("cancel", { cancelable: true }))) d.close();
   pressed = null;
 });
+
+// Any dialog moves when dragged by its heading (util.tsx dragDialog).
+document.addEventListener("pointerdown", dragDialog);
 
 // Cmd/Ctrl+Enter presses the main button (marked `data-primary`) of the topmost open dialog. Capture phase, so a
 // field's own Cmd+Enter inside the dialog does not fire as well. With no dialog open, the event goes on untouched.
