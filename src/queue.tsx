@@ -538,6 +538,9 @@ function MoveButtons({ item, section, n, call }: { item: QueueItem; section: Que
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
 const canMove = (item: QueueItem) => item.state === "queued" || item.state === "triaging" || item.state === "failed";
 
+// What a click on a list row leaves alone: the controls in it do their own work.
+const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuitem]";
+
 // An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
 // row in the list. `to` is the section a drop on it lands in.
 function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
@@ -554,11 +557,17 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
     );
   const why = fableReason(item, env.verdicts);
   return (
-    <li {...liProps}>
+    <li {...liProps} title={showItemHint(item)} onClick={(e) => !(e.target as Element).closest(CONTROLS) && showItem(item, env)}>
       <ItemOrbs item={item} unread={env.unread} />
       <div className="queue-body">
         <RowMeta item={item} env={env} />
-        <button className="queue-title" onClick={() => showItem(item, env)} title={showItemHint(item)}>
+        <button
+          className="queue-title"
+          onClick={(e) => {
+            e.stopPropagation();
+            showItem(item, env);
+          }}
+        >
           {why && <RobotHead title={why} />}
           {itemTitle(item)}
         </button>

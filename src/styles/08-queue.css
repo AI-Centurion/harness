@@ -196,6 +196,10 @@
 }
 
 /* An unread or asking card sits right of its orbs; reading it removes the class and the card slides left. */
+.queue-item {
+  cursor: pointer;
+}
+
 .queue-item.has-orb {
   margin-left: 26px;
 }
