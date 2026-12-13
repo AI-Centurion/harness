@@ -1,4 +1,4 @@
-use super::{checks_run, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, deklonk_pr, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, ready, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, WAIT};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -755,4 +755,98 @@ fn pr_checks_reads_the_rollup_on_the_head() {
     assert_eq!(pr_checks(&pr(json!([run("a", "SUCCESS"), run("b", "FAILURE")])))["failing"], json!(["b"]));
     assert_eq!(pr_checks(&pr(json!([{"name": "a", "status": "IN_PROGRESS"}])))["state"], "pending");
     assert_eq!(pr_checks(&json!({"headRefOid": "pr-checks-new-head"}))["state"], "pending", "no checks yet on a new head");
+}
+
+#[test]
+fn branch_base_slugs_the_name_then_the_description_then_the_text() {
+    let base = |name: Option<&str>, description: Option<&str>, text: &str| {
+        branch_base(&QueueItem { name: name.map(Into::into), description: description.map(Into::into), text: text.into(), ..item(1, "p", "queued") })
+    };
+    assert_eq!(base(Some("Fix the Bar"), Some("Ignored"), "ignored"), "fix-the-bar");
+    assert_eq!(base(Some("  "), Some("Tidy up: Docs"), "ignored"), "tidy-up-docs");
+    assert_eq!(base(None, Some(" "), "Plain text"), "plain-text");
+    assert_eq!(base(None, None, "!!"), "project");
+}
+
+#[test]
+fn branch_base_cuts_at_48_characters_and_drops_a_trailing_hyphen() {
+    let base = |text: &str| branch_base(&QueueItem { text: text.into(), ..item(1, "p", "queued") });
+    let exact = "a".repeat(48);
+    assert_eq!(base(&exact), exact);
+    assert_eq!(base(&"a".repeat(49)), exact);
+    // Cut after 47 letters and a hyphen: the hyphen goes too.
+    assert_eq!(base(&format!("{} b", "a".repeat(47))), "a".repeat(47));
+    // Characters, not bytes: 49 two-byte letters cut to 48.
+    assert_eq!(base(&"é".repeat(49)), "é".repeat(48));
+}
+
+#[test]
+fn kept_worktree_prefers_the_legacy_tree_then_the_pull_requests_own() {
+    let own = |b: &str, w: Option<&str>| db::MergedPr { worktree: w.map(Into::into), ..merged(1, b) };
+    assert_eq!(kept_worktree(Some("/old".into()), &[own("a", Some("/wt-1"))]), Some("/old".into()));
+    assert_eq!(kept_worktree(Some("/old".into()), &[]), Some("/old".into()));
+    assert_eq!(kept_worktree(None, &[own("a", Some("/wt-1")), own("b", Some("/wt-2"))]), Some("/wt-1".into()));
+    assert_eq!(kept_worktree(None, &[own("a", Some("/wt-1")), own("b", None)]), None);
+    assert_eq!(kept_worktree(None, &[own("a", None), own("b", Some("/wt-2"))]), None);
+    assert_eq!(kept_worktree(None, &[]), None);
+}
+
+#[test]
+fn worker_prompt_for_a_new_item_says_where_it_works_then_the_brief() {
+    let it = QueueItem { text: "  do the thing \n".into(), description: Some("Do it".into()), size: Some("small".into()), ..item(7, "p", "queued") };
+    assert_eq!(
+        worker_prompt(&it, "/main", "do-it", "/wt-1", Path::new("/r/7.md"), false, "\n## Files\n"),
+        "Main checkout: /main\nItem number: 7\nBranch: do-it\nWorking tree: /wt-1\nReport file: /r/7.md\n\nThe brief:\n\nDescription: Do it\nSize: small\n\n## Files\n\nThe item as the user wrote it:\n\ndo the thing\n"
+    );
+}
+
+#[test]
+fn worker_prompt_with_no_description_or_size_leaves_them_empty() {
+    assert_eq!(
+        worker_prompt(&item(7, "p", "queued"), "/m", "b", "/w", Path::new("/r"), false, ""),
+        "Main checkout: /m\nItem number: 7\nBranch: b\nWorking tree: /w\nReport file: /r\n\nThe brief:\n\nDescription: \nSize: \n\n\n\nThe item as the user wrote it:\n\n\n"
+    );
+}
+
+#[test]
+fn worker_prompt_adds_the_resume_note_the_open_pull_request_the_failure_and_the_images() {
+    let it = QueueItem {
+        kind: Some("checks".into()),
+        pr_number: Some(12),
+        pr_failure: Some("lint failed".into()),
+        images: vec!["/a.png".into(), "/b.png".into()],
+        ..item(7, "p", "queued")
+    };
+    let prompt = worker_prompt(&it, "/m", "fix-x", "/w", Path::new("/r"), true, "brief");
+    let head = "Main checkout: /m\nItem number: 7\nBranch: fix-x\nWorking tree: /w\nReport file: /r\n";
+    let resume = "\nAn earlier worker on this item left the working tree; continue its work there.\n";
+    let pr = "\nThis item works on open pull request #12. Commit on top of `origin/fix-x` and push with `git push origin HEAD:fix-x`. Make no other branch and open no new pull request; report `done` with #12.\n";
+    let failed = "\nThis item's pull request is open, and its checks failed after the last worker stopped. lint failed\nOnce pushed, report `done` with the number again.\n";
+    let brief = "\nThe brief:\n\nDescription: \nSize: \n\nbrief\n\nThe item as the user wrote it:\n\n\n";
+    let images = "\nImages that come with it; Read each one:\n- /a.png\n- /b.png\n";
+    assert_eq!(prompt, format!("{head}{resume}{pr}{failed}{brief}{images}"));
+}
+
+#[test]
+fn worker_prompt_names_the_open_pull_request_only_for_its_kinds_with_a_number() {
+    let names_pr = |kind: Option<&str>, pr: Option<i64>| {
+        worker_prompt(&QueueItem { kind: kind.map(Into::into), pr_number: pr, ..item(7, "p", "queued") }, "/m", "b", "/w", Path::new("/r"), false, "").contains("open pull request #")
+    };
+    assert!(names_pr(Some("checks"), Some(3)));
+    assert!(names_pr(Some("conflict"), Some(3)));
+    assert!(names_pr(Some("change"), Some(3)));
+    assert!(!names_pr(Some("merged"), Some(3)));
+    assert!(!names_pr(None, Some(3)));
+    assert!(!names_pr(Some("checks"), None));
+}
+
+#[test]
+fn command_tail_reads_the_prompt_file_then_adds_each_working_tree_once() {
+    let own = |b: &str, w: Option<&str>| db::MergedPr { worktree: w.map(Into::into), ..merged(1, b) };
+    assert_eq!(command_tail(None, "/wt-1", &[]), " --add-dir '/wt-1'");
+    assert_eq!(command_tail(Some(Path::new("/p/it's.md")), "/wt-1", &[]), r#" "$(cat '/p/it'\''s.md' && rm '/p/it'\''s.md')" --add-dir '/wt-1'"#);
+    assert_eq!(
+        command_tail(None, "/wt-1", &[own("a", Some("/wt-1")), own("b", None), own("c", Some("/wt-3")), own("d", Some("/wt-4"))]),
+        " --add-dir '/wt-1' '/wt-3' '/wt-4'"
+    );
 }

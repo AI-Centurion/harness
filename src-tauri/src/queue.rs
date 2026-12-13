@@ -260,12 +260,26 @@ fn covers(i: &QueueItem, folder: &str, number: i64) -> bool {
     i.pr_folder.as_deref() == Some(folder) && (i.pr_number == Some(number) || i.merged_prs.iter().any(|p| p.number == number))
 }
 
-/// The project's main folder, where its triagers start: its first folder, else its own folder under the home folder.
+/// The project's main folder: its first folder, else its own folder under the home folder.
 fn main_folder(app: &AppHandle, project: &db::Project) -> Result<String, String> {
     match project.project_contexts.first() {
         Some(f) => Ok(f.path.clone()),
         None => Ok(workspace::ensure(&home(app)?, &project.id)?.to_string_lossy().into_owned()),
     }
+}
+
+/// Where the project's triagers start: the main folder's triage copy (`git::triage_copy`), brought up to GitHub's
+/// default branch first when `update`, so they read the code as merged, whatever branch or edits the main checkout
+/// has; the main folder when there is no copy. A failed update leaves the copy as it was.
+fn triage_folder(app: &AppHandle, project: &db::Project, update: bool) -> Result<String, String> {
+    let (home, main) = (home(app)?, main_folder(app, project)?);
+    if update {
+        if let Err(e) = crate::git::update_triage_copy(&home, Path::new(&main)) {
+            eprintln!("triage copy of {main}: {e}");
+        }
+    }
+    let copy = crate::git::triage_copy(&home, Path::new(&main));
+    Ok(if copy.join(".git").exists() { copy.to_string_lossy().into_owned() } else { main })
 }
 
 fn brief_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -346,7 +360,7 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     if items.iter().any(|i| i.state == "triaging") {
         let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == project);
         let dir = match project {
-            Some(p) => sessions::records_dir(&home(app)?.join(".claude"), &main_folder(app, &p)?),
+            Some(p) => sessions::records_dir(&home(app)?.join(".claude"), &triage_folder(app, &p, false)?),
             None => return Ok(items),
         };
         for item in items.iter_mut().filter(|i| i.state == "triaging") {
@@ -444,7 +458,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let token = accounts::token_for(&account)?;
-    let folder = main_folder(app, &project)?;
+    let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
 
     let mut rules = format!("{}\n\nPersonas (name, own model, what it is for):\n", me.body);
@@ -470,7 +484,28 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
-            "clarify": { "type": "array", "items": { "type": "string" } },
+            "clarify": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "question": { "type": "string" },
+                        "header": { "type": "string" },
+                        "options": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": { "label": { "type": "string" }, "description": { "type": "string" } },
+                                "required": ["label", "description"],
+                                "additionalProperties": false,
+                            },
+                        },
+                        "multiSelect": { "type": "boolean" },
+                    },
+                    "required": ["question", "header", "options", "multiSelect"],
+                    "additionalProperties": false,
+                },
+            },
         },
         "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
         "additionalProperties": false,
@@ -643,7 +678,7 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
-        clarify: &strings(&b["clarify"]),
+        clarify: &sessions::Ask::list(&b["clarify"]),
     };
     let db = app.state::<Db>();
     let kept = with_db(&db, |c| {
@@ -664,11 +699,6 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         });
     }
     kept.map(|_| ())
-}
-
-/// The non-empty strings of a JSON array, trimmed.
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array().into_iter().flatten().filter_map(|q| q.as_str()).map(str::trim).filter(|q| !q.is_empty()).map(String::from).collect()
 }
 
 /// How long a newly briefed item stays out of workers' reach, so the user sees it and can decide on it first.
@@ -1174,7 +1204,7 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     if report.lines().next().is_some_and(|l| l.trim() == "brief wrong") {
         with_db(&db, |c| db::report_brief_wrong(c, item.id, report.trim()))?;
         // The item waits in Clarify either way; if the conversation cannot start, its button starts one.
-        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id) {
+        if let Err(e) = crate::commands::queue::clarify_talk(app, item.id, None) {
             eprintln!("queue: item {}: {e}", item.id);
         }
         return Ok(());
@@ -1574,12 +1604,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     // free.
     let branch = match item.branch.clone() {
         Some(b) => b,
-        None => {
-            let name = [item.name.as_deref(), item.description.as_deref()].into_iter().flatten().find(|n| !n.trim().is_empty());
-            let mut branch = tmux::slug(name.unwrap_or(&item.text));
-            branch.truncate(branch.char_indices().nth(48).map_or(branch.len(), |(i, _)| i));
-            free_branch(Path::new(item.pr_folder.as_deref().unwrap_or(&folder)), branch.trim_end_matches('-'))
-        }
+        None => free_branch(Path::new(item.pr_folder.as_deref().unwrap_or(&folder)), &branch_base(&item)),
     };
     let repo = item.pr_folder.as_deref().unwrap_or(&folder);
     // A conflict is resolved in the working tree its pull request was built in; a slot is taken only for those with none.
@@ -1588,10 +1613,9 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     // An item started before slots keeps the branch-named working tree it has until it finishes.
     let legacy = item.worktree.clone().filter(|w| !crate::git::is_slot(Path::new(w)) && Path::new(w).join(".git").exists());
     let resumed = legacy.is_some();
-    let worktree = match (legacy, prs.first().and_then(|pr| pr.worktree.clone())) {
-        (Some(w), _) => w,
-        (None, Some(own)) if prs.iter().all(|pr| pr.worktree.is_some()) => own,
-        _ => match take_slot(app, repo, &item, shared, now)? {
+    let worktree = match kept_worktree(legacy, &prs) {
+        Some(w) => w,
+        None => match take_slot(app, repo, &item, shared, now)? {
             crate::git::Take::Got(slot) => slot.to_string_lossy().into_owned(),
             crate::git::Take::Wait(_) => return Ok(()),
         },
@@ -1604,6 +1628,48 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
     let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
+    let prompt = worker_prompt(&item, &folder, &branch, &worktree, &report, resumed, &brief(app, id));
+    let prompts = data.join("queue-prompts");
+    std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
+    let prompt_file = prompts.join(format!("{id}.md"));
+    let json = json_agents(app)?;
+    if !json {
+        std::fs::write(&prompt_file, &prompt).map_err(|e| e.to_string())?;
+    }
+
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
+    let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail((!json).then_some(prompt_file.as_path()), &worktree, &prs);
+
+    save_launch(&data, id, &command)?;
+    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &account, token.as_deref(), &command, &prompt)?;
+    if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
+        // The item left the queue (deleted, put on hold) while its worker started.
+        let _ = tmux::kill_pane(&pane);
+        remove_worker_files(app, id);
+    }
+    Ok(())
+}
+
+/// The branch name a new worker for `item` starts from, before `free_branch` makes it unique: a slug of the item's name,
+/// else its description, else its text, cut to 48 characters, with no trailing hyphen.
+fn branch_base(item: &QueueItem) -> String {
+    let name = [item.name.as_deref(), item.description.as_deref()].into_iter().flatten().find(|n| !n.trim().is_empty());
+    let mut branch = tmux::slug(name.unwrap_or(&item.text));
+    branch.truncate(branch.char_indices().nth(48).map_or(branch.len(), |(i, _)| i));
+    branch.trim_end_matches('-').to_string()
+}
+
+/// The working tree a worker keeps instead of taking a slot: `legacy`, a branch-named tree from before slots, else the
+/// tree its first pull request was built in when every one of `prs` has one. None when it needs a slot.
+fn kept_worktree(legacy: Option<String>, prs: &[db::MergedPr]) -> Option<String> {
+    legacy.or_else(|| prs.first().and_then(|pr| pr.worktree.clone()).filter(|_| prs.iter().all(|pr| pr.worktree.is_some())))
+}
+
+/// The first message of `item`'s worker: where it works, whether it resumes an earlier worker's tree, the open pull
+/// request it works on and the checks that failed there, then `brief`, the item's own text and its images.
+fn worker_prompt(item: &QueueItem, folder: &str, branch: &str, worktree: &str, report: &Path, resumed: bool, brief: &str) -> String {
+    let id = item.id;
     let mut prompt = format!("Main checkout: {folder}\nItem number: {id}\nBranch: {branch}\nWorking tree: {worktree}\nReport file: {}\n", report.display());
     if resumed {
         prompt.push_str("\nAn earlier worker on this item left the working tree; continue its work there.\n");
@@ -1620,42 +1686,29 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
         "\nThe brief:\n\nDescription: {}\nSize: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",
         item.description.as_deref().unwrap_or_default(),
         item.size.as_deref().unwrap_or_default(),
-        brief(app, id).trim(),
+        brief.trim(),
         item.text.trim()
     ));
     if !item.images.is_empty() {
         prompt.push_str("\nImages that come with it; Read each one:\n");
         item.images.iter().for_each(|i| prompt.push_str(&format!("- {i}\n")));
     }
-    let prompts = data.join("queue-prompts");
-    std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
-    let prompt_file = prompts.join(format!("{id}.md"));
-    let json = json_agents(app)?;
-    if !json {
-        std::fs::write(&prompt_file, &prompt).map_err(|e| e.to_string())?;
-    }
+    prompt
+}
 
-    let q = |p: &std::path::Path| tmux::shell_quote(&p.to_string_lossy());
-    let session_id = uuid::Uuid::new_v4().to_string();
-    let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
-    let mut command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)?;
+/// What follows `claude`'s own arguments in a worker's command: the prompt file, read then removed (`prompt_file`, None
+/// when the prompt goes in as JSON), then `--add-dir` with `worktree` and the other trees of `prs`.
+fn command_tail(prompt_file: Option<&Path>, worktree: &str, prs: &[db::MergedPr]) -> String {
+    let mut tail = String::new();
     // The prompt file is removed once read; `--add-dir` takes every word after it, so it comes last.
-    if !json {
-        command += &format!(" \"$(cat {f} && rm {f})\"", f = q(&prompt_file));
+    if let Some(f) = prompt_file {
+        tail += &format!(" \"$(cat {f} && rm {f})\"", f = tmux::shell_quote(&f.to_string_lossy()));
     }
-    command += &format!(" --add-dir {}", tmux::shell_quote(&worktree));
+    tail += &format!(" --add-dir {}", tmux::shell_quote(worktree));
     for w in prs.iter().filter_map(|pr| pr.worktree.as_deref()).filter(|w| *w != worktree) {
-        command += &format!(" {}", tmux::shell_quote(w));
+        tail += &format!(" {}", tmux::shell_quote(w));
     }
-
-    save_launch(&data, id, &command)?;
-    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &account, token.as_deref(), &command, &prompt)?;
-    if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
-        // The item left the queue (deleted, put on hold) while its worker started.
-        let _ = tmux::kill_pane(&pane);
-        remove_worker_files(app, id);
-    }
-    Ok(())
+    tail
 }
 
 /// The pull requests of `conflict` item `item` in the repository at `folder`, each with the working tree an earlier item

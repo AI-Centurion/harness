@@ -220,6 +220,8 @@ type PullRequest = {
   // Set by the backend from the queue as it was at the fetch (queue.rs `ready_to_merge`); missing from lists stored by
   // an older version of the app, which count as not ready until the next fetch.
   readyToMerge?: boolean;
+  // The paths it changes, at most 100; missing from merged ones and from lists stored by an older version of the app.
+  files?: string[];
 };
 
 // Calls `cmd` for `cwd` now, then again `ms` after each answer while `open`, so calls never overlap
@@ -429,7 +431,7 @@ type QueueItem = {
   text: string;
   images: string[];
   // The triager's questions while in "clarify"; empty otherwise.
-  clarify: string[];
+  clarify: Asked["questions"];
   // The triager's short name, like "add per-day charts"; its branch is made from it. Null for items triaged before it.
   name: string | null;
   description: string | null;
