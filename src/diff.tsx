@@ -415,6 +415,22 @@ const formatPrRef = (cwd: string, number: number, multi: boolean) => `${multi ? 
 // The worker kept for this pull request while its checks run, if any.
 const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find((w) => w.state === "checks" && w.branch === branch && w.worker_pane);
 
+// Writes the height of the pinned title and buttons to `--pr-bar-height` on the page, which the file headings sit below;
+// the buttons wrap in a narrow window, so the height changes.
+function usePrBarHeight() {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current!;
+    const page = el.closest<HTMLElement>(".diff")!;
+    const measure = () => page.style.setProperty("--pr-bar-height", `${el.offsetHeight}px`);
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+  return bar;
+}
+
 // The loaded pull request: its heading, actions, pinned facts, description and files. A merged or closed pull request (a
 // child opened from its parent's commits) shows read-only, with only Open on GitHub, Chat and Info.
 function PullRequestPage({ project, name, cwd, number, workers, production, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
@@ -435,24 +451,27 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
   const pins = usePrPins();
   const facts: FactContext = { pr, files, tokens, closed, busy: workOn(workers, pr.headRefName), onOpenPr, onWorker };
   const unpinned = pins.unpinned(closed);
+  const bar = usePrBarHeight();
   return (
     <div className="pane">
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
         <header className="diff-head pr-head">
-          <PrHeading pr={pr} reference={ref} />
-          <div className="actions">
-            <MergeControls pr={pr} flow={flow} deklonk={deklonk} production={production} request={request} buttons={buttons} />
-            {!closed && <ApproveButton pr={pr} approval={approval} />}
-            <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
-            {!closed && (
-              <button ref={requestDialog.button} className="open" onClick={requestDialog.show}>
-                Request changes
+          <div ref={bar} className="pr-bar">
+            <PrHeading pr={pr} reference={ref} />
+            <div className="actions">
+              <MergeControls pr={pr} flow={flow} deklonk={deklonk} production={production} request={request} buttons={buttons} />
+              {!closed && <ApproveButton pr={pr} approval={approval} />}
+              <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
+              {!closed && (
+                <button ref={requestDialog.button} className="open" onClick={requestDialog.show}>
+                  Request changes
+                </button>
+              )}
+              <button ref={chatDialog.button} className="open" onClick={() => (chat.onOpen(), chatDialog.show())}>
+                Chat
               </button>
-            )}
-            <button ref={chatDialog.button} className="open" onClick={() => (chat.onOpen(), chatDialog.show())}>
-              Chat
-            </button>
-            <InfoDropdown facts={facts} unpinned={unpinned} onPin={(id, pinned) => pins.set(closed, id, pinned)} />
+              <InfoDropdown facts={facts} unpinned={unpinned} onPin={(id, pinned) => pins.set(closed, id, pinned)} />
+            </div>
           </div>
           <PrErrors errors={[flow.mergeError, approval.approveError, openError, pins.error, describeRefreshError(refreshError)]} />
           <PinnedFacts facts={facts} unpinned={unpinned} />
