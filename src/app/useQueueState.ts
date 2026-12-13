@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, poll, shown, UNREACHABLE } from "../transport";
-import { type ArchiveTarget, type Asked, hasWorker, itemTitle, type QueueBusy, type QueueCall, type QueueItem, type View, type Worker } from "../util";
+import { type ArchiveTarget, type Asked, hasWorker, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, type Worker } from "../util";
 import { queueLayout } from "./usePhoneDrawers";
 import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
@@ -60,6 +60,12 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   set_queue_working_limit: (a) => (data) => ({ ...data, limit: data.limit && [a.n as number, data.limit[1]] }),
 };
 export const expectedChange = (cmd: string, args: Args): Change | undefined => EXPECT[cmd]?.(args);
+
+// What ending worker `w` should change (terminals.rs `end_agent`): a conversation is archived, a working item goes to
+// Stopped, and an item waiting on its checks keeps waiting without its worker. Each leaves the Agents list, which
+// shows only workers with a pane.
+export const endWorkerChange = (w: QueueItem): Change =>
+  w.state === "talking" ? removeItem(w.id) : setItem(w.id, w.state === "working" ? { state: "stopped", worker_pane: null } : { worker_pane: null });
 
 // What a queue command works on: its item, else its project.
 export const busyKey = (args: Args) => (args.id !== undefined ? String(args.id) : `project:${args.project}`);
@@ -208,6 +214,12 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   }, [selectedId, view]);
   // Another project's pause must not show, even for a moment, before this project's state loads.
   useEffect(() => (setQueueError(null), setLoadedPaused(false)), [contextId]);
+  // Errors from outside the queue column, such as a fix the app queued on its own.
+  useEffect(() => {
+    const reported = (e: Event) => setQueueError((e as CustomEvent<string>).detail);
+    addEventListener(QUEUE_ERROR_EVENT, reported);
+    return () => removeEventListener(QUEUE_ERROR_EVENT, reported);
+  }, []);
   usePollQueue(contextId, queueReload, {
     started: optimistic.loadStarted,
     landed: ([q, a, w, p, l], loadNumber) => (setLoadedQueue(q), setQueueAhead(a), setAllQueue(w), setLoadedPaused(p), setLoadedLimit(l), setQueueListError(null), optimistic.loadLanded(loadNumber)),
@@ -223,5 +235,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   // Runs a queue command, showing the change it should make at once, then loads the queue again; false, with the error
   // shown, if it failed or a command already runs on its item or project.
   const queueCall: QueueCall = (cmd, args) => optimistic.run({ cmd, args, key: busyKey(args), expect: expectedChange(cmd, args) });
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy };
+  // Ends worker `w`, taking it off the Agents list at once; a failure puts it back and shows in the queue's error line.
+  const endWorker = (w: QueueItem) => void optimistic.run({ cmd: "end_agent", args: { pane: w.worker_pane }, key: String(w.id), expect: endWorkerChange(w) });
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker };
 }

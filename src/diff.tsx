@@ -1307,4 +1307,4 @@ function RequestDialog({
 }
 
 export { BranchFileDiff, ChecksMark, DiffBody, DiffView, MergedMark, RequestDialog };
-export type { DiffLine };
+export type { DiffLine, PullRequestDiff };

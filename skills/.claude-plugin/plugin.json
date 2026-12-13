@@ -1,0 +1,5 @@
+{
+  "name": "harness",
+  "description": "The skills Harness's agents use, shipped with the Harness app.",
+  "skills": "./"
+}

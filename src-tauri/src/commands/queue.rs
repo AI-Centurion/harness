@@ -546,8 +546,8 @@ pub(crate) fn set_queue_item_overnight(db: State<Db>, id: i64, on: bool) -> Resu
 }
 
 /// Adds an item at the front of a project's queue for pull request `number` in folder `cwd`: `kind` `checks` fixes its
-/// failed checks, `conflict` resolves its conflicts, `change` makes the change `note` asks for, `deklonk` runs `/deklonk`
-/// on it; `manual` for the Deklonk button (queue.rs `add_finishing`). Returns `added`, `started` or `skipped`.
+/// failed checks, `conflict` resolves its conflicts, `change` makes the change `note` asks for, `deklonk` runs
+/// `/harness:deklonk` on it; `manual` for the Deklonk button (queue.rs `add_finishing`). Returns `added`, `started` or `skipped`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String, number: i64, title: String, branch: String, note: String, manual: Option<bool>) -> Result<String, String> {

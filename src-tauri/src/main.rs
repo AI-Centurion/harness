@@ -51,6 +51,11 @@ fn home(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().home_dir().map_err(|e| e.to_string())
 }
 
+/// The folder of Harness's own plugin, which every Claude Code session Harness starts loads (plugins.rs `dir`).
+fn plugin_dir(app: &AppHandle) -> PathBuf {
+    plugins::dir(app.path().resource_dir().ok().as_deref())
+}
+
 const USAGE: &str = "\
 Usage: harness [command]
 
@@ -154,12 +159,11 @@ fn main() {
                     let _ = workspace::ensure(&home, &p.id);
                 }
             }
-            let _ = setup::install_skill();
             // Best effort: without it a session given a new working tree stops on Claude Code's folder trust dialog.
             if let Err(e) = home(app.handle()).and_then(|h| tmux::trust_worktrees(&h)) {
                 eprintln!("Could not mark the working trees folder as trusted: {e}");
             }
-            // Best effort, like the skill: workers then start with the personas last written.
+            // Best effort: workers then start with the personas last written.
             if let (Ok(dir), Ok(s)) = (data_dir(app.handle()), personas::sync(&conn)) {
                 let _ = std::fs::write(dir.join(AGENTS_FILE), personas::agents_json(&s.personas));
             }
