@@ -860,6 +860,12 @@ span.name {
   padding-left: calc(27px + var(--depth, 0) * 14px);
 }
 
+/* The title takes the free width, so the badges after it sit at the right edge on every row, wrapped or not. */
+.item.pr .label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* A pull request I am involved in shows its whole title, as on the phone; the others stay on one line. */
 .item.pr.relevant .label {
   white-space: normal;
