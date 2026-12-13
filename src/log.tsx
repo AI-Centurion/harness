@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, isRemote, poll, UNREACHABLE } from "./transport";
 import { type Asked, confirmCold, phoneLayout, useDraft, useSavedScroll } from "./util";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
@@ -193,6 +193,42 @@ function useTrail(project: string | null, key: string): [boolean, (on: boolean) 
   return [state.k === k && state.on, set];
 }
 
+// Keys that scroll a focused log.
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+// How long after the user's last wheel, touch or key a scroll still counts as theirs; a key's smooth scroll and a
+// trackpad's glide end within it.
+const USER_SCROLL_MS = 500;
+
+// Tells the user's scrolls of the log from the page's own. The user scrolls it with a wheel or trackpad, a finger,
+// a scrolling key, or by dragging its scrollbar; the page scrolls it as its content or the message box changes height.
+// `handlers` go on the log; `byUser` says whether a scroll happening now is the user's.
+function useUserScroll() {
+  const lastInput = useRef(-Infinity);
+  const dragging = useRef(false);
+  useEffect(() => {
+    const release = () => void (dragging.current = false);
+    addEventListener("pointerup", release);
+    addEventListener("pointercancel", release);
+    return () => {
+      removeEventListener("pointerup", release);
+      removeEventListener("pointercancel", release);
+    };
+  }, []);
+  const input = () => void (lastInput.current = Date.now());
+  return {
+    byUser: () => dragging.current || Date.now() - lastInput.current < USER_SCROLL_MS,
+    handlers: {
+      onWheel: input,
+      onTouchMove: input,
+      onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => SCROLL_KEYS.has(e.key) && input(),
+      // On the log itself, not one of its rows: its scrollbar, held until the button is let go.
+      onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+        if (e.target === e.currentTarget) dragging.current = true;
+      },
+    },
+  };
+}
+
 function LogView({
   sessionId,
   transcript,
@@ -344,16 +380,18 @@ function LogView({
 
   // Follow new lines unless the reader has scrolled up.
   const atBottom = useRef(true);
+  const rows = useRef<HTMLDivElement>(null);
+  const userScroll = useUserScroll();
   // A log scrolled up comes back at the same place after a reload; one at its end goes on following it.
   useSavedScroll(el, `logScroll:${sessionId}`, log !== null, atBottom);
   useEffect(() => {
     if (atBottom.current && el.current) el.current.scrollTop = el.current.scrollHeight;
   }, [log]);
   // The field growing, or a phone's keyboard opening, shortens the log from below: scroll it by as much, so the
-  // lines above the field stay where they were, and one at its end stays there.
+  // lines above the field stay where they were, and one at its end stays there. New lines, or a row growing as it
+  // draws, make its content taller: one following them is put back at the end.
   useEffect(() => {
-    const p = el.current;
-    if (!p) return;
+    const p = el.current!;
     let last = p.clientHeight;
     const o = new ResizeObserver(() => {
       // Hidden behind another tab: keep the height it had while shown.
@@ -364,14 +402,16 @@ function LogView({
       else if (shrunk > 0) p.scrollTop += shrunk;
     });
     o.observe(p);
+    o.observe(rows.current!);
     return () => o.disconnect();
   }, []);
   // One row that grows with its text, up to the max-height in styles.css.
   useEffect(() => {
     const t = box.current;
     if (!t) return;
-    // Measuring at one row makes the log taller for a moment, which pulls a log near its end back up and fires a
-    // scroll that marks it as not at the end; the log is put back where it was before the field takes its height.
+    // Measuring at one row makes the log taller for a moment, which pulls a log near its end back up; the log is put
+    // back where it was before the field takes its height. The scroll this fires is the page's, not the user's, so it
+    // does not stop the log following new lines.
     const top = el.current?.scrollTop;
     t.style.height = "auto";
     t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`;
@@ -394,6 +434,8 @@ function LogView({
         setStopped(null);
         recall.current = null;
         pictures.clear();
+        // Sending follows the answer, even from a log scrolled up. Scrolls the page makes after this, as the field
+        // shrinks back to one row, are not the user's and leave it following.
         atBottom.current = true;
         if (el.current) el.current.scrollTop = el.current.scrollHeight;
       }
@@ -514,51 +556,57 @@ function LogView({
           className={times ? "log timed" : "log"}
           tabIndex={0}
           aria-label="Agent transcript"
+          {...userScroll.handlers}
           onScroll={(e) => {
+            // Reaching the end follows new lines again; only the user scrolling away from it stops that.
             const p = e.currentTarget;
-            atBottom.current = p.scrollHeight - p.scrollTop - p.clientHeight < 8;
+            if (p.scrollHeight - p.scrollTop - p.clientHeight < 8) atBottom.current = true;
+            else if (userScroll.byUser()) atBottom.current = false;
           }}
         >
-          {items.length
-            ? items.map((e, i) => {
-              if (Array.isArray(e))
-                return e.length ? (
-                  <div key={e[0].key} className="log-row">
-                    <span className="log-steps">
-                      <span className="log-steps-label">Tool calls:</span>
-                      {e.map((t) => (
-                        <span key={t.key} className={`step ${TOOL_FAMILY[t.name] ?? ""}`} title={`${toolName(t.name)} ${t.arg}`}>
-                          {toolMark(t.name)}
-                        </span>
-                      ))}
-                    </span>
+          {/* The content, watched for growing as new lines arrive. */}
+          <div ref={rows}>
+            {items.length
+              ? items.map((e, i) => {
+                if (Array.isArray(e))
+                  return e.length ? (
+                    <div key={e[0].key} className="log-row">
+                      <span className="log-steps">
+                        <span className="log-steps-label">Tool calls:</span>
+                        {e.map((t) => (
+                          <span key={t.key} className={`step ${TOOL_FAMILY[t.name] ?? ""}`} title={`${toolName(t.name)} ${t.arg}`}>
+                            {toolMark(t.name)}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  ) : null;
+                const copy =
+                  e.kind === "gap" || e.kind === "interrupted" ? null
+                  : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
+                  : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
+                  : e.text;
+                return (
+                  <div key={e.key} className="log-row">
+                    {times && e.time && <Time iso={e.time} />}
+                    <CopyBox text={copy}>
+                      {research && !assistant && !conversation && i === 0 && (e.kind === "task" || e.kind === "message") ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} />}
+                    </CopyBox>
                   </div>
-                ) : null;
-              const copy =
-                e.kind === "gap" || e.kind === "interrupted" ? null
-                : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
-                : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
-                : e.text;
-              return (
-                <div key={e.key} className="log-row">
-                  {times && e.time && <Time iso={e.time} />}
-                  <CopyBox text={copy}>
-                    {research && !assistant && !conversation && i === 0 && (e.kind === "task" || e.kind === "message") ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} />}
-                  </CopyBox>
-                </div>
-              );
-            })
-            : (assistant?.intro ?? "No messages yet.")}
-          {agent.asked && (
-            <div className="log-row">
-              <AskCard key={agent.asked.time || agent.asked.questions[0]?.question} asked={agent.asked} pane={agent.pane} />
-            </div>
-          )}
-          {working && !agent.asked && (
-            <div className="log-row" aria-live="off">
-              <span className="spinner" role="img" aria-label="Working" />
-            </div>
-          )}
+                );
+              })
+              : (assistant?.intro ?? "No messages yet.")}
+            {agent.asked && (
+              <div className="log-row">
+                <AskCard key={agent.asked.time || agent.asked.questions[0]?.question} asked={agent.asked} pane={agent.pane} />
+              </div>
+            )}
+            {working && !agent.asked && (
+              <div className="log-row" aria-live="off">
+                <span className="spinner" role="img" aria-label="Working" />
+              </div>
+            )}
+          </div>
         </div>
         {assistant?.notice}
         {agent.pane || assistant ? (
