@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, poll, shown, UNREACHABLE } from "../transport";
-import { type ArchiveTarget, type Asked, hasWorker, itemTitle, type QueueCall, type QueueItem, type View, type Worker } from "../util";
+import { type ArchiveTarget, type Asked, hasWorker, itemTitle, type QueueBusy, type QueueCall, type QueueItem, type View, type Worker } from "../util";
 import { queueLayout } from "./usePhoneDrawers";
+import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
 
 // The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
@@ -25,6 +26,51 @@ export function readOpen(): Open {
   }
 }
 
+// The queue data a queue command changes: this project's items, every project's items, the pause and the working limit.
+export type QueueData = { queue: QueueItem[]; allQueue: QueueItem[]; paused: boolean; limit: [number, number] | null };
+type Args = Record<string, unknown>;
+type Change = (data: QueueData) => QueueData;
+
+const inBoth = (data: QueueData, f: (items: QueueItem[]) => QueueItem[]) => ({ ...data, queue: f(data.queue), allQueue: f(data.allQueue) });
+const removeItem = (id: unknown): Change => (data) => inBoth(data, (items) => items.filter((i) => i.id !== id));
+const setItem = (id: unknown, change: Partial<QueueItem>): Change => (data) => inBoth(data, (items) => items.map((i) => (i.id === id ? { ...i, ...change } : i)));
+
+// The item `id` moved before the item `before`, or to the end when `before` is null or not in the list.
+function moveBefore(items: QueueItem[], id: unknown, before: unknown) {
+  const moved = items.find((i) => i.id === id);
+  if (!moved) return items;
+  const rest = items.filter((i) => i !== moved);
+  const at = rest.findIndex((i) => i.id === before);
+  return at < 0 ? [...rest, moved] : [...rest.slice(0, at), moved, ...rest.slice(at)];
+}
+
+// The change each queue command should make, shown before the queue loads again. Commands not listed change nothing
+// that shows until the next load: they only mark what they work on busy.
+const EXPECT: Record<string, (args: Args) => Change> = {
+  delete_queue_item: (a) => removeItem(a.id),
+  confirm_queue_item: (a) => setItem(a.id, { state: "queued" }),
+  hold_queue_item: (a) => setItem(a.id, { state: "hold" }),
+  unhold_queue_item: (a) => setItem(a.id, { state: "queued" }),
+  set_queue_item_overnight: (a) => setItem(a.id, { overnight: a.on as boolean }),
+  set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
+  set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),
+  move_queue_item: (a) => (data) => ({ ...data, queue: moveBefore(data.queue, a.id, a.before) }),
+  move_queue_item_to_project: (a) => (data) => ({ ...data, queue: data.queue.filter((i) => i.id !== a.id), allQueue: data.allQueue.map((i) => (i.id === a.id ? { ...i, project_id: a.project as string } : i)) }),
+  set_queue_paused: (a) => (data) => ({ ...data, paused: a.on as boolean }),
+  set_queue_working_limit: (a) => (data) => ({ ...data, limit: data.limit && [a.n as number, data.limit[1]] }),
+};
+export const expectedChange = (cmd: string, args: Args): Change | undefined => EXPECT[cmd]?.(args);
+
+// What a queue command works on: its item, else its project.
+export const busyKey = (args: Args) => (args.id !== undefined ? String(args.id) : `project:${args.project}`);
+
+// The items with a command running, by id, and whether one runs on project `project`.
+export function queueBusy(busy: ReadonlyMap<string, string>, project: string | null): QueueBusy {
+  const items = new Map<number, string>();
+  for (const [key, cmd] of busy) if (!key.startsWith("project:")) items.set(Number(key), cmd);
+  return { items, project: busy.has(`project:${project}`) };
+}
+
 export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId }: {
   wasOpen: Open;
   dialog: Open["dialog"];
@@ -37,7 +83,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   contextId: string | null;
 }) {
   // The selected project's queue, loaded every 2 seconds, and the item whose brief the middle pane shows.
-  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [loadedQueue, setQueue] = useState<QueueItem[]>([]);
   const [queueListError, setQueueListError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueReload, setQueueReload] = useState(0);
@@ -45,12 +91,17 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   // A working item's Brief button shows its brief instead of its worker's page.
   const [showBrief, setShowBrief] = useState(false);
   // Every project's queue items; those being worked on (`workers`) are listed in the Agents panel.
-  const [allQueue, setAllQueue] = useState<QueueItem[]>([]);
-  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "review", "talking"].includes(i.state)), [allQueue]);
+  const [loadedAll, setAllQueue] = useState<QueueItem[]>([]);
   // The project higher in the list whose queue must empty before this one's starts, and its item count.
   const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
-  const [queuePaused, setQueuePaused] = useState(false);
-  const [queueLimit, setQueueLimit] = useState<[number, number] | null>(null);
+  const [loadedPaused, setQueuePaused] = useState(false);
+  const [loadedLimit, setQueueLimit] = useState<[number, number] | null>(null);
+  // What the queue shows: the last load, with the changes of the commands since then.
+  const loaded = useMemo<QueueData>(() => ({ queue: loadedQueue, allQueue: loadedAll, paused: loadedPaused, limit: loadedLimit }), [loadedQueue, loadedAll, loadedPaused, loadedLimit]);
+  const optimistic = useOptimisticCall(loaded, { onSuccess: () => setQueueError(null), onError: setQueueError, reload: () => setQueueReload((n) => n + 1) });
+  const { queue, allQueue, paused: queuePaused, limit: queueLimit } = optimistic.shown;
+  const busy = useMemo(() => queueBusy(optimistic.busy, contextId), [optimistic.busy, contextId]);
+  const workers = useMemo(() => allQueue.filter((i) => ["working", "checks", "review", "talking"].includes(i.state)), [allQueue]);
   const [newItemOpen, setNewItemOpen] = useState(wasOpen.newItem);
   useEffect(() => {
     try {
@@ -87,22 +138,23 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
     if (!contextId) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      shown()
-        .then(() =>
-          Promise.all([
-            poll<QueueItem[]>("list_queue", { project: contextId }),
-            poll<[string, number] | null>("queue_ahead", { project: contextId }),
-            poll<QueueItem[]>("list_all_queue"),
-            poll<boolean>("queue_paused", { project: contextId }),
-            poll<[number, number]>("queue_working_limit", { project: contextId }),
-          ]),
-        )
-        .then(
-          ([q, a, w, p, l]) => !stopped && (setQueue(q), setQueueAhead(a), setAllQueue(w), setQueuePaused(p), setQueueLimit(l), setQueueListError(null)),
-          (e) => !stopped && e !== UNREACHABLE && setQueueListError(`The queue could not be loaded: ${String(e)}`),
-        )
-        .then(() => void (!stopped && (timer = setTimeout(load, 2000))));
+    const load = async () => {
+      try {
+        await shown();
+        const number = optimistic.loadStarted();
+        const [q, a, w, p, l] = await Promise.all([
+          poll<QueueItem[]>("list_queue", { project: contextId }),
+          poll<[string, number] | null>("queue_ahead", { project: contextId }),
+          poll<QueueItem[]>("list_all_queue"),
+          poll<boolean>("queue_paused", { project: contextId }),
+          poll<[number, number]>("queue_working_limit", { project: contextId }),
+        ]);
+        if (!stopped) (setQueue(q), setQueueAhead(a), setAllQueue(w), setQueuePaused(p), setQueueLimit(l), setQueueListError(null), optimistic.loadLanded(number));
+      } catch (e) {
+        if (!stopped && e !== UNREACHABLE) setQueueListError(`The queue could not be loaded: ${String(e)}`);
+      }
+      if (!stopped) timer = setTimeout(load, 2000);
+    };
     load();
     return () => {
       stopped = true;
@@ -132,18 +184,8 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   }, [workerPane]);
   const projectWorkers = workers.filter((w) => w.project_id === selectedId);
   const workerRows: Worker[] = workers.filter((w) => w.project_id === contextId).map((w) => ({ ...w, label: (w.state !== "talking" && w.branch) || itemTitle(w) }));
-  // Runs a queue command, then loads the queue again; false, with the error shown, if it failed.
-  const queueCall: QueueCall = async (cmd, args) => {
-    try {
-      await invoke(cmd, args);
-      setQueueError(null);
-      return true;
-    } catch (e) {
-      setQueueError(String(e));
-      return false;
-    } finally {
-      setQueueReload((n) => n + 1);
-    }
-  };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall };
+  // Runs a queue command, showing the change it should make at once, then loads the queue again; false, with the error
+  // shown, if it failed or a command already runs on its item or project.
+  const queueCall: QueueCall = (cmd, args) => optimistic.run({ cmd, args, key: busyKey(args), expect: expectedChange(cmd, args) });
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy };
 }

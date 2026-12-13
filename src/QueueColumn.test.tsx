@@ -23,6 +23,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   paused: false,
   limit: null,
   call: vi.fn(async () => true),
+  busy: { items: new Map(), project: false },
   added: 0,
   onOpen: vi.fn(),
   onDelete: vi.fn(),
@@ -902,14 +903,14 @@ test("dropping on Working starts the item, unless its triage failed", () => {
   expect(p.call).toHaveBeenCalledTimes(1);
 });
 
-test("dropping into Overnight marks the item overnight, and back into Next unmarks it", () => {
+test("dropping into Overnight marks the item overnight, and back into Next unmarks it", async () => {
   const { aside, p } = dragSetup();
   under(section("overnight"));
   down(li(51));
   moveTo(aside, 10, 30);
   expect(section("overnight").className).toBe("queue-section drop");
   expect(section("next").className).toBe("queue-section");
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([
     ["set_queue_item_overnight", { id: 51, on: true }],
     ["move_queue_item", { id: 51, before: null }],
@@ -919,7 +920,7 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   down(li(53));
   moveTo(aside, 10, 30);
   expect(section("next").className).toBe("queue-section drop");
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([
     ["set_queue_item_overnight", { id: 53, on: false }],
     ["move_queue_item", { id: 53, before: null }],
@@ -929,13 +930,13 @@ test("dropping into Overnight marks the item overnight, and back into Next unmar
   under(section("next"));
   down(li(51));
   moveTo(aside, 10, 30);
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([["move_queue_item", { id: 51, before: null }]]);
   vi.mocked(p.call).mockClear();
   under(section("overnight"));
   down(li(53));
   moveTo(aside, 10, 30);
-  up(aside);
+  await act(async () => void up(aside));
   expect(vi.mocked(p.call).mock.calls).toEqual([["move_queue_item", { id: 53, before: null }]]);
 });
 
@@ -1113,7 +1114,7 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const call = vi.fn(async () => true);
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("checks"));
   await settle();
@@ -1130,7 +1131,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
   let done: (ok: boolean) => void = () => {};
   const call = vi.fn(async (cmd: string) => (cmd === "revise_queue_item" ? new Promise<boolean>((r) => (done = r)) : true));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("queued"));
   await settle();
@@ -1162,7 +1163,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
 test("while an agent runs the brief shows only the title, the robot and the status", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("triaging"));
   await settle();
@@ -1183,7 +1184,7 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const questions = [{ question: "Which list?", header: "List", options: [{ label: "Archive", description: "" }, { label: "Queue", description: "" }], multiSelect: false }];
   const brief = (over: Partial<QueueItem>) => (
-    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief({ clarify: questions }));
   await settle();

@@ -54,6 +54,7 @@ const briefProps = (over: Partial<BriefProps> = {}): BriefProps => ({
   personas: null,
   projects: [],
   call: vi.fn(async () => true),
+  running: undefined,
   onDelete: vi.fn(),
   onArchive: vi.fn(),
   onMoved: vi.fn(),
