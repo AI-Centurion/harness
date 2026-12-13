@@ -34,10 +34,12 @@ const DOWNLOADS: &str = "https://github.com/codeallthethingz/harness-harness/rel
 const IDENTIFIER: &str = "dev.harness.desktop";
 /// The setting key of Settings' "Restart automatically when a new version is available"; off when never saved.
 pub const AUTO: &str = "auto_update";
-/// Setting keys: the version that ran last, and the one that ran before it, for the About dialog's
-/// "Changes since last install".
+/// Setting keys: the version that ran last, and the one that ran before it; the About dialog's "New since you last
+/// looked" starts from the latter the first time it opens.
 const LAST_RUN: &str = "last_run_version";
 const PREVIOUS: &str = "previous_version";
+/// The version running when the About dialog was last opened.
+const ABOUT_SEEN: &str = "about_seen_version";
 const FIRST_CHECK: Duration = Duration::from_secs(5);
 const RECHECK: Duration = Duration::from_secs(10);
 /// Fetching the notes again for a version already shown picks up an older release published after it.
@@ -422,6 +424,16 @@ pub fn record_version(conn: &rusqlite::Connection, current: &str) -> Result<(), 
 /// The version that ran before this one, if any.
 pub fn previous_version(conn: &rusqlite::Connection) -> Result<Option<String>, String> {
     crate::db::get_setting(conn, PREVIOUS)
+}
+
+/// The version that was running when the About dialog was last opened, if it ever was.
+pub fn seen_version(conn: &rusqlite::Connection) -> Result<Option<String>, String> {
+    crate::db::get_setting(conn, ABOUT_SEEN)
+}
+
+/// Saves that the About dialog was opened while `version` ran.
+pub fn mark_seen(conn: &rusqlite::Connection, version: &str) -> Result<(), String> {
+    crate::db::set_setting(conn, ABOUT_SEEN, version)
 }
 
 /// Every release, newest first, with its date and "What's new" items, for the About dialog. Releases before v0.4.0
