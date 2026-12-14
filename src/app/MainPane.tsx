@@ -164,13 +164,14 @@ function QualityLabel({ production }: { production: boolean }) {
   );
 }
 
-// onTalk: opens the New chat dialog.
-type AskProps = { onTalk: () => void; production: boolean; onToggleProduction: () => void };
+// onTalk: opens the New chat dialog. busy: a command runs on the project, so the Production switch does nothing until it
+// ends; aria-disabled, not disabled, so the switch keeps focus.
+type AskProps = { onTalk: () => void; production: boolean; busy: boolean; onToggleProduction: () => void };
 
 // The selected project's name, its Chat button and the Production switch, over every view of the
 // project (the phone layout hides all three for AskMenu).
 // On wide windows the buttons that reopen a closed sidebar (start) or queue (end) sit on this row too.
-function AskControls({ name, onTalk, production, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
+function AskControls({ name, onTalk, production, busy, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
   return (
     <div className="ask-bar" role="group" aria-label="Chat and production quality">
       {start}
@@ -179,7 +180,7 @@ function AskControls({ name, onTalk, production, onToggleProduction, start, end 
         New chat
       </button>
       <div className="quality-row">
-        <button role="switch" className="quality-switch" aria-checked={production} aria-label="Production quality" aria-describedby="quality-help-bar" onClick={onToggleProduction}>
+        <button role="switch" className="quality-switch" aria-checked={production} aria-disabled={busy || undefined} aria-label="Production quality" aria-describedby="quality-help-bar" onClick={() => !busy && onToggleProduction()}>
           <QualityLabel production={production} />
         </button>
         <button className="help" aria-label="What does this switch do?" aria-describedby="quality-help-bar">
@@ -195,7 +196,7 @@ function AskControls({ name, onTalk, production, onToggleProduction, start, end 
 }
 
 // The phone layout's Production switch: a "⋯" button at the right of the top bar. The menu is portalled to the body, as the sticky top bar's stacking context sits under the terminal's layers.
-function AskMenu({ production, onToggleProduction }: Pick<AskProps, "production" | "onToggleProduction">) {
+function AskMenu({ production, busy, onToggleProduction }: Pick<AskProps, "production" | "busy" | "onToggleProduction">) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -228,7 +229,7 @@ function AskMenu({ production, onToggleProduction }: Pick<AskProps, "production"
             <div className="menu-backdrop" onClick={close} />
             <div ref={menu} role="menu" aria-label="More" className="menu" onKeyDown={(e) => e.key === "Escape" && close()}>
               {/* Stays open on a flip, so the new state shows. */}
-              <button role="menuitemcheckbox" className="quality-switch" aria-checked={production} aria-label="Production quality" aria-describedby="quality-help-menu" onClick={onToggleProduction}>
+              <button role="menuitemcheckbox" className="quality-switch" aria-checked={production} aria-disabled={busy || undefined} aria-label="Production quality" aria-describedby="quality-help-menu" onClick={() => !busy && onToggleProduction()}>
                 <QualityLabel production={production} />
               </button>
               <p id="quality-help-menu" role="none" className="quality-note muted">
@@ -243,7 +244,7 @@ function AskMenu({ production, onToggleProduction }: Pick<AskProps, "production"
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   navButtonRef: D["navButtonRef"];
   navOpen: boolean;
   openNav: D["openNav"];
@@ -266,7 +267,11 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
   setup: { check: SetupCheck; done: boolean } | null;
   openNewItem: Q["openNewItem"];
   openTalk: Q["openTalk"];
-  toggleQuality: (p: Project) => Promise<void>;
+  toggleQuality: (p: Project) => void;
+  // The ids of projects with a command running, and the command; their controls are disabled until it ends.
+  busyProjects: ReadonlyMap<string, string>;
+  setAccount: (p: Project, account: string) => Promise<void>;
+  setDependabotPrs: (p: Project, on: boolean, overrides: Record<string, boolean>) => Promise<void>;
   metricsShown: boolean;
   beforeMetrics: Q["beforeMetrics"];
   dialog: Open["dialog"];
@@ -276,7 +281,6 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
   sessions: Session[];
   mutate: Mutate;
   load: S["load"];
-  loadTmux: S["loadTmux"];
   addRepo: (p: Project, repo: string) => Promise<string | null>;
   addPath: (p: Project, path: string) => Promise<string | null>;
   startCloud: (p: Project, path: string, text: string) => Promise<string | null>;
@@ -485,7 +489,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
               <button className="bar-talk" aria-label="New chat" title="New chat" onClick={openTalk}>
                 <TalkIcon />
               </button>
-              <AskMenu production={context.production} onToggleProduction={() => toggleQuality(context)} />
+              <AskMenu production={context.production} busy={busyProjects.has(context.id)} onToggleProduction={() => toggleQuality(context)} />
             </>
           )}
           {queueOpenButton}
@@ -560,14 +564,9 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
         {dialog?.kind === "settings" && dialogProject && (
           <ProjectSettingsDialog
             project={dialogProject}
-            onAccount={async (account) => {
-              await invoke("set_project_account", { id: dialogProject.id, account });
-              await Promise.all([load(), loadTmux()]);
-            }}
-            onDependabotPrs={async (on, overrides) => {
-              await invoke("set_project_dependabot_prs", { id: dialogProject.id, on, overrides });
-              await load();
-            }}
+            busy={busyProjects.has(dialogProject.id)}
+            onAccount={(account) => setAccount(dialogProject, account)}
+            onDependabotPrs={(on, overrides) => setDependabotPrs(dialogProject, on, overrides)}
             onClose={closeDialog}
           />
         )}
@@ -576,6 +575,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
             name={context.name}
             onTalk={openTalk}
             production={context.production}
+            busy={busyProjects.has(context.id)}
             onToggleProduction={() => toggleQuality(context)}
             start={sidebarOpenButton}
             end={queueOpenButton}

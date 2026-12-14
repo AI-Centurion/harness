@@ -1586,12 +1586,63 @@ function NameBadges({
   );
 }
 
+// Arrow keys, Home and End move focus through the menu's items, wrapping at the ends; Escape calls `onEscape`. Other
+// keys pass through.
+function moveMenuFocus(e: KeyboardEvent, menu: HTMLDivElement, onEscape: () => void) {
+  const items = [...menu.querySelectorAll("button")];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  const move: Record<string, number> = {
+    ArrowDown: (i + 1) % items.length,
+    ArrowUp: (i - 1 + items.length) % items.length,
+    Home: 0,
+    End: items.length - 1,
+  };
+  if (e.key in move) items[move[e.key]].focus();
+  else if (e.key === "Escape") onEscape();
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+// Covers the window behind a menu and takes every click and right-click outside it, only to call `onDismiss`.
+function MenuBackdrop({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div
+      className="menu-backdrop"
+      onMouseDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onDismiss();
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onDismiss();
+      }}
+    />
+  );
+}
+
+// One item of a project's actions menu. While `busy` it is aria-disabled and a click does nothing.
+function MenuAction({ label, busy, onChoose }: { label: string; busy: boolean; onChoose: () => void }) {
+  return (
+    <button role="menuitem" tabIndex={-1} aria-disabled={busy || undefined} onClick={() => !busy && onChoose()}>
+      {label}
+    </button>
+  );
+}
+
 // A project's actions menu, fixed to the right of the sidebar at the row's top: the sidebar's list scrolls and so
 // clips. It is placed once on opening; scrolling the sidebar or resizing the window closes it. A backdrop takes every
-// click outside it, the menu button's included, and only closes the menu.
+// click outside it, the menu button's included, and only closes the menu. While `busy`, a command runs on the project:
+// the items are aria-disabled, not disabled, so the focused item keeps focus and the arrow keys still move through them.
 function ProjectMenu({
   name,
   automatic,
+  busy,
   trigger,
   actions,
   onToggleAutomatic,
@@ -1599,6 +1650,7 @@ function ProjectMenu({
 }: {
   name: string;
   automatic: boolean;
+  busy: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
   // Each item's label and what it does once the menu has closed.
   actions: [string, () => void][];
@@ -1629,46 +1681,16 @@ function ProjectMenu({
     // Placed once, on opening.
   }, []);
 
-  function onMenuKeyDown(e: KeyboardEvent) {
-    const items = [...menu.current!.querySelectorAll("button")];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const move: Record<string, number> = {
-      ArrowDown: (i + 1) % items.length,
-      ArrowUp: (i - 1 + items.length) % items.length,
-      Home: 0,
-      End: items.length - 1,
-    };
-    if (e.key in move) items[move[e.key]].focus();
-    else if (e.key === "Escape") closeAndRefocus();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-
   return (
     <>
-      <div
-        className="menu-backdrop"
-        onMouseDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          closeAndRefocus();
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          closeAndRefocus();
-        }}
-      />
+      <MenuBackdrop onDismiss={closeAndRefocus} />
       <div
         ref={menu}
         role="menu"
         aria-label={`Actions for ${name}`}
+        aria-busy={busy || undefined}
         className="menu"
-        onKeyDown={onMenuKeyDown}
+        onKeyDown={(e) => moveMenuFocus(e, menu.current!, closeAndRefocus)}
         // Mousedown would blur the menu (WebKit does not focus a clicked button), so keep focus where it is.
         onMouseDown={(e) => e.preventDefault()}
         // Tab or Shift+Tab out of the menu, or the window losing focus, closes it.
@@ -1677,26 +1699,25 @@ function ProjectMenu({
         }}
       >
         {actions.map(([label, action]) => (
-          <button
+          <MenuAction
             key={label}
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
+            label={label}
+            busy={busy}
+            onChoose={() => {
               onClose();
               action();
             }}
-          >
-            {label}
-          </button>
+          />
         ))}
         <hr />
         <button
           role="menuitemcheckbox"
           aria-checked={automatic}
+          aria-disabled={busy || undefined}
           tabIndex={-1}
           title="Move to the next Claude account when one reaches its usage limit"
           onClick={(e) => {
-            onToggleAutomatic();
+            if (!busy) onToggleAutomatic();
             e.currentTarget.focus();
           }}
         >
@@ -2010,6 +2031,7 @@ function ProjectRow({
   worktreePrsOnly,
   sessionsFetches,
   sessionsBusy,
+  busy,
   onToggleAutomatic,
   productionQuality,
   accountTag,
@@ -2057,6 +2079,8 @@ function ProjectRow({
   worktreePrsOnly: boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
+  // A command runs on the project, so its menu's items do nothing until it ends.
+  busy: boolean;
   onToggleAutomatic: () => void;
   productionQuality: boolean;
   // Short text and tooltip; see accountTag.
@@ -2100,6 +2124,7 @@ function ProjectRow({
     <li
       className={rowClass(dragClass)}
       data-id={project.id}
+      aria-busy={busy || undefined}
       onKeyDown={(e) => {
         if (!opensMenu(e)) return;
         e.preventDefault();
@@ -2140,6 +2165,7 @@ function ProjectRow({
           <ProjectMenu
             name={project.name}
             automatic={project.automatic}
+            busy={busy}
             trigger={trigger}
             actions={actions}
             onToggleAutomatic={onToggleAutomatic}

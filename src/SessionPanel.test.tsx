@@ -151,6 +151,7 @@ function panel(o: Opts = {}) {
         rows={rows}
         waiting={o.waiting ?? { questions: 0, prs: 0, blocked: false }}
         unread={o.unread ?? new Set()}
+        busy={false}
         onSelect={cb.onSelect}
         onRename={async () => null}
         onArchive={async () => null}

@@ -80,6 +80,18 @@ test("a command that fails drops its change, reports the message and returns fal
   expect(result.current.busy.size).toBe(0);
 });
 
+test("a command's own onError gets its error in place of the hook's", async () => {
+  const { result, onError } = setup();
+  const own = vi.fn();
+  let ok!: Promise<boolean>;
+  act(() => void (ok = result.current.run({ cmd: "do", args: {}, key: "k", expect: add(2), onError: own })));
+  await act(async () => pending.reject("Refused"));
+  expect(await ok).toBe(false);
+  expect(own).toHaveBeenCalledWith("Refused");
+  expect(onError).not.toHaveBeenCalled();
+  expect(result.current.shown).toEqual([1]);
+});
+
 test("a second command on a busy key does nothing; another key runs", async () => {
   const { result } = setup();
   act(() => void result.current.run({ cmd: "do", args: {}, key: "k", expect: add(2) }));
