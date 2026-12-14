@@ -47,7 +47,7 @@ const item = (over: Partial<QueueItem>) =>
 const working = { agent_kind: "terminal", agent_working: true, worker_pane: "%3", worktree: "/Users/me/harness-harness/worktrees/wt-1" };
 
 const items: QueueItem[] = [
-  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, ...working }),
+  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working }),
   item({
     state: "checks",
     name: "fix-sidebar-overflow",
@@ -59,6 +59,7 @@ const items: QueueItem[] = [
     pr_folder: HARNESS,
     step: "Waiting for checks",
     agent_number: 2,
+    agent_name: "odd-yak",
     ...working,
     agent_working: false,
     worker_pane: "%4",
@@ -74,8 +75,8 @@ const items: QueueItem[] = [
   item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
   item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
   item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
-  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, worker_pane: "%5", agent_kind: "terminal" }),
-  item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, ...working, worker_pane: "%6" }),
+  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal" }),
+  item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6" }),
 ];
 
 const prs: Record<string, PullRequest[]> = {

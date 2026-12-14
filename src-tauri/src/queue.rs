@@ -1295,7 +1295,7 @@ fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i
 }
 
 /// Acts on a working item's report: `done` with a pull request number keeps the worker while the checks run
-/// (`check_pr`), `done` without one closes the worker and puts the item in review, `brief wrong` closes the worker, puts the
+/// (`check_pr`), `done` without one closes the worker and puts the item in review (a conflict item is archived), `brief wrong` closes the worker, puts the
 /// item in Clarify and opens a conversation with the user on it, anything else closes the worker and sends the item back to the
 /// triager with the report. With no report, an item whose pane is gone starts again, up to db::WORK_ATTEMPTS times.
 fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
@@ -1312,8 +1312,12 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
         return Ok(());
     };
     let _ = std::fs::remove_file(&path);
-    record_usage(app, item);
     let done = report.lines().next().is_some_and(|l| l.trim() == "done");
+    if sends_back_done(done, live.contains(&pane), item.worktree.as_deref(), &crate::git::dirty) {
+        let worktree = item.worktree.as_deref().unwrap_or_default();
+        return tmux::send(&pane, &[], &prompts::fill(DIRTY_DONE, &[("worktree", worktree), ("report", &path.to_string_lossy())]));
+    }
+    record_usage(app, item);
     if done {
         with_db(&db, |c| db::save_report(c, item.id, report.trim()))?;
     }
@@ -1326,6 +1330,9 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     if let (true, Some(number), Some(folder)) = (done, number, folder) {
         with_db(&db, |c| db::await_checks(c, item.id, number, &folder))?;
         return Ok(());
+    }
+    if done && item.kind.as_deref() == Some("conflict") {
+        return archive_checked_item(app, item, &pane);
     }
     let _ = tmux::kill_pane(&pane);
     if done {
@@ -1342,6 +1349,16 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     crate::commands::queue::start_triager(app, item.id, &session)
 }
 
+/// What a worker whose `done` report came from a working tree with uncommitted files is told (`sends_back_done`).
+const DIRTY_DONE: &str = prompts::text(include_str!("../../prompts/messages/dirty-done.md"));
+
+/// Whether a `done` report goes back to its worker unread: its pane still runs (`live`) and its working tree
+/// `worktree` has uncommitted files (`dirty`, git.rs's in the app), which Harness would stash when it gives the tree to
+/// another item.
+fn sends_back_done(done: bool, live: bool, worktree: Option<&str>, dirty: &dyn Fn(&Path) -> bool) -> bool {
+    done && live && worktree.map(Path::new).is_some_and(|w| w.is_dir() && dirty(w))
+}
+
 /// How often a kept worker's pull request is read with `gh`.
 const CHECKS_EVERY: Duration = Duration::from_secs(30);
 static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Mutex::default);
@@ -1350,7 +1367,7 @@ static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Mutex::de
 /// (`conflict_event`, `changed_head_branch`, `merges_itself`, `pr_outcome`); `check_pr` and the
 /// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
 /// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
-/// item in review until the merge. Harness merges a
+/// item in review until the merge (a conflict item is archived instead: the pull request's own item waits for the merge). Harness merges a
 /// deklonk item's pull request once its checks pass
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
@@ -1380,7 +1397,8 @@ fn changed_head_branch<'a>(pr: &'a Value, item: &QueueItem) -> Option<&'a str> {
 /// What `check_pr` does with an item once it has read its pull request.
 #[derive(Debug, PartialEq)]
 enum PrOutcome {
-    /// Merged: close the worker and archive the item.
+    /// Merged, or ready (as `Review`) for a conflict item, whose pull request's own item waits for the merge: close the
+    /// worker and archive the item.
     Archive,
     /// Closed without a merge: close the worker; the item is stopped until the user starts it again.
     Stop,
@@ -1397,7 +1415,9 @@ fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutcome {
     match pr["state"].as_str() {
         Some("MERGED") => PrOutcome::Archive,
         Some("CLOSED") => PrOutcome::Stop,
-        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => PrOutcome::Review,
+        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => {
+            if item.kind.as_deref() == Some("conflict") { PrOutcome::Archive } else { PrOutcome::Review }
+        }
         _ if checks["state"] == "failed" && item.checks_head.as_deref() != Some(pr["headRefOid"].as_str().unwrap_or_default()) => PrOutcome::Failed,
         _ => PrOutcome::Wait,
     }
@@ -1409,10 +1429,8 @@ fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &
     if !due_for_check(item.id) {
         return Ok(());
     }
-    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else {
-        // In review without a pull request: nothing to read, only its working tree to give back.
-        return give_back_slot(app, item);
-    };
+    // In review without a pull request: nothing to read.
+    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else { return Ok(()) };
     let folder = current_pr_folder(app, projects, item, number, folder)?;
     let pr = view_pr(&folder, number)?;
     let checks = pr_checks(&pr);
@@ -1441,7 +1459,7 @@ fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &
         crate::commands::prs::prefetch_pr_view(app, &folder, number as u32);
     }
     if outcome == PrOutcome::Failed {
-        return report_failure(app, &folder, item, number, live, &pr, &checks);
+        return report_failure(app, item, number, live, &pr, &checks);
     }
     let url = pr["url"].as_str().unwrap_or_default();
     if item.pr_url.as_deref() != Some(url) {
@@ -1477,7 +1495,7 @@ fn view_pr(folder: &str, number: i64) -> Result<Value, String> {
 }
 
 /// Records what pull request `pr` of `item`, in `folder`, shows: a conflict that started or cleared, the checks run
-/// once its checks end (`checks`), the slot given back, and the head branch when a worker opened its own pull request
+/// once its checks end (`checks`), and the head branch when a worker opened its own pull request
 /// from another's branch.
 fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, checks: &Value) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -1489,7 +1507,6 @@ fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, 
             eprintln!("queue: item {}: checks: {e}", item.id);
         }
     }
-    give_back_slot(app, item)?;
     if let Some(head_branch) = changed_head_branch(pr, item) {
         with_db(&db, |c| db::set_branch(c, item.id, head_branch))?;
     }
@@ -1544,17 +1561,16 @@ fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
     }
 }
 
-/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`, in `folder`) failed when its
+/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed when its
 /// pane is in `live`; otherwise puts the item back in the queue for a new worker.
-fn report_failure(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
+fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
     let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
     let pane = item.worker_pane.as_deref().unwrap_or_default();
     let db = app.state::<Db>();
     if live.contains(pane) {
-        let tree = retake_slot(app, folder, item)?;
-        tmux::send(pane, &[], &format!("{failure}{tree} Do not write the report again."))?;
+        tmux::send(pane, &[], &format!("{failure} Do not write the report again."))?;
         with_db(&db, |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
     } else {
         record_usage(app, item);
@@ -1562,31 +1578,6 @@ fn report_failure(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, 
         nudge();
     }
     Ok(())
-}
-
-/// Gives a worker that gave its slot back one again in `folder`, with `item`'s branch checked out, before it hears of
-/// a failure; returns the sentence that tells it so, or nothing when it still has its working tree.
-fn retake_slot(app: &AppHandle, folder: &str, item: &QueueItem) -> Result<String, String> {
-    let fresh = with_db(&app.state::<Db>(), |c| db::queue_item(c, item.id))?;
-    let (None, Some(branch)) = (fresh.worktree, item.branch.as_deref()) else { return Ok(String::new()) };
-    let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
-    let slot = match take_slot(app, folder, item, branch, false)? {
-        crate::git::Take::Got(slot) => slot.display().to_string(),
-        // The failure is told at a later read, once a slot is free.
-        crate::git::Take::Wait(reason) => return Err(format!("waits for a working tree: {reason}")),
-    };
-    Ok(format!(" Your working tree is now {slot}, with `{branch}` checked out; work only there."))
-}
-
-/// What to add to a message the user sends to `pane`: for a worker idle on its checks, which gave its slot back, the
-/// working tree it takes again (`retake_slot`), or that none is free yet.
-// shortcut: a worker that finds none free is not told when one frees, only at its next failed check; queue it if that hurts.
-pub fn back_to_work(app: &AppHandle, pane: &str) -> String {
-    let db = app.state::<Db>();
-    let item = with_db(&db, |c| db::pane_item(c, pane)?.map(|id| db::queue_item(c, id)).transpose());
-    let Ok(Some(item)) = item else { return String::new() };
-    let (true, Some(folder)) = (item.state == "checks", item.pr_folder.clone()) else { return String::new() };
-    retake_slot(app, &folder, &item).unwrap_or_else(|e| format!("\n\nHarness took your working tree back while you were idle, and {e}; change no files until a message gives you one."))
 }
 
 /// Merges open deklonk pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has
@@ -1654,7 +1645,7 @@ fn checks_run(head: &str, runs: &[Value]) -> Option<Value> {
 fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -> Result<(), String> {
     let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
-    let item = with_db(&db, |c| db::queue_item(c, id))?;
+    let mut item = with_db(&db, |c| db::queue_item(c, id))?;
     // Another start got here first.
     if item.state != "queued" {
         return Ok(());
@@ -1663,6 +1654,8 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
         return Err("Harness cleans up after a merged pull request itself; this item has nothing to run.".into());
     }
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
+    let name = name_agent(&db, id)?;
+    item.agent_name = Some(name.clone());
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
@@ -1694,7 +1687,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
 
     // The rules from Settings, then the project's, then the secrets rules and the worker's own.
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
     let prompt = worker_prompt(&item, &folder, &branch, &worktree, &report, resumed, &brief(app, id));
     let prompts = data.join("queue-prompts");
@@ -1715,8 +1708,14 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
         // The item left the queue (deleted, put on hold) while its worker started.
         let _ = tmux::kill_pane(&pane);
         remove_worker_files(app, id);
+        return Ok(());
     }
-    Ok(())
+    with_db(&db, |c| db::set_agent_session(c, &name, &session_id))
+}
+
+/// The name of task `id`'s agent: the one it has, else an unused adjective-animal pair from a random place in the lists.
+fn name_agent(db: &Db, id: i64) -> Result<String, String> {
+    with_db(db, |c| db::name_agent(c, id, uuid::Uuid::new_v4().as_u128() as usize))
 }
 
 /// The branch name a new worker for `item` starts from, before `free_branch` makes it unique: a slug of the item's name,
@@ -1831,38 +1830,41 @@ fn start_session(app: &AppHandle, json: bool, name: &str, folder: &str, account:
 /// holding `STARTING`.
 fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now: bool) -> Result<crate::git::Take, String> {
     let db = app.state::<Db>();
-    let checkout = if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change" | "deklonk")) {
-        crate::git::Checkout::Detached(branch)
-    } else {
-        crate::git::Checkout::Branch(branch)
-    };
+    let checkout = worker_checkout(item, branch);
     let size = with_db(&db, worker_pool_size)?;
-    let take = take_slot_for(&home(app)?, folder, item.id, checkout, size, false, now, &|| with_db(&db, db::all_queue_items), &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))))?;
+    let hooks = SlotHooks {
+        items: &|| with_db(&db, db::all_queue_items),
+        hold: &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))),
+        took: &|id, slot| with_db(&db, |c| db::take_tree(c, id, slot)),
+    };
+    let take = take_slot_for(&home(app)?, folder, item, checkout, size, false, now, &hooks)?;
     if let crate::git::Take::Wait(reason) = &take {
         with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
     }
     Ok(take)
 }
 
-/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for item `id`: from the workers' pool, or the
-/// conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a "do it now" start. A conversation or a
-/// growing take reads the disk first and, when it is below `LOW_DISK`, removes the ignored files of every free slot
-/// (git.rs `clean_pools`) before it decides. A slot is held while another item that is queued, at work, waiting on its
-/// checks, in review or talking has it (`items`, read inside the pool's lock). `hold` records the slot on item `id`.
+/// How `item`'s worker has `branch` checked out: detached at GitHub's tip for follow-up work on a pull request, which
+/// may have its branch checked out in another working tree; else as a branch of its own.
+pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Checkout<'a> {
+    if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change" | "deklonk")) {
+        crate::git::Checkout::Detached(branch)
+    } else {
+        crate::git::Checkout::Branch(branch)
+    }
+}
+
+/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for `item`, named for its agent: from the workers'
+/// pool, or the conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a
+/// "do it now" start. A conversation or a growing take reads the disk first and, when it is below `LOW_DISK`, removes
+/// the ignored files of every free slot (git.rs `clean_pools`) before it decides. A slot is held while another item
+/// that is queued, at work, waiting on its checks, in review or talking has it (`hooks.items`, read inside the pool's
+/// lock). When every slot of the workers' pool is held, the tree of the worker idle longest goes to `item`
+/// (`take_idle_tree`).
 #[allow(clippy::too_many_arguments)]
-pub fn take_slot_for(
-    home: &Path,
-    folder: &str,
-    id: i64,
-    checkout: crate::git::Checkout,
-    size: usize,
-    conversation: bool,
-    grow: bool,
-    items: &dyn Fn() -> Result<Vec<QueueItem>, String>,
-    hold: &dyn Fn(&str) -> Result<(), String>,
-) -> Result<crate::git::Take, String> {
-    let held = |p: &Path| match items() {
-        Ok(items) => holder(&items, id, p),
+pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
+    let held = |p: &Path| match (hooks.items)() {
+        Ok(items) => holder(&items, item.id, p),
         Err(e) => Some(format!("a queue Harness could not read ({e})")),
     };
     let mut free = if conversation || grow { crate::git::free_space(home) } else { None };
@@ -1870,8 +1872,49 @@ pub fn take_slot_for(
         free = clean_pools(home, &held).1;
     }
     let root = if conversation { crate::git::conversation_pool(home) } else { crate::git::worker_pool(home) };
-    let need = crate::git::Need { size, grow, disk: conversation, free };
-    crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| hold(&p.to_string_lossy()))
+    let need = crate::git::Need { size, grow, disk: conversation, free, agent: item.agent_name.as_deref() };
+    let take = || crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| (hooks.hold)(&p.to_string_lossy()));
+    match take()? {
+        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, size, item.id, hooks)? {
+            Ok(()) => take(),
+            Err(kept) => Ok(crate::git::Take::Wait(format!("{reason}{kept}"))),
+        },
+        got => Ok(got),
+    }
+}
+
+/// How `take_slot_for` reads and writes the queue: `items` reads it, `hold` records a slot on the item that takes it,
+/// and `took(id, slot)` records on item `id` that its idle worker lost `slot`.
+pub struct SlotHooks<'a> {
+    pub items: &'a dyn Fn() -> Result<Vec<QueueItem>, String>,
+    pub hold: &'a dyn Fn(&str) -> Result<(), String>,
+    pub took: &'a dyn Fn(i64, &str) -> Result<(), String>,
+}
+
+/// Takes the tree of the worker of pool `root` (keeping `size` slots) idle longest (`idle_longest`) for item `id`:
+/// git.rs `release_slot` stashes its uncommitted files and refuses while a program runs in it. Ok(Err) says why no
+/// tree came free, as words to add to the reason the take waits.
+fn take_idle_tree(root: &Path, size: usize, id: i64, hooks: &SlotHooks) -> Result<Result<(), String>, String> {
+    let items = (hooks.items)()?;
+    let Some((owner, slot)) = idle_longest(&items, id, root) else { return Ok(Err(String::new())) };
+    let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
+    if let Err(e) = crate::git::release_slot(root, size, Path::new(slot), in_use) {
+        return Ok(Err(format!("; T{owner} is idle but keeps its tree: {e}")));
+    }
+    (hooks.took)(owner, slot)?;
+    Ok(Ok(()))
+}
+
+/// The item other than `id` whose worker has been idle longest in a slot of pool `root`, and that slot: waiting on its
+/// checks or in review, the least recently changed first.
+fn idle_longest<'a>(items: &'a [QueueItem], id: i64, root: &Path) -> Option<(i64, &'a str)> {
+    let in_pool = |w: &str| crate::git::is_slot(Path::new(w)) && Path::new(w).parent().is_some_and(|p| crate::git::real(p) == crate::git::real(root));
+    items
+        .iter()
+        .filter(|i| i.id != id && matches!(i.state.as_str(), "checks" | "review"))
+        .filter_map(|i| i.worktree.as_deref().filter(|w| in_pool(w)).map(|w| (i, w)))
+        .min_by(|(a, _), (b, _)| a.updated_at.cmp(&b.updated_at))
+        .map(|(i, w)| (i.id, w))
 }
 
 /// Removes the ignored files of every free slot of both pools (git.rs `clean_pools`); returns the free space before
@@ -1913,10 +1956,11 @@ fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
 }
 
 /// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking holds the working tree `path`
-/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`.
+/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`. A slot is held
+/// under any of its names (git.rs `same_slot`).
 fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    let held = |w: &str| real(Path::new(w)) == real(path);
+    let held = |w: &str| real(Path::new(w)) == real(path) || crate::git::same_slot(Path::new(w), path);
     let i = items.iter().find(|i| {
         i.id != id
             && matches!(i.state.as_str(), "queued" | "working" | "checks" | "review" | "talking")
@@ -1934,9 +1978,8 @@ pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
     }
 }
 
-/// Gives back the slot `slot` of item `item`, idle on its checks or review, when git.rs `release_slot` allows: no
-/// program runs in it and its commits are on a branch (uncommitted files are stashed). The item then holds none, and
-/// takes one again when its agent is sent back to work (`retake_slot`). A slot that cannot go yet is tried at the next read.
+/// Gives back the slot `slot` of item `item`, moved out of its checks by hand, when git.rs `release_slot` allows: no
+/// program runs in it and its commits are on a branch (uncommitted files are stashed). The item then holds none.
 fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Result<(), String> {
     let db = app.state::<Db>();
     let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
@@ -2446,9 +2489,10 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let data = data_dir(app)?;
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let token = accounts::token_for(&account)?;
+    let name = name_agent(&db, id)?;
 
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The conversation has no rules.")?;
     let mut prompt = item.text.trim().to_string();
     if !item.images.is_empty() {
@@ -2483,6 +2527,7 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
         STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         return Ok(());
     }
+    with_db(&db, |c| db::set_agent_session(c, &name, &session_id))?;
     // A conversation started again on the same model without a terminal keeps its handle.
     if let Some(old) = old.filter(|o| *o != pane) {
         let _ = tmux::kill_pane(&old);

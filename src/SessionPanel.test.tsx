@@ -295,6 +295,16 @@ test("a blocked agent's dot and the project's count pulse; an agent that only as
   expect(document.querySelectorAll(".agent-row .dot")).toHaveLength(2);
 });
 
+test("an agent's robot keeps its number, and its tooltip adds the agent's name once it has one", async () => {
+  backend({ pull_requests: () => [] });
+  panel({ workers: [worker(1, { agent_number: 1, agent_name: "plucky-otter" }), worker(2, { agent_number: 2 })] });
+  await settle();
+  const named = screen.getByRole("img", { name: "Agent 1, plucky-otter" });
+  expect(named.getAttribute("title")).toBe("Agent 1, plucky-otter");
+  expect(named.querySelector(".agent-number")!.textContent).toBe("1");
+  expect(screen.getByRole("img", { name: "Agent 2" }).getAttribute("title")).toBe("Agent 2");
+});
+
 test("a count of pull requests alone stays steady red", async () => {
   backend({ pull_requests: () => [] });
   panel({ waiting: { questions: 0, prs: 1, blocked: false } });
@@ -339,7 +349,7 @@ test("the status line under a pull request with a working agent shows its number
   backend({ pull_requests: () => [pr(1), pr(2, { checks: { state: "pending", failing: [] } })] });
   const { onWorker, onView } = panel({
     workers: [
-      worker(7, { branch: "b1", agent_working: true, step: "Running tests", agent_number: 3 }),
+      worker(7, { branch: "b1", agent_working: true, step: "Running tests", agent_number: 3, agent_name: "odd-yak" }),
       worker(8, { branch: "b1", agent_working: true, agent_number: 4 }),
     ],
   });
@@ -347,7 +357,7 @@ test("the status line under a pull request with a working agent shows its number
   const line = prButton("#1 b1").closest("li")!.querySelector(".pr-status")!;
   expect(line.tagName).toBe("BUTTON");
   expect(line.querySelector(".pr-status-text")!.textContent).toBe("Agents are working on this");
-  expect(line.querySelector("[aria-label='Agent 3']")).toBeTruthy();
+  expect(line.querySelector("[aria-label='Agent 3, odd-yak']")!.getAttribute("title")).toBe("Agent 3, odd-yak");
   expect(line.querySelector("[aria-label='Agent 4']")).toBeNull();
   fireEvent.click(line);
   expect(onWorker).toHaveBeenCalledWith(7);
@@ -504,6 +514,19 @@ test("with only my pull requests on, the others come after Show all", async () =
   expect(screen.queryByText("Show all")).toBeNull();
   fireEvent.click(screen.getByText("Show fewer"));
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
+  expect(screen.getByText("Show all")).toBeTruthy();
+});
+
+test("opening a pull request that Show fewer would hide keeps the Show fewer button", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [pr(1), pr(2, { involved: false })] });
+  const r = panel({ cwds: [cwd], worktreePrsOnly: true });
+  await screen.findByText("#1 b1");
+  fireEvent.click(screen.getByText("Show all"));
+  r.rerender({ session: "p", pr: 2, cwd });
+  expect(screen.getByText("Show fewer")).toBeTruthy();
+  fireEvent.click(screen.getByText("Show fewer"));
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
   expect(screen.getByText("Show all")).toBeTruthy();
 });
 

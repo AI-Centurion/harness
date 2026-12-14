@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_checkout, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -137,6 +137,8 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         overnight: false,
         paused: false,
         agent_number: None,
+        taken_tree: None,
+        agent_name: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
@@ -436,6 +438,12 @@ fn a_slot_is_held_by_another_live_item_only() {
     // A finished item holds nothing.
     assert_eq!(holder(&items, 9, Path::new("/nowhere/wt-2")), None);
     assert!(holder(&items, 9, Path::new("/nowhere/wt-3")).is_some());
+    // A slot is held under its old name and its name for an agent alike, but not another pool's of that number.
+    assert!(holder(&items, 9, Path::new("/nowhere/wt-1-odd-yak")).is_some());
+    let named = [at(6, "working", "/nowhere/wt-5-plucky-otter")];
+    assert!(holder(&named, 9, Path::new("/nowhere/wt-5")).is_some());
+    assert_eq!(holder(&named, 9, Path::new("/elsewhere/wt-5-plucky-otter")), None);
+    assert_eq!(holder(&named, 9, Path::new("/nowhere/wt-6-plucky-otter")), None);
     // A conflict item holds each pull request's own working tree it resolves in.
     let own = db::MergedPr { worktree: Some("/nowhere/wt-4".into()), ..merged(5, "b") };
     let conflict = [QueueItem { merged_prs: vec![own], ..item(4, "p", "working") }];
@@ -812,6 +820,14 @@ fn pr_outcome_archives_stops_reviews_waits_or_fails() {
         assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &fresh), Wait);
         assert_eq!(pr_outcome(&json!({"state": "OPEN", "mergeable": "CONFLICTING"}), &checks(c), &fresh), Wait);
     }
+    // A conflict item is archived where another item would go to review; failed and running checks still count.
+    let conflict = QueueItem { kind: Some("conflict".into()), checks_head: Some("h1".into()), ..item(1, "p", "checks") };
+    for c in ["passed", "none"] {
+        assert_eq!(pr_outcome(&pr("OPEN"), &checks(c), &conflict), Archive);
+        assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &conflict), Wait);
+    }
+    assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &conflict), Failed);
+    assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &conflict), Wait);
     // Open and not passed: a failure on a head not yet told fails; anything else waits.
     assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &fresh), Wait);
     assert_eq!(pr_outcome(&pr("OPEN"), &json!({}), &fresh), Wait);
@@ -1111,4 +1127,108 @@ fn an_archived_project_holds_no_project_below_it() {
     assert_eq!(super::project_ahead(&c, &p[3]), Ok(Some(("A".to_string(), 1))));
     db::archive_project(&c, &p[0]).unwrap();
     assert_eq!(super::project_ahead(&c, &p[3]), Ok(None));
+}
+
+#[test]
+fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first() {
+    let root = Path::new("/home/harness-harness/worktrees");
+    let slot = |n: i64| format!("/home/harness-harness/worktrees/wt-{n}");
+    let mut idle = item(1, "p", "checks");
+    idle.worktree = Some(slot(1));
+    idle.updated_at = "2026-12-13T10:00:00.000Z".into();
+    // Nothing waits, or only items at work: no tree to take.
+    assert_eq!(idle_longest(&[idle.clone()], 1, root), None);
+    let mut working = item(2, "p", "working");
+    working.worktree = Some(slot(2));
+    assert_eq!(idle_longest(&[working.clone()], 9, root), None);
+    let mut review = item(3, "p", "review");
+    review.worktree = Some(slot(3));
+    review.updated_at = "2026-12-13T09:00:00.000Z".into();
+    let mut no_tree = item(4, "p", "checks");
+    no_tree.updated_at = "2026-12-13T08:00:00.000Z".into();
+    let mut other_pool = item(5, "p", "checks");
+    other_pool.worktree = Some("/home/harness-harness/conversation-worktrees/wtc-1".into());
+    other_pool.updated_at = "2026-12-13T07:00:00.000Z".into();
+    let mut not_slot = item(6, "p", "review");
+    not_slot.worktree = Some("/home/harness-harness/worktrees/branch-tree".into());
+    not_slot.updated_at = "2026-12-13T06:00:00.000Z".into();
+    let items = [idle.clone(), working, review, no_tree, other_pool, not_slot];
+    assert_eq!(idle_longest(&items, 9, root), Some((3, slot(3).as_str())));
+    assert_eq!(idle_longest(&items, 3, root), Some((1, slot(1).as_str())));
+}
+
+#[test]
+fn a_done_report_goes_back_only_from_a_live_worker_whose_tree_has_uncommitted_files() {
+    let dir = std::env::temp_dir();
+    let tree = Some(dir.to_str().unwrap());
+    let (dirty, clean): (&dyn Fn(&Path) -> bool, &dyn Fn(&Path) -> bool) = (&|_| true, &|_| false);
+    assert!(sends_back_done(true, true, tree, dirty));
+    assert!(!sends_back_done(false, true, tree, dirty));
+    assert!(!sends_back_done(true, false, tree, dirty));
+    assert!(!sends_back_done(true, true, tree, clean));
+    assert!(!sends_back_done(true, true, None, dirty));
+    assert!(!sends_back_done(true, true, Some("/nowhere/wt-1-odd-yak"), dirty));
+}
+
+fn queue_git(d: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(d)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn an_idle_workers_tree_goes_to_the_waiting_item_unless_it_cannot_be_released() {
+    let base = std::env::temp_dir().join(format!("harness-queue-test-{}-idle-tree", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let (dir, root) = (base.join("repo"), base.join("worktrees"));
+    std::fs::create_dir_all(&dir).unwrap();
+    queue_git(&dir, &["init", "-q"]);
+    queue_git(&dir, &["commit", "-q", "--allow-empty", "-m", "a"]);
+    let slot = root.join("wt-1-odd-yak");
+    queue_git(&dir, &["worktree", "add", "-q", "-b", "idle", slot.to_str().unwrap()]);
+    let mut idle = item(1, "p", "checks");
+    idle.worktree = Some(slot.to_string_lossy().into_owned());
+    let took = std::cell::RefCell::new(Vec::new());
+    let items = std::cell::RefCell::new(vec![idle]);
+    let hooks = SlotHooks {
+        items: &|| Ok(items.borrow().clone()),
+        hold: &|_| Ok(()),
+        took: &|id, slot| Ok(took.borrow_mut().push((id, slot.to_string()))),
+    };
+    // Commits on no branch: the tree stays with its worker.
+    queue_git(&slot, &["checkout", "-q", "--detach"]);
+    queue_git(&slot, &["commit", "-q", "--allow-empty", "-m", "loose"]);
+    assert_eq!(take_idle_tree(&root, 4, 2, &hooks), Ok(Err("; T1 is idle but keeps its tree: its commits are on no branch".into())));
+    assert!(took.borrow().is_empty());
+    // Back on its branch, it is released and recorded as taken from item 1.
+    queue_git(&slot, &["checkout", "-q", "-B", "idle"]);
+    assert_eq!(take_idle_tree(&root, 4, 2, &hooks), Ok(Ok(())));
+    assert_eq!(*took.borrow(), vec![(1, slot.to_string_lossy().into_owned())]);
+    // No idle worker: nothing to add to the reason.
+    items.borrow_mut().clear();
+    assert_eq!(take_idle_tree(&root, 4, 2, &hooks), Ok(Err(String::new())));
+    // A queue that cannot be read, or a record that fails, is an error.
+    let broken = SlotHooks { items: &|| Err("no queue".into()), ..hooks };
+    assert_eq!(take_idle_tree(&root, 4, 2, &broken), Err("no queue".into()));
+    let mut idle = item(1, "p", "review");
+    idle.worktree = Some(slot.to_string_lossy().into_owned());
+    let idle = vec![idle];
+    let unrecorded = SlotHooks { items: &|| Ok(idle.clone()), hold: &|_| Ok(()), took: &|_, _| Err("locked".into()) };
+    assert_eq!(take_idle_tree(&root, 4, 2, &unrecorded), Err("locked".into()));
+}
+
+#[test]
+fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own_branch() {
+    for kind in ["checks", "conflict", "change", "deklonk"] {
+        let follow_up = QueueItem { kind: Some(kind.into()), ..Default::default() };
+        assert!(matches!(worker_checkout(&follow_up, "b"), crate::git::Checkout::Detached("b")), "{kind}");
+    }
+    for kind in [Some("review"), None] {
+        let new = QueueItem { kind: kind.map(str::to_string), ..Default::default() };
+        assert!(matches!(worker_checkout(&new, "b"), crate::git::Checkout::Branch("b")), "{kind:?}");
+    }
 }

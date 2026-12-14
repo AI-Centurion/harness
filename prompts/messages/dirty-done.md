@@ -1,0 +1,1 @@
+Your report says `done`, but your working tree {{worktree}} has uncommitted files, and Harness did not read the report. Commit and push them (or remove what should not be kept), then write the report to {{report}} again.

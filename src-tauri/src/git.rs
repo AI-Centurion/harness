@@ -1285,7 +1285,7 @@ fn is_ds_store(entry: &str) -> bool {
 
 /// Whether the working tree at `path` has uncommitted changes or untracked files other than `.DS_Store`; true if git
 /// cannot tell.
-fn dirty(path: &Path) -> bool {
+pub fn dirty(path: &Path) -> bool {
     run("git", path, &["status", "--porcelain", "-z", "--untracked-files=all"]).map_or(true, |s| s.split('\0').any(|e| !e.is_empty() && !is_ds_store(e)))
 }
 
@@ -1300,8 +1300,8 @@ pub fn main_checkout(path: &Path) -> Option<String> {
     Some(Path::new(common.trim()).parent()?.to_string_lossy().into_owned())
 }
 
-/// Whether `path` is a slot of a pool (`take_slot`): its folder is named `wt-<n>` or `wtc-<n>`, or `agent-<n>` as
-/// in the old pools of one repository each (`sweep_pools`).
+/// Whether `path` is a slot of a pool (`take_slot`): its folder is named `wt-<n>` or `wtc-<n>`, either followed by
+/// `-<agent name>` (`slot_name`), or `agent-<n>` as in the old pools of one repository each (`sweep_pools`).
 pub fn is_slot(path: &Path) -> bool {
     slot_number(path).is_some()
 }
@@ -1309,7 +1309,18 @@ pub fn is_slot(path: &Path) -> bool {
 /// The `<n>` of a slot's name (`is_slot`).
 fn slot_number(path: &Path) -> Option<usize> {
     let name = path.file_name()?.to_str()?;
-    ["wt-", "wtc-", "agent-"].iter().filter_map(|p| name.strip_prefix(p)).find(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()
+    ["wt-", "wtc-", "agent-"].iter().filter_map(|p| name.strip_prefix(p)).find_map(|rest| {
+        let (n, agent) = rest.split_once('-').map_or((rest, None), |(n, a)| (n, Some(a)));
+        let numbered = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+        (numbered && agent != Some("")).then(|| n.parse().ok()).flatten()
+    })
+}
+
+/// Whether `a` and `b` are the same slot under any name: the same pool folder and number, as when a holder's record
+/// still has the name the slot had before it changed hands (`rename_slot`).
+pub fn same_slot(a: &Path, b: &Path) -> bool {
+    let number = slot_number(a);
+    number.is_some() && number == slot_number(b) && a.parent().map(real) == b.parent().map(real)
 }
 
 /// Free disk space below which Settings warn (macOS has quit the VPN app the phone connects through to free space at a
@@ -1325,12 +1336,12 @@ pub fn free_space(path: &Path) -> Option<u64> {
     (unsafe { libc::statvfs(path.as_ptr(), &mut s) } == 0).then(|| u64::from(s.f_bavail) * u64::from(s.f_frsize))
 }
 
-/// The pool of the queue's workers, shared by every repository: `wt-<n>` folders.
+/// The pool of the queue's workers, shared by every repository: `wt-<n>` folders (`slot_name`).
 pub fn worker_pool(home: &Path) -> PathBuf {
     home.join("harness-harness/worktrees")
 }
 
-/// The pool of conversations (`harness worktree`), shared by every repository: `wtc-<n>` folders.
+/// The pool of conversations (`harness worktree`), shared by every repository: `wtc-<n>` folders (`slot_name`).
 pub fn conversation_pool(home: &Path) -> PathBuf {
     home.join("harness-harness/conversation-worktrees")
 }
@@ -1358,10 +1369,27 @@ pub fn update_triage_copy(home: &Path, main: &Path) -> Result<(), String> {
     }
 }
 
-/// The name of the slot numbered `n` in pool `root`.
-fn slot_name(root: &Path, n: usize) -> PathBuf {
+/// The name of the slot numbered `n` in pool `root` for the agent called `agent` (names.rs), as `wt-2-plucky-otter`;
+/// `wt-2` for none.
+fn slot_name(root: &Path, n: usize, agent: Option<&str>) -> PathBuf {
     let prefix = if root.ends_with("conversation-worktrees") { "wtc" } else { "wt" };
-    root.join(format!("{prefix}-{n}"))
+    root.join(agent.map_or_else(|| format!("{prefix}-{n}"), |a| format!("{prefix}-{n}-{a}")))
+}
+
+/// Renames the slot at `slot` for its new holder, the agent called `agent` (`slot_name`), with `git worktree move`, and
+/// returns its path. Refused while a program runs in it (`in_use`): that program's folder would vanish.
+pub fn rename_slot(slot: &Path, agent: Option<&str>, in_use: bool) -> Result<PathBuf, String> {
+    let (Some(n), Some(parent)) = (slot_number(slot), slot.parent()) else { return Err(format!("{} is not a working tree of a pool.", slot.display())) };
+    let to = slot_name(parent, n, agent);
+    if to == slot {
+        return Ok(to);
+    }
+    if in_use {
+        return Err(format!("A program is running in {}, so it keeps its name.", slot.display()));
+    }
+    let repo = main_checkout(slot).ok_or_else(|| format!("The repository of {} is gone.", slot.display()))?;
+    run("git", Path::new(&repo), &["worktree", "move", &slot.to_string_lossy(), &to.to_string_lossy()])?;
+    Ok(to)
 }
 
 /// The slots in pool `root`, lowest number first.
@@ -1393,9 +1421,9 @@ fn busy(slot: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>
     (!head_on_a_branch(slot)).then(|| format!("commits on no branch in {name}"))
 }
 
-/// What a take may do besides use a free slot.
+/// What a take may do besides use a free slot, and for whom.
 #[derive(Clone, Copy)]
-pub struct Need {
+pub struct Need<'a> {
     /// How many slots the pool keeps (Settings' Working trees, queue.rs `worker_pool_size` and
     /// `conversation_pool_size`); only a "do it now" take adds more.
     pub size: usize,
@@ -1405,6 +1433,8 @@ pub struct Need {
     pub disk: bool,
     /// The disk's free bytes now; None when unknown, which counts as enough.
     pub free: Option<u64>,
+    /// The name of the agent the slot is for (names.rs), which the slot's folder takes (`slot_name`); None for none.
+    pub agent: Option<&'a str>,
 }
 
 /// What a take gives: a slot, or why there is none yet.
@@ -1424,7 +1454,8 @@ fn too_full(free: Option<u64>) -> String {
 /// slot that last held this repository (the one with the wanted branch first), cleared with its build folders kept
 /// (`clear_slot`); a new slot while the pool has fewer than `need.size`; a free slot of another repository, removed
 /// there and added here; a slot above `need.size` when `need.grow` and the disk has room. Otherwise it waits, saying
-/// who holds the slots or that the disk is too full. A slot is free when `busy` finds nothing.
+/// who holds the slots or that the disk is too full. A slot is free when `busy` finds nothing. The slot is named for
+/// `need.agent` (`slot_name`), renamed when it had another name.
 pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
     let room = need.free.is_none_or(|f| f >= LOW_DISK);
     if need.disk && !room {
@@ -1433,7 +1464,7 @@ pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: 
     let _pool = lock_pool(root)?;
     let (slots, holders) = pool_holders(root, held)?;
     let default = default_branch(cwd).ok_or("The repository has no `origin/HEAD`, so its default branch is unknown.")?;
-    let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, need.size, need.grow && room)? else {
+    let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
         return Ok(Take::Wait(if need.grow { too_full(need.free) } else { all_in_use(&holders) }));
     };
     check_out_and_hold(slot, checkout, &format!("origin/{default}"), hold)
@@ -1461,24 +1492,27 @@ fn all_in_use(holders: &[Option<String>]) -> String {
 }
 
 /// Picks and readies the slot of pool `root` a take of the repository at `cwd` gets, in `take_slot`'s order, or None
-/// when it must wait. `holders` is `busy`'s answer for each of `slots`; `size`: how many slots the pool keeps; `grow`: a
-/// slot above `size` may be added.
-#[allow(clippy::too_many_arguments)]
-fn choose_slot(cwd: &Path, root: &Path, slots: &[PathBuf], holders: &[Option<String>], checkout: Checkout, default: &str, size: usize, grow: bool) -> Result<Option<PathBuf>, String> {
+/// when it must wait. `holders` is `busy`'s answer for each of `slots`; `need.grow`: a slot above `need.size` may be
+/// added. A free slot is free of programs (`busy`), so it may be renamed for `need.agent`.
+fn choose_slot(cwd: &Path, root: &Path, slots: &[PathBuf], holders: &[Option<String>], checkout: Checkout, default: &str, need: Need) -> Result<Option<PathBuf>, String> {
     let free: Vec<&PathBuf> = slots.iter().zip(holders).filter(|(_, h)| h.is_none()).map(|(s, _)| s).collect();
     if let Some(s) = own_free_slot(cwd, &free, checkout) {
         fetch_default(cwd, default);
         clear_slot(s, &format!("origin/{default}"))?;
-        return Ok(Some(s.to_path_buf()));
+        return rename_slot(s, need.agent, false).map(Some);
     }
-    if let Some(s) = free.first().filter(|_| slots.len() >= size) {
-        move_slot_here(cwd, s, default)?;
-        return Ok(Some(s.to_path_buf()));
+    let named = |s: &Path| slot_number(s).map(|n| slot_name(root, n, need.agent)).unwrap_or_default();
+    if let Some(s) = free.first().filter(|_| slots.len() >= need.size) {
+        let path = named(s);
+        move_slot_here(cwd, s, &path, default)?;
+        return Ok(Some(path));
     }
-    if slots.len() >= size && !grow {
+    if slots.len() >= need.size && !need.grow {
         return Ok(None);
     }
-    let path = (1..).map(|n| slot_name(root, n)).find(|p| !p.exists()).unwrap_or_default();
+    let taken: Vec<usize> = slots.iter().filter_map(|s| slot_number(s)).collect();
+    let n = (1..).find(|n| !taken.contains(n) && !slot_name(root, *n, None).exists()).unwrap_or_default();
+    let path = slot_name(root, n, need.agent);
     add_slot(cwd, &path, default)?;
     Ok(Some(path))
 }
@@ -1494,12 +1528,12 @@ fn own_free_slot<'a>(cwd: &Path, free: &[&'a PathBuf], checkout: Checkout) -> Op
     free.iter().copied().filter(|s| main_checkout(s).is_some_and(|m| real(Path::new(&m)) == repo)).min_by_key(|s| current(s).as_deref() != wanted)
 }
 
-/// Removes the free slot `slot` from the repository it holds and adds it again to the one at `cwd`; its ignored files
-/// (build folders) go with it.
-fn move_slot_here(cwd: &Path, slot: &Path, default: &str) -> Result<(), String> {
+/// Removes the free slot `slot` from the repository it holds and adds it again to the one at `cwd`, as `path` (its name
+/// for its new holder).
+fn move_slot_here(cwd: &Path, slot: &Path, path: &Path, default: &str) -> Result<(), String> {
     let other = main_checkout(slot).ok_or_else(|| format!("The repository of {} is gone.", slot.display()))?;
     remove_worktree(Path::new(&other), &slot.to_string_lossy())?;
-    add_slot(cwd, slot, default)
+    add_slot(cwd, path, default)
 }
 
 /// Adds a working tree of the repository at `cwd` at `path`, detached at GitHub's tip of its `default` branch.
@@ -1645,6 +1679,20 @@ fn clear_slot(slot: &Path, base: &str) -> Result<(), String> {
     git(&["clean", "-fdq"]).map(|_| ())
 }
 
+/// Applies, in the working tree `slot`, the newest stash whose message contains `mark` (as `clear_slot` names it), then
+/// drops it. Ok(false) when there is none; Err when it does not apply cleanly, and the stash stays.
+pub fn pop_stash(slot: &Path, mark: &str) -> Result<bool, String> {
+    let list = || run("git", slot, &["stash", "list", "--format=%gd %H %gs"]);
+    let found = list()?.lines().find(|l| l.contains(mark)).and_then(|l| l.split(' ').nth(1)).map(str::to_string);
+    let Some(sha) = found else { return Ok(false) };
+    run("git", slot, &["stash", "apply", "--quiet", &sha])?;
+    // Found again by its commit: another session may have stashed meanwhile and moved its number.
+    if let Some(entry) = list()?.lines().find(|l| l.split(' ').nth(1) == Some(&sha)).and_then(|l| l.split(' ').next()) {
+        run("git", slot, &["stash", "drop", "--quiet", entry])?;
+    }
+    Ok(true)
+}
+
 /// What a slot is taken for: a branch checked out there (made from the default branch if it does not exist), or a
 /// branch on GitHub checked out detached, for a session working on a pull request whose branch may be checked out in
 /// another working tree.
@@ -1751,7 +1799,7 @@ fn quiet_for_a_day(path: &Path, now: SystemTime) -> bool {
 }
 
 /// `p` with symbolic links resolved (on macOS /var is /private/var), or as given if it does not exist.
-fn real(p: &Path) -> PathBuf {
+pub fn real(p: &Path) -> PathBuf {
     p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
 }
 
