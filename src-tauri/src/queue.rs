@@ -1880,7 +1880,7 @@ pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crat
     let need = crate::git::Need { size, grow, disk: conversation, free, agent: item.agent_name.as_deref() };
     let take = || crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| (hooks.hold)(&p.to_string_lossy()));
     match take()? {
-        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, size, item.id, hooks)? {
+        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, &home.join(".claude"), size, item.id, hooks)? {
             Ok(()) => take(),
             Err(kept) => Ok(crate::git::Take::Wait(format!("{reason}{kept}"))),
         },
@@ -1897,11 +1897,12 @@ pub struct SlotHooks<'a> {
 }
 
 /// Takes the tree of the worker of pool `root` (keeping `size` slots) idle longest (`idle_longest`) for item `id`:
-/// git.rs `release_slot` stashes its uncommitted files and refuses while a program runs in it. Ok(Err) says why no
+/// git.rs `release_slot` stashes its uncommitted files and refuses while a program runs in it. A worker whose session
+/// under `claude` is mid-turn, or whose turn cannot be read, keeps its tree (`worker_in_turn`). Ok(Err) says why no
 /// tree came free, as words to add to the reason the take waits.
-fn take_idle_tree(root: &Path, size: usize, id: i64, hooks: &SlotHooks) -> Result<Result<(), String>, String> {
+fn take_idle_tree(root: &Path, claude: &Path, size: usize, id: i64, hooks: &SlotHooks) -> Result<Result<(), String>, String> {
     let items = (hooks.items)()?;
-    let Some((owner, slot)) = idle_longest(&items, id, root) else { return Ok(Err(String::new())) };
+    let Some((owner, slot)) = idle_longest(&items, id, root, &|i| worker_in_turn(claude, i)) else { return Ok(Err(String::new())) };
     let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
     if let Err(e) = crate::git::release_slot(root, size, Path::new(slot), in_use) {
         return Ok(Err(format!("; T{owner} is idle but keeps its tree: {e}")));
@@ -1910,14 +1911,23 @@ fn take_idle_tree(root: &Path, size: usize, id: i64, hooks: &SlotHooks) -> Resul
     Ok(Ok(()))
 }
 
+/// Whether `item`'s worker session, read from its transcript under `claude` as the page reads it (`list_all`), is
+/// mid-turn. With no session or no transcript to read, it counts as mid-turn: taking a busy worker's tree loses its
+/// work, while waiting only delays the next item.
+fn worker_in_turn(claude: &Path, item: &QueueItem) -> bool {
+    let (Some(s), Some(w)) = (item.worker_session_id.as_deref(), item.worktree.as_deref()) else { return true };
+    sessions::in_turn(&sessions::session_dir(claude, w, s), s)
+}
+
 /// The item other than `id` whose worker has been idle longest in a slot of pool `root`, and that slot: waiting on its
-/// checks or in review, the least recently changed first.
-fn idle_longest<'a>(items: &'a [QueueItem], id: i64, root: &Path) -> Option<(i64, &'a str)> {
+/// checks or in review and not mid-turn (`in_turn`), the least recently changed first.
+fn idle_longest<'a>(items: &'a [QueueItem], id: i64, root: &Path, in_turn: &dyn Fn(&QueueItem) -> bool) -> Option<(i64, &'a str)> {
     let in_pool = |w: &str| crate::git::is_slot(Path::new(w)) && Path::new(w).parent().is_some_and(|p| crate::git::real(p) == crate::git::real(root));
     items
         .iter()
         .filter(|i| i.id != id && matches!(i.state.as_str(), "checks" | "review"))
         .filter_map(|i| i.worktree.as_deref().filter(|w| in_pool(w)).map(|w| (i, w)))
+        .filter(|(i, _)| !in_turn(i))
         .min_by(|(a, _), (b, _)| a.updated_at.cmp(&b.updated_at))
         .map(|(i, w)| (i.id, w))
 }
