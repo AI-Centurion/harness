@@ -483,6 +483,51 @@ test("a queued row shows its number, state, menus and brief", () => {
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
 });
 
+// An item marked overnight after it stopped or failed, or one whose triage failed or that a worker proposed, waits in
+// Overnight without a worker: its model, persona and size can still be changed there.
+const OVERNIGHT_WAITING = ["stopped", "work_failed", "failed", "proposed"] as const;
+const devPersona = [{ name: "dev", description: "", model: "", tools: "", body: "", role: "" }];
+
+const changeMenus = (el: HTMLElement) => {
+  fireEvent.change(within(el).getByRole("combobox", { name: "Model" }), { target: { value: "haiku" } });
+  fireEvent.change(within(el).getByRole("combobox", { name: "Persona" }), { target: { value: "dev" } });
+  fireEvent.change(within(el).getByRole("combobox", { name: "Size" }), { target: { value: "large" } });
+};
+const menuCalls = (id: number) => [
+  ["set_queue_item", { id, field: "model", value: "haiku" }],
+  ["set_queue_item", { id, field: "persona", value: "dev" }],
+  ["set_queue_item", { id, field: "size", value: "large" }],
+];
+
+test.each(OVERNIGHT_WAITING)("a %s row in Overnight has the model, persona and size menus", (state) => {
+  const { p } = show({ items: [item({ id: 40, state, overnight: true, size: "small" })], personas: devPersona });
+  expect(li(40).closest("section")!.dataset.to).toBe("overnight");
+  changeMenus(li(40));
+  expect(vi.mocked(p.call).mock.calls).toEqual(menuCalls(40));
+});
+
+test.each(OVERNIGHT_WAITING)("a %s row in Next has no menus", (state) => {
+  show({ items: [item({ id: 41, state })] });
+  expect(within(li(41)).queryByRole("combobox")).toBeNull();
+});
+
+test("a triaging row in Overnight has no menus, as its triager is still choosing them", () => {
+  show({ items: [item({ id: 42, state: "triaging", overnight: true })] });
+  expect(within(li(42)).queryByRole("combobox")).toBeNull();
+});
+
+test.each(OVERNIGHT_WAITING)("the brief of a %s item has the menus in Overnight and none in Next", (state) => {
+  const call = vi.fn(async (_cmd: string, _args: Record<string, unknown>) => true);
+  const view = (overnight: boolean) => (
+    <BriefView item={item({ id: 43, state, overnight, size: "small" })} error={null} personas={devPersona} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+  );
+  const { container, rerender } = render(view(true));
+  changeMenus(container.querySelector(".queue-badges")!);
+  expect(call.mock.calls.filter(([cmd]) => cmd === "set_queue_item")).toEqual(menuCalls(43));
+  rerender(view(false));
+  expect(container.querySelector(".queue-badges")).toBeNull();
+});
+
 test("a queued row waiting for running items says which", () => {
   const w1 = item({ id: 1, state: "working", description: "One" });
   const w2 = item({ id: 2, state: "working", text: "Two\nrest" });

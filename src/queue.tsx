@@ -465,7 +465,7 @@ function WorkerMeta({ item, env, state }: { item: QueueItem; env: RowContext; st
   );
 }
 
-// The menus of a queued or held item, and what it waits for.
+// The menus of an item waiting for a worker, and what it waits for.
 function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; state: ReactNode }) {
   const blocked = blockerText(item, env.items);
   return (
@@ -484,10 +484,18 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; s
   );
 }
 
+// The states, besides queued and held, that an item waits in under Overnight with no worker: marked overnight after it
+// stopped or failed, its triage failed, or a worker proposed it.
+const OVERNIGHT_WAITING: QueueItem["state"][] = ["stopped", "work_failed", "failed", "proposed"];
+
+// Whether an item's model, persona and size can be changed: it waits for a worker, in Next or in Overnight.
+const hasMenus = (item: QueueItem) =>
+  item.state === "queued" || item.state === "hold" || (item.overnight && OVERNIGHT_WAITING.includes(item.state));
+
 function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   const state = <ItemStateLine item={item} />;
   if (hasWorker(item)) return <WorkerMeta item={item} env={env} state={state} />;
-  if (item.state === "queued" || item.state === "hold") return <WaitingMeta item={item} env={env} state={state} />;
+  if (hasMenus(item)) return <WaitingMeta item={item} env={env} state={state} />;
   return (
     <div className="queue-meta">
       <span className="queue-lead">{state}</span>
@@ -1418,7 +1426,7 @@ function BriefView({
       <h2>{itemTitle(item)}</h2>
       <BriefStateLine item={item} />
       <WorkingStrip item={item} />
-      {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
+      {hasMenus(item) && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />
       <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
       {item.state === "hold" && <RevisionBox revision={revision} />}
