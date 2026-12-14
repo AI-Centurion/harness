@@ -6,6 +6,9 @@ import { AttachmentImage, CopyBox, Markdown, splitImages } from "./markdown";
 import { AskCard } from "./ask";
 import { DiffBody, type DiffLine } from "./diff";
 import { AgentIcon, ConversationIcon } from "./icons";
+import { isReadOnly, useMe } from "./sharing";
+import { ReadOnlyNote } from "./readonly";
+import { useShowLog } from "./chat";
 
 // The agent a LogView shows: a queue worker, or the assistant.
 type LogAgent = {
@@ -268,6 +271,8 @@ function LogView({
 }) {
   const el = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const readOnly = isReadOnly(useMe());
+  useShowLog(assistant ? null : { sessionId, transcript, name: agent.name, pane: agent.pane ?? null });
   const [text, setText] = useDraft(project, `log:${sessionId}`);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -629,7 +634,9 @@ function LogView({
           </div>
         </div>
         {assistant?.notice}
-        {agent.pane || assistant ? (
+        {readOnly ? (
+          <ReadOnlyNote />
+        ) : agent.pane || assistant ? (
           <div className="log-send">
             {sendError && (
               <p id="log-send-error" className="error" role="alert">

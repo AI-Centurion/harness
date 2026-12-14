@@ -44,7 +44,7 @@ fn dir(handle: &str) -> Result<PathBuf, String> {
     Ok(ROOT.get().ok_or("Agents are not set up yet.")?.join(name))
 }
 
-fn outbox(handle: &str) -> Result<PathBuf, String> {
+pub(crate) fn outbox(handle: &str) -> Result<PathBuf, String> {
     Ok(dir(handle)?.join("outbox.jsonl"))
 }
 

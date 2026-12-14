@@ -1,3 +1,4 @@
+import { CONVERSATION_LINK_EVENT } from "../chat";
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useRef, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { type ArchivedItem, type ArchiveTarget, phoneLayout, PR_LINK, PR_LINK_EVENT, type Project, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem, type Row, type View } from "../util";
@@ -160,17 +161,34 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
     }
     invoke("open_url", { url }).catch(() => {});
   }
+  // A conversation linked from the chat: the queue item it is the agent of, shown in its project.
+  function openConversationLink(sessionId: string) {
+    const item = allQueue.find((i) => i.worker_session_id === sessionId);
+    if (!item) return;
+    setShowBrief(false);
+    if (item.project_id === selectedId) setBriefId(item.id);
+    else {
+      briefNext.current = item.id;
+      setSelectedId(item.project_id);
+      setView(null);
+    }
+  }
   // Queue item and pull request links clicked outside App (markdown, the queue, the setup terminal), through openLink.
   const queueLink = useRef(openQueueLink);
   queueLink.current = openQueueLink;
   const prLink = useRef(openPrLink);
   prLink.current = openPrLink;
+  const conversationLink = useRef(openConversationLink);
+  conversationLink.current = openConversationLink;
   useEffect(() => {
+    const conversationClicked = (e: Event) => conversationLink.current((e as CustomEvent<string>).detail);
     const queueClicked = (e: Event) => queueLink.current((e as CustomEvent<string>).detail);
     const prClicked = (e: Event) => void prLink.current((e as CustomEvent<string>).detail);
     addEventListener(QUEUE_LINK_EVENT, queueClicked);
     addEventListener(PR_LINK_EVENT, prClicked);
+    addEventListener(CONVERSATION_LINK_EVENT, conversationClicked);
     return () => {
+      removeEventListener(CONVERSATION_LINK_EVENT, conversationClicked);
       removeEventListener(QUEUE_LINK_EVENT, queueClicked);
       removeEventListener(PR_LINK_EVENT, prClicked);
     };

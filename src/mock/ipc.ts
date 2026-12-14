@@ -4,6 +4,7 @@
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
 import { makePrDiff } from "./fixtures";
 import type { Scenario } from "./scenarios";
+import { sharedAnswers } from "./shared";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -35,6 +36,7 @@ const settings = {
   notify_mac: true,
   auto_update: true,
   keep_awake: false,
+  tailnet_sharing: true,
   agents_at_once: 4,
   working_trees_total: 8,
   worker_trees: 4,
@@ -111,6 +113,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pull_request_diff: (a) => pullRequestDiff(s, a),
     saved_pull_request_diff: nothing,
     pending_merge: nothing,
+    ...sharedAnswers(s.shared),
   };
 }
 

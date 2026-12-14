@@ -6,6 +6,10 @@ import { invoke } from "@tauri-apps/api/core";
 import App, { FindBar } from "./App";
 import { Markdown } from "./markdown";
 import { makeItem, makePr, makeProject, makeSession } from "./mock/fixtures";
+import { CHAT, GUEST_ME } from "./mock/shared";
+import { openConversation } from "./chat";
+import { queueLayout } from "./app/usePhoneDrawers";
+import { phoneLayout } from "./util";
 import { prCache, setWorktrees, type QueueItem } from "./util";
 
 const project = makeProject;
@@ -31,6 +35,10 @@ type Backend = {
   clarifyTalk?: ReturnType<typeof item>;
   // What get_project_state returns: the view last open in a project, as saved on the back end.
   state?: { view: unknown };
+  // What whoami returns: who this window is. Unset, the call fails, and the window stays the owner's.
+  me?: unknown;
+  // What chat_messages returns. Unset, the call fails, and the owner's window shows no chat, as when sharing is off.
+  chat?: unknown;
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -74,6 +82,12 @@ const serve = (b: Backend) =>
       }
       case "open_url":
         return null;
+      case "whoami":
+        if (!b.me) throw new Error("not mocked: whoami");
+        return b.me;
+      case "chat_messages":
+        if (!b.chat) throw new Error("not mocked: chat_messages");
+        return b.chat;
       case "get_project_state":
         if (!b.state) throw new Error("not mocked: get_project_state");
         return b.state;
@@ -1098,4 +1112,143 @@ describe("project actions", () => {
     expect(calls("set_project_account")).toEqual([]);
     expect(document.querySelector("dialog.settings")).not.toBeNull();
   });
+});
+
+test("someone invited to read sees the banner, and the window marked read-only with the chip in the project's bar", async () => {
+  select("p1");
+  serve({ projects: [project("p1", "Alpha")], me: GUEST_ME });
+  const { container } = render(<App />);
+  await screen.findByText(/You're viewing Will's Harness on wills-mbp/);
+  expect(container.querySelector(".app")!.classList.contains("read-only")).toBe(true);
+  expect(await screen.findByText("Read only", { selector: ".read-only-chip" })).toBeTruthy();
+});
+
+test("the owner's window has no banner and is not marked read-only", async () => {
+  select("p1");
+  serve({ projects: [project("p1", "Alpha")] });
+  const { container } = render(<App />);
+  await screen.findAllByText("Alpha");
+  expect(container.querySelector(".app")!.classList.contains("read-only")).toBe(false);
+  expect(container.querySelector(".read-only-banner")).toBeNull();
+  expect(container.querySelector(".read-only-chip")).toBeNull();
+});
+
+const INVITED = { ...CHAT, invites: [{ login: "daniel@adeptmind.ai", name: "Daniel", added_at: "" }] };
+
+test("the owner has the chat under the queue and a Chat button in the sidebar, with nobody invited", async () => {
+  select("p1");
+  serve({ projects: [project("p1", "Alpha")], chat: CHAT });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+  expect(screen.getByRole("button", { name: "Chat" }).closest(".sidebar-actions")).not.toBeNull();
+});
+
+test("with sharing switched off the owner has no chat and no Chat button", async () => {
+  select("p1");
+  serve({ projects: [project("p1", "Alpha")], chat: { ...CHAT, sharing: false } });
+  render(<App />);
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "chat_messages")).toBe(true));
+  await screen.findAllByText("Alpha");
+  expect(document.getElementById("chat")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Chat/ })).toBeNull();
+});
+
+// Runs `check` with the queue as a column beside the main pane (`wide`) or as a drawer.
+async function withQueueLayout(wide: boolean, check: () => Promise<void>) {
+  const was = queueLayout.matches;
+  Object.defineProperty(queueLayout, "matches", { value: !wide, configurable: true });
+  try {
+    await check();
+  } finally {
+    Object.defineProperty(queueLayout, "matches", { value: was, configurable: true });
+  }
+}
+
+test("the sidebar's Chat button opens a closed queue to show the chat, and puts the cursor in its message box", async () => {
+  localStorage.setItem("queueWidth", "100");
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => (f(0), 0));
+  await withQueueLayout(true, async () => {
+    select("p1");
+    serve({ projects: [project("p1", "Alpha")], chat: CHAT });
+    const { container } = render(<App />);
+    await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+    expect(container.querySelector(".app")!.classList.contains("queue-closed")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(container.querySelector(".app")!.classList.contains("queue-closed")).toBe(false);
+    expect(localStorage.getItem("queueWidth")).toBe("500");
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+  });
+  frame.mockRestore();
+});
+
+test("the sidebar's Chat button leaves an open queue its width", () =>
+  withQueueLayout(true, async () => {
+    localStorage.setItem("queueWidth", "420");
+    select("p1");
+    serve({ projects: [project("p1", "Alpha")], chat: CHAT });
+    render(<App />);
+    await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(localStorage.getItem("queueWidth")).toBe("420");
+  }));
+
+test("where the queue is a drawer, the sidebar's Chat button opens the queue", () =>
+  withQueueLayout(false, async () => {
+    select("p1");
+    serve({ projects: [project("p1", "Alpha")], chat: CHAT });
+    const { container } = render(<App />);
+    await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+    expect(container.querySelector(".app")!.classList.contains("queue-open")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(container.querySelector(".app")!.classList.contains("queue-open")).toBe(true);
+  }));
+
+test("with no project open, the sidebar's Chat button opens the chat as a drawer", async () => {
+  serve({ projects: [project("p1", "Alpha")], chat: CHAT });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Chat, 3 unread" }));
+  expect(document.getElementById("chat")!.className).toBe("chat drawer");
+  expect(document.querySelector("#queue #chat")).toBeNull();
+});
+
+test("a conversation linked from the chat opens its item's conversation, in its own project", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  select("p1");
+  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], queue: [item(7, "p1", { worker_session_id: "s7" }), item(8, "p2", { worker_session_id: "s8" })], listed: true, chat: INVITED });
+  render(<App />);
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "list_all_queue")).toBe(true));
+  await waitFor(() => expect(document.getElementById("chat")).not.toBeNull());
+  act(() => openConversation("nobody"));
+  expect(stored()).toEqual({ project: "p1", view: null });
+  act(() => openConversation("s7"));
+  const opened = (sessionId: string) => vi.mocked(invoke).mock.calls.some(([c, a]) => c === "transcript_log" && (a as { sessionId: string }).sessionId === sessionId);
+  await waitFor(() => expect(opened("s7")).toBe(true));
+  // The conversation shown is the one Deliver gives Claude.
+  await waitFor(() => expect((screen.getByRole("button", { name: "Deliver pane contents to Claude" }) as HTMLButtonElement).disabled).toBe(false));
+  act(() => openConversation("s8"));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
+  await waitFor(() => expect(opened("s8")).toBe(true));
+});
+
+test("on the phone a guest opens the chat from the top bar, as a drawer, and a link out of it leaves Back to chat", async () => {
+  const desktop = phoneLayout.matches;
+  Object.defineProperty(phoneLayout, "matches", { value: true, configurable: true });
+  try {
+    select("p1");
+    serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, chat: CHAT });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Chat, 4 unread" }));
+    const chat = document.getElementById("chat")!;
+    expect(chat.className).toBe("chat drawer");
+    expect(document.querySelector("#queue #chat")).toBeNull();
+    const link = screen.getByRole("link", { name: "T103" });
+    link.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(link);
+    expect(document.getElementById("chat")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "‹ Back to chat" }));
+    expect(document.getElementById("chat")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Chat" })).toBeTruthy();
+  } finally {
+    Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
+  }
 });

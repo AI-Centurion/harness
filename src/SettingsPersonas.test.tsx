@@ -22,6 +22,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         notify_mac: true,
         auto_update: false,
         keep_awake: true,
+        tailnet_sharing: true,
         agents_at_once: 1,
         working_trees_total: 8,
         worker_trees: 4,
@@ -268,4 +269,24 @@ test("Keep this Mac awake shows the saved value and sends the one ticked", async
   expect(box.checked).toBe(false);
   const sent = (await saved()) as unknown as { keepAwake: boolean };
   expect(sent.keepAwake).toBe(false);
+});
+
+const SHARING = "Share Harness with the people you invite on your Tailscale network";
+
+test("Sharing is on and disabled while the settings load", async () => {
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+  render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
+  await act(async () => {});
+  const box = screen.getByRole("checkbox", { hidden: true, name: SHARING }) as HTMLInputElement;
+  expect([box.checked, box.disabled]).toEqual([true, true]);
+});
+
+test("Sharing shows the saved value and sends the one ticked", async () => {
+  await open({ personas: [persona()] });
+  const box = screen.getByRole("checkbox", { hidden: true, name: SHARING }) as HTMLInputElement;
+  expect([box.checked, box.disabled]).toEqual([true, false]);
+  fireEvent.click(box);
+  expect(box.checked).toBe(false);
+  const sent = (await saved()) as unknown as { tailnetSharing: boolean };
+  expect(sent.tailnetSharing).toBe(false);
 });

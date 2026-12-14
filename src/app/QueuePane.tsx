@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { phoneLayout, type Persona, type Project, QUEUE_BREAKS, type View } from "../util";
 import { QueueColumn } from "../queue";
 import { ResizeHandle } from "./ResizeHandle";
@@ -11,7 +12,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -40,6 +41,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   archivedItem: Q["archivedItem"];
   openArchived: Q["openArchived"];
   openNewItem: Q["openNewItem"];
+  chat?: ReactNode;
 }) {
   return (
     <>
@@ -76,6 +78,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         openArchived={archivedItem?.item.id ?? null}
         onOpenArchived={(o) => (openArchived(o), closeQueue())}
         onNewItem={openNewItem}
+        chat={chat}
       />
     </>
   );

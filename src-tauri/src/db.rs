@@ -264,6 +264,22 @@ const MIGRATIONS: &[&str] = &[
     // session; and the name of each task's agent, which keeps it across restarts.
     "CREATE TABLE agent_names (name TEXT NOT NULL UNIQUE, task_id INTEGER, session_id TEXT);
     ALTER TABLE queue_items ADD COLUMN agent_name TEXT;",
+    // Sharing over the tailnet (remote.rs, db/shared.rs): the people invited to read, by Tailscale login; the
+    // owner's devices paired with the token, by Tailscale device ID; and the owner's other devices that asked to
+    // read, with the answer (`asking`, `read` or `refused`).
+    "CREATE TABLE invites (login TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL);
+    CREATE TABLE paired_devices (device_id TEXT PRIMARY KEY, login TEXT NOT NULL, name TEXT NOT NULL, os TEXT NOT NULL,
+        paired_at TEXT NOT NULL);
+    CREATE TABLE device_access (device_id TEXT PRIMARY KEY, login TEXT NOT NULL, name TEXT NOT NULL, os TEXT NOT NULL,
+        ip TEXT NOT NULL, access TEXT NOT NULL, asked_at TEXT NOT NULL);",
+    // The chat between the owner, the people invited and Claude (db/shared.rs). `kind`: `message`, `claude` (Claude's
+    // answer), `delivery` (a conversation delivered to Claude, `delivery_id`), `added` (Claude joined) or `withdrawn`.
+    // A delivery holds the text Claude may read: `entries` of a conversation's log entries, the last at `last_time`.
+    "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, author TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL,
+        at TEXT NOT NULL, kind TEXT NOT NULL, delivery_id INTEGER);
+    CREATE TABLE chat_deliveries (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, transcript TEXT NOT NULL,
+        conversation TEXT NOT NULL, by_name TEXT NOT NULL, entries INTEGER NOT NULL, last_time TEXT NOT NULL,
+        text TEXT NOT NULL, at TEXT NOT NULL, revoked_at TEXT);",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -2509,6 +2525,8 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
 fn err(e: rusqlite::Error) -> String {
     format!("Database error: {e}")
 }
+
+pub mod shared;
 
 #[cfg(test)]
 mod tests;

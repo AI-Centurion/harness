@@ -13,6 +13,8 @@ import { ArchivedItemView, MetricsPane } from "../metrics";
 import { BriefView, TALK_HINT } from "../queue";
 import { ArchiveDialog, CloudDialog, ConnectDialog, DeleteDialog, FileDialog, FolderDialog, ProjectSettingsDialog, RepoDialog } from "../dialogs";
 import { ArtifactView, FileView } from "../files";
+import { isReadOnly, useMe } from "../sharing";
+import { ReadOnlyChip } from "../readonly";
 import type { Adds, Mutate, Setter } from "./types";
 import type { Open, useQueueState } from "./useQueueState";
 import { queueLayout, type usePhoneDrawers } from "./usePhoneDrawers";
@@ -172,10 +174,12 @@ type AskProps = { onTalk: () => void; production: boolean; busy: boolean; onTogg
 // project (the phone layout hides all three for AskMenu).
 // On wide windows the buttons that reopen a closed sidebar (start) or queue (end) sit on this row too.
 function AskControls({ name, onTalk, production, busy, onToggleProduction, start, end }: AskProps & { name: string; start: ReactNode; end: ReactNode }) {
+  const readOnly = isReadOnly(useMe());
   return (
     <div className="ask-bar" role="group" aria-label="Chat and production quality">
       {start}
       <strong className="ask-project">{name}</strong>
+      {readOnly && <ReadOnlyChip />}
       <button className="ask-open" title={`${TALK_HINT} (${isMac ? "⌘⇧N" : "Ctrl+Shift+N"})`} onClick={onTalk}>
         New chat
       </button>
@@ -244,7 +248,9 @@ function AskMenu({ production, busy, onToggleProduction }: Pick<AskProps, "produ
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+  // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
+  chatButton?: ReactNode;
   navButtonRef: D["navButtonRef"];
   navOpen: boolean;
   openNav: D["openNav"];
@@ -493,6 +499,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
               <AskMenu production={context.production} busy={busyProjects.has(context.id)} onToggleProduction={() => toggleQuality(context)} />
             </>
           )}
+          {chatButton}
           {queueOpenButton}
         </div>
         {dialog?.kind === "connect" && dialogProject && (

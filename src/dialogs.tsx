@@ -3,6 +3,7 @@ import { invoke } from "./transport";
 import { baseName, type Folder, type Project, type Session, useDraft } from "./util";
 import { SettingsForm } from "./settings";
 import { type DirEntry, useDir } from "./files";
+import { type DeviceRequest, type Devices, type Person, type Whoami, asking, lastSeen, matching, useDevices } from "./sharing";
 
 export function ConnectDialog({
   sessions,
@@ -928,4 +929,205 @@ export function ArchiveDialog({ project, onArchive, onClose }: { project: Projec
       </div>
     </dialog>
   );
+}
+
+// One person in the Invite dialog: name, login and the device they used last or when they were last seen, whether
+// they are online, and the button that invites them or takes the invite back.
+function PersonRow({ person, busy, onClick }: { person: Person; busy: boolean; onClick: () => void }) {
+  const detail = [person.login, lastSeen(person) ?? person.device].filter(Boolean).join(" · ");
+  return (
+    <li className="settings-row person">
+      <span>
+        <span>{person.name}</span>
+        <span className="muted">{detail}</span>
+      </span>
+      <span className={person.online ? "presence online" : "presence muted"}>{person.online ? "Online" : "Offline"}</span>
+      <button type="button" className="close" disabled={busy} aria-label={`${person.invited ? "Remove" : "Invite"} ${person.name}`} onClick={onClick}>
+        {person.invited ? "Remove" : "Invite"}
+      </button>
+    </li>
+  );
+}
+
+// Lets the owner give people on the tailnet read access, and take it back. Each change applies at once.
+export function InviteDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => invoke<Person[]>("tailnet_people").then(setPeople, (e) => (setPeople([]), setError(String(e))));
+  useEffect(() => {
+    dialog.current?.showModal();
+    load();
+  }, []);
+
+  async function change(call: Promise<unknown>) {
+    setBusy(true);
+    try {
+      await call;
+      setError(null);
+      await load();
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+  const invite = (list: Person[]) => change(invoke("invite_people", { people: list.map(({ login, name }) => ({ login, name })) }));
+  const remove = (p: Person) => change(invoke("remove_invite", { login: p.login }));
+
+  const invited = (people ?? []).filter((p) => p.invited);
+  const others = matching((people ?? []).filter((p) => !p.invited), query);
+  return (
+    <dialog ref={dialog} className="connect invite" aria-labelledby="invite-title" onClose={onClose}>
+      <h2 id="invite-title">Invite people to read Harness</h2>
+      <p>
+        People on your Tailscale network. Everyone you invite gets read access to all of Harness on this Mac and joins
+        the chat panel. Only you can message Claude.
+      </p>
+      <h3>Invited · read access</h3>
+      {invited.length ? (
+        <ul className="list">
+          {invited.map((p) => (
+            <PersonRow key={p.login} person={p} busy={busy} onClick={() => remove(p)} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{people ? "Nobody yet." : "Asking Tailscale…"}</p>
+      )}
+      <div className="settings-row invite-search">
+        <input type="search" aria-label="Add someone" placeholder="Add someone: name or email" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {others.length > 1 && query.trim() && (
+          <button type="button" className="close" disabled={busy} onClick={() => invite(others)}>
+            Invite all {others.length}
+          </button>
+        )}
+      </div>
+      {people && (
+        <ul className="list">
+          {others.map((p) => (
+            <PersonRow key={p.login} person={p} busy={busy} onClick={() => invite([p])} />
+          ))}
+          {!others.length && <li className="muted">{query.trim() ? `Nobody on the network matches “${query.trim()}”.` : "Everyone on the network is invited."}</li>}
+        </ul>
+      )}
+      {error && <p className="error">{error}</p>}
+      <p className="muted">
+        Tailscale tells Harness who each connection belongs to, so there's no link or token to send. Devices with no
+        signed-in person, such as servers, can't be invited.
+      </p>
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+// "iOS · signed in to Tailscale as will@x.com · 100.88.14.2"
+const deviceDetail = (r: DeviceRequest) => [r.device.os, `signed in to Tailscale as ${r.device.login}`, r.ip].filter(Boolean).join(" · ");
+
+const day = (at: string) => new Date(at.replace(" ", "T") + "Z").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+// Asks the owner whether a device signed in as them, but not paired with the token, may read Harness. Lists their
+// devices that already have access, each with Remove.
+export function NewDeviceDialog({
+  request,
+  devices,
+  me,
+  onDone,
+  onClose,
+}: {
+  request: DeviceRequest;
+  devices: Devices;
+  me: Whoami;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+
+  async function run(command: string, args: Record<string, unknown>, close: boolean) {
+    setBusy(true);
+    try {
+      await invoke(command, args);
+      setError(null);
+      onDone();
+      if (close) dialog.current?.close();
+    } catch (e) {
+      setError(String(e));
+    }
+    setBusy(false);
+  }
+  const answer = (access: "read" | "refused") => run("decide_device", { id: request.device.id, access }, true);
+  const remove = (id: string) => run("remove_device", { id }, false);
+
+  const reading = devices.requests.filter((r) => r.access === "read");
+  return (
+    <dialog ref={dialog} className="connect new-device" aria-labelledby="new-device-title" onClose={onClose} onCancel={(e) => busy && e.preventDefault()}>
+      <h2 id="new-device-title">A new device wants read access</h2>
+      <div className="device-box">
+        <strong>{request.device.name}</strong>
+        <span className="muted">{deviceDetail(request)}</span>
+      </div>
+      <p>
+        Read access lets this device see all of Harness and join the chat. It can't message Claude, change the queue or
+        type in terminals. Full access is only for devices paired at this Mac with Pair phone.
+      </p>
+      <h3>Your devices</h3>
+      <ul className="list">
+        <li className="settings-row person">
+          <span>
+            <span>This Mac</span>
+            <span className="muted">{[me.mac, "full access"].filter(Boolean).join(" · ")}</span>
+          </span>
+        </li>
+        {devices.paired.map((p) => (
+          <li key={p.device.id} className="settings-row person">
+            <span>
+              <span>{p.device.name}</span>
+              <span className="muted">paired {day(p.paired_at)} · full access</span>
+            </span>
+            <button type="button" className="close" disabled={busy} aria-label={`Remove ${p.device.name}`} onClick={() => remove(p.device.id)}>
+              Remove
+            </button>
+          </li>
+        ))}
+        {reading.map((r) => (
+          <li key={r.device.id} className="settings-row person">
+            <span>
+              <span>{r.device.name}</span>
+              <span className="muted">allowed {day(r.asked_at)} · read access</span>
+            </span>
+            <button type="button" className="close" disabled={busy} aria-label={`Remove ${r.device.name}`} onClick={() => remove(r.device.id)}>
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error">{error}</p>}
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" disabled={busy} onClick={() => answer("refused")}>
+          Refuse
+        </button>
+        <button type="button" className="close" disabled={busy} data-primary onClick={() => answer("read")}>
+          Allow read access
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+// On the owner's own windows, shows NewDeviceDialog while one of their devices waits for an answer. Closing the
+// dialog without answering leaves that device waiting, unasked again until the window reloads.
+export function DevicePrompt({ me }: { me: Whoami }) {
+  const { devices, reload } = useDevices(me.access === "full");
+  const [closed, setClosed] = useState<string[]>([]);
+  const request = asking(devices, closed);
+  if (!request) return null;
+  return <NewDeviceDialog key={request.device.id} request={request} devices={devices} me={me} onDone={reload} onClose={() => setClosed((c) => [...c, request.device.id])} />;
 }

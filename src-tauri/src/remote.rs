@@ -1,6 +1,7 @@
-//! Lets a phone use the app over Tailscale: when switched on in the Pair phone dialog, an HTTP server on this Mac's
+//! Lets a phone use the app over Tailscale, and the people the owner invites read it: an HTTP server on this Mac's
 //! Tailscale address serves the built UI, runs the window's own commands by name, and streams terminals over
-//! WebSockets.
+//! WebSockets. It listens while phone access (the Pair phone dialog) or sharing (Settings, on unless switched off) is
+//! on; the pairing token counts only while phone access is on, and invited people get in only while sharing is.
 //!
 //! Anyone holding the pairing token can type into terminals here, so every request is checked in `guard`.
 //!
@@ -9,16 +10,20 @@
 //! The Tailscale app on macOS proxies only to loopback, not to the Tailscale address or a Unix socket, hence the
 //! loopback listener. Any process on this Mac can reach it and can send any Host and Origin, so for it those checks
 //! only stop web pages (DNS rebinding, other sites); the token is what keeps other processes out.
+//!
+//! On the Tailscale address, Tailscale names the person and device behind each connection (`tailscale whois`), so
+//! the owner can invite other people on the tailnet to read: see access.rs for who gets what.
 
+use std::collections::HashMap;
 use std::io::Read;
-use std::net::Ipv4Addr;
-use std::sync::Mutex;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, Request, State};
 use axum::http::header::{CONTENT_TYPE, COOKIE, HOST, ORIGIN, SET_COOKIE};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
@@ -32,6 +37,8 @@ use tauri::webview::InvokeRequest;
 use tauri::{AppHandle, Manager};
 use tokio::sync::watch;
 
+use crate::access::{self, Access, Caller, Decision, Listener, Peer, Verdict};
+use crate::db::shared;
 use crate::terminal::Terminals;
 use crate::{db, with_db, Db};
 
@@ -49,42 +56,10 @@ const PUBLIC: &[&str] = &["/manifest.json", "/icon-192.png", "/icon-512.png", "/
 const RECHECK: Duration = Duration::from_secs(10);
 /// Keys in the `settings` table.
 pub const ON: &str = "remote_access";
+/// Sharing with the people invited: on unless saved as "false".
+pub const SHARING: &str = "tailnet_sharing";
 pub const TOKEN: &str = "remote_token";
 const COOKIE_NAME: &str = "harness_token";
-
-/// Every command the window uses also works from a phone, through the same handler, except these. Until setup is
-/// finished, `guard` refuses every `/call/` with `SETTING_UP`.
-const BLOCKED: &[&str] = &[
-    // Act on the Mac's screen. The phone opens addresses itself, see src/transport.ts.
-    "pick_folder",
-    "open_artifact",
-    "place_artifact",
-    "open_setup_terminal",
-    "open_gh_login",
-    "open_url",
-    "open_pull_request",
-    // Phone access settings: changing them from a phone could lock it out. The list of phones is managed at the Mac.
-    "set_remote_access",
-    "new_remote_token",
-    "remote_access",
-    "push_phones",
-    "remove_push_phone",
-    // Claude accounts are managed at the Mac only.
-    "add_claude_account",
-    "remove_claude_account",
-    "set_claude_account_paused",
-    // The phone does these another way: the terminal WebSocket, and the `attach` route for the raw body.
-    "open_terminal",
-    "write_terminal",
-    "resize_terminal",
-    "close_terminal",
-    "save_attachment",
-    // First-start setup, at the Mac.
-    "setup_check",
-    "end_setup",
-    // Records that someone is at the Mac, so phones skip notifications: from a phone it would silence that phone.
-    "mac_in_use",
-];
 
 pub struct Remote {
     server: Mutex<Running>,
@@ -102,6 +77,8 @@ impl Default for Remote {
 struct Running {
     /// The address the server listens on; None when it is not running.
     ip: Option<Ipv4Addr>,
+    /// Phone access as last applied, so switching it off closes the paired phones' terminals.
+    phone: bool,
     task: Option<JoinHandle<()>>,
     error: Option<String>,
     /// This Mac's tailnet name while the HTTPS address is set up, and the loopback server behind it.
@@ -119,6 +96,7 @@ impl Remote {
 /// What the Pair phone dialog shows.
 #[derive(serde::Serialize)]
 pub struct Status {
+    /// Phone access.
     on: bool,
     /// The address to open on the phone; None while the server is not running.
     url: Option<String>,
@@ -129,13 +107,32 @@ pub struct Status {
     error: Option<String>,
 }
 
-fn read(c: &Connection) -> Result<(bool, String), String> {
-    Ok((db::get_setting(c, ON)?.as_deref() == Some("true"), db::get_setting(c, TOKEN)?.unwrap_or_default()))
+/// The saved switches and the pairing token.
+struct Switches {
+    phone: bool,
+    sharing: bool,
+    token: String,
+}
+
+impl Switches {
+    /// Whether the server listens on the Tailscale address.
+    fn listening(&self) -> bool {
+        self.phone || self.sharing
+    }
+}
+
+fn read(c: &Connection) -> Result<Switches, String> {
+    Ok(Switches { phone: db::get_setting(c, ON)?.as_deref() == Some("true"), sharing: sharing_on(c)?, token: db::get_setting(c, TOKEN)?.unwrap_or_default() })
+}
+
+/// Sharing with the people invited: on unless switched off in Settings.
+pub fn sharing_on(c: &Connection) -> Result<bool, String> {
+    Ok(db::get_setting(c, SHARING)?.as_deref() != Some("false"))
 }
 
 /// Phone access is switched on but the server is not listening, so the phone cannot connect (the status orb).
 pub fn phone_cut_off(app: &AppHandle) -> bool {
-    with_db(&app.state::<Db>(), read).is_ok_and(|(on, _)| on) && app.state::<Remote>().server.lock().is_ok_and(|s| s.ip.is_none())
+    with_db(&app.state::<Db>(), read).is_ok_and(|s| s.phone) && app.state::<Remote>().server.lock().is_ok_and(|s| s.ip.is_none())
 }
 
 /// 128 bits from the OS random source, as hex.
@@ -148,14 +145,15 @@ pub fn new_token() -> Result<String, String> {
 
 /// Starts, stops or moves the server to match the setting and the Tailscale address, and returns the result.
 pub fn refresh(app: &AppHandle) -> Result<Status, String> {
-    let (on, token) = with_db(&app.state::<Db>(), read)?;
+    let switches = with_db(&app.state::<Db>(), read)?;
     let remote = app.state::<Remote>();
     let mut server = remote.server.lock().map_err(|e| e.to_string())?;
-    let (ip, ip_error) = match if on { tailscale_ip(server.ip) } else { Ok(None) } {
+    let (ip, ip_error) = match if switches.listening() { tailscale_ip(server.ip) } else { Ok(None) } {
         Ok(ip) => (ip, None),
         Err(e) => (None, Some(e)),
     };
-    if server.ip != ip {
+    let restarted = server.ip != ip;
+    if restarted {
         if let Some(task) = server.task.take() {
             task.abort();
         }
@@ -168,14 +166,9 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
             let host = format!("{ip}:{PORT}");
             match listen((ip, PORT)) {
                 Ok(listener) => {
-                    server.task = Some(tauri::async_runtime::spawn(serve(app.clone(), host.clone(), format!("http://{host}"), listener)));
+                    let origin = format!("http://{host}");
+                    server.task = Some(tauri::async_runtime::spawn(serve(app.clone(), Listener::Tailnet, host.clone(), origin, listener)));
                     server.ip = Some(ip);
-                    // shortcut: tried only when the server starts; a fix made in Tailscale needs phone access
-                    // switched off and on, as the message says. Retry on each refresh if that proves a nuisance.
-                    match start_https(app) {
-                        Ok(https) => server.https = Some(https),
-                        Err(e) => server.https_error = Some(e),
-                    }
                 }
                 // `ip` stays None, so the next refresh tries again.
                 Err(e) => server.error = Some(format!("Could not listen on {host}: {e}")),
@@ -185,14 +178,51 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
     if ip.is_none() {
         server.error = ip_error;
     }
+    apply_phone(app, &remote, &mut server, switches.phone, restarted);
     Ok(Status {
-        on,
+        on: switches.phone,
         url: server.ip.map(|ip| format!("http://{ip}:{PORT}/")),
         https_url: server.https.as_ref().map(|(name, _)| format!("https://{name}:{HTTPS_PORT}/")),
         https_error: server.https_error.clone(),
-        token: if on { token } else { String::new() },
+        token: if switches.phone { switches.token } else { String::new() },
         error: server.error.clone(),
     })
+}
+
+/// Sets up the HTTPS address, which only a phone uses, as the server starts or phone access is switched on, and takes
+/// it down and closes the phones' terminals as phone access is switched off.
+fn apply_phone(app: &AppHandle, remote: &Remote, server: &mut Running, phone: bool, restarted: bool) {
+    match https_step(phone, server.phone, restarted, server.ip.is_some(), server.https.is_some()) {
+        HttpsStep::Start => match start_https(app) {
+            Ok(https) => server.https = Some(https),
+            Err(e) => server.https_error = Some(e),
+        },
+        HttpsStep::Stop => {
+            stop_https(server);
+            server.https_error = None;
+            remote.cut_off();
+        }
+        HttpsStep::Keep => {}
+    }
+    server.phone = phone;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum HttpsStep {
+    Start,
+    Stop,
+    Keep,
+}
+
+/// What `apply_phone` does. `was`: phone access as last applied.
+// shortcut: started only as the server starts or phone access goes on; a fix made in Tailscale needs phone access
+// switched off and on, as the message says. Retry on each refresh if that proves a nuisance.
+fn https_step(phone: bool, was: bool, restarted: bool, listening: bool, https: bool) -> HttpsStep {
+    match (phone, was) {
+        (true, _) if listening && !https && (restarted || !was) => HttpsStep::Start,
+        (false, true) => HttpsStep::Stop,
+        _ => HttpsStep::Keep,
+    }
 }
 
 /// Takes the HTTPS address down as the app quits. After a crash it stays in Tailscale, pointing at nothing (a phone
@@ -208,7 +238,7 @@ fn listen(addr: (Ipv4Addr, u16)) -> std::io::Result<std::net::TcpListener> {
 }
 
 /// Runs the Tailscale command-line tool: from the PATH, else from the Tailscale app.
-fn tailscale(args: &[&str]) -> Result<String, String> {
+pub(crate) fn tailscale(args: &[&str]) -> Result<String, String> {
     // The Tailscale app's binary starts its GUI instead of answering unless it sees a terminal variable, and an app
     // started by macOS has none.
     let run = |program| {
@@ -269,7 +299,7 @@ fn start_https(app: &AppHandle) -> Result<(String, JoinHandle<()>), String> {
         None => drop(tailscale(&["serve", "--bg", "--yes", &format!("--https={port}"), BACKEND])?),
     }
     let host = format!("{name}:{port}");
-    let task = tauri::async_runtime::spawn(serve(app.clone(), host.clone(), format!("https://{host}"), listener));
+    let task = tauri::async_runtime::spawn(serve(app.clone(), Listener::Loopback, host.clone(), format!("https://{host}"), listener));
     Ok((name, task))
 }
 
@@ -339,15 +369,16 @@ fn utun_cgnat_ips() -> Vec<Ipv4Addr> {
 #[derive(Clone)]
 struct Server {
     app: AppHandle,
+    listener: Listener,
     /// `ip:port` or `name:port`, the only Host a request may name.
     host: String,
     /// The only Origin a request may name: the scheme and `host`.
     origin: String,
 }
 
-async fn serve(app: AppHandle, host: String, origin: String, listener: std::net::TcpListener) {
+async fn serve(app: AppHandle, on: Listener, host: String, origin: String, listener: std::net::TcpListener) {
     let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
-    let state = Server { app, host, origin };
+    let state = Server { app, listener: on, host, origin };
     let router = Router::new()
         .route("/pair", post(pair))
         // Before `/call/{cmd}` in effect: axum prefers the fixed path.
@@ -357,7 +388,7 @@ async fn serve(app: AppHandle, host: String, origin: String, listener: std::net:
         .fallback(page)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state);
-    let _ = axum::serve(listener, router).await;
+    let _ = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await;
 }
 
 /// The one answer to a phone while the Mac's first-start setup is not finished; src/transport.ts knows it by its status.
@@ -404,10 +435,77 @@ fn sent_token(headers: &HeaderMap) -> Option<&str> {
         .find_map(|c| c.trim().strip_prefix(COOKIE_NAME)?.strip_prefix('='))
 }
 
+/// What `guard` found out about a request, for the handlers behind it.
+#[derive(Clone)]
+struct Who {
+    access: Access,
+    /// Who Tailscale says is calling, on the Tailscale address.
+    peer: Option<Peer>,
+    /// The login signed in to Tailscale on this Mac, on the Tailscale address.
+    owner: Option<String>,
+}
+
+/// What `guard` does with a request.
+#[derive(Debug, PartialEq, Eq)]
+enum Admit {
+    /// On to its route, with this access.
+    Pass(Access),
+    /// The pairing page, with a note.
+    PairPage(&'static str),
+    Refuse,
+}
+
+/// `/pair` and `PUBLIC` pass with no access: `pair` checks the token itself. `stranger`: Tailscale names someone
+/// who is not the owner.
+fn admit(decision: &Decision, get: bool, path: &str, sent: Option<bool>, stranger: bool) -> Admit {
+    if let Decision::Grant(access) = decision {
+        return Admit::Pass(*access);
+    }
+    if path == "/pair" || (get && PUBLIC.contains(&path)) {
+        return Admit::Pass(Access::None);
+    }
+    if !(get && path == "/") {
+        return Admit::Refuse;
+    }
+    Admit::PairPage(match decision {
+        Decision::Ask => ASKING_NOTE,
+        Decision::Pair => "",
+        _ if stranger => NOT_INVITED_NOTE,
+        _ if sent.is_some() => REFUSED_NOTE,
+        _ => "",
+    })
+}
+
+/// How long an answer from `tailscale whois` is kept.
+const WHOIS_FOR: Duration = Duration::from_secs(60);
+
+/// Who Tailscale says is at `ip`, kept for `WHOIS_FOR`. None when nobody is signed in there, or Tailscale did not
+/// answer (not kept, so the next request asks again).
+async fn whois(ip: IpAddr) -> Option<Peer> {
+    static KNOWN: LazyLock<Mutex<HashMap<IpAddr, (Instant, Option<Peer>)>>> = LazyLock::new(Default::default);
+    if let Some((at, peer)) = KNOWN.lock().ok()?.get(&ip) {
+        if at.elapsed() < WHOIS_FOR {
+            return peer.clone();
+        }
+    }
+    let out = tauri::async_runtime::spawn_blocking(move || tailscale(&["whois", "--json", &ip.to_string()])).await.ok()?.ok()?;
+    let peer = access::parse_whois(&out);
+    KNOWN.lock().ok()?.insert(ip, (Instant::now(), peer.clone()));
+    peer
+}
+
+/// The person signed in to Tailscale on this Mac, and this Mac as a tailnet device. None while the server is not
+/// listening on the Tailscale address.
+pub async fn owner(app: &AppHandle) -> Option<Peer> {
+    let ip = app.state::<Remote>().server.lock().ok()?.ip?;
+    whois(ip.into()).await
+}
+
 /// Runs before every request. A page on another name that resolves to this address (DNS rebinding) sends that name
-/// as Host, and a page on another site sends its own Origin, so both are refused. Then only a request carrying the
-/// token gets through, apart from `/pair`, which checks the token itself, the pairing page at `/`, and `PUBLIC`.
-async fn guard(State(s): State<Server>, req: Request, next: Next) -> Response {
+/// as Host, and a page on another site sends its own Origin, so both are refused. Then `access::decide` gives the
+/// request its access, from the listener, the token and, on the Tailscale address, who Tailscale says is calling.
+/// Without access only `/pair`, which checks the token itself, the pairing page at `/`, and `PUBLIC` get through.
+async fn guard(State(s): State<Server>, mut req: Request, next: Next) -> Response {
     // A block, so no borrow of `req` is held across `next.run`, which would make the future not Send.
     {
         let header = |name| req.headers().get(name).map(|v| v.to_str().ok());
@@ -418,28 +516,60 @@ async fn guard(State(s): State<Server>, req: Request, next: Next) -> Response {
             return reply(StatusCode::FORBIDDEN, "Requests from other sites are refused.");
         }
     }
-    let (on, token) = match with_db(&s.app.state::<Db>(), read) {
+    let switches = match with_db(&s.app.state::<Db>(), read) {
         Ok(v) => v,
         Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
-    // The server stops when switched off, but a connection opened before may still be kept alive.
-    if !on {
-        return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access is switched off on the Mac.");
+    // The server stops when both are switched off, but a connection opened before may still be kept alive.
+    if !switches.listening() {
+        return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access and sharing are switched off on the Mac.");
     }
-    let sent = sent_token(req.headers()).map(|t| same(t.as_bytes(), token.as_bytes()) && !token.is_empty());
+    let token = &switches.token;
+    let sent = sent_token(req.headers()).filter(|_| switches.phone).map(|t| same(t.as_bytes(), token.as_bytes()) && !token.is_empty());
+    // Loopback never asks Tailscale: anything on this Mac can connect there and claim to be anyone.
+    let (peer, owner) = match (s.listener, req.extensions().get::<ConnectInfo<SocketAddr>>()) {
+        (Listener::Tailnet, Some(ConnectInfo(addr))) => (whois(addr.ip()).await, owner(&s.app).await.map(|o| o.device.login)),
+        _ => (None, None),
+    };
+    let decision = match with_db(&s.app.state::<Db>(), |c| access::decide_with(c, s.listener, sent == Some(true), peer.as_ref(), owner.as_deref())) {
+        Ok(d) => unshared(d, switches.sharing),
+        Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    if let (Decision::Ask, Some(p), Some(ConnectInfo(addr))) = (&decision, &peer, req.extensions().get::<ConnectInfo<SocketAddr>>()) {
+        ask_mac(&s.app, p, &addr.ip().to_string());
+    }
+    let stranger = peer.as_ref().is_some_and(|p| Some(&p.device.login) != owner.as_ref());
     let path = req.uri().path().to_string();
-    if sent == Some(true) || path == "/pair" || (req.method() == Method::GET && PUBLIC.contains(&path.as_str())) {
-        // The page itself and /sw.js still load, so the phone can say so instead of "Can't connect".
-        if sent == Some(true) && (path.starts_with("/call/") || path == "/terminal") && !setup_done(&s.app).await {
-            return reply(StatusCode::LOCKED, SETTING_UP);
+    match admit(&decision, req.method() == Method::GET, &path, sent, stranger) {
+        Admit::Pass(access) => {
+            // The page itself and /sw.js still load, so the phone can say so instead of "Can't connect".
+            if access != Access::None && (path.starts_with("/call/") || path == "/terminal") && !setup_done(&s.app).await {
+                return reply(StatusCode::LOCKED, SETTING_UP);
+            }
+            req.extensions_mut().insert(Who { access, peer, owner });
+            next.run(req).await
         }
-        return next.run(req).await;
+        Admit::PairPage(note) => ([(CONTENT_TYPE, "text/html; charset=utf-8")], PAIR_PAGE.replace("{note}", note)).into_response(),
+        Admit::Refuse => reply(StatusCode::UNAUTHORIZED, "This phone is not paired, or its pairing token was replaced. Reload the page."),
     }
-    if req.method() == Method::GET && path == "/" {
-        let note = if sent.is_some() { REFUSED_NOTE } else { "" };
-        return ([(CONTENT_TYPE, "text/html; charset=utf-8")], PAIR_PAGE.replace("{note}", note)).into_response();
+}
+
+/// With sharing off only devices holding the token get in: the people invited, and the owner's devices that read, are
+/// refused, and nobody is asked about.
+fn unshared(decision: Decision, sharing: bool) -> Decision {
+    match decision {
+        Decision::Grant(Access::Read) | Decision::Ask if !sharing => Decision::Refuse,
+        d => d,
     }
-    reply(StatusCode::UNAUTHORIZED, "This phone is not paired, or its pairing token was replaced. Reload the page.")
+}
+
+/// Asks the Mac whether one of the owner's own devices, not paired with the token, may read: once per device, as a
+/// notification, and in the window's New device dialog, which polls `device_requests`.
+fn ask_mac(app: &AppHandle, peer: &Peer, ip: &str) {
+    if with_db(&app.state::<Db>(), |c| shared::ask_access(c, &peer.device, ip)) == Ok(true) {
+        let body = format!("{} wants to read your Harness. Allow or refuse it in Harness.", peer.device.name);
+        crate::notify::send(app, "A new device wants read access", &body, serde_json::json!({}));
+    }
 }
 
 /// Checks the token typed on the pairing page and keeps it in a cookie, which the browser then sends with every
@@ -454,9 +584,10 @@ async fn guard(State(s): State<Server>, req: Request, next: Next) -> Response {
 /// An empty body takes the token from the cookie instead: the pairing page sends one when it loads, since a cookie
 /// held back from the page load still goes with the page's own requests. That pairs a phone whose cookie was set
 /// before it was Lax without asking for the token, and gives it the cookie as it is now.
-async fn pair(State(s): State<Server>, headers: HeaderMap, body: String) -> Response {
+async fn pair(State(s): State<Server>, Extension(who): Extension<Who>, headers: HeaderMap, body: String) -> Response {
     let token = match with_db(&s.app.state::<Db>(), read) {
-        Ok((_, t)) => t,
+        Ok(Switches { phone: true, token, .. }) => token,
+        Ok(_) => return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access is switched off on the Mac."),
         Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
     let typed = match body.trim() {
@@ -469,19 +600,46 @@ async fn pair(State(s): State<Server>, headers: HeaderMap, body: String) -> Resp
     if !setup_done(&s.app).await {
         return reply(StatusCode::LOCKED, SETTING_UP);
     }
+    if s.listener == Listener::Tailnet {
+        if let Err((status, e)) = pin(&s.app, &who) {
+            return reply(status, &e);
+        }
+    }
     let secure = if s.origin.starts_with("https:") { "; Secure" } else { "" };
     let cookie = format!("{COOKIE_NAME}={typed}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000{secure}");
     (StatusCode::NO_CONTENT, [(SET_COOKIE, cookie)]).into_response()
 }
 
-async fn call(State(s): State<Server>, Path(cmd): Path<String>, body: Bytes) -> Response {
-    if BLOCKED.contains(&cmd.as_str()) {
-        return reply(StatusCode::FORBIDDEN, &format!("{cmd} cannot be used from a phone."));
+/// On the Tailscale address the token pairs only the owner's own devices, and the device is recorded: from then on it
+/// gets full access there with the token (see `access::decide`).
+fn pin(app: &AppHandle, who: &Who) -> Result<(), (StatusCode, String)> {
+    let peer = pairable(who).map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
+    with_db(&app.state::<Db>(), |c| shared::pin_device(c, &peer.device)).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+/// The device to pair: the caller's, if signed in to Tailscale as the owner.
+fn pairable(who: &Who) -> Result<&Peer, &'static str> {
+    who.peer
+        .as_ref()
+        .filter(|p| Some(&p.device.login) == who.owner.as_ref())
+        .ok_or("Only devices signed in to Tailscale as the Mac's owner can pair. Ask the owner to invite you to read.")
+}
+
+/// Runs a command for the phone, if its access label (access.rs `LABELS`) allows it for this caller. For Read access
+/// the command is given `caller`, who is calling; for full access it gets none, meaning the owner.
+async fn call(State(s): State<Server>, Extension(who): Extension<Who>, Path(cmd): Path<String>, body: Bytes) -> Response {
+    match access::verdict(&cmd, who.access) {
+        Verdict::Run => {}
+        Verdict::Skip => return ([(CONTENT_TYPE, "application/json")], "null").into_response(),
+        Verdict::Refuse(e) => return reply(StatusCode::FORBIDDEN, &e),
     }
-    let args: serde_json::Value = match serde_json::from_slice(&body) {
+    let mut args: serde_json::Value = match serde_json::from_slice(&body) {
         Ok(v) => v,
         Err(e) => return reply(StatusCode::BAD_REQUEST, &e.to_string()),
     };
+    if let Err(e) = name_caller(&mut args, &who) {
+        return reply(StatusCode::BAD_REQUEST, &e);
+    }
     match invoke(&s.app, cmd, args).await {
         Ok(InvokeResponse::Ok(InvokeResponseBody::Json(json))) => ([(CONTENT_TYPE, "application/json")], json).into_response(),
         Ok(InvokeResponse::Ok(InvokeResponseBody::Raw(bytes))) => bytes.into_response(),
@@ -494,7 +652,23 @@ async fn call(State(s): State<Server>, Path(cmd): Path<String>, body: Bytes) -> 
 
 /// `save_attachment` for the phone: the body is the image's bytes, read only up to `attachments::MAX`, so an
 /// oversized upload is cut off at that size and never held whole in memory or written to disk.
-async fn attach(State(s): State<Server>, body: Result<Bytes, BytesRejection>) -> Response {
+/// Sets `caller` in a command's arguments to who is calling with Read access, and takes it out for full access, so
+/// nobody can name a caller themselves.
+fn name_caller(args: &mut serde_json::Value, who: &Who) -> Result<(), String> {
+    let Some(map) = args.as_object_mut() else { return Err("The arguments must be a JSON object.".into()) };
+    map.remove("caller");
+    if who.access == Access::Read {
+        let peer = who.peer.clone().unwrap_or_default();
+        let caller = Caller { login: peer.device.login, name: peer.name };
+        map.insert("caller".into(), serde_json::to_value(caller).map_err(|e| e.to_string())?);
+    }
+    Ok(())
+}
+
+async fn attach(State(s): State<Server>, Extension(who): Extension<Who>, body: Result<Bytes, BytesRejection>) -> Response {
+    if who.access != Access::Full {
+        return reply(StatusCode::FORBIDDEN, "Read only: attaching images needs the owner's own device.");
+    }
     let body = match body {
         Ok(b) => b,
         Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => return reply(e.status(), crate::attachments::TOO_LARGE),
@@ -547,7 +721,7 @@ struct Open {
 
 /// Input from the phone's terminal: typed text, a new size, or a ping the page sends on becoming visible to learn
 /// whether the socket still reaches the Mac (answered with `{"pong":true}`).
-#[derive(serde::Deserialize)]
+#[derive(Debug, PartialEq, serde::Deserialize)]
 struct Input {
     data: Option<String>,
     ping: Option<bool>,
@@ -555,15 +729,27 @@ struct Input {
     cols: Option<u16>,
 }
 
-async fn terminal(State(s): State<Server>, Query(open): Query<Open>, ws: WebSocketUpgrade) -> Response {
-    ws.on_upgrade(move |socket| run_terminal(s.app, open, socket))
+/// What of `input` the caller may do: with Read access only the ping.
+fn allowed(input: Input, access: Access) -> Input {
+    match access {
+        Access::Full => input,
+        _ => Input { data: None, rows: None, cols: None, ..input },
+    }
+}
+
+async fn terminal(State(s): State<Server>, Extension(who): Extension<Who>, Query(open): Query<Open>, ws: WebSocketUpgrade) -> Response {
+    if who.access == Access::None {
+        return reply(StatusCode::FORBIDDEN, "This device has no access.");
+    }
+    ws.on_upgrade(move |socket| run_terminal(s.app, who.access, open, socket))
 }
 
 /// Does what `open_terminal`, `write_terminal`, `resize_terminal` and `close_terminal` do for the window, over one
 /// socket: the first message is `{}` or `{"error": ...}`, then output arrives as binary messages and input is sent
-/// as JSON text. The terminal closes with the socket.
+/// as JSON text. The terminal closes with the socket. With Read access typed text and new sizes are dropped: the
+/// terminal is shown, not used.
 // shortcut: write and resize errors after opening are dropped, where the window shows them; send them back if missed.
-async fn run_terminal(app: AppHandle, open: Open, mut socket: WebSocket) {
+async fn run_terminal(app: AppHandle, access: Access, open: Open, mut socket: WebSocket) {
     // An id of its own, so a phone can never reach a terminal the window opened.
     let id = format!("remote-{}", uuid::Uuid::new_v4());
     let terms = app.state::<Terminals>();
@@ -583,7 +769,7 @@ async fn run_terminal(app: AppHandle, open: Open, mut socket: WebSocket) {
                 },
                 msg = socket.recv() => match msg {
                     Some(Ok(Message::Text(text))) => {
-                        let Ok(input) = serde_json::from_str::<Input>(&text) else { break };
+                        let Ok(input) = serde_json::from_str::<Input>(&text).map(|i| allowed(i, access)) else { break };
                         if let Some(data) = input.data {
                             let _ = terms.write(&id, data.as_bytes());
                         }
@@ -633,6 +819,12 @@ fn dev_file(path: &str) -> Option<(Vec<u8>, String)> {
     let mime = tauri::utils::mime_type::MimeType::parse(&bytes, &file.to_string_lossy());
     Some((bytes, mime))
 }
+
+const ASKING_NOTE: &str = "<p class=error>Harness on the Mac is asking whether this device may read. Once it is \
+     allowed there, reload this page. To use Harness fully from here, pair with the token instead.</p>";
+
+const NOT_INVITED_NOTE: &str =
+    "<p class=error>You have not been invited to read this Harness. Ask its owner to invite you, then reload this page.</p>";
 
 const REFUSED_NOTE: &str =
     "<p class=error>The token this phone had was refused. A new token may have been made on the Mac.</p>";
@@ -702,3 +894,6 @@ if (fromLink) {
 </body>
 </html>
 "##;
+
+#[cfg(test)]
+mod tests;

@@ -119,3 +119,21 @@ fn previous_reads_back_the_port_and_token_start_wrote() {
     assert_eq!(previous(&json!({ "mcpServers": { (SERVER): { "url": "http://example.com:1/mcp", "headers": { "Authorization": "Bearer abc" } } } }).to_string()), None);
     assert_eq!(previous(&json!({ "mcpServers": { (SERVER): { "url": "http://127.0.0.1:1/mcp", "headers": { "Authorization": "Bearer " } } } }).to_string()), None);
 }
+
+#[test]
+fn the_chat_route_serves_only_read_delivered() {
+    let (name, tools) = served(Scope::Chat);
+    assert_eq!((name, tools.iter().map(|t| t.name).collect::<Vec<_>>()), ("harness_chat", vec!["read_delivered"]));
+    assert_eq!(served(Scope::Owner).0, "harness");
+    assert_eq!(chat_allowed(), "mcp__harness_chat__read_delivered");
+}
+
+#[test]
+fn the_chat_claude_reads_only_what_was_delivered() {
+    let c = db::open(":memory:").unwrap();
+    assert!(run_chat(&c, "read_delivered").unwrap().starts_with("Nothing has been delivered"));
+    let d = db::shared::NewDelivery { session_id: "s", transcript: "s", conversation: "Queue jump", by_name: "Daniel", entries: 1, last_time: "10:48", text: "User: hi" };
+    db::shared::add_delivery(&c, &d).unwrap();
+    assert!(run_chat(&c, "read_delivered").unwrap().ends_with("User: hi"));
+    assert_eq!(run_chat(&c, "list_projects"), Err(no_such_tool("list_projects")));
+}

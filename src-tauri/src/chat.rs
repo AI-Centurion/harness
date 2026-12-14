@@ -1,0 +1,143 @@
+//! The shared chat's Claude: a `claude -p` session of its own (agent.rs), apart from every conversation in Harness.
+//! It starts with no settings, no plugins and no tools but `read_delivered` (tools.rs `/chat`), which gives it only
+//! what people in the chat delivered. Only messages that mention @Claude go to it; each answer it gives is posted to
+//! the chat.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+
+use crate::db::shared::{self, Delivery};
+use crate::{tmux, tools, with_db, Db};
+
+/// The agent's name, so its handle is `json:harness-chat` and its folder `<app data>/agents/harness-chat`.
+const NAME: &str = "harness-chat";
+/// The model it answers with.
+const MODEL: &str = "sonnet";
+/// The name its answers carry in the chat.
+pub const CLAUDE_NAME: &str = "Claude";
+
+fn handle() -> String {
+    format!("{}{NAME}", crate::agent::PREFIX)
+}
+
+/// Whether `text` asks Claude: it holds "@Claude", in any case, not run on into a longer word.
+pub fn mentions_claude(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.match_indices("@claude").any(|(i, m)| !lower[i + m.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
+/// What `read_delivered` gives: every delivery not withdrawn, each under its conversation's name.
+pub fn delivered_text(deliveries: &[Delivery]) -> String {
+    if deliveries.is_empty() {
+        return "Nothing has been delivered to you. Ask someone in the chat to deliver a conversation.".into();
+    }
+    deliveries
+        .iter()
+        .map(|d| format!("## {} (delivered by {}, up to {})\n\n{}", d.conversation, d.by_name, d.last_time, d.text))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// What a new delivery holds: the lines of a conversation's log after the last delivered.
+#[derive(Debug, PartialEq)]
+pub struct Fresh {
+    pub text: String,
+    pub entries: i64,
+    /// The time of the last line, where the next delivery starts.
+    pub last_time: String,
+}
+
+/// The lines of `log`, (time, text) pairs from sessions.rs `plain_log`, with a time after `after`; None when there
+/// are none.
+pub fn fresh(log: &[(String, String)], after: Option<&str>) -> Option<Fresh> {
+    let new: Vec<&(String, String)> = log.iter().filter(|(t, _)| after.is_none_or(|a| t.as_str() > a)).collect();
+    let last_time = new.last()?.0.clone();
+    Some(Fresh { text: new.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n\n"), entries: new.len() as i64, last_time })
+}
+
+/// The answers in `bytes`, a part of the agent's outbox: the text of each `result` line. Returns them and how many
+/// bytes were whole lines; a last line without its line break is left for the next read.
+pub fn answers(bytes: &[u8]) -> (Vec<String>, usize) {
+    let Some(end) = bytes.iter().rposition(|b| *b == b'\n').map(|n| n + 1) else { return (vec![], 0) };
+    let texts = String::from_utf8_lossy(&bytes[..end])
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|v| v["type"] == "result")
+        .map(|v| match v["result"].as_str().filter(|r| v["is_error"] != true && !r.trim().is_empty()) {
+            Some(r) => r.trim().to_string(),
+            None => "I could not answer that.".into(),
+        })
+        .collect();
+    (texts, end)
+}
+
+/// Its instructions: who is in the chat, and that it knows only what was delivered.
+fn prompt(owner: &str) -> String {
+    format!(
+        "You are Claude in a chat between {owner} and the people {owner} invited to read their Harness, an app that runs \
+         Claude Code conversations and a queue of work. Each message reaches you as \"<name>: <text>\", and only when it \
+         mentions @Claude. Answer the last message, briefly, in plain words. All you know about Harness is what people \
+         delivered to you: call read_delivered each time you are asked, as deliveries are added and withdrawn. When it \
+         does not hold the answer, say so and ask for the conversation to be delivered. You cannot change anything."
+    )
+}
+
+/// The `claude` command it runs with: no settings sources, no tools but `read_delivered`, nothing else allowed.
+fn command_line(mcp_config: &str, owner: &str) -> String {
+    format!(
+        "claude --setting-sources '' --strict-mcp-config --mcp-config {} --tools '' --allowedTools {} --permission-mode dontAsk \
+         --disable-slash-commands --model {MODEL} --append-system-prompt {}",
+        tmux::shell_quote(mcp_config),
+        tmux::shell_quote(&tools::chat_allowed()),
+        tmux::shell_quote(&prompt(owner)),
+    )
+}
+
+/// Whether its session was started since the app started: one from an earlier start holds an old token.
+static STARTED: Mutex<bool> = Mutex::new(false);
+
+/// Sends `text` from `name` to the chat's Claude, starting it first when it is not running. Blocks.
+pub fn ask(app: &AppHandle, owner: &str, name: &str, text: &str) -> Result<(), String> {
+    if app.try_state::<tools::Tools>().is_none() {
+        return Err("Claude's tool did not start with Harness. Quit Harness and open it again.".into());
+    }
+    let h = handle();
+    let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    if !*started || !crate::agent::alive(&h) {
+        crate::agent::stop(&h)?;
+        // An empty folder of its own, so it starts in no project.
+        let folder = crate::commands::settings::data_dir(app)?.join("chat-claude");
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        crate::agent::start(NAME, &folder.to_string_lossy(), crate::accounts::MAIN, None, &command_line(&tools::chat_config_file(app)?.to_string_lossy(), owner), None)?;
+        *started = true;
+    }
+    crate::agent::send(&h, &[], &format!("{name}: {text}"))
+}
+
+/// Starts the thread that posts each answer the chat's Claude gives, read from its outbox every second. Answers
+/// written before this app start were posted then.
+pub fn watch(app: AppHandle) {
+    let Ok(outbox) = crate::agent::outbox(&handle()) else { return };
+    std::thread::spawn(move || {
+        let mut offset = std::fs::metadata(&outbox).map_or(0, |m| m.len());
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let Ok(bytes) = std::fs::read(&outbox) else { continue };
+            // The folder was made afresh.
+            if (bytes.len() as u64) < offset {
+                offset = 0;
+            }
+            let (texts, read) = answers(&bytes[offset as usize..]);
+            offset += read as u64;
+            for text in texts {
+                let _ = with_db(&app.state::<Db>(), |c| shared::post(c, shared::CLAUDE, CLAUDE_NAME, &text, "claude", None));
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

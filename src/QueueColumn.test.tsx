@@ -88,6 +88,26 @@ test("the phone shows the grid", () => {
   expect(show({ phone: true }).aside.className).toBe("queue grid");
 });
 
+test("on the phone, the drawer scrolls to the item the middle pane opens; the desktop list does not", () => {
+  const scrolled: Element[] = [];
+  const scrollIntoView = vi.fn(function (this: Element) {
+    scrolled.push(this);
+  });
+  Element.prototype.scrollIntoView = scrollIntoView;
+  try {
+    const items = [item({ state: "queued" }), item({ state: "queued" })];
+    const { rerender } = show({ items, phone: true, open: null });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    rerender({ items, phone: true, open: items[1].id });
+    expect(scrolled).toEqual([li(items[1].id)]);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    rerender({ items, phone: false, open: items[0].id });
+    expect(scrolled).toHaveLength(1);
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
+});
+
 test("a narrow queue shows the grid, and a narrower one in one column; widening returns to the list", () => {
   const { aside, rerender } = show({ width: 379 });
   expect(aside.className).toBe("queue grid fit");

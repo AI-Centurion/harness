@@ -1298,3 +1298,24 @@ fn a_session_waiting_on_its_background_task_is_working_however_quiet() {
     assert!(read_transcript(&dir, "s").unwrap().1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_plain_log_has_who_said_what_and_leaves_out_markers_and_untimed_entries() {
+    let at = |n: u8| Some(format!("2026-12-14T10:0{n}:00Z"));
+    let entry = |time: Option<String>, kind| Entry { key: String::new(), time, kind };
+    let answered = Answered { header: "H".into(), question: "Which?".into(), answer: "This".into() };
+    let log = [
+        entry(at(0), Kind::Task { text: "fix it".into() }),
+        entry(at(1), Kind::Message { text: "and test it".into() }),
+        entry(at(2), Kind::Text { text: "Done.".into() }),
+        entry(at(3), Kind::Tool { name: "Bash".into(), arg: "ls".into(), diff: None, result: None }),
+        entry(at(4), Kind::Answered { questions: vec![answered] }),
+        entry(at(5), Kind::Gap),
+        entry(at(6), Kind::Interrupted),
+        entry(at(7), Kind::Compacted),
+        entry(None, Kind::Text { text: "raw".into() }),
+    ];
+    let texts: Vec<String> = plain_log(&log).into_iter().map(|(_, t)| t).collect();
+    assert_eq!(texts, ["User: fix it", "User: and test it", "Claude: Done.", "Tool: Bash ls", "Asked: Which?\nAnswer: This"]);
+    assert_eq!(plain_log(&log)[4].0, "2026-12-14T10:04:00Z");
+}

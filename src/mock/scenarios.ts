@@ -1,8 +1,9 @@
 // The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
-// address of /mock.html: busy-queue (the default), empty or offline.
+// address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to read it.
 import type { Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
+import { CHAT, DEVICES, GUEST_ME, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
   name: ScenarioName;
@@ -20,9 +21,11 @@ export type Scenario = {
   selected: string | null;
   // Every command fails, as when the back end cannot be reached.
   offline: boolean;
+  // Who the window is, the people on the tailnet and the owner's devices.
+  shared: Shared;
 };
 
-export const SCENARIOS = ["busy-queue", "empty", "offline"] as const;
+export const SCENARIOS = ["busy-queue", "empty", "offline", "guest"] as const;
 export type ScenarioName = (typeof SCENARIOS)[number];
 
 // The time every fixture's dates count from; the Playwright checks fix the page's clock to it, so ages do not change.
@@ -125,10 +128,11 @@ const sessions: Session[] = [
 
 const logs = { "sid-dark-mode-toggle": compactedLog };
 
-const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], logs, selected: "harness", offline: false };
-const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], logs: {}, selected: null, offline: false };
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHAT) };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
-const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline };
+const guest: Scenario = { ...busy, name: "guest", shared: makeShared(GUEST_ME, PEOPLE, undefined, CHAT) };
+const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest };
 
 // The scenario `?scenario=` names in `search` (a page address's query string); busy-queue when it names none or an
 // unknown one.

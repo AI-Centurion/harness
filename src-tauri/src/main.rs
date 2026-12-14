@@ -1,10 +1,12 @@
 #[cfg(windows)]
 compile_error!("Harness does not support Windows.");
 
+mod access;
 mod accounts;
 mod agent;
 mod attachments;
 mod awake;
+mod chat;
 mod commands;
 mod context_map;
 mod db;
@@ -208,6 +210,7 @@ fn main() {
             // Without it the app still runs; `start_assistant` says the tools did not start.
             if let Ok(tools) = tools::start(app.handle()) {
                 app.manage(tools);
+                chat::watch(app.handle().clone());
             }
             app.manage(update::Updates::default());
             update::start(app.handle().clone());
@@ -249,6 +252,18 @@ fn main() {
             commands::projects::repo_folder,
             commands::projects::checkout_folder,
             commands::projects::folder_repos,
+            commands::shared::whoami,
+            commands::shared::tailnet_people,
+            commands::shared::invite_people,
+            commands::shared::remove_invite,
+            commands::shared::device_requests,
+            commands::shared::decide_device,
+            commands::shared::remove_device,
+            commands::shared::chat_messages,
+            commands::shared::post_chat,
+            commands::shared::deliver_to_claude,
+            commands::shared::withdraw_delivery,
+            commands::shared::send_chat_to_claude,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::get_plugins,
