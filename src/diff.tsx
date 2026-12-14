@@ -937,7 +937,7 @@ function BusyWorkers({ busy, onWorker }: { busy: ReturnType<typeof workOn>; onWo
               ⏳
             </span>
           )}
-          {w.text && <span>{w.text}</span>}
+          {w.working && w.text && <span>{w.text}</span>}
         </div>
       ))}
     </>
