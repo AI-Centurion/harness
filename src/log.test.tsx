@@ -100,6 +100,15 @@ test("only the log's newest tool call shows its diff", async () => {
   expect(diffRows()).toEqual(["add|||+new"]);
 });
 
+test("a compaction shows as a divider between the turns before and after it, with nothing to copy", async () => {
+  const said = (key: string, text: string) => ({ key, time: null, kind: "text", text });
+  await logOf([said("a", "Before"), { key: "c", time: null, kind: "compacted" }, said("b", "After")]);
+  const rows = [...document.querySelectorAll(".log-row")];
+  expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("Before"), "Conversation compacted", expect.stringContaining("After")]);
+  expect(rows[1].querySelector(".log-gap.log-compacted")).not.toBeNull();
+  expect(rows[1].querySelector("button")).toBeNull();
+});
+
 // The Trail switch, and whether the log's tool calls are one line of boxes.
 const trailSwitch = () => screen.getByRole("switch", { name: "Trail" }) as HTMLInputElement;
 const boxed = () => document.querySelector(".log-steps") !== null;

@@ -393,8 +393,8 @@ fn transcript_log_of_a_missing_transcript_is_an_error() {
 
 #[test]
 fn transcript_log_shows_the_task_and_a_gap_once_the_tail_has_lost_them() {
-    // Over the 256 KiB tail, in records that give no log lines and are small enough to count toward it.
-    let filler = |uuid: &str| serde_json::json!({"type": "system", "uuid": uuid, "content": "x".repeat(60 * 1024)});
+    // Over the 256 KiB tail, in tool results: user records that give no log lines and are small enough to count toward it.
+    let filler = |uuid: &str| serde_json::json!({"type": "user", "uuid": uuid, "message": {"content": [{"type": "tool_result", "content": "x".repeat(60 * 1024)}]}});
     let records = [
         prompt("other", true, "Someone else's task"),
         prompt("reminder", false, "<system-reminder>Not a task</system-reminder>"),
@@ -411,6 +411,47 @@ fn transcript_log_shows_the_task_and_a_gap_once_the_tail_has_lost_them() {
         {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
         {"key": "gap", "time": null, "kind": "gap"},
         {"key": "later:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "And this"},
+    ]));
+}
+
+/// Claude Code's records of a compaction: its boundary, then the summary the agent goes on from.
+fn compaction(boundary: &str, summary: &str) -> [Value; 2] {
+    [
+        serde_json::json!({"type": "system", "subtype": "compact_boundary", "uuid": boundary, "isSidechain": false,
+            "timestamp": "2026-01-02T00:00:00Z", "content": "Conversation compacted"}),
+        serde_json::json!({"type": "user", "uuid": summary, "isSidechain": false, "isCompactSummary": true,
+            "isVisibleInTranscriptOnly": true, "message": {"content":
+            format!("This session is being continued from a previous conversation. {}", "s".repeat(14 * 1024))}}),
+    ]
+}
+
+#[test]
+fn a_compaction_is_one_marker_and_keeps_the_turns_before_it() {
+    // After a compaction Claude Code writes listings of its tools and skills, about 30 KiB each, that the log never shows.
+    let listing = |uuid: &str| serde_json::json!({"type": "attachment", "uuid": uuid, "attachment": {"type": "skill_listing", "content": "x".repeat(30 * 1024)}});
+    let mut records = vec![prompt("task", false, "Do the task"), said("s1", false, "On it."), prompt("q", false, "And this?"), said("s2", false, "Done.")];
+    records.extend(compaction("boundary", "summary"));
+    records.extend((0..9).map(|i| listing(&format!("l{i}"))));
+    records.push(prompt("after", false, "Next"));
+    let got = log_of("log-compacted", LOG_ID, &records, None);
+    assert_eq!(got, serde_json::json!([
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task"},
+        {"key": "s1:0", "time": null, "kind": "text", "text": "On it."},
+        {"key": "q:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "And this?"},
+        {"key": "s2:0", "time": null, "kind": "text", "text": "Done."},
+        {"key": "boundary", "time": "2026-01-02T00:00:00Z", "kind": "compacted"},
+        {"key": "after:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Next"},
+    ]));
+}
+
+#[test]
+fn a_compactions_summary_is_not_shown_as_a_message() {
+    let mut records = vec![prompt("task", false, "Do the task")];
+    records.extend(compaction("boundary", "summary"));
+    let got = log_of("log-summary", LOG_ID, &records, None);
+    assert_eq!(got, serde_json::json!([
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task"},
+        {"key": "boundary", "time": "2026-01-02T00:00:00Z", "kind": "compacted"},
     ]));
 }
 
@@ -702,6 +743,24 @@ fn read_back_counts_a_line_of_exactly_64_kib_as_big() {
     let got = read_back(&path, |_| true).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(got.len(), 63);
+}
+
+#[test]
+fn read_back_counts_only_the_conversations_turns() {
+    let dir = fresh_dir("read-back-turns");
+    let path = dir.join("t.jsonl");
+    // 200 KiB of turns, then 300 KiB of records the log never shows: they do not count, so the window reaches the start.
+    let turn = |n: usize, kind: &str| serde_json::json!({"type": kind, "n": n, "pad": "t".repeat(20 * 1024)});
+    let other = |n: usize, kind: &str| serde_json::json!({"type": kind, "n": n, "pad": "o".repeat(20 * 1024)});
+    let mut records: Vec<Value> = (0..10).map(|n| turn(n, if n % 2 == 0 { "user" } else { "assistant" })).collect();
+    records.extend((10..25).map(|n| other(n, ["attachment", "api-request-blob", "system"][n % 3])));
+    let mut summary = turn(25, "user");
+    summary["isCompactSummary"] = true.into();
+    records.push(summary);
+    write_jsonl(&path, &records);
+    let got = read_back(&path, |_| true).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(got.len(), 26);
 }
 
 #[test]
