@@ -649,9 +649,12 @@ const QUEUE_BREAKS = { grid: 380, oneCol: 260, hide: 160 };
 // the Pull requests heading (its words, "Group:" with its dropdown, its icon) on one line, which takes 312px.
 const SIDEBAR_BREAKS = { min: 320, hide: 160 };
 
-// On the desktop, type to the selected agent at once; a phone would open its keyboard.
+// Whether the app runs on the desktop, where focusing a text field is fine; a phone would open its keyboard.
+const onDesktop = () => !isRemote && !phoneLayout.matches;
+
+// On the desktop, type to the selected agent at once.
 function focusMessageBox() {
-  if (!isRemote && !phoneLayout.matches)
+  if (onDesktop())
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".log-send textarea")?.focus());
 }
 
@@ -687,5 +690,5 @@ function useDialogButton() {
   return { open, button, show, close };
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, onDesktop, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
