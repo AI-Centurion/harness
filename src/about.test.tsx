@@ -532,15 +532,39 @@ test("lists each release with features, then fixes, then chores, and flags break
     }),
   });
   await openAbout();
-  const row = await screen.findByRole("region", { name: "Version 1.0.0" });
+  const row = await screen.findByRole("region", { name: "Version 1.0.*" });
   expect([...row.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Featurething", "Bug fixcrash", "Choretidy"]);
-  expect(row.querySelector(".release-versions")!.textContent).toBe("1.0.0");
+  expect(row.querySelector(".release-versions")!.textContent).toBe("1.0.*");
   const breaking = (v: string) => screen.getByRole("region", { name: `Version ${v}` }).querySelectorAll(".release-versions a");
-  expect([...breaking("0.9.0")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-    ["0.9.0", "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.9.0"],
+  expect([...breaking("0.9.*")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+    ["0.9.*", "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.9.0"],
     ["Breaking changes", "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.9.0"],
   ]);
-  expect(breaking("0.8.0")).toHaveLength(2);
+  expect(breaking("0.8.*")).toHaveLength(2);
+});
+
+test("patch releases of one minor version make one X.Y.* row with all their items, linked to the newest patch", async () => {
+  backend({
+    release_history: () => ({
+      seen: null,
+      notes: [
+        { version: "0.123.2", items: ["fix: second"] },
+        { version: "0.123.1", items: ["feat: first", "chore!: gone"] },
+        { version: "0.122.0", items: ["feat: older"] },
+      ],
+    }),
+  });
+  await openAbout();
+  await screen.findByRole("region", { name: "Version 0.123.*" });
+  const rows = [...about().querySelectorAll("section.release-row")];
+  expect(rows.map((s) => s.getAttribute("aria-label"))).toEqual(["Version 0.123.*", "Version 0.122.*"]);
+  const row = rows[0];
+  expect([...row.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Featurefirst", "Bug fixsecond", "Choregone"]);
+  const tag = "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.123.2";
+  expect([...row.querySelectorAll(".release-versions a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+    ["0.123.*", tag],
+    ["Breaking changes", tag],
+  ]);
 });
 
 test("releases since the last one seen are gathered above, and left out below", async () => {
@@ -560,7 +584,7 @@ test("releases since the last one seen are gathered above, and left out below", 
   expect(since.querySelector(".release-versions")!.textContent).toBe("1.0.0skipped 0.9.0");
   expect([...since.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Featurenow", "Bug fixbetween"]);
   const below = [...about().querySelectorAll("section.release-row")].map((s) => s.getAttribute("aria-label"));
-  expect(below).toEqual(["Version 1.1.0", "Version 0.8.0"]);
+  expect(below).toEqual(["Version 1.1.*", "Version 0.8.*"]);
 });
 
 test("more than one skipped release is listed with commas", async () => {
