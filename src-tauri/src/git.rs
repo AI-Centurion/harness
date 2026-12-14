@@ -1751,7 +1751,7 @@ fn quiet_for_a_day(path: &Path, now: SystemTime) -> bool {
 }
 
 /// `p` with symbolic links resolved (on macOS /var is /private/var), or as given if it does not exist.
-fn real(p: &Path) -> PathBuf {
+pub fn real(p: &Path) -> PathBuf {
     p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
 }
 

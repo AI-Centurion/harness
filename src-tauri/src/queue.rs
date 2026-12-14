@@ -1409,10 +1409,8 @@ fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &
     if !due_for_check(item.id) {
         return Ok(());
     }
-    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else {
-        // In review without a pull request: nothing to read, only its working tree to give back.
-        return give_back_slot(app, item);
-    };
+    // In review without a pull request: nothing to read.
+    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else { return Ok(()) };
     let folder = current_pr_folder(app, projects, item, number, folder)?;
     let pr = view_pr(&folder, number)?;
     let checks = pr_checks(&pr);
@@ -1441,7 +1439,7 @@ fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &
         crate::commands::prs::prefetch_pr_view(app, &folder, number as u32);
     }
     if outcome == PrOutcome::Failed {
-        return report_failure(app, &folder, item, number, live, &pr, &checks);
+        return report_failure(app, item, number, live, &pr, &checks);
     }
     let url = pr["url"].as_str().unwrap_or_default();
     if item.pr_url.as_deref() != Some(url) {
@@ -1477,7 +1475,7 @@ fn view_pr(folder: &str, number: i64) -> Result<Value, String> {
 }
 
 /// Records what pull request `pr` of `item`, in `folder`, shows: a conflict that started or cleared, the checks run
-/// once its checks end (`checks`), the slot given back, and the head branch when a worker opened its own pull request
+/// once its checks end (`checks`), and the head branch when a worker opened its own pull request
 /// from another's branch.
 fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, checks: &Value) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -1489,7 +1487,6 @@ fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, 
             eprintln!("queue: item {}: checks: {e}", item.id);
         }
     }
-    give_back_slot(app, item)?;
     if let Some(head_branch) = changed_head_branch(pr, item) {
         with_db(&db, |c| db::set_branch(c, item.id, head_branch))?;
     }
@@ -1544,17 +1541,16 @@ fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
     }
 }
 
-/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`, in `folder`) failed when its
+/// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed when its
 /// pane is in `live`; otherwise puts the item back in the queue for a new worker.
-fn report_failure(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
+fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
     let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
     let pane = item.worker_pane.as_deref().unwrap_or_default();
     let db = app.state::<Db>();
     if live.contains(pane) {
-        let tree = retake_slot(app, folder, item)?;
-        tmux::send(pane, &[], &format!("{failure}{tree} Do not write the report again."))?;
+        tmux::send(pane, &[], &format!("{failure} Do not write the report again."))?;
         with_db(&db, |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
     } else {
         record_usage(app, item);
@@ -1562,36 +1558,6 @@ fn report_failure(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, 
         nudge();
     }
     Ok(())
-}
-
-/// Gives a worker that gave its slot back one again in `folder`, with `item`'s branch checked out, before it hears of
-/// a failure; returns the sentence that tells it so, or nothing when it still has its working tree.
-fn retake_slot(app: &AppHandle, folder: &str, item: &QueueItem) -> Result<String, String> {
-    let fresh = with_db(&app.state::<Db>(), |c| db::queue_item(c, item.id))?;
-    let (None, Some(branch)) = (fresh.worktree, item.branch.as_deref()) else { return Ok(String::new()) };
-    let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
-    let slot = match take_slot(app, folder, item, branch, false)? {
-        crate::git::Take::Got(slot) => slot.display().to_string(),
-        // The failure is told at a later read, once a slot is free.
-        crate::git::Take::Wait(reason) => return Err(format!("waits for a working tree: {reason}")),
-    };
-    Ok(format!(" Your working tree is now {slot}, with `{branch}` checked out; work only there."))
-}
-
-/// What to add to a message the user sends to `pane`: for a worker idle on its checks, which gave its slot back, the
-/// working tree it takes again (`retake_slot`), or that none is free yet.
-// shortcut: a worker that finds none free is not told when one frees, only at its next failed check; queue it if that hurts.
-pub fn back_to_work(app: &AppHandle, pane: &str) -> String {
-    let db = app.state::<Db>();
-    let item = with_db(&db, |c| db::pane_item(c, pane)?.map(|id| db::queue_item(c, id)).transpose());
-    let Ok(Some(item)) = item else { return String::new() };
-    message_suffix(&item, &|folder| retake_slot(app, folder, &item))
-}
-
-/// What `back_to_work` adds for `item`, with `retake` taking its tree again in a folder.
-fn message_suffix(item: &QueueItem, retake: &dyn Fn(&str) -> Result<String, String>) -> String {
-    let (true, Some(folder)) = (item.state == "checks", item.pr_folder.as_deref()) else { return String::new() };
-    retake(folder).unwrap_or_else(|e| format!("\n\nHarness took your working tree back while you were idle, and {e}; change no files until a message gives you one."))
 }
 
 /// Merges open deklonk pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has
@@ -1842,7 +1808,12 @@ fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now:
         crate::git::Checkout::Branch(branch)
     };
     let size = with_db(&db, worker_pool_size)?;
-    let take = take_slot_for(&home(app)?, folder, item.id, checkout, size, false, now, &|| with_db(&db, db::all_queue_items), &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))))?;
+    let hooks = SlotHooks {
+        items: &|| with_db(&db, db::all_queue_items),
+        hold: &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))),
+        took: &|id, slot| with_db(&db, |c| db::take_tree(c, id, slot)),
+    };
+    let take = take_slot_for(&home(app)?, folder, item.id, checkout, size, false, now, &hooks)?;
     if let crate::git::Take::Wait(reason) = &take {
         with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
     }
@@ -1853,20 +1824,11 @@ fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now:
 /// conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a "do it now" start. A conversation or a
 /// growing take reads the disk first and, when it is below `LOW_DISK`, removes the ignored files of every free slot
 /// (git.rs `clean_pools`) before it decides. A slot is held while another item that is queued, at work, waiting on its
-/// checks, in review or talking has it (`items`, read inside the pool's lock). `hold` records the slot on item `id`.
+/// checks, in review or talking has it (`hooks.items`, read inside the pool's lock). When every slot of the workers'
+/// pool is held, the tree of the worker idle longest goes to item `id` (`take_idle_tree`).
 #[allow(clippy::too_many_arguments)]
-pub fn take_slot_for(
-    home: &Path,
-    folder: &str,
-    id: i64,
-    checkout: crate::git::Checkout,
-    size: usize,
-    conversation: bool,
-    grow: bool,
-    items: &dyn Fn() -> Result<Vec<QueueItem>, String>,
-    hold: &dyn Fn(&str) -> Result<(), String>,
-) -> Result<crate::git::Take, String> {
-    let held = |p: &Path| match items() {
+pub fn take_slot_for(home: &Path, folder: &str, id: i64, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
+    let held = |p: &Path| match (hooks.items)() {
         Ok(items) => holder(&items, id, p),
         Err(e) => Some(format!("a queue Harness could not read ({e})")),
     };
@@ -1876,7 +1838,48 @@ pub fn take_slot_for(
     }
     let root = if conversation { crate::git::conversation_pool(home) } else { crate::git::worker_pool(home) };
     let need = crate::git::Need { size, grow, disk: conversation, free };
-    crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| hold(&p.to_string_lossy()))
+    let take = || crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| (hooks.hold)(&p.to_string_lossy()));
+    match take()? {
+        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, size, id, hooks)? {
+            Ok(()) => take(),
+            Err(kept) => Ok(crate::git::Take::Wait(format!("{reason}{kept}"))),
+        },
+        got => Ok(got),
+    }
+}
+
+/// How `take_slot_for` reads and writes the queue: `items` reads it, `hold` records a slot on the item that takes it,
+/// and `took(id, slot)` records on item `id` that its idle worker lost `slot`.
+pub struct SlotHooks<'a> {
+    pub items: &'a dyn Fn() -> Result<Vec<QueueItem>, String>,
+    pub hold: &'a dyn Fn(&str) -> Result<(), String>,
+    pub took: &'a dyn Fn(i64, &str) -> Result<(), String>,
+}
+
+/// Takes the tree of the worker of pool `root` (keeping `size` slots) idle longest (`idle_longest`) for item `id`:
+/// git.rs `release_slot` stashes its uncommitted files and refuses while a program runs in it. Ok(Err) says why no
+/// tree came free, as words to add to the reason the take waits.
+fn take_idle_tree(root: &Path, size: usize, id: i64, hooks: &SlotHooks) -> Result<Result<(), String>, String> {
+    let items = (hooks.items)()?;
+    let Some((owner, slot)) = idle_longest(&items, id, root) else { return Ok(Err(String::new())) };
+    let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
+    if let Err(e) = crate::git::release_slot(root, size, Path::new(slot), in_use) {
+        return Ok(Err(format!("; T{owner} is idle but keeps its tree: {e}")));
+    }
+    (hooks.took)(owner, slot)?;
+    Ok(Ok(()))
+}
+
+/// The item other than `id` whose worker has been idle longest in a slot of pool `root`, and that slot: waiting on its
+/// checks or in review, the least recently changed first.
+fn idle_longest<'a>(items: &'a [QueueItem], id: i64, root: &Path) -> Option<(i64, &'a str)> {
+    let in_pool = |w: &str| crate::git::is_slot(Path::new(w)) && Path::new(w).parent().is_some_and(|p| crate::git::real(p) == crate::git::real(root));
+    items
+        .iter()
+        .filter(|i| i.id != id && matches!(i.state.as_str(), "checks" | "review"))
+        .filter_map(|i| i.worktree.as_deref().filter(|w| in_pool(w)).map(|w| (i, w)))
+        .min_by(|(a, _), (b, _)| a.updated_at.cmp(&b.updated_at))
+        .map(|(i, w)| (i.id, w))
 }
 
 /// Removes the ignored files of every free slot of both pools (git.rs `clean_pools`); returns the free space before
@@ -1933,21 +1936,14 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
 pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
-    let items = with_db(&app.state::<Db>(), db::all_queue_items)?;
-    match item.worktree.as_deref().filter(|_| gives_back(item, &items)) {
+    match item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
         Some(slot) => release_slot(app, item, slot),
         None => Ok(()),
     }
 }
 
-/// Whether `check_pr` gives `item`'s working tree back, with the queue `items`.
-fn gives_back(item: &QueueItem, _items: &[QueueItem]) -> bool {
-    item.worktree.as_deref().is_some_and(|w| crate::git::is_slot(Path::new(w)))
-}
-
-/// Gives back the slot `slot` of item `item`, idle on its checks or review, when git.rs `release_slot` allows: no
-/// program runs in it and its commits are on a branch (uncommitted files are stashed). The item then holds none, and
-/// takes one again when its agent is sent back to work (`retake_slot`). A slot that cannot go yet is tried at the next read.
+/// Gives back the slot `slot` of item `item`, moved out of its checks by hand, when git.rs `release_slot` allows: no
+/// program runs in it and its commits are on a branch (uncommitted files are stashed). The item then holds none.
 fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Result<(), String> {
     let db = app.state::<Db>();
     let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));

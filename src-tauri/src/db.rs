@@ -257,6 +257,9 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE queue_items ADD COLUMN agent_number INTEGER;",
     // A held item whose text was edited is triaged again at once; its new brief puts it back on hold, not in the queue.
     "ALTER TABLE queue_items ADD COLUMN hold_after_triage INTEGER NOT NULL DEFAULT 0;",
+    // The working tree taken from the item while its worker was idle, for a waiting item (queue.rs `take_slot_for`);
+    // None once the worker has a tree again (commands/queue.rs `worktree_cli`).
+    "ALTER TABLE queue_items ADD COLUMN taken_tree TEXT;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -808,6 +811,8 @@ pub struct QueueItem {
     pub paused: bool,
     /// While its worker's pane runs: the worker's number, shown on its robot; None otherwise and for conversations.
     pub agent_number: Option<i64>,
+    /// The working tree Harness took from its idle worker for a waiting item; None while it has one, or never lost one.
+    pub taken_tree: Option<String>,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
@@ -857,7 +862,7 @@ pub struct QueueItem {
     pub clarify: Vec<crate::sessions::Ask>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -944,7 +949,8 @@ fn read_lineage(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Columns 43 to 48: who wrote it, why it waits, the triager's open questions, and its pause and worker number.
+/// Columns 43 to 49: who wrote it, why it waits, the triager's open questions, its pause and worker number, and the
+/// working tree taken from it.
 fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.agent_written = r.get(43)?;
     item.waiting = r.get(44)?;
@@ -952,6 +958,7 @@ fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.clarify = r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default();
     item.paused = r.get(47)?;
     item.agent_number = r.get(48)?;
+    item.taken_tree = r.get(49)?;
     Ok(())
 }
 
@@ -2211,6 +2218,12 @@ pub fn set_worktree(conn: &Connection, id: i64, worktree: Option<&str>) -> Resul
     // A working tree taken ends the wait for one.
     let sql = "UPDATE queue_items SET worktree = ?2, waiting = CASE WHEN ?2 IS NULL THEN waiting END, waiting_since = CASE WHEN ?2 IS NULL THEN waiting_since END WHERE id = ?1";
     conn.execute(sql, params![id, worktree]).map(|_| ()).map_err(err)
+}
+
+/// Item `id`'s idle worker lost its working tree `tree` to a waiting item: it holds none until `worktree_cli` gives it
+/// one again.
+pub fn take_tree(conn: &Connection, id: i64, tree: &str) -> Result<(), String> {
+    conn.execute("UPDATE queue_items SET worktree = NULL, taken_tree = ?2 WHERE id = ?1", params![id, tree]).map(|_| ()).map_err(err)
 }
 
 /// Records why item `id` waits for a working tree, keeping when it started waiting; None ends the wait.

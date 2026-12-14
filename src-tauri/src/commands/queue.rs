@@ -249,7 +249,12 @@ pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         let reason = if queue::conversations_turn(&items, item.id, now) {
             let size = queue::conversation_pool_size(&conn)?;
-            match queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), size, true, false, &|| db::all_queue_items(&conn), &|slot| db::set_worktree(&conn, item.id, Some(slot)))? {
+            let hooks = queue::SlotHooks {
+                items: &|| db::all_queue_items(&conn),
+                hold: &|slot| db::set_worktree(&conn, item.id, Some(slot)),
+                took: &|id, slot| db::take_tree(&conn, id, slot),
+            };
+            match queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), size, true, false, &hooks)? {
                 git::Take::Got(slot) => return Ok(slot.display().to_string()),
                 git::Take::Wait(reason) => reason,
             }

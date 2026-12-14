@@ -669,7 +669,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
             spawn_kind = 'proposed', agent_kind = 'json', agent_folder = 'af', name = 'do the thing', agent_written = 1,
             waiting = 'all 4 are in use', waiting_since = 1700,
             clarify = '[\"Which?\", {\"question\":\"How?\",\"header\":\"H\",\"options\":[{\"label\":\"A\",\"description\":\"D\"}],\"multiSelect\":true}, \" \"]',
-            paused = 1, agent_number = 3
+            paused = 1, agent_number = 3, taken_tree = '/wt-2'
          WHERE id = ?1",
         [id],
     )
@@ -709,6 +709,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         overnight: true,
         paused: true,
         agent_number: Some(3),
+        taken_tree: Some("/wt-2".into()),
         merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()) }],
         archived_at: Some("a-at".into()),
         deleted: true,

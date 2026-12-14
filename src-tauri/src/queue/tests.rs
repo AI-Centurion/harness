@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, message_suffix, gives_back};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -137,6 +137,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         overnight: false,
         paused: false,
         agent_number: None,
+        taken_tree: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
@@ -1114,17 +1115,29 @@ fn an_archived_project_holds_no_project_below_it() {
 }
 
 #[test]
-fn a_message_to_a_worker_idle_on_its_checks_goes_out_as_typed() {
-    let mut worker = item(1, "p", "checks");
-    worker.pr_folder = Some("/repo".into());
-    let retake = |_: &str| Ok(" Your working tree is now /wt-1, with `b` checked out; work only there.".to_string());
-    assert_eq!(message_suffix(&worker, &retake), "");
-}
-
-#[test]
-fn check_pr_keeps_the_tree_while_no_other_task_waits_for_one() {
+fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first() {
+    let root = Path::new("/home/harness-harness/worktrees");
+    let slot = |n: i64| format!("/home/harness-harness/worktrees/wt-{n}");
     let mut idle = item(1, "p", "checks");
-    idle.worktree = Some("/home/harness-harness/worktrees/wt-1".into());
-    let other = item(2, "p", "working");
-    assert!(!gives_back(&idle, &[idle.clone(), other]));
+    idle.worktree = Some(slot(1));
+    idle.updated_at = "2026-12-13T10:00:00.000Z".into();
+    // Nothing waits, or only items at work: no tree to take.
+    assert_eq!(idle_longest(&[idle.clone()], 1, root), None);
+    let mut working = item(2, "p", "working");
+    working.worktree = Some(slot(2));
+    assert_eq!(idle_longest(&[working.clone()], 9, root), None);
+    let mut review = item(3, "p", "review");
+    review.worktree = Some(slot(3));
+    review.updated_at = "2026-12-13T09:00:00.000Z".into();
+    let mut no_tree = item(4, "p", "checks");
+    no_tree.updated_at = "2026-12-13T08:00:00.000Z".into();
+    let mut other_pool = item(5, "p", "checks");
+    other_pool.worktree = Some("/home/harness-harness/conversation-worktrees/wtc-1".into());
+    other_pool.updated_at = "2026-12-13T07:00:00.000Z".into();
+    let mut not_slot = item(6, "p", "review");
+    not_slot.worktree = Some("/home/harness-harness/worktrees/branch-tree".into());
+    not_slot.updated_at = "2026-12-13T06:00:00.000Z".into();
+    let items = [idle.clone(), working, review, no_tree, other_pool, not_slot];
+    assert_eq!(idle_longest(&items, 9, root), Some((3, slot(3).as_str())));
+    assert_eq!(idle_longest(&items, 3, root), Some((1, slot(1).as_str())));
 }
