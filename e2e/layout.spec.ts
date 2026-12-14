@@ -62,6 +62,14 @@ async function withinWidth(page: Page, items: Locator) {
   }
 }
 
+// The middles of the visible Pull requests heading's parts (its words, "Group:" with its dropdown, its icon),
+// rounded and without repeats: one value when they all sit on one line.
+const prHeadingLines = (page: Page) =>
+  page
+    .locator(".slide[data-open=true] h3")
+    .filter({ has: page.locator(".pr-grouping") })
+    .evaluate((h) => [...new Set([...h.children].map((p) => p.getBoundingClientRect()).map((r) => Math.round(r.top + r.height / 2)))]);
+
 async function checkLayout(page: Page) {
   expect(await wide(page, PANES)).toEqual([]);
   expect(await clipped(page, ROW_PANES)).toEqual([]);
@@ -90,6 +98,11 @@ test.describe("desktop", () => {
     await expect(page.locator("#queue .queue-section").first()).toBeInViewport();
     await withinWidth(page, page.locator("#nav .pr-status"));
     await expect(page.locator("#nav .pr-status").first()).toBeInViewport();
+  });
+
+  test("busy-queue's Pull requests heading fits on one line", async ({ page }) => {
+    await open(page, "busy-queue");
+    expect(await prHeadingLines(page)).toHaveLength(1);
   });
 
   test("empty says no project is selected", async ({ page }) => {
