@@ -180,7 +180,7 @@ body.resizing {
   .sidebar {
     z-index: 13;
     justify-self: start;
-    width: min(320px, 85vw);
+    width: min(392px, 100vw); /* the Pull requests heading takes 380px on one line at the phone's text size */
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
     transition: transform 200ms ease;
   }

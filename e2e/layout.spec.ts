@@ -128,6 +128,12 @@ test.describe("phone", () => {
     await expect(page).toHaveScreenshot("busy-queue-sidebar.png", { fullPage: true });
   });
 
+  test("busy-queue's Pull requests heading fits on one line in the sidebar drawer", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator(".nav-open-button").click();
+    expect(await prHeadingLines(page)).toHaveLength(1);
+  });
+
   test("busy-queue's queue drawer shows the queue sections in view", async ({ page }) => {
     await open(page, "busy-queue");
     await page.getByRole("button", { name: "Queue of Harness" }).click();
