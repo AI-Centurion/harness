@@ -856,6 +856,13 @@ function useScrollToAdded(listEl: { current: HTMLElement | null }, added: number
   }, [added, length]);
 }
 
+// On the phone, the drawer scrolls to the item the middle pane opens, so a link to T103 (from the chat) lands on its tile.
+function useScrollToOpen(listEl: { current: HTMLElement | null }, open: number | null) {
+  useEffect(() => {
+    listEl.current?.querySelector(`.queue-item[data-id="${open}"]`)?.scrollIntoView({ block: "center" });
+  }, [open]);
+}
+
 // Whether the project's Archive section is open (kept in localStorage per project, so switching projects shows each one's
 // own state), opened by a link to an archived item, and whether it was ever opened for this project: it stays mounted once
 // opened, so closing and reopening it animates without fetching it again.
@@ -954,6 +961,7 @@ function QueueColumn({
   const listEl = useRef<HTMLElement>(null);
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   useScrollToAdded(listEl, added, items.length);
+  useScrollToOpen(listEl, phone ? open : null);
   const { review, working, next, clarify, overnight } = queueSections(items);
   const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr };
   const closeArchive = () => setArchive(false);
