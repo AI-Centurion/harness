@@ -369,6 +369,7 @@ pub fn list(app: &AppHandle, project: &str) -> Result<Vec<QueueItem>, String> {
     let db = app.state::<Db>();
     let mut items = with_db(&db, |c| db::queue_items(c, project))?;
     fill_overlaps(app, &mut items);
+    mark_force_starting(&mut items);
     if items.iter().any(|i| i.state == "triaging") {
         let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == project);
         let dir = match project {
@@ -424,6 +425,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let db = app.state::<Db>();
     let mut items = with_db(&db, db::all_queue_items)?;
     fill_overlaps(app, &mut items);
+    mark_force_starting(&mut items);
     let deklonks: Vec<(i64, i64)> = items.iter().filter(|i| i.kind.as_deref() == Some("deklonk")).filter_map(|i| Some((i.parent_id?, i.id))).collect();
     for item in &mut items {
         item.deklonk = deklonks.iter().find(|(parent, _)| *parent == item.id).map(|(_, id)| *id);
@@ -768,13 +770,32 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
 pub fn force_start(app: &AppHandle, id: i64) {
     // Until it starts: one that waits for a working tree is tried again at each `step`, still free to grow the pool.
     FORCED.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+    // Before it returns, so the queue's next load lists the item under Working.
+    FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     let app = app.clone();
     std::thread::spawn(move || {
         let started = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).and_then(|projects| start_worker(&app, &projects, id, true));
+        FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         if let Err(e) = started.or_else(|e| fail_start(&app, id, &e)) {
             eprintln!("queue: item {id}: {e}");
         }
     });
+}
+
+/// The "do it now" items whose `force_start` thread is still running.
+static FORCE_STARTING: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
+
+/// Marks each queued item of `items` in `starting` as starting: its worker's start is under way. Once the worker runs
+/// the item is no longer queued.
+fn mark_starting(items: &mut [QueueItem], starting: &HashSet<i64>) {
+    for item in items.iter_mut().filter(|i| i.state == "queued") {
+        item.starting = starting.contains(&item.id);
+    }
+}
+
+/// `mark_starting` with the items `force_start` is starting now.
+fn mark_force_starting(items: &mut [QueueItem]) {
+    mark_starting(items, &FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
 /// Records that item `id`'s worker could not start because of `error`: queued again for another try, or failed after

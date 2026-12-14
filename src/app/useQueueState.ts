@@ -57,6 +57,7 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   revise_queue_item: (a) => toTriage(a.id),
   hold_queue_item: (a) => setItem(a.id, { state: "hold" }),
   unhold_queue_item: (a) => setItem(a.id, { state: "queued" }),
+  start_queue_item_now: (a) => setItem(a.id, { state: "queued", starting: true }),
   set_queue_item_overnight: (a) => setItem(a.id, { overnight: a.on as boolean }),
   set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
   set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),

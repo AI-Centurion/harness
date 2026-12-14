@@ -849,6 +849,9 @@ pub struct QueueItem {
     pub waiting_since: Option<i64>,
     /// While triaging, the triager's newest step (`list_queue`); while a worker or conversation runs, what its newest tool call does (`sessions::last_intent`, `list_all_queue`).
     pub step: Option<String>,
+    /// A queued item whose worker "do it now" is starting (queue.rs `force_start`); false once it runs or waits for a
+    /// working tree.
+    pub starting: bool,
     /// While a worker or conversation runs, whether its agent is mid-turn, and whether its last turn asks the user
     /// something (`list_all_queue`).
     pub agent_working: bool,

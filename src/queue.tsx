@@ -291,7 +291,7 @@ function ItemOrbs({ item, unread }: { item: QueueItem; unread: Set<string> }) {
 const hasOrb = (item: QueueItem, unread: Set<string>) =>
   asksUser(item) || !!item.agent_blocked || unread.has(unreadKey.item(item.id));
 
-const stateLabel = (item: QueueItem) => QUEUE_LABEL[item.state];
+const stateLabel = (item: QueueItem) => (item.starting ? "Starting" : QUEUE_LABEL[item.state]);
 
 // A row's number, state and kinds, and what its triager is doing.
 function ItemStateLine({ item }: { item: QueueItem }) {
@@ -300,7 +300,7 @@ function ItemStateLine({ item }: { item: QueueItem }) {
     <div className="queue-state">
       <ItemDots item={item} />
       T{item.id}{" "}
-      {triaging && <span className="spinner" aria-hidden="true" />}
+      {(triaging || item.starting) && <span className="spinner" aria-hidden="true" />}
       {stateLabel(item)}
       {triaging && item.step && <span className="queue-step">: {item.step}</span>}
       {item.category && <span className={`queue-kind kind-${item.category}`}>{CATEGORY_LABEL[item.category]}</span>}
@@ -539,7 +539,7 @@ function MoveButtons({ item, section, n, call, busy }: { item: QueueItem; sectio
 }
 
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
-const canMove = (item: QueueItem) => item.state === "queued" || item.state === "triaging" || item.state === "failed";
+const canMove = (item: QueueItem) => (item.state === "queued" && !item.starting) || item.state === "triaging" || item.state === "failed";
 
 // What a click on a list row leaves alone: the controls in it do their own work.
 const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuitem]";
@@ -549,7 +549,7 @@ const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuite
 function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
   const busy = env.busy.items.has(item.id);
-  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined, "aria-busy": busy || undefined };
+  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": hasWorker(item) || item.starting ? undefined : to, "data-movable": movable || undefined, "aria-busy": busy || undefined };
   if (env.grid)
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
@@ -696,12 +696,13 @@ function useQueueDrag(items: QueueItem[], call: QueueCall) {
   };
 }
 
-// The items of each section. An overnight item that has started has a worker, so it is under Working.
+// The items of each section. An overnight item that has started, or whose worker is starting, is under Working.
 function queueSections(items: QueueItem[]) {
-  const waiting = (i: QueueItem) => !hasWorker(i) && i.state !== "review" && i.state !== "clarify";
+  const working = (i: QueueItem) => hasWorker(i) || i.starting;
+  const waiting = (i: QueueItem) => !working(i) && i.state !== "review" && i.state !== "clarify";
   return {
     review: items.filter((i) => i.state === "review"),
-    working: items.filter(hasWorker),
+    working: items.filter(working),
     next: items.filter((i) => !i.overnight && waiting(i)),
     clarify: items.filter((i) => i.state === "clarify"),
     overnight: items.filter((i) => i.overnight && waiting(i)),
@@ -1233,12 +1234,12 @@ function RetryButton({ item, call, busy }: { item: QueueItem; call: QueueCall; b
   return null;
 }
 
-// "Do it now": its worker starts in the back end, and the button says so while the command runs. `running`: the command
-// running on the item, if any; any of them disables the button.
+// "Do it now": its worker starts in the back end, and the button says so while the command runs and until the worker
+// runs. `running`: the command running on the item, if any; any of them disables the button.
 function StartNow({ item, call, running }: { item: QueueItem; call: QueueCall; running: string | undefined }) {
-  const starting = running === "start_queue_item_now";
+  const starting = running === "start_queue_item_now" || item.starting;
   return (
-    <button disabled={!!running} onClick={() => call("start_queue_item_now", { id: item.id })}>
+    <button disabled={!!running || item.starting} onClick={() => call("start_queue_item_now", { id: item.id })}>
       {starting ? "Starting…" : "Do it now"}
     </button>
   );

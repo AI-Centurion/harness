@@ -233,6 +233,11 @@ test("Do it now starts the item, and says Starting… while that command runs", 
   expect(btn("Do it now").disabled).toBe(false);
 });
 
+test("Do it now stays Starting… and disabled while the back end starts the item's worker", async () => {
+  await brief({ item: item({ id: 7, state: "queued", starting: true }) });
+  expect(btn("Starting…").disabled).toBe(true);
+});
+
 test("while any command runs on a queued item, its buttons and menus are disabled and Do it now keeps its name", async () => {
   await brief({ running: "hold_queue_item", projects: [project("p", "This one"), project("q", "Other")] });
   expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([

@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, SlotHooks};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -154,6 +154,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         waiting: None,
         waiting_since: None,
         step: None,
+        starting: false,
         agent_working: false,
         agent_asking: false,
         agent_blocked: None,
@@ -165,6 +166,13 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
     }
 }
 
+
+#[test]
+fn only_a_queued_item_whose_worker_do_it_now_is_starting_is_marked_starting() {
+    let mut items = [item(1, "p", "queued"), item(2, "p", "queued"), item(3, "p", "working")];
+    mark_starting(&mut items, &[1, 3].into_iter().collect());
+    assert_eq!(items.map(|i| i.starting), [true, false, false]);
+}
 
 #[test]
 fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work_on_its_branch() {

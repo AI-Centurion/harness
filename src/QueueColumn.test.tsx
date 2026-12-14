@@ -188,6 +188,20 @@ test("puts each item in its section", () => {
   expect(li(106).dataset.to).toBe("overnight");
 });
 
+test("a queued item whose worker is starting is under Working, says Starting, and cannot be dragged", () => {
+  show({ items: [item({ id: 201, state: "queued", starting: true }), item({ id: 202, state: "queued", overnight: true, starting: true }), item({ id: 203, state: "queued" })] });
+  const ids = (el: Element) => [...el.querySelectorAll("li")].map((l) => Number(l.dataset.id));
+  expect(ids(section("working"))).toEqual([201, 202]);
+  expect(ids(section("next"))).toEqual([203]);
+  expect(ids(section("overnight"))).toEqual([]);
+  expect(li(201).querySelector(".queue-state")!.textContent).toContain("Starting");
+  expect(li(201).querySelector(".queue-state .spinner")).not.toBeNull();
+  expect(li(203).querySelector(".queue-state")!.textContent).toContain("Queued");
+  expect(li(201).dataset.movable).toBeUndefined();
+  expect(li(201).dataset.to).toBeUndefined();
+  expect(li(203).dataset.movable).toBe("true");
+});
+
 test("sets how many of the project's items are worked on at a time", () => {
   const { p, rerender } = show({ limit: [2, 4] });
   const select = screen.getByRole("combobox", { name: /^Work in Progress Limit/ }) as HTMLSelectElement;
