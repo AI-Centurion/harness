@@ -832,7 +832,7 @@ function PrStatusLine({ status, depth, onOpenAgent }: { status: PrStatus; depth:
   const body = (
     <>
       <span className="spinner" aria-hidden="true" />
-      {agent && <AgentIcon label="Worker" number={agent.number} />}
+      {agent && <AgentIcon label="Worker" number={agent.number} name={agent.agentName} />}
       <span className="pr-status-text" title={text}>{text}</span>
     </>
   );
@@ -1041,7 +1041,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         name={w.label}
         intent={w.step ?? undefined}
         working={w.agent_working}
-        kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} />}
+        kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
         mark={w.waiting ? <SadPanda reason={w.waiting} /> : undefined}
         waiting={!w.agent_working}
         waitingLabel={describeWorkerWait(w)}
