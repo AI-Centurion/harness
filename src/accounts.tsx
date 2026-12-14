@@ -2,12 +2,29 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke, isRemote } from "./transport";
 import { PauseIcon, PlayIcon } from "./icons";
 import type { Settings } from "./settings";
+import type { Account, AccountKind } from "./util";
 
-// Saved at once, not with Settings' Save. The token goes from the password box to the Keychain and is never kept
-// in React state; only names come back.
+const DEEPSEEK_NOTE =
+  "Runs queue workers only, on DeepSeek's models. Automatic never picks it, and its model cannot read images. " +
+  "In a project set to it, triage, review and conversations run on Main login.";
+
+// A saved account's line: its name, then what Automatic does with it.
+function AccountName({ account, paused }: { account: Account; paused: boolean }) {
+  return (
+    <span>
+      {account.name}
+      {account.kind === "deepseek" && <span className="muted"> (DeepSeek: queue workers only)</span>}
+      {paused && <span className="muted"> (paused: Automatic skips it)</span>}
+    </span>
+  );
+}
+
+// Saved at once, not with Settings' Save. The token or API key goes from the password box to the Keychain and is
+// never kept in React state; only names and kinds come back.
 function ClaudeAccounts() {
-  const [names, setNames] = useState<string[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [name, setName] = useState("");
+  const [kind, setKind] = useState<AccountKind>("claude");
   const token = useRef<HTMLInputElement>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,9 +33,9 @@ function ClaudeAccounts() {
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [paused, setPaused] = useState<string[]>([]);
   const reload = () =>
-    Promise.all([invoke<string[]>("list_claude_accounts"), invoke<string[]>("list_paused_claude_accounts")]).then(
-      ([n, p]) => {
-        setNames(n);
+    Promise.all([invoke<Account[]>("list_claude_accounts"), invoke<string[]>("list_paused_claude_accounts")]).then(
+      ([a, p]) => {
+        setAccounts(a);
         setPaused(p);
       },
       (e) => setError(String(e)),
@@ -65,7 +82,7 @@ function ClaudeAccounts() {
   function add(e: FormEvent) {
     e.preventDefault();
     run(async () => {
-      await invoke("add_claude_account", { name, token: token.current?.value ?? "" });
+      await invoke("add_claude_account", { name, kind, token: token.current?.value ?? "" });
       if (token.current) token.current.value = "";
       setName("");
     });
@@ -74,29 +91,26 @@ function ClaudeAccounts() {
   if (isRemote)
     return (
       <div className="accounts">
-        <h3>Multiple Claude accounts</h3>
+        <h3>Accounts</h3>
         {automaticSwitch}
         <ul className="list accounts-list">
           <li className="settings-row">
             <span>Main login (the account signed in on this Mac)</span>
           </li>
-          {names.map((n) => (
-            <li key={n} className="settings-row">
-              <span>
-                {n}
-                {paused.includes(n) && <span className="muted"> (paused: Automatic skips it)</span>}
-              </span>
+          {accounts.map((a) => (
+            <li key={a.name} className="settings-row">
+              <AccountName account={a} paused={paused.includes(a.name)} />
             </li>
           ))}
         </ul>
         {error && <p className="error">{error}</p>}
-        <p className="muted">For security reasons, you can only add or remove Claude accounts in Harness on your Mac.</p>
+        <p className="muted">For security reasons, you can only add or remove accounts in Harness on your Mac.</p>
       </div>
     );
 
   return (
     <div className="accounts">
-      <h3>Multiple Claude accounts</h3>
+      <h3>Accounts</h3>
       {automaticSwitch}
       <p className="muted">With Automatic off, a project's sessions run on the account chosen in its settings.</p>
       <details className="muted">
@@ -117,11 +131,13 @@ function ClaudeAccounts() {
         <li className="settings-row">
           <span>Main login (the account signed in on this Mac)</span>
         </li>
-        {names.map((n) => (
+        {accounts.map(({ name: n, kind: k }) => (
           <li key={n} className="settings-row">
             {confirming === n ? (
               <>
-                <span>Remove {n} and delete its token from the Keychain?</span>
+                <span>
+                  Remove {n} and delete its {k === "deepseek" ? "API key" : "token"} from the Keychain?
+                </span>
                 <span className="accounts-confirm">
                   <button className="close" disabled={busy} onClick={() => run(() => invoke("remove_claude_account", { name: n }))}>
                     Remove
@@ -133,20 +149,19 @@ function ClaudeAccounts() {
               </>
             ) : (
               <>
-                <span>
-                  {n}
-                  {paused.includes(n) && <span className="muted"> (paused: Automatic skips it)</span>}
-                </span>
+                <AccountName account={{ name: n, kind: k }} paused={paused.includes(n)} />
                 <span className="accounts-confirm">
-                  <button
-                    className="close"
-                    aria-label={`${paused.includes(n) ? "Resume" : "Pause"} ${n}`}
-                    title={`${paused.includes(n) ? "Resume" : "Pause"} ${n}`}
-                    disabled={busy}
-                    onClick={() => run(() => invoke("set_claude_account_paused", { name: n, paused: !paused.includes(n) }))}
-                  >
-                    {paused.includes(n) ? <PlayIcon /> : <PauseIcon />}
-                  </button>
+                  {k === "claude" && (
+                    <button
+                      className="close"
+                      aria-label={`${paused.includes(n) ? "Resume" : "Pause"} ${n}`}
+                      title={`${paused.includes(n) ? "Resume" : "Pause"} ${n}`}
+                      disabled={busy}
+                      onClick={() => run(() => invoke("set_claude_account_paused", { name: n, paused: !paused.includes(n) }))}
+                    >
+                      {paused.includes(n) ? <PlayIcon /> : <PauseIcon />}
+                    </button>
+                  )}
                   <button className="close" aria-label={`Remove ${n}`} onClick={() => setConfirming(n)}>
                     Remove
                   </button>
@@ -157,12 +172,24 @@ function ClaudeAccounts() {
         ))}
       </ul>
       <form className="settings-row accounts-form" onSubmit={add}>
+        <select aria-label="Account kind" value={kind} disabled={busy} onChange={(e) => setKind(e.target.value as AccountKind)}>
+          <option value="claude">Claude</option>
+          <option value="deepseek">DeepSeek</option>
+        </select>
         <input aria-label="Account name" placeholder="Name" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} />
-        <input ref={token} type="password" aria-label="Token" placeholder="Token" autoComplete="off" spellCheck={false} />
+        <input
+          ref={token}
+          type="password"
+          aria-label={kind === "deepseek" ? "API key" : "Token"}
+          placeholder={kind === "deepseek" ? "API key" : "Token"}
+          autoComplete="off"
+          spellCheck={false}
+        />
         <button className="close" type="submit" disabled={busy || !name.trim()}>
           Add account
         </button>
       </form>
+      {kind === "deepseek" && <p className="muted">{DEEPSEEK_NOTE}</p>}
       {error && <p className="error">{error}</p>}
     </div>
   );

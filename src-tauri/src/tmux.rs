@@ -8,6 +8,8 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use crate::accounts::Login;
+
 /// In tests, answers every tmux call in place of a tmux server: `tmux_stdin` passes its commands as a third argument
 /// after `source-file -`.
 #[cfg(test)]
@@ -488,18 +490,23 @@ pub(crate) const AUTO_COMPACT_WINDOW: &str = "150000";
 /// the lowest it takes).
 pub(crate) const IDLE_COMPACT_MIN_TOKENS: &str = "100000";
 
-/// Sets the session's own environment (never the global one, so other sessions do not get it): `HARNESS_ACCOUNT`,
-/// `CLAUDE_CODE_OAUTH_TOKEN` for a saved account or none for the main login, and the compaction thresholds above.
-/// Sent on tmux's stdin, so the token is never on a command line. accounts.rs allows no `'` in a name or token.
-fn set_account(session: &str, account: &str, token: Option<&str>) -> Result<(), String> {
+/// Sets the session's own environment (never the global one, so other sessions do not get it): `HARNESS_ACCOUNT`, the
+/// compaction thresholds above, and the variables that sign in to `login`'s account. A variable the login unsets is
+/// marked with `-r`, so the session's next pane starts without it even when tmux's global environment has it.
+/// Sent on tmux's stdin, so the token or key is never on a command line. accounts.rs allows no `'` in a name, token
+/// or key.
+fn set_account(session: &str, login: &Login) -> Result<(), String> {
+    let account = &login.account;
     let mut commands = format!("set-environment -t '={session}' HARNESS_ACCOUNT '{account}'\n");
     commands += &format!("set-environment -t '={session}' CLAUDE_CODE_AUTO_COMPACT_WINDOW {AUTO_COMPACT_WINDOW}\n");
     commands += &format!("set-environment -t '={session}' CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS {IDLE_COMPACT_MIN_TOKENS}\n");
-    commands += &match token {
-        Some(t) => format!("set-environment -t '={session}' CLAUDE_CODE_OAUTH_TOKEN '{t}'\n"),
-        None => format!("set-environment -u -t '={session}' CLAUDE_CODE_OAUTH_TOKEN\n"),
-    };
-    tmux_stdin(&commands).map_err(|e| format!("Could not give the session the Claude account: {e}"))
+    for (name, value) in &login.env {
+        commands += &match value {
+            Some(v) => format!("set-environment -t '={session}' {name} '{v}'\n"),
+            None => format!("set-environment -r -t '={session}' {name}\n"),
+        };
+    }
+    tmux_stdin(&commands).map_err(|e| format!("Could not give the session the account: {e}"))
 }
 
 /// The account the session's next pane starts on, as `set_account` left it; None for a session started without one.
@@ -539,10 +546,10 @@ fn pane_command(shell: &str, command: &str) -> Vec<String> {
 }
 
 /// Creates a detached tmux session in `folder`, named `harness-cloud-<folder name>` with a number added if that name
-/// is taken, on `account`, and returns its name. It runs `claude --teleport <session ID>` when `text` is an existing
+/// is taken, signed in with `login`, and returns its name. It runs `claude --teleport <session ID>` when `text` is an existing
 /// cloud session's ID or claude.ai/code link (see `cloud_session_id`), else `claude --cloud <text>`, which starts a
 /// new cloud session on that task.
-pub fn start_cloud(folder: &str, text: &str, account: &str, token: Option<&str>) -> Result<String, String> {
+pub fn start_cloud(folder: &str, text: &str, login: &Login) -> Result<String, String> {
     let command = build_cloud_command(text)?;
     let path = Path::new(folder);
     if !path.is_dir() {
@@ -554,7 +561,7 @@ pub fn start_cloud(folder: &str, text: &str, account: &str, token: Option<&str>)
         // new-session refuses a taken name, so an existing session is never touched.
         let out = tmux(&["new-session", "-d", "-s", &name, "-c", folder])?;
         if out.status.success() {
-            return run_in_cloud_session(&name, account, token, &command).map(|_| name);
+            return run_in_cloud_session(&name, login, &command).map(|_| name);
         }
         let err = String::from_utf8_lossy(&out.stderr);
         if !err.contains("duplicate session") {
@@ -593,18 +600,18 @@ fn name_cloud_session(folder: &Path) -> String {
 
 /// Gives the new tmux session `name` the account, then runs `command` in its pane, leaving a shell after it; ends the
 /// session if either fails.
-fn run_in_cloud_session(name: &str, account: &str, token: Option<&str>, command: &str) -> Result<(), String> {
+fn run_in_cloud_session(name: &str, login: &Login, command: &str) -> Result<(), String> {
     // The pane's shell started before the environment was set, so it is started again, running the command.
     let target = format!("={name}:");
     let respawn = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), target], pane_command(&default_shell(), command)].concat();
-    set_account(name, account, token)
+    set_account(name, login)
         .and_then(|_| tmux_ok(&respawn.iter().map(String::as_str).collect::<Vec<_>>()))
         .inspect_err(|_| kill(name))
 }
 
-/// Starts a queue worker (queue.rs): `command` in a new detached session `name` in `folder`, on `account`, and
+/// Starts a queue worker (queue.rs): `command` in a new detached session `name` in `folder`, signed in with `login`, and
 /// returns its pane id. Unlike a cloud session's, no shell is left in the pane, so it closes when `claude` ends.
-pub fn start_worker(name: &str, folder: &str, account: &str, token: Option<&str>, command: &str) -> Result<String, String> {
+pub fn start_worker(name: &str, folder: &str, login: &Login, command: &str) -> Result<String, String> {
     // A debug build's workers get its prefix, so their names never meet the installed app's `queue-item-<id>`.
     let name = &if cfg!(debug_assertions) { format!("{PREFIX}{name}") } else { name.to_string() };
     tmux_ok(&["new-session", "-d", "-s", name, "-c", folder])?;
@@ -612,7 +619,7 @@ pub fn start_worker(name: &str, folder: &str, account: &str, token: Option<&str>
     let shell = default_shell();
     let run = || -> Result<String, String> {
         // The pane's shell started before the environment was set, so it is started again, running the command.
-        set_account(name, account, token)?;
+        set_account(name, login)?;
         tmux_ok(&["respawn-pane", "-k", "-t", &target, &shell, "-l", "-i", "-c", command])?;
         let out = tmux(&["display-message", "-p", "-t", &target, "#{pane_id}"])?;
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|p| out.status.success() && p.starts_with('%')).ok_or_else(|| "The worker ended as it started.".to_string())
@@ -620,11 +627,11 @@ pub fn start_worker(name: &str, folder: &str, account: &str, token: Option<&str>
     run().inspect_err(|_| kill(name))
 }
 
-/// Runs `command` afresh in a queue worker's pane `pane` of tmux session `session`, on `account`, as `start_worker`
+/// Runs `command` afresh in a queue worker's pane `pane` of tmux session `session`, signed in with `login`, as `start_worker`
 /// does: -k ends the Claude running there, and the new shell gets the session's environment as just set.
-pub fn restart(session: &str, pane: &str, account: &str, token: Option<&str>, command: &str) -> Result<(), String> {
+pub fn restart(session: &str, pane: &str, login: &Login, command: &str) -> Result<(), String> {
     check_pane(pane)?;
-    set_account(session, account, token)?;
+    set_account(session, login)?;
     tmux_ok(&["respawn-pane", "-k", "-t", pane, &default_shell(), "-l", "-i", "-c", command])
 }
 
@@ -656,13 +663,13 @@ pub fn assistant(folder: &str, start: &str, command: &str) -> Result<(), String>
         if assistant_started_under(start)? {
             return Ok(());
         }
-        set_account(ASSISTANT, crate::accounts::MAIN, None)?;
+        set_account(ASSISTANT, &Login::main())?;
         // -k ends the old Claude; the new shell gets the session's environment as just set.
         respawn_assistant(&format!("{command} --continue"))?;
     } else {
         tmux_ok(&["new-session", "-d", "-s", ASSISTANT, "-c", folder])?;
         // The pane's shell started before the environment was set, so it is started again, running the command.
-        set_account(ASSISTANT, crate::accounts::MAIN, None).and_then(|_| respawn_assistant(command)).inspect_err(|_| kill(ASSISTANT))?;
+        set_account(ASSISTANT, &Login::main()).and_then(|_| respawn_assistant(command)).inspect_err(|_| kill(ASSISTANT))?;
     }
     tmux_ok(&["set-option", "-t", &format!("={ASSISTANT}:"), ASSISTANT_START, start])
 }

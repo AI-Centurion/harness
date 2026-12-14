@@ -111,7 +111,7 @@ pub fn ask(app: &AppHandle, owner: &str, name: &str, text: &str) -> Result<(), S
         // An empty folder of its own, so it starts in no project.
         let folder = crate::commands::settings::data_dir(app)?.join("chat-claude");
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        crate::agent::start(NAME, &folder.to_string_lossy(), crate::accounts::MAIN, None, &command_line(&tools::chat_config_file(app)?.to_string_lossy(), owner), None)?;
+        crate::agent::start(NAME, &folder.to_string_lossy(), &crate::accounts::Login::main(), &command_line(&tools::chat_config_file(app)?.to_string_lossy(), owner), None)?;
         *started = true;
     }
     crate::agent::send(&h, &[], &format!("{name}: {text}"))

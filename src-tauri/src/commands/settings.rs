@@ -582,13 +582,14 @@ pub(crate) struct AccountUsage {
     active: bool,
 }
 
-/// Every account in Automatic's order, paused ones too, the main login first, with its last reported usage.
+/// Every Claude account in Automatic's order, paused ones too, the main login first, with its last reported usage.
+/// DeepSeek accounts have no Claude limits, so none is listed.
 #[tauri::command(async)]
 pub(crate) fn account_usage(app: AppHandle, db: State<Db>) -> Result<Vec<AccountUsage>, String> {
     let usage = usage_dir(&app)?;
     let now = usage::now();
     let (order, active) =
-        with_db(&db, |c| Ok((accounts::all_order(c)?, accounts::pick(c, Some(accounts::AUTO), &usage)?)))?;
+        with_db(&db, |c| Ok((accounts::claude_order(c)?, accounts::pick(c, Some(accounts::AUTO), &usage)?)))?;
     Ok(order
         .into_iter()
         .map(|account| {
@@ -656,10 +657,10 @@ pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool, ov
     })
 }
 
-/// Names of the saved Claude accounts, oldest first; never their tokens.
+/// The saved accounts' names and kinds, oldest first; never their tokens or keys.
 #[tauri::command(async)]
-pub(crate) fn list_claude_accounts(db: State<Db>) -> Result<Vec<String>, String> {
-    with_db(&db, accounts::names)
+pub(crate) fn list_claude_accounts(db: State<Db>) -> Result<Vec<accounts::Saved>, String> {
+    with_db(&db, accounts::saved)
 }
 
 /// Names of the saved Claude accounts that Automatic skips.
@@ -675,10 +676,10 @@ pub(crate) fn set_claude_account_paused(db: State<Db>, name: String, paused: boo
     with_db(&db, |c| accounts::set_paused(c, &name, paused))
 }
 
-/// Saves the token in the Keychain. Desktop window only: labelled Mac in access.rs.
+/// Saves the token, or a DeepSeek account's API key, in the Keychain. Desktop window only: labelled Mac in access.rs.
 #[tauri::command(async)]
-pub(crate) fn add_claude_account(db: State<Db>, name: String, token: String) -> Result<(), String> {
-    with_db(&db, |c| accounts::add(c, &name, &token))
+pub(crate) fn add_claude_account(db: State<Db>, name: String, kind: accounts::Kind, token: String) -> Result<(), String> {
+    with_db(&db, |c| accounts::add(c, &name, kind, &token))
 }
 
 /// Desktop window only: labelled Mac in access.rs.
@@ -750,7 +751,8 @@ pub(crate) fn set_automatic(db: State<Db>, on: bool) -> Result<(), String> {
     with_db(&db, |c| db::set_setting(c, db::AUTOMATIC, &on.to_string()))
 }
 
-/// Saves with `save` the account settings `project` already holds, once the account that now applies has its token.
+/// Saves with `save` the account settings `project` already holds, once the account that now applies has its token or
+/// API key.
 /// Workers and conversations take the account when they start; on Automatic, `queue::move_off_limits` moves them
 /// when it reaches a usage limit.
 fn apply_account(app: &AppHandle, project: &db::Project, save: impl FnOnce(&Connection) -> Result<(), String>) -> Result<(), String> {
@@ -758,7 +760,7 @@ fn apply_account(app: &AppHandle, project: &db::Project, save: impl FnOnce(&Conn
     let usage = usage_dir(app)?;
     let now_on = with_db(&db, |c| accounts::pick(c, project.choice(), &usage))?;
     // Read before anything changes, so a missing token leaves the project as it was.
-    accounts::token_for(&now_on)?;
+    accounts::login(&db, &now_on)?;
     with_db(&db, save)
 }
 

@@ -820,8 +820,17 @@ fn a_project_reads_its_links_in_order_and_its_settings() {
     assert_eq!(got.project_contexts, [folder("/b", None), folder("/a", Some("old"))]);
     assert_eq!(got.files, ["/z.md", "/y.md"]);
     assert_eq!(got.cloud_sessions, [folder("/c2", Some("t2")), folder("/c1", Some("t1"))]);
-    assert_eq!((got.account.as_deref(), got.production, got.dependabot_prs, got.queue), (Some("work"), true, false, 3));
+    assert_eq!((got.account.as_deref(), got.account_kind, got.production, got.dependabot_prs, got.queue), (Some("work"), crate::accounts::Kind::Claude, true, false, 3));
     assert_eq!(got.dependabot_overrides, HashMap::from([("/a".to_string(), true), ("/b".to_string(), false)]));
+}
+
+#[test]
+fn a_project_on_a_deepseek_account_says_so() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    set_setting(&conn, "claude_account_kinds", r#"{"ds":"deepseek"}"#).unwrap();
+    set_setting(&conn, &account_key(&p.id), "ds").unwrap();
+    assert_eq!(archive_project(&conn, &p.id).unwrap().account_kind, crate::accounts::Kind::DeepSeek);
 }
 
 #[test]

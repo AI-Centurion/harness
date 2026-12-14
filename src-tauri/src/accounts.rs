@@ -1,19 +1,23 @@
-//! Extra Claude accounts. Their names live in the settings table; their tokens (from `claude setup-token`) live
-//! only in the macOS Keychain, written and read through `/usr/bin/security` with the token on its stdin or stdout,
-//! never on a command line, where other processes could read it. No Tauri.
+//! Extra accounts: Claude accounts, and DeepSeek accounts that queue workers can run on. Their names live in the
+//! settings table; their secrets (a Claude token from `claude setup-token`, or a DeepSeek API key) live only in the
+//! macOS Keychain, written and read through `/usr/bin/security` with the secret on its stdin or stdout, never on a
+//! command line, where other processes could read it. No Tauri.
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 
 use crate::db;
 
-const SERVICE: &str = "dev.harness.desktop.claude-token";
 const SECURITY: &str = "/usr/bin/security";
 /// Settings key of the saved names, a JSON array in the order they were added.
 const NAMES: &str = "claude_accounts";
+/// Settings key of the saved accounts' kinds, a JSON object of name to kind; a name not in it is a Claude account.
+const KINDS: &str = "claude_account_kinds";
 /// Settings key of the paused names, a JSON array: saved accounts Automatic skips.
 const PAUSED: &str = "claude_accounts_paused";
 /// The main login where an account name is expected (`tmux::start_worker`, usage.rs); a name cannot hold `@`.
@@ -28,15 +32,53 @@ impl db::Project {
     }
 }
 
-/// Automatic's order: the main login, then the saved accounts not paused, as Settings lists them.
-pub fn order(c: &Connection) -> Result<Vec<String>, String> {
-    let paused = paused(c)?;
-    Ok(all_order(c)?.into_iter().filter(|n| !paused.contains(n)).collect())
+/// What a saved account signs in to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Claude,
+    /// DeepSeek's Anthropic-compatible API: queue workers only, never picked by Automatic.
+    DeepSeek,
 }
 
-/// The main login, then every saved account, paused or not.
-pub fn all_order(c: &Connection) -> Result<Vec<String>, String> {
-    Ok(std::iter::once(MAIN.to_string()).chain(names(c)?).collect())
+impl Kind {
+    /// The Keychain service its secrets are saved under.
+    fn service(self) -> &'static str {
+        match self {
+            Kind::Claude => "dev.harness.desktop.claude-token",
+            Kind::DeepSeek => "dev.harness.desktop.deepseek-key",
+        }
+    }
+
+    /// The provider's name, for messages.
+    fn label(self) -> &'static str {
+        match self {
+            Kind::Claude => "Claude",
+            Kind::DeepSeek => "DeepSeek",
+        }
+    }
+
+    /// What its secret is called, for messages.
+    fn secret_name(self) -> &'static str {
+        match self {
+            Kind::Claude => "token",
+            Kind::DeepSeek => "API key",
+        }
+    }
+}
+
+/// Automatic's order: the main login, then the saved Claude accounts not paused, as Settings lists them. DeepSeek
+/// accounts are left out: a project runs on one only when it is chosen for that project.
+pub fn order(c: &Connection) -> Result<Vec<String>, String> {
+    let paused = paused(c)?;
+    Ok(claude_order(c)?.into_iter().filter(|n| !paused.contains(n)).collect())
+}
+
+/// The main login, then every saved Claude account, paused or not.
+pub fn claude_order(c: &Connection) -> Result<Vec<String>, String> {
+    let claude = saved(c)?.into_iter().filter(|s| s.kind == Kind::Claude).map(|s| s.name);
+    Ok(std::iter::once(MAIN.to_string()).chain(claude).collect())
 }
 
 /// The account a project's session starts on for its saved choice (`None` or "" for the main login): for Automatic,
@@ -57,9 +99,134 @@ pub fn pick(c: &Connection, choice: Option<&str>, usage: &Path) -> Result<String
     })
 }
 
-/// The token for `account`, None for the main login.
-pub fn token_for(account: &str) -> Result<Option<String>, String> {
-    (account != MAIN).then(|| token(account)).transpose()
+/// `pick`'s account, or the main login when that is a DeepSeek account: for the sessions that always run on Claude
+/// (the triager, the pull request judge, the context mapper, conversations and cloud sessions).
+pub fn pick_claude(c: &Connection, choice: Option<&str>, usage: &Path) -> Result<String, String> {
+    let account = pick(c, choice, usage)?;
+    Ok(if kind(c, &account)? == Kind::DeepSeek { MAIN.into() } else { account })
+}
+
+/// The environment variables a session sets, each with its value, or None to unset it.
+pub type Env = Vec<(&'static str, Option<String>)>;
+
+/// An account a session starts on: its name (`MAIN` for the main login), its kind, and the variables that sign the
+/// session in to it (`env`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Login {
+    pub account: String,
+    pub kind: Kind,
+    pub env: Env,
+}
+
+impl Login {
+    pub fn main() -> Login {
+        Login::new(MAIN, Kind::Claude, None)
+    }
+
+    /// The login of `account`, of `kind`, with its token or key `secret` (None for the main login).
+    pub fn new(account: &str, kind: Kind, secret: Option<&str>) -> Login {
+        Login { account: account.into(), kind, env: env(kind, secret) }
+    }
+
+    /// Sets and unsets `env` on `cmd`.
+    pub fn apply(&self, cmd: &mut Command) {
+        for (name, value) in &self.env {
+            match value {
+                Some(v) => cmd.env(name, v),
+                None => cmd.env_remove(name),
+            };
+        }
+    }
+}
+
+/// The session's account kind, set for a DeepSeek session only; usage.rs writes no usage for one.
+pub const KIND_VAR: &str = "HARNESS_ACCOUNT_KIND";
+const DEEPSEEK_URL: &str = "https://api.deepseek.com/anthropic";
+/// DeepSeek's models (api-docs.deepseek.com, "Anthropic API"): opus and fable run on the first, sonnet, haiku and
+/// subagents on the second.
+const DEEPSEEK_PRO: &str = "deepseek-v4-pro";
+const DEEPSEEK_FLASH: &str = "deepseek-flash";
+/// The variables a DeepSeek session sets, which every other session unsets so none comes from the parent's environment.
+const DEEPSEEK_VARS: [&str; 8] = [
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+    KIND_VAR,
+];
+
+/// The variables that sign a session in: for a DeepSeek account with its API key `secret`, DeepSeek's base URL, the key
+/// and the model map, with no Claude token or Anthropic key, which would be sent to DeepSeek; for a Claude account
+/// with its token `secret`, or the main login with none, the token or no token, and none of DeepSeek's variables.
+/// Claude Code reads `ANTHROPIC_DEFAULT_FABLE_MODEL` for `--model fable`, so a fable item needs no other model.
+fn env(kind: Kind, secret: Option<&str>) -> Env {
+    let set = |name, value: &str| (name, Some(value.to_string()));
+    match (kind, secret) {
+        (Kind::DeepSeek, Some(key)) => vec![
+            set("ANTHROPIC_BASE_URL", DEEPSEEK_URL),
+            set("ANTHROPIC_AUTH_TOKEN", key),
+            set("ANTHROPIC_DEFAULT_FABLE_MODEL", DEEPSEEK_PRO),
+            set("ANTHROPIC_DEFAULT_OPUS_MODEL", DEEPSEEK_PRO),
+            set("ANTHROPIC_DEFAULT_SONNET_MODEL", DEEPSEEK_FLASH),
+            set("ANTHROPIC_DEFAULT_HAIKU_MODEL", DEEPSEEK_FLASH),
+            set("CLAUDE_CODE_SUBAGENT_MODEL", DEEPSEEK_FLASH),
+            set(KIND_VAR, "deepseek"),
+            ("CLAUDE_CODE_OAUTH_TOKEN", None),
+            ("ANTHROPIC_API_KEY", None),
+            ("ANTHROPIC_MODEL", None),
+        ],
+        (_, token) => std::iter::once(("CLAUDE_CODE_OAUTH_TOKEN", token.map(String::from))).chain(DEEPSEEK_VARS.map(|v| (v, None))).collect(),
+    }
+}
+
+/// The login of `account`: the main login's for `MAIN`, else the saved account's, its kind read from the database and
+/// its secret from the Keychain. The database is let go first, as the Keychain can wait on the user.
+pub fn login(db: &crate::Db, account: &str) -> Result<Login, String> {
+    let kind = crate::with_db(db, |c| kind(c, account))?;
+    login_as(account, kind)
+}
+
+fn login_as(account: &str, kind: Kind) -> Result<Login, String> {
+    if account == MAIN {
+        return Ok(Login::main());
+    }
+    Ok(Login::new(account, kind, Some(&secret(account, kind)?)))
+}
+
+/// A saved account as Settings lists it.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Saved {
+    pub name: String,
+    pub kind: Kind,
+}
+
+/// The saved accounts with their kinds, oldest first.
+pub fn saved(c: &Connection) -> Result<Vec<Saved>, String> {
+    let kinds = kinds(c)?;
+    Ok(names(c)?.into_iter().map(|name| Saved { kind: kinds.get(&name).copied().unwrap_or_default(), name }).collect())
+}
+
+/// Each saved account's kind, by name; a name not in it is a Claude account.
+pub fn kinds(c: &Connection) -> Result<HashMap<String, Kind>, String> {
+    let saved = db::get_setting(c, KINDS)?;
+    Ok(saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()?.unwrap_or_default())
+}
+
+/// `account`'s kind: Claude for the main login and for a name saved without one.
+pub fn kind(c: &Connection, account: &str) -> Result<Kind, String> {
+    Ok(kinds(c)?.get(account).copied().unwrap_or_default())
+}
+
+fn set_kind(c: &Connection, name: &str, kind: Option<Kind>) -> Result<(), String> {
+    let mut all = kinds(c)?;
+    match kind {
+        Some(Kind::DeepSeek) => all.insert(name.into(), Kind::DeepSeek),
+        _ => all.remove(name),
+    };
+    db::set_setting(c, KINDS, &serde_json::to_string(&all).map_err(|e| e.to_string())?)
 }
 
 pub fn names(c: &Connection) -> Result<Vec<String>, String> {
@@ -99,23 +266,28 @@ fn validate_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
-/// Trims `token` and checks it looks like one: 20 to 500 of the characters tokens are made of. The error never
-/// contains the token.
-fn validate_token(token: &str) -> Result<&str, String> {
-    let token = token.trim();
-    if token.is_empty() {
-        return Err("Paste the token.".into());
+/// Trims `secret` and checks it looks like one of `kind`'s: a Claude token is 20 to 500 of the characters tokens are
+/// made of, a DeepSeek API key 20 to 200 letters, digits, `-` or `_`. The error never contains the secret.
+fn validate_secret(kind: Kind, secret: &str) -> Result<&str, String> {
+    let secret = secret.trim();
+    let (max, extra, hint): (_, &[u8], _) = match kind {
+        Kind::Claude => (500, b"-_.~+/=", "the whole token `claude setup-token` prints"),
+        Kind::DeepSeek => (200, b"-_", "the whole API key DeepSeek's platform shows when you create it"),
+    };
+    if secret.is_empty() {
+        return Err(format!("Paste the {}.", kind.secret_name()));
     }
-    if !(20..=500).contains(&token.len()) || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~+/=".contains(&b)) {
-        return Err("That does not look like a token. Copy the whole token `claude setup-token` prints, and nothing else.".into());
+    if !(20..=max).contains(&secret.len()) || !secret.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b)) {
+        return Err(format!("That does not look like a {} {}. Copy {hint}, and nothing else.", kind.label(), kind.secret_name()));
     }
-    Ok(token)
+    Ok(secret)
 }
 
-/// Saves the token in the Keychain under `name`, then adds `name` to the list.
-pub fn add(c: &Connection, name: &str, token: &str) -> Result<(), String> {
+/// Saves `secret`, a Claude token or a DeepSeek API key as `kind` says, in the Keychain under `name`, then adds
+/// `name` to the list.
+pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), String> {
     let name = validate_name(name)?;
-    let token = validate_token(token)?;
+    let token = validate_secret(kind, secret)?;
     let mut list = names(c)?;
     if list.iter().any(|n| n.eq_ignore_ascii_case(name)) {
         return Err(format!("There is already an account named {name}."));
@@ -129,12 +301,13 @@ pub fn add(c: &Connection, name: &str, token: &str) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
     // -U replaces an item a removal left behind.
-    let line = format!("add-generic-password -U -s \"{SERVICE}\" -a \"{name}\" -w \"{token}\"\n");
+    let line = format!("add-generic-password -U -s \"{}\" -a \"{name}\" -w \"{token}\"\n", kind.service());
     let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
     let ok = child.wait().map(|s| s.success()).unwrap_or(false);
     if !ok || !matches!(written, Some(Ok(()))) {
-        return Err("The Keychain did not save the token.".into());
+        return Err(format!("The Keychain did not save the {}.", kind.secret_name()));
     }
+    set_kind(c, name, Some(kind))?;
     list.push(name.to_string());
     save_names(c, &list)
 }
@@ -154,32 +327,36 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
             if users.len() == 1 { "it" } else { "them" },
         ));
     }
+    let kind = kind(c, name)?;
     let out = Command::new(SECURITY)
-        .args(["delete-generic-password", "-s", SERVICE, "-a", name])
+        .args(["delete-generic-password", "-s", kind.service(), "-a", name])
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
     // 44: no such item, which is the state wanted.
     if !out.status.success() && out.status.code() != Some(44) {
-        return Err("The Keychain did not delete the token.".into());
+        return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
     }
     if paused(c)?.iter().any(|n| n == name) {
         set_paused(c, name, false)?;
     }
+    set_kind(c, name, None)?;
     let list: Vec<String> = names(c)?.into_iter().filter(|n| n != name).collect();
     save_names(c, &list)
 }
 
-/// The account's token, read from the Keychain; an error naming the account if it is not there.
-pub fn token(name: &str) -> Result<String, String> {
+/// The account's token or API key, read from the Keychain; an error naming the account if it is not there.
+fn secret(name: &str, kind: Kind) -> Result<String, String> {
     let missing = || {
         format!(
-            "The token of the Claude account {name} is not in the Keychain, so the session was not started. \
-             Switch the project to another account in its settings, or remove the account in Settings and add it again."
+            "The {} of the {} account {name} is not in the Keychain, so the session was not started. \
+             Switch the project to another account in its settings, or remove the account in Settings and add it again.",
+            kind.secret_name(),
+            kind.label()
         )
     };
     let out = Command::new(SECURITY)
-        .args(["find-generic-password", "-s", SERVICE, "-a", name, "-w"])
+        .args(["find-generic-password", "-s", kind.service(), "-a", name, "-w"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -189,12 +366,17 @@ pub fn token(name: &str) -> Result<String, String> {
     if !out.status.success() {
         return Err(missing());
     }
-    validate_token(&token).map(String::from).map_err(|_| missing())
+    validate_secret(kind, &token).map(String::from).map_err(|_| missing())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A made-up DeepSeek key, built at run time so secret scanners do not take it for a real one.
+    fn fake_key() -> String {
+        format!("sk-{}", "0123456789abcdef".repeat(2))
+    }
 
     #[test]
     fn a_paused_account_leaves_the_order_but_not_the_full_list() {
@@ -202,9 +384,152 @@ mod tests {
         save_names(&c, &["a".into(), "b".into()]).unwrap();
         set_paused(&c, "a", true).unwrap();
         assert_eq!(order(&c).unwrap(), [MAIN, "b"]);
-        assert_eq!(all_order(&c).unwrap(), [MAIN, "a", "b"]);
+        assert_eq!(claude_order(&c).unwrap(), [MAIN, "a", "b"]);
         assert!(set_paused(&c, MAIN, true).is_err());
         set_paused(&c, "a", false).unwrap();
         assert_eq!(order(&c).unwrap(), [MAIN, "a", "b"]);
+    }
+
+    /// A database with saved accounts `a` (Claude, saved before kinds were) and `ds` (DeepSeek).
+    fn with_deepseek() -> Connection {
+        let c = db::open(":memory:").unwrap();
+        save_names(&c, &["a".into(), "ds".into()]).unwrap();
+        set_kind(&c, "ds", Some(Kind::DeepSeek)).unwrap();
+        c
+    }
+
+    #[test]
+    fn a_deepseek_account_is_never_in_automatics_order() {
+        let c = with_deepseek();
+        assert_eq!(order(&c).unwrap(), [MAIN, "a"]);
+        assert_eq!(claude_order(&c).unwrap(), [MAIN, "a"]);
+        let usage = std::env::temp_dir().join(format!("harness-accounts-{}", std::process::id()));
+        assert_eq!(pick(&c, Some(AUTO), &usage).unwrap(), MAIN);
+        // Chosen for a project by name, it is the one the project runs on.
+        assert_eq!(pick(&c, Some("ds"), &usage).unwrap(), "ds");
+    }
+
+    #[test]
+    fn saved_accounts_carry_their_kind_and_a_name_without_one_is_claude() {
+        let c = with_deepseek();
+        assert_eq!(saved(&c).unwrap(), [Saved { name: "a".into(), kind: Kind::Claude }, Saved { name: "ds".into(), kind: Kind::DeepSeek }]);
+        assert_eq!(kind(&c, MAIN).unwrap(), Kind::Claude);
+        assert_eq!(kind(&c, "a").unwrap(), Kind::Claude);
+        assert_eq!(kind(&c, "ds").unwrap(), Kind::DeepSeek);
+        // Only DeepSeek accounts are written down; forgetting one makes the name Claude again.
+        assert_eq!(db::get_setting(&c, KINDS).unwrap().as_deref(), Some(r#"{"ds":"deepseek"}"#));
+        set_kind(&c, "ds", None).unwrap();
+        assert_eq!(kind(&c, "ds").unwrap(), Kind::Claude);
+        assert_eq!(db::get_setting(&c, KINDS).unwrap().as_deref(), Some("{}"));
+        db::set_setting(&c, KINDS, "not json").unwrap();
+        assert!(kinds(&c).is_err());
+    }
+
+    #[test]
+    fn the_sessions_that_run_on_claude_take_the_main_login_for_a_deepseek_choice() {
+        let c = with_deepseek();
+        let usage = std::env::temp_dir().join(format!("harness-accounts-{}", std::process::id()));
+        assert_eq!(pick_claude(&c, Some("ds"), &usage).unwrap(), MAIN);
+        assert_eq!(pick_claude(&c, Some("a"), &usage).unwrap(), "a");
+        assert_eq!(pick_claude(&c, None, &usage).unwrap(), MAIN);
+        assert_eq!(pick_claude(&c, Some(AUTO), &usage).unwrap(), MAIN);
+    }
+
+    const DEEPSEEK_UNSET: [&str; 8] = [
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_DEFAULT_FABLE_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+        "HARNESS_ACCOUNT_KIND",
+    ];
+
+    #[test]
+    fn the_main_login_unsets_the_claude_token_and_every_deepseek_variable() {
+        let want: Env = std::iter::once(("CLAUDE_CODE_OAUTH_TOKEN", None)).chain(DEEPSEEK_UNSET.map(|v| (v, None))).collect();
+        assert_eq!(Login::main(), Login { account: MAIN.into(), kind: Kind::Claude, env: want });
+    }
+
+    #[test]
+    fn a_claude_account_sets_its_token_and_unsets_every_deepseek_variable() {
+        let want: Env = std::iter::once(("CLAUDE_CODE_OAUTH_TOKEN", Some("tok".to_string()))).chain(DEEPSEEK_UNSET.map(|v| (v, None))).collect();
+        assert_eq!(Login::new("a", Kind::Claude, Some("tok")).env, want);
+    }
+
+    #[test]
+    fn a_deepseek_account_points_claude_code_at_deepseek_with_its_key_and_models() {
+        let some = |v: &str| Some(v.to_string());
+        let want: Env = vec![
+            ("ANTHROPIC_BASE_URL", some("https://api.deepseek.com/anthropic")),
+            ("ANTHROPIC_AUTH_TOKEN", some("key")),
+            ("ANTHROPIC_DEFAULT_FABLE_MODEL", some("deepseek-v4-pro")),
+            ("ANTHROPIC_DEFAULT_OPUS_MODEL", some("deepseek-v4-pro")),
+            ("ANTHROPIC_DEFAULT_SONNET_MODEL", some("deepseek-flash")),
+            ("ANTHROPIC_DEFAULT_HAIKU_MODEL", some("deepseek-flash")),
+            ("CLAUDE_CODE_SUBAGENT_MODEL", some("deepseek-flash")),
+            ("HARNESS_ACCOUNT_KIND", some("deepseek")),
+            ("CLAUDE_CODE_OAUTH_TOKEN", None),
+            ("ANTHROPIC_API_KEY", None),
+            ("ANTHROPIC_MODEL", None),
+        ];
+        assert_eq!(Login::new("ds", Kind::DeepSeek, Some("key")).env, want);
+    }
+
+    #[test]
+    fn apply_sets_and_removes_the_logins_variables_on_a_command() {
+        let mut cmd = Command::new("true");
+        Login::new("a", Kind::Claude, Some("tok")).apply(&mut cmd);
+        let envs: HashMap<_, _> = cmd.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned()))).collect();
+        assert_eq!(envs["CLAUDE_CODE_OAUTH_TOKEN"].as_deref(), Some("tok"));
+        assert_eq!(envs["ANTHROPIC_BASE_URL"], None);
+        assert_eq!(envs.len(), 9);
+    }
+
+    #[test]
+    fn the_main_login_is_read_from_no_keychain() {
+        let db = std::sync::Mutex::new(db::open(":memory:").unwrap());
+        assert_eq!(login(&db, MAIN).unwrap(), Login::main());
+    }
+
+    #[test]
+    fn a_missing_secret_names_the_accounts_provider() {
+        let db = std::sync::Mutex::new(with_deepseek());
+        let name = format!("harness-test-missing-{}", std::process::id());
+        save_names(&db.lock().unwrap(), &[name.clone()]).unwrap();
+        let err = login(&db, &name).unwrap_err();
+        assert!(err.starts_with(&format!("The token of the Claude account {name} is not in the Keychain")), "{err}");
+        set_kind(&db.lock().unwrap(), &name, Some(Kind::DeepSeek)).unwrap();
+        let err = login(&db, &name).unwrap_err();
+        assert!(err.starts_with(&format!("The API key of the DeepSeek account {name} is not in the Keychain")), "{err}");
+    }
+
+    #[test]
+    fn a_claude_token_and_a_deepseek_key_each_get_their_own_check() {
+        let token = "sk-ant-oat01-abc~+/=.0123456789";
+        assert_eq!(validate_secret(Kind::Claude, &format!("  {token}\n")), Ok(token));
+        assert_eq!(validate_secret(Kind::Claude, " "), Err("Paste the token.".into()));
+        let not_token = "That does not look like a Claude token. Copy the whole token `claude setup-token` prints, and nothing else.";
+        assert_eq!(validate_secret(Kind::Claude, "short"), Err(not_token.into()));
+        assert_eq!(validate_secret(Kind::Claude, &"a".repeat(501)), Err(not_token.into()));
+        assert_eq!(validate_secret(Kind::Claude, &"a".repeat(500)).map(str::len), Ok(500));
+        let key = fake_key();
+        assert_eq!(validate_secret(Kind::DeepSeek, &key), Ok(key.as_str()));
+        assert_eq!(validate_secret(Kind::DeepSeek, ""), Err("Paste the API key.".into()));
+        let not_key = "That does not look like a DeepSeek API key. Copy the whole API key DeepSeek's platform shows when you create it, and nothing else.";
+        // A Claude token's other characters are not in a DeepSeek key, and its length limit is lower.
+        assert_eq!(validate_secret(Kind::DeepSeek, token), Err(not_key.into()));
+        assert_eq!(validate_secret(Kind::DeepSeek, &"a".repeat(201)), Err(not_key.into()));
+        assert_eq!(validate_secret(Kind::DeepSeek, "sk-short"), Err(not_key.into()));
+    }
+
+    #[test]
+    fn add_checks_the_name_and_secret_before_the_keychain() {
+        let c = db::open(":memory:").unwrap();
+        assert_eq!(add(&c, "ds", Kind::DeepSeek, "not a key"), Err("That does not look like a DeepSeek API key. Copy the whole API key DeepSeek's platform shows when you create it, and nothing else.".into()));
+        save_names(&c, &["DS".into()]).unwrap();
+        assert_eq!(add(&c, "ds", Kind::DeepSeek, &fake_key()), Err("There is already an account named ds.".into()));
+        assert_eq!(saved(&c).unwrap(), [Saved { name: "DS".into(), kind: Kind::Claude }]);
     }
 }

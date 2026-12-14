@@ -883,7 +883,7 @@ describe("project actions", () => {
     vi.mocked(invoke).mockImplementation(async (cmd, args) => {
       if (ACTIONS.includes(cmd)) return (pending[cmd] = later()).promise;
       if (cmd === "get_project_settings") return { instructions: "" };
-      if (cmd === "list_claude_accounts") return ["work"];
+      if (cmd === "list_claude_accounts") return [{ name: "work", kind: "claude" }];
       if (cmd === "save_project_settings") return null;
       return base(cmd, args);
     });
@@ -1030,7 +1030,7 @@ describe("project actions", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Project settings…" }));
     await screen.findByRole("option", { name: "work" });
   }
-  const accountPicker = () => screen.getByRole("combobox", { name: /Claude account/ }) as HTMLSelectElement;
+  const accountPicker = () => screen.getByRole("combobox", { name: /^Account/ }) as HTMLSelectElement;
   const dependabot = () => screen.getByRole("checkbox", { name: /Show Dependabot/ }) as HTMLInputElement;
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
   const accountTag = () => rowOf("Alpha").querySelector(".account-tag")?.textContent ?? null;
@@ -1065,6 +1065,14 @@ describe("project actions", () => {
     expect(screen.getByText("There is no saved account named x.")).toBeTruthy();
     expect(accountTag()).toBe("work");
     expect(accountPicker().disabled).toBe(false);
+  });
+
+  test("the account under a project's name names its provider in the tooltip", async () => {
+    serveActions({ projects: [project("p1", "Alpha", { account: "ds", account_kind: "deepseek" }), project("p2", "Beta", { account: "work" })] });
+    render(<App />);
+    await screen.findAllByText("Alpha");
+    expect(rowOf("Alpha").querySelector(".account-tag")?.getAttribute("title")).toBe("On the DeepSeek account ds");
+    expect(rowOf("Beta").querySelector(".account-tag")?.getAttribute("title")).toBe("On the Claude account work");
   });
 
   test("choosing Automatic in the dialog turns the menu's switch on at once", async () => {

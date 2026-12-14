@@ -252,10 +252,11 @@ fn base_name(path: &str) -> &str {
 /// Runs the mapper in `context` on `message`, returning the (path, description) pairs it wrote.
 fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<Vec<(String, String)>, String> {
     let db = app.state::<Db>();
-    let token = with_db(&db, |c| {
+    let account = with_db(&db, |c| {
         let choice = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).and_then(|p| p.choice().map(String::from));
-        accounts::token_for(&accounts::pick(c, choice.as_deref(), &crate::commands::settings::usage_dir(app)?)?)
+        accounts::pick_claude(c, choice.as_deref(), &crate::commands::settings::usage_dir(app)?)
     })?;
+    let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::MAPPER))?;
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home, &me.name))?.to_string();
@@ -284,9 +285,7 @@ fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<V
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(t) = &token {
-        cmd.env("CLAUDE_CODE_OAUTH_TOKEN", t);
-    }
+    login.apply(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         use std::io::Write;

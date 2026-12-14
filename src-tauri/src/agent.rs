@@ -8,6 +8,7 @@ use claude_codes::{
     TextBlock, ToolPermissionRequest,
 };
 use rusqlite::Connection;
+use crate::accounts::{Kind, Login};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -48,11 +49,11 @@ pub(crate) fn outbox(handle: &str) -> Result<PathBuf, String> {
     Ok(dir(handle)?.join("outbox.jsonl"))
 }
 
-/// Starts agent `name` in `folder` on `account` (`token` for a saved account, None for the main login), running
+/// Starts agent `name` in `folder` signed in with `login`, running
 /// `command`: a `claude …` command line (without `exec`), to which the stream-json flags are added. The inbox starts
 /// afresh with `initialize`, then `first` as a user message if given; the outbox is appended to, so an offset into it
 /// stays good across restarts. Returns the agent's handle.
-pub fn start(name: &str, folder: &str, account: &str, token: Option<&str>, command: &str, first: Option<&str>) -> Result<String, String> {
+pub fn start(name: &str, folder: &str, login: &Login, command: &str, first: Option<&str>) -> Result<String, String> {
     let handle = format!("{PREFIX}{name}");
     let dir = dir(&handle)?;
     if alive(&handle) {
@@ -61,9 +62,11 @@ pub fn start(name: &str, folder: &str, account: &str, token: Option<&str>, comma
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     write_first_inbox(&dir, first)?;
     let script = compose_claude_script(&dir, command)?;
-    let mut child = prepare_claude_process(&script, folder, account, token, &handle).spawn().map_err(|e| format!("Could not start claude: {e}"))?;
+    let mut child = prepare_claude_process(&script, folder, login, &handle).spawn().map_err(|e| format!("Could not start claude: {e}"))?;
     std::fs::write(dir.join("pid"), child.id().to_string()).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("account"), account).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("account"), &login.account).map_err(|e| e.to_string())?;
+    let kind = serde_json::to_string(&login.kind).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("kind"), kind).map_err(|e| e.to_string())?;
     // Reaped here, so an ended agent is not left a zombie that `alive` would count.
     std::thread::spawn(move || child.wait());
     Ok(handle)
@@ -88,9 +91,8 @@ fn compose_claude_script(dir: &Path, command: &str) -> Result<String, String> {
     Ok(format!("tail -n +1 -f {} | claude {} >> {} 2>> {}; kill -TERM 0", quoted("inbox.jsonl"), args(claude_args), quoted("outbox.jsonl"), quoted("stderr.log")))
 }
 
-/// `/bin/sh` running `script` in `folder` as a process group of its own, signed in with `token` (the main login when
-/// None).
-fn prepare_claude_process(script: &str, folder: &str, account: &str, token: Option<&str>, handle: &str) -> Command {
+/// `/bin/sh` running `script` in `folder` as a process group of its own, signed in with `login`.
+fn prepare_claude_process(script: &str, folder: &str, login: &Login, handle: &str) -> Command {
     let mut process = Command::new("/bin/sh");
     process.args(["-c", script])
         .current_dir(folder)
@@ -98,16 +100,13 @@ fn prepare_claude_process(script: &str, folder: &str, account: &str, token: Opti
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0)
-        .env("HARNESS_ACCOUNT", account)
+        .env("HARNESS_ACCOUNT", &login.account)
         // How `harness queue add` and the other commands find the item they run for (main.rs `caller_pane`).
         .env("HARNESS_PANE", handle)
         .env_remove("TMUX_PANE")
         .env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::tmux::AUTO_COMPACT_WINDOW)
         .env("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", crate::tmux::IDLE_COMPACT_MIN_TOKENS);
-    match token {
-        Some(t) => process.env("CLAUDE_CODE_OAUTH_TOKEN", t),
-        None => process.env_remove("CLAUDE_CODE_OAUTH_TOKEN"),
-    };
+    login.apply(&mut process);
     process
 }
 
@@ -120,6 +119,12 @@ fn args(claude: &str) -> String {
 /// The account agent `handle` was last started on.
 pub fn account(handle: &str) -> Option<String> {
     std::fs::read_to_string(dir(handle).ok()?.join("account")).ok()
+}
+
+/// The kind of the account agent `handle` was last started on: Claude when the agent predates the `kind` file.
+fn kind(handle: &str) -> Kind {
+    let saved = dir(handle).ok().and_then(|d| std::fs::read_to_string(d.join("kind")).ok());
+    saved.and_then(|k| serde_json::from_str(&k).ok()).unwrap_or_default()
 }
 
 /// The agent's process group, if it is still running. The group leader's command line must name the agent's inbox,
@@ -372,9 +377,13 @@ fn tail(handle: &str) {
 /// Writes the account's usage from the last `rate_limit_event` of a read: `claude -p` never runs the status line that
 /// writes it in a terminal. The first read after the app starts reads the whole outbox, so an event whose five-hour
 /// window has reset already is old and left out, not to overwrite newer numbers another agent on the account wrote.
+/// A DeepSeek agent writes none: DeepSeek has no Claude usage windows.
 // shortcut: an old event whose window has not reset yet still overwrites until the next request; compare with the file if that shows.
 fn record_usage(handle: &str, limits: Option<(Option<Value>, Option<Value>)>) {
     let (Some((five, seven)), Some(dir), Some(account)) = (limits, USAGE.get(), account(handle)) else { return };
+    if kind(handle) == Kind::DeepSeek {
+        return;
+    }
     let ended = five.as_ref().and_then(|w| w["resets_at"].as_u64()).is_some_and(|t| t <= crate::usage::now());
     if !ended {
         crate::usage::record(dir, account.trim(), five, seven);

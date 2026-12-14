@@ -507,8 +507,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let me = with_db(&db, |c| personas::role(c, personas::TRIAGER))?;
     let home_dir = home(app)?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
-    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
-    let token = accounts::token_for(&account)?;
+    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let login = accounts::login(&db, &account)?;
     let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
     let plugin = crate::plugin_dir(app);
@@ -581,9 +581,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         if m + 1 < tmux::MODELS.len() {
             cmd.args(["--fallback-model", &tmux::MODELS[m + 1..].join(",")]);
         }
-        if let Some(t) = &token {
-            cmd.env("CLAUDE_CODE_OAUTH_TOKEN", t);
-        }
+        login.apply(&mut cmd);
         cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))
     };
     let own = if me.model.is_empty() { "opus" } else { me.model.as_str() };
@@ -1685,7 +1683,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
-    let token = accounts::token_for(&account)?;
+    let login = accounts::login(&db, &account)?;
 
     // A started item keeps its branch, so a worker that starts again continues the last one's work in whichever slot is
     // free.
@@ -1729,7 +1727,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail((!json).then_some(prompt_file.as_path()), &worktree, &prs);
 
     save_launch(&data, id, &command)?;
-    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &account, token.as_deref(), &command, &prompt)?;
+    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &login, &command, &prompt)?;
     if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
         // The item left the queue (deleted, put on hold) while its worker started.
         let _ = tmux::kill_pane(&pane);
@@ -1838,16 +1836,15 @@ fn json_agents(app: &AppHandle) -> Result<bool, String> {
 
 /// Starts `command` (`exec claude …`) as session `name`: with `json`, as a `claude -p` agent whose first message is
 /// `prompt`, replacing one of that name still running; otherwise in tmux, where `command` carries the prompt itself.
-#[allow(clippy::too_many_arguments)]
-fn start_session(app: &AppHandle, json: bool, name: &str, folder: &str, account: &str, token: Option<&str>, command: &str, prompt: &str) -> Result<String, String> {
+fn start_session(app: &AppHandle, json: bool, name: &str, folder: &str, login: &accounts::Login, command: &str, prompt: &str) -> Result<String, String> {
     if !json {
-        return tmux::start_worker(name, folder, account, token, command);
+        return tmux::start_worker(name, folder, login, command);
     }
     let handle = format!("{}{name}", crate::agent::PREFIX);
     crate::agent::stop(&handle)?;
     // Before the start, so the new process's first lines are read.
     with_db(&app.state::<Db>(), |c| crate::agent::reset(c, &handle))?;
-    crate::agent::start(name, folder, account, token, command, Some(prompt))
+    crate::agent::start(name, folder, login, command, Some(prompt))
 }
 
 /// Takes a slot of the workers' pool for item `item` (`take_slot_for`) and checks `branch` out there: detached at
@@ -2170,7 +2167,7 @@ fn can_move(app: &AppHandle, usage: &Path, on_auto: bool, pane: &str) -> bool {
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`
 /// agent. A worker cut off mid-work is told to go on; `note`, given only for an agent without a terminal, is said instead.
 fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem, pane: &str, session_id: &str, account: &str, note: Option<Option<&str>>) -> Result<(), String> {
-    let token = accounts::token_for(account)?;
+    let login = accounts::login(&app.state::<Db>(), account)?;
     let mut command = resume_command(app, item, session_id)?;
     // Only a worker cut off mid-work is told to go on; one waiting for its checks or for the user waits on.
     let go_on = item.state == "working" && !report_path(app, item.id)?.exists();
@@ -2181,14 +2178,14 @@ fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem, pane: &st
     save_launch(&data_dir(app)?, item.id, &command)?;
     if !json {
         let session = tmux::pane_session(pane).ok_or("Its tmux pane is gone.")?;
-        return tmux::restart(&session, pane, account, token.as_deref(), &command);
+        return tmux::restart(&session, pane, &login, &command);
     }
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
     let first = note.unwrap_or(go_on.then_some(CONTINUE));
     crate::agent::stop(pane)?;
     with_db(&app.state::<Db>(), |c| crate::agent::reset(c, pane))?;
     let name = pane.strip_prefix(crate::agent::PREFIX).unwrap_or(pane);
-    crate::agent::start(name, &main_folder(app, project)?, account, token.as_deref(), &command, first).map(drop)
+    crate::agent::start(name, &main_folder(app, project)?, &login, &command, first).map(drop)
 }
 
 /// The `claude --resume` command that goes on with `item`'s session `session_id`, before any first message.
@@ -2393,9 +2390,9 @@ pub fn open_in_terminal(app: &AppHandle, id: i64) -> Result<String, String> {
             return Err("Its agent did not stop.".into());
         }
         let name = pane.strip_prefix(crate::agent::PREFIX).unwrap_or(pane);
-        let token = accounts::token_for(&account)?;
+        let login = accounts::login(&db, &account)?;
         save_launch(&data_dir(app)?, id, &command)?;
-        let terminal = tmux::start_worker(name, &main_folder(app, project)?, &account, token.as_deref(), &command)?;
+        let terminal = tmux::start_worker(name, &main_folder(app, project)?, &login, &command)?;
         with_db(&db, |c| db::set_agent_pane(c, id, &terminal, "terminal"))?;
         opened = terminal;
         Ok(())
@@ -2525,8 +2522,8 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
-    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
-    let token = accounts::token_for(&account)?;
+    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let login = accounts::login(&db, &account)?;
     let name = name_agent(&db, id)?;
 
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
@@ -2556,7 +2553,7 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     }
 
     save_launch(&data, id, &command)?;
-    let pane = start_session(app, json, &format!("queue-talk-{id}-{}", tmux::MODELS[m]), &folder, &account, token.as_deref(), &command, &prompt)?;
+    let pane = start_session(app, json, &format!("queue-talk-{id}-{}", tmux::MODELS[m]), &folder, &login, &command, &prompt)?;
     let old = item.worker_pane;
     if !with_db(&db, |c| db::set_talking(c, id, &pane, &session_id, tmux::MODELS[m]))? {
         // The user ended the conversation while it started.
@@ -2692,10 +2689,8 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         Err(no) => return Ok((false, no.into())),
     };
     let db = app.state::<Db>();
-    let token = {
-        let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
-        accounts::token_for(&account)?
-    };
+    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
     let home_dir = home(app)?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
@@ -2719,9 +2714,7 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(t) = &token {
-        cmd.env("CLAUDE_CODE_OAUTH_TOKEN", t);
-    }
+    login.apply(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         use std::io::Write;

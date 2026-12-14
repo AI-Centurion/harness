@@ -88,6 +88,7 @@ const project = (over: Partial<Project> = {}): Project => ({
   files: [],
   cloud_sessions: [],
   account: null,
+  account_kind: "claude",
   automatic: false,
   production: false,
   dependabot_prs: false,
