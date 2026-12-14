@@ -409,7 +409,7 @@ fn item_tick_ticks_the_box_in_the_brief_under_home_and_moves_the_item() {
     item_tick_in(home.to_str(), &args(&[&format!("T{id}"), "Add the line"])).unwrap();
     let data = home.join(format!("Library/Application Support/{}", identifier()));
     assert_eq!(std::fs::read_to_string(data.join(format!("queue-briefs/{id}.md"))).unwrap(), "- [x] Add the line\n");
-    let conn = db::open_existing(&data.join("harness.db")).unwrap();
+    let conn = db::open_existing(data.join("harness.db")).unwrap();
     assert_ne!(db::queue_item(&conn, id).unwrap().updated_at, "old");
 }
 
