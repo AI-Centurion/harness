@@ -62,13 +62,19 @@ async function withinWidth(page: Page, items: Locator) {
   }
 }
 
-// The middles of the visible Pull requests heading's parts (its words, "Group:" with its dropdown, its icon),
-// rounded and without repeats: one value when they all sit on one line.
+// The lines the open project's Pull requests heading takes: the distinct rounded middles of its parts (its words,
+// "Group:" with its dropdown, its icon). One when they all sit on one line.
 const prHeadingLines = (page: Page) =>
   page
     .locator(".slide[data-open=true] h3")
     .filter({ has: page.locator(".pr-grouping") })
-    .evaluate((h) => [...new Set([...h.children].map((p) => p.getBoundingClientRect()).map((r) => Math.round(r.top + r.height / 2)))]);
+    .evaluate((heading) => {
+      const middles = [...heading.children].map((part) => {
+        const box = part.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      });
+      return [...new Set(middles)];
+    });
 
 async function checkLayout(page: Page) {
   expect(await wide(page, PANES)).toEqual([]);
