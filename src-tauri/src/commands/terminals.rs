@@ -169,8 +169,6 @@ pub(crate) async fn interrupt_pane(pane: String) -> Result<(), String> {
 /// so Claude Code attaches them (attachments::split, tmux::send).
 fn send_message(app: &AppHandle, pane: &str, text: &str) -> Result<(), String> {
     let (images, text) = attachments::split(app, text)?;
-    // A worker idle on its checks gave its working tree back; it takes one again before it reads this.
-    let text = text + &crate::queue::back_to_work(app, pane);
     tmux::send(pane, &images, &text)
 }
 

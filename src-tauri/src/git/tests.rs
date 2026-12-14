@@ -1,5 +1,5 @@
 use super::{
-    adds_nothing, branch_changes, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, release_slot, remove_worktree, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+    adds_nothing, branch_changes, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, pop_stash, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -149,7 +149,7 @@ fn slot_setup(name: &str) -> (PathBuf, PathBuf) {
 }
 
 const NONE_HELD: &dyn Fn(&Path) -> Option<String> = &|_| None;
-const PLAIN: Need = Need { size: 4, grow: false, disk: false, free: None };
+const PLAIN: Need = Need { size: 4, grow: false, disk: false, free: None, agent: None };
 
 /// Takes a slot of `root` for `dir` with `checkout`, where `held` names the slots sessions hold; panics on a wait.
 fn take(dir: &Path, root: &Path, checkout: Checkout, held: &dyn Fn(&Path) -> Option<String>) -> PathBuf {
@@ -234,17 +234,17 @@ fn do_it_now_grows_above_four_only_with_ten_gb_free() {
     for n in 1..=4 {
         holds.take(&dir, &root, &format!("b{n}"), PLAIN);
     }
-    let low = Need { size: 4, grow: true, disk: false, free: Some(9_000_000_000) };
+    let low = Need { size: 4, grow: true, disk: false, free: Some(9_000_000_000), agent: None };
     let Take::Wait(why) = holds.take(&dir, &root, "now", low) else { panic!("grew on a full disk") };
     assert!(why.starts_with("the disk is too full"), "{why}");
-    let room = Need { size: 4, grow: true, disk: false, free: Some(LOW_DISK) };
+    let room = Need { size: 4, grow: true, disk: false, free: Some(LOW_DISK), agent: None };
     let Take::Got(five) = holds.take(&dir, &root, "now", room) else { panic!("did not grow") };
     assert!(five.ends_with("wt-5"));
     // Given back, a slot above four goes; its branch stays.
     assert_eq!(release_slot(&root, 4, &five, false), Ok(()));
     assert!(!five.exists() && branch_exists(&dir, "now"));
     // A conversation waits on a full disk even with slots free.
-    let talk = Need { size: 4, grow: false, disk: true, free: Some(1) };
+    let talk = Need { size: 4, grow: false, disk: true, free: Some(1), agent: None };
     assert!(matches!(holds.take(&dir, &root, "talk", talk), Take::Wait(w) if w.starts_with("the disk is too full")));
 }
 
@@ -262,6 +262,65 @@ fn another_repositorys_free_slot_is_made_again_for_this_one() {
     assert_eq!(git(&slot, &["branch", "--show-current"]), "fresh");
     assert!(branch_exists(&one, "a1"));
     assert!(!git(&one, &["worktree", "list"]).contains("wt-1"));
+}
+
+#[test]
+fn a_slot_is_named_wt_n_or_wt_n_and_its_agent() {
+    for name in ["wt-2", "wtc-1", "agent-3", "wt-2-plucky-otter", "wtc-10-odd-yak2"] {
+        assert!(super::is_slot(Path::new(name)), "{name}");
+    }
+    for name in ["wt-", "wt-x", "wt-2-", "wtc", "slots", "wt--odd-yak", "wt-2x-odd-yak"] {
+        assert!(!super::is_slot(Path::new(name)), "{name}");
+    }
+    assert_eq!(super::slot_number(Path::new("/p/wtc-10-odd-yak2")), Some(10));
+    assert!(same_slot(Path::new("/p/wt-2"), Path::new("/p/wt-2-odd-yak")));
+    assert!(!same_slot(Path::new("/p/wt-2"), Path::new("/q/wt-2")));
+    assert!(!same_slot(Path::new("/p/wt-2"), Path::new("/p/wt-3")));
+    assert!(!same_slot(Path::new("/p/a"), Path::new("/p/a")));
+}
+
+#[test]
+fn a_slot_takes_its_new_holders_name_and_keeps_it_while_in_use() {
+    let (dir, root) = slot_setup("slot-names");
+    let holds = Holds(Default::default());
+    let yak = Need { agent: Some("odd-yak"), ..PLAIN };
+    let Take::Got(first) = holds.take(&dir, &root, "one", yak) else { panic!("no slot") };
+    assert!(first.ends_with("wt-1-odd-yak"), "{first:?}");
+    // A new slot takes the lowest number no slot has, whatever its name.
+    let Take::Got(second) = holds.take(&dir, &root, "two", Need { agent: Some("calm-lynx"), ..PLAIN }) else { panic!("no slot") };
+    assert!(second.ends_with("wt-2-calm-lynx"), "{second:?}");
+    // Given back, the slot goes to the next agent under that agent's name, moved by git with its branch kept.
+    holds.0.borrow_mut().clear();
+    let Take::Got(moved) = holds.take(&dir, &root, "one", Need { agent: Some("plucky-otter"), ..PLAIN }) else { panic!("no slot") };
+    assert!(moved.ends_with("wt-1-plucky-otter"), "{moved:?}");
+    assert!(!first.exists());
+    assert_eq!(git(&moved, &["branch", "--show-current"]), "one");
+    assert!(git(&dir, &["worktree", "list"]).contains("wt-1-plucky-otter"));
+    // Taken again by the same agent it keeps its name; with no agent it goes back to its number alone.
+    assert_eq!(rename_slot(&moved, Some("plucky-otter"), true), Ok(moved.clone()));
+    let refused = rename_slot(&moved, Some("odd-yak"), true).unwrap_err();
+    assert!(refused.contains("keeps its name"), "{refused}");
+    assert!(moved.exists());
+    let plain = rename_slot(&moved, None, false).unwrap();
+    assert!(plain.ends_with("wt-1") && plain.exists() && !moved.exists());
+    assert!(rename_slot(&root, None, false).unwrap_err().contains("not a working tree of a pool"));
+    let gone = rename_slot(&root.join("wt-9"), Some("odd-yak"), false).unwrap_err();
+    assert!(gone.contains("is gone"), "{gone}");
+}
+
+#[test]
+fn another_repositorys_free_slot_comes_back_under_the_new_holders_name() {
+    let (one, root) = slot_setup("slot-names-a");
+    let (two, _) = sweep_repo_setup("slot-names-b");
+    let holds = Holds(Default::default());
+    for n in 1..=4 {
+        holds.take(&one, &root, &format!("a{n}"), PLAIN);
+    }
+    let held = |p: &Path| (!p.ends_with("wt-3")).then(|| "busy".to_string());
+    let Take::Got(slot) = take_slot(&two, &root, Checkout::Branch("fresh"), Need { agent: Some("odd-yak"), ..PLAIN }, &held, &|_| Ok(())).unwrap() else { panic!("no slot") };
+    assert!(slot.ends_with("wt-3-odd-yak"), "{slot:?}");
+    assert!(!root.join("wt-3").exists());
+    assert_eq!(super::main_checkout(&slot).map(|p| super::real(Path::new(&p))), Some(super::real(&two)));
 }
 
 #[test]
@@ -322,6 +381,37 @@ fn release_stashes_uncommitted_files_and_keeps_build_folders() {
     // Cleaning the free slots for disk space takes the build folders.
     clean_pools(std::slice::from_ref(&root), NONE_HELD);
     assert!(!slot.join("target").exists());
+}
+
+#[test]
+fn files_stashed_when_a_tree_was_taken_come_back_in_the_next_one() {
+    let (dir, root) = slot_setup("slot-pop");
+    let holds = Holds(Default::default());
+    let Take::Got(first) = holds.take(&dir, &root, "mine", Need { agent: Some("odd-yak"), ..PLAIN }) else { panic!("no slot") };
+    std::fs::write(first.join("a.txt"), "mine\n").unwrap();
+    let mark = format!("harness: left in {} on ", first.display());
+    assert_eq!(release_slot(&root, 4, &first, false), Ok(()));
+    holds.0.borrow_mut().clear();
+    // Another item takes it meanwhile, so the next tree is another slot.
+    let Take::Got(other) = holds.take(&dir, &root, "theirs", Need { agent: Some("calm-lynx"), ..PLAIN }) else { panic!("no slot") };
+    assert!(other.ends_with("wt-1-calm-lynx"), "{other:?}");
+    // A stash made since moves the found one's number.
+    std::fs::write(dir.join("a.txt"), "someone else's\n").unwrap();
+    git(&dir, &["stash", "push", "-q", "-m", "someone else's"]);
+    let Take::Got(next) = holds.take(&dir, &root, "mine", Need { agent: Some("odd-yak"), ..PLAIN }) else { panic!("no slot") };
+    assert!(next.ends_with("wt-2-odd-yak"), "{next:?}");
+    assert_eq!(pop_stash(&next, &mark), Ok(true));
+    assert_eq!(std::fs::read_to_string(next.join("a.txt")).unwrap(), "mine\n");
+    let left = git(&dir, &["stash", "list"]);
+    assert!(!left.contains(&mark) && left.contains("someone else's"), "{left}");
+    assert_eq!(pop_stash(&next, &mark), Ok(false));
+    // A stash that does not apply stays.
+    git(&next, &["commit", "-qam", "mine"]);
+    std::fs::write(next.join("a.txt"), "again\n").unwrap();
+    git(&next, &["stash", "push", "-q", "-m", &format!("{mark}branch mine")]);
+    std::fs::write(next.join("a.txt"), "clash\n").unwrap();
+    assert!(pop_stash(&next, &mark).is_err());
+    assert!(git(&dir, &["stash", "list"]).contains(&mark));
 }
 
 #[test]
