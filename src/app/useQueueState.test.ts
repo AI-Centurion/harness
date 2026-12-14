@@ -58,8 +58,15 @@ test("the queue's pause and working limit change in place", () => {
   expect(after("set_queue_working_limit", { project: "p", n: 3 }, { ...data(), limit: null }).limit).toBeNull();
 });
 
+test("Retry on a failed triage and Send to triage put the item back in triage without its error, as the back end does", () => {
+  const failed = { ...data(), queue: [makeItem({ id: 2, state: "failed", error: "no answer" })] };
+  const held = { ...data(), queue: [makeItem({ id: 2, state: "hold" })] };
+  for (const [cmd, from] of [["retry_queue_item", failed], ["revise_queue_item", held]] as const)
+    expect(after(cmd, { id: 2, note: "x" }, from).queue[0]).toMatchObject({ state: "triaging", error: null });
+});
+
 test("commands whose result shows only after the next load expect no change", () => {
-  for (const cmd of ["start_queue_item_now", "start_queue_item", "retry_queue_item", "retry_work", "leave_checks", "revise_queue_item", "archive_item", "add_queue_item"])
+  for (const cmd of ["start_queue_item_now", "start_queue_item", "retry_work", "leave_checks", "archive_item", "add_queue_item"])
     expect(expectedChange(cmd, { id: 1 })).toBeUndefined();
 });
 
