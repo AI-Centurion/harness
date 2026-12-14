@@ -820,6 +820,14 @@ fn pr_outcome_archives_stops_reviews_waits_or_fails() {
         assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &fresh), Wait);
         assert_eq!(pr_outcome(&json!({"state": "OPEN", "mergeable": "CONFLICTING"}), &checks(c), &fresh), Wait);
     }
+    // A conflict item is archived where another item would go to review; failed and running checks still count.
+    let conflict = QueueItem { kind: Some("conflict".into()), checks_head: Some("h1".into()), ..item(1, "p", "checks") };
+    for c in ["passed", "none"] {
+        assert_eq!(pr_outcome(&pr("OPEN"), &checks(c), &conflict), Archive);
+        assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &conflict), Wait);
+    }
+    assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &conflict), Failed);
+    assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &conflict), Wait);
     // Open and not passed: a failure on a head not yet told fails; anything else waits.
     assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &fresh), Wait);
     assert_eq!(pr_outcome(&pr("OPEN"), &json!({}), &fresh), Wait);
