@@ -1152,18 +1152,6 @@ function ItemHistory({ item }: { item: QueueItem }) {
   );
 }
 
-// While an agent works on the item, a strip under the state line shows the robot and the agent's step. The brief stays visible.
-function WorkingStrip({ item }: { item: QueueItem }) {
-  if (item.state !== "triaging" && item.state !== "working") return null;
-  return (
-    <div className="brief-working">
-      <p>Agent is working</p>
-      <RobotHead title="Agent is working" />
-      {item.step && <p className="muted">{item.step}</p>}
-    </div>
-  );
-}
-
 // The item's state, then its category and whether it waits for the night or is paused.
 function BriefStateLine({ item }: { item: QueueItem }) {
   return (
@@ -1428,7 +1416,6 @@ function BriefView({
     <div className="brief">
       <h2>{itemTitle(item)}</h2>
       <BriefStateLine item={item} />
-      <WorkingStrip item={item} />
       {hasMenus(item) && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />
       <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />

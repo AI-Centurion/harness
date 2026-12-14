@@ -1230,16 +1230,14 @@ test("Request changes on a queued item holds it, and the note goes to the triage
   expect(call).toHaveBeenLastCalledWith("unhold_queue_item", { id: 34 });
 });
 
-test("while an agent runs the brief shows the robot and the status above the full brief", async () => {
+test("while an agent runs the brief shows the full brief and no working strip", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
     <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("triaging"));
   await settle();
-  expect(screen.getByText("Agent is working")).toBeTruthy();
-  expect(screen.getByTitle("Agent is working")).toBeTruthy();
-  expect(screen.getByText("Reading")).toBeTruthy();
+  expect(screen.queryByText("Agent is working")).toBeNull();
   expect(screen.getByRole("heading", { name: "Brief" })).toBeTruthy();
   expect(screen.getByText("A brief")).toBeTruthy();
   rerender(brief("queued"));

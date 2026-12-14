@@ -285,22 +285,33 @@ fn dmg_asset<'a>(release: &'a serde_json::Value, version: &str) -> Result<(&'a s
 /// Downloads `url` to `dmg`, showing its size on disk in the upgrade button's fill as it grows.
 fn download_dmg(app: &AppHandle, url: &str, size: Option<u64>, dmg: &Path) -> Result<(), String> {
     let dmg_arg = dmg.to_str().ok_or("The temporary folder's name is not text.")?;
+    let status = &app.state::<Updates>().inner().0;
+    track_download(status, size, dmg, || curl(&["--max-time", "600", "--max-filesize", MAX_DMG, "--output", dmg_arg, url]))
+}
+
+/// Runs `fetch`, which writes `dmg`, and records `dmg`'s size on disk in `status` every 250 ms while it runs, and once
+/// more when it ends: a download quicker than a sample would otherwise leave the fill part way while it is installed.
+fn track_download(status: &Mutex<State>, size: Option<u64>, dmg: &Path, fetch: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<(), String> {
+    let record = || {
+        let got = std::fs::metadata(dmg).map_or(0, |m| m.len());
+        if let State::Updating { downloaded, size: total, .. } = &mut *status.lock().unwrap_or_else(|e| e.into_inner()) {
+            (*downloaded, *total) = (got, size);
+        }
+    };
     let done = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|s| {
+    let fetched = std::thread::scope(|s| {
         s.spawn(|| {
             while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                let got = std::fs::metadata(dmg).map_or(0, |m| m.len());
-                if let State::Updating { downloaded, size: total, .. } = &mut *lock(app) {
-                    (*downloaded, *total) = (got, size);
-                }
+                record();
                 std::thread::sleep(Duration::from_millis(250));
             }
         });
-        let result = curl(&["--max-time", "600", "--max-filesize", MAX_DMG, "--output", dmg_arg, url]);
+        let result = fetch();
         done.store(true, std::sync::atomic::Ordering::Relaxed);
         result
-    })?;
-    Ok(())
+    });
+    record();
+    fetched.map(|_| ())
 }
 
 /// Fails unless `dmg`'s SHA-256 is the one in `digest`, GitHub's "sha256:<hex>".
@@ -657,6 +668,71 @@ mod tests {
         assert_eq!(dmg_asset(&release_elsewhere, "1.3.0"), Err(elsewhere.clone()));
         let no_url = release("v1.3.0", json!([{ "name": "Harness_1.3.0_aarch64.dmg" }]));
         assert_eq!(dmg_asset(&no_url, "1.3.0"), Err(elsewhere));
+    }
+
+    fn downloading() -> Mutex<State> {
+        Mutex::new(State::Updating { version: "1.3.0".into(), downloaded: 0, size: None })
+    }
+
+    fn progress(status: &Mutex<State>) -> (u64, Option<u64>) {
+        match &*status.lock().unwrap() {
+            State::Updating { downloaded, size, .. } => (*downloaded, *size),
+            _ => panic!("not updating"),
+        }
+    }
+
+    fn write_dmg(dmg: &Path, bytes: usize) -> Result<Vec<u8>, String> {
+        std::fs::write(dmg, vec![0; bytes]).map(|_| Vec::new()).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn a_finished_download_shows_all_its_bytes_even_when_quicker_than_a_sample() {
+        let dir = TempFolder::new("download-done");
+        let dmg = dir.0.join("Harness.dmg");
+        let status = downloading();
+        let fetch = || {
+            std::thread::sleep(Duration::from_millis(50));
+            write_dmg(&dmg, 5000)
+        };
+        assert_eq!(track_download(&status, Some(5000), &dmg, fetch), Ok(()));
+        assert_eq!(progress(&status), (5000, Some(5000)));
+    }
+
+    #[test]
+    fn a_download_under_way_shows_the_bytes_so_far() {
+        let dir = TempFolder::new("download-under-way");
+        let dmg = dir.0.join("Harness.dmg");
+        let status = downloading();
+        let mut seen = (0, None);
+        let fetch = || {
+            write_dmg(&dmg, 1000)?;
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while progress(&status).0 != 1000 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            seen = progress(&status);
+            write_dmg(&dmg, 5000)
+        };
+        assert_eq!(track_download(&status, Some(5000), &dmg, fetch), Ok(()));
+        assert_eq!(seen, (1000, Some(5000)));
+    }
+
+    #[test]
+    fn a_failed_download_gives_its_reason() {
+        let dir = TempFolder::new("download-failed");
+        let status = downloading();
+        let result = track_download(&status, Some(5000), &dir.0.join("Harness.dmg"), || Err("Could not reach GitHub".into()));
+        assert_eq!(result, Err("Could not reach GitHub".into()));
+        assert_eq!(progress(&status), (0, Some(5000)));
+    }
+
+    #[test]
+    fn a_download_leaves_a_state_that_is_no_longer_updating_alone() {
+        let dir = TempFolder::new("download-moved-on");
+        let dmg = dir.0.join("Harness.dmg");
+        let status = Mutex::new(State::Restarting { version: "1.3.0".into() });
+        assert_eq!(track_download(&status, Some(5000), &dmg, || write_dmg(&dmg, 1)), Ok(()));
+        assert!(matches!(&*status.lock().unwrap(), State::Restarting { .. }));
     }
 
     #[test]

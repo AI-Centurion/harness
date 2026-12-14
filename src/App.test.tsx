@@ -900,6 +900,15 @@ describe("project actions", () => {
     };
   });
 
+  test("Settings (shortcut first) and Pair phone share one row below Archived's own row", async () => {
+    serveActions({ projects: [project("p1", "Alpha")] });
+    render(<App />);
+    await screen.findAllByText("Alpha");
+    const actions = document.querySelector(".sidebar-actions") as HTMLElement;
+    expect(Array.from(actions.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual([`${actions.querySelector("kbd")?.textContent} Settings`, "Pair phone"]);
+    expect(screen.getByRole("button", { name: "Archived" }).closest(".archived")?.contains(actions)).toBe(false);
+  });
+
   test("Unarchive moves the project to the list at once, busy until its command ends, and the next load keeps it there", async () => {
     const b = serveActions({ projects: [project("p1", "Alpha"), project("p2", "Beta", { archived: true })] });
     render(<App />);
