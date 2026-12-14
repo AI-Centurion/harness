@@ -69,6 +69,7 @@ const items: QueueItem[] = [
   item({ state: "clarify", name: "export-history", description: "Export the queue history as CSV", clarify: [{ question: "Which columns?", header: "Columns", options: [], multiSelect: false }] }),
   item({ state: "queued", name: "keyboard-shortcuts", description: "Add keyboard shortcuts for the queue" }),
   item({ state: "queued", name: "overnight-cleanup", description: "Clean up merged branches overnight", overnight: true, category: "chore", size: "small" }),
+  item({ state: "stopped", name: "nightly-backup", description: "Back up the queue database overnight", overnight: true, category: "chore", size: "small", model: "sonnet" }),
   item({ state: "queued", name: "paused-item", description: "A paused item waits until resumed", paused: true }),
   item({ state: "hold", text: "Rewrite the About dialog\nso it lists every account", description: null }),
   item({ state: "failed", text: "Something the triager could not read", error: "The triager stopped: no answer within 10 minutes", description: null }),
