@@ -57,6 +57,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   error: null,
   updated_at: "",
   step: null,
+  starting: false,
   agent_working: false,
   agent_asking: false,
   agent_blocked: null,

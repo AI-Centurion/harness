@@ -726,6 +726,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         waiting: Some("all 4 are in use".into()),
         waiting_since: Some(1700),
         step: None,
+        starting: false,
         agent_working: false,
         agent_asking: false,
         agent_blocked: None,

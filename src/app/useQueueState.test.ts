@@ -65,8 +65,17 @@ test("Retry on a failed triage and Send to triage put the item back in triage wi
     expect(after(cmd, { id: 2, note: "x" }, from).queue[0]).toMatchObject({ state: "triaging", error: null });
 });
 
+test("Do it now puts a queued or held item under Working as starting, as the back end marks it before it returns", () => {
+  for (const state of ["queued", "hold"] as const) {
+    const from = { ...data(), queue: [makeItem({ id: 2, state })], allQueue: [makeItem({ id: 2, state })] };
+    const shown = after("start_queue_item_now", { id: 2 }, from);
+    expect(shown.queue[0]).toMatchObject({ state: "queued", starting: true });
+    expect(shown.allQueue[0]).toMatchObject({ state: "queued", starting: true });
+  }
+});
+
 test("commands whose result shows only after the next load expect no change", () => {
-  for (const cmd of ["start_queue_item_now", "start_queue_item", "retry_work", "leave_checks", "archive_item", "add_queue_item"])
+  for (const cmd of ["start_queue_item", "retry_work", "leave_checks", "archive_item", "add_queue_item"])
     expect(expectedChange(cmd, { id: 1 })).toBeUndefined();
 });
 
