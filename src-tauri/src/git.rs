@@ -1473,19 +1473,22 @@ pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: 
     let (slots, holders) = pool_holders(root, held)?;
     let default = default_branch(cwd).ok_or("The repository has no `origin/HEAD`, so its default branch is unknown.")?;
     let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
-        return Ok(Take::Wait(if need.grow { too_full(need.free) } else { all_in_use(&holders) }));
+        return Ok(Take::Wait(no_slot_reason(need, &holders)));
     };
-    if let Checkout::Branch(branch) = checkout {
-        free_branch(cwd, &slot, branch, held)?;
-    }
-    check_out_and_hold(slot, checkout, &format!("origin/{default}"), hold)
+    check_out_and_hold(slot, checkout, &format!("origin/{default}"), held, hold)
 }
 
-/// Frees local branch `branch` of the repository at `cwd` for `slot`, as git lets one working tree only have a branch
+/// Why a take that found no slot waits: the disk is too full for a growing take (`need.grow`), else who or what holds
+/// each slot (`holders`).
+fn no_slot_reason(need: Need, holders: &[Option<String>]) -> String {
+    if need.grow { too_full(need.free) } else { all_in_use(holders) }
+}
+
+/// Frees local branch `branch` for `slot`, as git lets one working tree only have a branch
 /// checked out: detaches it in the slot of a pool that has it, when that slot is free (`busy`). Err says who keeps it
 /// there, or that a folder outside the pools has it.
-fn free_branch(cwd: &Path, slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>) -> Result<(), String> {
-    let Some(other) = tree_with_branch(cwd, slot, branch) else { return Ok(()) };
+fn free_branch(slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>) -> Result<(), String> {
+    let Some(other) = tree_with_branch(slot, branch) else { return Ok(()) };
     if !is_slot(&other) {
         return Err(format!("Branch {branch} is checked out in {}; switch that folder to another branch first.", other.display()));
     }
@@ -1496,9 +1499,9 @@ fn free_branch(cwd: &Path, slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Op
     run("git", &other, &["checkout", "--quiet", "--detach"]).map(drop)
 }
 
-/// The working tree of the repository at `cwd`, other than `slot`, that has local branch `branch` checked out.
-fn tree_with_branch(cwd: &Path, slot: &Path, branch: &str) -> Option<PathBuf> {
-    let list = run("git", cwd, &["worktree", "list", "--porcelain"]).ok()?;
+/// The working tree of `slot`'s repository, other than `slot`, that has local branch `branch` checked out.
+fn tree_with_branch(slot: &Path, branch: &str) -> Option<PathBuf> {
+    let list = run("git", slot, &["worktree", "list", "--porcelain"]).ok()?;
     let head = format!("branch refs/heads/{branch}");
     list.split("\n\n")
         .filter(|tree| tree.lines().any(|l| l == head))
@@ -1506,8 +1509,12 @@ fn tree_with_branch(cwd: &Path, slot: &Path, branch: &str) -> Option<PathBuf> {
         .find(|p| real(p) != real(slot))
 }
 
-/// Checks `checkout` out in `slot` (`check_out_in_slot`) and calls `hold` with it.
-fn check_out_and_hold(slot: PathBuf, checkout: Checkout, base: &str, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
+/// Checks `checkout` out in `slot` (`check_out_in_slot`), a local branch first freed where another slot has it
+/// (`free_branch`, which asks `held` who keeps that slot), and calls `hold` with it.
+fn check_out_and_hold(slot: PathBuf, checkout: Checkout, base: &str, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
+    if let Checkout::Branch(branch) = checkout {
+        free_branch(&slot, branch, held)?;
+    }
     check_out_in_slot(&slot, checkout, base)?;
     hold(&slot)?;
     Ok(Take::Got(slot))
