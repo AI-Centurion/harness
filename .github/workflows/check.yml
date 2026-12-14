@@ -36,6 +36,8 @@ jobs:
     name: Rust tests (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      LINUX_PACKAGES: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -43,9 +45,32 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
-      # Tauri's Linux build needs the WebKitGTK packages; the tmux tests need tmux.
+      # Tauri's Linux build needs the WebKitGTK packages; the tmux tests need tmux. The downloaded .deb files are cached,
+      # keyed on the package list and the runner image. Same rules as the Rust build cache below: every run reads, only
+      # a push to main saves. apt-get update still runs, so the index is current; only the downloads are skipped.
+      - name: Name the apt cache
+        id: apt
+        run: echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$ImageOS-$ImageVersion-$(echo "$LINUX_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore the apt cache
+        id: apt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/apt-cache
+          key: ${{ steps.apt.outputs.key }}
       - name: Install the Linux packages for Tauri and tmux
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux
+        run: |
+          # Skip the man-db index rebuild that dpkg triggers after every install.
+          echo 'set man-db/auto-update false' | sudo debconf-communicate
+          sudo dpkg-reconfigure man-db
+          mkdir -p "$HOME/apt-cache"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-cache" $LINUX_PACKAGES
+      - name: Save the apt cache
+        if: github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/apt-cache
+          key: ${{ steps.apt.outputs.key }}
       - run: npm ci
       # Tauri reads ../dist while the Rust code compiles.
       - run: npm run build
