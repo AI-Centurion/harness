@@ -602,9 +602,24 @@ dialog .image-empty {
   cursor: default;
 }
 
-/* While it downloads, a lighter blue fills it from the left as far as --progress, set from the bytes downloaded. */
+/* A percentage rather than any text, so the fill below can slide from one value to the next. */
+@property --progress {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+/* While it downloads, a lighter blue fills it from the left as far as --progress, set from the bytes downloaded.
+   The download is sampled every quarter second, so the fill slides between samples rather than jumping. */
 .update-restart[style*="--progress"] {
   background: linear-gradient(to right, color-mix(in srgb, var(--accent) 50%, white) var(--progress), var(--accent) var(--progress));
+  transition: --progress 0.5s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-restart[style*="--progress"] {
+    transition: none;
+  }
 }
 
 /* The phone's "?" beside the upgrade button, which opens what's new there since a phone has no hover. */
