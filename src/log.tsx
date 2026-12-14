@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { invoke, isRemote, poll, UNREACHABLE } from "./transport";
-import { type Asked, confirmCold, phoneLayout, useDraft, useSavedScroll } from "./util";
+import { invoke, poll, UNREACHABLE } from "./transport";
+import { type Asked, confirmCold, onDesktop, useDraft, useSavedScroll } from "./util";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, CopyBox, Markdown, splitImages } from "./markdown";
 import { AskCard } from "./ask";
@@ -437,6 +437,12 @@ function LogView({
     wasLocked.current = locked;
   }, [locked]);
 
+  // Showing an agent's transcript puts the cursor in its box on the desktop; a phone would open its keyboard, and a
+  // question that is open locks the box until it closes (above).
+  useEffect(() => {
+    if (shown === "transcript" && onDesktop() && !box.current?.disabled) box.current?.focus();
+  }, [sessionId, agent.pane, shown]);
+
   async function send() {
     const pane = agent.pane;
     if (!pane || (!text.trim() && !pictures.ready) || pictures.uploading || sending) return;
@@ -498,7 +504,7 @@ function LogView({
       onKeyDown={interrupt}
       onClick={(e) => {
         // Not on a control, and not while text is selected, so copying log text still works.
-        if (isRemote || phoneLayout.matches || !getSelection()?.isCollapsed) return;
+        if (!onDesktop() || !getSelection()?.isCollapsed) return;
         if (!(e.target as HTMLElement).closest("button, a, input, textarea, select, summary, [role=button], [tabindex]")) box.current?.focus();
       }}
     >
@@ -651,7 +657,7 @@ function LogView({
                 aria-label={`Message to ${agent.name}`}
                 aria-describedby={sendError ? "log-send-error" : locked ? "log-send-locked" : undefined}
                 placeholder={locked ? "Answer or dismiss the question above to continue" : undefined}
-                autoFocus={!!assistant}
+                autoFocus={!!assistant && onDesktop()}
                 value={text}
                 readOnly={sending}
                 disabled={locked}
