@@ -62,6 +62,20 @@ async function withinWidth(page: Page, items: Locator) {
   }
 }
 
+// The lines the open project's Pull requests heading takes: the distinct rounded middles of its parts (its words,
+// "Group:" with its dropdown, its icon). One when they all sit on one line.
+const prHeadingLines = (page: Page) =>
+  page
+    .locator(".slide[data-open=true] h3")
+    .filter({ has: page.locator(".pr-grouping") })
+    .evaluate((heading) => {
+      const middles = [...heading.children].map((part) => {
+        const box = part.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      });
+      return [...new Set(middles)];
+    });
+
 async function checkLayout(page: Page) {
   expect(await wide(page, PANES)).toEqual([]);
   expect(await clipped(page, ROW_PANES)).toEqual([]);
@@ -92,6 +106,11 @@ test.describe("desktop", () => {
     await expect(page.locator("#nav .pr-status").first()).toBeInViewport();
   });
 
+  test("busy-queue's Pull requests heading fits on one line", async ({ page }) => {
+    await open(page, "busy-queue");
+    expect(await prHeadingLines(page)).toHaveLength(1);
+  });
+
   test("empty says no project is selected", async ({ page }) => {
     await open(page, "empty");
     await expect(page.getByText("No project selected.")).toBeInViewport();
@@ -113,6 +132,12 @@ test.describe("phone", () => {
     await withinWidth(page, projectNames(page));
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-sidebar.png", { fullPage: true });
+  });
+
+  test("busy-queue's Pull requests heading fits on one line in the sidebar drawer", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator(".nav-open-button").click();
+    expect(await prHeadingLines(page)).toHaveLength(1);
   });
 
   test("busy-queue's queue drawer shows the queue sections in view", async ({ page }) => {

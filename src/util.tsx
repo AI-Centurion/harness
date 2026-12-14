@@ -645,8 +645,9 @@ function dragDialog(e: PointerEvent) {
 }
 // Desktop queue widths below which it shows the grid, then one column, then hides (closing when let go).
 const QUEUE_BREAKS = { grid: 380, oneCol: 260, hide: 160 };
-// The sidebar holds its minimum width while dragged down to the hide width, and closes below it.
-const SIDEBAR_BREAKS = { min: 260, hide: 160 };
+// The sidebar holds its minimum width while dragged down to the hide width, and closes below it. The minimum fits
+// the Pull requests heading (its words, "Group:" with its dropdown, its icon) on one line, which takes 312px.
+const SIDEBAR_BREAKS = { min: 320, hide: 160 };
 
 // On the desktop, type to the selected agent at once; a phone would open its keyboard.
 function focusMessageBox() {
