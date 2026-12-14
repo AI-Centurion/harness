@@ -73,12 +73,15 @@ async function brief(over: Partial<BriefProps> = {}) {
 }
 const stateLine = () => document.querySelector(".queue-state")!;
 
-test("a working or triaging item shows its title, the robot and its step only", async () => {
+test("a working or triaging item shows the robot and its step above the full brief", async () => {
+  backend({ queue_brief: () => "The **plan**" });
   const { container, rerender } = await brief({ item: item({ state: "working", step: "Reading files" }) });
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Do the thing");
+  expect(h3s()).toContain("Brief");
+  expect(container.querySelector(".brief strong")!.textContent).toBe("plan");
   expect(container.querySelector(".brief-working")!.textContent).toBe("Agent is working🤖Reading files");
   expect(screen.getByText("Reading files").className).toBe("muted");
-  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(container.textContent).toContain("Do the thing");
   await rerender({ item: item({ state: "triaging" }) });
   expect(container.querySelector(".brief-working")!.textContent).toBe("Agent is working🤖");
 });

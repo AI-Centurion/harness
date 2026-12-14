@@ -1171,7 +1171,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
   expect(call).toHaveBeenLastCalledWith("unhold_queue_item", { id: 34 });
 });
 
-test("while an agent runs the brief shows only the title, the robot and the status", async () => {
+test("while an agent runs the brief shows the robot and the status above the full brief", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
     <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
@@ -1181,9 +1181,8 @@ test("while an agent runs the brief shows only the title, the robot and the stat
   expect(screen.getByText("Agent is working")).toBeTruthy();
   expect(screen.getByTitle("Agent is working")).toBeTruthy();
   expect(screen.getByText("Reading")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Brief" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Brief" })).toBeTruthy();
+  expect(screen.getByText("A brief")).toBeTruthy();
   rerender(brief("queued"));
   await settle();
   expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
