@@ -623,3 +623,13 @@ test("closing the dialog gives the focus back to Chat", async () => {
   expect(document.querySelector("dialog")).toBeNull();
   expect(document.activeElement).toBe(chatButton());
 });
+
+test("the dialog names the item's project, and none when the project is not listed", async () => {
+  const { rerender } = await brief({ item: item({ state: "review" }), projects: [project("p", "Harness")] });
+  fireEvent.click(chatButton()!);
+  expect(screen.getByRole("heading", { name: "New chat for Harness" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await rerender({ projects: [] });
+  fireEvent.click(chatButton()!);
+  expect(screen.getByRole("heading", { name: /New chat for\s*$/ })).toBeTruthy();
+});
