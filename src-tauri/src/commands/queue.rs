@@ -268,7 +268,7 @@ fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
 /// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
 /// it, then moves the item's `updated_at`, so the brief open in the app shows the tick on its next poll.
 fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
-    let brief = std::fs::read_to_string(path).map_err(|e| format!("Could not read the brief of item {number} at {}: {e}", path.display()))?;
+    let brief = std::fs::read_to_string(path).map_err(|e| format!("Could not read the ticket of item {number} at {}: {e}", path.display()))?;
     let ticked = queue::tick(&brief, text)?;
     std::fs::write(path, ticked).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     db::touch_queue_item(conn, number)

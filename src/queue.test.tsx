@@ -77,7 +77,7 @@ test("a working or triaging item shows the full brief and no working strip", asy
   backend({ queue_brief: () => "The **plan**" });
   const { container, rerender } = await brief({ item: item({ state: "working", step: "Reading files" }) });
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Do the thing");
-  expect(h3s()).toContain("Brief");
+  expect(h3s()).toContain("Ticket");
   expect(container.querySelector(".brief strong")!.textContent).toBe("plan");
   expect(container.querySelector(".brief-working")).toBeNull();
   expect(container.textContent).not.toContain("Agent is working");
@@ -176,8 +176,8 @@ test("an item waiting on checks or review links its pull request; one without a 
 });
 
 test("a failed item shows its error; an item in another state does not", async () => {
-  const { container, rerender } = await brief({ item: item({ state: "failed", error: "No brief" }) });
-  expect(container.querySelector("p.error")!.textContent).toBe("No brief");
+  const { container, rerender } = await brief({ item: item({ state: "failed", error: "No ticket" }) });
+  expect(container.querySelector("p.error")!.textContent).toBe("No ticket");
   await rerender({ item: item({ state: "work_failed", error: "Crashed" }) });
   expect(container.querySelector("p.error")!.textContent).toBe("Crashed");
   await rerender({ item: item({ state: "work_failed" }) });
@@ -381,12 +381,12 @@ test("Archive and Delete call back", async () => {
 
 test("shows what the user asked for, the changes asked for and the worker's report", async () => {
   const { container, rerender } = await brief({ item: item({ text: "Make it **blue**", note: "Not red", worker_report: "done\n#5" }) });
-  expect(h3s()).toEqual(["What you asked for", "Changes asked for", "The worker's report", "Brief"]);
+  expect(h3s()).toEqual(["What you asked for", "Changes asked for", "The worker's report", "Ticket"]);
   expect(container.querySelector("strong")!.textContent).toBe("blue");
   expect(screen.getByText("Not red").className).toBe("brief-text");
   expect(screen.getByText(/^done/).className).toBe("brief-text");
   await rerender({ item: item({ text: "", added_by: "Planner" }) });
-  expect(h3s()).toEqual(["What a conversation added", "Brief"]);
+  expect(h3s()).toEqual(["What a conversation added", "Ticket"]);
   expect(screen.getByText("Added without asking you, by the conversation “Planner”.").className).toBe("muted");
   expect(container.querySelector(".markdown, strong")).toBeNull();
 });
@@ -404,8 +404,8 @@ test("a clarify item says why it waits, by whether the triager asked questions",
   expect(h3s()[0]).toBe("Questions for you");
   expect(screen.getByText(/^The triager found this item unclear\./).className).toBe("muted");
   await rerender({ item: item({ state: "clarify" }) });
-  expect(h3s()[0]).toBe("The brief was wrong");
-  expect(screen.getByText(/^A worker found that this brief cannot be done/).className).toBe("muted");
+  expect(h3s()[0]).toBe("The ticket was wrong");
+  expect(screen.getByText(/^A worker found that this ticket cannot be done/).className).toBe("muted");
   await rerender({ item: item({ state: "queued" }) });
   expect(h3s()[0]).toBe("What you asked for");
 });
@@ -425,18 +425,18 @@ test("shows the brief, the model and why it was picked", async () => {
 
 test("an empty brief says so, and a proposed item without a description says it is not written yet", async () => {
   const { rerender } = await brief({ item: item({ model: "opus" }) });
-  expect(screen.getByText("No brief.").className).toBe("muted");
+  expect(screen.getByText("No ticket.").className).toBe("muted");
   await rerender({ item: item({ state: "proposed", model: "opus" }) });
   expect(screen.getByText("Not written yet.").className).toBe("muted");
   expect(screen.queryByText(/^Model:/)).toBeNull();
   await rerender({ item: item({ state: "proposed", description: "Fix it" }) });
-  expect(screen.getByText("No brief.")).toBeTruthy();
+  expect(screen.getByText("No ticket.")).toBeTruthy();
 });
 
 test("a brief that cannot be read says why; it is read again when the item changes", async () => {
   backend({ queue_brief: () => Promise.reject("no file") });
   const { rerender } = await brief();
-  expect(screen.getByText("The brief could not be read: no file")).toBeTruthy();
+  expect(screen.getByText("The ticket could not be read: no file")).toBeTruthy();
   backend({ queue_brief: ({ id }) => `Brief ${id}` });
   await rerender({ item: item({ updated_at: "later" }) });
   expect(screen.getByText("Brief 7")).toBeTruthy();
