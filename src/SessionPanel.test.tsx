@@ -910,18 +910,26 @@ test("Working trees lists linked trees and held slots, each opening its file tre
         { path: slot, branch: null },
         { path: free, branch: "x" },
         { path: other, branch: "f" },
+        { path: folder("wtc-1"), branch: "y" },
+        { path: folder("wt-3-catty-shad"), branch: null },
+        { path: folder("agent-4-dopey-lion"), branch: null },
+        { path: folder("wtc-5-mardy-mink"), branch: "chat-branch" },
+        { path: "/Users/u/harness-harness/triage/Users-u-r", branch: null },
       ],
       branches: [],
     }),
     browse_files: ({ dir }) => [{ name: "a.md", path: `${dir}/a.md`, dir: false }],
   });
-  const r = panel({ cwds: [cwd], workers: [worker(1, { worktree: slot, branch: "item-branch" })] });
+  const workers = [worker(1, { worktree: slot, branch: "item-branch" }), worker(2, { worktree: folder("wtc-5-mardy-mink"), state: "talking" })];
+  const r = panel({ cwds: [cwd], workers });
   const slotRow = (await screen.findByText("wt-1 item-branch")).closest("li")!;
   expect(slotRow.className).toBe("item tree");
   expect(slotRow.title).toBe(slot);
   expect(slotRow.style.viewTransitionName).toBe(`tree-${slot.replace(/[^\w-]/g, "_")}`);
   expect(screen.queryByText(/wt-2/)).toBeNull();
   expect(document.querySelector(".nested-trees")).toBeNull();
+  expect(screen.queryByText(/wtc-1|wt-3|agent-4|triage/)).toBeNull();
+  expect(screen.getByText("wtc-5-mardy-mink chat-branch")).toBeTruthy();
   const show = screen.getByRole("button", { name: "Show the files in feature" });
   expect(show.getAttribute("aria-expanded")).toBe("false");
   expect(show.title).toBe("Show the files in feature");
