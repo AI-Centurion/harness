@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { AssistantView, LogView } from "./log";
+import { phoneLayout } from "./util";
 
 type Handler = (args: any) => unknown;
 
@@ -361,6 +362,47 @@ test("while a question is open the message box and Send are disabled, with the r
   expect(box.getAttribute("aria-describedby")).toBeNull();
   expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(false);
   expect(document.activeElement).toBe(box);
+});
+
+// The message box takes focus when an agent is shown, on the desktop.
+const agentLog = (id: string, over: Record<string, unknown> = {}) => (
+  <LogView sessionId={id} transcript={id} agent={{ name: `Agent ${id}`, working: false, pane: "%7", ...over }} />
+);
+const boxOf = (id: string) => screen.getByLabelText(`Message to Agent ${id}`);
+
+test("showing an agent focuses its message box, and showing another agent focuses that one's", async () => {
+  const page = render(agentLog("a"));
+  await settle();
+  expect(document.activeElement).toBe(boxOf("a"));
+  (document.activeElement as HTMLElement).blur();
+  page.rerender(agentLog("b"));
+  await settle();
+  expect(document.activeElement).toBe(boxOf("b"));
+});
+
+test("an agent that gets its terminal later gets the focus then", async () => {
+  const page = render(agentLog("a", { pane: undefined }));
+  await settle();
+  page.rerender(agentLog("a"));
+  await settle();
+  expect(document.activeElement).toBe(boxOf("a"));
+});
+
+test("on a phone the message box does not take the focus, so the keyboard stays down", async () => {
+  const phone = vi.spyOn(phoneLayout, "matches", "get").mockReturnValue(true);
+  render(agentLog("a"));
+  await settle();
+  expect(document.activeElement).toBe(document.body);
+  phone.mockRestore();
+});
+
+test("while a question is open the message box is left alone, and the Terminal tab keeps its focus", async () => {
+  const page = render(agentLog("a", { asked: asking }));
+  await settle();
+  expect(document.activeElement).toBe(document.body);
+  page.rerender(<LogView sessionId="a" transcript="a" terminal agent={{ name: "Agent a", working: false, pane: "%7" }} />);
+  await settle();
+  expect(document.activeElement).toBe(document.body);
 });
 
 // Following new lines in a conversation's transcript. jsdom lays nothing out: the log's heights are given by hand, and
