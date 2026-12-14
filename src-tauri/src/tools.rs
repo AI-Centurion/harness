@@ -1,7 +1,7 @@
 //! The Harness tools: an MCP server (JSON-RPC over HTTP, plain JSON answers) on 127.0.0.1 only, on a port and with
 //! a bearer token kept from the last app start, for the Claude Code session `start_assistant` runs and for every
 //! conversation (queue.rs `talk`). A tool runs only
-//! the commands named in `TOOLS`, through the same handler as the phone (`remote::invoke`), not limited by the phone's `BLOCKED`.
+//! the commands named in `TOOLS`, through the same handler as the phone (`remote::invoke`), not limited by the phone's access labels (access.rs).
 //!
 //! Any process on this Mac can reach the port, so the token is what keeps them out; the Host and Origin checks stop
 //! web pages (DNS rebinding, other sites).
@@ -275,8 +275,12 @@ fn github_repo<'a>(args: &'a Value) -> Result<&'a str, String> {
     Ok(repo)
 }
 
-/// Runs a window command by name and gives back its answer, or its own error message.
-async fn command(app: &AppHandle, cmd: &str, args: Value) -> Result<Value, String> {
+/// Runs a window command by name, as the owner, and gives back its answer, or its own error message.
+async fn command(app: &AppHandle, cmd: &str, mut args: Value) -> Result<Value, String> {
+    // Only the phone server names a caller; none means the owner.
+    if let Some(map) = args.as_object_mut() {
+        map.remove("caller");
+    }
     match remote::invoke(app, cmd.to_string(), args).await {
         Ok(InvokeResponse::Ok(InvokeResponseBody::Json(j))) => serde_json::from_str(&j).map_err(|e| e.to_string()),
         Ok(InvokeResponse::Ok(InvokeResponseBody::Raw(_))) => Ok(Value::Null),

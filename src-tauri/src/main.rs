@@ -1,6 +1,7 @@
 #[cfg(windows)]
 compile_error!("Harness does not support Windows.");
 
+mod access;
 mod accounts;
 mod agent;
 mod attachments;
@@ -249,6 +250,7 @@ fn main() {
             commands::projects::repo_folder,
             commands::projects::checkout_folder,
             commands::projects::folder_repos,
+            commands::shared::whoami,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::get_plugins,

@@ -3,6 +3,7 @@ pub(crate) mod projects;
 pub(crate) mod prs;
 pub(crate) mod queue;
 pub(crate) mod settings;
+pub(crate) mod shared;
 pub(crate) mod terminals;
 
 #[cfg(test)]
@@ -42,6 +43,42 @@ mod tests {
                 if is_rust && !is_test_file { vec![std::fs::read_to_string(&path).unwrap()] } else { vec![] }
             })
             .collect()
+    }
+
+    /// The names of every command in `source`, however its `#[tauri::command]` is written.
+    fn commands(source: &str) -> Vec<String> {
+        let mut lines = source.lines();
+        let mut found = Vec::new();
+        while let Some(line) = lines.next() {
+            if !line.trim().starts_with("#[tauri::command") {
+                continue;
+            }
+            let Some(signature) = lines.by_ref().find(|l| !l.trim_start().starts_with("#[")) else { break };
+            if let Some((_, rest)) = signature.split_once("fn ") {
+                found.push(rest.split(['(', '<']).next().unwrap_or_default().to_string());
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn finds_every_command() {
+        let source = "#[tauri::command]\npub(crate) fn a() {}\n#[tauri::command(async)]\npub(crate) fn b() {}\n\
+                      #[tauri::command]\npub(crate) async fn c<R: Runtime>() {}\n#[tauri::command]\n#[allow(unused)]\nfn d(x: u8) {}\n\
+                      #[tauri::command]\n";
+        assert_eq!(commands(source), ["a", "b", "c", "d"]);
+    }
+
+    /// The phone server refuses a command with no label, so a new command without one would not work from a phone.
+    #[test]
+    fn every_command_has_an_access_label_and_every_label_a_command() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found: Vec<String> = sources(&dir).iter().flat_map(|s| commands(s)).collect();
+        found.sort();
+        let unlabelled: Vec<_> = found.iter().filter(|c| crate::access::label(c).is_none()).collect();
+        assert!(unlabelled.is_empty(), "give these commands a label in access.rs `LABELS`: {unlabelled:?}");
+        let stale: Vec<_> = crate::access::LABELS.iter().map(|(n, _)| n).filter(|n| found.binary_search(&n.to_string()).is_err()).collect();
+        assert!(stale.is_empty(), "these labels in access.rs `LABELS` name no command: {stale:?}");
     }
 
     #[test]
