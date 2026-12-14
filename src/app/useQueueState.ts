@@ -48,7 +48,7 @@ function moveBefore(items: QueueItem[], id: unknown, before: unknown) {
 // that shows until the next load: they only mark what they work on busy.
 const EXPECT: Record<string, (args: Args) => Change> = {
   delete_queue_item: (a) => removeItem(a.id),
-  confirm_queue_item: (a) => setItem(a.id, { state: "queued" }),
+  confirm_queue_item: (a) => setItem(a.id, { state: "triaging" }),
   hold_queue_item: (a) => setItem(a.id, { state: "hold" }),
   unhold_queue_item: (a) => setItem(a.id, { state: "queued" }),
   set_queue_item_overnight: (a) => setItem(a.id, { overnight: a.on as boolean }),
