@@ -5,7 +5,7 @@ import { NOW, SCENARIOS } from "../src/mock/scenarios";
 
 // The panes that must never scroll sideways, and those whose rows must not clip their text.
 const PANES = ["html", "body", "#nav", "#queue", "main.main"];
-const ROW_PANES = ["#nav", "#queue"];
+const ROW_PANES = ["#nav", "#queue", "#chat"];
 // The names of busy-queue's projects that are not archived: the archived group starts shut.
 const projectNames = (page: Page) => page.locator("#nav .row-main .name").filter({ visible: true });
 const UNARCHIVED_PROJECTS = 3;
@@ -155,5 +155,19 @@ test.describe("phone", () => {
     await withinWidth(page, page.locator("#queue .queue-section"));
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-queue.png", { fullPage: true });
+  });
+
+  test("guest's chat drawer opens from the top bar, and a link out of it leaves Back to chat", async ({ page }) => {
+    await open(page, "guest");
+    await page.getByRole("button", { name: /^Chat, \d+ unread$/ }).click();
+    await withinWidth(page, page.locator("#chat .chat-line"));
+    await checkLayout(page);
+    await expect(page).toHaveScreenshot("guest-chat.png", { fullPage: true });
+    await page.locator("#chat").getByRole("link", { name: "T103" }).click();
+    await expect(page.locator("#chat")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "‹ Back to chat" })).toBeInViewport();
+    await expect(page).toHaveScreenshot("guest-chat-link.png", { fullPage: true });
+    await page.getByRole("button", { name: "‹ Back to chat" }).click();
+    await expect(page.locator("#chat")).toBeVisible();
   });
 });
