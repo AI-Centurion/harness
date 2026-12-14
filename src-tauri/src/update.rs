@@ -699,6 +699,25 @@ mod tests {
     }
 
     #[test]
+    fn a_download_under_way_shows_the_bytes_so_far() {
+        let dir = TempFolder::new("download-under-way");
+        let dmg = dir.0.join("Harness.dmg");
+        let status = downloading();
+        let mut seen = (0, None);
+        let fetch = || {
+            write_dmg(&dmg, 1000)?;
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while progress(&status).0 != 1000 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            seen = progress(&status);
+            write_dmg(&dmg, 5000)
+        };
+        assert_eq!(track_download(&status, Some(5000), &dmg, fetch), Ok(()));
+        assert_eq!(seen, (1000, Some(5000)));
+    }
+
+    #[test]
     fn a_failed_download_gives_its_reason() {
         let dir = TempFolder::new("download-failed");
         let status = downloading();
