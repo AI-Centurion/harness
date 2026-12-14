@@ -17,26 +17,26 @@ pub(crate) async fn list_queue(app: AppHandle, project: String) -> Result<Vec<db
 
 /// `limit` of the project's archived items and conversations from `offset`, newest first; discarded ones too with
 /// `deleted`; only those whose title contains `search`, ignoring case; with `until_id`, at least down to that item.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_archived_queue(db: State<Db>, project: String, deleted: bool, offset: u32, limit: u32, search: Option<String>, until_id: Option<i64>) -> Result<Vec<db::Archived>, String> {
     let page = db::ArchivePage { offset: offset as usize, limit: limit as usize, search: search.as_deref(), until_id };
     with_db(&db, |c| db::archived_queue_items(c, &project, deleted, &page))
 }
 
 /// The project's archived items in figures, narrowed by `filters` (`db::project_metrics`).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn project_metrics(db: State<Db>, project: String, filters: db::MetricFilters) -> Result<db::Metrics, String> {
     with_db(&db, |c| db::project_metrics(c, &project, &filters))
 }
 
 /// The archived items behind one figure of `project_metrics` (`db::metric_items`).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn metric_items(db: State<Db>, project: String, filters: db::MetricFilters, figure: String) -> Result<Vec<db::Archived>, String> {
     with_db(&db, |c| db::metric_items(c, &project, &filters, &figure))
 }
 
 /// The project's archived items' tool calls by tool, narrowed by mode, model and archive dates (`db::tool_counts`).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn queue_tool_counts(db: State<Db>, project: String, mode: Option<String>, model: Option<String>, from: Option<String>, to: Option<String>) -> Result<Vec<db::ToolCount>, String> {
     with_db(&db, |c| db::tool_counts(c, &project, mode.as_deref(), model.as_deref(), from.as_deref(), to.as_deref()))
 }
@@ -71,13 +71,13 @@ pub(crate) async fn queue_ahead(app: AppHandle, project: String) -> Result<Optio
 }
 
 /// Whether project `project`'s queue is paused: no new worker starts in it until it is resumed.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn queue_paused(db: State<Db>, project: String) -> Result<bool, String> {
     Ok(with_db(&db, queue::paused)?.contains(&project))
 }
 
 /// Pauses or resumes project `project`'s queue; workers already running carry on either way.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_queue_paused(db: State<Db>, project: String, on: bool) -> Result<(), String> {
     with_db(&db, |c| queue::set_paused(c, &project, on))?;
     queue::nudge();
@@ -86,7 +86,7 @@ pub(crate) fn set_queue_paused(db: State<Db>, project: String, on: bool) -> Resu
 
 /// How many of project `project`'s queue items may be worked on at a time (its Work in Progress Limit), and the
 /// "Agents in parallel" setting that bounds it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn queue_working_limit(db: State<Db>, project: String) -> Result<(usize, usize), String> {
     with_db(&db, |c| {
         let max = queue::agents_at_once(c)?;
@@ -96,7 +96,7 @@ pub(crate) fn queue_working_limit(db: State<Db>, project: String) -> Result<(usi
 
 /// Caps how many of project `project`'s queue items are worked on at a time; lowering it stops new starts, running
 /// workers carry on.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_queue_working_limit(db: State<Db>, project: String, n: usize) -> Result<(), String> {
     with_db(&db, |c| queue::set_working_limit(c, &project, n, queue::agents_at_once(c)?))?;
     queue::nudge();
@@ -422,7 +422,7 @@ pub(crate) async fn edit_queue_text(app: AppHandle, id: i64, text: String) -> Re
 }
 
 /// Starts the worker again on an item whose worker failed or was ended, without a new brief.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::retry_work(c, id))?;
     with_db(&db, |c| db::add_event(c, id, "action", Some("restart")))?;
@@ -451,13 +451,13 @@ pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> 
 }
 
 /// Puts a queued item on hold while the user writes what to change.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn hold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::set_queue_state(c, id, "hold"))
 }
 
 /// Moves a queued or held item to the bottom of another project's queue, on hold.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn move_queue_item_to_project(db: State<Db>, id: i64, project: String) -> Result<(), String> {
     with_db(&db, |c| db::move_queue_item_to_project(c, id, &project))?;
     // The old project's queue may now be free to start its next item.
@@ -466,7 +466,7 @@ pub(crate) fn move_queue_item_to_project(db: State<Db>, id: i64, project: String
 }
 
 /// Returns an item on hold to the queue, in the same place.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn unhold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::set_queue_state(c, id, "queued"))?;
     queue::nudge();
@@ -475,7 +475,7 @@ pub(crate) fn unhold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
 
 /// "Do it now": starts a queued or held item's worker at once, past its project's pause, the agent limit and the
 /// project order (queue::force_start). Returns once the item is queued; the worker starts in the background.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn start_queue_item_now(app: AppHandle, id: i64) -> Result<(), String> {
     // A held item goes back to the queue first: `db::start_work` takes only queued items.
     with_db(&app.state::<Db>(), |c| db::set_queue_state(c, id, "queued"))?;
@@ -484,7 +484,7 @@ pub(crate) fn start_queue_item_now(app: AppHandle, id: i64) -> Result<(), String
 }
 
 /// Marks an item to start overnight (queue.rs `to_start`), or clears the mark.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_queue_item_overnight(db: State<Db>, id: i64, on: bool) -> Result<(), String> {
     with_db(&db, |c| {
         db::set_queue_overnight(c, id, on)?;
@@ -513,7 +513,7 @@ pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String
 }
 
 /// Discards an item: archives it as deleted, closing its worker if it has one. The name stays for older phone clients.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn delete_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
     end_item(&app, id, true, "discard")
 }
@@ -588,31 +588,31 @@ fn end_item(app: &AppHandle, id: i64, deleted: bool, action: &str) -> Result<(),
 }
 
 /// The brief's files and approach, in markdown.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn queue_brief(app: AppHandle, id: i64) -> String {
     queue::brief(&app, id)
 }
 
 /// The item's notes and renames, oldest first (db::queue_history).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn queue_history(db: State<Db>, id: i64) -> Result<Vec<db::HistoryEntry>, String> {
     with_db(&db, |c| db::queue_history(c, id))
 }
 
 /// Sets the item's title and records the old one in its history.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn rename_queue_item(db: State<Db>, id: i64, name: String) -> Result<(), String> {
     with_db(&db, |c| db::rename_queue_item(c, id, &name))
 }
 
 /// Adds a note to the item's history.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn add_queue_note(db: State<Db>, id: i64, text: String) -> Result<(), String> {
     with_db(&db, |c| db::add_queue_note(c, id, &text))
 }
 
 /// One of an item's images, as a `data:` URL.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn queue_image(app: AppHandle, path: String) -> Result<String, String> {
     if !attachments::is_saved(&app, &path) {
         return Err("This image is no longer on the Mac.".into());
@@ -621,7 +621,7 @@ pub(crate) fn queue_image(app: AppHandle, path: String) -> Result<String, String
 }
 
 /// Moves an item before `before`, or to the bottom when None.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn move_queue_item(db: State<Db>, id: i64, before: Option<i64>) -> Result<(), String> {
     with_db(&db, |c| db::move_queue_item(c, id, before))?;
     queue::nudge();
@@ -629,7 +629,7 @@ pub(crate) fn move_queue_item(db: State<Db>, id: i64, before: Option<i64>) -> Re
 }
 
 /// Pauses a queue item so it does not start (queue.rs `to_start`), or resumes it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_queue_item_paused(db: State<Db>, id: i64, on: bool) -> Result<(), String> {
     with_db(&db, |c| db::set_queue_paused(c, id, on))?;
     queue::nudge();
@@ -637,13 +637,13 @@ pub(crate) fn set_queue_item_paused(db: State<Db>, id: i64, on: bool) -> Result<
 }
 
 /// Ends a queue item's hold and its wait after its brief, so it starts as soon as a place is free (queue::start_now).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn start_queue_item(app: AppHandle, id: i64) -> Result<(), String> {
     queue::start_now(&app, id)
 }
 
 /// Changes an item's `model` (one of tmux::MODELS), `size` (one of queue::SIZES) or `persona` (a persona's name, or empty for none).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: String) -> Result<(), String> {
     with_db(&db, |c| {
         let known = match field.as_str() {

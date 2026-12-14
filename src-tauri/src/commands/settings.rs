@@ -143,7 +143,7 @@ fn read_agent_options(c: &Connection) -> Result<(String, String, String, String)
 }
 
 /// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, String> {
     let ram = queue::ram_gb().ok().filter(|&g| g > 0);
     let free = crate::git::free_space(&home(&app)?).map(|f| f / 1_000_000_000);
@@ -157,7 +157,7 @@ pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, St
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_settings(
     app: AppHandle,
     db: State<Db>,
@@ -310,21 +310,21 @@ fn store_in_database(
 }
 
 /// The plugins for the Personas tab: the organization's, the user's, and which persona may load which.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_plugins(app: AppHandle, db: State<Db>) -> Result<plugins::View, String> {
     let home = home(&app)?;
     with_db(&db, |c| plugins::view(c, &home))
 }
 
 /// The plugins an agent's start found that the user has not answered for yet.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pending_plugins(app: AppHandle, db: State<Db>) -> Result<Vec<String>, String> {
     let home = home(&app)?;
     with_db(&db, |c| plugins::pending(c, &home))
 }
 
 /// The user's answer for a new plugin: `allow` lets every persona's agents load it from now on.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn decide_plugin(app: AppHandle, db: State<Db>, id: String, allow: bool) -> Result<(), String> {
     let home = home(&app)?;
     with_db(&db, |c| {
@@ -339,7 +339,7 @@ pub(crate) struct ProjectSettings {
     instructions: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_project_settings(db: State<Db>, id: String) -> Result<ProjectSettings, String> {
     let instructions = with_db(&db, |c| db::get_setting(c, &instructions_key(&id)))?.unwrap_or_default();
     Ok(ProjectSettings { instructions })
@@ -351,14 +351,14 @@ fn read_project_state(c: &Connection, id: &str) -> Result<serde_json::Map<String
 }
 
 /// A project's last view and unsent text, read by each device when it opens the project.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_project_state(db: State<Db>, id: String) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     with_db(&db, |c| read_project_state(c, &id))
 }
 
 /// Merges `state` into the saved object: each key given replaces the saved one, and null removes it,
 /// so a device saving its view does not overwrite text typed on another.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_project_state(db: State<Db>, id: String, state: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     // The id names a settings key, so only a real id may be saved.
     uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
@@ -395,14 +395,14 @@ fn read_pr_pins(c: &Connection) -> Result<PrPins, String> {
     Ok(PrPins { open_unpinned: read_unpinned(c, PR_PINS_OPEN)?, closed_unpinned: read_unpinned(c, PR_PINS_CLOSED)? })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_pr_pins(db: State<Db>) -> Result<PrPins, String> {
     with_db(&db, read_pr_pins)
 }
 
 /// Pins or unpins one fact for open pull requests, or with `closed` for merged and closed ones; saved at once, apart
 /// from the rest of Settings. Returns both lists as saved.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_pr_pins(db: State<Db>, closed: bool, id: String, pinned: bool) -> Result<PrPins, String> {
     let key = if closed { PR_PINS_CLOSED } else { PR_PINS_OPEN };
     with_db(&db, |c| {
@@ -417,13 +417,13 @@ pub(crate) fn set_pr_pins(db: State<Db>, closed: bool, id: String, pinned: bool)
 }
 
 /// Phone access (see remote.rs), looked up again each time Settings asks.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn remote_access(app: AppHandle) -> Result<remote::Status, String> {
     remote::refresh(&app)
 }
 
 /// Saved and applied at once, not with the rest of Settings. The first switch on makes the pairing token.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_remote_access(app: AppHandle, db: State<Db>, on: bool) -> Result<remote::Status, String> {
     with_db(&db, |c| {
         if on && db::get_setting(c, remote::TOKEN)?.is_none() {
@@ -436,7 +436,7 @@ pub(crate) fn set_remote_access(app: AppHandle, db: State<Db>, on: bool) -> Resu
 
 /// Replaces the pairing token, closes the terminals of devices paired with the old one and forgets their
 /// notification subscriptions; their other requests are refused from now on, as each is checked against the saved token.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn new_remote_token(app: AppHandle, db: State<Db>) -> Result<remote::Status, String> {
     // Phones paired with the old token stop getting notifications too.
     with_db(&db, |c| {
@@ -449,47 +449,47 @@ pub(crate) fn new_remote_token(app: AppHandle, db: State<Db>) -> Result<remote::
 
 /// For the phone's Turn on notifications: the key to subscribe with, and whether the subscription with `endpoint`
 /// (the phone's own, if it has one) is still saved here.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn push_status(db: State<Db>, endpoint: Option<String>) -> Result<push::Status, String> {
     with_db(&db, |c| push::status(c, endpoint.as_deref()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn push_subscribe(db: State<Db>, endpoint: String, p256dh: String, auth: String, label: String, device: Option<String>) -> Result<(), String> {
     with_db(&db, |c| push::subscribe(c, &endpoint, &p256dh, &auth, &label, device.as_deref()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn push_unsubscribe(db: State<Db>, endpoint: String) -> Result<(), String> {
     with_db(&db, |c| db::remove_push_subscription(c, &endpoint))
 }
 
 /// The phones getting notifications, for the Pair phone dialog. Mac window only: in remote::BLOCKED.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn push_phones(db: State<Db>) -> Result<Vec<db::PushPhone>, String> {
     with_db(&db, db::push_phones)
 }
 
 /// The Mac window had a mouse move, click or key press, so phones skip notifications for a minute (push::send).
 /// Mac window only: in remote::BLOCKED, so a phone cannot silence itself.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn mac_in_use() {
     push::in_use();
 }
 
 /// Mac window only: in remote::BLOCKED.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn remove_push_phone(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::remove_push_phone(c, id))
 }
 
 /// The running version. The page no longer calls it: `update_status` carries the version too, on the phone as well.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn update_status(app: AppHandle) -> update::Report {
     update::report(&app)
 }
@@ -507,7 +507,7 @@ pub(crate) struct Warning {
 const NEAR_LIMIT: f64 = 90.0;
 
 /// The status orb's list; empty when all is well.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     let mut out = Vec::new();
     let warn = |title: String, description: String, resets_at| Warning { title, description, resets_at };
@@ -575,7 +575,7 @@ pub(crate) struct AccountUsage {
 }
 
 /// Every account in Automatic's order, paused ones too, the main login first, with its last reported usage.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn account_usage(app: AppHandle, db: State<Db>) -> Result<Vec<AccountUsage>, String> {
     let usage = usage_dir(&app)?;
     let now = usage::now();
@@ -622,13 +622,13 @@ pub(crate) async fn restart_to_update(app: AppHandle) -> Result<(), String> {
 }
 
 /// Quits and opens Harness again, from the About dialog; tmux sessions and the agents in them keep running, as on an update.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn restart_app(app: AppHandle) -> Result<(), String> {
     update::restart(&app)
 }
 
 /// Empty instructions are saved as "", which means none.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_project_settings(db: State<Db>, id: String, instructions: String) -> Result<(), String> {
     // The id names a settings key, so only a real id may be saved.
     uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
@@ -637,7 +637,7 @@ pub(crate) fn save_project_settings(db: State<Db>, id: String, instructions: Str
 
 /// Turns on or off whether the project counts Dependabot's pull requests among the ones that concern the user,
 /// and saves the folders whose own choice overrides that.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool, overrides: HashMap<String, bool>) -> Result<(), String> {
     // The id names a settings key, so only a real id may be saved.
     uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
@@ -649,39 +649,39 @@ pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool, ov
 }
 
 /// Names of the saved Claude accounts, oldest first; never their tokens.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_claude_accounts(db: State<Db>) -> Result<Vec<String>, String> {
     with_db(&db, accounts::names)
 }
 
 /// Names of the saved Claude accounts that Automatic skips.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_paused_claude_accounts(db: State<Db>) -> Result<Vec<String>, String> {
     with_db(&db, accounts::paused)
 }
 
 /// Pauses or resumes a saved account for Automatic. Sessions already running stay on it; new ones skip it.
 /// Desktop window only: in remote.rs's `BLOCKED`.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_claude_account_paused(db: State<Db>, name: String, paused: bool) -> Result<(), String> {
     with_db(&db, |c| accounts::set_paused(c, &name, paused))
 }
 
 /// Saves the token in the Keychain. Desktop window only: in remote.rs's `BLOCKED`.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn add_claude_account(db: State<Db>, name: String, token: String) -> Result<(), String> {
     with_db(&db, |c| accounts::add(c, &name, &token))
 }
 
 /// Desktop window only: in remote.rs's `BLOCKED`.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn remove_claude_account(db: State<Db>, name: String) -> Result<(), String> {
     with_db(&db, |c| accounts::remove(c, &name))
 }
 
 /// Puts the project on Automatic (`account` is `accounts::AUTO`), or turns Automatic off for it and puts it on the main
 /// login (`account` empty) or a saved account, saving both in one step (see `apply_account`).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_project_account(app: AppHandle, db: State<Db>, id: String, account: String) -> Result<(), String> {
     set_project_account_in(&db, id, account, |project, save| apply_account(&app, project, save))
 }
@@ -728,7 +728,7 @@ fn save_account_choice(c: &Connection, id: &str, account: &str, auto: bool) -> R
 }
 
 /// Turns Automatic on or off for this project alone, over the app-wide switch.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_project_automatic(app: AppHandle, db: State<Db>, id: String, on: bool) -> Result<(), String> {
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let mut project = projects.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
@@ -737,7 +737,7 @@ pub(crate) fn set_project_automatic(app: AppHandle, db: State<Db>, id: String, o
 }
 
 /// The app-wide Automatic switch, for every project without its own.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_automatic(db: State<Db>, on: bool) -> Result<(), String> {
     with_db(&db, |c| db::set_setting(c, db::AUTOMATIC, &on.to_string()))
 }
@@ -798,14 +798,14 @@ fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashMap<PathBuf,
 }
 
 /// Names of the session panel's collapsed groups, shared by the Mac's window and the phone; None when never saved.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_collapsed_groups(db: State<Db>) -> Result<Option<Vec<String>>, String> {
     let saved = with_db(&db, |c| db::get_setting(c, "collapsed_groups"))?;
     saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()
 }
 
 /// Stored as a JSON array of strings under `collapsed_groups`.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_collapsed_groups(db: State<Db>, groups: Vec<String>) -> Result<(), String> {
     check_collapsed_groups(&groups)?;
     let value = serde_json::to_string(&groups).map_err(|e| e.to_string())?;
@@ -822,7 +822,7 @@ fn check_collapsed_groups(groups: &[String]) -> Result<(), String> {
 
 /// What the user last saw of each thing that can turn blue (`unreadKey` → rank, see `seen` in App.tsx), shared by
 /// the Mac's window and the phone; None when never saved.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_seen(db: State<Db>) -> Result<Option<std::collections::BTreeMap<String, u8>>, String> {
     let saved = with_db(&db, |c| db::get_setting(c, "seen"))?;
     saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()
@@ -830,7 +830,7 @@ pub(crate) fn get_seen(db: State<Db>) -> Result<Option<std::collections::BTreeMa
 
 /// Merges the changed entries into the map stored under `seen`, under the database lock, so two devices saving at
 /// once each keep the other's entries.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_seen(db: State<Db>, changed: std::collections::BTreeMap<String, u8>) -> Result<(), String> {
     check_seen(&changed)?;
     with_db(&db, |c| {
