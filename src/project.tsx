@@ -888,7 +888,7 @@ function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onVie
       {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
         ...(startsRepo(rows, i)
           ? [
-              <li key={`repo:${repo}`} className="item pr-branch" title={repo}>
+              <li key={`repo:${repo}`} className="item pr-branch pr-repo" title={repo}>
                 <span className="label">{repo}</span>
               </li>,
             ]

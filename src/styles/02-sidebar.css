@@ -685,6 +685,16 @@ button.pr-status:hover {
   color: var(--muted);
 }
 
+/* Space above each heading, so a group does not sit against the last row of the one before. */
+.item.pr-branch:not(:first-child) {
+  margin-top: 8px;
+}
+
+/* A group heading straight under its repo heading stays attached to it. */
+.item.pr-branch + .item.pr-branch {
+  margin-top: 0;
+}
+
 .panel .line {
   color: var(--agent);
 }
