@@ -793,6 +793,11 @@ button.pr-status:hover {
   padding-right: 6px; /* .item's gap, as before an artifact row's button */
 }
 
+/* A little space between the agent's kind (robot or chat bubble) and its state mark. */
+.agent-row .line > :is(.spinner, .hourglass, .orb, .sad-panda) {
+  margin-left: 3px;
+}
+
 .agent-row:has(> .line[aria-current="true"]) {
   background: var(--selected);
 }
