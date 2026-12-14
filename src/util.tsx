@@ -674,5 +674,17 @@ function SadPanda({ reason }: { reason: string }) {
   );
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+// The state of a dialog opened from `button`, which gets the focus back when the dialog closes.
+function useDialogButton() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const show = () => setOpen(true);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return { open, button, show, close };
+}
+
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
+import type { ChatStarter } from "./diff";
 import type { OpenArchived } from "./metrics";
 
 // A small dot on the row that needs the user: red where something waits on them, pulsing red where an agent has
@@ -1268,7 +1269,8 @@ function useBrief(item: QueueItem) {
 
 // The buttons for what can be done to the item in its state, then Archive and Delete; all disabled while a command
 // (`running`) runs on the item.
-function BriefActions({ item, projects, call, running, revision, onMoved, onArchive, onDelete }: { item: QueueItem; projects: Project[]; call: QueueCall; running: string | undefined; revision: Revision; onMoved: () => void; onArchive: () => void; onDelete: () => void }) {
+function BriefActions({ item, projects, call, running, revision, chat, brief, onMoved, onArchive, onDelete }: { item: QueueItem; projects: Project[]; call: QueueCall; running: string | undefined; revision: Revision; chat: ChatStarter; brief: string | null; onMoved: () => void; onArchive: () => void; onDelete: () => void }) {
+  const chatDialog = useDialogButton();
   const waiting = item.state === "queued" || item.state === "hold";
   const busy = !!running;
   const cancelHold = () => (revision.setNote(""), call("unhold_queue_item", { id: item.id }));
@@ -1285,11 +1287,42 @@ function BriefActions({ item, projects, call, running, revision, onMoved, onArch
       )}
       {item.state === "checks" && <ChecksButtons item={item} call={call} busy={busy} />}
       <RetryButton item={item} call={call} busy={busy} />
+      {item.state === "review" && (
+        <button ref={chatDialog.button} disabled={busy} onClick={() => (chat.onOpen(), chatDialog.show())}>
+          Chat
+        </button>
+      )}
       <button disabled={busy} onClick={onArchive}>Archive</button>
       <button className="close" disabled={busy} onClick={onDelete}>Delete</button>
+      {chatDialog.open && <BriefChatDialog item={item} projects={projects} brief={brief} chat={chat} onClose={chatDialog.close} />}
     </div>
   );
 }
+
+// The New chat dialog for a conversation about the item: what it asked for, its brief, its branch and its pull request
+// go ahead of what the user types.
+function BriefChatDialog({ item, projects, brief, chat, onClose }: { item: QueueItem; projects: Project[]; brief: string | null; chat: ChatStarter; onClose: () => void }) {
+  const title = itemTitle(item);
+  return (
+    <NewItemDialog
+      project={item.project_id}
+      name={projects.find((p) => p.id === item.project_id)?.name ?? ""}
+      talk
+      subject={`T${item.id} ${title}`}
+      draft={`talk:item:${item.id}`}
+      error={chat.error}
+      onAdd={(text, images, model) => chat.onStart(`${chatPreamble(item, title, brief)}\n\n${text}`, images, model)}
+      onClose={onClose}
+    />
+  );
+}
+
+const chatPreamble = (item: QueueItem, title: string, brief: string | null) =>
+  [
+    `About queue item T${item.id} (${title}), in state ${item.state}${item.branch ? `, branch ${item.branch}` : ""}${item.pr_number ? `, pull request #${item.pr_number}${item.pr_url ? ` (${item.pr_url})` : ""}` : ""}.`,
+    `What was asked for:\n${item.text}`,
+    `The brief:\n${brief || "No brief."}`,
+  ].join("\n\n");
 
 // A held item's box for what should change; Cmd or Ctrl with Enter sends it.
 function RevisionBox({ revision: { note, setNote, sending, send } }: { revision: Revision }) {
@@ -1393,6 +1426,7 @@ function BriefView({
   projects,
   call,
   running,
+  chat,
   onDelete,
   onArchive,
   onMoved,
@@ -1405,6 +1439,7 @@ function BriefView({
   call: QueueCall;
   // The command running on the item, if any: its buttons are disabled meanwhile.
   running: string | undefined;
+  chat: ChatStarter;
   onDelete: () => void;
   onArchive: () => void;
   onMoved: () => void;
@@ -1418,7 +1453,7 @@ function BriefView({
       <BriefStateLine item={item} />
       {hasMenus(item) && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />
-      <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
+      <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} chat={chat} brief={brief} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
       {item.state === "hold" && <RevisionBox revision={revision} />}
       <ClarifyReason item={item} />
       <ItemHistory item={item} />
