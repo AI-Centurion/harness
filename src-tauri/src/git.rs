@@ -1122,7 +1122,8 @@ fn fast_forward(dir: &Path, branch: &str) -> Result<String, String> {
 
 /// After the merge of `branch` at `head` into `into` (the default branch, or another pull request's branch): fast-forwards
 /// the local default branch, deletes `branch` on
-/// GitHub if its tip there is still `head`, removes a clean working tree that has it checked out, and deletes the local branch if its
+/// GitHub if its tip there is still `head`, removes a clean working tree that has it checked out (a slot is freed, its files
+/// stashed), and deletes the local branch if its
 /// tip is `head` or an ancestor of it (no commits of its own). A tip, here or on GitHub, whose merge into `into`
 /// would change nothing counts as merged too. A folder on `branch` is switched to the default branch only then. Never forces anything, so uncommitted or unmerged work stays. Returns a note
 /// for each step left undone.
@@ -1242,17 +1243,15 @@ fn free_worktrees_on(cwd: &Path, branch: &str, default: &str) -> Option<String> 
         .map(|note| format!("{note} Its branch `{branch}` was kept."))
 }
 
-/// Frees the working tree at `path`: a slot is cleared to `origin/<default>` for the next session; any other is removed.
-/// Either is kept if it has uncommitted or untracked files.
+/// Frees the working tree at `path`: a slot is cleared to `origin/<default>` for the next session, its uncommitted and
+/// untracked files stashed under a message naming the slot and the branch, as when Harness hands a slot on (`clear_slot`);
+/// any other is removed, and kept if it has uncommitted or untracked files.
 fn clear_or_remove_worktree(cwd: &Path, path: &str, default: &str) -> Result<(), String> {
     let dir = Path::new(path);
     if !is_slot(dir) {
         return remove_worktree(cwd, path);
     }
-    if dirty(dir) {
-        return Err(format!("The working tree at {path} was kept on the branch: it has uncommitted changes or untracked files."));
-    }
-    clear_slot(dir, &format!("origin/{default}"))
+    clear_slot(dir, &format!("origin/{default}")).map_err(|e| format!("The working tree at {path} was not freed: {}.", e.trim().trim_end_matches('.')))
 }
 
 /// Removes the linked working tree at `path`, never forcing. Untracked `.DS_Store` files (Finder writes them into any
