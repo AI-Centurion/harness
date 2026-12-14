@@ -232,6 +232,11 @@
   outline: 1px solid var(--accent);
 }
 
+/* The whole card opens the item, so the whole card lights up; after `.fable` so it wins there too. */
+.queue-item:hover {
+  background: var(--hover);
+}
+
 .queue-item.triaging {
   border-left-color: var(--muted);
   opacity: 0.7;
@@ -745,6 +750,11 @@
   background: none;
   color: var(--fg);
   text-align: left;
+}
+
+/* The card carries the hover; the title would otherwise show a second box inside it. */
+.queue-title:hover {
+  background: none;
 }
 
 .queue-meta,
