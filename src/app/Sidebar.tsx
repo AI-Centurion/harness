@@ -30,7 +30,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, onPrs, cloudNote, setDialog, adds, removePath, load, loadTmux, setLoadError, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -44,6 +44,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   newFocus: ReturnType<typeof useRefocus>;
   openAssistant: () => Promise<void>;
   loadError: string | null;
+  projectError: string | null;
   collapsedFailed: string | null;
   seenError: W["seenError"];
   projectList: PD["projectList"];
@@ -57,6 +58,9 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   dragClass: PD["dragClass"];
   active: Project[];
   archived: Project[];
+  // The ids of projects with a command running, and the command; their controls are disabled until it ends.
+  busyProjects: ReadonlyMap<string, string>;
+  toggleAutomatic: (p: Project) => void;
   context: Project | undefined;
   projectRows: (p: Project) => Row[];
   waiting: W["waiting"];
@@ -74,14 +78,13 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   briefNext: Q["briefNext"];
   beforeMetrics: Q["beforeMetrics"];
   workerRows: Q["workerRows"];
+  endWorker: Q["endWorker"];
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   cloudNote: { id: string; message: string; error?: true } | null;
   setDialog: Setter<Open["dialog"]>;
   adds: Adds;
   removePath: (p: Project, path: string) => Promise<string | null>;
   load: S["load"];
-  loadTmux: S["loadTmux"];
-  setLoadError: Setter<string | null>;
   relevantPrsOnly: boolean;
   setRelevantPrsOnly: Setter<boolean>;
   setPersonas: Setter<Persona[] | null>;
@@ -135,6 +138,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           )}
         </div>
         {loadError && <p className="error">{loadError}</p>}
+        {projectError && <p className="error">{projectError}</p>}
         {collapsedFailed && <p className="error">{collapsedFailed}</p>}
         {seenError && <p className="error">{seenError}</p>}
         <ul
@@ -218,6 +222,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               note={cloudNote?.id === p.id ? cloudNote : null}
               workers={p.id === context?.id ? workerRows : undefined}
               openWorker={briefId}
+              onEndWorker={endWorker}
               onWorker={(id) => {
                 setBriefId(id);
                 setShowBrief(false);
@@ -256,12 +261,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               worktreePrsOnly={relevantPrsOnly}
               sessionsFetches={sessionsFetches}
               sessionsBusy={sessionsBusy}
-              onToggleAutomatic={() =>
-                invoke("set_project_automatic", { id: p.id, on: !p.automatic }).then(
-                  () => Promise.all([load(), loadTmux()]),
-                  (e) => setLoadError(String(e)),
-                )
-              }
+              busy={busyProjects.has(p.id)}
+              onToggleAutomatic={() => toggleAutomatic(p)}
               productionQuality={p.production}
               accountTag={accountTag(p)}
             />
@@ -285,11 +286,12 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           </div>
           <ul id="archived-list" className="list" hidden={!archivedOpen}>
             {archived.map((p) => (
-              <li key={p.id} className="row">
+              <li key={p.id} className="row" aria-busy={busyProjects.has(p.id) || undefined}>
                 <div className="row-main">
                   <span className="name">{p.name}</span>
                   <button
                     className="unarchive"
+                    disabled={busyProjects.has(p.id)}
                     aria-label={`Unarchive ${p.name}`}
                     aria-describedby={unarchiveError?.id === p.id ? `unarchive-${p.id}-error` : undefined}
                     onClick={() => unarchive(p.id)}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke } from "./transport";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueCall, type QueueItem, SadPanda, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -207,9 +207,9 @@ function ArchiveItemDialog({ item, error, onArchive, onClose }: { item: QueueIte
 }
 
 // The item's persona as a menu: No persona, the personas there are, and the item's own when it is not among them.
-function PersonaMenu({ item, personas, onPick }: { item: QueueItem; personas: Persona[] | null; onPick: (persona: string) => void }) {
+function PersonaMenu({ item, personas, disabled, onPick }: { item: QueueItem; personas: Persona[] | null; disabled: boolean; onPick: (persona: string) => void }) {
   return (
-    <select className="queue-badge" aria-label="Persona" value={item.persona ?? ""} onChange={(e) => onPick(e.target.value)}>
+    <select className="queue-badge" aria-label="Persona" disabled={disabled} value={item.persona ?? ""} onChange={(e) => onPick(e.target.value)}>
       <option value="">No persona</option>
       {(personas ?? []).map((p) => (
         <option key={p.name} value={p.name}>
@@ -221,12 +221,13 @@ function PersonaMenu({ item, personas, onPick }: { item: QueueItem; personas: Pe
   );
 }
 
-// An item's model, persona and size, each a menu that changes it in place, and `children` after them.
-function ItemBadges({ item, personas, call, children }: { item: QueueItem; personas: Persona[] | null; call: QueueCall; children?: ReactNode }) {
+// An item's model, persona and size, each a menu that changes it in place, and `children` after them. `busy`: a
+// command runs on the item, so the menus are disabled.
+function ItemBadges({ item, personas, call, busy, children }: { item: QueueItem; personas: Persona[] | null; call: QueueCall; busy: boolean; children?: ReactNode }) {
   const set = (field: string, value: string) => call("set_queue_item", { id: item.id, field, value });
   return (
     <span className="queue-badges">
-      <select className="queue-badge model" aria-label="Model" title={item.model_reason ?? "Model"} value={item.model ?? ""} onChange={(e) => set("model", e.target.value)}>
+      <select className="queue-badge model" aria-label="Model" disabled={busy} title={item.model_reason ?? "Model"} value={item.model ?? ""} onChange={(e) => set("model", e.target.value)}>
         {!item.model && <option value="">No model</option>}
         {MODELS.map((m) => (
           <option key={m} value={m}>
@@ -234,9 +235,9 @@ function ItemBadges({ item, personas, call, children }: { item: QueueItem; perso
           </option>
         ))}
       </select>
-      <PersonaMenu item={item} personas={personas} onPick={(persona) => set("persona", persona)} />
+      <PersonaMenu item={item} personas={personas} disabled={busy} onPick={(persona) => set("persona", persona)} />
       {item.size && (
-        <select className="queue-badge" aria-label="Size" value={item.size} onChange={(e) => set("size", e.target.value)}>
+        <select className="queue-badge" aria-label="Size" disabled={busy} value={item.size} onChange={(e) => set("size", e.target.value)}>
           {SIZES.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -388,6 +389,7 @@ type RowContext = {
   personas: Persona[] | null;
   verdicts: Verdict[];
   call: QueueCall;
+  busy: QueueBusy;
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
@@ -470,7 +472,7 @@ function WaitingMeta({ item, env, state }: { item: QueueItem; env: RowContext; s
     <div className="queue-meta">
       <span className="queue-lead">
         {state}
-        <ItemBadges item={item} personas={env.personas} call={env.call}>
+        <ItemBadges item={item} personas={env.personas} call={env.call} busy={env.busy.items.has(item.id)}>
           {blocked && (
             <span className="queue-blocked" title={blocked} aria-label={blocked} role="img">
               ⏳
@@ -493,13 +495,13 @@ function RowMeta({ item, env }: { item: QueueItem; env: RowContext }) {
   );
 }
 
-function RetryOrDelete({ error, onRetry, onDelete }: { error: string | null; onRetry: () => void; onDelete: () => void }) {
+function RetryOrDelete({ error, busy, onRetry, onDelete }: { error: string | null; busy: boolean; onRetry: () => void; onDelete: () => void }) {
   return (
     <>
       {error && <p className="error">{error}</p>}
       <div className="queue-actions">
-        <button onClick={onRetry}>Retry</button>
-        <button onClick={onDelete}>Delete</button>
+        <button disabled={busy} onClick={onRetry}>Retry</button>
+        <button disabled={busy} onClick={onDelete}>Delete</button>
       </div>
     </>
   );
@@ -509,26 +511,27 @@ function RetryOrDelete({ error, onRetry, onDelete }: { error: string | null; onR
 // proposed item, added or discarded.
 function RowActions({ item, env }: { item: QueueItem; env: RowContext }) {
   const { call, onDelete } = env;
-  if (item.state === "failed") return <RetryOrDelete error={item.error} onRetry={() => call("retry_queue_item", { id: item.id })} onDelete={() => onDelete(item)} />;
-  if (item.state === "work_failed") return <RetryOrDelete error={item.error} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
-  if (item.state === "stopped") return <RetryOrDelete error={null} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
+  const busy = env.busy.items.has(item.id);
+  if (item.state === "failed") return <RetryOrDelete error={item.error} busy={busy} onRetry={() => call("retry_queue_item", { id: item.id })} onDelete={() => onDelete(item)} />;
+  if (item.state === "work_failed") return <RetryOrDelete error={item.error} busy={busy} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
+  if (item.state === "stopped") return <RetryOrDelete error={null} busy={busy} onRetry={() => call("retry_work", { id: item.id })} onDelete={() => onDelete(item)} />;
   if (item.state !== "proposed") return null;
   return (
     <div className="queue-actions">
-      <button onClick={() => call("confirm_queue_item", { id: item.id })}>Add</button>
-      <button onClick={() => call("delete_queue_item", { id: item.id })}>Discard</button>
+      <button disabled={busy} onClick={() => call("confirm_queue_item", { id: item.id })}>Add</button>
+      <button disabled={busy} onClick={() => call("delete_queue_item", { id: item.id })}>Discard</button>
     </div>
   );
 }
 
 // On the phone, where nothing is dragged, Move to top and Move to bottom.
-function MoveButtons({ item, section, n, call }: { item: QueueItem; section: QueueItem[]; n: number; call: QueueCall }) {
+function MoveButtons({ item, section, n, call, busy }: { item: QueueItem; section: QueueItem[]; n: number; call: QueueCall; busy: boolean }) {
   return (
     <div className="queue-actions">
-      <button disabled={n === 0} onClick={() => call("move_queue_item", { id: item.id, before: section[0].id })}>
+      <button disabled={busy || n === 0} onClick={() => call("move_queue_item", { id: item.id, before: section[0].id })}>
         Move to top
       </button>
-      <button disabled={n === section.length - 1} onClick={() => call("move_queue_item", { id: item.id, before: null })}>
+      <button disabled={busy || n === section.length - 1} onClick={() => call("move_queue_item", { id: item.id, before: null })}>
         Move to bottom
       </button>
     </div>
@@ -542,10 +545,11 @@ const canMove = (item: QueueItem) => item.state === "queued" || item.state === "
 const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuitem]";
 
 // An item of a section: a tile in the grid, with the title only, the hover text and the brief carrying the rest; a
-// row in the list. `to` is the section a drop on it lands in.
+// row in the list. `to` is the section a drop on it lands in. While a command runs on it, it says so with aria-busy.
 function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
-  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined };
+  const busy = env.busy.items.has(item.id);
+  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": hasWorker(item) ? undefined : to, "data-movable": movable || undefined, "aria-busy": busy || undefined };
   if (env.grid)
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
@@ -572,7 +576,7 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
           {itemTitle(item)}
         </button>
         <RowActions item={item} env={env} />
-        {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} />}
+        {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} busy={busy} />}
       </div>
       <ItemLinks item={item} env={env} />
     </li>
@@ -636,10 +640,12 @@ function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
   } else if (drag.to) placeItem(drag, !!item?.overnight, call);
 }
 
-// A drop into Next or Overnight: marks or unmarks the item overnight as it changes section, and moves it.
-function placeItem(drag: QueueDrag, wasOvernight: boolean, call: QueueCall) {
-  if (drag.to === "overnight" && !wasOvernight) call("set_queue_item_overnight", { id: drag.id, on: true });
-  if (drag.to === "next" && wasOvernight) call("set_queue_item_overnight", { id: drag.id, on: false });
+// A drop into Next or Overnight: marks or unmarks the item overnight as it changes section, then moves it. The move
+// waits for the mark, since a second command on an item that has one running does nothing; it is not made if the
+// mark failed.
+async function placeItem(drag: QueueDrag, wasOvernight: boolean, call: QueueCall) {
+  const overnight = drag.to === "overnight";
+  if (overnight !== wasOvernight && !(await call("set_queue_item_overnight", { id: drag.id, on: overnight }))) return;
   if (drag.before !== drag.id) call("move_queue_item", { id: drag.id, before: drag.before });
 }
 
@@ -752,11 +758,11 @@ function NonEmptySection({ label, dot, section, archive, onClose, env }: { label
 }
 
 // How many of this project's items may be worked on at a time, up to the "Agents in parallel" setting.
-function WorkingLimit({ project, limit, call }: { project: string; limit: [number, number]; call: QueueCall }) {
+function WorkingLimit({ project, limit, call, busy }: { project: string; limit: [number, number]; call: QueueCall; busy: boolean }) {
   return (
     <label title="The most items of this project worked on at a time">
       Work in Progress Limit{" "}
-      <select value={limit[0]} onChange={(e) => call("set_queue_working_limit", { project, n: Number(e.target.value) })}>
+      <select value={limit[0]} disabled={busy} onChange={(e) => call("set_queue_working_limit", { project, n: Number(e.target.value) })}>
         {Array.from({ length: limit[1] + 1 }, (_, n) => (
           <option key={n} value={n}>
             {n}
@@ -772,15 +778,15 @@ function WorkingSection({ project, section, limit, drag, archive, onClose, env }
     <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
       <div className="queue-section-head queue-heading-working">
         <SectionHeading label="Working" dot="working" archive={archive} onClose={onClose} />
-        {limit && !archive && <WorkingLimit project={project} limit={limit} call={env.call} />}
+        {limit && !archive && <WorkingLimit project={project} limit={limit} call={env.call} busy={env.busy.project} />}
       </div>
       {section.length > 0 && <ItemList section={section} archive={archive} env={env} />}
     </section>
   );
 }
 
-// The queue's title, New item, and Pause or Resume.
-function QueueHead({ paused, onPause, onNewItem }: { paused: boolean; onPause: () => void; onNewItem: () => void }) {
+// The queue's title, New item, and Pause or Resume, disabled while a command runs on the project (`busy`).
+function QueueHead({ paused, busy, onPause, onNewItem }: { paused: boolean; busy: boolean; onPause: () => void; onNewItem: () => void }) {
   const pause = paused ? "Resume the queue" : "Pause the queue";
   return (
     <div className="queue-head">
@@ -789,7 +795,7 @@ function QueueHead({ paused, onPause, onNewItem }: { paused: boolean; onPause: (
         New item
       </button>
       <span className="queue-badges">
-        <button className="queue-brief" aria-label={pause} title={pause} aria-pressed={paused} onClick={onPause}>
+        <button className="queue-brief" aria-label={pause} title={pause} aria-pressed={paused} disabled={busy} onClick={onPause}>
           {paused ? <PlayIcon /> : <PauseIcon />}
         </button>
       </span>
@@ -877,6 +883,7 @@ function QueueColumn({
   paused,
   limit,
   call,
+  busy,
   added,
   onOpen,
   onDelete,
@@ -909,6 +916,8 @@ function QueueColumn({
   // How many items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
   limit: [number, number] | null;
   call: QueueCall;
+  // The commands running on the items and the project, whose buttons are disabled meanwhile.
+  busy: QueueBusy;
   // Bumped once per item the user adds: the list scrolls to the bottom when the new item arrives.
   added: number;
   onOpen: (id: number, brief?: boolean) => void;
@@ -931,7 +940,7 @@ function QueueColumn({
   useSavedScroll(listEl, `queueScroll:${project}`, items.length > 0);
   useScrollToAdded(listEl, added, items.length);
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, onOpen, onDelete, onPr };
+  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr };
   const closeArchive = () => setArchive(false);
   const sectionProps = { archive, onClose: closeArchive, env };
 
@@ -939,6 +948,7 @@ function QueueColumn({
     <aside id="queue" ref={listEl} className={queueClass(archive, grid, fit, width)} aria-label={`Queue of ${name}`} tabIndex={-1} {...handlers}>
       <QueueHead
         paused={paused}
+        busy={busy.project}
         onPause={() => call("set_queue_paused", { project, on: !paused })}
         onNewItem={onNewItem}
       />
@@ -1158,14 +1168,14 @@ function BriefStateLine({ item }: { item: QueueItem }) {
 }
 
 // A queued item's Request changes, Overnight and Pause.
-function QueuedButtons({ item, call }: { item: QueueItem; call: QueueCall }) {
+function QueuedButtons({ item, call, busy }: { item: QueueItem; call: QueueCall; busy: boolean }) {
   return (
     <>
-      <button className="primary" onClick={() => call("hold_queue_item", { id: item.id })}>Request changes</button>
-      <button aria-pressed={item.overnight} onClick={() => call("set_queue_item_overnight", { id: item.id, on: !item.overnight })}>
+      <button className="primary" disabled={busy} onClick={() => call("hold_queue_item", { id: item.id })}>Request changes</button>
+      <button aria-pressed={item.overnight} disabled={busy} onClick={() => call("set_queue_item_overnight", { id: item.id, on: !item.overnight })}>
         {item.overnight ? "Overnight: starts after 3 am when the queues are empty" : "Overnight"}
       </button>
-      <button aria-pressed={item.paused} onClick={() => call("set_queue_item_paused", { id: item.id, on: !item.paused })}>
+      <button aria-pressed={item.paused} disabled={busy} onClick={() => call("set_queue_item_paused", { id: item.id, on: !item.paused })}>
         {item.paused ? "Resume" : "Pause"}
       </button>
     </>
@@ -1187,9 +1197,9 @@ function HoldButtons({ note, sending, onCancel, onSend }: { note: string; sendin
 }
 
 // Moves the item to another of the user's live projects.
-function MoveToProject({ item, projects, call, onMoved }: { item: QueueItem; projects: Project[]; call: QueueCall; onMoved: () => void }) {
+function MoveToProject({ item, projects, call, busy, onMoved }: { item: QueueItem; projects: Project[]; call: QueueCall; busy: boolean; onMoved: () => void }) {
   return (
-    <select aria-label="Move to project" value="" onChange={async (e) => (await call("move_queue_item_to_project", { id: item.id, project: e.target.value })) && onMoved()}>
+    <select aria-label="Move to project" value="" disabled={busy} onChange={async (e) => (await call("move_queue_item_to_project", { id: item.id, project: e.target.value })) && onMoved()}>
       <option value="" disabled>
         Move to project…
       </option>
@@ -1205,33 +1215,31 @@ function MoveToProject({ item, projects, call, onMoved }: { item: QueueItem; pro
 }
 
 // An item waiting on its checks: marked done or failed by hand, or sent back to the queue.
-function ChecksButtons({ item, call }: { item: QueueItem; call: QueueCall }) {
+function ChecksButtons({ item, call, busy }: { item: QueueItem; call: QueueCall; busy: boolean }) {
   const leave = (to: string) => call("leave_checks", { id: item.id, to });
   return (
     <>
-      <button onClick={() => leave("done")}>Mark done</button>
-      <button onClick={() => leave("failed")}>Mark failed</button>
-      <button onClick={() => leave("queued")}>Back to queue</button>
+      <button disabled={busy} onClick={() => leave("done")}>Mark done</button>
+      <button disabled={busy} onClick={() => leave("failed")}>Mark failed</button>
+      <button disabled={busy} onClick={() => leave("queued")}>Back to queue</button>
     </>
   );
 }
 
 // Retry for a failed triage, or for work that failed or was stopped; nothing in any other state.
-function RetryButton({ item, call }: { item: QueueItem; call: QueueCall }) {
-  if (item.state === "failed") return <button onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>;
-  if (item.state === "work_failed" || item.state === "stopped") return <button onClick={() => call("retry_work", { id: item.id })}>Retry</button>;
+function RetryButton({ item, call, busy }: { item: QueueItem; call: QueueCall; busy: boolean }) {
+  if (item.state === "failed") return <button disabled={busy} onClick={() => call("retry_queue_item", { id: item.id })}>Retry</button>;
+  if (item.state === "work_failed" || item.state === "stopped") return <button disabled={busy} onClick={() => call("retry_work", { id: item.id })}>Retry</button>;
   return null;
 }
 
-// "Do it now": its worker starts in the back end, and the button says so until the item leaves the queue or waits for a
-// working tree. Shown only while the item is queued or held, so leaving those states unmounts it and forgets the click.
-function StartNow({ item, call }: { item: QueueItem; call: QueueCall }) {
-  const [starting, setStarting] = useState(false);
-  const stillStarting = starting && item.state === "queued" && !item.waiting;
-  useEffect(() => setStarting(false), [item.id]);
+// "Do it now": its worker starts in the back end, and the button says so while the command runs. `running`: the command
+// running on the item, if any; any of them disables the button.
+function StartNow({ item, call, running }: { item: QueueItem; call: QueueCall; running: string | undefined }) {
+  const starting = running === "start_queue_item_now";
   return (
-    <button disabled={stillStarting} onClick={async () => setStarting(await call("start_queue_item_now", { id: item.id }))}>
-      {stillStarting ? "Starting…" : "Do it now"}
+    <button disabled={!!running} onClick={() => call("start_queue_item_now", { id: item.id })}>
+      {starting ? "Starting…" : "Do it now"}
     </button>
   );
 }
@@ -1261,25 +1269,27 @@ function useBrief(item: QueueItem) {
   return brief;
 }
 
-// The buttons for what can be done to the item in its state, then Archive and Delete.
-function BriefActions({ item, projects, call, revision, onMoved, onArchive, onDelete }: { item: QueueItem; projects: Project[]; call: QueueCall; revision: Revision; onMoved: () => void; onArchive: () => void; onDelete: () => void }) {
+// The buttons for what can be done to the item in its state, then Archive and Delete; all disabled while a command
+// (`running`) runs on the item.
+function BriefActions({ item, projects, call, running, revision, onMoved, onArchive, onDelete }: { item: QueueItem; projects: Project[]; call: QueueCall; running: string | undefined; revision: Revision; onMoved: () => void; onArchive: () => void; onDelete: () => void }) {
   const waiting = item.state === "queued" || item.state === "hold";
+  const busy = !!running;
   const cancelHold = () => (revision.setNote(""), call("unhold_queue_item", { id: item.id }));
   return (
     <div className="brief-actions">
-      {item.state === "queued" && <QueuedButtons item={item} call={call} />}
-      {item.state === "hold" && <HoldButtons note={revision.note} sending={revision.sending} onCancel={cancelHold} onSend={revision.send} />}
-      {waiting && <StartNow item={item} call={call} />}
-      {waiting && <MoveToProject item={item} projects={projects} call={call} onMoved={onMoved} />}
+      {item.state === "queued" && <QueuedButtons item={item} call={call} busy={busy} />}
+      {item.state === "hold" && <HoldButtons note={revision.note} sending={revision.sending || busy} onCancel={cancelHold} onSend={revision.send} />}
+      {waiting && <StartNow item={item} call={call} running={running} />}
+      {waiting && <MoveToProject item={item} projects={projects} call={call} busy={busy} onMoved={onMoved} />}
       {item.state === "proposed" && (
-        <button className="primary" onClick={() => call("confirm_queue_item", { id: item.id })}>
+        <button className="primary" disabled={busy} onClick={() => call("confirm_queue_item", { id: item.id })}>
           Add
         </button>
       )}
-      {item.state === "checks" && <ChecksButtons item={item} call={call} />}
-      <RetryButton item={item} call={call} />
-      <button onClick={onArchive}>Archive</button>
-      <button className="close" onClick={onDelete}>Delete</button>
+      {item.state === "checks" && <ChecksButtons item={item} call={call} busy={busy} />}
+      <RetryButton item={item} call={call} busy={busy} />
+      <button disabled={busy} onClick={onArchive}>Archive</button>
+      <button className="close" disabled={busy} onClick={onDelete}>Delete</button>
     </div>
   );
 }
@@ -1385,6 +1395,7 @@ function BriefView({
   personas,
   projects,
   call,
+  running,
   onDelete,
   onArchive,
   onMoved,
@@ -1395,6 +1406,8 @@ function BriefView({
   personas: Persona[] | null;
   projects: Project[];
   call: QueueCall;
+  // The command running on the item, if any: its buttons are disabled meanwhile.
+  running: string | undefined;
   onDelete: () => void;
   onArchive: () => void;
   onMoved: () => void;
@@ -1407,9 +1420,9 @@ function BriefView({
     <div className="brief">
       <h2>{itemTitle(item)}</h2>
       <BriefStateLine item={item} />
-      {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} />}
+      {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />
-      <BriefActions item={item} projects={projects} call={call} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
+      <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
       {item.state === "hold" && <RevisionBox revision={revision} />}
       <ClarifyReason item={item} />
       <ItemHistory item={item} />

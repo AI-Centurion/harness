@@ -3,7 +3,9 @@ import { invoke, isRemote, shown } from "./transport";
 import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
+import { AUTO } from "./dialogs";
 import { type Open, readOpen, useQueueState } from "./app/useQueueState";
+import { useOptimisticCall } from "./app/useOptimisticCall";
 import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
 import { useSessions } from "./app/useSessions";
 import { useProjectDrag } from "./app/useProjectDrag";
@@ -177,8 +179,15 @@ function readSelection(): { project: string | null; view: View | null } {
   }
 }
 
+// `projects` with `change` made to project `id`.
+const patchProject = (id: string, change: Partial<Project>) => (projects: Project[]) => projects.map((p) => (p.id === id ? { ...p, ...change } : p));
+
+// The change set_project_account makes: Automatic on, else Automatic off and the account (none for the main login).
+const accountChange = (account: string): Partial<Project> => (account === AUTO ? { automatic: true } : { automatic: false, account: account || null });
+
 export default function App() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  // The projects as last loaded; `projects` shows them with the changes of the project commands still running.
+  const [loadedProjects, setLoadedProjects] = useState<Project[]>([]);
   // Each folder's open pull requests and working trees, as the sweep below last found them.
   const [swept, setSwept] = useState<Swept>({});
   // The open project's 5 s poll replaces the sweep's older list, so the sidebar counts what the project shows.
@@ -202,6 +211,8 @@ export default function App() {
     return () => document.removeEventListener("pointerdown", away, true);
   }, [archivedOpen]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // A project command's error, kept apart from loadError because the list load that follows the command clears that.
+  const [projectError, setProjectError] = useState<string | null>(null);
   const collapsedFailed = useSyncExternalStore(subscribeCollapsed, () => collapsedError);
   const [unarchiveError, setUnarchiveError] = useState<{ id: string; message: string } | null>(null);
   const [addError, setAddError] = useState<{ id: string; message: string } | null>(null);
@@ -271,7 +282,7 @@ export default function App() {
   const newFocus = useRefocus();
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
-  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
+  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy, endWorker } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
 
   // Capture phase on the window, so the shortcut works inside a terminal and never reaches xterm.
   useEffect(() => {
@@ -341,7 +352,25 @@ export default function App() {
     } catch {}
   }, []);
 
-  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects, setDialog, setLoadError });
+  // Project commands that show their change at once. The busy key is the project id, so each project runs one at a time.
+  const projectCalls = useOptimisticCall(loadedProjects, {
+    onSuccess: () => setProjectError(null),
+    onError: setProjectError,
+    reload: () => void Promise.all([load(), loadTmux()]),
+  });
+  const projects = projectCalls.shown;
+  const busyProjects = projectCalls.busy;
+  const { loadSessions, loadTmux, loads, load } = useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects: setLoadedProjects, setDialog, setLoadError, loadStarted: projectCalls.loadStarted, loadLanded: projectCalls.loadLanded });
+  // Runs `cmd` on project `id`, showing `change` at once; an error puts the project back and goes to `onError`, else
+  // to the sidebar's project error. False if it failed, or a command already runs on the project.
+  const projectCall = (id: string, cmd: string, args: Record<string, unknown>, change: Partial<Project>, onError?: (message: string) => void) =>
+    projectCalls.run({ cmd, args: { id, ...args }, key: id, expect: patchProject(id, change), onError });
+  // A project command for a form that shows its own error: throws the command's error, or says another one is running.
+  async function projectCallOrThrow(id: string, cmd: string, args: Record<string, unknown>, change: Partial<Project>) {
+    let failed: string | null = null;
+    const ran = await projectCall(id, cmd, args, change, (message) => (failed = message));
+    if (!ran) throw failed ?? "Another change to this project is still saving.";
+  }
 
   // Copies the switch an older version kept in this window's storage into the database, once; on the phone that list
   // is the phone's own, so it is left alone. Each id leaves the list once saved, and the key goes when none is left.
@@ -506,8 +535,7 @@ export default function App() {
   }
 
   async function unarchive(id: string) {
-    const message = await mutate("unarchive_project", { id });
-    setUnarchiveError(message ? { id, message } : null);
+    if (await projectCall(id, "unarchive_project", {}, { archived: false }, (message) => setUnarchiveError({ id, message }))) setUnarchiveError(null);
   }
 
   // Clears the selection as Archive does, and drops the id from the menu switches' lists.
@@ -526,7 +554,7 @@ export default function App() {
   const active = projects.filter((p) => !p.archived);
   const archived = projects.filter((p) => p.archived);
 
-  const { drag, setDrag, dragStart, dragged, projectList, dragClass, dropIndex, endDrag, dropProject } = useProjectDrag({ projects, active, loads, setProjects, setLoadError, load });
+  const { drag, setDrag, dragStart, dragged, projectList, dragClass, dropIndex, endDrag, dropProject } = useProjectDrag({ projects, active, loads, setProjects: setLoadedProjects, setLoadError, load });
   const selected = active.find((p) => p.id === selectedId);
   // The project the queue and the project buttons act on.
   const context = selected;
@@ -571,17 +599,12 @@ export default function App() {
   const { waitingTargets, waiting, unread, seenError } = useWaiting({ projectRows, selectedId, swept, allQueue, workers, active, briefId, view });
   const { projectsLoaded } = usePrSweep({ projects, active, projectRows, setSwept });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
-  // Ignores a second click until the first is saved, so both cannot send the same value.
-  const qualitySaving = useRef(new Set<string>());
-  async function toggleQuality(p: Project) {
-    if (qualitySaving.current.has(p.id)) return;
-    qualitySaving.current.add(p.id);
-    const production = !p.production;
-    const err = await mutate("set_project_production", { id: p.id, production });
-    qualitySaving.current.delete(p.id);
-    // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
-    if (err) return setLoadError(err);
-  }
+  // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
+  const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });
+  const toggleAutomatic = (p: Project) => void projectCall(p.id, "set_project_automatic", { on: !p.automatic }, { automatic: !p.automatic });
+  const setAccount = (p: Project, account: string) => projectCallOrThrow(p.id, "set_project_account", { account }, accountChange(account));
+  const setDependabotPrs = (p: Project, on: boolean, overrides: Record<string, boolean>) =>
+    projectCallOrThrow(p.id, "set_project_dependabot_prs", { on, overrides }, { dependabot_prs: on, dependabot_overrides: overrides });
   // Starts a conversation agent in its own tmux session, outside the queue, and opens its page.
   async function startConversation(p: Project, text: string, images: string[], model?: string) {
     try {
@@ -644,9 +667,9 @@ export default function App() {
       className={["app", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      <Sidebar {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, onPrs, cloudNote, setDialog, adds, removePath, load, loadTmux, setLoadError, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />
-      <MainPane {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, loadTmux, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, setDeleteItem, setArchiveItem, personas, startConversation }} />
-      {context && !setup && !metricsShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} />}
+      <Sidebar {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />
+      <MainPane {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
+      {context && !setup && !metricsShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} />}
       {context && newItemOpen && (
         <NewItemDialog
           key={newItemOpen}

@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
@@ -497,11 +497,11 @@ function queueFixesForPr(cwd: string, p: PullRequest) {
   // the same item a merge's clean-up adds.
   if (p.mergeable === "CONFLICTING" && conflictsTold[told] !== p.headRefOid) {
     conflictsTold[told] = p.headRefOid;
-    void invoke("add_finishing_item", { cwd, kind: "conflict", number: p.number, title: p.title, branch: p.headRefName, note: "" }).catch(() => {});
+    queueFix("conflict", { cwd, number: p.number, title: p.title, branch: p.headRefName, note: "" });
   }
   if (p.checks.state !== "failed" || checksTold[told] === p.headRefOid) return;
   checksTold[told] = p.headRefOid;
-  void invoke("add_finishing_item", { cwd, kind: "checks", number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") }).catch(() => {});
+  queueFix("checks", { cwd, number: p.number, title: p.title, branch: p.headRefName, note: p.checks.failing.join(", ") });
 }
 
 // shortcut: only while a panel for the folder is fetching, like the merge clean-up.
@@ -1019,14 +1019,14 @@ const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
         ? "unread"
         : undefined;
 
-function EndWorkerButton({ w }: { w: Worker }) {
+function EndWorkerButton({ w, onEnd }: { w: Worker; onEnd?: (w: Worker) => void }) {
   const talking = w.state === "talking";
   return (
     <button
       className="remove"
       aria-label={talking ? `End the conversation ${w.label}` : `End the worker on ${w.label}`}
       title={talking ? "End this conversation" : "End this worker; its item goes to Stopped"}
-      onClick={() => invoke("end_agent", { pane: w.worker_pane }).catch((e) => console.error("Ending a worker:", e))}
+      onClick={() => onEnd?.(w)}
     >
       <TrashIcon />
     </button>
@@ -1034,7 +1034,7 @@ function EndWorkerButton({ w }: { w: Worker }) {
 }
 
 // A queue worker, from Harness's own record of each item's pane and transcript.
-function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void }) {
+function WorkerRow({ w, unread, selected, onWorker, onEndWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void; onEndWorker?: (w: Worker) => void }) {
   return (
     <li className="agent-row">
       <AgentLine
@@ -1049,7 +1049,7 @@ function WorkerRow({ w, unread, selected, onWorker }: { w: Worker; unread: boole
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
       />
-      {w.worker_pane && <EndWorkerButton w={w} />}
+      {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );
 }
@@ -1062,18 +1062,19 @@ type AgentsGroupProps = {
   unread: Set<string>;
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   holdsTree: (path: string | null) => boolean;
   trees: FileTrees;
 };
 
-function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, holdsTree, trees }: AgentsGroupProps) {
+function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, onEndWorker, holdsTree, trees }: AgentsGroupProps) {
   const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
     <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
         {ordered.map((w) => (
           <Fragment key={`worker-${w.id}`}>
-            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} />
+            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} />
             {holdsTree(w.worktree) && [
               <li key="tree" className="item tree nested-tree" title={w.worktree!} style={{ viewTransitionName: moveName(w.worktree!) }}>
                 {trees.expandLabel(w.worktree!, baseName(w.worktree!))}
@@ -1288,6 +1289,7 @@ type SessionPanelProps = {
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   // Keys (`unreadKey`) of what the user has not opened, for the blue dots.
   unread: Set<string>;
   // Its project's id, for the groups' collapsed state.
@@ -1377,6 +1379,7 @@ function SessionPanel(props: SessionPanelProps) {
           unread={props.unread}
           openWorker={props.openWorker}
           onWorker={props.onWorker}
+          onEndWorker={props.onEndWorker}
           holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
           trees={trees}
         />
@@ -1583,12 +1586,63 @@ function NameBadges({
   );
 }
 
+// Arrow keys, Home and End move focus through the menu's items, wrapping at the ends; Escape calls `onEscape`. Other
+// keys pass through.
+function moveMenuFocus(e: KeyboardEvent, menu: HTMLDivElement, onEscape: () => void) {
+  const items = [...menu.querySelectorAll("button")];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  const move: Record<string, number> = {
+    ArrowDown: (i + 1) % items.length,
+    ArrowUp: (i - 1 + items.length) % items.length,
+    Home: 0,
+    End: items.length - 1,
+  };
+  if (e.key in move) items[move[e.key]].focus();
+  else if (e.key === "Escape") onEscape();
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+// Covers the window behind a menu and takes every click and right-click outside it, only to call `onDismiss`.
+function MenuBackdrop({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div
+      className="menu-backdrop"
+      onMouseDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onDismiss();
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onDismiss();
+      }}
+    />
+  );
+}
+
+// One item of a project's actions menu. While `busy` it is aria-disabled and a click does nothing.
+function MenuAction({ label, busy, onChoose }: { label: string; busy: boolean; onChoose: () => void }) {
+  return (
+    <button role="menuitem" tabIndex={-1} aria-disabled={busy || undefined} onClick={() => !busy && onChoose()}>
+      {label}
+    </button>
+  );
+}
+
 // A project's actions menu, fixed to the right of the sidebar at the row's top: the sidebar's list scrolls and so
 // clips. It is placed once on opening; scrolling the sidebar or resizing the window closes it. A backdrop takes every
-// click outside it, the menu button's included, and only closes the menu.
+// click outside it, the menu button's included, and only closes the menu. While `busy`, a command runs on the project:
+// the items are aria-disabled, not disabled, so the focused item keeps focus and the arrow keys still move through them.
 function ProjectMenu({
   name,
   automatic,
+  busy,
   trigger,
   actions,
   onToggleAutomatic,
@@ -1596,6 +1650,7 @@ function ProjectMenu({
 }: {
   name: string;
   automatic: boolean;
+  busy: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
   // Each item's label and what it does once the menu has closed.
   actions: [string, () => void][];
@@ -1626,46 +1681,16 @@ function ProjectMenu({
     // Placed once, on opening.
   }, []);
 
-  function onMenuKeyDown(e: KeyboardEvent) {
-    const items = [...menu.current!.querySelectorAll("button")];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const move: Record<string, number> = {
-      ArrowDown: (i + 1) % items.length,
-      ArrowUp: (i - 1 + items.length) % items.length,
-      Home: 0,
-      End: items.length - 1,
-    };
-    if (e.key in move) items[move[e.key]].focus();
-    else if (e.key === "Escape") closeAndRefocus();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-
   return (
     <>
-      <div
-        className="menu-backdrop"
-        onMouseDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          closeAndRefocus();
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          closeAndRefocus();
-        }}
-      />
+      <MenuBackdrop onDismiss={closeAndRefocus} />
       <div
         ref={menu}
         role="menu"
         aria-label={`Actions for ${name}`}
+        aria-busy={busy || undefined}
         className="menu"
-        onKeyDown={onMenuKeyDown}
+        onKeyDown={(e) => moveMenuFocus(e, menu.current!, closeAndRefocus)}
         // Mousedown would blur the menu (WebKit does not focus a clicked button), so keep focus where it is.
         onMouseDown={(e) => e.preventDefault()}
         // Tab or Shift+Tab out of the menu, or the window losing focus, closes it.
@@ -1674,26 +1699,25 @@ function ProjectMenu({
         }}
       >
         {actions.map(([label, action]) => (
-          <button
+          <MenuAction
             key={label}
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
+            label={label}
+            busy={busy}
+            onChoose={() => {
               onClose();
               action();
             }}
-          >
-            {label}
-          </button>
+          />
         ))}
         <hr />
         <button
           role="menuitemcheckbox"
           aria-checked={automatic}
+          aria-disabled={busy || undefined}
           tabIndex={-1}
           title="Move to the next Claude account when one reaches its usage limit"
           onClick={(e) => {
-            onToggleAutomatic();
+            if (!busy) onToggleAutomatic();
             e.currentTarget.focus();
           }}
         >
@@ -1862,6 +1886,7 @@ function ProjectSessions({
   workers,
   openWorker,
   onWorker,
+  onEndWorker,
   onAddFile,
   onRemoveFile,
   onRemoveProjectContext,
@@ -1878,6 +1903,7 @@ function ProjectSessions({
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   onAddFile: () => void;
   onRemoveFile: (path: string) => void;
   onRemoveProjectContext: (path: string) => void;
@@ -1911,6 +1937,7 @@ function ProjectSessions({
                 workers={workers}
                 openWorker={openWorker}
                 onWorker={onWorker}
+                onEndWorker={onEndWorker}
               />
             </li>
           ) : (
@@ -2004,6 +2031,7 @@ function ProjectRow({
   worktreePrsOnly,
   sessionsFetches,
   sessionsBusy,
+  busy,
   onToggleAutomatic,
   productionQuality,
   accountTag,
@@ -2014,6 +2042,7 @@ function ProjectRow({
   workers,
   openWorker,
   onWorker,
+  onEndWorker,
   dragClass,
 }: {
   // Set while a project is dragged in the sidebar: "dragging" on it, "drop-before" or "drop-after" where it will land.
@@ -2024,6 +2053,7 @@ function ProjectRow({
   workers?: Worker[];
   openWorker?: number | null;
   onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   note: { message: string; error?: true } | null;
   project: Project;
@@ -2049,6 +2079,8 @@ function ProjectRow({
   worktreePrsOnly: boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
+  // A command runs on the project, so its menu's items do nothing until it ends.
+  busy: boolean;
   onToggleAutomatic: () => void;
   productionQuality: boolean;
   // Short text and tooltip; see accountTag.
@@ -2092,6 +2124,7 @@ function ProjectRow({
     <li
       className={rowClass(dragClass)}
       data-id={project.id}
+      aria-busy={busy || undefined}
       onKeyDown={(e) => {
         if (!opensMenu(e)) return;
         e.preventDefault();
@@ -2132,6 +2165,7 @@ function ProjectRow({
           <ProjectMenu
             name={project.name}
             automatic={project.automatic}
+            busy={busy}
             trigger={trigger}
             actions={actions}
             onToggleAutomatic={onToggleAutomatic}
@@ -2157,6 +2191,7 @@ function ProjectRow({
           workers={workers}
           openWorker={openWorker}
           onWorker={onWorker}
+          onEndWorker={onEndWorker}
           onAddFile={onAddFile}
           onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
           onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}

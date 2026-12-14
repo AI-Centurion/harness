@@ -3,7 +3,7 @@ import { invoke } from "../transport";
 import { noteCold, type Project, seedCollapsed, type Session } from "../util";
 import type { Open } from "./useQueueState";
 
-export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects, setDialog, setLoadError }: {
+export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, setTmuxSessions, setProjects, setDialog, setLoadError, loadStarted, loadLanded }: {
   setSessionsFetches: Dispatch<SetStateAction<number>>;
   setSessions: Dispatch<SetStateAction<Session[]>>;
   setSessionsDone: Dispatch<SetStateAction<number>>;
@@ -11,6 +11,9 @@ export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, 
   setProjects: Dispatch<SetStateAction<Project[]>>;
   setDialog: Dispatch<SetStateAction<Open["dialog"]>>;
   setLoadError: Dispatch<SetStateAction<string | null>>;
+  // The project changes' loadStarted and loadLanded (useOptimisticCall), so a list loaded after a change replaces it.
+  loadStarted: () => number;
+  loadLanded: (load: number) => void;
 }) {
   // Both fail only when the phone loses the Mac: the last lists stay, so the terminal on screen stays.
   const loadSessions = useCallback(
@@ -36,10 +39,12 @@ export function useSessions({ setSessionsFetches, setSessions, setSessionsDone, 
   const loads = useRef(0);
   const load = useCallback((quiet = false) => {
     const n = ++loads.current;
+    const started = loadStarted();
     return invoke<Project[]>("list_projects", { includeArchived: true }).then(
       (p) => {
         if (n !== loads.current) return;
         setProjects(p);
+        loadLanded(started);
         // A dialog put back by a reload, for a project deleted or archived meanwhile, does not reopen.
         setDialog((d) => (d && p.some((x) => x.id === d.id && !x.archived) ? d : null));
         seedCollapsed(p.map((x) => x.id));
