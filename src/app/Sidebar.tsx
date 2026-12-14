@@ -278,11 +278,6 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
             >
               Archived
             </button>
-            {!isRemote && (
-              <button className="pair-open" onClick={() => setPairOpen(true)}>
-                <QrIcon /> Pair phone
-              </button>
-            )}
           </div>
           <ul id="archived-list" className="list" hidden={!archivedOpen}>
             {archived.map((p) => (
@@ -310,9 +305,16 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           </ul>
         </section>
         {pairOpen && <PairPhoneDialog onClose={() => setPairOpen(false)} />}
-        <button className="settings-open" inert={setupLocked} onClick={() => setSettingsOpen(true)}>
-          Settings <kbd>{SETTINGS_SHORTCUT}</kbd>
-        </button>
+        <div className="sidebar-actions" inert={setupLocked}>
+          <button className="settings-open" onClick={() => setSettingsOpen(true)}>
+            <kbd>{SETTINGS_SHORTCUT}</kbd> Settings
+          </button>
+          {!isRemote && (
+            <button className="pair-open" onClick={() => setPairOpen(true)}>
+              <QrIcon /> Pair phone
+            </button>
+          )}
+        </div>
         {settingsOpen && (
           <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => {
               setRelevantPrsOnly(s.relevant_prs_only);
