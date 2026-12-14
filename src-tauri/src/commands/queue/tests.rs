@@ -318,3 +318,70 @@ fn a_take_that_fails_ends_the_wait_with_its_error() {
     assert_eq!(got, Err("no queue".into()));
     assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting, None);
 }
+
+// `harness item tick`: the brief file and the item's `updated_at`, which makes the open brief read it again.
+
+/// A brief file with one open box and one other, in a folder of its own; its path.
+fn brief_file(label: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("harness-tick-{label}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("1.md");
+    std::fs::write(&path, "## Approach\n- [ ] Add the line\n- [ ] Run the tests\n").unwrap();
+    path
+}
+
+/// An item whose `updated_at` is `old`, so a write that moves it shows.
+fn stale_item() -> (Connection, i64) {
+    let (conn, item) = waiting_item();
+    conn.execute("UPDATE queue_items SET updated_at = 'old' WHERE id = ?1", [item.id]).unwrap();
+    (conn, item.id)
+}
+
+#[test]
+fn a_tick_rewrites_the_box_and_moves_the_items_update_time() {
+    let (conn, id) = stale_item();
+    let path = brief_file("ok");
+    tick_brief(&conn, &path, id, "Add the line").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "## Approach\n- [x] Add the line\n- [ ] Run the tests\n");
+    assert_ne!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn a_tick_that_matches_no_box_changes_neither_the_file_nor_the_item() {
+    let (conn, id) = stale_item();
+    let path = brief_file("none");
+    assert_eq!(tick_brief(&conn, &path, id, "Deploy"), Err("No unticked box matches \"Deploy\".".into()));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "## Approach\n- [ ] Add the line\n- [ ] Run the tests\n");
+    assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn a_tick_without_a_brief_file_says_where_it_looked() {
+    let (conn, id) = stale_item();
+    let path = std::env::temp_dir().join("harness-tick-missing").join("1.md");
+    let err = tick_brief(&conn, &path, id, "Add the line").unwrap_err();
+    assert!(err.starts_with(&format!("Could not read the brief of item {id} at {}: ", path.display())), "{err}");
+    assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn a_tick_into_a_read_only_file_says_it_could_not_write() {
+    let (conn, id) = stale_item();
+    let path = brief_file("readonly");
+    let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&path, perms).unwrap();
+    let err = tick_brief(&conn, &path, id, "Add the line").unwrap_err();
+    assert!(err.starts_with(&format!("Could not write {}: ", path.display())), "{err}");
+    assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+    let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(false);
+    std::fs::set_permissions(&path, perms).unwrap();
+}
+
+#[test]
+fn a_tick_reports_a_database_that_cannot_be_written() {
+    let path = brief_file("nodb");
+    assert!(tick_brief(&Connection::open_in_memory().unwrap(), &path, 1, "Add the line").unwrap_err().contains("queue_items"));
+}

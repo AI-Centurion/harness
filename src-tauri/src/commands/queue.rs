@@ -250,16 +250,23 @@ fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String
 }
 
 /// `harness item tick <number> "<box text>"`: ticks the one matching box in queue item `<number>`'s brief file
-/// (queue.rs `tick`), changing nothing else in it. Works on the file, without the app.
+/// (`tick_brief`). Works on the file and the database, without the app.
 pub(crate) fn item_tick(args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err("Usage: harness item tick <number> \"<box text>\"".into()) };
     let number: i64 = number.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{number} is not a queue item number."))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
     let path = Path::new(&home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));
-    let brief = std::fs::read_to_string(&path).map_err(|e| format!("Could not read the brief of item {number} at {}: {e}", path.display()))?;
+    tick_brief(&app_db()?, &path, number, text)
+}
+
+/// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
+/// it, then moves the item's `updated_at`, so the brief open in the app shows the tick on its next poll.
+fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
+    let brief = std::fs::read_to_string(path).map_err(|e| format!("Could not read the brief of item {number} at {}: {e}", path.display()))?;
     let ticked = queue::tick(&brief, text)?;
-    std::fs::write(&path, ticked).map_err(|e| format!("Could not write {}: {e}", path.display()))
+    std::fs::write(path, ticked).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+    db::touch_queue_item(conn, number)
 }
 
 /// The app's database, opened from outside the app.
