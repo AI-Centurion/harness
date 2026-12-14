@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { DiffView } from "./diff";
-import { QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem } from "./util";
+import { QUEUE_ERROR_EVENT, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem } from "./util";
 
 type Handler = (args: any) => unknown;
 type Props = Partial<Parameters<typeof DiffView>[0]>;
@@ -541,6 +541,45 @@ test("Squash and merge merges, queues the conflicts it found, and shows the merg
   fireEvent.click(button("Close"));
   expect(on.onMerged).toHaveBeenCalledTimes(1);
 }, 10000);
+
+// The errors reported to the queue's error line while `run` runs.
+async function queueErrors(run: () => Promise<void>) {
+  const errors: string[] = [];
+  const reported = (e: Event) => errors.push((e as CustomEvent<string>).detail);
+  addEventListener(QUEUE_ERROR_EVENT, reported);
+  try {
+    await run();
+  } finally {
+    removeEventListener(QUEUE_ERROR_EVENT, reported);
+  }
+  return errors;
+}
+
+const conflict = { number: 8, title: "Other", headRefName: "other", baseRefName: "main" };
+
+test("a conflict item a merge cannot queue shows why in the queue's error line", async () => {
+  backend({ merge_pull_request: () => ({ reviewer: "", note: "", conflicts: [conflict] }), add_finishing_item: fail("db locked") });
+  view();
+  fireEvent.click(await screen.findByRole("button", { name: "Merge" }));
+  const errors = await queueErrors(async () => {
+    fireEvent.click(button("Squash and merge into main"));
+    await screen.findByText(/This pull request was merged\./);
+    await act(async () => {});
+  });
+  expect(errors).toEqual(["The conflict on #8 could not be queued for fixing: db locked"]);
+});
+
+test("a conflict item an update and merge cannot queue shows why in the queue's error line", async () => {
+  backend({ pull_request_diff: () => prd({ mergeStateStatus: "BEHIND" }), update_and_merge: () => ({ state: "merged", conflicts: [conflict] }), add_finishing_item: fail("db locked") });
+  view();
+  fireEvent.click(await screen.findByRole("button", { name: "Update and merge" }));
+  const errors = await queueErrors(async () => {
+    fireEvent.click(button("Update, then squash and merge"));
+    await screen.findByText(/This pull request was merged\./);
+    await act(async () => {});
+  });
+  expect(errors).toEqual(["The conflict on #8 could not be queued for fixing: db locked"]);
+});
 
 test("a merge with no note goes back to the terminal after three seconds", async () => {
   backend({ merge_pull_request: () => ({ reviewer: "", note: "", conflicts: [] }) });

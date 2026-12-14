@@ -7,7 +7,7 @@ use crate::{Db, with_db, home};
 use crate::{attachments, files, git};
 
 // A link clicked in a Markdown file or agent log; anything but http(s) is refused.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     if !url.starts_with("http://") && !url.starts_with("https://") {
@@ -134,7 +134,7 @@ pub(crate) async fn read_file(db: State<'_, Db>, id: String, path: String) -> Re
 }
 
 /// False if the file was already added. Only a file inside one of the project's folders can be added.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn add_important_file(db: State<Db>, id: String, path: String) -> Result<bool, String> {
     if !files::inside(Path::new(&path), &project_contexts(&db, &id)?)?.is_file() {
         return Err(format!("{path} is not a file."));
@@ -143,7 +143,7 @@ pub(crate) fn add_important_file(db: State<Db>, id: String, path: String) -> Res
 }
 
 /// False if the file was not added. Only the database row goes; the file stays on disk.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn remove_important_file(db: State<Db>, id: String, path: String) -> Result<bool, String> {
     with_db(&db, |c| db::remove_file(c, &id, &path))
 }

@@ -22,7 +22,7 @@ pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Res
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn create_project(app: AppHandle, db: State<Db>, name: String) -> Result<Project, String> {
     let project = with_db(&db, |c| db::create_project(c, &name))?;
     // Best effort, as at startup: the project is saved either way, and the next launch retries.
@@ -32,20 +32,20 @@ pub(crate) fn create_project(app: AppHandle, db: State<Db>, name: String) -> Res
     Ok(project)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn rename_project(db: State<Db>, id: String, name: String) -> Result<Project, String> {
     with_db(&db, |c| db::rename_project(c, &id, &name))
 }
 
 /// Saves the sidebar order of projects, as dragged.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn reorder_projects(db: State<Db>, ids: Vec<String>) -> Result<(), String> {
     with_db(&db, |c| db::reorder_projects(c, &ids))
 }
 
 /// Archives the project, then closes its queue workers' and conversations' panes and ends its cloud sessions. A
 /// terminal attached to one exits with it. Archived first so a failure ends nothing; closing a pane cannot fail.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn archive_project(db: State<Db>, id: String) -> Result<Project, String> {
     let project = with_db(&db, |c| db::archive_project(c, &id))?;
     let items = with_db(&db, db::all_queue_items)?;
@@ -54,19 +54,19 @@ pub(crate) fn archive_project(db: State<Db>, id: String) -> Result<Project, Stri
     Ok(project)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn unarchive_project(db: State<Db>, id: String) -> Result<Project, String> {
     with_db(&db, |c| db::unarchive_project(c, &id))
 }
 
 /// Forgets the project. Its folders, its folder under ~/harness-harness/projects and its tmux sessions are left as
 /// they are.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn delete_project(db: State<Db>, id: String) -> Result<(), String> {
     with_db(&db, |c| db::delete_project(c, &id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_project_session(
     db: State<Db>,
     id: String,
@@ -88,7 +88,7 @@ pub(crate) async fn pick_folder(app: AppHandle) -> Result<Option<String>, String
 }
 
 /// False if the folder was already one of the project's project contexts. The queue's next look maps a new one (context_map.rs).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn add_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
     let added = with_db(&db, |c| db::add_project_context(c, &id, &path))?;
     crate::queue::nudge();
@@ -96,7 +96,7 @@ pub(crate) fn add_project_context(db: State<Db>, id: String, path: String) -> Re
 }
 
 /// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on disk.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn remove_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
     with_db(&db, |c| db::remove_project_context(c, &id, &path))
 }
@@ -108,7 +108,7 @@ pub(crate) async fn repo_suggestions(app: AppHandle) -> Result<Vec<String>, Stri
 }
 
 /// The repositories in `repos` that match what was typed, best first, for the clone dialog.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn rank_repos(query: String, repos: Vec<String>) -> Vec<String> {
     git::rank_repos(&query, repos)
 }
@@ -194,7 +194,7 @@ pub(crate) async fn folder_options(app: AppHandle, db: State<'_, Db>) -> Result<
 
 /// Turns the project's production quality switch on or off; queue workers start with the Production rules when on.
 /// shortcut: running workers are not told; tell them if a switch mid-task matters.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_project_production(db: State<Db>, id: String, production: bool) -> Result<Project, String> {
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let mut project = projects.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
@@ -214,7 +214,7 @@ pub(crate) struct CloudStarted {
 /// `claude --cloud <text>` (see `tmux::start_cloud`), in the folder (the home folder when `path` is empty)
 /// in a new tmux session, remembers it as one of the project's cloud sessions with `path` as given
 /// and returns its name.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn start_cloud(app: AppHandle, db: State<Db>, id: String, path: String, text: String) -> Result<CloudStarted, String> {
     let dir = if path.is_empty() { home(&app)?.to_string_lossy().into_owned() } else { path.clone() };
     let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
@@ -226,14 +226,14 @@ pub(crate) fn start_cloud(app: AppHandle, db: State<Db>, id: String, path: Strin
 }
 
 /// Ends one of the project's cloud sessions and forgets it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn end_cloud(db: State<Db>, id: String, name: String) -> Result<(), String> {
     tmux::kill(&name);
     with_db(&db, |c| db::remove_cloud_session(c, &id, &name))
 }
 
 /// `[owner/name, line]` once the session's pane shows that `claude --teleport` must run in a checkout of owner/name.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn teleport_repo(name: String) -> Result<Option<(String, String)>, String> {
     tmux::teleport_repo(&name)
 }
