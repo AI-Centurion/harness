@@ -9,6 +9,7 @@ import type { ArchivedItem, QueueItem } from "./util";
 
 let nextId = 1;
 const item = (over: Partial<QueueItem> = {}) => makeItem({ id: nextId++, ...over });
+const chat = { error: null, onOpen: vi.fn(), onStart: vi.fn(async () => true) };
 
 type Props = Parameters<typeof QueueColumn>[0];
 const props = (over: Partial<Props> = {}): Props => ({
@@ -533,7 +534,7 @@ test("a triaging row in Overnight has no menus, as its triager is still choosing
 test.each(OVERNIGHT_WAITING)("the brief of a %s item has the menus in Overnight and none in Next", (state) => {
   const call = vi.fn(async (_cmd: string, _args: Record<string, unknown>) => true);
   const view = (overnight: boolean) => (
-    <BriefView item={item({ id: 43, state, overnight, size: "small" })} error={null} personas={devPersona} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 43, state, overnight, size: "small" })} error={null} personas={devPersona} projects={[]} call={call} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { container, rerender } = render(view(true));
   changeMenus(container.querySelector(".queue-badges")!);
@@ -1184,7 +1185,7 @@ test("an item waiting on its checks is marked done or failed, or sent back to th
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const call = vi.fn(async () => true);
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 31, state })} error={null} personas={null} projects={[]} call={call} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("checks"));
   await settle();
@@ -1201,7 +1202,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
   let done: (ok: boolean) => void = () => {};
   const call = vi.fn(async (cmd: string) => (cmd === "revise_queue_item" ? new Promise<boolean>((r) => (done = r)) : true));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 34, state })} error={null} personas={null} projects={[]} call={call} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("queued"));
   await settle();
@@ -1233,7 +1234,7 @@ test("Request changes on a queued item holds it, and the note goes to the triage
 test("while an agent runs the brief shows the full brief and no working strip", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "A brief" : undefined));
   const brief = (state: QueueItem["state"]) => (
-    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 32, state, step: "Reading", text: "Do the thing" })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief("triaging"));
   await settle();
@@ -1251,7 +1252,7 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
   const questions = [{ question: "Which list?", header: "List", options: [{ label: "Archive", description: "" }, { label: "Queue", description: "" }], multiSelect: false }];
   const brief = (over: Partial<QueueItem>) => (
-    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+    <BriefView item={item({ id: 33, state: "clarify", ...over })} error={null} personas={null} projects={[]} call={vi.fn(async () => true)} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
   );
   const { rerender } = render(brief({ clarify: questions }));
   await settle();

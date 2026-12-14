@@ -1,6 +1,6 @@
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "./transport";
-import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDraft, usePoll, useRefocus, workOn } from "./util";
+import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDialogButton, useDraft, usePoll, useRefocus, workOn } from "./util";
 import { AgentIcon, CodeIcon, DocumentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
 import { NewItemDialog } from "./queue";
 import { highlight, lowlight, Markdown, RepoImage } from "./markdown";
@@ -364,7 +364,7 @@ function formatClock(secs: number) {
 
 // The app's New chat dialog, opened from the pull request page: `error` from the last start, `onOpen` on opening, and
 // `onStart` starting the conversation, false when it could not.
-type ChatStarter = { error: string | null; onOpen: () => void; onStart: (text: string, images: string[], model?: string) => Promise<boolean> };
+export type ChatStarter = { error: string | null; onOpen: () => void; onStart: (text: string, images: string[], model?: string) => Promise<boolean> };
 
 type DiffViewProps = {
   project: string;
@@ -488,18 +488,6 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
 }
 
 const describeRefreshError = (error: string | null) => error && `Could not refresh this pull request: ${error}`;
-
-// The state of a dialog opened from `button`, which gets the focus back when the dialog closes.
-function useDialogButton() {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const show = () => setOpen(true);
-  const close = () => {
-    setOpen(false);
-    button.current?.focus();
-  };
-  return { open, button, show, close };
-}
 
 // `onError` gets the failure, or null once opening works.
 function OpenOnGitHubButton({ cwd, number, onError }: { cwd: string; number: number; onError: (error: string | null) => void }) {

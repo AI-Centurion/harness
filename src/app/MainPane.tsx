@@ -350,6 +350,7 @@ export function MainPane({ navButtonRef, navOpen, openNav, setSidebarWidth, queu
           projects={projects}
           call={queueCall}
           running={queueBusy.items.get(briefItem.id)}
+          chat={{ error: queueError, onOpen: () => setQueueError(null), onStart: (text, images, model) => startConversation(selected!, text, images, model) }}
           onDelete={() => (setQueueError(null), setDeleteItem(briefItem))}
           onArchive={() => (setQueueError(null), setArchiveItem(briefItem))}
           onMoved={() => setBriefId(null)}
