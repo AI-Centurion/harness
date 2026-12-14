@@ -1007,8 +1007,6 @@ svg.icon.chat-icon {
 
 .archived-head {
   margin: 0 8px;
-  display: flex;
-  justify-content: space-between;
 }
 
 .disclosure {
@@ -1020,6 +1018,13 @@ svg.icon.chat-icon {
   align-items: center;
   gap: 4px;
   color: var(--muted);
+}
+
+.sidebar-actions {
+  margin: 0 8px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .unarchive {

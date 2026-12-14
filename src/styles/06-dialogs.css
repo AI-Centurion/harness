@@ -458,10 +458,9 @@ dialog .image-empty {
 }
 
 .settings-open {
-  margin: 0 8px 8px;
   color: var(--muted);
-  display: flex;
-  justify-content: space-between;
+  display: inline-flex;
+  gap: 6px;
 }
 
 /* The sidebar's version line: the check button, then, once a new version is installed, the upgrade button, whose notes show on hover. */
