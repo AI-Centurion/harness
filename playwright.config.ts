@@ -11,7 +11,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
-  use: { baseURL: `http://localhost:${port}/mock.html` },
+  // UTC, so the chat's clock times match the screenshots wherever they are taken.
+  use: { baseURL: `http://localhost:${port}/mock.html`, timezoneId: "UTC" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
     { name: "phone", use: { ...devices["iPhone 15"], deviceScaleFactor: 2 } },

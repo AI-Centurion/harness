@@ -148,16 +148,17 @@ pub(crate) fn remove_device(db: State<Db>, id: String) -> Result<(), String> {
     })
 }
 
-/// The chat, and what Claude has been given of each conversation.
+/// The chat, what Claude has been given of each conversation, and the people invited, who are in the chat.
 #[derive(Debug, Serialize)]
 pub(crate) struct Chat {
     messages: Vec<ChatMessage>,
     holdings: Vec<Holding>,
+    invites: Vec<shared::Invite>,
 }
 
 #[tauri::command(async)]
 pub(crate) fn chat_messages(db: State<Db>) -> Result<Chat, String> {
-    with_db(&db, |c| Ok(Chat { messages: shared::chat(c)?, holdings: shared::holdings(c)? }))
+    with_db(&db, |c| Ok(Chat { messages: shared::chat(c)?, holdings: shared::holdings(c)?, invites: shared::invites(c)? }))
 }
 
 /// The owner's name in the chat, when phone access is off and Tailscale does not say.

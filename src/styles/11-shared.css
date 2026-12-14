@@ -93,3 +93,306 @@
     padding-top: calc(env(safe-area-inset-top) + var(--banner-h));
   }
 }
+
+/* The shared chat (chat.tsx). On a desktop it is the queue column's last child, kept at the column's foot while the
+   queue scrolls above it, half the column high until its top edge is dragged. */
+.chat {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 50%;
+  min-height: 120px;
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.resize-handle.bottom {
+  width: auto;
+  height: 6px;
+  margin: -3px 0;
+  cursor: row-resize;
+}
+
+body.resizing:has(.resize-handle.bottom:active) {
+  cursor: row-resize;
+}
+
+.chat-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px 4px;
+}
+
+.chat-head h2 {
+  margin: 3px 0 0;
+  font-size: 13px;
+}
+
+.chat-people {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chat-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.chat-chip span {
+  color: var(--muted);
+}
+
+.chat-chip.tone-claude {
+  border-color: var(--agent-say);
+}
+
+.tone-owner {
+  --tone: var(--accent);
+}
+
+.tone-claude {
+  --tone: var(--agent-say);
+}
+
+.tone-guest,
+.tone-guest-0 {
+  --tone: #c4b5fd;
+}
+
+.tone-guest-1 {
+  --tone: #fbbf24;
+}
+
+.tone-guest-2 {
+  --tone: #4ade80;
+}
+
+.tone-guest-3 {
+  --tone: #f9a8d4;
+}
+
+.chat-invite {
+  flex: none;
+}
+
+.chat-claude-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-deliver {
+  border-color: var(--agent-say);
+  color: var(--agent-say);
+}
+
+.chat-holding {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 1px 8px;
+  border-radius: 999px;
+  background: rgb(251 146 60 / 0.15);
+  white-space: nowrap;
+}
+
+.chat-holding button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.chat-error {
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--error);
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 12px;
+  list-style: none;
+}
+
+.chat-line {
+  margin: 8px 0;
+}
+
+.chat-meta {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-name {
+  color: var(--tone);
+  font-weight: 600;
+}
+
+.chat-text .md > :first-child {
+  margin-top: 0;
+}
+
+.chat-text .md > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-claude .chat-text {
+  padding-left: 10px;
+  border-left: 3px solid var(--agent-say);
+}
+
+.chat-forward {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+button.chat-forward {
+  padding: 2px 8px;
+}
+
+.chat-delivery {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgb(251 146 60 / 0.12);
+}
+
+.chat-send {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-send input {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-open-button,
+.chat-backdrop,
+.back-to-chat {
+  display: none;
+}
+
+/* The phone: the chat is a drawer from the right, over the main area like the queue's, opened by the top bar's
+   button, which counts the messages not yet seen. A link out of it leaves Back to chat at the foot of the window. */
+@media (max-width: 700px) {
+  .chat.phone {
+    position: relative;
+    grid-area: 1 / 1;
+    justify-self: end;
+    z-index: 13;
+    width: min(400px, 88vw);
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+    font-size: 15px;
+  }
+
+  .chat-chip {
+    min-height: 28px;
+  }
+
+  .chat-deliver {
+    min-height: 44px;
+  }
+
+  .chat-holding button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .chat-send input {
+    font-size: 16px;
+  }
+
+  .chat-send button {
+    min-height: 44px;
+  }
+
+  .chat-backdrop {
+    grid-area: 1 / 1;
+    z-index: 12;
+    display: block;
+    background: rgb(0 0 0 / 0.3);
+  }
+
+  .chat-open-button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--icon);
+  }
+
+  .chat-unread {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    background: var(--unread);
+    color: #fff;
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .back-to-chat {
+    position: fixed;
+    left: 50%;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 14;
+    display: block;
+    transform: translateX(-50%);
+    min-height: 44px;
+    padding: 8px 20px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--unread);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  }
+}

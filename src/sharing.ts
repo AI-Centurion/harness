@@ -9,6 +9,8 @@ export type Whoami = {
   access: Access;
   // The caller's name: theirs for read access, else the owner's.
   name: string;
+  // The caller's Tailscale login for read access, else "owner": the author their chat lines carry.
+  login: string;
   // The owner's name and this Mac's name on the tailnet; empty while phone access is off.
   owner: string;
   mac: string;
@@ -31,7 +33,7 @@ export type DeviceRequest = { device: Device; ip: string; access: "asking" | "re
 export type Devices = { paired: Paired[]; requests: DeviceRequest[] };
 
 // Full until the back end says otherwise, so the owner's window never flashes read-only.
-export const OWNER: Whoami = { access: "full", name: "", owner: "", mac: "" };
+export const OWNER: Whoami = { access: "full", name: "", login: "owner", owner: "", mac: "" };
 
 // Who this window is, asked once.
 export function useWhoami() {

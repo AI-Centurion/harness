@@ -906,7 +906,10 @@ function QueueColumn({
   openArchived,
   onOpenArchived,
   onNewItem,
+  chat,
 }: {
+  // The shared chat, under the queue (chat.tsx).
+  chat?: ReactNode;
   // An archived item a link was clicked to: the column opens its Archive section and the item in it.
   target: ArchiveTarget | null;
   onTargetShown: () => void;
@@ -984,6 +987,7 @@ function QueueColumn({
         {/* Mounted when first opened, so the archive is fetched only then. */}
         <Fold open={archive}>{archiveMounted && <QueueArchive project={project} target={target} deleted={deleted} onTargetShown={onTargetShown} openId={openArchived} onOpenArchived={onOpenArchived} />}</Fold>
       </section>
+      {chat}
     </aside>
   );
 }
