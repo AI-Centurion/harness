@@ -460,6 +460,18 @@ fn a_slot_is_held_by_another_live_item_only() {
 }
 
 #[test]
+fn stale_records_of_a_slot_hold_nothing() {
+    let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), ..item(id, "p", state) };
+    // An archived item's worker is closed, whatever state it was archived in.
+    let archived = [QueueItem { archived_at: Some("2026-12-14T03:39:50Z".into()), ..at(1, "checks", "/nowhere/wt-6-windy-calf") }];
+    assert_eq!(holder(&archived, 9, Path::new("/nowhere/wt-6-windy-calf")), None);
+    // A record under another agent's name of the slot: the slot changed hands since, renamed for its new holder.
+    let renamed = [at(2, "review", "/nowhere/wt-6-cushy-gecko")];
+    assert_eq!(holder(&renamed, 9, Path::new("/nowhere/wt-6-noble-sole")), None);
+    assert!(holder(&renamed, 9, Path::new("/nowhere/wt-6-cushy-gecko")).is_some());
+}
+
+#[test]
 fn waiters_are_served_oldest_first() {
     let waits = |id, since| QueueItem { waiting: Some("all 4 are in use".into()), waiting_since: Some(since), ..item(id, "p", "queued") };
     let items = [item(1, "p", "queued"), waits(2, 200), waits(3, 100), waits(4, 300)];

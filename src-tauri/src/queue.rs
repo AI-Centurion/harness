@@ -1991,14 +1991,16 @@ fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
     items.iter().filter(|i| !matches!(i.state.as_str(), "queued" | "working" | "checks" | "review" | "talking") && i.worktree.as_deref().is_some_and(gone)).map(|i| i.id).collect()
 }
 
-/// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking holds the working tree `path`
-/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`. A slot is held
-/// under any of its names (git.rs `same_slot`).
+/// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking, and not archived (its
+/// worker is closed then), holds the working tree `path` (its own, or one a `conflict` item resolves a pull request's
+/// conflicts in), as `T<number> <name>`. A slot is held under its name from before slots were named for agents too
+/// (git.rs `same_slot`).
 fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let held = |w: &str| real(Path::new(w)) == real(path) || crate::git::same_slot(Path::new(w), path);
     let i = items.iter().find(|i| {
         i.id != id
+            && i.archived_at.is_none()
             && matches!(i.state.as_str(), "queued" | "working" | "checks" | "review" | "talking")
             && (i.worktree.as_deref().is_some_and(held) || i.merged_prs.iter().filter_map(|pr| pr.worktree.as_deref()).any(held))
     })?;
