@@ -1848,12 +1848,13 @@ pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Che
     }
 }
 
-/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for `item`, named for its agent: from the workers' pool, or the
-/// conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a "do it now" start. A conversation or a
-/// growing take reads the disk first and, when it is below `LOW_DISK`, removes the ignored files of every free slot
-/// (git.rs `clean_pools`) before it decides. A slot is held while another item that is queued, at work, waiting on its
-/// checks, in review or talking has it (`hooks.items`, read inside the pool's lock). When every slot of the workers'
-/// pool is held, the tree of the worker idle longest goes to `item` (`take_idle_tree`).
+/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for `item`, named for its agent: from the workers'
+/// pool, or the conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a
+/// "do it now" start. A conversation or a growing take reads the disk first and, when it is below `LOW_DISK`, removes
+/// the ignored files of every free slot (git.rs `clean_pools`) before it decides. A slot is held while another item
+/// that is queued, at work, waiting on its checks, in review or talking has it (`hooks.items`, read inside the pool's
+/// lock). When every slot of the workers' pool is held, the tree of the worker idle longest goes to `item`
+/// (`take_idle_tree`).
 #[allow(clippy::too_many_arguments)]
 pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
     let held = |p: &Path| match (hooks.items)() {
