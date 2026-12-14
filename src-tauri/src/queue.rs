@@ -1625,7 +1625,7 @@ fn checks_run(head: &str, runs: &[Value]) -> Option<Value> {
 fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -> Result<(), String> {
     let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
-    let item = with_db(&db, |c| db::queue_item(c, id))?;
+    let mut item = with_db(&db, |c| db::queue_item(c, id))?;
     // Another start got here first.
     if item.state != "queued" {
         return Ok(());
@@ -1635,6 +1635,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
     }
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
     let name = name_agent(&db, id)?;
+    item.agent_name = Some(name.clone());
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
@@ -1820,23 +1821,23 @@ fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now:
         hold: &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))),
         took: &|id, slot| with_db(&db, |c| db::take_tree(c, id, slot)),
     };
-    let take = take_slot_for(&home(app)?, folder, item.id, checkout, size, false, now, &hooks)?;
+    let take = take_slot_for(&home(app)?, folder, item, checkout, size, false, now, &hooks)?;
     if let crate::git::Take::Wait(reason) = &take {
         with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
     }
     Ok(take)
 }
 
-/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for item `id`: from the workers' pool, or the
+/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for `item`, named for its agent: from the workers' pool, or the
 /// conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a "do it now" start. A conversation or a
 /// growing take reads the disk first and, when it is below `LOW_DISK`, removes the ignored files of every free slot
 /// (git.rs `clean_pools`) before it decides. A slot is held while another item that is queued, at work, waiting on its
 /// checks, in review or talking has it (`hooks.items`, read inside the pool's lock). When every slot of the workers'
-/// pool is held, the tree of the worker idle longest goes to item `id` (`take_idle_tree`).
+/// pool is held, the tree of the worker idle longest goes to `item` (`take_idle_tree`).
 #[allow(clippy::too_many_arguments)]
-pub fn take_slot_for(home: &Path, folder: &str, id: i64, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
+pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
     let held = |p: &Path| match (hooks.items)() {
-        Ok(items) => holder(&items, id, p),
+        Ok(items) => holder(&items, item.id, p),
         Err(e) => Some(format!("a queue Harness could not read ({e})")),
     };
     let mut free = if conversation || grow { crate::git::free_space(home) } else { None };
@@ -1844,10 +1845,10 @@ pub fn take_slot_for(home: &Path, folder: &str, id: i64, checkout: crate::git::C
         free = clean_pools(home, &held).1;
     }
     let root = if conversation { crate::git::conversation_pool(home) } else { crate::git::worker_pool(home) };
-    let need = crate::git::Need { size, grow, disk: conversation, free };
+    let need = crate::git::Need { size, grow, disk: conversation, free, agent: item.agent_name.as_deref() };
     let take = || crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| (hooks.hold)(&p.to_string_lossy()));
     match take()? {
-        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, size, id, hooks)? {
+        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, size, item.id, hooks)? {
             Ok(()) => take(),
             Err(kept) => Ok(crate::git::Take::Wait(format!("{reason}{kept}"))),
         },
@@ -1928,10 +1929,11 @@ fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
 }
 
 /// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking holds the working tree `path`
-/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`.
+/// (its own, or one a `conflict` item resolves a pull request's conflicts in), as `T<number> <name>`. A slot is held
+/// under any of its names (git.rs `same_slot`).
 fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    let held = |w: &str| real(Path::new(w)) == real(path);
+    let held = |w: &str| real(Path::new(w)) == real(path) || crate::git::same_slot(Path::new(w), path);
     let i = items.iter().find(|i| {
         i.id != id
             && matches!(i.state.as_str(), "queued" | "working" | "checks" | "review" | "talking")

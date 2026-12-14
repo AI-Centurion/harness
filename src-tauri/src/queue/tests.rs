@@ -438,6 +438,12 @@ fn a_slot_is_held_by_another_live_item_only() {
     // A finished item holds nothing.
     assert_eq!(holder(&items, 9, Path::new("/nowhere/wt-2")), None);
     assert!(holder(&items, 9, Path::new("/nowhere/wt-3")).is_some());
+    // A slot is held under its old name and its name for an agent alike, but not another pool's of that number.
+    assert!(holder(&items, 9, Path::new("/nowhere/wt-1-odd-yak")).is_some());
+    let named = [at(6, "working", "/nowhere/wt-5-plucky-otter")];
+    assert!(holder(&named, 9, Path::new("/nowhere/wt-5")).is_some());
+    assert_eq!(holder(&named, 9, Path::new("/elsewhere/wt-5-plucky-otter")), None);
+    assert_eq!(holder(&named, 9, Path::new("/nowhere/wt-6-plucky-otter")), None);
     // A conflict item holds each pull request's own working tree it resolves in.
     let own = db::MergedPr { worktree: Some("/nowhere/wt-4".into()), ..merged(5, "b") };
     let conflict = [QueueItem { merged_prs: vec![own], ..item(4, "p", "working") }];

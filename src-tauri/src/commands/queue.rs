@@ -254,7 +254,7 @@ pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
                 hold: &|slot| db::set_worktree(&conn, item.id, Some(slot)),
                 took: &|id, slot| db::take_tree(&conn, id, slot),
             };
-            match queue::take_slot_for(Path::new(&home), &folder, item.id, git::Checkout::Branch(branch), size, true, false, &hooks)? {
+            match queue::take_slot_for(Path::new(&home), &folder, &item, git::Checkout::Branch(branch), size, true, false, &hooks)? {
                 git::Take::Got(slot) => return Ok(slot.display().to_string()),
                 git::Take::Wait(reason) => reason,
             }
