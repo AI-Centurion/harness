@@ -8,8 +8,9 @@ import {
   CHAT_POLL_MS,
   CONVERSATION_LINK_EVENT,
   ChatButton,
+  ChatDrawer,
+  ChatSidebarButton,
   NO_CHAT,
-  PhoneChat,
   SharedChat,
   ShownLogContext,
   chatPeople,
@@ -68,10 +69,11 @@ function view(ui: ReactNode, me: Whoami = OWNER_ME, shown: ShownLog | null = SHO
   );
 }
 
-test("the owner sees the chat once someone is invited; a guest always does", () => {
+test("the owner sees the chat unless sharing is switched off; a guest always does", () => {
   expect(chatShown(OWNER_ME, NO_CHAT)).toBe(false);
   expect(chatShown(OWNER_ME, FULL)).toBe(true);
   expect(chatShown(GUEST_ME, NO_CHAT)).toBe(true);
+  expect(chatShown(OWNER_ME, { ...NO_CHAT, sharing: true })).toBe(true);
 });
 
 test("each author has a tone: the owner's, Claude's, one of four for the people invited, or a plain one", () => {
@@ -308,14 +310,63 @@ test("links work with no one listening for a leave", () => {
   expect(() => fireEvent.click(screen.getByRole("link", { name: "dark-mode-toggle" }))).not.toThrow();
 });
 
-test("the phone chat has its own Deliver label, no Invite and no resize handle", () => {
+function asPhone(run: () => void) {
+  const desktop = phoneLayout.matches;
+  Object.defineProperty(phoneLayout, "matches", { value: true, configurable: true });
+  try {
+    run();
+  } finally {
+    Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
+  }
+}
+
+test("the phone chat has its own Deliver label and no Invite", () =>
+  asPhone(() => {
+    view(<SharedChat chat={FULL} reload={() => {}} />);
+    expect(button("Deliver this conversation to Claude")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  }));
+
+test("the drawer has no resize handle and ignores a kept height; on a desktop it keeps Invite", () => {
   localStorage.setItem("chatHeight", "300");
-  view(<SharedChat chat={FULL} reload={() => {}} phone />);
-  expect(button("Deliver this conversation to Claude")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  view(<SharedChat chat={FULL} reload={() => {}} drawer />);
   expect(screen.queryByRole("separator")).toBeNull();
-  expect(document.getElementById("chat")!.className).toBe("chat phone");
+  expect(document.getElementById("chat")!.className).toBe("chat drawer");
   expect(document.getElementById("chat")!.style.height).toBe("");
+  expect(button("Invite")).toBeTruthy();
+});
+
+test("the owner's chat with nobody invited and no messages says how to invite", () => {
+  view(<SharedChat chat={{ ...NO_CHAT, sharing: true }} reload={() => {}} />);
+  expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here.")).toBeTruthy();
+});
+
+test("on the phone, the empty chat says to invite from the Mac", () =>
+  asPhone(() => {
+    view(<SharedChat chat={{ ...NO_CHAT, sharing: true }} reload={() => {}} />);
+    expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac.")).toBeTruthy();
+  }));
+
+test("the empty-chat hint is gone once someone is invited, once there are messages, and for a guest", () => {
+  const hint = () => document.querySelector(".chat-empty");
+  const a = view(<SharedChat chat={{ ...NO_CHAT, invites: INVITES }} reload={() => {}} />);
+  expect(hint()).toBeNull();
+  a.unmount();
+  const b = view(<SharedChat chat={CHAT} reload={() => {}} />);
+  expect(hint()).toBeNull();
+  b.unmount();
+  view(<SharedChat chat={NO_CHAT} reload={() => {}} />, GUEST_ME);
+  expect(hint()).toBeNull();
+});
+
+test("the sidebar's Chat button names the unread count and opens the chat", () => {
+  const onOpen = vi.fn();
+  const { rerender } = render(<ChatSidebarButton unread={0} onOpen={onOpen} />);
+  expect(screen.getByRole("button", { name: "Chat" }).querySelector(".chat-unread")).toBeNull();
+  rerender(<ChatSidebarButton unread={3} onOpen={onOpen} />);
+  fireEvent.click(screen.getByRole("button", { name: "Chat, 3 unread" }));
+  expect(onOpen).toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Chat, 3 unread" }).querySelector(".chat-unread")!.textContent).toBe("3");
 });
 
 test("the chat's height follows its handle and is kept", () => {
@@ -347,16 +398,16 @@ test("usePhone follows the phone layout", () => {
   expect(remove).toHaveBeenCalledWith("change", add.mock.calls[0][1]);
 });
 
-function sharedHook(phone: boolean, me: Whoami = GUEST_ME) {
+function sharedHook(embedded: boolean, me: Whoami = GUEST_ME) {
   const openQueue = vi.fn();
   const closeQueue = vi.fn();
   backend({ chat_messages: () => FULL });
-  const hook = renderHook(() => useSharedChat(me, phone, openQueue, closeQueue));
+  const hook = renderHook(() => useSharedChat(me, embedded, openQueue, closeQueue));
   return { ...hook, openQueue, closeQueue };
 }
 
-test("on the phone, leaving for an item opens the queue and leaves Back to chat, which reopens the chat", async () => {
-  const { result, openQueue, closeQueue } = sharedHook(true);
+test("in a drawer, leaving for an item opens the queue and leaves Back to chat, which reopens the chat", async () => {
+  const { result, openQueue, closeQueue } = sharedHook(false);
   await waitFor(() => expect(result.current.unread).toBe(4));
   expect(result.current.on).toBe(true);
   act(() => result.current.setOpen(true));
@@ -371,8 +422,8 @@ test("on the phone, leaving for an item opens the queue and leaves Back to chat,
   expect(result.current.back).toBe(false);
 });
 
-test("leaving for a conversation does not open the queue, and the desktop has nothing unread", async () => {
-  const { result, openQueue } = sharedHook(false, OWNER_ME);
+test("leaving for a conversation does not open the queue, and a chat under the queue has nothing unread", async () => {
+  const { result, openQueue } = sharedHook(true, OWNER_ME);
   await waitFor(() => expect(result.current.chat).toEqual(FULL));
   expect(result.current.unread).toBe(0);
   act(() => result.current.leave("conversation"));
@@ -380,27 +431,27 @@ test("leaving for a conversation does not open the queue, and the desktop has no
   expect(result.current.back).toBe(true);
 });
 
-function phoneChat(over: Partial<ReturnType<typeof useSharedChat>>) {
+function drawer(over: Partial<ReturnType<typeof useSharedChat>>) {
   const shared = { chat: FULL, reload: vi.fn(), on: true, open: false, setOpen: vi.fn(), back: false, unread: 0, leave: vi.fn(), reopen: vi.fn(), ...over };
-  view(<PhoneChat shared={shared} />, GUEST_ME);
+  view(<ChatDrawer shared={shared} />, GUEST_ME);
   return shared;
 }
 
-test("the phone's open chat is a drawer whose backdrop closes it", () => {
-  const shared = phoneChat({ open: true });
-  expect(document.getElementById("chat")!.className).toBe("chat phone");
+test("the open drawer has a backdrop that closes it", () => {
+  const shared = drawer({ open: true });
+  expect(document.getElementById("chat")!.className).toBe("chat drawer");
   fireEvent.click(document.querySelector(".chat-backdrop")!);
   expect(shared.setOpen).toHaveBeenCalledWith(false);
 });
 
 test("after a link out of the drawer, Back to chat reopens it", () => {
-  const shared = phoneChat({ back: true });
+  const shared = drawer({ back: true });
   expect(document.getElementById("chat")).toBeNull();
   fireEvent.click(button("‹ Back to chat"));
   expect(shared.reopen).toHaveBeenCalled();
 });
 
-test("a closed phone chat with no link followed shows nothing", () => {
-  const { container } = render(<PhoneChat shared={{ chat: FULL, reload: vi.fn(), on: true, open: false, setOpen: vi.fn(), back: false, unread: 0, leave: vi.fn(), reopen: vi.fn() }} />);
+test("a closed drawer with no link followed shows nothing", () => {
+  const { container } = render(<ChatDrawer shared={{ chat: FULL, reload: vi.fn(), on: true, open: false, setOpen: vi.fn(), back: false, unread: 0, leave: vi.fn(), reopen: vi.fn() }} />);
   expect(container.innerHTML).toBe("");
 });

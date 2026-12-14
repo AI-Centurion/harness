@@ -1,5 +1,6 @@
 // The chat the owner shares with the people they invite, and the Claude in it, which reads only the conversations
-// someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, a drawer on the phone.
+// someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, and a drawer on the
+// phone or where no queue shows; the sidebar's Chat button or the phone's top bar opens it.
 import { createContext, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { InviteDialog } from "./dialogs";
@@ -23,9 +24,10 @@ export type ChatMessage = {
 // A conversation Claude has, up to `last_time`.
 export type Holding = { session_id: string; transcript: string; conversation: string; last_time: string };
 export type Invite = { login: string; name: string; added_at: string };
-export type Chat = { messages: ChatMessage[]; holdings: Holding[]; invites: Invite[] };
+// `sharing`: the owner has not switched sharing off in Settings.
+export type Chat = { messages: ChatMessage[]; holdings: Holding[]; invites: Invite[]; sharing: boolean };
 
-export const NO_CHAT: Chat = { messages: [], holdings: [], invites: [] };
+export const NO_CHAT: Chat = { messages: [], holdings: [], invites: [], sharing: false };
 export const CHAT_POLL_MS = 3000;
 
 // The chat, read every 3 seconds.
@@ -45,8 +47,8 @@ export function useChat() {
   return { chat, reload: () => setTick((t) => t + 1) };
 }
 
-// A guest always has the chat; the owner has it once they have invited someone.
-export const chatShown = (me: Whoami, chat: Chat) => isReadOnly(me) || chat.invites.length > 0;
+// A guest always has the chat; the owner has it unless they switched sharing off in Settings.
+export const chatShown = (me: Whoami, chat: Chat) => isReadOnly(me) || chat.sharing;
 
 // The conversation the main pane shows, which Deliver gives Claude and which Send to Claude types into.
 export type ShownLog = { sessionId: string; transcript: string; name: string; pane: string | null };
@@ -122,6 +124,16 @@ export function useChatUnread(chat: Chat, me: Whoami, open: boolean) {
   return open ? 0 : chat.messages.filter((m) => m.id > seen && m.author !== me.login).length;
 }
 
+// The sidebar's Chat button, beside Settings, with the number of unread messages.
+export function ChatSidebarButton({ unread, onOpen }: { unread: number; onOpen: () => void }) {
+  return (
+    <button className="chat-sidebar-open" aria-label={unread ? `Chat, ${unread} unread` : "Chat"} aria-controls="chat" onClick={onOpen}>
+      <TalkIcon /> Chat
+      {unread > 0 && <span className="chat-unread">{unread}</span>}
+    </button>
+  );
+}
+
 // The phone's top-bar button that opens the chat drawer, with the number of unread messages.
 export function ChatButton({ unread, open, onOpen }: { unread: number; open: boolean; onOpen: () => void }) {
   return (
@@ -145,8 +157,10 @@ function useChatHeight() {
 // Where a link in the chat leads: `queue` for an item, `conversation` for a delivered conversation.
 export type ChatLeave = "queue" | "conversation";
 
-export function SharedChat({ chat, reload, phone = false, onLeave }: { chat: Chat; reload: () => void; phone?: boolean; onLeave?: (to: ChatLeave) => void }) {
+// `drawer`: a drawer from the right, not under the queue.
+export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Chat; reload: () => void; drawer?: boolean; onLeave?: (to: ChatLeave) => void }) {
   const me = useMe();
+  const phone = usePhone();
   const owner = !isReadOnly(me);
   const shown = useShownLog();
   const people = chatPeople(me, chat.invites);
@@ -188,8 +202,8 @@ export function SharedChat({ chat, reload, phone = false, onLeave }: { chat: Cha
   }
 
   return (
-    <section ref={box} id="chat" className={phone ? "chat phone" : "chat"} aria-label="Chat" style={height && !phone ? { height } : undefined}>
-      {!phone && <ResizeHandle label="Chat height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
+    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} aria-label="Chat" style={height && !drawer ? { height } : undefined}>
+      {!drawer && <ResizeHandle label="Chat height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head">
         <h2>Chat</h2>
         <ul className="chat-people">
@@ -225,6 +239,11 @@ export function SharedChat({ chat, reload, phone = false, onLeave }: { chat: Cha
       {error && (
         <p className="chat-error" role="alert">
           {error}
+        </p>
+      )}
+      {owner && !chat.invites.length && !chat.messages.length && (
+        <p className="chat-empty muted">
+          {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here."}
         </p>
       )}
       <ol className="chat-messages" ref={list} onClickCapture={leave}>
@@ -287,13 +306,13 @@ export const usePhone = () =>
     () => phoneLayout.matches,
   );
 
-// The chat's state for App: the chat itself, whether it shows, and on the phone its drawer, its unread count, and the
-// Back to chat button that a link followed out of the drawer leaves.
-export function useSharedChat(me: Whoami, phone: boolean, openQueue: () => void, closeQueue: () => void) {
+// The chat's state for App: the chat itself, whether it shows, its drawer, its unread count, and the Back to chat button
+// that a link followed out of the drawer leaves. `embedded`: the chat shows under the queue, so it counts as read.
+export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
   const { chat, reload } = useChat();
   const [open, setOpen] = useState(false);
   const [back, setBack] = useState(false);
-  const unread = useChatUnread(chat, me, open || !phone);
+  const unread = useChatUnread(chat, me, open || embedded);
   const leave = (to: ChatLeave) => {
     setOpen(false);
     setBack(true);
@@ -307,13 +326,13 @@ export function useSharedChat(me: Whoami, phone: boolean, openQueue: () => void,
   return { chat, reload, on: chatShown(me, chat), open, setOpen, back, unread, leave, reopen };
 }
 
-// The phone's chat: a drawer from the right, and Back to chat after a link out of it.
-export function PhoneChat({ shared }: { shared: ReturnType<typeof useSharedChat> }) {
+// The chat as a drawer from the right, and Back to chat after a link out of it (the phone shows that button only).
+export function ChatDrawer({ shared }: { shared: ReturnType<typeof useSharedChat> }) {
   if (shared.open)
     return (
       <>
         <div className="chat-backdrop" onClick={() => shared.setOpen(false)} />
-        <SharedChat chat={shared.chat} reload={shared.reload} phone onLeave={shared.leave} />
+        <SharedChat chat={shared.chat} reload={shared.reload} drawer onLeave={shared.leave} />
       </>
     );
   return shared.back ? (

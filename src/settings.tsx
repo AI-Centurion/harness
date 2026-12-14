@@ -111,6 +111,8 @@ type Settings = {
   auto_update: boolean;
   // Keep the Mac from sleeping when idle while Harness runs, so the phone can reach it.
   keep_awake: boolean;
+  // Whether the people invited on the tailnet can read Harness and chat (remote.rs). On unless switched off here.
+  tailnet_sharing: boolean;
   // How many queue workers run at the same time, across all projects.
   agents_at_once: number;
   // How many working trees the two pools keep together (4 to 16), and how many of them are the queue workers'; the
@@ -296,6 +298,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
           notifyMac: s.notify_mac,
           autoUpdate: s.auto_update,
           keepAwake: s.keep_awake,
+          tailnetSharing: s.tailnet_sharing,
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
           workerTrees: Math.min(s.worker_trees, clampTrees(s.working_trees_total)),
@@ -410,6 +413,25 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
               </label>
             </div>
             <p className="muted">So the phone can reach it and agents keep working. Closing the lid still puts it to sleep.</p>
+            {!isRemote && (
+              <>
+                <div className="settings-row">
+                  <label>
+                    <input
+                      type="checkbox"
+                      disabled={!settings}
+                      checked={settings?.tailnet_sharing ?? true}
+                      onChange={(e) => settings && setSettings({ ...settings, tailnet_sharing: e.target.checked })}
+                    />{" "}
+                    Share Harness with the people you invite on your Tailscale network
+                  </label>
+                </div>
+                <p className="muted">
+                  They can read your projects and queues and talk with you in the chat. Switched off, the chat is hidden
+                  and only a paired phone gets in.
+                </p>
+              </>
+            )}
             <div className="settings-row">
               <label className="folders-location">
                 Folders location{" "}

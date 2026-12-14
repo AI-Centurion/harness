@@ -66,6 +66,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(s.notify_mac);
     assert!(!s.auto_update);
     assert!(s.keep_awake);
+    assert!(s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
     assert_eq!(s.worker_trees, 4);
@@ -92,6 +93,7 @@ fn read_settings_gives_the_saved_values() {
             (notify::MAC, "false"),
             (update::AUTO, "true"),
             (awake::KEY, "false"),
+            (remote::SHARING, "false"),
             (queue::AGENTS_AT_ONCE, "5"),
             (queue::WORKING_TREES_TOTAL, "12"),
             (queue::WORKER_TREES, "7"),
@@ -112,6 +114,7 @@ fn read_settings_gives_the_saved_values() {
     assert!(!s.notify_mac);
     assert!(s.auto_update);
     assert!(!s.keep_awake);
+    assert!(!s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
     assert_eq!(s.worker_trees, 7);
@@ -172,6 +175,7 @@ struct Form {
     notify_mac: bool,
     auto_update: bool,
     keep_awake: bool,
+    tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     worker_trees: usize,
@@ -192,6 +196,7 @@ impl Form {
             notify_mac: false,
             auto_update: true,
             keep_awake: true,
+            tailnet_sharing: true,
             agents_at_once: 3,
             working_trees_total: 10,
             worker_trees: 6,
@@ -215,6 +220,7 @@ impl Form {
             self.notify_mac,
             self.auto_update,
             self.keep_awake,
+            self.tailnet_sharing,
             self.agents_at_once,
             self.working_trees_total,
             self.worker_trees,
@@ -295,6 +301,7 @@ fn save_settings_saves_the_other_choices() {
         notify_mac: true,
         auto_update: false,
         keep_awake: false,
+        tailnet_sharing: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
         worker_trees: queue::TREES_MIN,
@@ -315,6 +322,7 @@ fn save_settings_saves_the_other_choices() {
         (notify::MAC, "true"),
         (update::AUTO, "false"),
         (awake::KEY, "false"),
+        (remote::SHARING, "false"),
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),
         (queue::WORKER_TREES, "4"),

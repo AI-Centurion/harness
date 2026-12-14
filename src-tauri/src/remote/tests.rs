@@ -78,3 +78,47 @@ fn only_the_owners_devices_pair() {
     w.peer = None;
     assert!(pairable(&w).is_err());
 }
+
+fn memory_db() -> Connection {
+    crate::db::open(":memory:").unwrap()
+}
+
+#[test]
+fn sharing_is_on_until_switched_off() {
+    let c = memory_db();
+    let s = read(&c).unwrap();
+    assert!(s.sharing && !s.phone && s.listening());
+    db::set_setting(&c, SHARING, "false").unwrap();
+    let s = read(&c).unwrap();
+    assert!(!s.sharing && !s.listening());
+    db::set_setting(&c, ON, "true").unwrap();
+    db::set_setting(&c, TOKEN, "t").unwrap();
+    let s = read(&c).unwrap();
+    assert!(s.phone && s.listening());
+    assert_eq!(s.token, "t");
+    db::set_setting(&c, SHARING, "true").unwrap();
+    assert!(sharing_on(&c).unwrap());
+}
+
+#[test]
+fn without_sharing_only_token_holders_get_in() {
+    for d in [Decision::Grant(Access::Read), Decision::Ask] {
+        assert_eq!(unshared(d.clone(), true), d);
+        assert_eq!(unshared(d, false), Decision::Refuse);
+    }
+    for d in [Decision::Grant(Access::Full), Decision::Pair, Decision::Refuse] {
+        assert_eq!(unshared(d.clone(), false), d);
+    }
+}
+
+#[test]
+fn the_https_address_starts_with_phone_access_and_stops_without_it() {
+    // phone, was, restarted, listening, https
+    assert_eq!(https_step(true, false, false, true, false), HttpsStep::Start);
+    assert_eq!(https_step(true, true, true, true, false), HttpsStep::Start);
+    assert_eq!(https_step(true, true, false, true, false), HttpsStep::Keep);
+    assert_eq!(https_step(true, false, true, false, false), HttpsStep::Keep);
+    assert_eq!(https_step(true, true, true, true, true), HttpsStep::Keep);
+    assert_eq!(https_step(false, true, false, true, true), HttpsStep::Stop);
+    assert_eq!(https_step(false, false, true, true, false), HttpsStep::Keep);
+}

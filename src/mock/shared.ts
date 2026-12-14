@@ -37,9 +37,10 @@ export const CHAT: Chat = {
   ],
   holdings: [{ session_id: DELIVERY.session_id, transcript: DELIVERY.transcript, conversation: DELIVERY.conversation, last_time: DELIVERY.last_time }],
   invites: [],
+  sharing: true,
 };
 
-export function makeShared(me: Whoami, people: Person[] = [], devices: Devices = { paired: [], requests: [] }, chat: Chat = { messages: [], holdings: [], invites: [] }): Shared {
+export function makeShared(me: Whoami, people: Person[] = [], devices: Devices = { paired: [], requests: [] }, chat: Chat = { messages: [], holdings: [], invites: [], sharing: true }): Shared {
   return { me, people: people.map((p) => ({ ...p })), devices: structuredClone(devices), chat: structuredClone(chat) };
 }
 

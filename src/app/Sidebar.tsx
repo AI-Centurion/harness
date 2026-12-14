@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import type { MutableRefObject, ReactNode } from "react";
 import { invoke, isRemote } from "../transport";
 import { pickSoleTarget } from "../waiting";
 import { focusMessageBox, type Persona, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, type View, workPersonas } from "../util";
@@ -30,7 +30,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatButton }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -98,6 +98,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   unarchive: (id: string) => Promise<void>;
   settingsOpen: boolean;
   setSettingsOpen: Setter<boolean>;
+  // The shared chat's button (chat.tsx), while it shows.
+  chatButton?: ReactNode;
 }) {
   return (
     <>
@@ -314,6 +316,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               <QrIcon /> Pair phone
             </button>
           )}
+          {chatButton}
         </div>
         {settingsOpen && (
           <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => {

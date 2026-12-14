@@ -10,7 +10,7 @@ test("a scenario's sharing starts as copies, so changing one leaves the fixtures
   s.devices.paired.pop();
   expect(PEOPLE[0].invited).toBe(true);
   expect(DEVICES.paired).toHaveLength(1);
-  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: { paired: [], requests: [] }, chat: { messages: [], holdings: [], invites: [] } });
+  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: { paired: [], requests: [] }, chat: { messages: [], holdings: [], invites: [], sharing: true } });
 });
 
 test("invites and their removal change who is invited", () => {

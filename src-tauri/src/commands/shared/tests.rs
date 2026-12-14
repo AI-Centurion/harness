@@ -115,3 +115,11 @@ fn a_line_sent_to_claude_says_who_wrote_it_and_who_sent_it() {
     let m = shared::post(&c, shared::CLAUDE, "Claude", "It merged at 10:48.", "claude", None).unwrap();
     assert_eq!(forwarded(&m, "Will"), "It merged at 10:48.\n\n— Claude · sent by Will");
 }
+
+#[test]
+fn the_chat_says_whether_sharing_is_on() {
+    let c = crate::db::open(":memory:").unwrap();
+    assert!(chat_in(&c).unwrap().sharing);
+    crate::db::set_setting(&c, crate::remote::SHARING, "false").unwrap();
+    assert!(!chat_in(&c).unwrap().sharing);
+}

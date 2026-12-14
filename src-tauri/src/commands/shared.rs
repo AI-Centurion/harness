@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use rusqlite::Connection;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
@@ -148,17 +149,23 @@ pub(crate) fn remove_device(db: State<Db>, id: String) -> Result<(), String> {
     })
 }
 
-/// The chat, what Claude has been given of each conversation, and the people invited, who are in the chat.
+/// The chat, what Claude has been given of each conversation, the people invited, who are in the chat, and whether
+/// sharing is on (remote.rs), which shows the chat to the owner.
 #[derive(Debug, Serialize)]
 pub(crate) struct Chat {
     messages: Vec<ChatMessage>,
     holdings: Vec<Holding>,
     invites: Vec<shared::Invite>,
+    sharing: bool,
 }
 
 #[tauri::command(async)]
 pub(crate) fn chat_messages(db: State<Db>) -> Result<Chat, String> {
-    with_db(&db, |c| Ok(Chat { messages: shared::chat(c)?, holdings: shared::holdings(c)?, invites: shared::invites(c)? }))
+    with_db(&db, chat_in)
+}
+
+fn chat_in(c: &Connection) -> Result<Chat, String> {
+    Ok(Chat { messages: shared::chat(c)?, holdings: shared::holdings(c)?, invites: shared::invites(c)?, sharing: crate::remote::sharing_on(c)? })
 }
 
 /// The owner's name in the chat, when phone access is off and Tailscale does not say.

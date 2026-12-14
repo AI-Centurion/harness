@@ -307,10 +307,61 @@ button.chat-forward {
   display: none;
 }
 
+/* The sidebar's Chat button, beside Settings: in the text colour, not muted like its neighbours, so it is easy to find. */
+.chat-sidebar-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.chat-sidebar-open .chat-unread {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--unread);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.chat-empty {
+  margin: 0;
+  padding: 8px 12px;
+}
+
+/* Wider windows with no queue showing (no project selected, setup, metrics): the chat opens as a drawer from the right. */
+@media (min-width: 701px) {
+  .chat.drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 13;
+    width: min(420px, 90vw);
+    height: auto;
+    margin: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  }
+
+  .chat-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    display: block;
+    background: rgb(0 0 0 / 0.3);
+  }
+}
+
 /* The phone: the chat is a drawer from the right, over the main area like the queue's, opened by the top bar's
    button, which counts the messages not yet seen. A link out of it leaves Back to chat at the foot of the window. */
 @media (max-width: 700px) {
-  .chat.phone {
+  .chat.drawer {
     position: relative;
     grid-area: 1 / 1;
     justify-self: end;

@@ -1,6 +1,7 @@
-//! Lets a phone use the app over Tailscale: when switched on in the Pair phone dialog, an HTTP server on this Mac's
+//! Lets a phone use the app over Tailscale, and the people the owner invites read it: an HTTP server on this Mac's
 //! Tailscale address serves the built UI, runs the window's own commands by name, and streams terminals over
-//! WebSockets.
+//! WebSockets. It listens while phone access (the Pair phone dialog) or sharing (Settings, on unless switched off) is
+//! on; the pairing token counts only while phone access is on, and invited people get in only while sharing is.
 //!
 //! Anyone holding the pairing token can type into terminals here, so every request is checked in `guard`.
 //!
@@ -55,6 +56,8 @@ const PUBLIC: &[&str] = &["/manifest.json", "/icon-192.png", "/icon-512.png", "/
 const RECHECK: Duration = Duration::from_secs(10);
 /// Keys in the `settings` table.
 pub const ON: &str = "remote_access";
+/// Sharing with the people invited: on unless saved as "false".
+pub const SHARING: &str = "tailnet_sharing";
 pub const TOKEN: &str = "remote_token";
 const COOKIE_NAME: &str = "harness_token";
 
@@ -74,6 +77,8 @@ impl Default for Remote {
 struct Running {
     /// The address the server listens on; None when it is not running.
     ip: Option<Ipv4Addr>,
+    /// Phone access as last applied, so switching it off closes the paired phones' terminals.
+    phone: bool,
     task: Option<JoinHandle<()>>,
     error: Option<String>,
     /// This Mac's tailnet name while the HTTPS address is set up, and the loopback server behind it.
@@ -91,6 +96,7 @@ impl Remote {
 /// What the Pair phone dialog shows.
 #[derive(serde::Serialize)]
 pub struct Status {
+    /// Phone access.
     on: bool,
     /// The address to open on the phone; None while the server is not running.
     url: Option<String>,
@@ -101,13 +107,32 @@ pub struct Status {
     error: Option<String>,
 }
 
-fn read(c: &Connection) -> Result<(bool, String), String> {
-    Ok((db::get_setting(c, ON)?.as_deref() == Some("true"), db::get_setting(c, TOKEN)?.unwrap_or_default()))
+/// The saved switches and the pairing token.
+struct Switches {
+    phone: bool,
+    sharing: bool,
+    token: String,
+}
+
+impl Switches {
+    /// Whether the server listens on the Tailscale address.
+    fn listening(&self) -> bool {
+        self.phone || self.sharing
+    }
+}
+
+fn read(c: &Connection) -> Result<Switches, String> {
+    Ok(Switches { phone: db::get_setting(c, ON)?.as_deref() == Some("true"), sharing: sharing_on(c)?, token: db::get_setting(c, TOKEN)?.unwrap_or_default() })
+}
+
+/// Sharing with the people invited: on unless switched off in Settings.
+pub fn sharing_on(c: &Connection) -> Result<bool, String> {
+    Ok(db::get_setting(c, SHARING)?.as_deref() != Some("false"))
 }
 
 /// Phone access is switched on but the server is not listening, so the phone cannot connect (the status orb).
 pub fn phone_cut_off(app: &AppHandle) -> bool {
-    with_db(&app.state::<Db>(), read).is_ok_and(|(on, _)| on) && app.state::<Remote>().server.lock().is_ok_and(|s| s.ip.is_none())
+    with_db(&app.state::<Db>(), read).is_ok_and(|s| s.phone) && app.state::<Remote>().server.lock().is_ok_and(|s| s.ip.is_none())
 }
 
 /// 128 bits from the OS random source, as hex.
@@ -120,14 +145,15 @@ pub fn new_token() -> Result<String, String> {
 
 /// Starts, stops or moves the server to match the setting and the Tailscale address, and returns the result.
 pub fn refresh(app: &AppHandle) -> Result<Status, String> {
-    let (on, token) = with_db(&app.state::<Db>(), read)?;
+    let switches = with_db(&app.state::<Db>(), read)?;
     let remote = app.state::<Remote>();
     let mut server = remote.server.lock().map_err(|e| e.to_string())?;
-    let (ip, ip_error) = match if on { tailscale_ip(server.ip) } else { Ok(None) } {
+    let (ip, ip_error) = match if switches.listening() { tailscale_ip(server.ip) } else { Ok(None) } {
         Ok(ip) => (ip, None),
         Err(e) => (None, Some(e)),
     };
-    if server.ip != ip {
+    let restarted = server.ip != ip;
+    if restarted {
         if let Some(task) = server.task.take() {
             task.abort();
         }
@@ -143,12 +169,6 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
                     let origin = format!("http://{host}");
                     server.task = Some(tauri::async_runtime::spawn(serve(app.clone(), Listener::Tailnet, host.clone(), origin, listener)));
                     server.ip = Some(ip);
-                    // shortcut: tried only when the server starts; a fix made in Tailscale needs phone access
-                    // switched off and on, as the message says. Retry on each refresh if that proves a nuisance.
-                    match start_https(app) {
-                        Ok(https) => server.https = Some(https),
-                        Err(e) => server.https_error = Some(e),
-                    }
                 }
                 // `ip` stays None, so the next refresh tries again.
                 Err(e) => server.error = Some(format!("Could not listen on {host}: {e}")),
@@ -158,14 +178,51 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
     if ip.is_none() {
         server.error = ip_error;
     }
+    apply_phone(app, &remote, &mut server, switches.phone, restarted);
     Ok(Status {
-        on,
+        on: switches.phone,
         url: server.ip.map(|ip| format!("http://{ip}:{PORT}/")),
         https_url: server.https.as_ref().map(|(name, _)| format!("https://{name}:{HTTPS_PORT}/")),
         https_error: server.https_error.clone(),
-        token: if on { token } else { String::new() },
+        token: if switches.phone { switches.token } else { String::new() },
         error: server.error.clone(),
     })
+}
+
+/// Sets up the HTTPS address, which only a phone uses, as the server starts or phone access is switched on, and takes
+/// it down and closes the phones' terminals as phone access is switched off.
+fn apply_phone(app: &AppHandle, remote: &Remote, server: &mut Running, phone: bool, restarted: bool) {
+    match https_step(phone, server.phone, restarted, server.ip.is_some(), server.https.is_some()) {
+        HttpsStep::Start => match start_https(app) {
+            Ok(https) => server.https = Some(https),
+            Err(e) => server.https_error = Some(e),
+        },
+        HttpsStep::Stop => {
+            stop_https(server);
+            server.https_error = None;
+            remote.cut_off();
+        }
+        HttpsStep::Keep => {}
+    }
+    server.phone = phone;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum HttpsStep {
+    Start,
+    Stop,
+    Keep,
+}
+
+/// What `apply_phone` does. `was`: phone access as last applied.
+// shortcut: started only as the server starts or phone access goes on; a fix made in Tailscale needs phone access
+// switched off and on, as the message says. Retry on each refresh if that proves a nuisance.
+fn https_step(phone: bool, was: bool, restarted: bool, listening: bool, https: bool) -> HttpsStep {
+    match (phone, was) {
+        (true, _) if listening && !https && (restarted || !was) => HttpsStep::Start,
+        (false, true) => HttpsStep::Stop,
+        _ => HttpsStep::Keep,
+    }
 }
 
 /// Takes the HTTPS address down as the app quits. After a crash it stays in Tailscale, pointing at nothing (a phone
@@ -459,22 +516,23 @@ async fn guard(State(s): State<Server>, mut req: Request, next: Next) -> Respons
             return reply(StatusCode::FORBIDDEN, "Requests from other sites are refused.");
         }
     }
-    let (on, token) = match with_db(&s.app.state::<Db>(), read) {
+    let switches = match with_db(&s.app.state::<Db>(), read) {
         Ok(v) => v,
         Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
-    // The server stops when switched off, but a connection opened before may still be kept alive.
-    if !on {
-        return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access is switched off on the Mac.");
+    // The server stops when both are switched off, but a connection opened before may still be kept alive.
+    if !switches.listening() {
+        return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access and sharing are switched off on the Mac.");
     }
-    let sent = sent_token(req.headers()).map(|t| same(t.as_bytes(), token.as_bytes()) && !token.is_empty());
+    let token = &switches.token;
+    let sent = sent_token(req.headers()).filter(|_| switches.phone).map(|t| same(t.as_bytes(), token.as_bytes()) && !token.is_empty());
     // Loopback never asks Tailscale: anything on this Mac can connect there and claim to be anyone.
     let (peer, owner) = match (s.listener, req.extensions().get::<ConnectInfo<SocketAddr>>()) {
         (Listener::Tailnet, Some(ConnectInfo(addr))) => (whois(addr.ip()).await, owner(&s.app).await.map(|o| o.device.login)),
         _ => (None, None),
     };
     let decision = match with_db(&s.app.state::<Db>(), |c| access::decide_with(c, s.listener, sent == Some(true), peer.as_ref(), owner.as_deref())) {
-        Ok(d) => d,
+        Ok(d) => unshared(d, switches.sharing),
         Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
     if let (Decision::Ask, Some(p), Some(ConnectInfo(addr))) = (&decision, &peer, req.extensions().get::<ConnectInfo<SocketAddr>>()) {
@@ -493,6 +551,15 @@ async fn guard(State(s): State<Server>, mut req: Request, next: Next) -> Respons
         }
         Admit::PairPage(note) => ([(CONTENT_TYPE, "text/html; charset=utf-8")], PAIR_PAGE.replace("{note}", note)).into_response(),
         Admit::Refuse => reply(StatusCode::UNAUTHORIZED, "This phone is not paired, or its pairing token was replaced. Reload the page."),
+    }
+}
+
+/// With sharing off only devices holding the token get in: the people invited, and the owner's devices that read, are
+/// refused, and nobody is asked about.
+fn unshared(decision: Decision, sharing: bool) -> Decision {
+    match decision {
+        Decision::Grant(Access::Read) | Decision::Ask if !sharing => Decision::Refuse,
+        d => d,
     }
 }
 
@@ -519,7 +586,8 @@ fn ask_mac(app: &AppHandle, peer: &Peer, ip: &str) {
 /// before it was Lax without asking for the token, and gives it the cookie as it is now.
 async fn pair(State(s): State<Server>, Extension(who): Extension<Who>, headers: HeaderMap, body: String) -> Response {
     let token = match with_db(&s.app.state::<Db>(), read) {
-        Ok((_, t)) => t,
+        Ok(Switches { phone: true, token, .. }) => token,
+        Ok(_) => return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access is switched off on the Mac."),
         Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
     let typed = match body.trim() {

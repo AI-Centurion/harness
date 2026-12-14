@@ -34,6 +34,8 @@ pub(crate) struct Settings {
     auto_update: bool,
     /// Keep the Mac from sleeping when idle while Harness runs (awake.rs).
     keep_awake: bool,
+    /// Whether the people the owner invites on the tailnet can read Harness and chat (remote.rs `SHARING`).
+    tailnet_sharing: bool,
     /// How many queue workers run at the same time (queue.rs).
     agents_at_once: usize,
     /// How many working trees the two pools keep together, and how many of them are the queue workers' (queue.rs
@@ -82,6 +84,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         notify_mac,
         auto_update,
         keep_awake: awake::enabled(c)?,
+        tailnet_sharing: remote::sharing_on(c)?,
         agents_at_once,
         working_trees_total,
         worker_trees,
@@ -168,6 +171,7 @@ pub(crate) fn save_settings(
     notify_mac: bool,
     auto_update: bool,
     keep_awake: bool,
+    tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     worker_trees: usize,
@@ -188,6 +192,7 @@ pub(crate) fn save_settings(
         notify_mac,
         auto_update,
         keep_awake,
+        tailnet_sharing,
         agents_at_once,
         working_trees_total,
         worker_trees,
@@ -197,7 +202,8 @@ pub(crate) fn save_settings(
         newer_pending,
         plugin_allowed,
         awake::apply,
-    )
+    )?;
+    remote::refresh(&app).map(|_| ())
 }
 
 /// `save_settings` with the app's data folder and home folder passed in, so tests can save into a temporary folder,
@@ -214,6 +220,7 @@ fn save_settings_in(
     notify_mac: bool,
     auto_update: bool,
     keep_awake: bool,
+    tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     worker_trees: usize,
@@ -240,6 +247,7 @@ fn save_settings_in(
         (notify::MAC, notify_mac.to_string()),
         (update::AUTO, auto_update.to_string()),
         (awake::KEY, keep_awake.to_string()),
+        (remote::SHARING, tailnet_sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),
         (queue::WORKER_TREES, worker_trees.to_string()),

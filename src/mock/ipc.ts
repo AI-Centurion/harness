@@ -36,6 +36,7 @@ const settings = {
   notify_mac: true,
   auto_update: true,
   keep_awake: false,
+  tailnet_sharing: true,
   agents_at_once: 4,
   working_trees_total: 8,
   worker_trees: 4,
