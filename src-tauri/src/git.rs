@@ -1316,11 +1316,19 @@ fn slot_number(path: &Path) -> Option<usize> {
     })
 }
 
-/// Whether `a` and `b` are the same slot under any name: the same pool folder and number, as when a holder's record
-/// still has the name the slot had before it changed hands (`rename_slot`).
+/// Whether `a` and `b` are the same slot: the same pool folder and number, and the same agent's name or no agent's name
+/// on one of them, as when a holder's record has the slot's name from before slots were named for agents. Under two
+/// agents' names it changed hands in between (`rename_slot`), so the older name's record is stale.
 pub fn same_slot(a: &Path, b: &Path) -> bool {
     let number = slot_number(a);
-    number.is_some() && number == slot_number(b) && a.parent().map(real) == b.parent().map(real)
+    let agents = [a, b].map(slot_agent);
+    let agent_fits = agents[0].is_none() || agents[1].is_none() || agents[0] == agents[1];
+    number.is_some() && number == slot_number(b) && agent_fits && a.parent().map(real) == b.parent().map(real)
+}
+
+/// The agent's name in a slot's name (`slot_name`), as `odd-yak` in `wt-2-odd-yak`; None for none.
+fn slot_agent(path: &Path) -> Option<&str> {
+    path.file_name()?.to_str()?.splitn(3, '-').nth(2)
 }
 
 /// Free disk space below which Settings warn (macOS has quit the VPN app the phone connects through to free space at a
@@ -1467,7 +1475,35 @@ pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: 
     let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
         return Ok(Take::Wait(if need.grow { too_full(need.free) } else { all_in_use(&holders) }));
     };
+    if let Checkout::Branch(branch) = checkout {
+        free_branch(cwd, &slot, branch, held)?;
+    }
     check_out_and_hold(slot, checkout, &format!("origin/{default}"), hold)
+}
+
+/// Frees local branch `branch` of the repository at `cwd` for `slot`, as git lets one working tree only have a branch
+/// checked out: detaches it in the slot of a pool that has it, when that slot is free (`busy`). Err says who keeps it
+/// there, or that a folder outside the pools has it.
+fn free_branch(cwd: &Path, slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>) -> Result<(), String> {
+    let Some(other) = tree_with_branch(cwd, slot, branch) else { return Ok(()) };
+    if !is_slot(&other) {
+        return Err(format!("Branch {branch} is checked out in {}; switch that folder to another branch first.", other.display()));
+    }
+    if let Some(who) = busy(&other, &process_folders()?, held) {
+        let name = other.file_name().unwrap_or_default().to_string_lossy();
+        return Err(format!("Branch {branch} is open in {name}, kept there by {who}."));
+    }
+    run("git", &other, &["checkout", "--quiet", "--detach"]).map(drop)
+}
+
+/// The working tree of the repository at `cwd`, other than `slot`, that has local branch `branch` checked out.
+fn tree_with_branch(cwd: &Path, slot: &Path, branch: &str) -> Option<PathBuf> {
+    let list = run("git", cwd, &["worktree", "list", "--porcelain"]).ok()?;
+    let head = format!("branch refs/heads/{branch}");
+    list.split("\n\n")
+        .filter(|tree| tree.lines().any(|l| l == head))
+        .filter_map(|tree| tree.lines().next()?.strip_prefix("worktree ").map(PathBuf::from))
+        .find(|p| real(p) != real(slot))
 }
 
 /// Checks `checkout` out in `slot` (`check_out_in_slot`) and calls `hold` with it.

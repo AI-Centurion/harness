@@ -277,6 +277,9 @@ fn a_slot_is_named_wt_n_or_wt_n_and_its_agent() {
     assert!(!same_slot(Path::new("/p/wt-2"), Path::new("/q/wt-2")));
     assert!(!same_slot(Path::new("/p/wt-2"), Path::new("/p/wt-3")));
     assert!(!same_slot(Path::new("/p/a"), Path::new("/p/a")));
+    // Renamed for another agent, it changed hands.
+    assert!(same_slot(Path::new("/p/wt-2-odd-yak"), Path::new("/p/wt-2-odd-yak")));
+    assert!(!same_slot(Path::new("/p/wt-2-odd-yak"), Path::new("/p/wt-2-calm-lynx")));
 }
 
 #[test]
@@ -350,6 +353,35 @@ fn take_slot_checks_out_a_local_branch_at_its_own_commit() {
     assert_eq!(super::real(&slot), super::real(&first));
     assert_eq!(git(&slot, &["branch", "--show-current"]), "kept");
     assert_eq!(git(&slot, &["rev-parse", "HEAD"]), tip);
+}
+
+#[test]
+fn a_branch_left_in_a_free_slot_of_another_pool_moves_to_the_new_slot() {
+    let (dir, root) = slot_setup("slot-branch-elsewhere-free");
+    let other_pool = dir.parent().unwrap().join("conversation-worktrees");
+    let left = take_slot(&dir, &other_pool, Checkout::Branch("kept"), PLAIN, NONE_HELD, &|_| Ok(())).unwrap();
+    let Take::Got(left) = left else { panic!("no slot") };
+    let slot = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);
+    assert_eq!(git(&slot, &["branch", "--show-current"]), "kept");
+    assert_eq!(git(&left, &["branch", "--show-current"]), "", "detached where it was left");
+}
+
+#[test]
+fn a_branch_open_in_a_held_slot_is_refused_naming_the_holder() {
+    let (dir, root) = slot_setup("slot-branch-elsewhere-held");
+    let first = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);
+    let held = |p: &Path| (super::real(p) == super::real(&first)).then(|| "T6 calm-lynx".to_string());
+    let refused = take_slot(&dir, &root, Checkout::Branch("kept"), PLAIN, &held, &|_| Ok(())).unwrap_err();
+    assert_eq!(refused, "Branch kept is open in wt-1, kept there by T6 calm-lynx.");
+    assert_eq!(git(&first, &["branch", "--show-current"]), "kept");
+}
+
+#[test]
+fn a_branch_checked_out_outside_a_pool_is_refused() {
+    let (dir, root) = slot_setup("slot-branch-elsewhere-main");
+    git(&dir, &["checkout", "-q", "-b", "kept"]);
+    let refused = take_slot(&dir, &root, Checkout::Branch("kept"), PLAIN, NONE_HELD, &|_| Ok(())).unwrap_err();
+    assert!(refused.starts_with("Branch kept is checked out in ") && refused.ends_with("; switch that folder to another branch first."), "{refused}");
 }
 
 #[test]
