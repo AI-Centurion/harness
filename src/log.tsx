@@ -134,7 +134,7 @@ const Question = memo(function Question({ text }: { text: string }) {
       <Markdown text={m ? text.slice(0, m.index) : text} />
       {brief && (
         <details>
-          <summary>Full brief</summary>
+          <summary>Full ticket</summary>
           <Markdown text={brief} />
         </details>
       )}

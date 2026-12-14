@@ -2009,7 +2009,7 @@ pub fn failed_triages(conn: &Connection) -> Result<Vec<i64>, String> {
 /// At app start: a triager does not outlive the app, so a row still triaging has lost it.
 pub fn fail_all_triage(conn: &Connection) -> Result<(), String> {
     conn.execute(
-        &format!("UPDATE queue_items SET state = 'failed', error = 'Harness quit before the brief was written.', updated_at = {NOW} WHERE state = 'triaging' AND archived_at IS NULL"),
+        &format!("UPDATE queue_items SET state = 'failed', error = 'Harness quit before the ticket was written.', updated_at = {NOW} WHERE state = 'triaging' AND archived_at IS NULL"),
         [],
     )
     .map(|_| ())

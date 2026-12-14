@@ -212,8 +212,8 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     };
     let Some((id, md)) = added else { return Ok("skipped") };
     let dir = brief_dir(app)?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the brief: {e}"))?;
-    std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the brief: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the ticket: {e}"))?;
+    std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
     match &triager {
         Some(session) => crate::commands::queue::start_triager(app, id, session)?,
         None if manual => {
@@ -713,10 +713,10 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
     let files: Vec<String> = b["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).map(|f| format!("- {f}\n")).collect();
     let md = format!("## Files\n{}\n## Approach\n{}\n", files.concat(), text("approach"));
     let dir = brief_dir(app)?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the brief: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the ticket: {e}"))?;
     // Under a new name and renamed only once the row takes it, so a dropped run never replaces a kept brief.
     let tmp = dir.join(format!("{id}-{triager_session_id}.md"));
-    std::fs::write(&tmp, md).map_err(|e| format!("Could not save the brief: {e}"))?;
+    std::fs::write(&tmp, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
     let brief = db::Brief {
         name: &text("name"),
         description: &text("description"),
@@ -732,7 +732,7 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         let kept = db::finish_triage(c, id, triager_session_id, &brief)?;
         // Inside the lock, so the list never shows the new brief's row with the old file.
         if kept {
-            std::fs::rename(&tmp, brief_path(app, id)?).map_err(|e| format!("Could not save the brief: {e}"))?;
+            std::fs::rename(&tmp, brief_path(app, id)?).map_err(|e| format!("Could not save the ticket: {e}"))?;
         }
         Ok(kept)
     });
@@ -1576,7 +1576,7 @@ fn note_closed_pr(app: &AppHandle, id: i64, number: i64, pr: &Value) -> Result<(
         .append(true)
         .open(brief_path(app, id)?)
         .and_then(|mut f| f.write_all(note.as_bytes()))
-        .map_err(|e| format!("Could not add the closed pull request to the brief: {e}"))
+        .map_err(|e| format!("Could not add the closed pull request to the ticket: {e}"))
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and records its usage; the caller moves the item on.
@@ -1815,7 +1815,7 @@ fn own_trees(app: &AppHandle, item: &QueueItem, folder: &str) -> Result<Vec<db::
         pr.worktree = trees.into_iter().find(|w| crate::git::on_branch(Path::new(w), &pr.branch));
     }
     with_db(&db, |c| db::update_merged_item(c, item.id, &item.text, &prs))?;
-    std::fs::write(brief_path(app, item.id)?, conflict_brief(&prs)).map_err(|e| format!("Could not save the brief: {e}"))?;
+    std::fs::write(brief_path(app, item.id)?, conflict_brief(&prs)).map_err(|e| format!("Could not save the ticket: {e}"))?;
     Ok(prs)
 }
 

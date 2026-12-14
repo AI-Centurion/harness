@@ -360,7 +360,7 @@ fn a_tick_without_a_brief_file_says_where_it_looked() {
     let (conn, id) = stale_item();
     let path = std::env::temp_dir().join("harness-tick-missing").join("1.md");
     let err = tick_brief(&conn, &path, id, "Add the line").unwrap_err();
-    assert!(err.starts_with(&format!("Could not read the brief of item {id} at {}: ", path.display())), "{err}");
+    assert!(err.starts_with(&format!("Could not read the ticket of item {id} at {}: ", path.display())), "{err}");
     assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
 }
 

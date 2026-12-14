@@ -83,7 +83,7 @@ function NewItemDialog({ project, name, talk, subject, draft, error, onAdd, onCl
     >
       <h2 id="new-item-title">{talk ? "New chat" : "New item"} for {name}</h2>
       {subject && <p className="chat-subject">{subject}</p>}
-      <p className="muted">{talk ? `${TALK_HINT} It works in ${name}.` : `Added to the bottom of the queue of ${name}. Harness then reads a little of the code and writes a brief for it.`}</p>
+      <p className="muted">{talk ? `${TALK_HINT} It works in ${name}.` : `Added to the bottom of the queue of ${name}. Harness then reads a little of the code and writes a ticket for it.`}</p>
       <ImageField state={pictures} disabled={sending} />
       <textarea
         ref={box}
@@ -132,7 +132,7 @@ function DeleteItemDialog({ item, error, onDelete, onClose }: { item: QueueItem;
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="delete-item-title" onClose={onClose} onCancel={(e) => deleting && e.preventDefault()}>
       <h2 id="delete-item-title">Delete “{itemTitle(item)}”?</h2>
-      <p>This removes the item and its brief from the queue and cannot be undone.</p>
+      <p>This removes the item and its ticket from the queue and cannot be undone.</p>
       {error && !deleting && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
         <button type="button" className="close" disabled={deleting} onClick={() => dialog.current?.close()}>
@@ -355,7 +355,7 @@ function showItem(item: QueueItem, env: RowContext) {
   else env.onOpen(item.id);
 }
 
-const TARGET_HINT: Record<CardTarget, string> = { brief: "Show the brief", agent: "Show the agent", pr: "Show the pull request" };
+const TARGET_HINT: Record<CardTarget, string> = { brief: "Show the ticket", agent: "Show the agent", pr: "Show the pull request" };
 
 function showItemHint(item: QueueItem) {
   if (item.state === "clarify") return "Show the conversation";
@@ -420,7 +420,7 @@ const LINK_ICONS: Record<CardTarget, ReactNode> = {
 function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
   const target = cardTarget(item);
   const links: { key: CardTarget; label: string; enabled: boolean; open: () => void }[] = [
-    { key: "brief", label: "Brief", enabled: item.state !== "triaging" && item.state !== "failed", open: () => env.onOpen(item.id, true) },
+    { key: "brief", label: "Ticket", enabled: item.state !== "triaging" && item.state !== "failed", open: () => env.onOpen(item.id, true) },
     { key: "agent", label: "Agent", enabled: hasWorker(item) || item.state === "clarify", open: () => env.onOpen(item.id) },
     { key: "pr", label: item.pr_number ? `PR #${item.pr_number}` : "PR", enabled: !!item.pr_number, open: () => openItemPr(item, env.onPr) },
   ];
@@ -1260,7 +1260,7 @@ function useBrief(item: QueueItem) {
   const [brief, setBrief] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    invoke<string>("queue_brief", { id: item.id }).then((b) => live && setBrief(b), (e) => live && setBrief(`The brief could not be read: ${String(e)}`));
+    invoke<string>("queue_brief", { id: item.id }).then((b) => live && setBrief(b), (e) => live && setBrief(`The ticket could not be read: ${String(e)}`));
     return () => void (live = false);
   }, [item.id, item.updated_at]);
   return brief;
@@ -1314,8 +1314,8 @@ function ClarifyReason({ item }: { item: QueueItem }) {
   if (item.clarify.length === 0)
     return (
       <>
-        <h3>The brief was wrong</h3>
-        <p className="muted">A worker found that this brief cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Starting the conversation…</p>
+        <h3>The ticket was wrong</h3>
+        <p className="muted">A worker found that this ticket cannot be done as written; its report is below. Nothing starts until a conversation with you settles what to do and sends it back to triage. Starting the conversation…</p>
       </>
     );
   return (
@@ -1380,7 +1380,7 @@ function BriefText({ item, brief }: { item: QueueItem; brief: string | null }) {
   return (
     <>
       {(item.model || item.model_reason) && <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>}
-      {brief ? <Markdown text={brief} /> : <p className="muted">No brief.</p>}
+      {brief ? <Markdown text={brief} /> : <p className="muted">No ticket.</p>}
     </>
   );
 }
@@ -1424,7 +1424,7 @@ function BriefView({
       <ItemHistory item={item} />
       <AskedFor item={item} />
       <ItemReports item={item} />
-      <h3>Brief</h3>
+      <h3>Ticket</h3>
       <BriefText item={item} brief={brief} />
       {error && (
         <p className="error" role="alert">

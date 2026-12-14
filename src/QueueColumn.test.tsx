@@ -487,11 +487,11 @@ test("a queued row shows its number, state, menus and brief", () => {
   expect(within(row).getByRole("combobox", { name: "Persona" })).toBeTruthy();
   expect(within(row).getByRole("combobox", { name: "Size" })).toBeTruthy();
   expect(row.querySelector(".queue-blocked")).toBeNull();
-  fireEvent.click(btn("Brief", row));
+  fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
   const title = btn("Fix it", row);
   expect(title.className).toBe("queue-title");
-  expect(row.title).toBe("Show the brief");
+  expect(row.title).toBe("Show the ticket");
   fireEvent.click(title);
   expect(p.onOpen).toHaveBeenCalledTimes(2);
   expect(p.onOpen).toHaveBeenLastCalledWith(12, true);
@@ -564,7 +564,7 @@ test("a hold row has the menus and a brief button and is not movable", () => {
   expect(row.dataset.movable).toBeUndefined();
   expect(row.querySelector(".queue-state")!.textContent).toBe("T6 Changing");
   expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
-  fireEvent.click(btn("Brief", row));
+  fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(6, true);
   expect(btn("Images only", row)).toBeTruthy();
 });
@@ -629,7 +629,7 @@ test("a working row shows its badges and opens its brief, agent and pull request
     ["large", "queue-badge"],
   ]);
   expect(within(row).queryByRole("combobox")).toBeNull();
-  fireEvent.click(btn("Brief", row));
+  fireEvent.click(btn("Ticket", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(7, true);
   fireEvent.click(btn("Agent", row));
   expect(p.onOpen).toHaveBeenLastCalledWith(7);
@@ -647,10 +647,10 @@ const orbed = (row: HTMLElement) => [...row.querySelectorAll<HTMLButtonElement>(
 test("a queued row has Brief with the orb, and Agent and PR disabled", () => {
   show({ items: [item({ id: 20, state: "queued" })] });
   const row = li(20);
-  expect([...row.querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Brief", "Agent", "PR"]);
-  expect([enabled("Brief", row), enabled("Agent", row), enabled("PR", row)]).toEqual([true, false, false]);
-  expect(orbed(row)).toEqual(["Brief"]);
-  expect(btn("Brief", row).getAttribute("aria-current")).toBe("true");
+  expect([...row.querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Ticket", "Agent", "PR"]);
+  expect([enabled("Ticket", row), enabled("Agent", row), enabled("PR", row)]).toEqual([true, false, false]);
+  expect(orbed(row)).toEqual(["Ticket"]);
+  expect(btn("Ticket", row).getAttribute("aria-current")).toBe("true");
   expect(btn("Agent", row).getAttribute("aria-current")).toBeNull();
 });
 
@@ -678,14 +678,14 @@ test("a review row with a pull request has the orb on PR #n", () => {
 
 test("a review row without a pull request has the orb on Brief", () => {
   show({ items: [item({ id: 25, state: "review" })] });
-  expect(orbed(li(25))).toEqual(["Brief"]);
+  expect(orbed(li(25))).toEqual(["Ticket"]);
 });
 
 test("a triaging or failed row has all three buttons, with Brief disabled", () => {
   show({ items: [item({ id: 23, state: "triaging" }), item({ id: 24, state: "failed" })] });
   for (const id of [23, 24]) {
-    expect([...li(id).querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Brief", "Agent", "PR"]);
-    expect([enabled("Brief", li(id)), enabled("Agent", li(id)), enabled("PR", li(id))]).toEqual([false, false, false]);
+    expect([...li(id).querySelectorAll("button.queue-brief")].map((b) => b.textContent)).toEqual(["Ticket", "Agent", "PR"]);
+    expect([enabled("Ticket", li(id)), enabled("Agent", li(id)), enabled("PR", li(id))]).toEqual([false, false, false]);
   }
 });
 
@@ -759,7 +759,7 @@ test("a waiting-to-merge row opens its pull request, or the browser when its rep
   fireEvent.click(btn("Elsewhere", li(15)));
   expect(p.onPr).toHaveBeenCalledTimes(1);
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_url", { url: "https://x/47" });
-  expect(li(16).title).toBe("Show the brief");
+  expect(li(16).title).toBe("Show the ticket");
   fireEvent.click(btn("No PR", li(16)));
   expect(p.onOpen).toHaveBeenLastCalledWith(16, true);
 });
@@ -1238,7 +1238,7 @@ test("while an agent runs the brief shows the full brief and no working strip", 
   const { rerender } = render(brief("triaging"));
   await settle();
   expect(screen.queryByText("Agent is working")).toBeNull();
-  expect(screen.getByRole("heading", { name: "Brief" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Ticket" })).toBeTruthy();
   expect(screen.getByText("A brief")).toBeTruthy();
   rerender(brief("queued"));
   await settle();
@@ -1262,7 +1262,7 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   expect(screen.queryByRole("button", { name: /Submit|Talk/ })).toBeNull();
   rerender(brief({ clarify: [], worker_report: "brief wrong\nWrong file." }));
   await settle();
-  expect(screen.getByRole("heading", { name: "The brief was wrong" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "The ticket was wrong" })).toBeTruthy();
   expect(screen.getByText(/Starting the conversation…/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Talk/ })).toBeNull();
 });
@@ -1277,7 +1277,7 @@ test("a row with a command running says it is busy and disables its buttons and 
   expect([btn("Retry", li(81)).disabled, btn("Delete", li(81)).disabled]).toEqual([true, true]);
   expect([btn("Add", li(82)).disabled, btn("Discard", li(82)).disabled]).toEqual([true, true]);
   expect(within(li(83)).getAllByRole("combobox").map((s) => (s as HTMLSelectElement).disabled)).toEqual([true, true]);
-  expect(btn("Brief", li(83)).disabled).toBe(false);
+  expect(btn("Ticket", li(83)).disabled).toBe(false);
   expect(btn("Retry", li(84)).disabled).toBe(true);
 });
 
@@ -1403,7 +1403,7 @@ test("a click on a list row outside its controls opens what the card opens; its 
   expect(p.onOpen).toHaveBeenCalledTimes(1);
   fireEvent.click(li(q.id));
   expect(p.onOpen).toHaveBeenCalledTimes(2);
-  fireEvent.click(btn("Brief", li(q.id)));
+  fireEvent.click(btn("Ticket", li(q.id)));
   expect(p.onOpen).toHaveBeenLastCalledWith(q.id, true);
   expect(p.onOpen).toHaveBeenCalledTimes(3);
   fireEvent.click(btn("Retry", li(failed.id)));
