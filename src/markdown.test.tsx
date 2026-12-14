@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { Markdown, RepoImage, repoImagePath } from "./markdown";
+import { AttachmentImage, Markdown, RepoImage, repoImagePath, splitImages } from "./markdown";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(async () => ({ svg: "<svg><text>drawn</text></svg>" })) }));
 vi.mock("mermaid", () => ({ default: mermaid }));
@@ -105,4 +105,24 @@ test("a <pre> without code, and an empty code block, show as they are with copy 
   const { container } = render(<Markdown html text={"<pre>plain</pre>\n\n```\n```"} />);
   expect([...container.querySelectorAll(".copy-box pre")].map((p) => p.textContent)).toEqual(["plain", ""]);
   expect(mermaid.render).not.toHaveBeenCalled();
+});
+
+const RESIZE = ", original 2816x1376, displayed at 2576x1259. Multiply coordinates by 1.09 to map to original image.";
+const CLAUDE_PATH = "/private/tmp/claude-501/-Users-will/abc/images/4.png";
+const ATTACHMENT_FOLDER = "/Users/will/Library/Application Support/dev.harness.desktop/attachments";
+
+test.each([
+  ["a Claude Code image", `[Image: source: ${CLAUDE_PATH}]`, CLAUDE_PATH],
+  ["a Claude Code image that was resized", `[Image: source: ${CLAUDE_PATH}${RESIZE}]`, CLAUDE_PATH],
+  ["an attachment", `[Image: source: ${ATTACHMENT_FOLDER}/59b7-2e.png]`, "59b7-2e.png"],
+  ["an attachment that was resized", `[Image: source: ${ATTACHMENT_FOLDER}/59b7-2e.png${RESIZE}]`, "59b7-2e.png"],
+])("a message with %s shows the image and drops its source line", (_, line, source) => {
+  expect(splitImages(`Look at this\n${line}`)).toEqual({ text: "Look at this", images: [source] });
+});
+
+test("a sent image given by path is read from Claude Code's folder", async () => {
+  answer({ read_claude_image: () => "data:image/png;base64,SENT" });
+  render(<AttachmentImage source={CLAUDE_PATH} />);
+  expect(((await screen.findByAltText("Sent image")) as HTMLImageElement).src).toBe("data:image/png;base64,SENT");
+  expect(calls("read_claude_image")).toEqual([{ path: CLAUDE_PATH }]);
 });
