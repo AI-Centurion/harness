@@ -1,6 +1,6 @@
 // Sharing Harness with people on the tailnet (src-tauri/src/commands/shared.rs): who this window is, the people the
 // owner can invite, and the owner's devices.
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { invoke } from "./transport";
 
 export type Access = "none" | "read" | "full";
@@ -41,6 +41,10 @@ export function useWhoami() {
 }
 
 export const isReadOnly = (me: Whoami) => me.access !== "full";
+
+// Who this window is, for the views deep in the tree that change with it (the message box, the chat).
+export const MeContext = createContext<Whoami>(OWNER);
+export const useMe = () => useContext(MeContext);
 
 // The owner's devices, checked every 5 seconds while `on`, so a device asking to read shows within seconds.
 export function useDevices(on: boolean) {

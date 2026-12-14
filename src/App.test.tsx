@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import App, { FindBar } from "./App";
 import { Markdown } from "./markdown";
 import { makeItem, makePr, makeProject, makeSession } from "./mock/fixtures";
+import { GUEST_ME } from "./mock/shared";
 import { prCache, setWorktrees, type QueueItem } from "./util";
 
 const project = makeProject;
@@ -31,6 +32,8 @@ type Backend = {
   clarifyTalk?: ReturnType<typeof item>;
   // What get_project_state returns: the view last open in a project, as saved on the back end.
   state?: { view: unknown };
+  // What whoami returns: who this window is. Unset, the call fails, and the window stays the owner's.
+  me?: unknown;
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -74,6 +77,9 @@ const serve = (b: Backend) =>
       }
       case "open_url":
         return null;
+      case "whoami":
+        if (!b.me) throw new Error("not mocked: whoami");
+        return b.me;
       case "get_project_state":
         if (!b.state) throw new Error("not mocked: get_project_state");
         return b.state;
@@ -1098,4 +1104,23 @@ describe("project actions", () => {
     expect(calls("set_project_account")).toEqual([]);
     expect(document.querySelector("dialog.settings")).not.toBeNull();
   });
+});
+
+test("someone invited to read sees the banner, and the window marked read-only with the chip in the project's bar", async () => {
+  select("p1");
+  serve({ projects: [project("p1", "Alpha")], me: GUEST_ME });
+  const { container } = render(<App />);
+  await screen.findByText(/You're viewing Will's Harness on wills-mbp/);
+  expect(container.querySelector(".app")!.classList.contains("read-only")).toBe(true);
+  expect(await screen.findByText("Read only", { selector: ".read-only-chip" })).toBeTruthy();
+});
+
+test("the owner's window has no banner and is not marked read-only", async () => {
+  select("p1");
+  serve({ projects: [project("p1", "Alpha")] });
+  const { container } = render(<App />);
+  await screen.findAllByText("Alpha");
+  expect(container.querySelector(".app")!.classList.contains("read-only")).toBe(false);
+  expect(container.querySelector(".read-only-banner")).toBeNull();
+  expect(container.querySelector(".read-only-chip")).toBeNull();
 });

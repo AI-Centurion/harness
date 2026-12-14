@@ -131,7 +131,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               <button ref={newFocus.ref} className="new" onClick={() => setCreating(true)}>
                 New project
               </button>
-              <button title="Perform workspace actions, report bugs, ask for features." onClick={openAssistant}>
+              <button className="meta-open" title="Perform workspace actions, report bugs, ask for features." onClick={openAssistant}>
                 Meta
               </button>
             </>

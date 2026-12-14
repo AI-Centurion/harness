@@ -4,7 +4,8 @@ import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BRE
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { AUTO, DevicePrompt } from "./dialogs";
-import { useWhoami } from "./sharing";
+import { isReadOnly, MeContext, useWhoami } from "./sharing";
+import { ReadOnlyBanner } from "./readonly";
 import { type Open, readOpen, useQueueState } from "./app/useQueueState";
 import { useOptimisticCall } from "./app/useOptimisticCall";
 import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
@@ -664,9 +665,12 @@ export default function App() {
     }
   }
 
+  const readOnly = isReadOnly(me);
   return (
+    <MeContext.Provider value={me}>
+    {readOnly && <ReadOnlyBanner me={me} />}
     <div
-      className={["app", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
+      className={["app", readOnly && "read-only", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
       <Sidebar {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />
@@ -718,5 +722,6 @@ export default function App() {
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
       <DevicePrompt me={me} />
     </div>
+    </MeContext.Provider>
   );
 }

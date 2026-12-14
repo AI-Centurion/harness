@@ -93,6 +93,15 @@ for (const scenario of SCENARIOS) {
   });
 }
 
+// The controls that change Harness, none of which someone invited to read it may see.
+const CHANGING = [".new", ".meta-open", ".more", ".add", ".settings-open", ".pair-open", ".ask-open", ".quality-switch", ".bar-new", ".bar-talk", ".ask-menu-button", ".queue-new", ".queue-head .queue-brief", ".queue-actions", ".brief-actions", ".log-send textarea"];
+
+test("guest sees the read-only banner and none of the controls that change Harness", async ({ page }) => {
+  await open(page, "guest");
+  await expect(page.locator(".read-only-banner")).toBeInViewport();
+  for (const s of CHANGING) await expect(page.locator(s).filter({ visible: true }), s).toHaveCount(0);
+});
+
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "the sidebar and queue are drawers on a phone");
 

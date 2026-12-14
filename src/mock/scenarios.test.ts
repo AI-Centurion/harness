@@ -20,3 +20,10 @@ test("offline is empty and fails every command; empty selects no project", () =>
   expect(scenarioFrom("?scenario=offline")).toMatchObject({ offline: true, projects: [], selected: null });
   expect(scenarioFrom("?scenario=empty")).toMatchObject({ offline: false, projects: [], selected: null });
 });
+
+test("guest is busy-queue seen by someone invited to read it", () => {
+  const guest = scenarioFrom("?scenario=guest");
+  expect(guest.items).toBe(scenarioFrom("").items);
+  expect(guest.shared.me.access).toBe("read");
+  expect(scenarioFrom("").shared.me.access).toBe("full");
+});
