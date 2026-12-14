@@ -252,12 +252,17 @@ fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String
 /// `harness item tick <number> "<box text>"`: ticks the one matching box in queue item `<number>`'s brief file
 /// (`tick_brief`). Works on the file and the database, without the app.
 pub(crate) fn item_tick(args: &[String]) -> Result<(), String> {
+    item_tick_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `item_tick` with the home folder `home`, None when HOME is not set.
+fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err("Usage: harness item tick <number> \"<box text>\"".into()) };
     let number: i64 = number.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{number} is not a queue item number."))?;
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
+    let home = home.ok_or("HOME is not set.")?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
-    let path = Path::new(&home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));
-    tick_brief(&app_db()?, &path, number, text)
+    let path = Path::new(home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));
+    tick_brief(&app_db_in(home)?, &path, number, text)
 }
 
 /// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
@@ -271,9 +276,13 @@ fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result
 
 /// The app's database, opened from outside the app.
 fn app_db() -> Result<Connection, String> {
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
+    app_db_in(&std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?)
+}
+
+/// The app's database under home folder `home`.
+fn app_db_in(home: &str) -> Result<Connection, String> {
     // `data_dir` on macOS.
-    let path = Path::new(&home).join(format!("Library/Application Support/{}/harness.db", identifier()));
+    let path = Path::new(home).join(format!("Library/Application Support/{}/harness.db", identifier()));
     db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
 }
 
