@@ -1270,7 +1270,6 @@ function useBrief(item: QueueItem) {
 // The buttons for what can be done to the item in its state, then Archive and Delete; all disabled while a command
 // (`running`) runs on the item.
 function BriefActions({ item, projects, call, running, revision, chat, brief, onMoved, onArchive, onDelete }: { item: QueueItem; projects: Project[]; call: QueueCall; running: string | undefined; revision: Revision; chat: ChatStarter; brief: string | null; onMoved: () => void; onArchive: () => void; onDelete: () => void }) {
-  const chatDialog = useDialogButton();
   const waiting = item.state === "queued" || item.state === "hold";
   const busy = !!running;
   const cancelHold = () => (revision.setNote(""), call("unhold_queue_item", { id: item.id }));
@@ -1287,15 +1286,24 @@ function BriefActions({ item, projects, call, running, revision, chat, brief, on
       )}
       {item.state === "checks" && <ChecksButtons item={item} call={call} busy={busy} />}
       <RetryButton item={item} call={call} busy={busy} />
-      {item.state === "review" && (
-        <button ref={chatDialog.button} disabled={busy} onClick={() => (chat.onOpen(), chatDialog.show())}>
-          Chat
-        </button>
-      )}
+      <ChatButton item={item} projects={projects} brief={brief} chat={chat} busy={busy} />
       <button disabled={busy} onClick={onArchive}>Archive</button>
       <button className="close" disabled={busy} onClick={onDelete}>Delete</button>
-      {chatDialog.open && <BriefChatDialog item={item} projects={projects} brief={brief} chat={chat} onClose={chatDialog.close} />}
     </div>
+  );
+}
+
+// A review item's Chat button, and the dialog it opens; nothing for an item in another state.
+function ChatButton({ item, projects, brief, chat, busy }: { item: QueueItem; projects: Project[]; brief: string | null; chat: ChatStarter; busy: boolean }) {
+  const dialog = useDialogButton();
+  if (item.state !== "review") return null;
+  return (
+    <>
+      <button ref={dialog.button} disabled={busy} onClick={() => (chat.onOpen(), dialog.show())}>
+        Chat
+      </button>
+      {dialog.open && <BriefChatDialog item={item} projects={projects} brief={brief} chat={chat} onClose={dialog.close} />}
+    </>
   );
 }
 
