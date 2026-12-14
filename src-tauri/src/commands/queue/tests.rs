@@ -318,3 +318,128 @@ fn a_take_that_fails_ends_the_wait_with_its_error() {
     assert_eq!(got, Err("no queue".into()));
     assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting, None);
 }
+
+// `harness item tick`: the brief file and the item's `updated_at`, which makes the open brief read it again.
+
+/// A brief file with one open box and one other, in a folder of its own; its path.
+fn brief_file(label: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("harness-tick-{label}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("1.md");
+    std::fs::write(&path, "## Approach\n- [ ] Add the line\n- [ ] Run the tests\n").unwrap();
+    path
+}
+
+/// An item whose `updated_at` is `old`, so a write that moves it shows.
+fn stale_item() -> (Connection, i64) {
+    let (conn, item) = waiting_item();
+    conn.execute("UPDATE queue_items SET updated_at = 'old' WHERE id = ?1", [item.id]).unwrap();
+    (conn, item.id)
+}
+
+#[test]
+fn a_tick_rewrites_the_box_and_moves_the_items_update_time() {
+    let (conn, id) = stale_item();
+    let path = brief_file("ok");
+    tick_brief(&conn, &path, id, "Add the line").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "## Approach\n- [x] Add the line\n- [ ] Run the tests\n");
+    assert_ne!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn a_tick_that_matches_no_box_changes_neither_the_file_nor_the_item() {
+    let (conn, id) = stale_item();
+    let path = brief_file("none");
+    assert_eq!(tick_brief(&conn, &path, id, "Deploy"), Err("No unticked box matches \"Deploy\".".into()));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "## Approach\n- [ ] Add the line\n- [ ] Run the tests\n");
+    assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn a_tick_without_a_brief_file_says_where_it_looked() {
+    let (conn, id) = stale_item();
+    let path = std::env::temp_dir().join("harness-tick-missing").join("1.md");
+    let err = tick_brief(&conn, &path, id, "Add the line").unwrap_err();
+    assert!(err.starts_with(&format!("Could not read the brief of item {id} at {}: ", path.display())), "{err}");
+    assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn a_tick_into_a_read_only_file_says_it_could_not_write() {
+    let (conn, id) = stale_item();
+    let path = brief_file("readonly");
+    let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&path, perms).unwrap();
+    let err = tick_brief(&conn, &path, id, "Add the line").unwrap_err();
+    assert!(err.starts_with(&format!("Could not write {}: ", path.display())), "{err}");
+    assert_eq!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+    let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(false);
+    std::fs::set_permissions(&path, perms).unwrap();
+}
+
+#[test]
+fn a_tick_reports_a_database_that_cannot_be_written() {
+    let path = brief_file("nodb");
+    assert!(tick_brief(&Connection::open_in_memory().unwrap(), &path, 1, "Add the line").unwrap_err().contains("queue_items"));
+}
+
+/// A home folder with the app's database, holding one item, and that item's brief file; the home and the item's id.
+fn tick_home(label: &str) -> (std::path::PathBuf, i64) {
+    let home = std::env::temp_dir().join(format!("harness-tick-home-{label}-{}", std::process::id()));
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    std::fs::create_dir_all(data.join("queue-briefs")).unwrap();
+    let conn = db::open(data.join("harness.db").to_str().unwrap()).unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let id = db::add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    conn.execute("UPDATE queue_items SET updated_at = 'old' WHERE id = ?1", [id]).unwrap();
+    std::fs::write(data.join(format!("queue-briefs/{id}.md")), "- [ ] Add the line\n").unwrap();
+    (home, id)
+}
+
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| w.to_string()).collect()
+}
+
+#[test]
+fn item_tick_ticks_the_box_in_the_brief_under_home_and_moves_the_item() {
+    let (home, id) = tick_home("ok");
+    item_tick_in(home.to_str(), &args(&[&format!("T{id}"), "Add the line"])).unwrap();
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    assert_eq!(std::fs::read_to_string(data.join(format!("queue-briefs/{id}.md"))).unwrap(), "- [x] Add the line\n");
+    let conn = db::open_existing(data.join("harness.db")).unwrap();
+    assert_ne!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn item_tick_takes_the_number_with_a_hash() {
+    let (home, id) = tick_home("hash");
+    assert_eq!(item_tick_in(home.to_str(), &args(&[&format!("#{id}"), "Add the line"])), Ok(()));
+}
+
+#[test]
+fn item_tick_without_two_words_says_how_to_use_it() {
+    let usage = Err("Usage: harness item tick <number> \"<box text>\"".to_string());
+    assert_eq!(item_tick(&args(&["1"])), usage);
+    assert_eq!(item_tick_in(Some("/h"), &args(&["1", "a", "b"])), usage);
+}
+
+#[test]
+fn item_tick_refuses_a_word_that_is_not_an_item_number() {
+    assert_eq!(item_tick_in(Some("/h"), &args(&["x1", "a"])), Err("x1 is not a queue item number.".into()));
+}
+
+#[test]
+fn item_tick_without_home_says_so() {
+    assert_eq!(item_tick_in(None, &args(&["1", "a"])), Err("HOME is not set.".into()));
+}
+
+#[test]
+fn item_tick_without_the_apps_database_says_where_it_looked() {
+    let home = std::env::temp_dir().join(format!("harness-tick-home-nodb-{}", std::process::id()));
+    let err = item_tick_in(home.to_str(), &args(&["1", "a"])).unwrap_err();
+    let db = home.join(format!("Library/Application Support/{}/harness.db", identifier()));
+    assert!(err.starts_with(&format!("Could not open {}: ", db.display())), "{err}");
+}

@@ -1354,6 +1354,11 @@ pub fn rename_queue_item(conn: &Connection, id: i64, name: &str) -> Result<(), S
 /// Adds a note to item `id`'s history; `updated_at` moves so an open item reloads its history.
 pub fn add_queue_note(conn: &Connection, id: i64, text: &str) -> Result<(), String> {
     add_event(conn, id, "note", Some(text))?;
+    touch_queue_item(conn, id)
+}
+
+/// Moves item `id`'s `updated_at` to now, so an open item reloads what is kept outside the database, such as its brief.
+pub fn touch_queue_item(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET updated_at = {NOW} WHERE id = ?1"), [id]).map(|_| ()).map_err(err)
 }
 
