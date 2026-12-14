@@ -10,6 +10,7 @@ mod context_map;
 mod db;
 mod files;
 mod git;
+mod names;
 mod notify;
 mod personas;
 mod plugins;

@@ -186,11 +186,11 @@ const deklonkOn = (workers: QueueItem[], branch: string) =>
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.
 // "checks" too: once its pull request opens, the worker is kept on it while the checks run, as the Agents list shows.
-type Work = { name: string; text: string; item: number; working: boolean; number?: number };
+type Work = { name: string; text: string; item: number; working: boolean; number?: number; agentName?: string | null };
 const workOn = (workers: QueueItem[], branch: string): Work[] =>
   workers
     .filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch && i.worker_pane)
-    .map((i) => ({ name: itemTitle(i), text: i.step ?? "", item: i.id, working: !!i.agent_working, number: i.agent_number ?? undefined }));
+    .map((i) => ({ name: itemTitle(i), text: i.step ?? "", item: i.id, working: !!i.agent_working, number: i.agent_number ?? undefined, agentName: i.agent_name }));
 
 // Each repository's working trees as the open session panel last polled them, so the project's ready count can tell
 // which pull requests are on a working tree without polling git a second time.
@@ -469,6 +469,8 @@ type QueueItem = {
   worker_pane: string | null;
   // While its worker's pane runs, the worker's number, shown on its robot; null otherwise and for conversations.
   agent_number?: number | null;
+  // Its agent's name, given when its first agent starts and kept for good (names.rs); shown in its robot's tooltip.
+  agent_name?: string | null;
   // How its agent runs now, `json` (without a terminal) or `terminal`, and its JSON agent's folder, kept while it
   // runs in a terminal; null when nothing runs.
   agent_kind: string | null;

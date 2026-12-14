@@ -138,6 +138,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         paused: false,
         agent_number: None,
         taken_tree: None,
+        agent_name: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,

@@ -260,6 +260,10 @@ const MIGRATIONS: &[&str] = &[
     // The working tree taken from the item while its worker was idle, for a waiting item (queue.rs `take_slot_for`);
     // None once the worker has a tree again (commands/queue.rs `worktree_cli`).
     "ALTER TABLE queue_items ADD COLUMN taken_tree TEXT;",
+    // Every name an agent was given (names.rs `next_name`), never reused: the task it works on and its Claude Code
+    // session; and the name of each task's agent, which keeps it across restarts.
+    "CREATE TABLE agent_names (name TEXT NOT NULL UNIQUE, task_id INTEGER, session_id TEXT);
+    ALTER TABLE queue_items ADD COLUMN agent_name TEXT;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -813,6 +817,8 @@ pub struct QueueItem {
     pub agent_number: Option<i64>,
     /// The working tree Harness took from its idle worker for a waiting item; None while it has one, or never lost one.
     pub taken_tree: Option<String>,
+    /// The name of its agent (`name_agent`), shown in its robot's tooltip; None until one starts.
+    pub agent_name: Option<String>,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
@@ -862,7 +868,7 @@ pub struct QueueItem {
     pub clarify: Vec<crate::sessions::Ask>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -949,8 +955,8 @@ fn read_lineage(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Columns 43 to 49: who wrote it, why it waits, the triager's open questions, its pause and worker number, and the
-/// working tree taken from it.
+/// Columns 43 to 50: who wrote it, why it waits, the triager's open questions, its pause and worker number, the
+/// working tree taken from it, and its agent's name.
 fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.agent_written = r.get(43)?;
     item.waiting = r.get(44)?;
@@ -959,6 +965,7 @@ fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.paused = r.get(47)?;
     item.agent_number = r.get(48)?;
     item.taken_tree = r.get(49)?;
+    item.agent_name = r.get(50)?;
     Ok(())
 }
 
@@ -2218,6 +2225,26 @@ pub fn set_worktree(conn: &Connection, id: i64, worktree: Option<&str>) -> Resul
     // A working tree taken ends the wait for one.
     let sql = "UPDATE queue_items SET worktree = ?2, waiting = CASE WHEN ?2 IS NULL THEN waiting END, waiting_since = CASE WHEN ?2 IS NULL THEN waiting_since END WHERE id = ?1";
     conn.execute(sql, params![id, worktree]).map(|_| ()).map_err(err)
+}
+
+/// The name of task `id`'s agent: the one it has, else a new one no agent had before (names.rs `next_name`, from pair
+/// `start`), recorded for the task.
+pub fn name_agent(conn: &Connection, id: i64, start: usize) -> Result<String, String> {
+    let had: Option<String> = conn.query_row("SELECT agent_name FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).map_err(err)?;
+    if let Some(name) = had {
+        return Ok(name);
+    }
+    let mut stmt = conn.prepare("SELECT name FROM agent_names").map_err(err)?;
+    let used = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<rusqlite::Result<_>>().map_err(err)?;
+    let name = crate::names::next_name(&used, start);
+    conn.execute("INSERT INTO agent_names (name, task_id) VALUES (?1, ?2)", params![name, id]).map_err(err)?;
+    conn.execute("UPDATE queue_items SET agent_name = ?2 WHERE id = ?1", params![id, name]).map_err(err)?;
+    Ok(name)
+}
+
+/// Agent `name` now runs as Claude Code session `session_id`.
+pub fn set_agent_session(conn: &Connection, name: &str, session_id: &str) -> Result<(), String> {
+    conn.execute("UPDATE agent_names SET session_id = ?2 WHERE name = ?1", params![name, session_id]).map(|_| ()).map_err(err)
 }
 
 /// Item `id`'s idle worker lost its working tree `tree` to a waiting item: it holds none until `worktree_cli` gives it

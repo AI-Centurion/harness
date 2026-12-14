@@ -1634,6 +1634,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
         return Err("Harness cleans up after a merged pull request itself; this item has nothing to run.".into());
     }
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
+    let name = name_agent(&db, id)?;
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
@@ -1665,7 +1666,7 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
 
     // The rules from Settings, then the project's, then the secrets rules and the worker's own.
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
     let prompt = worker_prompt(&item, &folder, &branch, &worktree, &report, resumed, &brief(app, id));
     let prompts = data.join("queue-prompts");
@@ -1686,8 +1687,14 @@ fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -
         // The item left the queue (deleted, put on hold) while its worker started.
         let _ = tmux::kill_pane(&pane);
         remove_worker_files(app, id);
+        return Ok(());
     }
-    Ok(())
+    with_db(&db, |c| db::set_agent_session(c, &name, &session_id))
+}
+
+/// The name of task `id`'s agent: the one it has, else an unused adjective-animal pair from a random place in the lists.
+fn name_agent(db: &Db, id: i64) -> Result<String, String> {
+    with_db(db, |c| db::name_agent(c, id, uuid::Uuid::new_v4().as_u128() as usize))
 }
 
 /// The branch name a new worker for `item` starts from, before `free_branch` makes it unique: a slug of the item's name,
@@ -2453,9 +2460,10 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let data = data_dir(app)?;
     let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let token = accounts::token_for(&account)?;
+    let name = name_agent(&db, id)?;
 
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The conversation has no rules.")?;
     let mut prompt = item.text.trim().to_string();
     if !item.images.is_empty() {
@@ -2490,6 +2498,7 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
         STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         return Ok(());
     }
+    with_db(&db, |c| db::set_agent_session(c, &name, &session_id))?;
     // A conversation started again on the same model without a terminal keeps its handle.
     if let Some(old) = old.filter(|o| *o != pane) {
         let _ = tmux::kill_pane(&old);
