@@ -1,0 +1,77 @@
+use super::*;
+
+#[test]
+fn only_an_at_claude_not_run_on_into_a_longer_word_asks_claude() {
+    assert!(mentions_claude("@Claude what changed?"));
+    assert!(mentions_claude("what changed, @claude?"));
+    assert!(mentions_claude("ask @CLAUDE"));
+    assert!(mentions_claude("@claudette @claude"));
+    assert!(!mentions_claude("ask Claude"));
+    assert!(!mentions_claude("@claudette"));
+    assert!(!mentions_claude("@claude_bot"));
+}
+
+fn delivery(conversation: &str, text: &str) -> Delivery {
+    Delivery {
+        id: 1,
+        session_id: "s".into(),
+        transcript: "s".into(),
+        conversation: conversation.into(),
+        by_name: "Daniel".into(),
+        entries: 1,
+        last_time: "2026-12-14T10:48:00Z".into(),
+        text: text.into(),
+        at: String::new(),
+    }
+}
+
+#[test]
+fn claude_reads_each_delivery_under_its_conversation() {
+    let text = delivered_text(&[delivery("Queue jump", "User: hi"), delivery("Other", "Claude: yes")]);
+    assert_eq!(
+        text,
+        "## Queue jump (delivered by Daniel, up to 2026-12-14T10:48:00Z)\n\nUser: hi\n\n\
+         ## Other (delivered by Daniel, up to 2026-12-14T10:48:00Z)\n\nClaude: yes"
+    );
+    assert!(delivered_text(&[]).starts_with("Nothing has been delivered"));
+}
+
+fn line(time: &str, text: &str) -> (String, String) {
+    (time.into(), text.into())
+}
+
+#[test]
+fn a_delivery_holds_the_lines_after_the_last_delivered() {
+    let log = [line("10:00", "User: a"), line("10:01", "Claude: b"), line("10:02", "User: c")];
+    assert_eq!(fresh(&log, None), Some(Fresh { text: "User: a\n\nClaude: b\n\nUser: c".into(), entries: 3, last_time: "10:02".into() }));
+    assert_eq!(fresh(&log, Some("10:01")), Some(Fresh { text: "User: c".into(), entries: 1, last_time: "10:02".into() }));
+    assert_eq!(fresh(&log, Some("10:02")), None);
+    assert_eq!(fresh(&[], None), None);
+}
+
+#[test]
+fn each_whole_result_line_is_an_answer() {
+    let out = concat!(
+        r#"{"type":"assistant","message":{}}"#, "\n",
+        r#"{"type":"result","result":"  It merged.  "}"#, "\n",
+        r#"{"type":"result","result":"x","is_error":true}"#, "\n",
+        r#"{"type":"result","result":" "}"#, "\n",
+        "not json\n",
+        r#"{"type":"result","result":"half"#,
+    );
+    let (texts, read) = answers(out.as_bytes());
+    assert_eq!(texts, ["It merged.", "I could not answer that.", "I could not answer that."]);
+    assert_eq!(&out[read..], r#"{"type":"result","result":"half"#);
+    assert_eq!(answers(b"no line break"), (vec![], 0));
+}
+
+#[test]
+fn claude_starts_with_no_settings_and_one_tool() {
+    let p = prompt("Will");
+    assert!(p.contains("between Will and the people Will invited"));
+    assert!(p.contains("read_delivered"));
+    let c = command_line("/data/chat-mcp.json", "Will");
+    assert!(c.starts_with("claude --setting-sources '' --strict-mcp-config --mcp-config '/data/chat-mcp.json' --tools '' "));
+    assert!(c.contains("--allowedTools 'mcp__harness_chat__read_delivered' --permission-mode dontAsk --disable-slash-commands"));
+    assert!(c.contains("--append-system-prompt 'You are Claude in a chat between Will"));
+}

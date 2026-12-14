@@ -645,6 +645,27 @@ enum Kind {
     Compacted,
 }
 
+impl Entry {
+    /// The entry as plain text, for what the chat's Claude reads (chat.rs): who said what, and each tool call's name
+    /// and argument. None for the markers (gap, interrupted, compacted).
+    fn plain(&self) -> Option<String> {
+        match &self.kind {
+            Kind::Task { text } | Kind::Message { text } => Some(format!("User: {text}")),
+            Kind::Text { text } => Some(format!("Claude: {text}")),
+            Kind::Tool { name, arg, .. } => Some(format!("Tool: {name} {arg}")),
+            Kind::Answered { questions } => {
+                Some(questions.iter().map(|q| format!("Asked: {}\nAnswer: {}", q.question, q.answer)).collect::<Vec<_>>().join("\n"))
+            }
+            Kind::Gap | Kind::Interrupted | Kind::Compacted => None,
+        }
+    }
+}
+
+/// A log as (time, plain text) pairs, leaving out the markers and the entries with no time.
+pub fn plain_log(log: &[Entry]) -> Vec<(String, String)> {
+    log.iter().filter_map(|e| Some((e.time.clone()?, e.plain()?))).collect()
+}
+
 /// One question of an answered AskUserQuestion and the answer chosen.
 #[derive(Serialize)]
 struct Answered {

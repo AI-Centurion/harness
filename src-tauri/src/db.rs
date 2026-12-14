@@ -274,12 +274,12 @@ const MIGRATIONS: &[&str] = &[
         ip TEXT NOT NULL, access TEXT NOT NULL, asked_at TEXT NOT NULL);",
     // The chat between the owner, the people invited and Claude (db/shared.rs). `kind`: `message`, `claude` (Claude's
     // answer), `delivery` (a conversation delivered to Claude, `delivery_id`), `added` (Claude joined) or `withdrawn`.
-    // A delivery holds the text Claude may read: a conversation's log entries from `start` up to `up_to`.
+    // A delivery holds the text Claude may read: `entries` of a conversation's log entries, the last at `last_time`.
     "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, author TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL,
         at TEXT NOT NULL, kind TEXT NOT NULL, delivery_id INTEGER);
     CREATE TABLE chat_deliveries (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, transcript TEXT NOT NULL,
-        conversation TEXT NOT NULL, by_name TEXT NOT NULL, start INTEGER NOT NULL, up_to INTEGER NOT NULL,
-        last_time TEXT, text TEXT NOT NULL, at TEXT NOT NULL, revoked_at TEXT);",
+        conversation TEXT NOT NULL, by_name TEXT NOT NULL, entries INTEGER NOT NULL, last_time TEXT NOT NULL,
+        text TEXT NOT NULL, at TEXT NOT NULL, revoked_at TEXT);",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";

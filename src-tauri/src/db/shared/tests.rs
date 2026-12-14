@@ -68,7 +68,7 @@ fn only_read_or_refused_answers_a_device_that_asked() {
 fn chat_keeps_the_newest_messages_oldest_first() {
     let c = memory_db();
     let first = post(&c, "will@example.com", "Will", "hello", "message", None).unwrap();
-    assert_eq!((first.author.as_str(), first.text.as_str(), first.kind.as_str(), first.delivery_id), ("will@example.com", "hello", "message", None));
+    assert_eq!((first.author.as_str(), first.text.as_str(), first.kind.as_str(), &first.delivery), ("will@example.com", "hello", "message", &None));
     for i in 0..CHAT_LIMIT {
         post(&c, CLAUDE, "Claude", &format!("answer {i}"), "claude", None).unwrap();
     }
@@ -80,24 +80,36 @@ fn chat_keeps_the_newest_messages_oldest_first() {
     assert!(message(&c, 99999).unwrap_err().contains("No chat message"));
 }
 
-fn deliver(c: &Connection, session: &str, conversation: &str, start: i64, up_to: i64, time: &str) -> i64 {
-    add_delivery(c, &NewDelivery { session_id: session, transcript: session, conversation, by_name: "Will", start, up_to, last_time: Some(time), text: "log" }).unwrap()
+fn deliver(c: &Connection, session: &str, conversation: &str, entries: i64, time: &str) -> i64 {
+    add_delivery(c, &NewDelivery { session_id: session, transcript: session, conversation, by_name: "Will", entries, last_time: time, text: "log" }).unwrap()
 }
 
 #[test]
 fn deliveries_continue_where_the_last_stopped_until_withdrawn() {
     let c = memory_db();
-    assert_eq!(delivered_up_to(&c, "s1", "s1").unwrap(), 0);
-    let id = deliver(&c, "s1", "Queue jump", 0, 4, "10:48");
-    deliver(&c, "s1", "Queue jump (renamed)", 4, 9, "10:52");
-    deliver(&c, "s2", "Other", 0, 2, "11:00");
-    assert_eq!(delivered_up_to(&c, "s1", "s1").unwrap(), 9);
+    assert_eq!(delivered_to(&c, "s1", "s1").unwrap(), None);
+    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
+    deliver(&c, "s1", "Queue jump (renamed)", 5, "10:52");
+    deliver(&c, "s2", "Other", 2, "11:00");
+    assert_eq!(delivered_to(&c, "s1", "s1").unwrap().as_deref(), Some("10:52"));
     assert_eq!(deliveries(&c).unwrap()[0].id, id);
     let held = holdings(&c).unwrap();
     assert_eq!(held.len(), 2);
-    assert_eq!((held[0].conversation.as_str(), held[0].last_time.as_deref()), ("Queue jump (renamed)", Some("10:52")));
+    assert_eq!((held[0].conversation.as_str(), held[0].last_time.as_str()), ("Queue jump (renamed)", "10:52"));
     assert_eq!(revoke(&c, "s1", "s1").unwrap(), 2);
     assert_eq!(revoke(&c, "s1", "s1").unwrap(), 0);
-    assert_eq!(delivered_up_to(&c, "s1", "s1").unwrap(), 0);
+    assert_eq!(delivered_to(&c, "s1", "s1").unwrap(), None);
     assert_eq!(holdings(&c).unwrap().iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s2"]);
+}
+
+#[test]
+fn a_delivery_line_carries_its_delivery() {
+    let c = memory_db();
+    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
+    let line = post(&c, "daniel@example.com", "Daniel", "", "delivery", Some(id)).unwrap();
+    let want = DeliveryLine { id, session_id: "s1".into(), transcript: "s1".into(), conversation: "Queue jump".into(), entries: 4, last_time: "10:48".into() };
+    assert_eq!(line.delivery, Some(want.clone()));
+    // Still there once withdrawn, for the line that tells of it.
+    revoke(&c, "s1", "s1").unwrap();
+    assert_eq!(chat(&c).unwrap()[0].delivery, Some(want));
 }

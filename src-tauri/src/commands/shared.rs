@@ -5,16 +5,18 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::access::{Access, Caller};
-use crate::db::shared::{self, DeviceRequest, Paired};
+use crate::db::shared::{self, ChatMessage, DeviceRequest, Holding, Paired};
 use crate::{with_db, Db};
 
 /// Who is using this window, for the read-only banner.
 #[derive(Debug, Serialize, PartialEq)]
 pub(crate) struct Whoami {
     access: Access,
+    /// The caller's Tailscale login for Read access, else `shared::OWNER`: the author their chat lines carry.
+    login: String,
     /// The caller's name: theirs for Read access, else the owner's.
     name: String,
     /// The name of the person signed in to Tailscale on this Mac; empty while phone access is off.
@@ -26,8 +28,8 @@ pub(crate) struct Whoami {
 fn whoami_for(caller: Option<Caller>, owner: Option<crate::access::Peer>) -> Whoami {
     let owner = owner.unwrap_or_default();
     match caller {
-        Some(c) => Whoami { access: Access::Read, name: c.name, owner: owner.name, mac: owner.device.name },
-        None => Whoami { access: Access::Full, name: owner.name.clone(), owner: owner.name, mac: owner.device.name },
+        Some(c) => Whoami { access: Access::Read, login: c.login, name: c.name, owner: owner.name, mac: owner.device.name },
+        None => Whoami { access: Access::Full, login: shared::OWNER.into(), name: owner.name.clone(), owner: owner.name, mac: owner.device.name },
     }
 }
 
@@ -144,6 +146,125 @@ pub(crate) fn remove_device(db: State<Db>, id: String) -> Result<(), String> {
         shared::unpin_device(c, &id)?;
         shared::forget_device(c, &id)
     })
+}
+
+/// The chat, and what Claude has been given of each conversation.
+#[derive(Debug, Serialize)]
+pub(crate) struct Chat {
+    messages: Vec<ChatMessage>,
+    holdings: Vec<Holding>,
+}
+
+#[tauri::command(async)]
+pub(crate) fn chat_messages(db: State<Db>) -> Result<Chat, String> {
+    with_db(&db, |c| Ok(Chat { messages: shared::chat(c)?, holdings: shared::holdings(c)? }))
+}
+
+/// The owner's name in the chat, when phone access is off and Tailscale does not say.
+const OWNER_NAME: &str = "Owner";
+
+/// The login and name a caller's chat lines carry: theirs for Read access, else the owner's.
+fn author_for(caller: Option<Caller>, owner: Option<crate::access::Peer>) -> Caller {
+    caller.unwrap_or_else(|| Caller {
+        login: shared::OWNER.into(),
+        name: owner.map(|o| o.name).filter(|n| !n.is_empty()).unwrap_or_else(|| OWNER_NAME.into()),
+    })
+}
+
+/// The owner's name, for Claude's instructions and for "sent by".
+fn owner_name(owner: Option<crate::access::Peer>) -> String {
+    author_for(None, owner).name
+}
+
+/// The text of a message, trimmed; an error when it is empty or longer than tools.rs `MAX_TEXT`.
+fn message_text(text: &str) -> Result<&str, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("Write a message first.".into());
+    }
+    if text.len() > crate::tools::MAX_TEXT {
+        return Err(format!("That message is too long: keep it under {} characters.", crate::tools::MAX_TEXT));
+    }
+    Ok(text)
+}
+
+/// Posts `text` to the chat as the caller. A message that mentions @Claude goes to the chat's Claude too, whose answer
+/// is posted when it comes (chat.rs).
+#[tauri::command]
+pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, text: String) -> Result<ChatMessage, String> {
+    let text = message_text(&text)?.to_string();
+    let owner = crate::remote::owner(&app).await;
+    let by = author_for(caller, owner.clone());
+    let posted = with_db(&db, |c| shared::post(c, &by.login, &by.name, &text, "message", None))?;
+    if crate::chat::mentions_claude(&text) {
+        let owner = owner_name(owner);
+        std::thread::spawn(move || {
+            if let Err(e) = crate::chat::ask(&app, &owner, &by.name, &text) {
+                let _ = with_db(&app.state::<Db>(), |c| shared::post(c, shared::CLAUDE, crate::chat::CLAUDE_NAME, &format!("Claude could not start: {e}"), "claude", None));
+            }
+        });
+    }
+    Ok(posted)
+}
+
+/// Gives the chat's Claude what conversation `session_id`'s transcript holds since its last delivery, and posts a
+/// line saying so. Anyone in the chat may deliver.
+#[tauri::command]
+pub(crate) async fn deliver_to_claude(
+    app: AppHandle,
+    caller: Option<Caller>,
+    session_id: String,
+    transcript: String,
+    conversation: String,
+) -> Result<ChatMessage, String> {
+    let by = author_for(caller, crate::remote::owner(&app).await);
+    tauri::async_runtime::spawn_blocking(move || {
+        let log = crate::sessions::plain_log(&super::terminals::transcript_log(app.clone(), session_id.clone(), transcript.clone(), None)?);
+        with_db(&app.state::<Db>(), |c| {
+            let after = shared::delivered_to(c, &session_id, &transcript)?;
+            let fresh = crate::chat::fresh(&log, after.as_deref()).ok_or_else(|| format!("Claude has all of {conversation} already."))?;
+            let delivery = shared::NewDelivery {
+                session_id: &session_id,
+                transcript: &transcript,
+                conversation: &conversation,
+                by_name: &by.name,
+                entries: fresh.entries,
+                last_time: &fresh.last_time,
+                text: &fresh.text,
+            };
+            let id = shared::add_delivery(c, &delivery)?;
+            shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Takes back everything the chat's Claude has of a transcript, and posts a line saying so.
+#[tauri::command]
+pub(crate) async fn withdraw_delivery(app: AppHandle, caller: Option<Caller>, session_id: String, transcript: String) -> Result<ChatMessage, String> {
+    let by = author_for(caller, crate::remote::owner(&app).await);
+    with_db(&app.state::<Db>(), |c| withdraw(c, &by, &session_id, &transcript))
+}
+
+fn withdraw(c: &rusqlite::Connection, by: &Caller, session_id: &str, transcript: &str) -> Result<ChatMessage, String> {
+    let last = shared::deliveries(c)?.into_iter().rev().find(|d| d.session_id == session_id && d.transcript == transcript);
+    let last = last.ok_or("Claude has nothing of that conversation.")?;
+    shared::revoke(c, session_id, transcript)?;
+    shared::post(c, &by.login, &by.name, "", "withdrawn", Some(last.id))
+}
+
+/// What chat line `message` sends into a conversation: its text, then who wrote it and that the owner sent it.
+fn forwarded(message: &ChatMessage, owner: &str) -> String {
+    format!("{}\n\n— {} · sent by {owner}", message.text, message.name)
+}
+
+/// Sends chat line `id` into the conversation in `pane`. The owner's only (access.rs: Write).
+#[tauri::command]
+pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i64, pane: String) -> Result<(), String> {
+    let message = with_db(&db, |c| shared::message(c, id))?;
+    let text = forwarded(&message, &owner_name(crate::remote::owner(&app).await));
+    super::terminals::send_to_pane(app, pane, text).await
 }
 
 #[cfg(test)]

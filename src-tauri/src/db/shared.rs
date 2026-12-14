@@ -149,18 +149,32 @@ pub fn device_requests(c: &Connection) -> Result<Vec<DeviceRequest>, String> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatMessage {
     pub id: i64,
-    /// A Tailscale login, or `claude`.
+    /// A Tailscale login, `owner` or `claude`.
     pub author: String,
     pub name: String,
     pub text: String,
     pub at: String,
-    /// `message`, `claude`, `delivery`, `added` or `withdrawn`.
+    /// `message`, `claude`, `delivery` or `withdrawn`.
     pub kind: String,
-    pub delivery_id: Option<i64>,
+    /// What a `delivery` or `withdrawn` line is about.
+    pub delivery: Option<DeliveryLine>,
+}
+
+/// The delivery a chat line tells of, for its text and its link to the conversation.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DeliveryLine {
+    pub id: i64,
+    pub session_id: String,
+    pub transcript: String,
+    pub conversation: String,
+    pub entries: i64,
+    pub last_time: String,
 }
 
 /// The author Claude's answers carry.
 pub const CLAUDE: &str = "claude";
+/// The author the owner's lines carry: their Tailscale login is not known while phone access is off.
+pub const OWNER: &str = "owner";
 /// The most messages `chat` returns: the newest.
 pub const CHAT_LIMIT: i64 = 500;
 
@@ -173,27 +187,40 @@ pub fn post(c: &Connection, author: &str, name: &str, text: &str, kind: &str, de
     message(c, c.last_insert_rowid())
 }
 
+/// A chat line's columns, with its delivery's.
+const MESSAGE: &str = "SELECT m.id, m.author, m.name, m.text, m.at, m.kind, d.id, d.session_id, d.transcript, d.conversation, d.entries,
+    d.last_time FROM chat_messages m LEFT JOIN chat_deliveries d ON d.id = m.delivery_id";
+
 pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
-    c.query_row("SELECT id, author, name, text, at, kind, delivery_id FROM chat_messages WHERE id = ?1", [id], to_message)
+    c.query_row(&format!("{MESSAGE} WHERE m.id = ?1"), [id], to_message)
         .optional()
         .map_err(err)?
         .ok_or_else(|| format!("No chat message {id}."))
 }
 
 fn to_message(r: &rusqlite::Row) -> rusqlite::Result<ChatMessage> {
-    Ok(ChatMessage { id: r.get(0)?, author: r.get(1)?, name: r.get(2)?, text: r.get(3)?, at: r.get(4)?, kind: r.get(5)?, delivery_id: r.get(6)? })
+    let delivery = match r.get::<_, Option<i64>>(6)? {
+        Some(id) => Some(DeliveryLine {
+            id,
+            session_id: r.get(7)?,
+            transcript: r.get(8)?,
+            conversation: r.get(9)?,
+            entries: r.get(10)?,
+            last_time: r.get(11)?,
+        }),
+        None => None,
+    };
+    Ok(ChatMessage { id: r.get(0)?, author: r.get(1)?, name: r.get(2)?, text: r.get(3)?, at: r.get(4)?, kind: r.get(5)?, delivery })
 }
 
 /// The newest `CHAT_LIMIT` messages, oldest first.
 pub fn chat(c: &Connection) -> Result<Vec<ChatMessage>, String> {
-    let mut stmt = c
-        .prepare("SELECT * FROM (SELECT id, author, name, text, at, kind, delivery_id FROM chat_messages ORDER BY id DESC LIMIT ?1) ORDER BY id")
-        .map_err(err)?;
+    let mut stmt = c.prepare(&format!("SELECT * FROM ({MESSAGE} ORDER BY m.id DESC LIMIT ?1) ORDER BY 1")).map_err(err)?;
     let rows = stmt.query_map([CHAT_LIMIT], to_message).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-/// A part of a conversation's log delivered to Claude: entries `start` to `up_to` (not included).
+/// A part of a conversation's log delivered to Claude: `entries` log entries, the last at `last_time`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Delivery {
     pub id: i64,
@@ -201,10 +228,9 @@ pub struct Delivery {
     pub transcript: String,
     pub conversation: String,
     pub by_name: String,
-    pub start: i64,
-    pub up_to: i64,
+    pub entries: i64,
     /// The time of the last entry delivered.
-    pub last_time: Option<String>,
+    pub last_time: String,
     pub text: String,
     pub at: String,
 }
@@ -215,13 +241,13 @@ pub struct Holding {
     pub session_id: String,
     pub transcript: String,
     pub conversation: String,
-    pub last_time: Option<String>,
+    pub last_time: String,
 }
 
-/// Where the next delivery of a transcript starts: after what Claude already has of it.
-pub fn delivered_up_to(c: &Connection, session_id: &str, transcript: &str) -> Result<i64, String> {
+/// The time of the last entry Claude has of a transcript, not withdrawn: the next delivery starts after it.
+pub fn delivered_to(c: &Connection, session_id: &str, transcript: &str) -> Result<Option<String>, String> {
     c.query_row(
-        "SELECT COALESCE(MAX(up_to), 0) FROM chat_deliveries WHERE session_id = ?1 AND transcript = ?2 AND revoked_at IS NULL",
+        "SELECT MAX(last_time) FROM chat_deliveries WHERE session_id = ?1 AND transcript = ?2 AND revoked_at IS NULL",
         params![session_id, transcript],
         |r| r.get(0),
     )
@@ -234,19 +260,18 @@ pub struct NewDelivery<'a> {
     pub transcript: &'a str,
     pub conversation: &'a str,
     pub by_name: &'a str,
-    pub start: i64,
-    pub up_to: i64,
-    pub last_time: Option<&'a str>,
+    pub entries: i64,
+    pub last_time: &'a str,
     pub text: &'a str,
 }
 
 pub fn add_delivery(c: &Connection, d: &NewDelivery) -> Result<i64, String> {
     c.execute(
         &format!(
-            "INSERT INTO chat_deliveries (session_id, transcript, conversation, by_name, start, up_to, last_time, text, at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NOW})"
+            "INSERT INTO chat_deliveries (session_id, transcript, conversation, by_name, entries, last_time, text, at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW})"
         ),
-        params![d.session_id, d.transcript, d.conversation, d.by_name, d.start, d.up_to, d.last_time, d.text],
+        params![d.session_id, d.transcript, d.conversation, d.by_name, d.entries, d.last_time, d.text],
     )
     .map_err(err)?;
     Ok(c.last_insert_rowid())
@@ -265,7 +290,7 @@ pub fn revoke(c: &Connection, session_id: &str, transcript: &str) -> Result<usiz
 pub fn deliveries(c: &Connection) -> Result<Vec<Delivery>, String> {
     let mut stmt = c
         .prepare(
-            "SELECT id, session_id, transcript, conversation, by_name, start, up_to, last_time, text, at FROM chat_deliveries
+            "SELECT id, session_id, transcript, conversation, by_name, entries, last_time, text, at FROM chat_deliveries
              WHERE revoked_at IS NULL ORDER BY id",
         )
         .map_err(err)?;
@@ -277,11 +302,10 @@ pub fn deliveries(c: &Connection) -> Result<Vec<Delivery>, String> {
                 transcript: r.get(2)?,
                 conversation: r.get(3)?,
                 by_name: r.get(4)?,
-                start: r.get(5)?,
-                up_to: r.get(6)?,
-                last_time: r.get(7)?,
-                text: r.get(8)?,
-                at: r.get(9)?,
+                entries: r.get(5)?,
+                last_time: r.get(6)?,
+                text: r.get(7)?,
+                at: r.get(8)?,
             })
         })
         .map_err(err)?;

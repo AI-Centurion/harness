@@ -5,6 +5,9 @@
 //!
 //! Any process on this Mac can reach the port, so the token is what keeps them out; the Host and Origin checks stop
 //! web pages (DNS rebinding, other sites).
+//!
+//! `/chat` serves the shared chat's Claude (chat.rs) one tool, `read_delivered`, with a token of its own, so that
+//! session can reach nothing else.
 
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -34,6 +37,8 @@ pub struct Tools {
 
 /// The MCP server's name in the config file, so tool names are `mcp__harness__<tool>`.
 const SERVER: &str = "harness";
+/// The chat Claude's server name, so its one tool is `mcp__harness_chat__read_delivered`.
+const CHAT_SERVER: &str = "harness_chat";
 /// Where `request_feature` files issues; never taken from the model.
 const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
 /// The most bytes of free text a tool takes.
@@ -77,6 +82,24 @@ const TOOLS: &[Tool] = &[
     Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
 ];
 
+/// The one tool of the chat's Claude: the conversations people delivered to it.
+const CHAT_TOOLS: &[Tool] = &[Tool {
+    name: "read_delivered",
+    ask: false,
+    description: "Gives the parts of Harness conversations people in the chat delivered to you, each headed by the conversation's name, who delivered it and the time of its last entry. This is everything you may know about Harness.",
+    args: &[],
+}];
+
+/// The chat Claude's `--allowedTools` value.
+pub fn chat_allowed() -> String {
+    CHAT_TOOLS.iter().map(|t| format!("mcp__{CHAT_SERVER}__{}", t.name)).collect::<Vec<_>>().join(",")
+}
+
+/// The config file the chat's Claude reads with `--mcp-config`: the `/chat` route and its token.
+pub fn chat_config_file(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::commands::settings::data_dir(app)?.join("chat-mcp.json"))
+}
+
 /// The `--allowedTools` value: every tool that does not ask first.
 pub fn allowed() -> String {
     TOOLS.iter().filter(|t| !t.ask).map(|t| format!("mcp__{SERVER}__{}", t.name)).collect::<Vec<_>>().join(",")
@@ -118,13 +141,19 @@ pub fn start(app: &AppHandle) -> Result<Tools, String> {
         Some((_, token)) => token,
         None => remote::new_token()?,
     };
-    let config = json!({ "mcpServers": { (SERVER): {
-        "type": "http",
-        "url": format!("http://127.0.0.1:{port}/mcp"),
-        "headers": { "Authorization": format!("Bearer {token}") },
-    }}});
-    write_private(&config_file(app)?, &config.to_string())?;
-    let server = Server { app: app.clone(), hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")], token };
+    let config = |name: &str, route: &str, token: &str| {
+        json!({ "mcpServers": { (name): {
+            "type": "http",
+            "url": format!("http://127.0.0.1:{port}/{route}"),
+            "headers": { "Authorization": format!("Bearer {token}") },
+        }}})
+        .to_string()
+    };
+    write_private(&config_file(app)?, &config(SERVER, "mcp", &token))?;
+    // Made afresh at each start: the chat's Claude is started again with the app (chat.rs).
+    let chat_token = remote::new_token()?;
+    write_private(&chat_config_file(app)?, &config(CHAT_SERVER, "chat", &chat_token))?;
+    let server = Server { app: app.clone(), hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")], token, chat_token };
     tauri::async_runtime::spawn(serve(server, listener));
     Ok(Tools { start: uuid::Uuid::new_v4().to_string() })
 }
@@ -150,12 +179,15 @@ struct Server {
     app: AppHandle,
     hosts: [String; 2],
     token: String,
+    /// The token `/chat` takes, and the only one it takes.
+    chat_token: String,
 }
 
 async fn serve(server: Server, listener: std::net::TcpListener) {
     let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
     let router = Router::new()
         .route("/mcp", post(mcp))
+        .route("/chat", post(chat_mcp))
         .layer(middleware::from_fn_with_state(server.clone(), guard))
         .with_state(server);
     let _ = axum::serve(listener, router).await;
@@ -169,31 +201,52 @@ async fn guard(State(s): State<Server>, req: Request, next: Next) -> Response {
             return StatusCode::FORBIDDEN.into_response();
         }
         let sent = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
-        if !sent.is_some_and(|t| remote::same(t.as_bytes(), s.token.as_bytes())) {
+        let token = if req.uri().path() == "/chat" { &s.chat_token } else { &s.token };
+        if !sent.is_some_and(|t| remote::same(t.as_bytes(), token.as_bytes())) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
     }
     next.run(req).await
 }
 
-/// One JSON-RPC message. Notifications get 202 and no body; no event stream is offered.
+/// Which tools a route serves: the owner's, or the chat Claude's one.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Scope {
+    Owner,
+    Chat,
+}
+
 async fn mcp(State(s): State<Server>, body: Bytes) -> Response {
-    let Ok(msg) = serde_json::from_slice::<Value>(&body) else {
+    rpc(&s, Scope::Owner, &body).await
+}
+
+async fn chat_mcp(State(s): State<Server>, body: Bytes) -> Response {
+    rpc(&s, Scope::Chat, &body).await
+}
+
+/// One JSON-RPC message. Notifications get 202 and no body; no event stream is offered.
+async fn rpc(s: &Server, scope: Scope, body: &[u8]) -> Response {
+    let Ok(msg) = serde_json::from_slice::<Value>(body) else {
         return answer(Value::Null, Err((-32700, "Not JSON.".into())));
     };
     let Some(id) = msg.get("id").cloned() else { return StatusCode::ACCEPTED.into_response() };
     let params = &msg["params"];
+    let (name, tools) = served(scope);
     let result = match msg["method"].as_str().unwrap_or_default() {
         "initialize" => Ok(json!({
             "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": SERVER, "version": s.app.package_info().version.to_string() },
+            "serverInfo": { "name": name, "version": s.app.package_info().version.to_string() },
         })),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": TOOLS.iter().map(schema).collect::<Vec<_>>() })),
+        "tools/list" => Ok(json!({ "tools": tools.iter().map(schema).collect::<Vec<_>>() })),
         "tools/call" => {
-            let name = params["name"].as_str().unwrap_or_default();
-            let (text, error) = match run(&s.app, name, &params["arguments"]).await {
+            let tool = params["name"].as_str().unwrap_or_default();
+            let ran = match scope {
+                Scope::Owner => run(&s.app, tool, &params["arguments"]).await,
+                Scope::Chat => with_db(&s.app.state::<Db>(), |c| run_chat(c, tool)),
+            };
+            let (text, error) = match ran {
                 Ok(t) => (t, false),
                 Err(e) => (e, true),
             };
@@ -202,6 +255,22 @@ async fn mcp(State(s): State<Server>, body: Bytes) -> Response {
         m => Err((-32601, format!("Unknown method {m}."))),
     };
     answer(id, result)
+}
+
+/// The server name and tools a route serves.
+fn served(scope: Scope) -> (&'static str, &'static [Tool]) {
+    match scope {
+        Scope::Owner => (SERVER, TOOLS),
+        Scope::Chat => (CHAT_SERVER, CHAT_TOOLS),
+    }
+}
+
+/// The chat Claude's tool call: only `read_delivered`.
+fn run_chat(c: &rusqlite::Connection, name: &str) -> Result<String, String> {
+    match name {
+        "read_delivered" => Ok(crate::chat::delivered_text(&crate::db::shared::deliveries(c)?)),
+        _ => Err(no_such_tool(name)),
+    }
 }
 
 fn answer(id: Value, result: Result<Value, (i64, String)>) -> Response {
