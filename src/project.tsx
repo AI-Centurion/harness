@@ -110,10 +110,13 @@ function AgentLine({
   );
 }
 
-// Whether a working tree is a slot of the pool: `wt-<n>`, or `agent-<n>` until renamed (git.rs `is_slot`).
 // A working tree row's view-transition-name, the same in its group and under its agent.
 const moveName = (path: string) => `tree-${path.replace(/[^\w-]/g, "_")}`;
-const isSlot = (path: string) => /^(wt|agent)-\d+$/.test(baseName(path));
+// Whether a working tree is a slot of a pool: `wt-<n>` or `wtc-<n>`, either followed by `-<agent name>`, or
+// `agent-<n>` as in the old pools (git.rs `is_slot`).
+const isSlot = (path: string) => /^(wtc?-\d+(-.+)?|agent-\d+(-.+)?)$/.test(baseName(path));
+// Whether a working tree is the copy of `main` triagers read (git.rs `triage_copy`), which Harness keeps for itself.
+const isTriageCopy = (path: string) => path.includes("/harness-harness/triage/");
 
 // A slot of the pool as its folder's name and the branch of `holder`, the queue item that holds it (its recorded
 // branch, also while the slot is detached), or for a conversation the branch checked out there; any other working
@@ -1259,8 +1262,10 @@ function BranchRows({ branches, pre, rowKey, view, onView }: BranchRowsProps) {
 }
 
 // A free slot of the pool stays on disk for its build folders but is not listed; a held one shows its holder's branch.
+// The triage copy is never listed.
 const findTreeHolder = (workers: Worker[], path: string) => workers.find((i) => i.worktree === path);
-const listShownTrees = (r: FolderRepo, workers: Worker[]) => r.worktrees.filter((w) => !isSlot(w.path) || findTreeHolder(workers, w.path));
+const listShownTrees = (r: FolderRepo, workers: Worker[]) =>
+  r.worktrees.filter((w) => !isTriageCopy(w.path) && (!isSlot(w.path) || findTreeHolder(workers, w.path)));
 // A count shows once every folder has answered (an error lists no rows), not from the first one alone.
 const countOnceKnown = (known: boolean, n: number) => (known ? n : undefined);
 
