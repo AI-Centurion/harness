@@ -883,25 +883,6 @@
   cursor: help;
 }
 
-.brief-working {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  margin: 16px 0;
-}
-
-.brief-working p {
-  margin: 0;
-}
-
-.brief-working .robot-head {
-  margin: 0;
-  font-size: 3rem;
-  cursor: default;
-}
-
 .queue-item .error {
   margin: 4px 0;
   font-size: 12px;
