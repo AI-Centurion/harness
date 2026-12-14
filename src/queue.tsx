@@ -549,7 +549,7 @@ const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuite
 function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
   const busy = env.busy.items.has(item.id);
-  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": hasWorker(item) || item.starting ? undefined : to, "data-movable": movable || undefined, "aria-busy": busy || undefined };
+  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": inWorking(item) ? undefined : to, "data-movable": movable || undefined, "aria-busy": busy || undefined };
   if (env.grid)
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
@@ -696,13 +696,15 @@ function useQueueDrag(items: QueueItem[], call: QueueCall) {
   };
 }
 
+// Whether the item is listed under Working: it has a worker, or its worker is starting.
+const inWorking = (i: QueueItem) => hasWorker(i) || i.starting;
+
 // The items of each section. An overnight item that has started, or whose worker is starting, is under Working.
 function queueSections(items: QueueItem[]) {
-  const working = (i: QueueItem) => hasWorker(i) || i.starting;
-  const waiting = (i: QueueItem) => !working(i) && i.state !== "review" && i.state !== "clarify";
+  const waiting = (i: QueueItem) => !inWorking(i) && i.state !== "review" && i.state !== "clarify";
   return {
     review: items.filter((i) => i.state === "review"),
-    working: items.filter(working),
+    working: items.filter(inWorking),
     next: items.filter((i) => !i.overnight && waiting(i)),
     clarify: items.filter((i) => i.state === "clarify"),
     overnight: items.filter((i) => i.overnight && waiting(i)),
