@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_checkout, SlotHooks};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -1144,10 +1144,10 @@ fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first()
     idle.worktree = Some(slot(1));
     idle.updated_at = "2026-12-13T10:00:00.000Z".into();
     // Nothing waits, or only items at work: no tree to take.
-    assert_eq!(idle_longest(&[idle.clone()], 1, root), None);
+    assert_eq!(idle_longest(&[idle.clone()], 1, root, &|_| false), None);
     let mut working = item(2, "p", "working");
     working.worktree = Some(slot(2));
-    assert_eq!(idle_longest(&[working.clone()], 9, root), None);
+    assert_eq!(idle_longest(&[working.clone()], 9, root, &|_| false), None);
     let mut review = item(3, "p", "review");
     review.worktree = Some(slot(3));
     review.updated_at = "2026-12-13T09:00:00.000Z".into();
@@ -1160,8 +1160,38 @@ fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first()
     not_slot.worktree = Some("/home/harness-harness/worktrees/branch-tree".into());
     not_slot.updated_at = "2026-12-13T06:00:00.000Z".into();
     let items = [idle.clone(), working, review, no_tree, other_pool, not_slot];
-    assert_eq!(idle_longest(&items, 9, root), Some((3, slot(3).as_str())));
-    assert_eq!(idle_longest(&items, 3, root), Some((1, slot(1).as_str())));
+    assert_eq!(idle_longest(&items, 9, root, &|_| false), Some((3, slot(3).as_str())));
+    assert_eq!(idle_longest(&items, 3, root, &|_| false), Some((1, slot(1).as_str())));
+}
+
+#[test]
+fn a_worker_without_a_session_or_a_tree_counts_as_mid_turn() {
+    let claude = Path::new("/nowhere/.claude");
+    let mut worker = item(1, "p", "checks");
+    worker.worktree = Some("/home/harness-harness/worktrees/wt-1".into());
+    assert!(worker_in_turn(claude, &worker));
+    worker.worker_session_id = Some("s".into());
+    // A session whose transcript cannot be read.
+    assert!(worker_in_turn(claude, &worker));
+    worker.worktree = None;
+    assert!(worker_in_turn(claude, &worker));
+}
+
+#[test]
+fn a_tree_is_not_taken_from_a_worker_whose_session_is_mid_turn() {
+    let root = Path::new("/home/harness-harness/worktrees");
+    let checks = |id: i64, at: &str| {
+        let mut i = item(id, "p", "checks");
+        i.worktree = Some(format!("/home/harness-harness/worktrees/wt-{id}"));
+        i.updated_at = at.into();
+        i
+    };
+    let items = [checks(1, "2026-12-13T09:00:00.000Z"), checks(2, "2026-12-13T10:00:00.000Z")];
+    // The older worker is still in a turn (running a step between two commands): the newer idle one gives its tree.
+    let older_busy: &dyn Fn(&QueueItem) -> bool = &|i| i.id == 1;
+    assert_eq!(idle_longest(&items, 9, root, older_busy), Some((2, "/home/harness-harness/worktrees/wt-2")));
+    assert_eq!(idle_longest(&items, 9, root, &|_| false), Some((1, "/home/harness-harness/worktrees/wt-1")));
+    assert_eq!(idle_longest(&items, 9, root, &|_| true), None);
 }
 
 #[test]
@@ -1197,8 +1227,14 @@ fn an_idle_workers_tree_goes_to_the_waiting_item_unless_it_cannot_be_released() 
     queue_git(&dir, &["commit", "-q", "--allow-empty", "-m", "a"]);
     let slot = root.join("wt-1-odd-yak");
     queue_git(&dir, &["worktree", "add", "-q", "-b", "idle", slot.to_str().unwrap()]);
+    let claude = base.join("claude");
     let mut idle = item(1, "p", "checks");
     idle.worktree = Some(slot.to_string_lossy().into_owned());
+    idle.worker_session_id = Some("s".into());
+    let transcript = crate::sessions::records_dir(&claude, &slot.to_string_lossy()).join("s.jsonl");
+    std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+    let turn = |stop: &str| json!({"type": "assistant", "message": {"stop_reason": stop, "content": [{"type": "text", "text": "x"}]}});
+    std::fs::write(&transcript, format!("{}\n", turn("tool_use"))).unwrap();
     let took = std::cell::RefCell::new(Vec::new());
     let items = std::cell::RefCell::new(vec![idle]);
     let hooks = SlotHooks {
@@ -1206,26 +1242,31 @@ fn an_idle_workers_tree_goes_to_the_waiting_item_unless_it_cannot_be_released() 
         hold: &|_| Ok(()),
         took: &|id, slot| Ok(took.borrow_mut().push((id, slot.to_string()))),
     };
+    // A worker mid-turn keeps its tree, with nothing to add to the reason.
+    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err(String::new())));
+    assert!(took.borrow().is_empty());
+    std::fs::write(&transcript, format!("{}\n", turn("end_turn"))).unwrap();
     // Commits on no branch: the tree stays with its worker.
     queue_git(&slot, &["checkout", "-q", "--detach"]);
     queue_git(&slot, &["commit", "-q", "--allow-empty", "-m", "loose"]);
-    assert_eq!(take_idle_tree(&root, 4, 2, &hooks), Ok(Err("; T1 is idle but keeps its tree: its commits are on no branch".into())));
+    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err("; T1 is idle but keeps its tree: its commits are on no branch".into())));
     assert!(took.borrow().is_empty());
     // Back on its branch, it is released and recorded as taken from item 1.
     queue_git(&slot, &["checkout", "-q", "-B", "idle"]);
-    assert_eq!(take_idle_tree(&root, 4, 2, &hooks), Ok(Ok(())));
+    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Ok(())));
     assert_eq!(*took.borrow(), vec![(1, slot.to_string_lossy().into_owned())]);
     // No idle worker: nothing to add to the reason.
     items.borrow_mut().clear();
-    assert_eq!(take_idle_tree(&root, 4, 2, &hooks), Ok(Err(String::new())));
+    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err(String::new())));
     // A queue that cannot be read, or a record that fails, is an error.
     let broken = SlotHooks { items: &|| Err("no queue".into()), ..hooks };
-    assert_eq!(take_idle_tree(&root, 4, 2, &broken), Err("no queue".into()));
+    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &broken), Err("no queue".into()));
     let mut idle = item(1, "p", "review");
     idle.worktree = Some(slot.to_string_lossy().into_owned());
+    idle.worker_session_id = Some("s".into());
     let idle = vec![idle];
     let unrecorded = SlotHooks { items: &|| Ok(idle.clone()), hold: &|_| Ok(()), took: &|_, _| Err("locked".into()) };
-    assert_eq!(take_idle_tree(&root, 4, 2, &unrecorded), Err("locked".into()));
+    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &unrecorded), Err("locked".into()));
 }
 
 #[test]

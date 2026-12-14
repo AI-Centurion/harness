@@ -1027,6 +1027,17 @@ fn read_transcript_is_working_until_the_last_turn_ends() {
 }
 
 #[test]
+fn in_turn_is_true_mid_turn_and_without_a_transcript_and_false_once_the_turn_ends() {
+    let dir = fresh_dir("in-turn");
+    assert!(in_turn(&dir, "s"));
+    write_jsonl(&dir.join("s.jsonl"), &[reply("m", "tool_use".into(), text("x"))]);
+    assert!(in_turn(&dir, "s"));
+    write_jsonl(&dir.join("s.jsonl"), &[reply("m", "end_turn".into(), text("x"))]);
+    assert!(!in_turn(&dir, "s"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn read_transcript_is_asking_on_a_question_call_or_an_idle_question() {
     let state = |records: &[Value]| {
         let (_, working, asking, question, ..) = transcript_state("transcript-asking", records, NOW);
