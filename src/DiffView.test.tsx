@@ -815,6 +815,15 @@ test("shows each worker on the branch, and its icon opens the worker's log", asy
   expect(on.onWorker).toHaveBeenCalledWith(4);
 });
 
+test("shows only the hourglass for a waiting agent, not its last step", async () => {
+  view({ workers: [worker(4, { state: "checks", step: "Running git fetch", agent_working: false })] });
+  await screen.findByRole("button", { name: "Merge" });
+  const row = document.querySelector(".busy-row:not(.checks-row)")!;
+  expect(row.querySelector('[aria-label="Waiting"]')).toBeTruthy();
+  expect(row.textContent).toBe("⏳");
+  expect(screen.queryByText("Running git fetch")).toBeNull();
+});
+
 test("lists the check runs without skipped ones, timed from first start to last finish", async () => {
   backend({
     pull_request_diff: () =>
