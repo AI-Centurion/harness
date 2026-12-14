@@ -1295,7 +1295,7 @@ fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i
 }
 
 /// Acts on a working item's report: `done` with a pull request number keeps the worker while the checks run
-/// (`check_pr`), `done` without one closes the worker and puts the item in review (a conflict item is archived), `brief wrong` closes the worker, puts the
+/// (`check_pr`), `done` without one closes the worker and puts the item in review (a conflict or checks item is archived), `brief wrong` closes the worker, puts the
 /// item in Clarify and opens a conversation with the user on it, anything else closes the worker and sends the item back to the
 /// triager with the report. With no report, an item whose pane is gone starts again, up to db::WORK_ATTEMPTS times.
 fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
@@ -1331,7 +1331,7 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
         with_db(&db, |c| db::await_checks(c, item.id, number, &folder))?;
         return Ok(());
     }
-    if done && item.kind.as_deref() == Some("conflict") {
+    if done && archives_when_ready(item) {
         return archive_checked_item(app, item, &pane);
     }
     let _ = tmux::kill_pane(&pane);
@@ -1367,7 +1367,7 @@ static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Mutex::de
 /// (`conflict_event`, `changed_head_branch`, `merges_itself`, `pr_outcome`); `check_pr` and the
 /// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
 /// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
-/// item in review until the merge (a conflict item is archived instead: the pull request's own item waits for the merge). Harness merges a
+/// item in review until the merge (a conflict or checks item is archived instead: the pull request's own item waits for the merge). Harness merges a
 /// deklonk item's pull request once its checks pass
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
@@ -1397,8 +1397,8 @@ fn changed_head_branch<'a>(pr: &'a Value, item: &QueueItem) -> Option<&'a str> {
 /// What `check_pr` does with an item once it has read its pull request.
 #[derive(Debug, PartialEq)]
 enum PrOutcome {
-    /// Merged, or ready (as `Review`) for a conflict item, whose pull request's own item waits for the merge: close the
-    /// worker and archive the item.
+    /// Merged, or ready (as `Review`) for a conflict or checks item, whose pull request's own item waits for the merge: close
+    /// the worker and archive the item.
     Archive,
     /// Closed without a merge: close the worker; the item is stopped until the user starts it again.
     Stop,
@@ -1410,13 +1410,18 @@ enum PrOutcome {
     Failed,
 }
 
+/// Conflict and checks items fix a pull request that has its own item, so they skip review once the work is done.
+fn archives_when_ready(item: &QueueItem) -> bool {
+    matches!(item.kind.as_deref(), Some("conflict" | "checks"))
+}
+
 /// The outcome for `item` of pull request `pr` with checks `checks` (`pr_checks`).
 fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutcome {
     match pr["state"].as_str() {
         Some("MERGED") => PrOutcome::Archive,
         Some("CLOSED") => PrOutcome::Stop,
         _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => {
-            if item.kind.as_deref() == Some("conflict") { PrOutcome::Archive } else { PrOutcome::Review }
+            if archives_when_ready(item) { PrOutcome::Archive } else { PrOutcome::Review }
         }
         _ if checks["state"] == "failed" && item.checks_head.as_deref() != Some(pr["headRefOid"].as_str().unwrap_or_default()) => PrOutcome::Failed,
         _ => PrOutcome::Wait,
