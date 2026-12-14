@@ -42,6 +42,8 @@ pub(crate) async fn whoami(app: AppHandle, caller: Option<Caller>) -> Result<Who
 pub(crate) struct Person {
     login: String,
     name: String,
+    /// The name of the device they used last: an online one, or else the one last seen.
+    device: String,
     /// One of their devices is online now.
     online: bool,
     /// When one of their devices was last online, when none is now.
@@ -64,10 +66,15 @@ fn people(status: &Value, invites: &[shared::Invite]) -> Vec<Person> {
         let person = found.entry(login.into()).or_insert_with(|| Person {
             login: login.into(),
             name: u["DisplayName"].as_str().filter(|n| !n.is_empty()).unwrap_or(login).into(),
+            device: String::new(),
             online: false,
             last_seen: None,
             invited: false,
         });
+        let latest = if person.online { false } else { online || person.device.is_empty() || seen > person.last_seen };
+        if latest {
+            person.device = device["HostName"].as_str().unwrap_or_default().into();
+        }
         person.online |= online;
         person.last_seen = if person.online { None } else { person.last_seen.take().max(seen) };
     }
@@ -75,6 +82,7 @@ fn people(status: &Value, invites: &[shared::Invite]) -> Vec<Person> {
         let person = found.entry(invite.login.clone()).or_insert_with(|| Person {
             login: invite.login.clone(),
             name: invite.name.clone(),
+            device: String::new(),
             online: false,
             last_seen: None,
             invited: true,

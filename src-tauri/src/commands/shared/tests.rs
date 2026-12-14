@@ -34,10 +34,10 @@ fn status() -> Value {
             "4": { "LoginName": "tagged-devices", "DisplayName": "Tagged Devices" }
         },
         "Peer": {
-            "a": { "UserID": 25034679555830268u64, "Online": false, "LastSeen": "2026-12-01T10:00:00Z" },
-            "b": { "UserID": 25034679555830268u64, "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
-            "c": { "UserID": 3, "Online": true, "LastSeen": "0001-01-01T00:00:00Z" },
-            "d": { "UserID": 3, "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
+            "a": { "UserID": 25034679555830268u64, "HostName": "daniels-old", "Online": false, "LastSeen": "2026-12-01T10:00:00Z" },
+            "b": { "UserID": 25034679555830268u64, "HostName": "daniels-mbp", "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
+            "c": { "UserID": 3, "HostName": "priyas-mbp", "Online": true, "LastSeen": "0001-01-01T00:00:00Z" },
+            "d": { "UserID": 3, "HostName": "priyas-ipad", "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
             "e": { "UserID": 4, "Online": true, "Tags": ["tag:server"] },
             "f": { "UserID": 1, "Online": true },
             "g": { "UserID": 99, "Online": true },
@@ -56,8 +56,8 @@ fn people_are_everyone_signed_in_but_the_owner() {
     assert_eq!(
         list,
         [
-            Person { login: "daniel@x.com".into(), name: "Daniel".into(), online: false, last_seen: Some("2026-12-03T10:00:00Z".into()), invited: false },
-            Person { login: "priya@x.com".into(), name: "priya@x.com".into(), online: true, last_seen: None, invited: false },
+            Person { login: "daniel@x.com".into(), name: "Daniel".into(), device: "daniels-mbp".into(), online: false, last_seen: Some("2026-12-03T10:00:00Z".into()), invited: false },
+            Person { login: "priya@x.com".into(), name: "priya@x.com".into(), device: "priyas-mbp".into(), online: true, last_seen: None, invited: false },
         ]
     );
 }

@@ -3,7 +3,8 @@ import { invoke, isRemote, shown } from "./transport";
 import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
-import { AUTO } from "./dialogs";
+import { AUTO, DevicePrompt } from "./dialogs";
+import { useWhoami } from "./sharing";
 import { type Open, readOpen, useQueueState } from "./app/useQueueState";
 import { useOptimisticCall } from "./app/useOptimisticCall";
 import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
@@ -196,6 +197,7 @@ export default function App() {
       setSwept((s) => (JSON.stringify(s[cwd]?.prs) === JSON.stringify(prs) ? s : { ...s, [cwd]: { prs, worktrees: s[cwd]?.worktrees ?? [] } })),
     [],
   );
+  const me = useWhoami();
   const [saved] = useState(readSelection);
   const [wasOpen] = useState(readOpen);
   const [selectedId, setSelectedId] = useState<string | null>(saved.project);
@@ -714,6 +716,7 @@ export default function App() {
         />
       )}
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
+      <DevicePrompt me={me} />
     </div>
   );
 }

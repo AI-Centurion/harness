@@ -1,0 +1,272 @@
+// Sharing Harness with people on the tailnet: the helpers in sharing.ts and the Invite and new-device dialogs
+// (dialogs.tsx), rendered with Tauri's back end mocked.
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { DevicePrompt, InviteDialog, NewDeviceDialog } from "./dialogs";
+import { OWNER, type DeviceRequest, type Devices, type Person, asking, isReadOnly, lastSeen, matching, useDevices, useWhoami } from "./sharing";
+import { DEVICES, GUEST_ME, OWNER_ME, PEOPLE } from "./mock/shared";
+
+type Handler = (args: any) => unknown;
+let handlers: Record<string, Handler> = {};
+function backend(over: Record<string, Handler> = {}) {
+  handlers = over;
+  vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => handlers[cmd]?.(args)) as typeof invoke);
+}
+const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+const fail = (message: string) => () => {
+  throw message;
+};
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const dialog = () => document.querySelector("dialog") as HTMLDialogElement;
+
+beforeEach(() => {
+  backend();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
+afterEach(() => vi.useRealTimers());
+
+const NOW = Date.parse("2026-12-01T12:00:00Z");
+const someone = (over: Partial<Person> = {}): Person => ({ login: "sam@x.com", name: "Sam", device: "sams-mbp", online: false, last_seen: null, invited: false, ...over });
+const request = (over: Partial<DeviceRequest> = {}): DeviceRequest => ({
+  device: { id: "nNew", login: "will@x.com", name: "wills-iphone-16", os: "iOS" },
+  ip: "100.88.14.2",
+  access: "asking",
+  asked_at: "2026-12-01 10:00:00",
+  ...over,
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// sharing.ts
+
+test("lastSeen says nothing for someone online or never seen, and counts days for the rest", () => {
+  expect(lastSeen(someone({ online: true, last_seen: "2026-11-01T00:00:00Z" }), NOW)).toBeNull();
+  expect(lastSeen(someone(), NOW)).toBeNull();
+  expect(lastSeen(someone({ last_seen: "2026-12-01T08:00:00Z" }), NOW)).toBe("last seen today");
+  expect(lastSeen(someone({ last_seen: "2026-11-30T08:00:00Z" }), NOW)).toBe("last seen yesterday");
+  expect(lastSeen(someone({ last_seen: "2026-11-28T08:00:00Z" }), NOW)).toBe("last seen 3 days ago");
+});
+
+test("matching finds people by name, login or device, ignoring case and spaces around the query", () => {
+  expect(matching(PEOPLE, "  ")).toBe(PEOPLE);
+  expect(matching(PEOPLE, "DANIEL").map((p) => p.name)).toEqual(["Daniel", "Danielle Okafor"]);
+  expect(matching(PEOPLE, "sam@").map((p) => p.name)).toEqual(["Sam Reid"]);
+  expect(matching(PEOPLE, "priyas-mbp").map((p) => p.name)).toEqual(["Priya Shah"]);
+});
+
+test("asking picks the first device waiting for an answer whose prompt was not closed", () => {
+  const devices: Devices = { paired: [], requests: [request({ device: { ...request().device, id: "a" }, access: "read" }), request({ device: { ...request().device, id: "b" } }), request({ device: { ...request().device, id: "c" } })] };
+  expect(asking(devices, [])?.device.id).toBe("b");
+  expect(asking(devices, ["b"])?.device.id).toBe("c");
+  expect(asking(devices, ["b", "c"])).toBeNull();
+});
+
+test("isReadOnly is true for anyone but full access", () => {
+  expect(isReadOnly(OWNER)).toBe(false);
+  expect(isReadOnly(GUEST_ME)).toBe(true);
+  expect(isReadOnly({ ...OWNER, access: "none" })).toBe(true);
+});
+
+test("useWhoami starts as the owner and takes the back end's answer", async () => {
+  backend({ whoami: () => GUEST_ME });
+  const { result } = renderHook(() => useWhoami());
+  expect(result.current).toBe(OWNER);
+  await waitFor(() => expect(result.current).toEqual(GUEST_ME));
+});
+
+test("useWhoami stays the owner when the back end fails", async () => {
+  backend({ whoami: fail("down") });
+  const { result } = renderHook(() => useWhoami());
+  await act(async () => {});
+  expect(result.current).toBe(OWNER);
+  expect(calls("whoami")).toHaveLength(1);
+});
+
+test("useDevices asks nothing while off, then every 5 seconds and on reload, keeping the last answer on a failure", async () => {
+  vi.useFakeTimers();
+  backend({ device_requests: () => DEVICES });
+  const { result, rerender } = renderHook(({ on }) => useDevices(on), { initialProps: { on: false } });
+  await act(async () => {});
+  expect(calls("device_requests")).toHaveLength(0);
+  rerender({ on: true });
+  await act(async () => {});
+  expect(result.current.devices).toEqual(DEVICES);
+  handlers.device_requests = fail("down");
+  await act(async () => void vi.advanceTimersByTime(5000));
+  expect(calls("device_requests")).toHaveLength(2);
+  expect(result.current.devices).toEqual(DEVICES);
+  await act(async () => result.current.reload());
+  expect(calls("device_requests")).toHaveLength(3);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// InviteDialog
+
+function inviteDialog(people: Person[] = PEOPLE.map((p) => ({ ...p }))) {
+  backend({
+    tailnet_people: () => people,
+    invite_people: (a: { people: { login: string }[] }) => a.people.forEach((x) => people.forEach((p) => p.login === x.login && (p.invited = true))),
+    remove_invite: (a: { login: string }) => people.forEach((p) => p.login === a.login && (p.invited = false)),
+  });
+  const onClose = vi.fn();
+  render(<InviteDialog onClose={onClose} />);
+  return onClose;
+}
+
+test("the Invite dialog lists the invited with Remove and everyone else with Invite", async () => {
+  inviteDialog();
+  expect(dialog().open).toBe(true);
+  await screen.findByRole("button", { name: "Remove Daniel" });
+  expect(button("Remove Priya Shah")).toBeTruthy();
+  expect(button("Invite Sam Reid")).toBeTruthy();
+  expect(screen.getByText(/^danielle@adeptmind.ai · last seen \d+ days ago$/)).toBeTruthy();
+  expect(screen.getByText("sam@adeptmind.ai · sams-mbp")).toBeTruthy();
+  expect(screen.getAllByText("Offline")).toHaveLength(1);
+});
+
+test("Invite invites one person and Remove takes the invite back, each reloading the list", async () => {
+  inviteDialog();
+  fireEvent.click(await screen.findByRole("button", { name: "Invite Sam Reid" }));
+  await screen.findByRole("button", { name: "Remove Sam Reid" });
+  expect(calls("invite_people")).toEqual([{ people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
+  fireEvent.click(button("Remove Daniel"));
+  await screen.findByRole("button", { name: "Invite Daniel" });
+  expect(calls("remove_invite")).toEqual([{ login: "daniel@adeptmind.ai" }]);
+});
+
+test("a search narrows the list and Invite all invites everyone it found", async () => {
+  inviteDialog();
+  await screen.findByRole("button", { name: "Invite Sam Reid" });
+  const search = screen.getByRole("searchbox", { name: "Add someone" });
+  fireEvent.change(search, { target: { value: "sam" } });
+  expect(screen.queryByRole("button", { name: /Invite all/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Invite Danielle Okafor" })).toBeNull();
+  fireEvent.change(search, { target: { value: "adeptmind" } });
+  fireEvent.click(button("Invite all 2"));
+  await screen.findByRole("button", { name: "Remove Sam Reid" });
+  expect(screen.getByText("Nobody on the network matches “adeptmind”.")).toBeTruthy();
+  fireEvent.change(search, { target: { value: "" } });
+  expect(screen.getByText("Everyone on the network is invited.")).toBeTruthy();
+  expect(calls("invite_people")).toEqual([{ people: [{ login: "danielle@adeptmind.ai", name: "Danielle Okafor" }, { login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
+});
+
+test("a search that finds nobody says so", async () => {
+  inviteDialog();
+  await screen.findByRole("button", { name: "Invite Sam Reid" });
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: " zed " } });
+  expect(screen.getByText("Nobody on the network matches “zed”.")).toBeTruthy();
+});
+
+test("the Invite dialog says when nobody is invited yet, and while Tailscale has not answered", async () => {
+  inviteDialog([someone()]);
+  expect(screen.getByText("Asking Tailscale…")).toBeTruthy();
+  await screen.findByText("Nobody yet.");
+});
+
+test("a Tailscale failure shows, with nobody listed", async () => {
+  backend({ tailnet_people: fail("Tailscale is not running") });
+  render(<InviteDialog onClose={() => {}} />);
+  await screen.findByText("Tailscale is not running");
+  expect(screen.getByText("Nobody yet.")).toBeTruthy();
+});
+
+test("a failed invite shows its error and leaves the buttons on", async () => {
+  inviteDialog();
+  handlers.invite_people = fail("database is locked");
+  fireEvent.click(await screen.findByRole("button", { name: "Invite Sam Reid" }));
+  await screen.findByText("database is locked");
+  expect(button("Invite Sam Reid").disabled).toBe(false);
+});
+
+test("Done closes the Invite dialog", async () => {
+  const onClose = inviteDialog();
+  fireEvent.click(button("Done"));
+  expect(onClose).toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// NewDeviceDialog and DevicePrompt
+
+function deviceDialog(devices: Devices = { ...DEVICES, requests: [request(), request({ device: { id: "nPad", login: "will@x.com", name: "wills-ipad", os: "iPadOS" }, access: "read" })] }) {
+  const onDone = vi.fn();
+  const onClose = vi.fn();
+  render(<NewDeviceDialog request={devices.requests[0]} devices={devices} me={OWNER_ME} onDone={onDone} onClose={onClose} />);
+  return { onDone, onClose };
+}
+
+test("the new-device dialog shows the device and the owner's devices with their access", () => {
+  deviceDialog();
+  expect(dialog().open).toBe(true);
+  expect(screen.getByText("wills-iphone-16")).toBeTruthy();
+  expect(screen.getByText("iOS · signed in to Tailscale as will@x.com · 100.88.14.2")).toBeTruthy();
+  expect(screen.getByText("wills-mbp · full access")).toBeTruthy();
+  expect(screen.getByText(/^paired .* · full access$/)).toBeTruthy();
+  expect(screen.getByText(/^allowed .* · read access$/)).toBeTruthy();
+});
+
+test("This Mac needs no name when phone access is off", () => {
+  render(<NewDeviceDialog request={request()} devices={{ paired: [], requests: [request()] }} me={OWNER} onDone={() => {}} onClose={() => {}} />);
+  expect(screen.getByText("full access")).toBeTruthy();
+});
+
+test("Allow read access answers read and closes", async () => {
+  const { onDone, onClose } = deviceDialog();
+  fireEvent.click(button("Allow read access"));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(calls("decide_device")).toEqual([{ id: "nNew", access: "read" }]);
+  expect(onDone).toHaveBeenCalled();
+});
+
+test("Refuse answers refused", async () => {
+  const { onClose } = deviceDialog();
+  fireEvent.click(button("Refuse"));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(calls("decide_device")).toEqual([{ id: "nNew", access: "refused" }]);
+});
+
+test("Remove takes away a paired device or one with read access, keeping the dialog open", async () => {
+  const { onDone, onClose } = deviceDialog();
+  fireEvent.click(button("Remove wills-iphone"));
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  fireEvent.click(button("Remove wills-ipad"));
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+  expect(calls("remove_device")).toEqual([{ id: "nPhone" }, { id: "nPad" }]);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("a failed answer shows its error, and Escape cannot close the dialog while an answer runs", async () => {
+  let finish!: () => void;
+  backend({ decide_device: () => new Promise<void>((_, reject) => (finish = () => reject("gone"))) });
+  const { onClose } = deviceDialog();
+  fireEvent.click(button("Refuse"));
+  const e = new Event("cancel", { cancelable: true });
+  fireEvent(dialog(), e);
+  expect(e.defaultPrevented).toBe(true);
+  await act(async () => finish());
+  expect(screen.getByText("gone")).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(button("Refuse").disabled).toBe(false);
+});
+
+test("DevicePrompt asks the owner about a waiting device until answered or closed", async () => {
+  const devices: Devices = { paired: [], requests: [request()] };
+  backend({ device_requests: () => devices });
+  render(<DevicePrompt me={OWNER_ME} />);
+  await screen.findByText("A new device wants read access");
+  fireEvent.click(button("Allow read access"));
+  await waitFor(() => expect(screen.queryByText("A new device wants read access")).toBeNull());
+});
+
+test("DevicePrompt asks nothing on a read-only window", async () => {
+  backend({ device_requests: () => ({ paired: [], requests: [request()] }) });
+  render(<DevicePrompt me={GUEST_ME} />);
+  await act(async () => {});
+  expect(calls("device_requests")).toHaveLength(0);
+  expect(document.querySelector("dialog")).toBeNull();
+});

@@ -3,6 +3,7 @@
 import type { Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
+import { DEVICES, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
   name: ScenarioName;
@@ -20,6 +21,8 @@ export type Scenario = {
   selected: string | null;
   // Every command fails, as when the back end cannot be reached.
   offline: boolean;
+  // Who the window is, the people on the tailnet and the owner's devices.
+  shared: Shared;
 };
 
 export const SCENARIOS = ["busy-queue", "empty", "offline"] as const;
@@ -125,8 +128,8 @@ const sessions: Session[] = [
 
 const logs = { "sid-dark-mode-toggle": compactedLog };
 
-const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], logs, selected: "harness", offline: false };
-const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], logs: {}, selected: null, offline: false };
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES) };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
 const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline };
 
