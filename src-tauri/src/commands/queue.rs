@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager, State};
@@ -267,7 +268,12 @@ fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, St
 /// Tries `take` every 5 seconds until it gets a working tree, recording on `item` why it waits, for 9 minutes: under
 /// the 10 a Bash call may run; the caller runs `again` to keep its place in the line.
 fn wait_for_tree(conn: &Connection, item: &db::QueueItem, again: &str, take: &dyn Fn() -> Result<git::Take, String>) -> Result<std::path::PathBuf, String> {
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(9 * 60);
+    wait_for_tree_every(conn, item, again, take, Duration::from_secs(9 * 60), Duration::from_secs(5))
+}
+
+/// `wait_for_tree`, trying every `pause` for `limit`.
+fn wait_for_tree_every(conn: &Connection, item: &db::QueueItem, again: &str, take: &dyn Fn() -> Result<git::Take, String>, limit: Duration, pause: Duration) -> Result<std::path::PathBuf, String> {
+    let until = std::time::Instant::now() + limit;
     loop {
         let reason = match take()? {
             git::Take::Got(slot) => return Ok(slot),
@@ -278,7 +284,7 @@ fn wait_for_tree(conn: &Connection, item: &db::QueueItem, again: &str, take: &dy
             db::pause_waiting(conn, item.id)?;
             return Err(format!("Still waiting for a working tree ({reason}). Run `{again}` again to keep waiting."));
         }
-        std::thread::sleep(std::time::Duration::from_secs(5));
+        std::thread::sleep(pause);
     }
 }
 
