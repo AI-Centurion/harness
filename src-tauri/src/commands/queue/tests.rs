@@ -385,3 +385,61 @@ fn a_tick_reports_a_database_that_cannot_be_written() {
     let path = brief_file("nodb");
     assert!(tick_brief(&Connection::open_in_memory().unwrap(), &path, 1, "Add the line").unwrap_err().contains("queue_items"));
 }
+
+/// A home folder with the app's database, holding one item, and that item's brief file; the home and the item's id.
+fn tick_home(label: &str) -> (std::path::PathBuf, i64) {
+    let home = std::env::temp_dir().join(format!("harness-tick-home-{label}-{}", std::process::id()));
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    std::fs::create_dir_all(data.join("queue-briefs")).unwrap();
+    let conn = db::open(data.join("harness.db").to_str().unwrap()).unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let id = db::add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    conn.execute("UPDATE queue_items SET updated_at = 'old' WHERE id = ?1", [id]).unwrap();
+    std::fs::write(data.join(format!("queue-briefs/{id}.md")), "- [ ] Add the line\n").unwrap();
+    (home, id)
+}
+
+fn args(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| w.to_string()).collect()
+}
+
+#[test]
+fn item_tick_ticks_the_box_in_the_brief_under_home_and_moves_the_item() {
+    let (home, id) = tick_home("ok");
+    item_tick_in(home.to_str(), &args(&[&format!("T{id}"), "Add the line"])).unwrap();
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    assert_eq!(std::fs::read_to_string(data.join(format!("queue-briefs/{id}.md"))).unwrap(), "- [x] Add the line\n");
+    let conn = db::open_existing(&data.join("harness.db")).unwrap();
+    assert_ne!(db::queue_item(&conn, id).unwrap().updated_at, "old");
+}
+
+#[test]
+fn item_tick_takes_the_number_with_a_hash() {
+    let (home, id) = tick_home("hash");
+    assert_eq!(item_tick_in(home.to_str(), &args(&[&format!("#{id}"), "Add the line"])), Ok(()));
+}
+
+#[test]
+fn item_tick_without_two_words_says_how_to_use_it() {
+    let usage = Err("Usage: harness item tick <number> \"<box text>\"".to_string());
+    assert_eq!(item_tick(&args(&["1"])), usage);
+    assert_eq!(item_tick_in(Some("/h"), &args(&["1", "a", "b"])), usage);
+}
+
+#[test]
+fn item_tick_refuses_a_word_that_is_not_an_item_number() {
+    assert_eq!(item_tick_in(Some("/h"), &args(&["x1", "a"])), Err("x1 is not a queue item number.".into()));
+}
+
+#[test]
+fn item_tick_without_home_says_so() {
+    assert_eq!(item_tick_in(None, &args(&["1", "a"])), Err("HOME is not set.".into()));
+}
+
+#[test]
+fn item_tick_without_the_apps_database_says_where_it_looked() {
+    let home = std::env::temp_dir().join(format!("harness-tick-home-nodb-{}", std::process::id()));
+    let err = item_tick_in(home.to_str(), &args(&["1", "a"])).unwrap_err();
+    let db = home.join(format!("Library/Application Support/{}/harness.db", identifier()));
+    assert!(err.starts_with(&format!("Could not open {}: ", db.display())), "{err}");
+}
