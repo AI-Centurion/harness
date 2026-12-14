@@ -644,8 +644,7 @@ function makeRelevanceTest(repoList: FolderRepo[], commented: Record<string, num
 function filterPrs(prs: FolderPr[] | undefined, filtered: boolean, keep: (p: FolderPr) => boolean, all: boolean) {
   const involvedPrs = prs && filtered ? prs.filter(keep) : prs;
   const otherPrs = prs && involvedPrs ? prs.filter((p) => !involvedPrs.includes(p)) : [];
-  const shownPrs = all && involvedPrs ? [...involvedPrs, ...otherPrs] : involvedPrs;
-  return { otherPrs, shownPrs };
+  return all && involvedPrs ? [...involvedPrs, ...otherPrs] : involvedPrs;
 }
 
 // How the list is grouped, chosen on its heading and kept per project across restarts.
@@ -782,12 +781,14 @@ type PrArrangement = {
 
 // The pull requests the list shows, grouped and nested, with the group's count and dot.
 function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, workers }: PrArrangement) {
-  const { otherPrs, shownPrs } = filterPrs(prs, filtered, (p) => relevant(p) || isOpen(p), all);
+  const shownPrs = filterPrs(prs, filtered, (p) => relevant(p) || isOpen(p), all);
+  // The open pull request stays listed, but does not take the button away when it is one Show fewer would hide.
+  const hasOthers = !!prs && filtered && prs.some((p) => !relevant(p));
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
   const nested = shownPrs && groupPrs(shownPrs, grouping, cwds);
   return {
     visible: nested,
-    otherPrs,
+    hasOthers,
     ready,
     count: nested?.length,
     dot: shownPrs?.some(ready) ? ("ready" as const) : undefined,
@@ -859,7 +860,7 @@ function PrRow({ p, depth, stripe, relevant, current, status, ready, onOpen, onO
 
 // "Show all" while pull requests I am not involved in are left out, "Show fewer" once they are listed.
 function PrListFoot({ arranged, all, onToggle }: { arranged: ArrangedPrs; all: boolean; onToggle: () => void }) {
-  return arranged.otherPrs.length > 0 ? <ShowAllButton all={all} gap={arranged.markGap} onClick={onToggle} /> : null;
+  return arranged.hasOthers ? <ShowAllButton all={all} gap={arranged.markGap} onClick={onToggle} /> : null;
 }
 
 type PrListProps = {
