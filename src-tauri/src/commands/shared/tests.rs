@@ -23,3 +23,53 @@ fn a_caller_reads_the_owners_harness() {
 fn without_tailscale_the_owner_is_unnamed() {
     assert_eq!(whoami_for(None, None), Whoami { access: Access::Full, name: String::new(), owner: String::new(), mac: String::new() });
 }
+
+fn status() -> Value {
+    serde_json::json!({
+        "Self": { "UserID": 1 },
+        "User": {
+            "1": { "LoginName": "will@x.com", "DisplayName": "Will" },
+            "25034679555830268": { "LoginName": "daniel@x.com", "DisplayName": "Daniel" },
+            "3": { "LoginName": "priya@x.com", "DisplayName": "" },
+            "4": { "LoginName": "tagged-devices", "DisplayName": "Tagged Devices" }
+        },
+        "Peer": {
+            "a": { "UserID": 25034679555830268u64, "Online": false, "LastSeen": "2026-12-01T10:00:00Z" },
+            "b": { "UserID": 25034679555830268u64, "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
+            "c": { "UserID": 3, "Online": true, "LastSeen": "0001-01-01T00:00:00Z" },
+            "d": { "UserID": 3, "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
+            "e": { "UserID": 4, "Online": true, "Tags": ["tag:server"] },
+            "f": { "UserID": 1, "Online": true },
+            "g": { "UserID": 99, "Online": true },
+            "h": { "UserID": 3, "Online": true, "Tags": ["tag:ci"] }
+        }
+    })
+}
+
+fn invite(login: &str, name: &str) -> shared::Invite {
+    shared::Invite { login: login.into(), name: name.into(), added_at: "2026-12-14 10:00:00".into() }
+}
+
+#[test]
+fn people_are_everyone_signed_in_but_the_owner() {
+    let list = people(&status(), &[]);
+    assert_eq!(
+        list,
+        [
+            Person { login: "daniel@x.com".into(), name: "Daniel".into(), online: false, last_seen: Some("2026-12-03T10:00:00Z".into()), invited: false },
+            Person { login: "priya@x.com".into(), name: "priya@x.com".into(), online: true, last_seen: None, invited: false },
+        ]
+    );
+}
+
+#[test]
+fn invited_people_are_marked_and_kept_when_gone_from_the_tailnet() {
+    let list = people(&status(), &[invite("daniel@x.com", "Dan"), invite("ann@x.com", "Ann")]);
+    let names: Vec<_> = list.iter().map(|p| (p.name.as_str(), p.invited)).collect();
+    assert_eq!(names, [("Ann", true), ("Daniel", true), ("priya@x.com", false)]);
+}
+
+#[test]
+fn no_status_is_no_people() {
+    assert_eq!(people(&Value::Null, &[]), []);
+}
