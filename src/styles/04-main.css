@@ -383,6 +383,21 @@
   color: var(--muted);
 }
 
+/* A rule either side of its words, so the turns above read as earlier than the summary the agent goes on from. */
+.log-compacted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.log-compacted::before,
+.log-compacted::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
 /* Above the log, so it stays put while the log scrolls: the agent's icon, persona, model and tokens on the left, its
    tabs on the right. */
 .log-bar {

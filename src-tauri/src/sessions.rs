@@ -270,10 +270,12 @@ fn project_dir(claude: &Path, id: &str) -> Option<PathBuf> {
         .find(|p| p.join(format!("{id}.jsonl")).is_file())
 }
 
-/// The JSON lines at the end of a transcript, oldest first: enough for 256 KiB of lines under 64 KiB each.
+/// The JSON lines at the end of a transcript, oldest first: enough for 256 KiB of conversation lines under 64 KiB each.
 /// Transcripts run to megabytes and are polled, so only the tail is read. Lines of 64 KiB or more (a pasted
 /// image is saved as base64 in its record) do not count toward the 256 KiB, so they cannot push the records
-/// before them out; the window doubles until it holds enough, up to 16 MiB.
+/// before them out; nor do records other than the user's and the agent's turns, such as the summary and the
+/// tool listings Claude Code writes when it compacts a conversation. The window doubles until it holds enough,
+/// up to 16 MiB.
 fn read_tail(path: &Path) -> Option<Vec<Value>> {
     read_back(path, |_| true)
 }
@@ -294,7 +296,7 @@ fn read_back(path: &Path, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>
     }
 }
 
-/// The bytes of lines under `BIG_LINE_BYTES` that a tail window must hold before `read_back` parses it.
+/// The bytes of conversation lines under `BIG_LINE_BYTES` that a tail window must hold before `read_back` parses it.
 const TAIL_BYTES: usize = 256 * 1024;
 /// A line this long or longer, such as a pasted image saved as base64, does not count toward `TAIL_BYTES`.
 const BIG_LINE_BYTES: usize = 64 * 1024;
@@ -310,9 +312,9 @@ fn read_from(file: &mut std::fs::File, start: u64) -> Option<Vec<u8>> {
 }
 
 /// The JSON lines of window `tail` when `read_back` can stop there: it is the `last` window, or it holds enough small
-/// lines and `found` holds for them.
+/// conversation lines and `found` holds for them.
 fn parse_final_window(tail: &[u8], last: bool, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>> {
-    if !last && count_small_line_bytes(tail) < TAIL_BYTES {
+    if !last && count_conversation_bytes(tail) < TAIL_BYTES {
         return None;
     }
     // The first line is usually cut off and fails to parse.
@@ -320,10 +322,27 @@ fn parse_final_window(tail: &[u8], last: bool, found: impl Fn(&[Value]) -> bool)
     (last || found(&lines)).then_some(lines)
 }
 
-/// The bytes of `tail` outside its lines of `BIG_LINE_BYTES` or more.
-fn count_small_line_bytes(tail: &[u8]) -> usize {
-    let big: usize = tail.split(|&b| b == b'\n').map(<[u8]>::len).filter(|&n| n >= BIG_LINE_BYTES).sum();
-    tail.len() - big
+/// The bytes of `tail` in lines under `BIG_LINE_BYTES` that are not kept beside the conversation (`is_aside`).
+fn count_conversation_bytes(tail: &[u8]) -> usize {
+    // Each line with its newline.
+    tail.split(|&b| b == b'\n').filter(|l| l.len() < BIG_LINE_BYTES && !is_aside(l)).map(|l| l.len() + 1).sum()
+}
+
+/// The fields of a transcript record that say whether it is one of the conversation's turns.
+#[derive(Deserialize)]
+struct RecordHead {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    #[serde(rename = "isCompactSummary", default)]
+    compact_summary: bool,
+}
+
+/// Whether JSON `line` is a record Claude Code keeps beside the conversation: one typed other than user or assistant
+/// (attachments, request copies, system notes), or a compaction's summary. The line cut off at a window's start
+/// does not parse, so it counts, as a window could otherwise never hold its full size.
+fn is_aside(line: &[u8]) -> bool {
+    serde_json::from_slice::<RecordHead>(line)
+        .is_ok_and(|r| r.compact_summary || r.kind.as_deref().is_some_and(|k| k != "user" && k != "assistant"))
 }
 
 /// What a session used, from its transcript and those in its `subagents` folder (`usage`).
@@ -622,6 +641,8 @@ enum Kind {
     Gap,
     /// Claude Code's "[Request interrupted by user…]" line: the user stopped the agent's turn.
     Interrupted,
+    /// Claude Code compacted the conversation here: the agent goes on from a summary of the turns above.
+    Compacted,
 }
 
 /// One question of an answered AskUserQuestion and the answer chosen.
@@ -883,9 +904,15 @@ fn read_published_artifact(record: &Value, block: &Value, name: &str) -> Option<
 }
 
 /// A transcript record as log entries: messages to the agent (sent or queued), its own text and its tool calls.
-/// Tool results, system reminders and other records give none.
+/// A compaction gives one marker at its boundary; its summary, tool results, system reminders and other records give none.
 /// shortcut: relies on Claude Code's private transcript records and tool argument names.
 fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry> {
+    if v["subtype"] == "compact_boundary" {
+        return vec![make_entry(v, v["uuid"].as_str().unwrap_or_default().to_string(), Kind::Compacted)];
+    }
+    if v["isCompactSummary"] == true {
+        return Vec::new();
+    }
     // A message typed while the agent is working is saved only as a queued_command attachment, never as a user record.
     if v["type"] == "attachment" && v["attachment"]["type"] == "queued_command" {
         return list_prompts(v, &v["attachment"]["prompt"]);

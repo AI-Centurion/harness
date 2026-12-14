@@ -2,6 +2,7 @@
 // sessions.rs `Session`; the pull request JSON of commands/prs.rs). The mock back end (src/mock/scenarios.ts) and the
 // vitest tests build their data from these; each takes the fields that differ from the defaults.
 import type { PullRequestDiff } from "../diff";
+import type { Entry } from "../log";
 import type { Project, PullRequest, QueueItem, Session } from "../util";
 
 export const makeProject = (id: string, name: string, over: Partial<Project> = {}): Project => ({
@@ -104,6 +105,18 @@ export const makePr = (number: number, over: Partial<PullRequest> = {}): PullReq
   involved: true,
   ...over,
 });
+
+// A worker's log (sessions.rs `transcript_log`) through a compaction: the turns before it stay, with a divider where
+// Claude Code compacted the conversation and the agent went on from a summary of them.
+export const compactedLog: Entry[] = [
+  { key: "task:0", time: "2026-12-01T10:00:00Z", kind: "task", text: "Add a dark mode switch to Settings" },
+  { key: "s1:0", time: "2026-12-01T10:00:05Z", kind: "text", text: "Reading how Settings stores its options." },
+  { key: "r1:0", time: "2026-12-01T10:00:06Z", kind: "tool", name: "Read", arg: "src/settings.tsx" },
+  { key: "s2:0", time: "2026-12-01T10:40:00Z", kind: "text", text: "The switch is in; the theme follows it on every page." },
+  { key: "boundary", time: "2026-12-01T11:20:00Z", kind: "compacted" },
+  { key: "s3:0", time: "2026-12-01T11:20:10Z", kind: "text", text: "Running the tests again after the compaction." },
+  { key: "b1:0", time: "2026-12-01T11:20:12Z", kind: "tool", name: "Bash", arg: "npm test" },
+];
 
 // The pull request page's view of `pr` (commands/prs.rs `pull_request_diff`): open, mergeable, with one changed file.
 export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {}): PullRequestDiff => ({

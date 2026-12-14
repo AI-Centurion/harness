@@ -49,6 +49,11 @@ test("answers the settings and the app's state", async () => {
     expect(await send(cmd)).toBeNull();
 });
 
+test("answers a worker's log from the scenario, and none for a session without one", async () => {
+  expect(await send("transcript_log", { sessionId: "sid-dark-mode-toggle", transcript: "sid-dark-mode-toggle" })).toBe(busy.logs["sid-dark-mode-toggle"]);
+  expect(busy.logs["sid-dark-mode-toggle"].map((e) => e.kind)).toContain("compacted");
+});
+
 test("answers an item's brief and history, and the archive", async () => {
   const first = busy.items[0];
   expect(await send("queue_brief", { id: first.id })).toBe(first.text);

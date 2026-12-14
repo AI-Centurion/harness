@@ -95,7 +95,7 @@ function answers(s: Scenario): Record<string, Answer> {
     list_claude_accounts: none,
     list_paused_claude_accounts: none,
     pending_plugins: none,
-    transcript_log: none,
+    transcript_log: (a) => s.logs[a.transcript as string] ?? [],
     session_artifacts: none,
     pane_dialog: nothing,
     pane_prompting: () => false,

@@ -23,13 +23,15 @@ type LogAgent = {
 };
 
 // One piece of an agent's log, as `transcript_log` returns it.
-type Entry = { key: string; time: string | null } & (
+export type Entry = { key: string; time: string | null } & (
   | { kind: "task" | "message"; text: string }
   | { kind: "text"; text: string }
   | { kind: "tool"; name: string; arg: string; diff?: Hunk[]; result?: string }
   | { kind: "answered"; questions: { header: string; question: string; answer: string }[] }
   | { kind: "gap" }
   | { kind: "interrupted" }
+  // Claude Code compacted the conversation here: the agent goes on from a summary of the rows above.
+  | { kind: "compacted" }
 );
 
 // Claude Code's `structuredPatch` hunk; the fallback built from an Edit's arguments has no line numbers.
@@ -122,6 +124,8 @@ const LogEntry = memo(function LogEntry({ e, newest }: { e: Entry; newest?: bool
       return <div className="log-gap">…</div>;
     case "interrupted":
       return <div className="log-gap">Stopped</div>;
+    case "compacted":
+      return <div className="log-gap log-compacted">Conversation compacted</div>;
   }
 }, (a, b) => a.e.key === b.e.key && a.newest === b.newest);
 
@@ -592,7 +596,7 @@ function LogView({
                     </div>
                   ) : null;
                 const copy =
-                  e.kind === "gap" || e.kind === "interrupted" ? null
+                  e.kind === "gap" || e.kind === "interrupted" || e.kind === "compacted" ? null
                   : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
                   : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
                   : e.text;

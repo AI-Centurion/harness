@@ -1,7 +1,8 @@
 // The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
 // address of /mock.html: busy-queue (the default), empty or offline.
 import type { Project, PullRequest, QueueItem, Repo, Session } from "../util";
-import { makeItem, makePr, makeProject, makeSession } from "./fixtures";
+import type { Entry } from "../log";
+import { compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
 
 export type Scenario = {
   name: ScenarioName;
@@ -13,6 +14,8 @@ export type Scenario = {
   prs: Record<string, PullRequest[]>;
   trees: Record<string, Repo["worktrees"]>;
   tmux: string[];
+  // Each worker's log, by its session id.
+  logs: Record<string, Entry[]>;
   // The project the page opens on, saved as the selection before the app loads; null for none.
   selected: string | null;
   // Every command fails, as when the back end cannot be reached.
@@ -47,7 +50,7 @@ const item = (over: Partial<QueueItem>) =>
 const working = { agent_kind: "terminal", agent_working: true, worker_pane: "%3", worktree: "/Users/me/harness-harness/worktrees/wt-1" };
 
 const items: QueueItem[] = [
-  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working }),
+  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working, worker_session_id: "sid-dark-mode-toggle" }),
   item({
     state: "checks",
     name: "fix-sidebar-overflow",
@@ -120,8 +123,10 @@ const sessions: Session[] = [
   makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
 ];
 
-const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], selected: "harness", offline: false };
-const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], selected: null, offline: false };
+const logs = { "sid-dark-mode-toggle": compactedLog };
+
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], logs, selected: "harness", offline: false };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], logs: {}, selected: null, offline: false };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
 const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline };
 
