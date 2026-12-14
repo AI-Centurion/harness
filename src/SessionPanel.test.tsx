@@ -385,6 +385,7 @@ test("the grouping is chosen on the heading, saved per project, and read back", 
   // The same path in two repos is not shared.
   expect(prList()).toEqual(["[alpha]", "[Shared files]", "#1 shared", "#2 b2", "[beta]", "[No shared files]", "#3 shared", "#4 b4"]);
   expect(screen.getAllByText("Shared files")[0].closest("li")!.className).toBe("item pr-branch pr-group");
+  expect(screen.getByText("alpha", { selector: ".pr-branch .label" }).closest("li")!.className).toBe("item pr-branch pr-repo");
   choose("repo");
   expect(select().value).toBe("repo");
   expect(prList()).toEqual(["[alpha]", "#1 shared", "#2 b2", "[beta]", "#3 shared", "#4 b4"]);
