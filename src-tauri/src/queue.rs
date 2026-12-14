@@ -1585,8 +1585,13 @@ pub fn back_to_work(app: &AppHandle, pane: &str) -> String {
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::pane_item(c, pane)?.map(|id| db::queue_item(c, id)).transpose());
     let Ok(Some(item)) = item else { return String::new() };
-    let (true, Some(folder)) = (item.state == "checks", item.pr_folder.clone()) else { return String::new() };
-    retake_slot(app, &folder, &item).unwrap_or_else(|e| format!("\n\nHarness took your working tree back while you were idle, and {e}; change no files until a message gives you one."))
+    message_suffix(&item, &|folder| retake_slot(app, folder, &item))
+}
+
+/// What `back_to_work` adds for `item`, with `retake` taking its tree again in a folder.
+fn message_suffix(item: &QueueItem, retake: &dyn Fn(&str) -> Result<String, String>) -> String {
+    let (true, Some(folder)) = (item.state == "checks", item.pr_folder.as_deref()) else { return String::new() };
+    retake(folder).unwrap_or_else(|e| format!("\n\nHarness took your working tree back while you were idle, and {e}; change no files until a message gives you one."))
 }
 
 /// Merges open deklonk pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has
@@ -1928,10 +1933,16 @@ fn holder(items: &[QueueItem], id: i64, path: &Path) -> Option<String> {
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
 pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
-    match item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
+    let items = with_db(&app.state::<Db>(), db::all_queue_items)?;
+    match item.worktree.as_deref().filter(|_| gives_back(item, &items)) {
         Some(slot) => release_slot(app, item, slot),
         None => Ok(()),
     }
+}
+
+/// Whether `check_pr` gives `item`'s working tree back, with the queue `items`.
+fn gives_back(item: &QueueItem, _items: &[QueueItem]) -> bool {
+    item.worktree.as_deref().is_some_and(|w| crate::git::is_slot(Path::new(w)))
 }
 
 /// Gives back the slot `slot` of item `item`, idle on its checks or review, when git.rs `release_slot` allows: no
