@@ -1141,16 +1141,14 @@ function ItemHistory({ item }: { item: QueueItem }) {
   );
 }
 
-// While an agent works on the item, the brief shows only its title, the robot and the agent's step.
-function WorkingBrief({ item }: { item: QueueItem }) {
+// While an agent works on the item, a strip under the state line shows the robot and the agent's step. The brief stays visible.
+function WorkingStrip({ item }: { item: QueueItem }) {
+  if (item.state !== "triaging" && item.state !== "working") return null;
   return (
-    <div className="brief">
-      <h2>{itemTitle(item)}</h2>
-      <div className="brief-working">
-        <p>Agent is working</p>
-        <RobotHead title="Agent is working" />
-        {item.step && <p className="muted">{item.step}</p>}
-      </div>
+    <div className="brief-working">
+      <p>Agent is working</p>
+      <RobotHead title="Agent is working" />
+      {item.step && <p className="muted">{item.step}</p>}
     </div>
   );
 }
@@ -1415,11 +1413,11 @@ function BriefView({
 }) {
   const revision = useRevision(item, call);
   const brief = useBrief(item);
-  if (item.state === "triaging" || item.state === "working") return <WorkingBrief item={item} />;
   return (
     <div className="brief">
       <h2>{itemTitle(item)}</h2>
       <BriefStateLine item={item} />
+      <WorkingStrip item={item} />
       {(item.state === "queued" || item.state === "hold") && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />
       <BriefActions item={item} projects={projects} call={call} running={running} revision={revision} onMoved={onMoved} onArchive={onArchive} onDelete={onDelete} />
