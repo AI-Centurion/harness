@@ -828,6 +828,13 @@ fn pr_outcome_archives_stops_reviews_waits_or_fails() {
     }
     assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &conflict), Failed);
     assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &conflict), Wait);
+    // A checks item (it fixes failed checks) is archived the same way.
+    let fix = QueueItem { kind: Some("checks".into()), ..item(1, "p", "working") };
+    for c in ["passed", "none"] {
+        assert_eq!(pr_outcome(&pr("OPEN"), &checks(c), &fix), Archive);
+        assert_eq!(pr_outcome(&json!({"state": "OPEN", "isDraft": true}), &checks(c), &fix), Wait);
+    }
+    assert_eq!(pr_outcome(&pr("OPEN"), &checks("failed"), &fix), Failed);
     // Open and not passed: a failure on a head not yet told fails; anything else waits.
     assert_eq!(pr_outcome(&pr("OPEN"), &checks("pending"), &fresh), Wait);
     assert_eq!(pr_outcome(&pr("OPEN"), &json!({}), &fresh), Wait);
