@@ -1285,7 +1285,7 @@ fn is_ds_store(entry: &str) -> bool {
 
 /// Whether the working tree at `path` has uncommitted changes or untracked files other than `.DS_Store`; true if git
 /// cannot tell.
-fn dirty(path: &Path) -> bool {
+pub fn dirty(path: &Path) -> bool {
     run("git", path, &["status", "--porcelain", "-z", "--untracked-files=all"]).map_or(true, |s| s.split('\0').any(|e| !e.is_empty() && !is_ds_store(e)))
 }
 
@@ -1677,6 +1677,20 @@ fn clear_slot(slot: &Path, base: &str) -> Result<(), String> {
     }
     git(&["checkout", "--quiet", "--detach", base])?;
     git(&["clean", "-fdq"]).map(|_| ())
+}
+
+/// Applies, in the working tree `slot`, the newest stash whose message contains `mark` (as `clear_slot` names it), then
+/// drops it. Ok(false) when there is none; Err when it does not apply cleanly, and the stash stays.
+pub fn pop_stash(slot: &Path, mark: &str) -> Result<bool, String> {
+    let list = || run("git", slot, &["stash", "list", "--format=%gd %H %gs"]);
+    let found = list()?.lines().find(|l| l.contains(mark)).and_then(|l| l.split(' ').nth(1)).map(str::to_string);
+    let Some(sha) = found else { return Ok(false) };
+    run("git", slot, &["stash", "apply", "--quiet", &sha])?;
+    // Found again by its commit: another session may have stashed meanwhile and moved its number.
+    if let Some(entry) = list()?.lines().find(|l| l.split(' ').nth(1) == Some(&sha)).and_then(|l| l.split(' ').next()) {
+        run("git", slot, &["stash", "drop", "--quiet", entry])?;
+    }
+    Ok(true)
 }
 
 /// What a slot is taken for: a branch checked out there (made from the default branch if it does not exist), or a

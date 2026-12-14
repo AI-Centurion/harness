@@ -68,6 +68,8 @@ With no command, opens the Harness app. Commands:
   item tick <number> \"<box text>\"             Tick the one box in queue item <number>'s brief whose text matches.
   worktree <branch>                            Take a working tree of this repository with the branch checked out; prints its path.
                                                Waits up to 9 minutes for one to be free; run it again if it is still waiting.
+  worktree                                     For a queue worker: print its working tree, or take one with its branch checked out
+                                               and its uncommitted files restored.
   -h, --help                                   Show this text.
 ";
 

@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -1147,4 +1147,17 @@ fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first()
     let items = [idle.clone(), working, review, no_tree, other_pool, not_slot];
     assert_eq!(idle_longest(&items, 9, root), Some((3, slot(3).as_str())));
     assert_eq!(idle_longest(&items, 3, root), Some((1, slot(1).as_str())));
+}
+
+#[test]
+fn a_done_report_goes_back_only_from_a_live_worker_whose_tree_has_uncommitted_files() {
+    let dir = std::env::temp_dir();
+    let tree = Some(dir.to_str().unwrap());
+    let (dirty, clean): (&dyn Fn(&Path) -> bool, &dyn Fn(&Path) -> bool) = (&|_| true, &|_| false);
+    assert!(sends_back_done(true, true, tree, dirty));
+    assert!(!sends_back_done(false, true, tree, dirty));
+    assert!(!sends_back_done(true, false, tree, dirty));
+    assert!(!sends_back_done(true, true, tree, clean));
+    assert!(!sends_back_done(true, true, None, dirty));
+    assert!(!sends_back_done(true, true, Some("/nowhere/wt-1-odd-yak"), dirty));
 }

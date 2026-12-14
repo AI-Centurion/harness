@@ -934,4 +934,9 @@ fn a_taken_tree_leaves_the_task_and_is_recorded_on_it() {
     take_tree(&conn, id, "/wt-1-odd-yak").unwrap();
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.worktree, item.taken_tree.as_deref()), (None, Some("/wt-1-odd-yak")));
+    // Once the worker has a tree again, nothing of its is taken.
+    set_worktree(&conn, id, Some("/wt-3-odd-yak")).unwrap();
+    forget_taken_tree(&conn, id).unwrap();
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.worktree.as_deref(), item.taken_tree), (Some("/wt-3-odd-yak"), None));
 }

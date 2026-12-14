@@ -1,5 +1,5 @@
 use super::{
-    adds_nothing, branch_changes, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+    adds_nothing, branch_changes, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, pop_stash, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -381,6 +381,37 @@ fn release_stashes_uncommitted_files_and_keeps_build_folders() {
     // Cleaning the free slots for disk space takes the build folders.
     clean_pools(std::slice::from_ref(&root), NONE_HELD);
     assert!(!slot.join("target").exists());
+}
+
+#[test]
+fn files_stashed_when_a_tree_was_taken_come_back_in_the_next_one() {
+    let (dir, root) = slot_setup("slot-pop");
+    let holds = Holds(Default::default());
+    let Take::Got(first) = holds.take(&dir, &root, "mine", Need { agent: Some("odd-yak"), ..PLAIN }) else { panic!("no slot") };
+    std::fs::write(first.join("a.txt"), "mine\n").unwrap();
+    let mark = format!("harness: left in {} on ", first.display());
+    assert_eq!(release_slot(&root, 4, &first, false), Ok(()));
+    holds.0.borrow_mut().clear();
+    // Another item takes it meanwhile, so the next tree is another slot.
+    let Take::Got(other) = holds.take(&dir, &root, "theirs", Need { agent: Some("calm-lynx"), ..PLAIN }) else { panic!("no slot") };
+    assert!(other.ends_with("wt-1-calm-lynx"), "{other:?}");
+    // A stash made since moves the found one's number.
+    std::fs::write(dir.join("a.txt"), "someone else's\n").unwrap();
+    git(&dir, &["stash", "push", "-q", "-m", "someone else's"]);
+    let Take::Got(next) = holds.take(&dir, &root, "mine", Need { agent: Some("odd-yak"), ..PLAIN }) else { panic!("no slot") };
+    assert!(next.ends_with("wt-2-odd-yak"), "{next:?}");
+    assert_eq!(pop_stash(&next, &mark), Ok(true));
+    assert_eq!(std::fs::read_to_string(next.join("a.txt")).unwrap(), "mine\n");
+    let left = git(&dir, &["stash", "list"]);
+    assert!(!left.contains(&mark) && left.contains("someone else's"), "{left}");
+    assert_eq!(pop_stash(&next, &mark), Ok(false));
+    // A stash that does not apply stays.
+    git(&next, &["commit", "-qam", "mine"]);
+    std::fs::write(next.join("a.txt"), "again\n").unwrap();
+    git(&next, &["stash", "push", "-q", "-m", &format!("{mark}branch mine")]);
+    std::fs::write(next.join("a.txt"), "clash\n").unwrap();
+    assert!(pop_stash(&next, &mark).is_err());
+    assert!(git(&dir, &["stash", "list"]).contains(&mark));
 }
 
 #[test]

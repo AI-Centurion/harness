@@ -2253,6 +2253,11 @@ pub fn take_tree(conn: &Connection, id: i64, tree: &str) -> Result<(), String> {
     conn.execute("UPDATE queue_items SET worktree = NULL, taken_tree = ?2 WHERE id = ?1", params![id, tree]).map(|_| ()).map_err(err)
 }
 
+/// Item `id`'s worker has a working tree again, so no tree of its was taken since.
+pub fn forget_taken_tree(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute("UPDATE queue_items SET taken_tree = NULL WHERE id = ?1", [id]).map(|_| ()).map_err(err)
+}
+
 /// Records why item `id` waits for a working tree, keeping when it started waiting; None ends the wait.
 pub fn set_waiting(conn: &Connection, id: i64, reason: Option<&str>) -> Result<(), String> {
     let sql = "UPDATE queue_items SET waiting = ?2, waiting_since = CASE WHEN ?2 IS NULL THEN NULL ELSE COALESCE(waiting_since, CAST(strftime('%s', 'now') AS INTEGER)) END WHERE id = ?1";

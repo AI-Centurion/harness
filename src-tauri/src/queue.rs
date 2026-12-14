@@ -1312,8 +1312,12 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
         return Ok(());
     };
     let _ = std::fs::remove_file(&path);
-    record_usage(app, item);
     let done = report.lines().next().is_some_and(|l| l.trim() == "done");
+    if sends_back_done(done, live.contains(&pane), item.worktree.as_deref(), &crate::git::dirty) {
+        let worktree = item.worktree.as_deref().unwrap_or_default();
+        return tmux::send(&pane, &[], &prompts::fill(DIRTY_DONE, &[("worktree", worktree), ("report", &path.to_string_lossy())]));
+    }
+    record_usage(app, item);
     if done {
         with_db(&db, |c| db::save_report(c, item.id, report.trim()))?;
     }
@@ -1340,6 +1344,16 @@ fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, liv
     let session = uuid::Uuid::new_v4().to_string();
     with_db(&db, |c| db::report_work(c, item.id, &session, report.trim()))?;
     crate::commands::queue::start_triager(app, item.id, &session)
+}
+
+/// What a worker whose `done` report came from a working tree with uncommitted files is told (`sends_back_done`).
+const DIRTY_DONE: &str = prompts::text(include_str!("../../prompts/messages/dirty-done.md"));
+
+/// Whether a `done` report goes back to its worker unread: its pane still runs (`live`) and its working tree
+/// `worktree` has uncommitted files (`dirty`, git.rs's in the app), which Harness would stash when it gives the tree to
+/// another item.
+fn sends_back_done(done: bool, live: bool, worktree: Option<&str>, dirty: &dyn Fn(&Path) -> bool) -> bool {
+    done && live && worktree.map(Path::new).is_some_and(|w| w.is_dir() && dirty(w))
 }
 
 /// How often a kept worker's pull request is read with `gh`.
@@ -1810,11 +1824,7 @@ fn start_session(app: &AppHandle, json: bool, name: &str, folder: &str, account:
 /// holding `STARTING`.
 fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now: bool) -> Result<crate::git::Take, String> {
     let db = app.state::<Db>();
-    let checkout = if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change" | "deklonk")) {
-        crate::git::Checkout::Detached(branch)
-    } else {
-        crate::git::Checkout::Branch(branch)
-    };
+    let checkout = worker_checkout(item, branch);
     let size = with_db(&db, worker_pool_size)?;
     let hooks = SlotHooks {
         items: &|| with_db(&db, db::all_queue_items),
@@ -1826,6 +1836,16 @@ fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now:
         with_db(&db, |c| db::set_waiting(c, item.id, Some(reason)))?;
     }
     Ok(take)
+}
+
+/// How `item`'s worker has `branch` checked out: detached at GitHub's tip for follow-up work on a pull request, which
+/// may have its branch checked out in another working tree; else as a branch of its own.
+pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Checkout<'a> {
+    if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change" | "deklonk")) {
+        crate::git::Checkout::Detached(branch)
+    } else {
+        crate::git::Checkout::Branch(branch)
+    }
 }
 
 /// Takes a slot for the repository at `folder` (git.rs `take_slot`) for `item`, named for its agent: from the workers' pool, or the

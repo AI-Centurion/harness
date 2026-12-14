@@ -222,22 +222,85 @@ fn app_db() -> Result<Connection, String> {
     db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
 }
 
-/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
-/// conversations' pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
-/// branch if it does not exist, records it on the conversation found from `caller_pane`, and returns its path. While
-/// none is free, or the disk is too full, or an older conversation waits, it records why and tries again every 5
-/// seconds for 9 minutes.
-// shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
-// be taken while its agent still works there. Store several per item if conversations run parallel agents.
+/// `harness worktree`, run by a queue worker or by a conversation and its agents, found from `caller_pane`: a worker's
+/// answer comes from `worker_worktree`; a conversation's from `conversation_worktree`.
 pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
-    let [branch] = args else { return Err("Usage: harness worktree <branch>".into()) };
-    let pane = caller_pane().ok_or("Not run by Harness: only a Harness conversation can take a working tree.")?;
+    let pane = caller_pane().ok_or("Not run by Harness: only a Harness worker or conversation can take a working tree.")?;
     let conn = app_db()?;
     let item = db::pane_item(&conn, &pane)?.map(|id| db::queue_item(&conn, id)).transpose()?;
-    let item = item.ok_or("This pane is not a Harness conversation: only a conversation can take a working tree.")?;
+    let item = item.ok_or("This pane is not a Harness worker or conversation: only those can take a working tree.")?;
     if item.state != "talking" {
-        return Err(format!("Harness gave this queue worker its working tree already: {}", item.worktree.unwrap_or_default()));
+        return worker_worktree(&conn, &item);
     }
+    let [branch] = args else { return Err("Usage: harness worktree <branch>".into()) };
+    conversation_worktree(&conn, &item, branch)
+}
+
+/// `harness worktree` for a queue worker: the working tree it holds (`kept_tree`); else a slot of the workers' pool
+/// (queue.rs `take_slot_for`) with its branch checked out (queue.rs `worker_checkout`) and the uncommitted files
+/// stashed when its last tree was taken put back (git.rs `pop_stash`). While none is free it records why and tries
+/// again every 5 seconds for 9 minutes.
+fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, String> {
+    if let Some(tree) = kept_tree(item) {
+        return Ok(format!("{tree}, yours throughout."));
+    }
+    let branch = item.branch.as_deref().ok_or("This queue item has no branch yet, so there is nothing to check out.")?;
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let folder = item.pr_folder.clone().or_else(|| git::main_checkout(&cwd)).ok_or("Run it in the repository's folder: Harness cannot tell which repository this is.")?;
+    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(9 * 60);
+    loop {
+        let size = queue::worker_pool_size(conn)?;
+        let hooks = queue::SlotHooks {
+            items: &|| db::all_queue_items(conn),
+            hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
+            took: &|id, slot| db::take_tree(conn, id, slot),
+        };
+        let reason = match queue::take_slot_for(Path::new(&home), &folder, item, queue::worker_checkout(item, branch), size, false, false, &hooks)? {
+            git::Take::Got(slot) => {
+                db::set_waiting(conn, item.id, None)?;
+                let restored = match item.taken_tree.as_deref() {
+                    Some(taken) => git::pop_stash(&slot, &left_in(taken))?,
+                    None => false,
+                };
+                db::forget_taken_tree(conn, item.id)?;
+                return Ok(new_tree_answer(&slot, branch, restored));
+            }
+            git::Take::Wait(reason) => reason,
+        };
+        db::set_waiting(conn, item.id, Some(&reason))?;
+        if std::time::Instant::now() >= until {
+            db::pause_waiting(conn, item.id)?;
+            return Err(format!("Still waiting for a working tree ({reason}). Run `harness worktree` again to keep waiting."));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+}
+
+/// The working tree a worker's `item` still holds: the one recorded on it, while its folder is there.
+fn kept_tree(item: &db::QueueItem) -> Option<&str> {
+    item.worktree.as_deref().filter(|w| Path::new(w).is_dir())
+}
+
+/// The words git.rs `clear_slot` puts in the message of a stash it made in the working tree `tree`.
+fn left_in(tree: &str) -> String {
+    format!("harness: left in {tree} on ")
+}
+
+/// What `harness worktree` tells a worker that got the new working tree `slot` with `branch` checked out; `restored`:
+/// its uncommitted files were put back.
+fn new_tree_answer(slot: &Path, branch: &str, restored: bool) -> String {
+    let restored = if restored { "; your uncommitted files were restored" } else { "" };
+    format!("{}, with {branch} checked out{restored}. Work only there.", slot.display())
+}
+
+/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
+/// conversations' pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
+/// branch if it does not exist, records it on the conversation `item`, and returns its path. While none is free, or the
+/// disk is too full, or an older conversation waits, it records why and tries again every 5 seconds for 9 minutes.
+// shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
+// be taken while its agent still works there. Store several per item if conversations run parallel agents.
+fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) -> Result<String, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     // The main checkout, also when run inside a linked working tree, so the pool is the repository's.
     let folder = git::main_checkout(&cwd).ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
@@ -245,25 +308,25 @@ pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
     // Under the 10 minutes a Bash call may run; the caller runs it again to keep its place in the line.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(9 * 60);
     loop {
-        let items = db::all_queue_items(&conn)?;
+        let items = db::all_queue_items(conn)?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         let reason = if queue::conversations_turn(&items, item.id, now) {
-            let size = queue::conversation_pool_size(&conn)?;
+            let size = queue::conversation_pool_size(conn)?;
             let hooks = queue::SlotHooks {
-                items: &|| db::all_queue_items(&conn),
-                hold: &|slot| db::set_worktree(&conn, item.id, Some(slot)),
-                took: &|id, slot| db::take_tree(&conn, id, slot),
+                items: &|| db::all_queue_items(conn),
+                hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
+                took: &|id, slot| db::take_tree(conn, id, slot),
             };
-            match queue::take_slot_for(Path::new(&home), &folder, &item, git::Checkout::Branch(branch), size, true, false, &hooks)? {
+            match queue::take_slot_for(Path::new(&home), &folder, item, git::Checkout::Branch(branch), size, true, false, &hooks)? {
                 git::Take::Got(slot) => return Ok(slot.display().to_string()),
                 git::Take::Wait(reason) => reason,
             }
         } else {
             "another conversation has waited longer".to_string()
         };
-        db::set_waiting(&conn, item.id, Some(&reason))?;
+        db::set_waiting(conn, item.id, Some(&reason))?;
         if std::time::Instant::now() >= until {
-            db::pause_waiting(&conn, item.id)?;
+            db::pause_waiting(conn, item.id)?;
             return Err(format!("Still waiting for a working tree ({reason}). Run `harness worktree {branch}` again to keep waiting."));
         }
         std::thread::sleep(std::time::Duration::from_secs(5));
