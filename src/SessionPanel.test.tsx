@@ -478,6 +478,19 @@ test("with only my pull requests on, the others come after Show all", async () =
   expect(screen.getByText("Show all")).toBeTruthy();
 });
 
+test("opening a pull request that Show fewer would hide keeps the Show fewer button", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [pr(1), pr(2, { involved: false })] });
+  const r = panel({ cwds: [cwd], worktreePrsOnly: true });
+  await screen.findByText("#1 b1");
+  fireEvent.click(screen.getByText("Show all"));
+  r.rerender({ session: "p", pr: 2, cwd });
+  expect(screen.getByText("Show fewer")).toBeTruthy();
+  fireEvent.click(screen.getByText("Show fewer"));
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
+  expect(screen.getByText("Show all")).toBeTruthy();
+});
+
 test("Dependabot's pull requests count as mine with the project's switch on", async () => {
   const cwd = folder("r");
   backend({ pull_requests: () => [pr(1, { involved: false, dependabot: true }), pr(2, { involved: false })] });
