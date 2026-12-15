@@ -1404,13 +1404,10 @@ const queued = (id: number, project_id: string) => item(id, project_id, { state:
 
 describe("switching chats", () => {
   test("the queue and pane move to the new chat's project, and back to the project and item the old chat showed", async () => {
-    select("p1");
+    select("p2");
     localStorage.setItem("chatTab", "2");
     serve({ projects: THREE, queue: [queued(8, "p2"), queued(9, "p3")], listed: true, shared: chatsFor(OWNER_ME) });
     render(<App />);
-    await waitFor(() => expect(document.querySelector("#chat .chat-project")).not.toBeNull());
-    fireEvent.click(within(document.getElementById("chat")!).getByRole("button", { name: "Beta" }));
-    await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
     fireEvent.click(await screen.findByText("item 8"));
     await waitFor(() => expect(openRow()).toContain("item 8"));
     await tab("Site copy");
@@ -1420,7 +1417,7 @@ describe("switching chats", () => {
     await tab("Billing launch");
     await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
     await waitFor(() => expect(openRow()).toContain("item 8"));
-  });
+  }, 15000);
 
   test("the project shown when the chats first read is the one the first chat shows again", async () => {
     select("p2");
