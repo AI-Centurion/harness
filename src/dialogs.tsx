@@ -497,6 +497,17 @@ function StagedList({ staged, adding, onRemove }: { staged: Staged[]; adding: bo
 }
 
 // The list's items, adding `item` unless it is on the list already, or is a folder already in the project's context.
+// The folders location and its folders, loaded once, or why they could not be.
+function useFolderOptions() {
+  const [options, setOptions] = useState<FolderOptions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<FolderOptions>("folder_options").then(setOptions, (e) => setError(String(e)));
+  }, []);
+  return { options, error };
+}
+
+// The list with `item` added, unless it is on the list already or is a folder already in the project's context.
 function stageItem(list: Staged[], item: ContextToAdd, contexts: string[]) {
   const listed = list.some((s) => s.kind === item.kind && s.value === item.value);
   return listed || (item.kind === "folder" && contexts.includes(item.value)) ? list : [...list, item];
@@ -525,8 +536,7 @@ export function AddContextsDialog({
   const [repo, setRepo] = useState("");
   const { repos, note } = useRepoSuggestions();
   const combobox = useRepoCombobox(repo, setRepo, adding, repos);
-  const [options, setOptions] = useState<FolderOptions | null>(null);
-  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const { options, error: optionsError } = useFolderOptions();
   useRestoreFocus();
   // On a phone, focus in a field would bring the keyboard up over the list, so the dialog takes it instead.
   const [phone] = useState(() => matchMedia("(max-width: 700px)").matches);
@@ -536,7 +546,6 @@ export function AddContextsDialog({
     dialog.current?.showModal();
     dialog.current?.focus();
     if (!phone) repoInput.current?.focus();
-    invoke<FolderOptions>("folder_options").then(setOptions, (e) => setOptionsError(String(e)));
   }, [phone]);
 
   function stage(item: ContextToAdd) {
@@ -550,6 +559,13 @@ export function AddContextsDialog({
     setRepo("");
     repoInput.current?.focus();
   }
+
+  function unstage(index: number) {
+    setStaged((list) => list.filter((_, i) => i !== index));
+  }
+
+  // The folders the Folder tab leaves out: those in the project's context already, and those on the list.
+  const excluded = [...contexts, ...staged.filter((s) => s.kind === "folder").map((s) => s.value)];
 
   async function submit() {
     const items = staged.map(({ kind, value }) => ({ kind, value }));
@@ -585,14 +601,14 @@ export function AddContextsDialog({
           <FolderTab
             options={options}
             optionsError={optionsError}
-            exclude={[...contexts, ...staged.filter((s) => s.kind === "folder").map((s) => s.value)]}
+            exclude={excluded}
             adding={adding}
             phone={phone}
             onStage={(path) => stage({ kind: "folder", value: path })}
           />
         )}
       </div>
-      <StagedList staged={staged} adding={adding} onRemove={(index) => setStaged((list) => list.filter((_, i) => i !== index))} />
+      <StagedList staged={staged} adding={adding} onRemove={unstage} />
       <div className="settings-row settings-actions">
         <CancelButton dialog={dialog} disabled={adding} />
         <button type="button" className="close" data-primary disabled={!staged.length || adding} onClick={submit}>
