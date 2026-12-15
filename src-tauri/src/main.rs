@@ -68,7 +68,8 @@ With no command, opens the Harness app. Commands:
   secret done <path>                           Delete that file.
   queue add <file>                             Propose the file's text as a queue item of this conversation's project.
   queue cleanup <file>                         Add the file's text to this project's queue as a chore.
-  item tick <number> \"<box text>\"             Tick the one box in queue item <number>'s brief whose text matches.
+  item tick <number> \"<box text>\"              Tick the one box in queue item <number>'s brief whose text matches.
+  message <number> \"<text>\"                   Post the text into queue item <number>'s conversation; the app delivers it.
   preview <task-id> <url>                      Show <url> on this agent's row while background task <task-id> runs:
                                                something left running for the user to look at, not work the agent waits on.
   worktree <branch>                            Take a working tree of this repository with the branch checked out; prints its path.
@@ -76,7 +77,20 @@ With no command, opens the Harness app. Commands:
   worktree                                     For a queue worker: print its working tree, or take one with its branch checked out
                                                and its uncommitted files restored.
   -h, --help                                   Show this text.
+
+Run by Claude Code as a session's status line and hooks, not by hand:
+  statusline <dir>                             The session's status line: records its usage and context window for <dir>.
+  limit-hit <dir>                              Hook for a refused request: marks the session's account as at its limit.
+  stop-failure <dir>                           Hook for a turn that ended in an error: records the failed turn.
+  turn-end <dir>                               Hook for a finished turn: records the turn's end.
 ";
+
+/// The hook commands Claude Code runs with a session's folder (usage.rs `run`).
+const HOOK_COMMANDS: &[&str] = &["statusline", "limit-hit", "stop-failure", "turn-end"];
+
+/// Every command `main` handles before the window opens. `USAGE` lists each one (tested).
+#[cfg(test)]
+const COMMANDS: &[&str] = &["statusline", "limit-hit", "stop-failure", "turn-end", "secret", "queue", "item", "message", "preview", "worktree"];
 
 #[derive(Debug, PartialEq)]
 enum Launch {
@@ -99,7 +113,7 @@ fn main() {
     // Claude Code runs this binary as a session's status line and hook (see usage.rs): no window then.
     let args: Vec<String> = std::env::args().collect();
     if let [_, what, dir] = args.as_slice() {
-        if what == "statusline" || what == "limit-hit" || what == "stop-failure" || what == "turn-end" {
+        if HOOK_COMMANDS.contains(&what.as_str()) {
             std::process::exit(usage::run(what, Path::new(dir)));
         }
     }
@@ -457,6 +471,16 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_lists_every_command() {
+        for command in COMMANDS {
+            assert!(USAGE.lines().any(|l| l.trim_start().starts_with(&format!("{command} "))), "{command} is missing from USAGE");
+        }
+        for hook in HOOK_COMMANDS {
+            assert!(COMMANDS.contains(hook), "{hook} is missing from COMMANDS");
+        }
+    }
 
     #[test]
     fn only_launcher_arguments_open_the_window() {
