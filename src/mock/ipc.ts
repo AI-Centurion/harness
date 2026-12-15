@@ -62,9 +62,14 @@ function pullRequestDiff(s: Scenario, a: Args) {
   return makePrDiff(pr);
 }
 
+// Where the Mac keeps images added to messages; markdown.tsx shows a message's lines under it as images.
+export const ATTACHMENTS = "/Users/me/Library/Application Support/dev.harness.desktop/attachments";
+
 function answers(s: Scenario): Record<string, Answer> {
   const nothing = () => null;
   const none = () => [];
+  // Images added to messages, by file name, as object URLs of their bytes.
+  const attachments = new Map<string, string>();
   return {
     list_projects: () => s.projects,
     list_remote_sessions: () => s.sessions,
@@ -115,6 +120,16 @@ function answers(s: Scenario): Record<string, Answer> {
     saved_pull_request_diff: nothing,
     pull_request_file_diff: () => ({ file: makeCappedFile() }),
     pending_merge: nothing,
+    save_attachment: (a) => {
+      const name = `mock-${attachments.size + 1}.png`;
+      attachments.set(name, URL.createObjectURL(new Blob([a as unknown as Uint8Array<ArrayBuffer>])));
+      return `${ATTACHMENTS}/${name}`;
+    },
+    read_attachment: (a) => {
+      const url = attachments.get(a.name as string);
+      if (!url) throw `No image ${a.name}.`;
+      return url;
+    },
     ...sharedAnswers(s.shared),
   };
 }
@@ -122,7 +137,7 @@ function answers(s: Scenario): Record<string, Answer> {
 // The handler for mockIPC: the scenario's answer to `cmd`, or a rejection when the scenario is offline.
 export function mockBackEnd(s: Scenario, warn: (message: string) => void = console.warn) {
   const table = answers(s);
-  // The UI sends every command's arguments as an object, never raw bytes.
+  // The UI sends every command's arguments as an object, but save_attachment's, which are the image's bytes.
   return async (cmd: string, args: InvokeArgs = {}) => {
     if (s.offline) throw OFFLINE_ERROR;
     if (Object.hasOwn(table, cmd)) return table[cmd](args as Args);

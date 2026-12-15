@@ -350,6 +350,8 @@ button.chat-forward {
 
 .chat-send {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   padding: 8px 12px;
   border-top: 1px solid var(--border);
@@ -358,6 +360,12 @@ button.chat-forward {
 .chat-send input {
   flex: 1;
   min-width: 0;
+}
+
+/* Images added to a message: a row of their own above the field. */
+.chat-send > .images {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .chat-open-button,

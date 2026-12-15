@@ -141,6 +141,11 @@ fn verdicts_follow_the_label_and_access() {
     assert!(refused(verdict("send_chat_to_claude", Access::Read)));
     assert!(refused(verdict("end_chat", Access::Read)));
     assert_eq!(verdict("end_chat", Access::Full), Run);
+    for access in [Access::Read, Access::Full] {
+        assert_eq!(verdict("save_attachment", access), Run, "a guest adds images to chat messages");
+        assert_eq!(verdict("read_attachment", access), Run, "a guest sees images in chat messages");
+    }
+    assert!(refused(verdict("save_attachment", Access::None)));
     assert!(refused(verdict("post_chat", Access::None)));
     assert!(refused(verdict("list_queue", Access::None)));
 }

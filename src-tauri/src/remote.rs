@@ -650,8 +650,6 @@ async fn call(State(s): State<Server>, Extension(who): Extension<Who>, Path(cmd)
     }
 }
 
-/// `save_attachment` for the phone: the body is the image's bytes, read only up to `attachments::MAX`, so an
-/// oversized upload is cut off at that size and never held whole in memory or written to disk.
 /// Sets `caller` in a command's arguments to who is calling with Read access, and takes it out for full access, so
 /// nobody can name a caller themselves.
 fn name_caller(args: &mut serde_json::Value, who: &Who) -> Result<(), String> {
@@ -665,9 +663,12 @@ fn name_caller(args: &mut serde_json::Value, who: &Who) -> Result<(), String> {
     Ok(())
 }
 
+/// `save_attachment` for the phone and for guests, as its access label allows: the body is the image's bytes, read
+/// only up to `attachments::MAX`, so an oversized upload is cut off at that size and never held whole in memory or
+/// written to disk.
 async fn attach(State(s): State<Server>, Extension(who): Extension<Who>, body: Result<Bytes, BytesRejection>) -> Response {
-    if who.access != Access::Full {
-        return reply(StatusCode::FORBIDDEN, "Read only: attaching images needs the owner's own device.");
+    if let Verdict::Refuse(e) = access::verdict("save_attachment", who.access) {
+        return reply(StatusCode::FORBIDDEN, &e);
     }
     let body = match body {
         Ok(b) => b,

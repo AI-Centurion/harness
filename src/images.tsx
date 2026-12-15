@@ -64,7 +64,7 @@ const keptKey = (key: string) => `draft-images:${key}`;
 
 // With `project`, the ready images are kept under `key` until they are removed or cleared, and come back on the next
 // mount, as useDraft keeps the text.
-function useImages(box: RefObject<HTMLTextAreaElement | null>, project: string | null = null, key = "") {
+function useImages(box: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, project: string | null = null, key = "") {
   const [images, setImages] = useState<Image[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const update = (id: number, change: Partial<Image>) => setImages((list) => list.map((i) => (i.id === id ? { ...i, ...change } : i)));
