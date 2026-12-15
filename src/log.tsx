@@ -8,6 +8,7 @@ import { DiffBody, type DiffLine } from "./diff";
 import { AgentIcon, ConversationIcon } from "./icons";
 import { isReadOnly, useMe } from "./sharing";
 import { ReadOnlyNote } from "./readonly";
+import { MicButton, useDictation } from "./dictation";
 import { useShowLog } from "./chat";
 
 // The agent a LogView shows: a queue worker, or the assistant.
@@ -287,6 +288,7 @@ function LogView({
   const recall = useRef<number | null>(null);
   const draft = useRef("");
   const pictures = useImages(box, project, `log:${sessionId}`);
+  const dictation = useDictation(box, text, setText, setSendError, sessionId);
   const [log, setLog] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The log's length when Escape stopped the agent: hides the spinner until a message is sent after it.
@@ -446,6 +448,7 @@ function LogView({
   async function send() {
     const pane = agent.pane;
     if (!pane || (!text.trim() && !pictures.ready) || pictures.uploading || sending) return;
+    dictation.cancel();
     setSending(true);
     setSendError(null);
     try {
@@ -651,6 +654,7 @@ function LogView({
             <ImageField state={pictures} disabled={sending || locked} />
             <div className="log-send-row" title={locked ? LOCKED_MESSAGE : undefined}>
               <AddImageButton state={pictures} disabled={sending || locked} />
+              <MicButton dictation={dictation} disabled={sending || locked} />
               <textarea
                 ref={box}
                 rows={1}
@@ -663,6 +667,7 @@ function LogView({
                 disabled={locked}
                 onChange={(e) => {
                   recall.current = null;
+                  dictation.cancel();
                   setText(e.target.value);
                 }}
                 onPaste={pictures.onPaste}

@@ -3,7 +3,7 @@ import { invoke, shown, UNREACHABLE } from "../transport";
 import { type FolderPrs, findWaiting } from "../waiting";
 import { prCache, type Project, type QueueItem, type Row, unreadKey, type View, worktreesOf } from "../util";
 import { itemRank } from "../queue";
-import { useChimes } from "./useChimes";
+import { chimeKey, useChimes } from "./useChimes";
 import type { Swept } from "./usePrSweep";
 
 const itemPrefix = unreadKey.item(0).slice(0, 2);
@@ -27,7 +27,7 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
   const waitingTargets = (p: Project) => findWaiting(p, projectRows(p), allQueue, workers, (c) => folderPrs(p, c));
   const targets = active.map((p) => [p, waitingTargets(p)] as const);
   useChimes(
-    targets.flatMap(([p, t]) => [...t.questions, ...t.prs].map((q) => p.id + JSON.stringify(q))),
+    targets.flatMap(([p, t]) => [...t.questions, ...t.prs].map((q) => chimeKey(p.id, q))),
     targets.filter(([, t]) => t.blocked).map(([p]) => p.id),
   );
   const waiting = (p: Project) => {

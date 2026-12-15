@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { SettingsDialog } from "./settings";
+import { playChime, setChimesOn } from "./app/useChimes";
 import type { Persona } from "./util";
 
 // Settings → Personas, driven through the Settings dialog; what Save sends to save_settings is what a caller sees.
@@ -22,6 +23,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         notify_mac: true,
         auto_update: false,
         keep_awake: true,
+        chimes: true,
         tailnet_sharing: true,
         agents_at_once: 1,
         working_trees_total: 8,
@@ -269,6 +271,33 @@ test("Keep this Mac awake shows the saved value and sends the one ticked", async
   expect(box.checked).toBe(false);
   const sent = (await saved()) as unknown as { keepAwake: boolean };
   expect(sent.keepAwake).toBe(false);
+});
+
+const CHIMES = "Play a sound when something needs you";
+
+test("the sound switch is on and disabled while the settings load", async () => {
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+  render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
+  await act(async () => {});
+  const box = screen.getByRole("checkbox", { hidden: true, name: CHIMES }) as HTMLInputElement;
+  expect([box.checked, box.disabled]).toEqual([true, true]);
+});
+
+test("the sound switch shows the saved value, sends the one ticked, and silences the chime once saved", async () => {
+  const context = vi.fn();
+  vi.stubGlobal("AudioContext", context);
+  setChimesOn(true);
+  const onSaved = await open({ personas: [persona()] });
+  const box = screen.getByRole("checkbox", { hidden: true, name: CHIMES }) as HTMLInputElement;
+  expect([box.checked, box.disabled]).toEqual([true, false]);
+  fireEvent.click(box);
+  const sent = (await saved()) as unknown as { chimes: boolean };
+  expect(sent.chimes).toBe(false);
+  expect(onSaved).toHaveBeenCalled();
+  await playChime(1);
+  expect(context).not.toHaveBeenCalled();
+  setChimesOn(true);
+  vi.unstubAllGlobals();
 });
 
 const SHARING = "Share Harness with the people you invite on your Tailscale network";

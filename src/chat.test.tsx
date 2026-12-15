@@ -21,7 +21,6 @@ import {
   tone,
   useChat,
   useChatUnread,
-  usePhone,
   useSharedChat,
   useShowLog,
   useShownLog,
@@ -32,7 +31,7 @@ import {
 } from "./chat";
 import { CHAT, GUEST_ME, OWNER_ME } from "./mock/shared";
 import { MeContext, type Whoami } from "./sharing";
-import { phoneLayout, QUEUE_LINK } from "./util";
+import { phoneLayout, QUEUE_LINK, usePhone } from "./util";
 
 type Handler = (args: any) => unknown;
 function backend(handlers: Record<string, Handler> = {}) {

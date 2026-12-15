@@ -34,6 +34,8 @@ pub(crate) struct Settings {
     auto_update: bool,
     /// Keep the Mac from sleeping when idle while Harness runs (awake.rs).
     keep_awake: bool,
+    /// Whether the app plays a chime when something new needs the user (useChimes.ts).
+    chimes: bool,
     /// Whether the people the owner invites on the tailnet can read Harness and chat (remote.rs `SHARING`).
     tailnet_sharing: bool,
     /// How many queue workers run at the same time (queue.rs).
@@ -64,6 +66,9 @@ pub(crate) struct Settings {
 const RAM_GB: &str = "ram_gb";
 const FREE_DISK_GB: &str = "free_disk_gb";
 
+/// The setting key of the chime switch; on unless saved as "false".
+const CHIMES: &str = "chimes";
+
 /// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
 const PERMISSION_MODE: &str = "permission_mode";
 const PERMISSION_MODES: &[&str] = &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
@@ -84,6 +89,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         notify_mac,
         auto_update,
         keep_awake: awake::enabled(c)?,
+        chimes: read_bool_setting(c, CHIMES, true)?,
         tailnet_sharing: remote::sharing_on(c)?,
         agents_at_once,
         working_trees_total,
@@ -171,6 +177,7 @@ pub(crate) fn save_settings(
     notify_mac: bool,
     auto_update: bool,
     keep_awake: bool,
+    chimes: bool,
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
@@ -192,6 +199,7 @@ pub(crate) fn save_settings(
         notify_mac,
         auto_update,
         keep_awake,
+        chimes,
         tailnet_sharing,
         agents_at_once,
         working_trees_total,
@@ -220,6 +228,7 @@ fn save_settings_in(
     notify_mac: bool,
     auto_update: bool,
     keep_awake: bool,
+    chimes: bool,
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
@@ -247,6 +256,7 @@ fn save_settings_in(
         (notify::MAC, notify_mac.to_string()),
         (update::AUTO, auto_update.to_string()),
         (awake::KEY, keep_awake.to_string()),
+        (CHIMES, chimes.to_string()),
         (remote::SHARING, tailnet_sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),

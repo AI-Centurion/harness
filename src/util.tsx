@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { flushSync } from "react-dom";
 
@@ -658,6 +658,13 @@ const SIDEBAR_BREAKS = { min: 320, hide: 160 };
 // Whether the app runs on the desktop, where focusing a text field is fine; a phone would open its keyboard.
 const onDesktop = () => !isRemote && !phoneLayout.matches;
 
+// Whether the window has the phone layout, following changes: the chat moves between the queue and a drawer.
+const usePhone = () =>
+  useSyncExternalStore(
+    (changed) => (phoneLayout.addEventListener("change", changed), () => phoneLayout.removeEventListener("change", changed)),
+    () => phoneLayout.matches,
+  );
+
 // On the desktop, type to the selected agent at once.
 function focusMessageBox() {
   if (onDesktop())
@@ -696,5 +703,5 @@ function useDialogButton() {
   return { open, button, show, close };
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, onDesktop, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, onDesktop, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { Account, AccountKind, ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

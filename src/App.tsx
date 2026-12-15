@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, useRefocus, type View, workPersonas } from "./util";
+import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { AUTO, DevicePrompt } from "./dialogs";
 import { isReadOnly, MeContext, useWhoami } from "./sharing";
-import { ChatButton, ChatDrawer, ChatSidebarButton, SharedChat, type ShownLog, ShownLogContext, usePhone, useSharedChat } from "./chat";
+import { ChatButton, ChatDrawer, ChatSidebarButton, SharedChat, type ShownLog, ShownLogContext, useSharedChat } from "./chat";
 import { ReadOnlyBanner } from "./readonly";
 import { type Open, readOpen, useQueueState } from "./app/useQueueState";
 import { useOptimisticCall } from "./app/useOptimisticCall";
@@ -13,6 +13,7 @@ import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
 import { useSessions } from "./app/useSessions";
 import { useProjectDrag } from "./app/useProjectDrag";
 import { useWaiting } from "./app/useWaiting";
+import { setChimesOn } from "./app/useChimes";
 import { type Swept, usePrSweep } from "./app/usePrSweep";
 import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
@@ -349,6 +350,7 @@ export default function App() {
     invoke<Settings>("get_settings").then((s) => {
       setRelevantPrsOnly(s.relevant_prs_only);
       setPersonas(workPersonas(s.personas.personas));
+      setChimesOn(s.chimes);
     }, () => {});
     // The per-project ids of the "Only Relevant PRs" menu switch this setting replaced.
     try {

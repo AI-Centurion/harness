@@ -2,7 +2,7 @@
 // removal or for anything blue.
 import { renderHook } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { playChime, useChimes } from "./useChimes";
+import { chimeKey, playChime, setChimesOn, useChimes } from "./useChimes";
 
 const started: number[] = [];
 const resume = vi.fn(() => Promise.resolve());
@@ -31,6 +31,7 @@ class FakeContext {
 }
 
 beforeEach(() => {
+  setChimesOn(true);
   started.length = 0;
   resume.mockClear();
   vi.stubGlobal("AudioContext", FakeContext);
@@ -104,4 +105,58 @@ test("a context that cannot be made is silent", async () => {
 test("playChime resumes the shared context before playing", async () => {
   await playChime(1);
   expect(resume).toHaveBeenCalled();
+});
+
+test("a red key that drops out for one render and comes back plays nothing", async () => {
+  const { rerender } = setup(["a"]);
+  rerender({ red: [], blocked: [] });
+  rerender({ red: ["a"], blocked: [] });
+  await flush();
+  expect(started).toEqual([]);
+});
+
+test("a project blocked again after it was unblocked plays nothing", async () => {
+  const { rerender } = setup([], ["p"]);
+  rerender({ red: [], blocked: [] });
+  rerender({ red: [], blocked: ["p"] });
+  await flush();
+  expect(started).toEqual([]);
+});
+
+test("a key first seen after the first render still plays once, and not again when it comes back", async () => {
+  const { rerender } = setup();
+  rerender({ red: ["a"], blocked: [] });
+  rerender({ red: [], blocked: [] });
+  rerender({ red: ["a"], blocked: [] });
+  await flush();
+  expect(tones()).toEqual([880]);
+});
+
+test("a pull request whose fields change but whose number stays the same plays nothing", async () => {
+  const before = { session: "project", pr: 7, cwd: "/repo" };
+  const after = { ...before, label: "checks passed", from: "sweep" };
+  const { rerender } = setup([chimeKey("p", before)]);
+  rerender({ red: [chimeKey("p", after)], blocked: [] });
+  await flush();
+  expect(started).toEqual([]);
+});
+
+test("chimeKey tells items, pull requests and sessions apart, and projects too", () => {
+  const keys = [
+    chimeKey("p", 7),
+    chimeKey("p", { session: "project", pr: 7, cwd: "/repo" }),
+    chimeKey("p", { session: "project", pr: 7, cwd: "/other" }),
+    chimeKey("p", { session: "7" }),
+    chimeKey("q", 7),
+  ];
+  expect(new Set(keys).size).toBe(keys.length);
+});
+
+test("with chimes switched off, a new red key plays nothing", async () => {
+  setChimesOn(false);
+  const { rerender } = setup();
+  rerender({ red: ["a"], blocked: ["p"] });
+  await flush();
+  expect(started).toEqual([]);
+  expect(resume).not.toHaveBeenCalled();
 });
