@@ -1140,7 +1140,7 @@ test("the owner has the chat under the queue and a Chat button in the sidebar, w
   serve({ projects: [project("p1", "Alpha")], chat: CHAT });
   render(<App />);
   await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-  expect(screen.getByRole("button", { name: "Chat" }).closest(".sidebar-actions")).not.toBeNull();
+  expect(sidebarChat().closest(".sidebar-actions")).not.toBeNull();
 });
 
 test("with sharing switched off the owner has no chat and no Chat button", async () => {
@@ -1173,7 +1173,7 @@ test("the sidebar's Chat button opens a closed queue to show the chat, and puts 
     const { container } = render(<App />);
     await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
     expect(container.querySelector(".app")!.classList.contains("queue-closed")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    fireEvent.click(sidebarChat());
     expect(container.querySelector(".app")!.classList.contains("queue-closed")).toBe(false);
     expect(localStorage.getItem("queueWidth")).toBe("500");
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
@@ -1188,7 +1188,7 @@ test("the sidebar's Chat button leaves an open queue its width", () =>
     serve({ projects: [project("p1", "Alpha")], chat: CHAT });
     render(<App />);
     await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    fireEvent.click(sidebarChat());
     expect(localStorage.getItem("queueWidth")).toBe("420");
   }));
 
@@ -1199,7 +1199,7 @@ test("where the queue is a drawer, the sidebar's Chat button opens the queue", (
     const { container } = render(<App />);
     await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
     expect(container.querySelector(".app")!.classList.contains("queue-open")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    fireEvent.click(sidebarChat());
     expect(container.querySelector(".app")!.classList.contains("queue-open")).toBe(true);
   }));
 
@@ -1252,3 +1252,6 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }
 });
+
+// The sidebar's Chat button, not the heading of the chat under the queue, which has the same name.
+const sidebarChat = () => screen.getAllByRole("button", { name: "Chat" }).find((b) => b.classList.contains("chat-sidebar-open"))!;
