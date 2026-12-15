@@ -53,7 +53,11 @@
 }
 
 .queue-section h3 {
-  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--queue-bar-h);
+  padding: 0 12px;
   color: var(--muted);
   /* A band in the heading's own colour at 20%. */
   background: color-mix(in srgb, currentColor 20%, transparent);
@@ -92,7 +96,8 @@
 }
 
 /* Archive sits at the bottom of the column; open, the other sections fold up to their headings above it.
-   Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest. */
+   Its growth to fill the column is what lifts its heading: below a flex-grow of 1, the auto margin keeps the rest.
+   That margin is the column's only one, so all spare space sits above Archive and the chat follows it directly. */
 .queue-archive {
   margin-top: auto;
   padding-bottom: 0;
@@ -138,11 +143,6 @@
   padding: 0;
 }
 
-.queue.archive-open .queue-section:not(.queue-archive) h3,
-.queue.archive-open .queue-section-head {
-  padding-bottom: 0;
-}
-
 .queue.archive-open .queue-archive {
   flex-grow: 1;
   border-top: 1px solid var(--border);
@@ -152,28 +152,32 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px 4px 0;
-}
-
-.queue-section-head h3 {
-  padding-bottom: 0;
+  box-sizing: border-box;
+  min-height: var(--queue-bar-h);
+  padding-right: 12px;
 }
 
 /* The Working row's band spans the whole row, its select included. */
 .queue-section-head.queue-heading-working {
-  padding: 4px 12px 4px 0;
   color: var(--ok);
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 .queue-section-head.queue-heading-working h3 {
-  padding-top: 0;
   background: none;
 }
 
 .queue-section-head label {
   color: var(--ok);
   font-size: 12px;
+}
+
+/* Sized to fit inside the bar, so the Working bar is no taller than the others. */
+.queue-section-head select {
+  box-sizing: border-box;
+  height: calc(var(--queue-bar-h) - 4px);
+  padding: 0 2px;
+  line-height: 1;
 }
 
 .queue-section.drop {
