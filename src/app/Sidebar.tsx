@@ -28,6 +28,19 @@ function accountTag(project: Project): [string, string] | null {
   const provider = project.account_kind === "deepseek" ? "DeepSeek" : "Claude";
   return [project.account, `On the ${provider} account ${project.account}`];
 }
+// The agent work line among the projects: only those above it get agents. It drags like a project's name.
+function AgentLine({ dragClass }: { dragClass: string | undefined }) {
+  return (
+    <li
+      className={dragClass ? `agent-line ${dragClass}` : "agent-line"}
+      data-id={AGENT_LINE}
+      title="Only the projects above this line get agents. Drag it, or drag a project across it."
+    >
+      <span className="agent-line-label">agent work line</span>
+    </li>
+  );
+}
+
 export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
@@ -194,16 +207,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         >
           {entries.map((id, i) => {
             if (id === AGENT_LINE)
-              return chatFocus ? null : (
-                <li
-                  key={id}
-                  className={dragClass(i) ? `agent-line ${dragClass(i)}` : "agent-line"}
-                  data-id={id}
-                  title="Only the projects above this line get agents. Drag it, or drag a project across it."
-                >
-                  <span className="agent-line-label">agent work line</span>
-                </li>
-              );
+              return chatFocus ? null : <AgentLine key={id} dragClass={dragClass(i)} />;
             const p = active.find((p) => p.id === id)!;
             return chatFocus && !chatFocus.projects.includes(p.id) ? null : (
               <ProjectRow

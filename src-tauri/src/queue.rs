@@ -907,6 +907,11 @@ pub fn working_limit(c: &rusqlite::Connection, project: &str, max: usize) -> Res
     Ok(saved.and_then(|v| v.parse().ok()).map_or(max, |n: usize| n.min(max)))
 }
 
+/// Each project's `working_limit` among `ids`, by id.
+fn working_limits<'a>(c: &rusqlite::Connection, ids: &'a [String], max: usize) -> Result<HashMap<&'a str, usize>, String> {
+    ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, max)?))).collect()
+}
+
 /// Saves project `project`'s limit, clamped to `max`; 0 starts none of its items.
 pub fn set_working_limit(c: &rusqlite::Connection, project: &str, n: usize, max: usize) -> Result<(), String> {
     db::set_setting(c, &db::working_limit_key(project), &n.min(max).to_string())
@@ -1039,7 +1044,7 @@ pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str, files: &dyn
     }
     let ids = agent_projects(c, &projects)?;
     let total = agents_at_once(c)?;
-    let limits: HashMap<&str, usize> = ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, total)?))).collect::<Result<_, String>>()?;
+    let limits = working_limits(c, &ids, total)?;
     let limit = |p: &str| limits.get(p).copied().unwrap_or(total);
     let holder = holding_project(&ids, &items, project, &limit, total, files);
     Ok(holder.and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| Ahead::Waits(p.name, n))))
@@ -1136,7 +1141,7 @@ fn step(app: &AppHandle) -> Result<(), String> {
     let ids = with_db(&db, |c| agent_projects(c, &projects))?;
     let items = with_db(&db, db::all_queue_items)?;
     let total = with_db(&db, agents_at_once)?;
-    let limits: HashMap<&str, usize> = with_db(&db, |c| ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, total)?))).collect())?;
+    let limits = with_db(&db, |c| working_limits(c, &ids, total))?;
     let forced: Vec<i64> = {
         let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
