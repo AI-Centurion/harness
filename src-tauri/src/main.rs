@@ -279,6 +279,8 @@ fn main() {
             commands::shared::list_chats,
             commands::shared::new_chat,
             commands::shared::set_chat_context,
+            commands::shared::start_vote,
+            commands::shared::cast_vote,
             commands::shared::send_chat_to_claude,
             commands::shared::end_chat,
             commands::settings::get_settings,

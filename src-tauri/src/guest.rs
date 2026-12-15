@@ -47,6 +47,8 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("save_attachment", Open),
     ("chat_messages", Chat),
     ("post_chat", Chat),
+    ("start_vote", Chat),
+    ("cast_vote", Chat),
     ("list_chats", List),
     ("list_projects", List),
     ("list_all_queue", List),

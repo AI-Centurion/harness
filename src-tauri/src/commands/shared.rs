@@ -222,12 +222,13 @@ fn known_projects(c: &Connection, projects: &[String]) -> Result<Vec<String>, St
     Ok(projects.to_vec())
 }
 
-/// Chat `chat` with its messages and the people invited to it.
+/// Chat `chat` with its messages, the people invited to it and its votes still open.
 #[derive(Debug, Serialize)]
 pub(crate) struct ChatState {
     chat: shared::Chat,
     messages: Vec<ChatMessage>,
     invites: Vec<shared::Invite>,
+    votes: Vec<shared::OpenVote>,
 }
 
 #[tauri::command(async)]
@@ -235,11 +236,15 @@ pub(crate) fn chat_messages(db: State<Db>, chat: i64) -> Result<ChatState, Strin
     with_db(&db, |c| chat_in(c, chat))
 }
 
+/// Closes the chat's votes whose time is up first, so everyone polling sees their results; no timer is needed.
 fn chat_in(c: &Connection, chat: i64) -> Result<ChatState, String> {
+    let open = shared::open_chat(c, chat)?;
+    shared::close_due_votes(c, chat)?;
     Ok(ChatState {
-        chat: shared::open_chat(c, chat)?,
+        chat: open,
         messages: shared::chat(c, chat)?,
         invites: shared::invites(c, chat)?,
+        votes: shared::open_votes(c, chat)?,
     })
 }
 
@@ -291,6 +296,31 @@ pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<
     Ok(posted)
 }
 
+/// Puts the question on chat `chat`'s line `message_id` to a vote among `choices`, closing after `minutes`; every
+/// person in the chat is asked to vote (chat.tsx `VotePopup`).
+#[tauri::command]
+pub(crate) async fn start_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, chat: i64, message_id: i64, choices: Vec<String>, minutes: i64) -> Result<shared::OpenVote, String> {
+    let owner = crate::remote::owner(&app).await;
+    let by = author_for(caller, owner.clone());
+    with_db(&db, |c| shared::start_vote(c, chat, message_id, &choices, minutes, &by.login, &by.name, &owner_name(owner)))
+}
+
+/// Casts the caller's vote for `choice` in chat `chat`'s vote `vote_id`, and closes the vote once everyone in the chat
+/// has voted.
+#[tauri::command]
+pub(crate) async fn cast_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, chat: i64, vote_id: i64, choice: String) -> Result<(), String> {
+    let by = author_for(caller, crate::remote::owner(&app).await);
+    with_db(&db, |c| vote(c, &by, chat, vote_id, &choice))
+}
+
+fn vote(c: &Connection, by: &Caller, chat: i64, id: i64, choice: &str) -> Result<(), String> {
+    shared::cast_ballot(c, chat, id, &by.login, &by.name, choice)?;
+    if shared::everyone_voted(c, chat, id)? {
+        shared::close_vote(c, chat, id, false)?;
+    }
+    Ok(())
+}
+
 /// What chat line `message` sends into a conversation: its text, then who wrote it and that the owner sent it.
 fn forwarded(message: &ChatMessage, owner: &str) -> String {
     format!("{}\n\n— {} · sent by {owner}", message.text, message.name)
@@ -304,8 +334,9 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
     super::terminals::send_to_pane(app, pane, text).await
 }
 
-/// Ends chat `chat`: stops its Claude, then deletes its messages, invites and context (db/shared.rs `end_chat`). The
-/// owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into the ended chat.
+/// Ends chat `chat`: stops its Claude, then deletes its messages, votes, invites and context (db/shared.rs
+/// `end_chat`). The owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into
+/// the ended chat.
 #[tauri::command]
 pub(crate) async fn end_chat(app: AppHandle, db: State<'_, Db>, chat: i64) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::chat::stop(&app, chat)).await.map_err(|e| e.to_string())??;

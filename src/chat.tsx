@@ -2,11 +2,11 @@
 // the projects in its context, and has its own Claude, which reads only those projects (tools/chat.rs); the people
 // invited to it read only those projects too (guest.rs). Under the queue on a desktop, and a drawer on the phone or
 // where no queue shows; the phone's top bar opens it.
-import { createContext, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type FormEvent, type MouseEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { ChatContextDialog, InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
-import { TalkIcon } from "./icons";
+import { TalkIcon, VoteIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, Markdown, splitImages } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
@@ -31,10 +31,17 @@ export type ChatMessage = {
   name: string;
   text: string;
   at: string;
-  kind: "message" | "claude" | "added";
+  kind: "message" | "claude" | "added" | "vote";
+  // The result a `vote` line shows.
+  vote: VoteResult | null;
 };
+// A question put to a vote and not yet closed: `message_id` is its chat line, `name` who started it, and `voted` the
+// logins of those who have voted.
+export type OpenVote = { id: number; message_id: number; question: string; choices: string[]; name: string; ends_at: string; voted: string[] };
+// How a vote ended: each choice with the names of those who chose it and, when the time ran out first, who did not vote.
+export type VoteResult = { question: string; timed_out: boolean; tallies: { choice: string; voters: string[] }[]; missed: string[] };
 export type Invite = { login: string; name: string; added_at: string };
-export type Chat = { chat: ChatInfo; messages: ChatMessage[]; invites: Invite[] };
+export type Chat = { chat: ChatInfo; messages: ChatMessage[]; invites: Invite[]; votes: OpenVote[] };
 // A project as the chat names it.
 export type ChatProject = { id: string; name: string };
 
@@ -147,6 +154,20 @@ export function hhmm(iso: string) {
   return Number.isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// Whether a chat line asks something: its text, less any code, ends with a question mark.
+export const looksLikeQuestion = (text: string) => text.replace(/```[\s\S]*?```|`[^`\n]*`/g, "").trim().endsWith("?");
+
+// "1 vote", "2 votes".
+export const votes = (n: number) => `${n} ${n === 1 ? "vote" : "votes"}`;
+
+// The most choices a vote offers and its longest time limit in minutes (db/shared.rs MAX_CHOICES, MAX_VOTE_MINUTES).
+const MAX_CHOICES = 10;
+const MAX_VOTE_MINUTES = 24 * 60;
+
+// A question line's Vote button asks VotePopup to show that vote again after Not now.
+export const VOTE_EVENT = "harness-vote";
+const showVote = (id: number) => dispatchEvent(new CustomEvent(VOTE_EVENT, { detail: id }));
+
 // `text` with each queue item number (T103) outside code made a link to the item.
 export function withQueueLinks(text: string) {
   return text
@@ -254,6 +275,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const [inviting, setInviting] = useState(false);
   // The context dialog: `new` to start a chat, `edit` to change the open one's projects.
   const [choosing, setChoosing] = useState<"new" | "edit" | null>(null);
+  const [voting, setVoting] = useState<ChatMessage | null>(null);
   const ending = useDialogButton();
   const { height, setHeight, save } = useChatHeight();
   const open = drawer || shared.fold.open;
@@ -346,7 +368,19 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         {/* Again once a message's image has loaded, as it makes the list taller. */}
         <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
           {messages.map((m) => (
-            <ChatLine key={m.id} m={m} tone={tone(m.author, invites)} owner={owner} ownerName={ownerName(me)} shown={shown} busy={busy} onForward={() => forward(m)} />
+            <ChatLine
+              key={m.id}
+              m={m}
+              tone={tone(m.author, invites)}
+              owner={owner}
+              ownerName={ownerName(me)}
+              shown={shown}
+              busy={busy}
+              vote={chat?.votes.find((v) => v.message_id === m.id)}
+              login={me.login}
+              onForward={() => forward(m)}
+              onStartVote={() => setVoting(m)}
+            />
           ))}
         </ol>
         {current && (
@@ -370,6 +404,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         />
       )}
       {ending.open && current && <EndChatDialog title={current.title} onEnd={end} onClose={ending.close} />}
+      {voting && <StartVoteDialog m={voting} onStarted={reload} onClose={() => setVoting(null)} />}
+      {!drawer && <VotePopup chat={chat} reload={reload} />}
     </section>
   );
 }
@@ -453,11 +489,193 @@ function EndChatDialog({ title, onEnd, onClose }: { title: string; onEnd: () => 
   );
 }
 
-function ChatLine({ m, tone, owner, ownerName, shown, busy, onForward }: { m: ChatMessage; tone: string; owner: boolean; ownerName: string; shown: ShownPane | null; busy: boolean; onForward: () => void }) {
+// A dialog's call to the back end: while it runs `busy`; when it works, `done` and the dialog closes; when it fails,
+// the dialog stays open with the `error`.
+function useDialogCall(dialog: RefObject<HTMLDialogElement | null>, done: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function call(cmd: string, args: Record<string, unknown>) {
+    setBusy(true);
+    try {
+      await invoke(cmd, args);
+      done();
+      dialog.current?.close();
+    } catch (err) {
+      setError(String(err));
+      setBusy(false);
+    }
+  }
+  return { busy, error, call };
+}
+
+// The question put to a vote, its choices, which start as two empty rows, and the time limit. It stays open with the
+// error when the vote cannot start.
+function StartVoteDialog({ m, onStarted, onClose }: { m: ChatMessage; onStarted: () => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [choices, setChoices] = useState(["", ""]);
+  const [minutes, setMinutes] = useState("5");
+  const { busy, error, call } = useDialogCall(dialog, onStarted);
+  useEffect(() => dialog.current?.showModal(), []);
+  const ready = choices.every((c) => c.trim()) && Number(minutes) >= 1;
+  function start(e: FormEvent) {
+    e.preventDefault();
+    call("start_vote", { chat: m.chat_id, messageId: m.id, choices, minutes: Number(minutes) });
+  }
+  return (
+    <dialog ref={dialog} className="connect vote-start" aria-labelledby="vote-start-title" onClose={onClose}>
+      <form onSubmit={start}>
+        <h2 id="vote-start-title">Put this question to a vote</h2>
+        <p className="vote-question">{m.text}</p>
+        <fieldset className="vote-choices">
+          <legend>Choices</legend>
+          {choices.map((c, i) => (
+            <div key={i} className="vote-choice-row">
+              <input aria-label={`Choice ${i + 1}`} value={c} onChange={(e) => setChoices(choices.map((old, j) => (j === i ? e.target.value : old)))} />
+              <button type="button" aria-label={`Remove choice ${i + 1}`} disabled={choices.length <= 2} onClick={() => setChoices(choices.filter((_, j) => j !== i))}>
+                ×
+              </button>
+            </div>
+          ))}
+          <button type="button" className="vote-add" disabled={choices.length >= MAX_CHOICES} onClick={() => setChoices([...choices, ""])}>
+            Add a choice
+          </button>
+        </fieldset>
+        <label className="vote-minutes">
+          Time limit
+          <input type="number" min={1} max={MAX_VOTE_MINUTES} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          minutes
+        </label>
+        {error && (
+          <p className="chat-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="settings-row settings-actions">
+          <button type="button" className="close" onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
+          <button className="close" data-primary disabled={busy || !ready}>
+            {busy ? "Starting…" : "Start vote"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+// Asks this window's person to vote, one open vote at a time, in each of the open tab's chat's votes they have not voted in. Not now, or Escape, puts
+// a vote aside until its line's Vote button is pressed (VOTE_EVENT).
+export function VotePopup({ chat, reload }: { chat: Chat | null; reload: () => void }) {
+  const me = useMe();
+  const [aside, setAside] = useState<number[]>([]);
+  useEffect(() => {
+    const show = (e: Event) => setAside((ids) => ids.filter((id) => id !== (e as CustomEvent<number>).detail));
+    addEventListener(VOTE_EVENT, show);
+    return () => removeEventListener(VOTE_EVENT, show);
+  }, []);
+  const vote = chat?.votes.find((v) => !v.voted.includes(me.login) && !aside.includes(v.id));
+  return chat && vote ? <VoteDialog key={vote.id} chat={chat.chat.id} vote={vote} onVoted={reload} onClose={() => setAside((ids) => [...ids, vote.id])} /> : null;
+}
+
+function VoteDialog({ chat, vote, onVoted, onClose }: { chat: number; vote: OpenVote; onVoted: () => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { busy, error, call } = useDialogCall(dialog, onVoted);
+  useEffect(() => dialog.current?.showModal(), []);
+  const cast = (choice: string) => call("cast_vote", { chat, voteId: vote.id, choice });
+  return (
+    <dialog ref={dialog} className="connect vote-popup" aria-labelledby="vote-title" onClose={onClose}>
+      <h2 id="vote-title">{vote.name} asks you to vote</h2>
+      <p className="vote-question">{vote.question}</p>
+      <div className="vote-buttons">
+        {vote.choices.map((choice) => (
+          <button key={choice} type="button" disabled={busy} onClick={() => cast(choice)}>
+            {choice}
+          </button>
+        ))}
+      </div>
+      <p className="muted">The vote ends at {hhmm(vote.ends_at)}, or once everyone has voted.</p>
+      {error && (
+        <p className="chat-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" disabled={busy} onClick={() => dialog.current?.close()}>
+          Not now
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+// A question line's vote: while one is open, when it ends and, for whoever has not voted, a button to vote; else, on a
+// line that asks something, the icon that puts it to a vote.
+function LineVote({ m, vote, login, onStart }: { m: ChatMessage; vote: OpenVote | undefined; login: string; onStart: () => void }) {
+  if (vote)
+    return (
+      <span className="chat-vote-open">
+        Voting until {hhmm(vote.ends_at)}
+        {!vote.voted.includes(login) && (
+          <button type="button" onClick={() => showVote(vote.id)}>
+            Vote
+          </button>
+        )}
+      </span>
+    );
+  if (!looksLikeQuestion(m.text)) return null;
+  return (
+    <button type="button" className="chat-vote-start" title="Click to put this question to a vote" aria-label="Put this question to a vote" onClick={onStart}>
+      <VoteIcon />
+    </button>
+  );
+}
+
+// A closed vote's result: the question, then each choice with its count and who chose it, then who did not vote.
+function VoteLine({ m, name }: { m: ChatMessage; name: ReactNode }) {
+  const v = m.vote;
+  return (
+    <li className="chat-line chat-vote">
+      <div className="chat-meta">
+        {name} <span>vote result · {v?.timed_out ? "time ran out" : "everyone voted"}</span> <time dateTime={m.at}>{hhmm(m.at)}</time>
+      </div>
+      {v && (
+        <>
+          <p className="vote-question">{v.question}</p>
+          <ul className="vote-tallies">
+            {v.tallies.map((t) => (
+              <li key={t.choice}>
+                <span className="vote-choice">{t.choice}</span> <span className="vote-count">{votes(t.voters.length)}</span> {t.voters.length > 0 && <span className="muted">{t.voters.join(", ")}</span>}
+              </li>
+            ))}
+          </ul>
+          {v.missed.length > 0 && <p className="vote-missed muted">Did not vote: {v.missed.join(", ")}</p>}
+        </>
+      )}
+    </li>
+  );
+}
+
+type ChatLineProps = {
+  m: ChatMessage;
+  tone: string;
+  owner: boolean;
+  ownerName: string;
+  shown: ShownPane | null;
+  busy: boolean;
+  // The open vote on this line, if any, and the login of this window's person.
+  vote: OpenVote | undefined;
+  login: string;
+  onForward: () => void;
+  onStartVote: () => void;
+};
+
+function ChatLine({ m, tone, owner, ownerName, shown, busy, vote, login, onForward, onStartVote }: ChatLineProps) {
+  const name = <span className={`chat-name tone-${tone}`}>{m.name}</span>;
+  if (m.kind === "vote") return <VoteLine m={m} name={name} />;
   return (
     <li className={`chat-line chat-${m.kind}`}>
       <div className="chat-meta">
-        <span className={`chat-name tone-${tone}`}>{m.name}</span> <time dateTime={m.at}>{hhmm(m.at)}</time>
+        {name} <time dateTime={m.at}>{hhmm(m.at)}</time> <LineVote m={m} vote={vote} login={login} onStart={onStartVote} />
       </div>
       <ChatText text={m.text} />
       {m.kind === "claude" &&
@@ -492,17 +710,23 @@ function ChatText({ text }: { text: string }) {
 }
 
 // The chat as a drawer from the right, and Back to chat after a link out of it (the phone shows that button only).
+// The vote popup shows whether the drawer is open or not.
 export function ChatDrawer({ shared, projects, selected, onProject }: { shared: SharedChatState; projects: ChatProject[]; selected?: string | null; onProject: (id: string) => void }) {
-  if (shared.open)
-    return (
-      <>
-        <div className="chat-backdrop" onClick={() => shared.setOpen(false)} />
-        <SharedChat shared={shared} projects={projects} selected={selected} drawer onProject={onProject} />
-      </>
-    );
-  return shared.back ? (
-    <button className="back-to-chat" onClick={shared.reopen}>
-      ‹ Back to chat
-    </button>
-  ) : null;
+  return (
+    <>
+      {shared.open ? (
+        <>
+          <div className="chat-backdrop" onClick={() => shared.setOpen(false)} />
+          <SharedChat shared={shared} projects={projects} selected={selected} drawer onProject={onProject} />
+        </>
+      ) : (
+        shared.back && (
+          <button className="back-to-chat" onClick={shared.reopen}>
+            ‹ Back to chat
+          </button>
+        )
+      )}
+      <VotePopup chat={shared.chat} reload={shared.reload} />
+    </>
+  );
 }

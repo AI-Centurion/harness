@@ -323,7 +323,7 @@ test("with no field to read a caret from, the words go after the draft", () => {
 // The Queue jump chat, open under the queue.
 function chat() {
   const info = CHATS[0].info;
-  const shared = { list: { chats: [info], sharing: true }, current: info, chat: { chat: info, messages: CHATS[0].messages, invites: [] }, fold: { open: true, toggle: () => {} }, reload: () => {} } as unknown as SharedChatState;
+  const shared = { list: { chats: [info], sharing: true }, current: info, chat: { chat: info, messages: CHATS[0].messages, invites: [], votes: [] }, fold: { open: true, toggle: () => {} }, reload: () => {} } as unknown as SharedChatState;
   return render(
     <MeContext.Provider value={OWNER_ME}>
       <SharedChat shared={shared} projects={[]} onProject={() => {}} />

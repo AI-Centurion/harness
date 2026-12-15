@@ -135,7 +135,7 @@ fn verdicts_follow_the_label_and_access() {
     assert!(refused(verdict("add_queue_item", Access::Read)));
     assert!(refused(verdict("get_settings", Access::Read)));
     assert_eq!(verdict("save_seen", Access::Read), Skip);
-    for cmd in ["post_chat", "list_chats", "chat_messages"] {
+    for cmd in ["post_chat", "list_chats", "chat_messages", "start_vote", "cast_vote"] {
         assert_eq!(verdict(cmd, Access::Read), Run, "{cmd}");
         assert_eq!(verdict(cmd, Access::Full), Run, "{cmd}");
     }

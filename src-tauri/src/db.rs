@@ -373,9 +373,20 @@ const MIGRATIONS: &[&str] = &[
     CREATE TRIGGER queue_items_group AFTER INSERT ON queue_items WHEN NEW.group_id IS NULL BEGIN
         UPDATE queue_items SET group_id = NEW.id WHERE id = NEW.id;
     END;",
+    // A chat question put to a vote (db/shared.rs `start_vote`): `message_id` is the question's line, `choices` a JSON
+    // array, `started_by` the login of who started it and `name` theirs, `owner_name` the owner's name at the start,
+    // for naming the owner among those who did not vote. Each person in the chat casts one ballot. When the vote
+    // closes, `result` holds its JSON (`VoteResult`) and a chat line of kind `vote` with `vote_id` shows it.
+    "CREATE TABLE chat_votes (id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL, question TEXT NOT NULL,
+        choices TEXT NOT NULL, started_by TEXT NOT NULL, name TEXT NOT NULL, owner_name TEXT NOT NULL,
+        ends_at TEXT NOT NULL, closed_at TEXT, result TEXT);
+    CREATE TABLE chat_ballots (vote_id INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, choice TEXT NOT NULL,
+        UNIQUE (vote_id, login));
+    ALTER TABLE chat_messages ADD COLUMN vote_id INTEGER;",
     // Several chats at once (db/shared.rs `Chat`), each with the projects its guests and its Claude may read
     // (`chat_projects`); an invite and a message belong to one chat. An ended chat keeps its row, with `ended_at`, so
-    // its id is never given to another. The one chat there was becomes chat 1, if anything was in it.
+    // its id is never given to another. The one chat there was becomes chat 1, if anything was in it, and a vote
+    // belongs to its question's chat.
     "CREATE TABLE chats (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at TEXT NOT NULL, ended_at TEXT, view TEXT, view_seq INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE chat_projects (chat_id INTEGER NOT NULL, project TEXT NOT NULL, PRIMARY KEY (chat_id, project));
     INSERT INTO chats (id, title, created_at)
@@ -386,7 +397,8 @@ const MIGRATIONS: &[&str] = &[
     INSERT INTO invites_new (chat_id, login, name, added_at) SELECT 1, login, name, added_at FROM invites;
     DROP TABLE invites;
     ALTER TABLE invites_new RENAME TO invites;
-    ALTER TABLE chat_messages ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 1;",
+    ALTER TABLE chat_messages ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE chat_votes ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 1;",
     // Nothing is delivered to Claude any more: each chat's Claude reads its projects with tools (tools.rs). The lines
     // that told of deliveries and withdrawals go with them.
     "DELETE FROM chat_messages WHERE kind IN ('delivery', 'withdrawn');

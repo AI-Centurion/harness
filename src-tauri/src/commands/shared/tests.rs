@@ -165,3 +165,32 @@ fn a_context_is_changed_only_for_an_open_chat_and_known_projects() {
     assert_eq!(shared::chat_projects(&c, chat).unwrap(), [b.clone()]);
     assert!(change_context(&c, 99, &[a]).unwrap_err().contains("No chat 99"));
 }
+
+#[test]
+fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
+    let c = crate::db::open(":memory:").unwrap();
+    let chat = start_chat(&c, "Release", &[]).unwrap().id;
+    shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
+    let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
+    let opened = shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    let will = author_for(None, Some(will()));
+    vote(&c, &will, chat, opened.id, "Yes").unwrap();
+    assert_eq!(chat_in(&c, chat).unwrap().votes.len(), 1);
+    vote(&c, &daniel(), chat, opened.id, "No").unwrap();
+    let state = chat_in(&c, chat).unwrap();
+    assert!(state.votes.is_empty());
+    assert_eq!(state.messages.last().unwrap().kind, "vote");
+    assert!(vote(&c, &daniel(), chat, opened.id, "No").unwrap_err().contains("ended"));
+}
+
+#[test]
+fn the_chat_closes_votes_whose_time_is_up() {
+    let c = crate::db::open(":memory:").unwrap();
+    let chat = start_chat(&c, "Release", &[]).unwrap().id;
+    let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
+    shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    c.execute("UPDATE chat_votes SET ends_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
+    let state = chat_in(&c, chat).unwrap();
+    assert!(state.votes.is_empty());
+    assert_eq!(state.messages.last().unwrap().vote.as_ref().unwrap().missed, ["Will"]);
+}

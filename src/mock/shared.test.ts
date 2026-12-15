@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Chat, ChatInfo, ChatList, ChatMessage } from "../chat";
+import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote } from "../chat";
 import type { Person } from "../sharing";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./shared";
 
@@ -66,9 +66,9 @@ test("each chat has its own messages and invites, and a post goes to the chat na
   const chat = (id: number) => answer.chat_messages({ chat: id }) as Chat;
   expect(chat(1).invites.map((i) => [i.login, i.name])).toEqual([["daniel@adeptmind.ai", "Daniel"], ["priya@adeptmind.ai", "Priya"]]);
   expect(chat(2).messages).toHaveLength(1);
-  expect(answer.post_chat({ chat: 2, text: "hello" })).toMatchObject({ id: 6, chat_id: 2, author: "daniel@adeptmind.ai", name: "Daniel", text: "hello", kind: "message" });
+  expect(answer.post_chat({ chat: 2, text: "hello" })).toMatchObject({ id: 9, chat_id: 2, author: "daniel@adeptmind.ai", name: "Daniel", text: "hello", kind: "message" });
   expect(chat(2).messages.map((m: ChatMessage) => m.text)).toEqual(["@Claude which pull requests in the billing API are still open?", "hello"]);
-  expect(chat(1).messages).toHaveLength(4);
+  expect(chat(1).messages).toHaveLength(7);
   expect(answer.send_chat_to_claude({ id: 2, pane: "%3" })).toBeUndefined();
   expect(CHATS[1].messages).toHaveLength(1);
 });
@@ -80,4 +80,26 @@ test("ending a chat removes it and leaves the others", () => {
   expect((answer.list_chats({}) as ChatList).chats.map((c) => c.id)).toEqual([2, 3]);
   expect(() => answer.chat_messages({ chat: 1 })).toThrow("No chat 1");
   expect(CHATS).toHaveLength(3);
+});
+
+test("a vote started in a chat asks for ballots and posts its result in that chat once the owner and everyone invited to it has voted", () => {
+  const s = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
+  const answer = sharedAnswers(s);
+  const chat = (id: number) => answer.chat_messages({ chat: id }) as Chat;
+  expect(() => answer.start_vote({ chat: 1, messageId: 8, choices: ["A", "B"], minutes: 5 })).toThrow("already");
+  const vote = answer.start_vote({ chat: 1, messageId: 6, choices: ["Yes", "No"], minutes: 5 }) as OpenVote;
+  expect(vote).toMatchObject({ id: 3, message_id: 6, question: "Ship the fix behind a flag first?", choices: ["Yes", "No"], name: "Will", voted: [] });
+  expect(answer.start_vote({ chat: 2, messageId: 99, choices: ["Yes", "No"], minutes: 5 })).toMatchObject({ id: 4, question: "" });
+  expect(() => answer.cast_vote({ chat: 2, voteId: vote.id, choice: "Yes" })).toThrow("ended");
+  answer.cast_vote({ chat: 1, voteId: vote.id, choice: "Yes" });
+  s.me = GUEST_ME;
+  answer.cast_vote({ chat: 1, voteId: vote.id, choice: "No" });
+  expect(chat(1).votes.some((v) => v.id === vote.id)).toBe(true);
+  s.me = { ...GUEST_ME, login: "priya@adeptmind.ai", name: "Priya" };
+  answer.cast_vote({ chat: 1, voteId: vote.id, choice: "Yes" });
+  expect(chat(1).votes.some((v) => v.id === vote.id)).toBe(false);
+  expect(chat(1).messages.at(-1)).toMatchObject({ chat_id: 1, kind: "vote", vote: { question: "Ship the fix behind a flag first?", timed_out: false, tallies: [{ choice: "Yes", voters: ["Will", "Priya"] }, { choice: "No", voters: ["Daniel"] }], missed: [] } });
+  expect(chat(2).votes.map((v) => v.id)).toEqual([4]);
+  expect(() => answer.cast_vote({ chat: 1, voteId: vote.id, choice: "Yes" })).toThrow("ended");
+  expect(CHATS[0].votes).toHaveLength(1);
 });

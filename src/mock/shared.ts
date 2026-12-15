@@ -1,11 +1,11 @@
 // The mock back end's answers about sharing Harness (src/sharing.ts): who the window is, the people on the tailnet,
 // the owner's devices and the chats. Invites, chats and answers to devices change the scenario's copy, so the dialogs
 // can be tried.
-import type { Chat, ChatInfo, ChatList, ChatMessage } from "../chat";
+import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote, VoteResult } from "../chat";
 import type { Devices, Person, Whoami } from "../sharing";
 
-// A chat as the mock keeps it: what list_chats gives, its messages, and the logins invited to it.
-export type MockChat = { info: ChatInfo; messages: ChatMessage[]; invited: string[] };
+// A chat as the mock keeps it: what list_chats gives, its messages, the logins invited to it, and its open votes.
+export type MockChat = { info: ChatInfo; messages: ChatMessage[]; invited: string[]; votes: OpenVote[] };
 export type Shared = { me: Whoami; people: Person[]; devices: Devices; chats: MockChat[]; sharing: boolean };
 
 export const OWNER_ME: Whoami = { access: "full", name: "Will", login: "owner", owner: "Will", mac: "wills-mbp" };
@@ -26,7 +26,7 @@ export const DEVICES: Devices = {
 };
 
 const info = (id: number, title: string, projects: string[]): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", projects, view: null, view_seq: 0 });
-const line = (id: number, chat: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message"): ChatMessage => ({
+const line = (id: number, chat: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message", vote: VoteResult | null = null): ChatMessage => ({
   id,
   chat_id: chat,
   author,
@@ -34,7 +34,21 @@ const line = (id: number, chat: number, author: string, name: string, at: string
   text,
   at: `2026-12-01T${at}:00Z`,
   kind,
+  vote,
 });
+
+// In the queue jump chat, a vote the time limit ended before Daniel voted, and one still open that the owner and
+// Daniel have voted in.
+const FLAG_VOTE: VoteResult = {
+  question: "Ship the fix behind a flag first?",
+  timed_out: true,
+  tallies: [
+    { choice: "Yes", voters: ["Will", "Priya"] },
+    { choice: "No", voters: [] },
+  ],
+  missed: ["Daniel"],
+};
+const OPEN_VOTE: OpenVote = { id: 2, message_id: 8, question: "Should the finished row fade out instead of sliding?", choices: ["Fade", "Slide", "Leave it"], name: "Will", ends_at: "2026-12-01T11:05:00Z", voted: ["owner", "daniel@adeptmind.ai"] };
 
 // Three chats: about the queue jump in Harness (Daniel and Priya invited), the billing launch across Harness and the
 // billing API (Daniel invited), and the marketing site's copy (nobody yet). Daniel, the guest scenario, is in the first two.
@@ -46,15 +60,20 @@ export const CHATS: MockChat[] = [
       line(2, 1, "claude", "Claude", "10:49", "The rows in T103 already have stable keys, so React doesn't remount them. The jump comes from the list sorting again while the finished row is still sliding out. `keepOrderUntilGone` holds the old order until that row is gone.", "claude"),
       line(3, 1, "priya@adeptmind.ai", "Priya", "10:50", "Two finishing at once happens every morning when the overnight items land. I'd like that test too."),
       line(4, 1, "owner", "Will", "10:51", "Good, I'll ask for that test."),
+      line(6, 1, "daniel@adeptmind.ai", "Daniel", "10:52", FLAG_VOTE.question),
+      line(7, 1, "owner", "Will", "10:57", "", "vote", FLAG_VOTE),
+      line(8, 1, "priya@adeptmind.ai", "Priya", "10:58", OPEN_VOTE.question),
     ],
     invited: ["daniel@adeptmind.ai", "priya@adeptmind.ai"],
+    votes: [OPEN_VOTE],
   },
   {
     info: info(2, "Billing launch", ["harness", "api"]),
     messages: [line(5, 2, "owner", "Will", "11:02", "@Claude which pull requests in the billing API are still open?")],
     invited: ["daniel@adeptmind.ai"],
+    votes: [],
   },
-  { info: info(3, "Site copy", ["site"]), messages: [], invited: [] },
+  { info: info(3, "Site copy", ["site"]), messages: [], invited: [], votes: [] },
 ];
 
 // The projects of the chats `login` is invited to, in the order the chats list them.
@@ -75,6 +94,13 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   };
   const visible = () => (s.me.access === "guest" ? s.chats.filter((c) => c.invited.includes(s.me.login)) : s.chats);
   const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
+  const post = (chat: MockChat, text: string, kind: ChatMessage["kind"], vote: VoteResult | null = null) => {
+    const m: ChatMessage = { id: nextId(s.chats.flatMap((c) => c.messages.map((m) => m.id))), chat_id: chat.info.id, author: s.me.login, name: s.me.name, text, at: new Date().toISOString(), kind, vote };
+    chat.messages.push(m);
+    return m;
+  };
+  // The ballots cast in the mock, by vote; a vote closes once the owner and everyone invited to its chat has voted.
+  const ballots = new Map<number, { name: string; choice: string }[]>();
   return {
     whoami: () => s.me,
     tailnet_people: (a) => s.people.map((p) => ({ ...p, invited: find(a).invited.includes(p.login) })),
@@ -95,7 +121,7 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     list_chats: (): ChatList => ({ chats: visible().map((c) => c.info), sharing: s.sharing }),
     new_chat: (a) => {
       const id = nextId(s.chats.map((c) => c.info.id));
-      const chat: MockChat = { info: info(id, String(a.title).trim() || `Chat ${id}`, a.projects as string[]), messages: [], invited: [] };
+      const chat: MockChat = { info: info(id, String(a.title).trim() || `Chat ${id}`, a.projects as string[]), messages: [], invited: [], votes: [] };
       s.chats.push(chat);
       return chat.info;
     },
@@ -107,13 +133,30 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     chat_messages: (a): Chat => {
       const chat = find(a);
       const invites = s.people.filter((p) => chat.invited.includes(p.login)).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" }));
-      return { chat: chat.info, messages: chat.messages, invites };
+      return { chat: chat.info, messages: chat.messages, invites, votes: chat.votes };
     },
-    post_chat: (a) => {
+    post_chat: (a) => post(find(a), String(a.text), "message"),
+    start_vote: (a) => {
       const chat = find(a);
-      const m: ChatMessage = { id: nextId(s.chats.flatMap((c) => c.messages.map((m) => m.id))), chat_id: chat.info.id, author: s.me.login, name: s.me.name, text: String(a.text), at: new Date().toISOString(), kind: "message" };
-      chat.messages.push(m);
-      return m;
+      if (chat.votes.some((v) => v.message_id === a.messageId)) throw "That question is being voted on already.";
+      const question = chat.messages.find((m) => m.id === a.messageId)?.text ?? "";
+      const ends_at = new Date(Date.now() + Number(a.minutes) * 60_000).toISOString();
+      const id = nextId(s.chats.flatMap((c) => c.votes.map((v) => v.id)).concat([...ballots.keys()]));
+      const vote: OpenVote = { id, message_id: Number(a.messageId), question, choices: a.choices as string[], name: s.me.name, ends_at, voted: [] };
+      chat.votes.push(vote);
+      return vote;
+    },
+    cast_vote: (a) => {
+      const chat = find(a);
+      const vote = chat.votes.find((v) => v.id === a.voteId);
+      if (!vote) throw "That vote has ended.";
+      vote.voted.push(s.me.login);
+      const cast = [...(ballots.get(vote.id) ?? []), { name: s.me.name, choice: String(a.choice) }];
+      ballots.set(vote.id, cast);
+      if (!["owner", ...chat.invited].every((login) => vote.voted.includes(login))) return;
+      chat.votes = chat.votes.filter((v) => v !== vote);
+      const tallies = vote.choices.map((choice) => ({ choice, voters: cast.filter((b) => b.choice === choice).map((b) => b.name) }));
+      post(chat, "", "vote", { question: vote.question, timed_out: false, tallies, missed: [] });
     },
     send_chat_to_claude: () => undefined,
     end_chat: (a) => {

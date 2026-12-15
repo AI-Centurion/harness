@@ -256,10 +256,12 @@ pub const LABELS: &[(&str, Label)] = &[
     ("save_project_state", Own),
     ("save_seen", Own),
     ("set_pr_pins", Own),
-    // The chats: everyone in one may read it and post to it, and list the chats they are in.
+    // The chats: everyone in one may read it, post to it, and start and cast votes in it, and list the chats they are in.
+    ("cast_vote", Chat),
     ("chat_messages", Chat),
     ("list_chats", Chat),
     ("post_chat", Chat),
+    ("start_vote", Chat),
     // Changes.
     ("add_finishing_item", Write),
     ("add_important_file", Write),
