@@ -215,6 +215,9 @@ pub const LABELS: &[(&str, Label)] = &[
     ("queue_working_limit", Read),
     ("raw_prompt", Read),
     ("read_attachment", Read),
+    // Saves an image someone adds to a message, chat messages included, so guests may too; remote.rs `attach` runs it
+    // for the raw body and keeps it under attachments::MAX.
+    ("save_attachment", Read),
     ("read_claude_image", Read),
     ("read_file", Read),
     ("read_markdown", Read),
@@ -351,11 +354,10 @@ pub const LABELS: &[(&str, Label)] = &[
     ("add_claude_account", Mac),
     ("remove_claude_account", Mac),
     ("set_claude_account_paused", Mac),
-    // The phone does these another way: the terminal WebSocket, and the `attach` route for the raw body.
+    // The phone does these another way: the terminal WebSocket.
     ("close_terminal", Mac),
     ("open_terminal", Mac),
     ("resize_terminal", Mac),
-    ("save_attachment", Mac),
     ("write_terminal", Mac),
     // First-start setup, at the Mac.
     ("end_setup", Mac),
