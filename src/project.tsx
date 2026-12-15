@@ -4,7 +4,7 @@ import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
 import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
-import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
+import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PencilIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
 import { BranchFileTree, type ChangedFile, FileTree, toggled } from "./files";
@@ -1047,8 +1047,45 @@ function EndWorkerButton({ w, onEnd }: { w: Worker; onEnd?: (w: Worker) => void 
   );
 }
 
-// A queue worker, from Harness's own record of each item's pane and transcript.
-function WorkerRow({ w, unread, selected, onWorker, onEndWorker }: { w: Worker; unread: boolean; selected: boolean; onWorker?: (id: number) => void; onEndWorker?: (w: Worker) => void }) {
+type RenameWorker = (w: Worker, name: string) => Promise<string | null>;
+
+type WorkerRowProps = {
+  w: Worker;
+  unread: boolean;
+  selected: boolean;
+  onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
+};
+
+// A queue worker, from Harness's own record of each item's pane and transcript. A conversation's row can be renamed in
+// place, as a project's name is.
+function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker }: WorkerRowProps) {
+  const [renaming, setRenaming] = useState(false);
+  const renameFocus = useRefocus();
+
+  function stopRenaming() {
+    renameFocus.arm();
+    setRenaming(false);
+  }
+
+  if (renaming)
+    return (
+      <li className="agent-row">
+        <NameField
+          id={`rename-worker-${w.id}`}
+          label="Conversation name"
+          initial={w.label}
+          onSubmit={async (name) => {
+            // The Rename button shows only with onRenameWorker.
+            const err = await onRenameWorker!(w, name);
+            if (!err) stopRenaming();
+            return err;
+          }}
+          onCancel={stopRenaming}
+        />
+      </li>
+    );
   return (
     <li className="agent-row">
       <AgentLine
@@ -1064,6 +1101,11 @@ function WorkerRow({ w, unread, selected, onWorker, onEndWorker }: { w: Worker; 
         onSelect={() => onWorker?.(w.id)}
       />
       <PreviewButtons urls={w.agent_previews} />
+      {w.state === "talking" && onRenameWorker && (
+        <button ref={renameFocus.ref} className="remove" aria-label={`Rename the conversation ${w.label}`} title="Rename this conversation" onClick={() => setRenaming(true)}>
+          <PencilIcon />
+        </button>
+      )}
       {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );
@@ -1078,18 +1120,19 @@ type AgentsGroupProps = {
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
   holdsTree: (path: string | null) => boolean;
   trees: FileTrees;
 };
 
-function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, onEndWorker, holdsTree, trees }: AgentsGroupProps) {
+function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWorker, onEndWorker, onRenameWorker, holdsTree, trees }: AgentsGroupProps) {
   const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
     <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, unread)}>
       <ul>
         {ordered.map((w) => (
           <Fragment key={`worker-${w.id}`}>
-            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} />
+            <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} onRenameWorker={onRenameWorker} />
             {holdsTree(w.worktree) && [
               <li key="tree" className="item tree nested-tree" title={w.worktree!} style={{ viewTransitionName: moveName(w.worktree!) }}>
                 {trees.expandLabel(w.worktree!, baseName(w.worktree!))}
@@ -1307,6 +1350,7 @@ type SessionPanelProps = {
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
   // Keys (`unreadKey`) of what the user has not opened, for the blue dots.
   unread: Set<string>;
   // Its project's id, for the groups' collapsed state.
@@ -1397,6 +1441,7 @@ function SessionPanel(props: SessionPanelProps) {
           openWorker={props.openWorker}
           onWorker={props.onWorker}
           onEndWorker={props.onEndWorker}
+          onRenameWorker={props.onRenameWorker}
           holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
           trees={trees}
         />
@@ -1905,6 +1950,7 @@ function ProjectSessions({
   openWorker,
   onWorker,
   onEndWorker,
+  onRenameWorker,
   onAddFile,
   onRemoveFile,
   onRemoveProjectContext,
@@ -1922,6 +1968,7 @@ function ProjectSessions({
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
   onAddFile: () => void;
   onRemoveFile: (path: string) => void;
   onRemoveProjectContext: (path: string) => void;
@@ -1956,6 +2003,7 @@ function ProjectSessions({
                 openWorker={openWorker}
                 onWorker={onWorker}
                 onEndWorker={onEndWorker}
+                onRenameWorker={onRenameWorker}
               />
             </li>
           ) : (
@@ -2061,6 +2109,7 @@ function ProjectRow({
   openWorker,
   onWorker,
   onEndWorker,
+  onRenameWorker,
   dragClass,
 }: {
   // Set while a project is dragged in the sidebar: "dragging" on it, "drop-before" or "drop-after" where it will land.
@@ -2072,6 +2121,7 @@ function ProjectRow({
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   note: { message: string; error?: true } | null;
   project: Project;
@@ -2210,6 +2260,7 @@ function ProjectRow({
           openWorker={openWorker}
           onWorker={onWorker}
           onEndWorker={onEndWorker}
+          onRenameWorker={onRenameWorker}
           onAddFile={onAddFile}
           onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
           onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}
