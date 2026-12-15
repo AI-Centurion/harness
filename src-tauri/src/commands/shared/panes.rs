@@ -7,6 +7,8 @@ use std::path::Path;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::commands::files::{project_contexts, with_worktrees};
+use crate::commands::prs;
 use crate::db::{self, QueueItem};
 use crate::{files, git, home, with_db, Db};
 
@@ -36,7 +38,7 @@ pub(super) fn snapshot(app: &AppHandle, kind: &str, key: &str) -> Result<Snapsho
         "pr" => pr_snapshot(app, key),
         "branch-diff" => branch_diff_snapshot(key),
         "file" => {
-            let folders = |project: &str| Ok(super::super::files::with_worktrees(super::super::files::project_contexts(&db, project)?));
+            let folders = |project: &str| Ok(with_worktrees(project_contexts(&db, project)?));
             file_snapshot(key, &folders, &home(app)?, &with_db(&db, db::added_files)?)
         }
         "artifact" => artifact_snapshot(key),
@@ -92,9 +94,9 @@ fn pr_key(key: &str) -> Result<(&str, u32), String> {
 /// The pull request a `pr` key names: its saved view, as the pane opens with, else fetched from GitHub.
 fn pr_snapshot(app: &AppHandle, key: &str) -> Result<Snapshot, String> {
     let (cwd, number) = pr_key(key)?;
-    let pr = match super::super::prs::saved_pull_request_diff(app.state::<Db>(), cwd.into(), number)? {
+    let pr = match prs::saved_pull_request_diff(app.state::<Db>(), cwd.into(), number)? {
         Some(pr) => pr,
-        None => super::super::prs::fetch_pr_view(app, cwd, number)?,
+        None => prs::fetch_pr_view(app, cwd, number)?,
     };
     Ok(Snapshot { text: pr_text(&pr), link: pr["url"].as_str().map(String::from) })
 }
@@ -119,6 +121,7 @@ pub(super) fn files_text(files: &Value) -> String {
     files.iter().map(file_text).collect::<Vec<_>>().join("\n\n")
 }
 
+/// One file of a diff, as `git::parse_diff` gives it: its header, then its lines.
 fn file_text(f: &Value) -> String {
     let (path, from) = (f["path"].as_str().unwrap_or_default(), f["from"].as_str().unwrap_or_default());
     let mut out = match f["status"].as_str().unwrap_or_default() {
@@ -198,6 +201,7 @@ fn metrics_snapshot(c: &rusqlite::Connection, project: &str) -> Result<Snapshot,
     Ok(Snapshot { text: metrics_text(&metrics), link: None })
 }
 
+/// `metrics` as JSON, said to cover every archived item.
 pub(super) fn metrics_text(metrics: &db::Metrics) -> String {
     format!("The project's metrics, over every archived item, as JSON:\n\n```json\n{}\n```", serde_json::to_string_pretty(metrics).unwrap_or_default())
 }

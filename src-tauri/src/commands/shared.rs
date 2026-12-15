@@ -257,8 +257,7 @@ fn deliver_log(c: &Connection, by: &Caller, pane: &Pane, log: &[(String, String)
         last_time: &fresh.last_time,
         text: &fresh.text,
     };
-    let id = shared::add_delivery(c, &delivery)?;
-    shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
+    store(c, by, &delivery)
 }
 
 /// Delivers `snapshot` in place of the pane's last, unless that one says the same.
@@ -279,7 +278,12 @@ fn deliver_snapshot(c: &Connection, by: &Caller, pane: &Pane, snapshot: &panes::
         last_time: "",
         text: &snapshot.text,
     };
-    let id = shared::add_delivery(c, &delivery)?;
+    store(c, by, &delivery)
+}
+
+/// Stores `delivery` and posts the line that says `by` made it.
+fn store(c: &Connection, by: &Caller, delivery: &shared::NewDelivery) -> Result<ChatMessage, String> {
+    let id = shared::add_delivery(c, delivery)?;
     shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
 }
 
