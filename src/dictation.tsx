@@ -1,7 +1,7 @@
 // Dictation into a message box, in the Mac app only: WebKit's speech recognition turns speech into text in the draft
 // as the user talks. Nothing is sent; the user reads the draft, edits it and sends it as usual. macOS asks for the
 // microphone and speech recognition the first time (src-tauri/Info.plist gives the reasons it shows).
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type RefObject, useEffect, useRef, useState } from "react";
 import { MicIcon } from "./icons";
 import { isRemote } from "./transport";
 import { usePhone } from "./util";
@@ -136,5 +136,42 @@ export function MicButton({ dictation, disabled }: { dictation: ReturnType<typeo
     <button type="button" className={dictation.listening ? "close mic listening" : "close mic"} aria-pressed={dictation.listening} aria-label={label} title={label} disabled={disabled} onClick={dictation.toggle}>
       <MicIcon />
     </button>
+  );
+}
+
+type TextareaProps = Omit<ComponentProps<"textarea">, "value" | "onChange" | "ref">;
+
+// A multi-line field with the microphone in its top right corner and its own line for dictation errors under it.
+// `box`, when given, is the field's ref, for code that needs the field too (pasted images). Typing, and the field
+// turning read-only or disabled (sending), stops dictation.
+export function DictatedTextarea({ value, onValue, box, ...props }: TextareaProps & { value: string; onValue: (text: string) => void; box?: RefObject<HTMLTextAreaElement | null> }) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  const field = box ?? own;
+  const [error, setError] = useState<string | null>(null);
+  const dictation = useDictation(field, value, onValue, setError);
+  const off = !!props.readOnly || !!props.disabled;
+  useEffect(() => {
+    if (off) dictation.cancel();
+  }, [off]);
+  return (
+    <>
+      <div className={dictation.available ? "dictation with-mic" : "dictation"}>
+        <textarea
+          ref={field}
+          {...props}
+          value={value}
+          onChange={(e) => {
+            dictation.cancel();
+            onValue(e.target.value);
+          }}
+        />
+        <MicButton dictation={dictation} disabled={off} />
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

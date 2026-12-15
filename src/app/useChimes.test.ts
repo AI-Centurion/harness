@@ -1,8 +1,8 @@
 // The chime on a new red count: once for a new red item, twice when a project becomes blocked, never on open, on
 // removal or for anything blue.
 import { renderHook } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
-import { chimeKey, playChime, setChimesOn, useChimes } from "./useChimes";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { chimeKey, playChime, resetChimesForTest, setChimesOn, useChimes } from "./useChimes";
 
 const started: number[] = [];
 const resume = vi.fn(() => Promise.resolve());
@@ -31,6 +31,7 @@ class FakeContext {
 }
 
 beforeEach(() => {
+  resetChimesForTest();
   setChimesOn(true);
   started.length = 0;
   resume.mockClear();
@@ -159,4 +160,100 @@ test("with chimes switched off, a new red key plays nothing", async () => {
   await flush();
   expect(started).toEqual([]);
   expect(resume).not.toHaveBeenCalled();
+});
+
+describe("cooldown", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const elapse = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  test("the first new thing chimes at once", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await settle();
+    expect(tones()).toEqual([880]);
+  });
+
+  test("new things inside 10 s are silent until 10 s, then play one chime", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await settle();
+    rerender({ red: ["a", "b"], blocked: [] });
+    rerender({ red: ["a", "b", "c"], blocked: [] });
+    await elapse(9_000);
+    expect(tones()).toEqual([880]);
+    await elapse(1_000);
+    expect(tones()).toEqual([880, 880]);
+  });
+
+  test("the batch is two-tone when any held thing was a project becoming blocked", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await settle();
+    rerender({ red: ["a"], blocked: ["p"] });
+    rerender({ red: ["a", "b"], blocked: ["p"] });
+    await elapse(10_000);
+    expect(tones()).toEqual([880, 880, 1175]);
+  });
+
+  test("a second cooldown follows the batched chime", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    rerender({ red: ["a", "b"], blocked: [] });
+    await elapse(10_000);
+    rerender({ red: ["a", "b", "c"], blocked: [] });
+    await elapse(9_999);
+    expect(tones()).toHaveLength(2);
+    await elapse(1);
+    expect(tones()).toHaveLength(3);
+  });
+
+  test("a cooldown with nothing new lapses silently, and the next new thing chimes at once", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await elapse(10_000);
+    expect(tones()).toHaveLength(1);
+    rerender({ red: ["a", "b"], blocked: [] });
+    await settle();
+    expect(tones()).toHaveLength(2);
+  });
+
+  test("with the switch off nothing plays and nothing is held", async () => {
+    setChimesOn(false);
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    setChimesOn(true);
+    await elapse(10_000);
+    expect(started).toEqual([]);
+    rerender({ red: ["a", "b"], blocked: [] });
+    await settle();
+    expect(tones()).toEqual([880]);
+  });
+
+  test("turning the switch off during a cooldown drops the held chime", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await settle();
+    rerender({ red: ["a", "b"], blocked: [] });
+    setChimesOn(false);
+    setChimesOn(true);
+    await elapse(10_000);
+    expect(tones()).toEqual([880]);
+  });
+
+  test("a held chime is not played if the switch is off when the cooldown ends", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    rerender({ red: ["a", "b"], blocked: [] });
+    setChimesOn(false);
+    await elapse(10_000);
+    expect(tones()).toEqual([880]);
+  });
+});
+
+test("playChime with the switch off plays nothing", async () => {
+  setChimesOn(false);
+  await playChime(2);
+  expect(started).toEqual([]);
 });

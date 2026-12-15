@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke } from "./transport";
+import { DictatedTextarea } from "./dictation";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
@@ -87,14 +88,14 @@ function NewItemDialog({ project, name, talk, subject, draft, error, onAdd, onCl
       {subject && <p className="chat-subject">{subject}</p>}
       <p className="muted">{talk ? `${TALK_HINT} It works in ${name}.` : `Added to the bottom of the queue of ${name}. Harness then reads a little of the code and writes a ticket for it.`}</p>
       <ImageField state={pictures} disabled={sending} />
-      <textarea
-        ref={box}
+      <DictatedTextarea
+        box={box}
         aria-labelledby="new-item-title"
         placeholder={talk ? "What do you want to ask, or get done?" : "What should be done?"}
         value={text}
         readOnly={sending}
         autoFocus
-        onChange={(e) => setText(e.target.value)}
+        onValue={setText}
         onPaste={pictures.onPaste}
       />
       <div className="add-image-row">
@@ -1350,7 +1351,7 @@ function RevisionBox({ revision: { note, setNote, sending, send } }: { revision:
   return (
     <div className="brief-change">
       <label htmlFor="brief-note">What should change?</label>
-      <textarea id="brief-note" value={note} autoFocus readOnly={sending} onChange={(e) => setNote(e.target.value)}
+      <DictatedTextarea id="brief-note" value={note} autoFocus readOnly={sending} onValue={setNote}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault();
