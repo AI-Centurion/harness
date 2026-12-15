@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
 import { invoke } from "./transport";
 import { ImageIcon } from "./icons";
 import { baseName } from "./util";
@@ -122,19 +122,23 @@ function useImages(box: RefObject<HTMLTextAreaElement | HTMLInputElement | null>
     setImages((list) => list.filter((i) => i.id !== id));
     setNote(null);
   }
-  // Images pasted from the clipboard; text pastes as usual.
-  function onPaste(e: ClipboardEvent) {
-    const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
-    if (!files.length) return;
+  // Adds the images among `files`, and takes the event from the browser when there are any.
+  function addImageFiles(files: FileList, e: { preventDefault: () => void }) {
+    const images = [...files].filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return;
     e.preventDefault();
-    add(files);
+    add(images);
   }
+  // Images pasted from the clipboard, or dropped; text pastes, and other files drop, as usual.
+  const onPaste = (e: ClipboardEvent) => addImageFiles(e.clipboardData.files, e);
+  const onDrop = (e: DragEvent) => addImageFiles(e.dataTransfer.files, e);
   return {
     images,
     note,
     add,
     remove,
     onPaste,
+    onDrop,
     uploading: images.some((i) => !i.path && !i.error),
     ready: images.some((i) => i.path),
     clear: () => {

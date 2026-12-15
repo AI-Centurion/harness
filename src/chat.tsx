@@ -1,7 +1,7 @@
 // The chat the owner shares with the people they invite, and the Claude in it, which reads only the conversations
 // someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, and a drawer on the
 // phone or where no queue shows; the sidebar's Collaborate button or the phone's top bar opens it.
-import { createContext, type DragEvent, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
@@ -206,7 +206,8 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   // Not kept with the project, as the text is not: a guest would read the owner's.
   const pictures = useImages(field);
   const count = chat.messages.length;
-  useEffect(() => void list.current?.scrollTo?.(0, list.current.scrollHeight), [count]);
+  const toBottom = () => void list.current?.scrollTo?.(0, list.current.scrollHeight);
+  useEffect(toBottom, [count]);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -233,13 +234,6 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
       setText("");
       pictures.clear();
     }
-  }
-  // Images dropped on the message box; anything else dropped is left to the browser.
-  function drop(e: DragEvent) {
-    const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
-    if (!files.length) return;
-    e.preventDefault();
-    pictures.add(files);
   }
   function leave(e: MouseEvent) {
     const a = (e.target as Element).closest("a");
@@ -303,12 +297,13 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
             {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here."}
           </p>
         )}
-        <ol className="chat-messages" ref={list} onClickCapture={leave}>
+        {/* Again once a message's image has loaded, as it makes the list taller. */}
+        <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
           {chat.messages.map((m) => (
             <ChatLine key={m.id} m={m} tone={tone(m.author, chat.invites)} owner={owner} ownerName={ownerName(me)} shown={shown} busy={busy} onForward={() => forward(m)} />
           ))}
         </ol>
-        <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+        <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
           <ImageField state={pictures} disabled={busy} />
           <AddImageButton state={pictures} disabled={busy} />
           <MicButton dictation={dictation} disabled={busy} />

@@ -775,3 +775,16 @@ test("a message of images alone has no text block", async () => {
   await screen.findByRole("img", { name: "Sent image" });
   expect(document.querySelector(".chat-text .md")).toBeNull();
 });
+
+test("the list scrolls to the bottom again once a message's image has loaded", async () => {
+  backend({ read_attachment: () => "data:image/png;base64,x" });
+  const scrollTo = vi.fn();
+  HTMLElement.prototype.scrollTo = scrollTo;
+  const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: SAVED, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null }] };
+  view(<SharedChat chat={chat} reload={() => {}} />);
+  const image = await screen.findByRole("img", { name: "Sent image" });
+  scrollTo.mockClear();
+  fireEvent.load(image);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+});
