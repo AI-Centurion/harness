@@ -1422,6 +1422,17 @@ describe("switching chats", () => {
     await waitFor(() => expect(openRow()).toContain("item 8"));
   });
 
+  test("the project shown when the chats first read is the one the first chat shows again", async () => {
+    select("p2");
+    localStorage.setItem("chatTab", "2");
+    serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+    render(<App />);
+    await tab("Site copy");
+    await waitFor(() => expect(stored()).toEqual({ project: "p3", view: null }));
+    await tab("Billing launch");
+    await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
+  });
+
   test("a project picked by hand inside a chat stays when the chat reads again", async () => {
     select("p1");
     localStorage.setItem("chatTab", "2");

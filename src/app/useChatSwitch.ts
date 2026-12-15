@@ -37,10 +37,12 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
   const scope = chat?.all ? active.map((p) => p.id) : (chat?.projects ?? []);
   const canShow = (id: string) => scope.includes(id) && active.some((p) => p.id === id);
   const first = scope.find(canShow) ?? null;
-  // The chat whose projects show; it differs from `chatId` only between a switch and the effect that follows it.
+  // The chat whose projects show; it differs from `chatId` only between a switch and the effect that follows it. What
+  // shows when the chats first read is the first chat's.
   const shownChat = useRef<number | null>(null);
   useEffect(() => {
-    if (chatId === null || shownChat.current !== chatId || !selectedId) return;
+    const switching = shownChat.current !== null && shownChat.current !== chatId;
+    if (chatId === null || switching || !selectedId) return;
     rememberChatShown(chatId, { project: selectedId, view, brief: briefId, showBrief }, chats);
   }, [chatId, selectedId, view, briefId, showBrief]);
 
