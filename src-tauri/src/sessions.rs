@@ -1293,7 +1293,7 @@ fn is_web_address(url: &str) -> bool {
 /// `harness preview <task-id> <url>`: checks the arguments and confirms. Harness reads the call from the transcript.
 pub fn preview_cli(args: &[String]) -> Result<String, String> {
     let [id, url] = args else {
-        return Err("Usage: harness preview <task-id> <url>".into());
+        return Err(crate::usage("preview"));
     };
     check_preview(id, url)?;
     Ok(format!("Harness shows {url} on this agent's row until background task {id} ends."))
