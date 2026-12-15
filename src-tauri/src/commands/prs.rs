@@ -91,6 +91,12 @@ pub(crate) async fn pull_request_diff(app: AppHandle, cwd: String, number: u32) 
     tauri::async_runtime::spawn_blocking(move || fetch_pr_view(&app, &cwd, number)).await.map_err(|e| e.to_string())?
 }
 
+/// One file's whole diff in pull request `number`, past the caps of its view (see `git::pull_request_file_diff`).
+#[tauri::command]
+pub(crate) async fn pull_request_file_diff(cwd: String, number: u32, path: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_file_diff(Path::new(&cwd), number, &path)).await.map_err(|e| e.to_string())?
+}
+
 /// Fetches pull request `number` in `cwd` as `git::pull_request_diff` does and saves it for `saved_pull_request_diff`.
 /// A failed save is logged, not returned: the fetched view is still good.
 pub(crate) fn fetch_pr_view(app: &AppHandle, cwd: &str, number: u32) -> Result<serde_json::Value, String> {

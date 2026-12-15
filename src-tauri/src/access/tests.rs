@@ -164,6 +164,7 @@ fn a_guest_delivers_only_what_a_guest_may_read() {
         "list_archived_queue",
         "saved_pull_request_diff",
         "pull_request_diff",
+        "pull_request_file_diff",
         "branch_file_diff",
         "read_file",
         "read_markdown",
