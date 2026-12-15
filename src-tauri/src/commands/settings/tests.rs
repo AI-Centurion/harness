@@ -67,6 +67,8 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(!s.auto_update);
     assert!(s.keep_awake);
     assert!(s.chimes);
+    assert!(!s.overnight_enabled);
+    assert_eq!(s.overnight_threshold, 70);
     assert!(s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
@@ -95,6 +97,8 @@ fn read_settings_gives_the_saved_values() {
             (update::AUTO, "true"),
             (awake::KEY, "false"),
             (CHIMES, "false"),
+            (overnight::ENABLED, "true"),
+            (overnight::THRESHOLD, "40"),
             (remote::SHARING, "false"),
             (queue::AGENTS_AT_ONCE, "5"),
             (queue::WORKING_TREES_TOTAL, "12"),
@@ -117,6 +121,8 @@ fn read_settings_gives_the_saved_values() {
     assert!(s.auto_update);
     assert!(!s.keep_awake);
     assert!(!s.chimes);
+    assert!(s.overnight_enabled);
+    assert_eq!(s.overnight_threshold, 40);
     assert!(!s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
@@ -181,6 +187,8 @@ struct Form {
     auto_update: bool,
     keep_awake: bool,
     chimes: bool,
+    overnight_enabled: bool,
+    overnight_threshold: u8,
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
@@ -203,6 +211,8 @@ impl Form {
             auto_update: true,
             keep_awake: true,
             chimes: true,
+            overnight_enabled: true,
+            overnight_threshold: 65,
             tailnet_sharing: true,
             agents_at_once: 3,
             working_trees_total: 10,
@@ -228,6 +238,8 @@ impl Form {
             self.auto_update,
             self.keep_awake,
             self.chimes,
+            self.overnight_enabled,
+            self.overnight_threshold,
             self.tailnet_sharing,
             self.agents_at_once,
             self.working_trees_total,
@@ -287,6 +299,8 @@ fn save_settings_saves_every_setting() {
         (update::AUTO, "true"),
         (awake::KEY, "true"),
         (CHIMES, "true"),
+        (overnight::ENABLED, "true"),
+        (overnight::THRESHOLD, "65"),
         (queue::AGENTS_AT_ONCE, "3"),
         (queue::WORKING_TREES_TOTAL, "10"),
         (queue::WORKER_TREES, "6"),
@@ -311,6 +325,8 @@ fn save_settings_saves_the_other_choices() {
         auto_update: false,
         keep_awake: false,
         chimes: false,
+        overnight_enabled: false,
+        overnight_threshold: 0,
         tailnet_sharing: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
@@ -333,6 +349,8 @@ fn save_settings_saves_the_other_choices() {
         (update::AUTO, "false"),
         (awake::KEY, "false"),
         (CHIMES, "false"),
+        (overnight::ENABLED, "false"),
+        (overnight::THRESHOLD, "0"),
         (remote::SHARING, "false"),
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),
@@ -384,6 +402,11 @@ fn save_settings_refuses_more_worker_trees_than_trees() {
 #[test]
 fn save_settings_refuses_an_unknown_permission_mode() {
     refused(Form { permission_mode: "yolo".into(), ..Form::new() }, "Unknown permission mode yolo.");
+}
+
+#[test]
+fn save_settings_refuses_an_overnight_threshold_above_100() {
+    refused(Form { overnight_threshold: 101, ..Form::new() }, "The overnight usage threshold must be 0 to 100%.");
 }
 
 #[test]
