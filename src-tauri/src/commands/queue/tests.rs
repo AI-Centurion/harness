@@ -607,3 +607,27 @@ fn queue_move_and_projects_say_how_to_use_them_and_need_home() {
     assert_eq!(queue_move_in(None, &args(&["1", "a"])), Err("HOME is not set.".into()));
     assert_eq!(queue_projects_in(None, &[]), Err("HOME is not set.".into()));
 }
+
+#[test]
+fn queue_move_and_projects_report_a_database_they_cannot_open_or_read() {
+    let home = std::env::temp_dir().join(format!("harness-move-home-nodb-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    assert!(queue_move_in(home.to_str(), &args(&["1", "a"])).unwrap_err().starts_with("Could not open"));
+    assert!(queue_projects_in(home.to_str(), &[]).unwrap_err().starts_with("Could not open"));
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    std::fs::create_dir_all(&data).unwrap();
+    Connection::open(data.join("harness.db")).unwrap().execute_batch("CREATE TABLE projects (x)").unwrap();
+    assert!(queue_move_in(home.to_str(), &args(&["1", "a"])).unwrap_err().contains("projects"));
+    assert!(queue_projects_in(home.to_str(), &[]).unwrap_err().contains("projects"));
+}
+
+#[test]
+fn move_item_reports_a_database_it_cannot_read_or_write() {
+    assert!(with_db(&broken_db(), |c| move_item(c, 1, "p")).unwrap_err().contains("projects"));
+    let (db, project) = memory_db();
+    let other = with_db(&db, |c| db::create_project(c, "q")).unwrap().id;
+    let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
+    set_state(&db, id, "queued");
+    with_db(&db, |c| c.execute_batch("CREATE TRIGGER refuse BEFORE UPDATE ON queue_items BEGIN SELECT RAISE(ABORT, 'refused'); END;").map_err(|e| e.to_string())).unwrap();
+    assert_eq!(with_db(&db, |c| move_item(c, id, &other)), Err("Database error: refused".into()));
+}

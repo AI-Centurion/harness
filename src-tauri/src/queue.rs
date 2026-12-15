@@ -711,29 +711,26 @@ fn other_projects_section(others: &[db::Project]) -> String {
     }
     let mut s = String::from("\nThe other projects, which move_to may name (id: name, then the paths of its project contexts):\n");
     for p in others {
-        let paths: Vec<&str> = p.project_contexts.iter().map(|f| f.path.as_str()).collect();
+        let paths = p.context_paths();
         let paths = if paths.is_empty() { "no project contexts".to_string() } else { paths.join(", ") };
         s.push_str(&format!("- {}: {} ({paths})\n", p.id, p.name));
     }
     s
 }
 
-/// The project the triager's output `b` names in `move_to`, when it is one of `others` (`other_projects`).
-fn move_target<'a>(b: &Value, others: &'a [db::Project]) -> Option<&'a db::Project> {
-    let id = b["move_to"].as_str()?.trim();
-    others.iter().find(|p| p.id == id)
+/// The project among `others` (`other_projects`) whose id is `move_to`, the triager's output.
+fn move_target<'a>(move_to: &str, others: &'a [db::Project]) -> Option<&'a db::Project> {
+    others.iter().find(|p| p.id == move_to.trim())
 }
 
 /// When the triager's output `b` names another project in `move_to`, moves item `id` there (`record_triage_move`) and
 /// returns the new triager session; None when it names none, its own project or an unknown one, or another run has
 /// taken the item.
 fn triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, b: &Value) -> Result<Option<String>, String> {
-    if !b["move_to"].is_string() {
-        return Ok(None);
-    }
+    let Some(move_to) = b["move_to"].as_str() else { return Ok(None) };
     let Ok(item) = db::queue_item(c, id) else { return Ok(None) };
     let others = other_projects(db::list_projects(c, false)?, &item.project_id);
-    match move_target(b, &others) {
+    match move_target(move_to, &others) {
         Some(to) => record_triage_move(c, id, triager_session_id, &to.id),
         None => Ok(None),
     }

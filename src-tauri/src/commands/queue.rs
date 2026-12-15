@@ -312,8 +312,8 @@ fn queue_move_in(home: Option<&str>, args: &[String]) -> Result<String, String> 
     let [number, project] = args else { return Err(crate::usage("queue move")) };
     let number = item_number(number)?;
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
-    let to = find_project(&db::list_projects(&conn, false)?, project)?.id.clone();
-    let to = move_item(&conn, number, &to)?;
+    let target = find_project(&db::list_projects(&conn, false)?, project)?.id.clone();
+    let to = move_item(&conn, number, &target)?;
     Ok(format!("Moved item {number} to the bottom of {}'s queue, on hold.", to.name))
 }
 
@@ -347,10 +347,7 @@ fn find_project<'a>(projects: &'a [db::Project], word: &str) -> Result<&'a db::P
 
 /// `projects` one a line: id, name, and the paths of its project contexts.
 fn project_lines(projects: &[db::Project]) -> String {
-    let line = |p: &db::Project| {
-        let paths: Vec<&str> = p.project_contexts.iter().map(|f| f.path.as_str()).collect();
-        format!("{}  {}  {}", p.id, p.name, paths.join(", ")).trim_end().to_string()
-    };
+    let line = |p: &db::Project| format!("{}  {}  {}", p.id, p.name, p.context_paths().join(", ")).trim_end().to_string();
     projects.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 

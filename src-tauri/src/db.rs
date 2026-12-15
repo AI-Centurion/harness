@@ -464,6 +464,13 @@ pub fn validate_name(name: &str) -> Result<&str, String> {
     }
 }
 
+impl Project {
+    /// The paths of its project contexts, in the order they were added.
+    pub fn context_paths(&self) -> Vec<&str> {
+        self.project_contexts.iter().map(|f| f.path.as_str()).collect()
+    }
+}
+
 /// In the sidebar order the user set by dragging; a new project goes first.
 pub fn list_projects(conn: &Connection, include_archived: bool) -> Result<Vec<Project>, String> {
     let sql = format!(
