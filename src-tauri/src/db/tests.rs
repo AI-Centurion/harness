@@ -735,6 +735,8 @@ fn a_queue_row_maps_every_column_to_its_field() {
         agent_number: Some(3),
         taken_tree: Some("/wt-2".into()),
         agent_name: Some("odd-yak".into()),
+        no_automerge: false,
+        fixed_model: None,
         merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()) }],
         archived_at: Some("a-at".into()),
         deleted: true,
@@ -1032,16 +1034,22 @@ fn a_deleted_projects_queue_items_stay_archived_as_discarded() {
     assert_eq!((item.project_id.as_str(), item.deleted), (p.id.as_str(), true));
 }
 
+/// Every column of queue item `id`, in the table's order.
+fn stored_row(conn: &Connection, id: i64) -> Vec<rusqlite::types::Value> {
+    conn.query_row("SELECT * FROM queue_items WHERE id = ?1", [id], |r| (0..r.as_ref().column_count()).map(|i| r.get(i)).collect())
+        .unwrap()
+}
+
 #[test]
 fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
     let mut conn = migrated_until("CREATE TABLE queue_items_new");
     let p = create_project(&conn, "p").unwrap();
     let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
     conn.execute("UPDATE queue_items SET agent_name = 'odd-yak', paused = 1 WHERE id = ?1", [id]).unwrap();
-    let before = read_item(&conn, id).unwrap();
+    // The row as stored, since later migrations add columns `read_item` already reads: they must follow these unchanged.
+    let before = stored_row(&conn, id);
     migrate(&mut conn).unwrap();
-    let after = read_item(&conn, id).unwrap();
-    assert_eq!(after, before);
+    assert_eq!(stored_row(&conn, id)[..before.len()], before);
     let sql: String = conn.query_row("SELECT sql FROM sqlite_master WHERE name = 'queue_items'", [], |r| r.get(0)).unwrap();
     assert!(!sql.contains("REFERENCES"));
     let triggers: Vec<String> = conn
@@ -1052,4 +1060,43 @@ fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
         .collect::<Result<_, _>>()
         .unwrap();
     assert_eq!(triggers, ["queue_events_archived", "queue_events_created", "queue_events_state", "queue_items_archived", "queue_items_group"]);
+}
+
+#[test]
+fn a_harness_item_waits_for_a_triager_keeps_its_model_and_waits_for_the_user() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let fixed = add_harness_item(&conn, &p.id, "Review security", Some("fable")).unwrap();
+    let free = add_harness_item(&conn, &p.id, "Deklonk", None).unwrap();
+    let item = queue_item(&conn, fixed).unwrap();
+    assert_eq!((item.state.as_str(), item.triager_session_id, item.agent_written, item.no_automerge), ("triaging", None, true, true));
+    assert_eq!((item.fixed_model.as_deref(), item.added_by), (Some("fable"), None));
+    assert_eq!(untriaged(&conn).unwrap(), vec![fixed, free]);
+    let added: i64 = conn.query_row("SELECT COUNT(*) FROM queue_events WHERE item_id = ?1 AND kind = 'action' AND detail = 'add'", [fixed], |r| r.get(0)).unwrap();
+    assert_eq!(added, 1);
+    // The triager's model goes only to the item added without one.
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "Small change.", size: "small", category: "chore", clarify: &[] };
+    for (id, session) in [(fixed, "s1"), (free, "s2")] {
+        start_triage(&conn, id, session, None).unwrap();
+        assert!(finish_triage(&conn, id, session, &brief).unwrap());
+    }
+    let item = queue_item(&conn, fixed).unwrap();
+    assert_eq!((item.model.as_deref(), item.model_reason.as_deref()), (Some("fable"), Some("Chosen when Harness added it.")));
+    let item = queue_item(&conn, free).unwrap();
+    assert_eq!((item.model.as_deref(), item.model_reason.as_deref(), item.fixed_model), (Some("opus"), Some("Small change."), None));
+}
+
+#[test]
+fn a_pull_request_waits_for_the_user_when_its_first_item_does() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let night = add_harness_item(&conn, &p.id, "Deklonk", None).unwrap();
+    let day = add_proposed_queue_item(&conn, &p.id, "Fix").unwrap();
+    let pr = |id: i64, n: i64| conn.execute("UPDATE queue_items SET pr_folder = '/r', pr_number = ?2 WHERE id = ?1", params![id, n]).unwrap();
+    pr(night, 1);
+    pr(day, 2);
+    assert!(pr_waits_for_user(&conn, "/r", 1).unwrap());
+    assert!(!pr_waits_for_user(&conn, "/r", 2).unwrap());
+    assert!(!pr_waits_for_user(&conn, "/r", 3).unwrap());
+    assert!(!pr_waits_for_user(&conn, "/other", 1).unwrap());
 }

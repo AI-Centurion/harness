@@ -139,6 +139,8 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_number: None,
         taken_tree: None,
         agent_name: None,
+        no_automerge: false,
+        fixed_model: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
@@ -821,6 +823,8 @@ fn only_a_deklonk_items_open_pull_request_merges_itself() {
     assert!(!merges_itself(&deklonk, &json!({"state": "MERGED"})));
     // A ticket's own pull request carries the table in Production, and waits for the user or the judge.
     assert!(!merges_itself(&item(1, "p", "checks"), &ready));
+    // An item Harness added at night waits for the user even as a deklonk.
+    assert!(!merges_itself(&QueueItem { no_automerge: true, ..deklonk }, &json!({"state": "OPEN"})));
 }
 
 #[test]
