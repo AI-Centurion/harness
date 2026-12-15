@@ -35,6 +35,11 @@ const NAMES: &str = "claude_accounts";
 const KINDS: &str = "claude_account_kinds";
 /// Settings key of the paused names, a JSON array: saved accounts Automatic skips.
 const PAUSED: &str = "claude_accounts_paused";
+/// Settings key of the switch thresholds, a JSON object of Claude account name (`MAIN` included) to the percent of a
+/// usage window at which Automatic moves on from it; a name not in it switches at `DEFAULT_THRESHOLD`.
+const THRESHOLDS: &str = "claude_account_thresholds";
+/// The percent used at which Automatic moves on from an account whose threshold was never set.
+pub const DEFAULT_THRESHOLD: f64 = 95.0;
 /// The main login where an account name is expected (`tmux::start_worker`, usage.rs); a name cannot hold `@`.
 pub const MAIN: &str = "@main";
 /// The choice that means: the first account in `order` with usage left (see `pick`).
@@ -97,14 +102,15 @@ pub fn claude_order(c: &Connection) -> Result<Vec<String>, String> {
 }
 
 /// The account a project's session starts on for its saved choice (`None` or "" for the main login): for Automatic,
-/// the first in `order` not at a limit, or when all are, the one whose usage comes back first.
+/// the first in `order` below its switch threshold, or when none is, the one whose usage comes back first.
 pub fn pick(c: &Connection, choice: Option<&str>, usage: &Path) -> Result<String, String> {
     Ok(match choice.filter(|a| !a.is_empty()) {
         None => MAIN.into(),
         Some(AUTO) => {
             let now = crate::usage::now();
             let order = order(c)?;
-            let until = |a: &String| crate::usage::limited_until(usage, a, now);
+            let thresholds = thresholds(c)?;
+            let until = |a: &String| crate::usage::limited_until(usage, a, now, thresholds.of(a));
             match order.iter().find(|a| until(*a).is_none()) {
                 Some(a) => a.clone(),
                 None => order.iter().min_by_key(|a| until(*a)).cloned().unwrap_or_else(|| MAIN.into()),
@@ -271,6 +277,51 @@ pub fn set_paused(c: &Connection, name: &str, on: bool) -> Result<(), String> {
     db::set_setting(c, PAUSED, &serde_json::to_string(&list).map_err(|e| e.to_string())?)
 }
 
+/// Each Claude account's switch threshold, as saved; `of` gives the default for an account never set.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Thresholds(HashMap<String, f64>);
+
+impl Thresholds {
+    /// The percent used at which Automatic moves on from `account`.
+    pub fn of(&self, account: &str) -> f64 {
+        self.0.get(account).copied().unwrap_or(DEFAULT_THRESHOLD)
+    }
+}
+
+pub fn thresholds(c: &Connection) -> Result<Thresholds, String> {
+    let saved = db::get_setting(c, THRESHOLDS)?;
+    Ok(saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()?.unwrap_or_default())
+}
+
+/// Every Claude account's switch threshold, the main login's included, by name, defaults filled in, for Settings.
+pub fn all_thresholds(c: &Connection) -> Result<HashMap<String, f64>, String> {
+    let saved = thresholds(c)?;
+    Ok(claude_order(c)?.into_iter().map(|n| (n.clone(), saved.of(&n))).collect())
+}
+
+/// Saves the percent, kept to 1 to 100, at which Automatic moves on from Claude account `name` (`MAIN` for the main
+/// login). `None` forgets it, for a removed account.
+fn save_threshold(c: &Connection, name: &str, percent: Option<f64>) -> Result<(), String> {
+    let mut all = thresholds(c)?;
+    match percent {
+        Some(p) => all.0.insert(name.into(), p.clamp(1.0, 100.0)),
+        None => all.0.remove(name),
+    };
+    db::set_setting(c, THRESHOLDS, &serde_json::to_string(&all).map_err(|e| e.to_string())?)
+}
+
+/// Sets Claude account `name`'s switch threshold to `percent`, kept to 1 to 100.
+pub fn set_threshold(c: &Connection, name: &str, percent: f64) -> Result<(), String> {
+    if !claude_order(c)?.iter().any(|n| n == name) {
+        return Err(format!("There is no Claude account named {name}."));
+    }
+    if !percent.is_finite() {
+        return Err("Give the switch threshold as a percent from 1 to 100.".into());
+    }
+    save_threshold(c, name, Some(percent))
+}
+
 /// Trims `name` and checks it is 1 to 32 letters, digits, `-`, `_` or `.`, so it needs no quoting in the
 /// `security` command it is written into.
 fn validate_name(name: &str) -> Result<&str, String> {
@@ -334,6 +385,7 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
     if paused(c)?.iter().any(|n| n == name) {
         set_paused(c, name, false)?;
     }
+    save_threshold(c, name, None)?;
     set_kind(c, name, None)?;
     let list: Vec<String> = names(c)?.into_iter().filter(|n| n != name).collect();
     save_names(c, &list)
@@ -546,6 +598,55 @@ mod tests {
         assert!(set_paused(&c, MAIN, true).is_err());
         set_paused(&c, "a", false).unwrap();
         assert_eq!(order(&c).unwrap(), [MAIN, "a", "b"]);
+    }
+
+    /// A usage folder of its own for test `name`, where `used` records each account's five-hour window as that percent used.
+    fn usage_at(name: &str, used: &[(&str, f64)]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("harness-thresholds-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let later = crate::usage::now() + 1000;
+        for (account, percent) in used {
+            crate::usage::record(&dir, account, Some(serde_json::json!({"used_percentage": percent, "resets_at": later})), None);
+        }
+        dir
+    }
+
+    #[test]
+    fn automatic_moves_on_from_an_account_at_its_switch_threshold_95_by_default() {
+        let c = db::open(":memory:").unwrap();
+        save_names(&c, &["a".into(), "b".into()]).unwrap();
+        assert_eq!(pick(&c, Some(AUTO), &usage_at("below", &[(MAIN, 94.0)])).unwrap(), MAIN);
+        assert_eq!(pick(&c, Some(AUTO), &usage_at("above", &[(MAIN, 96.0)])).unwrap(), "a");
+        let custom = usage_at("custom", &[(MAIN, 96.0), ("a", 50.0)]);
+        set_threshold(&c, MAIN, 98.0).unwrap();
+        assert_eq!(pick(&c, Some(AUTO), &custom).unwrap(), MAIN);
+        set_threshold(&c, MAIN, 80.0).unwrap();
+        set_threshold(&c, "a", 40.0).unwrap();
+        assert_eq!(pick(&c, Some(AUTO), &custom).unwrap(), "b");
+    }
+
+    #[test]
+    fn a_switch_threshold_is_kept_to_1_to_100_and_only_for_a_claude_account() {
+        let c = with_deepseek();
+        assert_eq!(all_thresholds(&c).unwrap(), HashMap::from([(MAIN.into(), 95.0), ("a".into(), 95.0)]));
+        set_threshold(&c, MAIN, 150.0).unwrap();
+        set_threshold(&c, "a", 0.0).unwrap();
+        assert_eq!(all_thresholds(&c).unwrap(), HashMap::from([(MAIN.into(), 100.0), ("a".into(), 1.0)]));
+        set_threshold(&c, "a", 72.5).unwrap();
+        assert_eq!(thresholds(&c).unwrap().of("a"), 72.5);
+        assert_eq!(set_threshold(&c, "ds", 90.0), Err("There is no Claude account named ds.".into()));
+        assert_eq!(set_threshold(&c, "nobody", 90.0), Err("There is no Claude account named nobody.".into()));
+        assert_eq!(set_threshold(&c, "a", f64::NAN), Err("Give the switch threshold as a percent from 1 to 100.".into()));
+        assert_eq!(thresholds(&c).unwrap().of("a"), 72.5);
+    }
+
+    #[test]
+    fn removing_an_account_forgets_its_switch_threshold() {
+        let c = with_deepseek();
+        set_threshold(&c, "a", 80.0).unwrap();
+        fake_security(0);
+        remove(&c, "a").unwrap();
+        assert_eq!(thresholds(&c).unwrap(), Thresholds::default());
     }
 
     /// A database with saved accounts `a` (Claude, saved before kinds were) and `ds` (DeepSeek).

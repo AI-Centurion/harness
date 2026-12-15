@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { invoke, isRemote } from "./transport";
 import { PauseIcon, PlayIcon } from "./icons";
 import type { Settings } from "./settings";
@@ -42,8 +42,8 @@ function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run:
         </label>
       </div>
       <p id="automatic-help" className="muted">
-        Projects run on Main login, then move to the next account below when one reaches its usage limit, and back once
-        it has usage again. A project's settings or its menu can turn this on or off for that project alone.
+        Projects run on Main login, then move to the next account below when one reaches its switch threshold (the
+        "Switch at" share of its five-hour or weekly usage), and back once it is below that again. A project's settings or its menu can turn this on or off for that project alone.
       </p>
     </>
   );
@@ -53,7 +53,7 @@ function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run:
 function ConfirmRemove({ account, busy, run, cancel }: { account: Account; busy: boolean; run: Run; cancel: () => void }) {
   return (
     <>
-      <span>
+      <span className="accounts-question">
         Remove {account.name} and delete its {account.kind === "deepseek" ? "API key" : "token"} from the Keychain?
       </span>
       <span className="accounts-confirm">
@@ -84,16 +84,52 @@ function PauseButton({ name, paused, busy, run }: { name: string; paused: boolea
   );
 }
 
-// One saved account on the Mac: its name, a pause button if Automatic can pick it, and Remove, which asks first.
+// The main login's name where the back end expects an account (accounts.rs `MAIN`).
+const MAIN = "@main";
+// The switch threshold of an account the back end has not listed yet (accounts.rs `DEFAULT_THRESHOLD`).
+const DEFAULT_THRESHOLD = 95;
+
+// The percent of a usage window at which Automatic moves on from Claude account `name`, saved on blur or Enter.
+function SwitchAt({ name, label, percent, busy, run }: { name: string; label: string; percent: number; busy: boolean; run: Run }) {
+  const [draft, setDraft] = useState(String(percent));
+  useEffect(() => setDraft(String(percent)), [percent]);
+  function save() {
+    const value = Math.min(100, Math.max(1, Number(draft)));
+    const changed = draft.trim() !== "" && !Number.isNaN(value) && value !== percent;
+    setDraft(String(changed ? value : percent));
+    if (changed) run(() => invoke("set_claude_account_threshold", { name, percent: value }));
+  }
+  return (
+    <label className="accounts-threshold" title="Automatic moves projects to the next account once this much of a usage window is used">
+      Switch at{" "}
+      <input
+        type="number"
+        min={1}
+        max={100}
+        aria-label={`Switch threshold of ${label}, in percent`}
+        disabled={busy}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+      %
+    </label>
+  );
+}
+
+// One saved account on the Mac: its name, its switch threshold and a pause button if Automatic can pick it, and
+// Remove, which asks first.
 function AccountRow(props: {
   account: Account;
   paused: boolean;
+  threshold: number;
   busy: boolean;
   run: Run;
   confirming: boolean;
   setConfirming: (name: string | null) => void;
 }) {
-  const { account, paused, busy, run, confirming, setConfirming } = props;
+  const { account, paused, threshold, busy, run, confirming, setConfirming } = props;
   return (
     <li className="settings-row">
       {confirming ? (
@@ -101,6 +137,7 @@ function AccountRow(props: {
       ) : (
         <>
           <AccountName account={account} paused={paused} />
+          {account.kind === "claude" && <SwitchAt name={account.name} label={account.name} percent={threshold} busy={busy} run={run} />}
           <span className="accounts-confirm">
             {account.kind === "claude" && <PauseButton name={account.name} paused={paused} busy={busy} run={run} />}
             <button className="close" aria-label={`Remove ${account.name}`} onClick={() => setConfirming(account.name)}>
@@ -150,11 +187,15 @@ function AddAccount({ busy, run }: { busy: boolean; run: Run }) {
   );
 }
 
-const MAIN_LOGIN = (
-  <li className="settings-row">
-    <span>Main login (the account signed in on this Mac)</span>
-  </li>
-);
+// The main login's row, with `children` after its name.
+function MainLogin({ children }: { children?: ReactNode }) {
+  return (
+    <li className="settings-row">
+      <span>Main login (the account signed in on this Mac)</span>
+      {children}
+    </li>
+  );
+}
 
 const HOW_TO_ADD = (
   <details className="muted">
@@ -182,14 +223,21 @@ function ClaudeAccounts() {
 
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [paused, setPaused] = useState<string[]>([]);
+  const [thresholds, setThresholds] = useState<Record<string, number>>({});
   const reload = () =>
-    Promise.all([invoke<Account[]>("list_claude_accounts"), invoke<string[]>("list_paused_claude_accounts")]).then(
-      ([a, p]) => {
+    Promise.all([
+      invoke<Account[]>("list_claude_accounts"),
+      invoke<string[]>("list_paused_claude_accounts"),
+      invoke<Record<string, number>>("list_claude_account_thresholds"),
+    ]).then(
+      ([a, p, t]) => {
         setAccounts(a);
         setPaused(p);
+        setThresholds(t);
       },
       (e) => setError(String(e)),
     );
+  const threshold = (name: string) => thresholds[name] ?? DEFAULT_THRESHOLD;
   useEffect(() => void reload(), []);
   useEffect(() => void invoke<Settings>("get_settings").then((s) => setAutomatic(s.automatic), (e) => setError(String(e))), []);
 
@@ -214,7 +262,7 @@ function ClaudeAccounts() {
         <h3>Accounts</h3>
         {automaticSwitch}
         <ul className="list accounts-list">
-          {MAIN_LOGIN}
+          <MainLogin />
           {accounts.map((a) => (
             <li key={a.name} className="settings-row">
               <AccountName account={a} paused={paused.includes(a.name)} />
@@ -233,12 +281,15 @@ function ClaudeAccounts() {
       <p className="muted">With Automatic off, a project's sessions run on the account chosen in its settings.</p>
       {HOW_TO_ADD}
       <ul className="list accounts-list">
-        {MAIN_LOGIN}
+        <MainLogin>
+          <SwitchAt name={MAIN} label="Main login" percent={threshold(MAIN)} busy={busy} run={run} />
+        </MainLogin>
         {accounts.map((a) => (
           <AccountRow
             key={a.name}
             account={a}
             paused={paused.includes(a.name)}
+            threshold={threshold(a.name)}
             busy={busy}
             run={run}
             confirming={confirming === a.name}

@@ -557,7 +557,7 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     let now = usage::now();
     for account in in_use {
         let name = if account == accounts::MAIN { "Main login" } else { account.as_str() };
-        if let Some(until) = usage::limited_until(&usage, &account, now) {
+        if let Some(until) = usage::limited_until(&usage, &account, now, usage::HARD_LIMIT) {
             out.push(warn(
                 format!("{name} has reached its Claude usage limit"),
                 format!(
@@ -684,6 +684,19 @@ pub(crate) fn list_paused_claude_accounts(db: State<Db>) -> Result<Vec<String>, 
 #[tauri::command(async)]
 pub(crate) fn set_claude_account_paused(db: State<Db>, name: String, paused: bool) -> Result<(), String> {
     with_db(&db, |c| accounts::set_paused(c, &name, paused))
+}
+
+/// Every Claude account's switch threshold, the main login's included, by name: the percent of a usage window at which
+/// Automatic moves a project on to the next account.
+#[tauri::command(async)]
+pub(crate) fn list_claude_account_thresholds(db: State<Db>) -> Result<HashMap<String, f64>, String> {
+    with_db(&db, accounts::all_thresholds)
+}
+
+/// Sets a Claude account's switch threshold, kept to 1 to 100 percent. Desktop window only: labelled Mac in access.rs.
+#[tauri::command(async)]
+pub(crate) fn set_claude_account_threshold(db: State<Db>, name: String, percent: f64) -> Result<(), String> {
+    with_db(&db, |c| accounts::set_threshold(c, &name, percent))
 }
 
 /// Saves the token, or a DeepSeek account's API key, in the Keychain. Desktop window only: labelled Mac in access.rs.
