@@ -2,11 +2,11 @@
 // the projects in its context, and has its own Claude, which reads only those projects (tools/chat.rs); the people
 // invited to it read only those projects too (guest.rs). Under the queue on a desktop, and a drawer on the phone or
 // where no queue shows; the phone's top bar opens it.
-import { createContext, type FormEvent, type MouseEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type FormEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { ChatContextDialog, InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
-import { TalkIcon, VoteIcon } from "./icons";
+import { PencilIcon, PlusIcon, TalkIcon, VoteIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, Markdown, splitImages } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
@@ -19,8 +19,9 @@ export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "bran
 // What a chat's Claude last showed everyone in the chat (tools/chat.rs `set_view`): a project's page or metrics by its
 // id, a queue item or archived item by its number, or a pull request as its repository folder, `#`, and its number.
 export type ChatView = { kind: "project" | "brief" | "archived" | "pr" | "metrics"; key: string };
-// `view_seq` counts the views shown, so each window follows a new one once.
-export type ChatInfo = { id: number; title: string; created_at: string; projects: string[]; view: ChatView | null; view_seq: number };
+// `view_seq` counts the views shown, so each window follows a new one once. `all`: the chat is about every project in
+// Harness, including ones added later, and `projects` is empty.
+export type ChatInfo = { id: number; title: string; created_at: string; all: boolean; projects: string[]; view: ChatView | null; view_seq: number };
 // `sharing`: the owner has not switched sharing off in Settings.
 export type ChatList = { chats: ChatInfo[]; sharing: boolean };
 export type ChatMessage = {
@@ -219,7 +220,7 @@ function useChatOpen() {
   return { open, toggle };
 }
 
-// The chat's height under the queue, dragged by its top edge and kept; null for half the column.
+// The chat's height under the queue, dragged by its top edge or its header and kept; null for half the column.
 function useChatHeight() {
   const key = "chatHeight";
   const [height, setHeight] = useState<number | null>(() => Number(localStorage.getItem(key)) || null);
@@ -227,12 +228,54 @@ function useChatHeight() {
   return { height, setHeight, save };
 }
 
+// How far the pointer moves on the header before a press is a drag and not a click.
+const DRAG_PX = 4;
+
+// The header under the queue as the chat's toggle and its grip: a press that moves less than DRAG_PX toggles the chat
+// on its click; one that moves further resizes it, opening it when dragged up while folded, and does not toggle.
+function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: boolean; toggle: () => void }, setHeight: (h: number) => void, save: () => void) {
+  const drag = useRef<{ y: number; from: number; moving: boolean } | null>(null);
+  const dragged = useRef(false);
+  const clamp = (h: number) => Math.min(Math.max(h, MIN_HEIGHT), innerHeight - MIN_HEIGHT);
+  function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0 || (e.target as Element).closest(".chat-new")) return;
+    dragged.current = false;
+    drag.current = { y: e.clientY, from: box.current!.offsetHeight, moving: false };
+  }
+  function onPointerMove(e: PointerEvent) {
+    const d = drag.current;
+    const up = d ? d.y - e.clientY : 0;
+    if (!d || (!d.moving && Math.abs(up) < DRAG_PX)) return;
+    if (!d.moving) {
+      d.moving = true;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      document.body.classList.add("resizing");
+    }
+    if (!fold.open && up > 0) fold.toggle();
+    if (fold.open || up > 0) setHeight(clamp(d.from + up));
+  }
+  function onPointerUp() {
+    if (drag.current?.moving) {
+      document.body.classList.remove("resizing");
+      dragged.current = true;
+      save();
+    }
+    drag.current = null;
+  }
+  function onClick() {
+    if (dragged.current) dragged.current = false;
+    else fold.toggle();
+  }
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onClick };
+}
+
 // Where a link in the chat leads: `queue` for an item, `pane` for a project opened from the chat's context.
 export type ChatLeave = "queue" | "pane";
 
 // The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread count, the Back
 // to chat button that a link followed out of the drawer leaves, and `focus`: the open tab's chat while it is open and
-// not minimised, whose projects alone the sidebar lists. `embedded`: the chat shows under the queue.
+// not minimised, whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the
+// chat shows under the queue.
 export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
   const chats = useChats();
   const fold = useChatOpen();
@@ -252,7 +295,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
     closeQueue();
     setOpen(true);
   };
-  const focus = on && showing ? chats.current : null;
+  const focus = on && showing && !chats.current?.all ? chats.current : null;
   return { ...chats, fold, on, open, setOpen, back, unread, leave, reopen, focus };
 }
 
@@ -280,6 +323,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const { height, setHeight, save } = useChatHeight();
   const open = drawer || shared.fold.open;
   const box = useRef<HTMLElement>(null);
+  const grip = useHeadGrip(box, shared.fold, setHeight, save);
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const dictation = useDictation(field, text, setText, setError);
@@ -330,10 +374,18 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   return (
     <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" style={height && !drawer && open ? { height } : undefined}>
       {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
-      <header className="chat-head">
-        <h2>{drawer ? "Collaborate" : <button aria-expanded={open} aria-controls="chat-body" onClick={shared.fold.toggle}>Collaborate</button>}</h2>
-        {open && current && (
-          <>
+      <header className="chat-head" {...(drawer ? {} : grip)}>
+        <h2>{drawer ? "Collaborate" : <button aria-expanded={open} aria-controls="chat-body">Collaborate</button>}</h2>
+        {open && owner && (
+          <button className="chat-new" onClick={(e) => (e.stopPropagation(), setChoosing("new"))}>
+            <PlusIcon /> New chat
+          </button>
+        )}
+      </header>
+      <Fold open={open} id="chat-body">
+        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} />
+        {current && (
+          <div className="chat-bar">
             <ul className="chat-people">
               {people.filter((p) => p.login !== me.login).map((p) => (
                 <li key={p.login} className={`chat-chip tone-${p.tone}`}>
@@ -343,7 +395,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
               ))}
               <li className="chat-chip tone-claude">Claude</li>
             </ul>
-            {owner && !phone && current.projects.length > 0 && (
+            <ChatContext chat={current} named={contextProjects(current, projects)} onProject={openProject} onEdit={owner ? () => setChoosing("edit") : undefined} />
+            {owner && !phone && (current.all || current.projects.length > 0) && (
               <button className="chat-invite" onClick={() => setInviting(true)}>
                 Invite
               </button>
@@ -353,12 +406,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
                 End chat
               </button>
             )}
-          </>
+          </div>
         )}
-      </header>
-      <Fold open={open} id="chat-body">
-        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} onNew={owner ? () => setChoosing("new") : undefined} />
-        {current && <ChatContext chat={current} named={contextProjects(current, projects)} onProject={openProject} onEdit={owner ? () => setChoosing("edit") : undefined} />}
         {error && (
           <p className="chat-error" role="alert">
             {error}
@@ -399,6 +448,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           chat={choosing === "edit" ? current : null}
           projects={projects}
           start={choosing === "edit" ? current!.projects : selected ? [selected] : []}
+          startAll={choosing === "edit" ? current!.all : true}
           onDone={started}
           onClose={() => setChoosing(null)}
         />
@@ -414,43 +464,47 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
 function emptyHint(current: ChatInfo | null, owner: boolean, phone: boolean, started: boolean) {
   if (!current) return owner ? "No chats yet. Start one with New chat, about the projects you pick." : "You are not in any chat.";
   if (!owner) return null;
-  if (!current.projects.length) return "Add a project to the chat to invite people to it. They read only the projects in it.";
+  if (!current.all && !current.projects.length) return "Add a project to the chat to invite people to it. They read only the projects in it.";
   if (started) return null;
   return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.";
 }
 
-// A tab for each chat, and New chat for the owner.
-function ChatTabs({ chats, current, onPick, onNew }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void; onNew?: () => void }) {
+// A tab for each chat.
+function ChatTabs({ chats, current, onPick }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void }) {
   return (
     <div className="chat-tabs" role="tablist" aria-label="Chats">
       {chats.map((c) => (
         <button key={c.id} role="tab" aria-selected={c.id === current?.id} className="chat-tab" onClick={() => onPick(c.id)}>
-          {c.title}
+          <TalkIcon />
+          <span>{c.title}</span>
         </button>
       ))}
-      {onNew && (
-        <button className="chat-new" onClick={onNew}>
-          New chat
-        </button>
-      )}
     </div>
   );
 }
 
-// The projects in the open chat, each opening in the main pane, and for the owner the button that edits them.
+// The open chat's context: an All badge, or a badge for each project, which opens it in the main pane; for the owner,
+// the pencil that edits it.
 function ChatContext({ chat, named, onProject, onEdit }: { chat: ChatInfo; named: ChatProject[]; onProject: (id: string) => void; onEdit?: () => void }) {
+  const label = chat.all || named.length ? "Edit projects" : "Add projects";
   return (
     <div className="chat-context">
-      <span className="muted">Projects:</span>
-      {named.map((p) => (
-        <button key={p.id} className="chat-project" onClick={() => onProject(p.id)}>
-          {p.name}
-        </button>
-      ))}
-      {!named.length && <span className="muted">none yet</span>}
+      <span className="muted">Chat Context</span>
+      {chat.all ? (
+        <span className="chat-project chat-all" title="Every project in Harness, including ones added later">
+          All
+        </span>
+      ) : (
+        named.map((p) => (
+          <button key={p.id} className="chat-project" onClick={() => onProject(p.id)}>
+            {p.name}
+          </button>
+        ))
+      )}
+      {!chat.all && !named.length && <span className="muted">none yet</span>}
       {onEdit && (
-        <button className="chat-context-edit" aria-label={`Choose the projects in ${chat.title}`} onClick={onEdit}>
-          {named.length ? "Edit projects" : "Add projects"}
+        <button className="chat-context-edit" aria-label={`Choose the projects in ${chat.title}`} title={label} onClick={onEdit}>
+          <PencilIcon />
         </button>
       )}
     </div>

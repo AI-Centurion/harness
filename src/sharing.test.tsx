@@ -189,6 +189,18 @@ test("a failed invite shows its error and leaves the buttons on", async () => {
   expect(button("Invite Sam Reid").disabled).toBe(false);
 });
 
+test("on a chat about a list of projects, the Invite dialog says the people invited read only those", () => {
+  inviteDialog();
+  expect(screen.getByText(/can read the projects in it, and\s+nothing else in Harness/)).toBeTruthy();
+  expect(screen.queryByRole("note")).toBeNull();
+});
+
+test("on an All chat, the Invite dialog warns that the people invited read every project, including ones added later", () => {
+  backend({ tailnet_people: () => [] });
+  render(<InviteDialog chat={{ ...QUEUE_JUMP, all: true, projects: [] }} onClose={() => {}} />);
+  expect(screen.getByRole("note").textContent).toMatch(/everyone you invite can read every project in Harness, including projects you\s+add later/);
+});
+
 test("Done closes the Invite dialog", async () => {
   const onClose = inviteDialog();
   fireEvent.click(button("Done"));
@@ -204,10 +216,10 @@ const PROJECTS = [
 ];
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 
-function contextDialog(chat: typeof QUEUE_JUMP | null, start: string[], projects = PROJECTS) {
+function contextDialog(chat: typeof QUEUE_JUMP | null, start: string[], projects = PROJECTS, startAll = false) {
   const onDone = vi.fn();
   const onClose = vi.fn();
-  render(<ChatContextDialog chat={chat} projects={projects} start={start} onDone={onDone} onClose={onClose} />);
+  render(<ChatContextDialog chat={chat} projects={projects} start={start} startAll={startAll} onDone={onDone} onClose={onClose} />);
   return { onDone, onClose };
 }
 
@@ -224,7 +236,7 @@ test("a new chat takes a title and the projects ticked, kept in the order they a
   fireEvent.click(box("Billing API"));
   fireEvent.click(button("Start chat"));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(calls("new_chat")).toEqual([{ title: "Launch", projects: ["harness", "api"] }]);
+  expect(calls("new_chat")).toEqual([{ title: "Launch", all: false, projects: ["harness", "api"] }]);
   expect(onDone).toHaveBeenCalledWith(started);
 });
 
@@ -236,7 +248,34 @@ test("a chat's projects are changed in place, with no title to give", async () =
   fireEvent.click(box("Harness"));
   fireEvent.click(button("Save"));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(calls("set_chat_context")).toEqual([{ chat: 1, projects: [] }]);
+  expect(calls("set_chat_context")).toEqual([{ chat: 1, all: false, projects: [] }]);
+});
+
+const ALL = "All projects, including ones added later";
+
+test("All, ticked on opening, ticks and locks every project's box, and starts the chat with All", async () => {
+  backend({ new_chat: () => ({ ...QUEUE_JUMP, all: true, projects: [] }) });
+  const { onDone } = contextDialog(null, ["api"], PROJECTS, true);
+  expect(box(ALL).checked).toBe(true);
+  for (const name of ["Harness", "Billing API"]) {
+    expect(box(name).checked).toBe(true);
+    expect(box(name).disabled).toBe(true);
+  }
+  fireEvent.click(button("Start chat"));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(calls("new_chat")).toEqual([{ title: "", all: true, projects: ["api"] }]);
+});
+
+test("unticking All gives back the projects picked before, and saves them", async () => {
+  backend({ set_chat_context: () => QUEUE_JUMP });
+  const { onDone } = contextDialog({ ...QUEUE_JUMP, all: true, projects: [] }, ["harness"], PROJECTS, true);
+  fireEvent.click(box(ALL));
+  expect(box("Harness").checked).toBe(true);
+  expect(box("Billing API").checked).toBe(false);
+  expect(box("Billing API").disabled).toBe(false);
+  fireEvent.click(button("Save"));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(calls("set_chat_context")).toEqual([{ chat: 1, all: false, projects: ["harness"] }]);
 });
 
 test("a failed save shows why, keeps the dialog open and the buttons on", async () => {

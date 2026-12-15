@@ -123,19 +123,32 @@ body.resizing:has(.resize-handle.bottom:active) {
 }
 
 /* The bar is the orange of the chat bubble icon (svg.icon.chat-icon) as text on a band of that orange at 20%, like the
-   queue section headings. The heading is a button that folds the chat's body, like Archive's. */
+   queue section headings, as tall as one. Under the queue the whole bar folds the chat's body on a click and resizes
+   it on a drag (useHeadGrip); its heading is the button that folds it from the keyboard. */
 .chat-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  padding: 8px 12px 4px;
+  box-sizing: border-box;
+  min-height: var(--queue-bar-h);
+  padding: 0 12px;
   color: var(--warn);
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
+.chat:not(.drawer) .chat-head {
+  cursor: row-resize;
+  user-select: none;
+  touch-action: none;
+}
+
 .chat-head h2 {
-  margin: 3px 0 0;
+  margin: 0;
   font-size: 13px;
+}
+
+.chat-head h2 button {
+  cursor: inherit;
 }
 
 .chat-head h2 button {
@@ -153,17 +166,6 @@ body.resizing:has(.resize-handle.bottom:active) {
   min-height: 0;
 }
 
-.chat[data-open="false"] .chat-head {
-  align-items: center;
-  box-sizing: border-box;
-  min-height: var(--queue-bar-h);
-  padding: 0 12px;
-}
-
-.chat[data-open="false"] .chat-head h2 {
-  margin: 0;
-}
-
 .chat .queue-fold {
   flex: 1;
   min-height: 0;
@@ -173,6 +175,16 @@ body.resizing:has(.resize-handle.bottom:active) {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+/* Under the tabs: the people in the chat, then its context, Invite and End chat at the right. */
+.chat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .chat-people {
@@ -263,54 +275,105 @@ body.resizing:has(.resize-handle.bottom:active) {
 
 
 
-/* The chats, one tab each, and the New chat button after them. */
+/* The chats, one tab each with the chat bubble, the open one underlined. */
 .chat-tabs {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 0 12px 6px;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .chat-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   max-width: 16em;
+  margin-bottom: -1px;
+  padding: 4px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: var(--muted);
+}
+
+.chat-tab span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: none;
+}
+
+.chat-tab .icon {
+  flex: none;
+  color: var(--warn);
+}
+
+.chat-tab:hover {
+  color: var(--fg);
 }
 
 .chat-tab[aria-selected="true"] {
-  border-color: var(--agent-say);
-  background: color-mix(in srgb, var(--agent-say) 15%, transparent);
+  border-bottom-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--fg);
 }
 
+/* New chat, at the header's right end while the chat is open. */
 .chat-new {
-  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 8px;
+  cursor: pointer;
 }
 
-/* The open chat's projects: each opens the project; Edit projects picks them. */
+/* The open chat's context: a badge for each project, which opens it, or one All badge, and the pencil that edits it. */
 .chat-context {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
-  padding: 4px 12px 8px;
-  border-bottom: 1px solid var(--border);
+  gap: 4px;
 }
 
-.chat-project,
-.chat-context-edit {
-  padding: 1px 8px;
+.chat-project {
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 18px;
 }
 
-/* Outlined and in the accent colour, so it reads as a control and not as one more project. */
 .chat-context-edit {
-  margin-left: 4px;
-  border-color: var(--border);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: none;
   color: var(--accent);
+}
+
+.chat-context-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.chat-context-all input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+
+.invite-all-warning {
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
 .chat-context-list {

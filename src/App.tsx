@@ -610,11 +610,12 @@ export default function App() {
   const chatEmbedded = queueShown && !phone;
   const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue);
   const shownPane = useState<ShownPane | null>(null);
-  // An invited guest has no sidebar and reads only the open chat's projects: the pane shows one of them, the first when
-  // the one shown leaves the chat, and nothing when the chat has none.
+  // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
+  // chat: the pane shows one of them, the first when the one shown leaves the chat, and nothing when the chat has none.
   const guest = me.access === "guest";
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
-  const guestProject = guest && shared.current ? (shared.current.projects.includes(selectedId ?? "") ? selectedId : (shared.current.projects.find((id) => active.some((p) => p.id === id)) ?? null)) : selectedId;
+  const scope = shared.current?.all ? active.map((p) => p.id) : (shared.current?.projects ?? []);
+  const guestProject = guest && shared.current ? (scope.includes(selectedId ?? "") ? selectedId : (scope.find((id) => active.some((p) => p.id === id)) ?? null)) : selectedId;
   useEffect(() => {
     if (guestProject === selectedId) return;
     setSelectedId(guestProject);
