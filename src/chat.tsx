@@ -241,6 +241,8 @@ function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: boolean; 
     if (e.button !== 0 || (e.target as Element).closest(".chat-new")) return;
     dragged.current = false;
     drag.current = { y: e.clientY, from: box.current!.offsetHeight, moving: false };
+    // Captured from the press, as the first move off a folded header's few pixels would otherwise go elsewhere.
+    e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function onPointerMove(e: PointerEvent) {
     const d = drag.current;
@@ -248,7 +250,6 @@ function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: boolean; 
     if (!d || (!d.moving && Math.abs(up) < DRAG_PX)) return;
     if (!d.moving) {
       d.moving = true;
-      e.currentTarget.setPointerCapture?.(e.pointerId);
       document.body.classList.add("resizing");
     }
     if (!fold.open && up > 0) fold.toggle();

@@ -139,6 +139,7 @@ body.resizing:has(.resize-handle.bottom:active) {
 .chat:not(.drawer) .chat-head {
   cursor: row-resize;
   user-select: none;
+  -webkit-user-select: none;
   touch-action: none;
 }
 

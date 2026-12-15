@@ -735,12 +735,12 @@ test("a click anywhere on the header folds the chat, and a press that moves less
   expect(localStorage.getItem("chatHeight")).toBeNull();
 });
 
-test("dragging the header resizes the chat and keeps the height, without folding it", () => {
+test("dragging the header captures the pointer from the press, resizes the chat and keeps the height, without folding it", () => {
   const shared = stub();
   const head = header(shared);
   fireEvent.pointerDown(head, { button: 0, clientY: 500, pointerId: 1 });
-  fireEvent.pointerMove(head, { clientY: 400, pointerId: 1 });
   expect(head.setPointerCapture).toHaveBeenCalledWith(1);
+  fireEvent.pointerMove(head, { clientY: 400, pointerId: 1 });
   expect(document.body.classList.contains("resizing")).toBe(true);
   expect(document.getElementById("chat")!.style.height).toBe("400px");
   fireEvent.pointerMove(head, { clientY: 650, pointerId: 1 });
