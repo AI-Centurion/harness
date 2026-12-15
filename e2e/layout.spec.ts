@@ -6,9 +6,11 @@ import { NOW, SCENARIOS } from "../src/mock/scenarios";
 // The panes that must never scroll sideways, and those whose rows must not clip their text.
 const PANES = ["html", "body", "#nav", "#queue", "main.main"];
 const ROW_PANES = ["#nav", "#queue", "#chat"];
-// The names of busy-queue's projects that are not archived: the archived group starts shut.
+// The names of busy-queue's projects that are not archived: the archived group starts shut. Its open chat tab, Queue
+// jump, has one project in its context, so the sidebar lists that one until the chat is folded.
 const projectNames = (page: Page) => page.locator("#nav .row-main .name").filter({ visible: true });
 const UNARCHIVED_PROJECTS = 3;
+const QUEUE_JUMP_PROJECTS = 1;
 
 async function open(page: Page, scenario: string) {
   // Fixed, so ages ("5 min ago") and the hour bar match the screenshots.
@@ -102,11 +104,20 @@ test("guest sees the read-only banner and none of the controls that change Harne
   for (const s of CHANGING) await expect(page.locator(s).filter({ visible: true }), s).toHaveCount(0);
 });
 
+test("guest has no sidebar, and the chat tabs are only the guest's chats", async ({ page }) => {
+  await open(page, "guest");
+  await expect(page.locator("#nav")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Collaborate/ }).first().click();
+  await expect(page.locator("#chat").getByRole("tab")).toHaveText(["Queue jump", "Billing launch"]);
+});
+
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "the sidebar and queue are drawers on a phone");
 
   test("busy-queue shows the projects, queue sections and pull request status in view", async ({ page }) => {
     await open(page, "busy-queue");
+    await expect(projectNames(page)).toHaveCount(QUEUE_JUMP_PROJECTS);
+    await page.locator("#chat .chat-head h2 button").click();
     await expect(projectNames(page)).toHaveCount(UNARCHIVED_PROJECTS);
     await withinWidth(page, projectNames(page));
     await withinWidth(page, page.locator("#queue .queue-section"));
@@ -171,19 +182,17 @@ test.describe("desktop", () => {
     await expect(page.getByText(/back end is not answering/).first()).toBeInViewport();
   });
 
-  test("busy-queue's chat ends after a confirmation, leaving no messages and no invites", async ({ page }) => {
+  test("busy-queue's chat ends after a confirmation, and its tab goes", async ({ page }) => {
     await open(page, "busy-queue");
     const chat = page.locator("#chat");
     await chat.getByRole("button", { name: "End chat" }).click();
-    const dialog = page.getByRole("dialog", { name: "End the chat?" });
+    const dialog = page.getByRole("dialog", { name: "End Queue jump?" });
     await expect(dialog).toBeInViewport();
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(chat.locator(".chat-line")).toHaveCount(0);
-    await expect(chat.locator(".chat-holding")).toHaveCount(0);
-    await expect(chat.locator(".chat-chip")).toHaveText(["Will you", "Claude"]);
+    await expect(chat.getByRole("tab")).toHaveText(["Billing launch", "Site copy"]);
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });
@@ -219,10 +228,11 @@ test.describe("phone", () => {
     await open(page, "busy-queue");
     await page.getByRole("button", { name: /^Collaborate/ }).click();
     const chat = page.locator("#chat");
+    await expect(chat.getByRole("button", { name: "End chat" })).toBeVisible();
     await withinWidth(page, chat.getByRole("button", { name: "End chat" }));
     await checkLayout(page);
     await chat.getByRole("button", { name: "End chat" }).click();
-    const dialog = page.getByRole("dialog", { name: "End the chat?" });
+    const dialog = page.getByRole("dialog", { name: "End Queue jump?" });
     await withinWidth(page, dialog.getByRole("button"));
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
