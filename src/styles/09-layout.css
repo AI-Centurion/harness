@@ -353,7 +353,7 @@ body.resizing {
     font-size: 16px;
   }
 
-  /* At 16px the Work in Progress Limit select needs its own height; the Working bar wraps here anyway. */
+  /* At 16px the Work in Progress Limit select needs its own height; the select is no longer sized to fit the bar. */
   .queue-section-head select {
     height: auto;
   }
