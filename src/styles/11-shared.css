@@ -338,11 +338,12 @@ button.chat-forward {
   display: none;
 }
 
-/* The sidebar's Chat button, beside Settings: in the text colour, not muted like its neighbours, so it is easy to find. */
+/* The sidebar's Collaborate button, beside Settings: in the text colour, not muted like its neighbours, so it is easy to find. */
 .chat-sidebar-open {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
   color: var(--fg);
   font-weight: 600;
 }

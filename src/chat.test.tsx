@@ -250,11 +250,11 @@ test("unread counts others' messages since the chat was last open, and opening i
 test("the chat button shows the unread count, and none at zero", () => {
   const onOpen = vi.fn();
   const { rerender } = render(<ChatButton unread={2} open={false} onOpen={onOpen} />);
-  fireEvent.click(button("Chat, 2 unread"));
+  fireEvent.click(button("Collaborate, 2 unread"));
   expect(onOpen).toHaveBeenCalled();
   expect(document.querySelector(".chat-unread")!.textContent).toBe("2");
   rerender(<ChatButton unread={0} open onOpen={onOpen} />);
-  expect(button("Chat").getAttribute("aria-expanded")).toBe("true");
+  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("true");
   expect(document.querySelector(".chat-unread")).toBeNull();
 });
 
@@ -273,12 +273,12 @@ test("the owner's chat has the chips, Invite, the delivery, Claude's holding and
   expect(document.querySelector(".resize-handle.bottom")).toBeTruthy();
 });
 
-test("a collapsed chat shows only its Chat heading, with no chips and no Invite", () => {
+test("a collapsed chat shows only its Collaborate heading, with no chips and no Invite", () => {
   localStorage.setItem("queueChat:p", "0");
   view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
   expect(document.querySelectorAll(".chat-chip")).toHaveLength(0);
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
-  expect(button("Chat").getAttribute("aria-expanded")).toBe("false");
+  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("false");
 });
 
 test("a guest's chat names the host, has no Invite, and says the owner can send Claude's answer", () => {
@@ -482,23 +482,23 @@ test("the empty-chat hint is gone once someone is invited, once there are messag
 test("the sidebar's Chat button names the unread count and opens the chat", () => {
   const onOpen = vi.fn();
   const { rerender } = render(<ChatSidebarButton unread={0} onOpen={onOpen} />);
-  expect(screen.getByRole("button", { name: "Chat" }).querySelector(".chat-unread")).toBeNull();
+  expect(screen.getByRole("button", { name: "Collaborate" }).querySelector(".chat-unread")).toBeNull();
   rerender(<ChatSidebarButton unread={3} onOpen={onOpen} />);
-  fireEvent.click(screen.getByRole("button", { name: "Chat, 3 unread" }));
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate, 3 unread" }));
   expect(onOpen).toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Chat, 3 unread" }).querySelector(".chat-unread")!.textContent).toBe("3");
+  expect(screen.getByRole("button", { name: "Collaborate, 3 unread" }).querySelector(".chat-unread")!.textContent).toBe("3");
 });
 
 test("the chat's height follows its handle and is kept", () => {
   view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
   const chat = document.getElementById("chat")!;
   expect(chat.style.height).toBe("");
-  fireEvent.keyDown(screen.getByRole("separator", { name: "Chat height" }), { key: "ArrowUp" });
+  fireEvent.keyDown(screen.getByRole("separator", { name: "Collaborate height" }), { key: "ArrowUp" });
   expect(chat.style.height).toBe("120px");
-  fireEvent.keyDown(screen.getByRole("separator", { name: "Chat height" }), { key: "ArrowUp" });
+  fireEvent.keyDown(screen.getByRole("separator", { name: "Collaborate height" }), { key: "ArrowUp" });
   expect(chat.style.height).toBe("130px");
   expect(localStorage.getItem("chatHeight:p")).toBe("120");
-  fireEvent.keyDown(screen.getByRole("separator", { name: "Chat height" }), { key: "ArrowDown" });
+  fireEvent.keyDown(screen.getByRole("separator", { name: "Collaborate height" }), { key: "ArrowDown" });
   expect(localStorage.getItem("chatHeight:p")).toBe("130");
 });
 
@@ -511,7 +511,7 @@ test("a kept height is used, and a height not yet set is not saved", () => {
 test("the heading folds the chat's body, and the open state is kept for the project and survives a remount", () => {
   const first = view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
   const chat = document.getElementById("chat")!;
-  const heading = button("Chat");
+  const heading = button("Collaborate");
   expect(heading.getAttribute("aria-expanded")).toBe("true");
   expect(chat.dataset.open).toBe("true");
   expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(false);
@@ -523,9 +523,9 @@ test("the heading folds the chat's body, and the open state is kept for the proj
   expect(localStorage.getItem("queueChat:p")).toBe("0");
   first.unmount();
   view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  expect(button("Chat").getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(button("Chat"));
-  expect(button("Chat").getAttribute("aria-expanded")).toBe("true");
+  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button("Collaborate"));
+  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("true");
   expect(localStorage.getItem("queueChat:p")).toBe("1");
 });
 
@@ -536,12 +536,12 @@ test("a closed chat keeps no height, and another project's chat is open", () => 
   expect(document.getElementById("chat")!.style.height).toBe("");
   first.unmount();
   view(<SharedChat project="q" chat={FULL} reload={() => {}} />);
-  expect(button("Chat").getAttribute("aria-expanded")).toBe("true");
+  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("true");
 });
 
 test("dragging the top edge sets the chat's height, and ending the drag keeps it", () => {
   view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  const handle = screen.getByRole("separator", { name: "Chat height" });
+  const handle = screen.getByRole("separator", { name: "Collaborate height" });
   Object.assign(handle, { setPointerCapture: vi.fn(), hasPointerCapture: () => true });
   fireEvent.pointerDown(handle, { pointerId: 1 });
   fireEvent.pointerMove(handle, { pointerId: 1, clientY: innerHeight - 300 });
@@ -553,7 +553,7 @@ test("dragging the top edge sets the chat's height, and ending the drag keeps it
 test("the drawer's heading is plain text and its body is always open", () => {
   localStorage.setItem("queueChat:", "0");
   view(<SharedChat chat={FULL} reload={() => {}} drawer />);
-  expect(screen.getByRole("heading", { name: "Chat" }).querySelector("button")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Collaborate" }).querySelector("button")).toBeNull();
   expect(document.getElementById("chat-body")!.getAttribute("data-open")).toBe("true");
 });
 

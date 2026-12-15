@@ -1039,6 +1039,7 @@ svg.icon.chat-icon {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
   color: var(--muted);
 }
 
@@ -1047,6 +1048,11 @@ svg.icon.chat-icon {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+/* Three labels share one 320px row; with the default 8px padding "Collaborate" ran past the sidebar's edge. */
+.sidebar-actions button {
+  padding-inline: 4px;
 }
 
 .unarchive {
