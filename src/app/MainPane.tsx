@@ -248,9 +248,11 @@ function AskMenu({ production, busy, onToggleProduction }: Pick<AskProps, "produ
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
   chatButton?: ReactNode;
+  // An invited guest's way to the chat, where they pick a project, when no project is shown.
+  openChat?: () => void;
   navButtonRef: D["navButtonRef"];
   navOpen: boolean;
   openNav: D["openNav"];
@@ -599,9 +601,16 @@ export function MainPane({ chatButton, navButtonRef, navOpen, openNav, setSideba
           <div className="empty">
             <p>{setup ? "Setup is finished: Harness has everything it needs." : "No project selected."}</p>
             {setup?.check.restart && <p>Quit Harness (⌘Q) and open it again, so it can run what was just installed.</p>}
-            <p className="muted">
-              Pick a project from the sidebar, or use <strong>New project</strong> to create one.
-            </p>
+            {openChat ? (
+              <>
+                <p className="muted">Pick a project in the chat.</p>
+                <button onClick={openChat}>Open the chat</button>
+              </>
+            ) : (
+              <p className="muted">
+                Pick a project from the sidebar, or use <strong>New project</strong> to create one.
+              </p>
+            )}
           </div>
         )}
         {/* Inert under an open drawer, so a terminal cannot take focus (and open the keyboard) behind it. */}

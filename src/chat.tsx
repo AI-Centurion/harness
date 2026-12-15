@@ -1,9 +1,10 @@
-// The chat the owner shares with the people they invite, and the Claude in it, which reads only the conversations
-// someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, and a drawer on the
-// phone or where no queue shows; the sidebar's Collaborate button or the phone's top bar opens it.
+// The chats the owner runs with the people they invite (src-tauri/src/chat.rs, commands/shared.rs). Each chat is about
+// the projects in its context, and has its own Claude, which reads only those projects (tools/chat.rs); the people
+// invited to it read only those projects too (guest.rs). Under the queue on a desktop, and a drawer on the phone or
+// where no queue shows; the phone's top bar opens it.
 import { createContext, type FormEvent, type MouseEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
-import { InviteDialog } from "./dialogs";
+import { ChatContextDialog, InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
 import { TalkIcon, VoteIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
@@ -11,22 +12,26 @@ import { AttachmentImage, Markdown, splitImages } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
-import { openLink, QUEUE_LINK, useDialogButton, usePhone } from "./util";
+import { QUEUE_LINK, useDialogButton, usePhone } from "./util";
 
-// What the main pane can show and Deliver can give Claude (commands/shared/panes.rs). `log` and `assistant` are
-// conversations, delivered a line at a time; the others are delivered whole, each delivery replacing the last.
+// What the main pane can show (useShowPane): Send to Claude types into the pane of a conversation's agent.
 export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics";
-// `link`: the queue item or pull request the delivery was of, where it has one.
-export type DeliveryLine = { id: number; kind: PaneKind; key: string; name: string; link: string | null; entries: number; last_time: string };
+// What a chat's Claude last showed everyone in the chat (tools/chat.rs `set_view`): a project's page or metrics by its
+// id, a queue item or archived item by its number, or a pull request as its repository folder, `#`, and its number.
+export type ChatView = { kind: "project" | "brief" | "archived" | "pr" | "metrics"; key: string };
+// `view_seq` counts the views shown, so each window follows a new one once.
+export type ChatInfo = { id: number; title: string; created_at: string; projects: string[]; view: ChatView | null; view_seq: number };
+// `sharing`: the owner has not switched sharing off in Settings.
+export type ChatList = { chats: ChatInfo[]; sharing: boolean };
 export type ChatMessage = {
   id: number;
+  chat_id: number;
   // A Tailscale login, `owner` or `claude`.
   author: string;
   name: string;
   text: string;
   at: string;
-  kind: "message" | "claude" | "delivery" | "withdrawn" | "vote";
-  delivery: DeliveryLine | null;
+  kind: "message" | "claude" | "added" | "vote";
   // The result a `vote` line shows.
   vote: VoteResult | null;
 };
@@ -35,37 +40,70 @@ export type ChatMessage = {
 export type OpenVote = { id: number; message_id: number; question: string; choices: string[]; name: string; ends_at: string; voted: string[] };
 // How a vote ended: each choice with the names of those who chose it and, when the time ran out first, who did not vote.
 export type VoteResult = { question: string; timed_out: boolean; tallies: { choice: string; voters: string[] }[]; missed: string[] };
-// A pane Claude has: a conversation up to `last_time`, or anything else as it was at `last_time`.
-export type Holding = { kind: PaneKind; key: string; name: string; last_time: string };
 export type Invite = { login: string; name: string; added_at: string };
-// `sharing`: the owner has not switched sharing off in Settings.
-export type Chat = { messages: ChatMessage[]; holdings: Holding[]; invites: Invite[]; votes: OpenVote[]; sharing: boolean };
+export type Chat = { chat: ChatInfo; messages: ChatMessage[]; invites: Invite[]; votes: OpenVote[] };
+// A project as the chat names it.
+export type ChatProject = { id: string; name: string };
 
-export const NO_CHAT: Chat = { messages: [], holdings: [], invites: [], votes: [], sharing: false };
+export const NO_CHATS: ChatList = { chats: [], sharing: false };
 export const CHAT_POLL_MS = 3000;
+// The chat tab last picked.
+const TAB_KEY = "chatTab";
 
-// The chat, read every 3 seconds.
-export function useChat() {
-  const [chat, setChat] = useState<Chat>(NO_CHAT);
-  const [tick, setTick] = useState(0);
+// `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
+// the last answer.
+function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
+  const [value, setValue] = useState<T | null>(null);
+  const key = args && JSON.stringify(args);
   useEffect(() => {
+    if (key === null) return;
     let live = true;
-    const load = () => poll<Chat>("chat_messages").then((c) => live && setChat(c), () => {});
+    const load = () => poll<T>(cmd, JSON.parse(key)).then((v) => live && setValue(v), () => {});
     load();
     const timer = setInterval(load, CHAT_POLL_MS);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [tick]);
-  return { chat, reload: () => setTick((t) => t + 1) };
+  }, [cmd, key, tick]);
+  return key === null ? null : value;
 }
 
-// A guest always has the chat; the owner has it unless they switched sharing off in Settings.
-export const chatShown = (me: Whoami, chat: Chat) => isReadOnly(me) || chat.sharing;
+// The chats, the one whose tab is picked (else the first), and its messages.
+export function useChats() {
+  const [tick, setTick] = useState(0);
+  const list = usePolled<ChatList>("list_chats", {}, tick) ?? NO_CHATS;
+  const [picked, setPicked] = useState(() => Number(localStorage.getItem(TAB_KEY)) || 0);
+  const current = list.chats.find((c) => c.id === picked) ?? list.chats.at(0) ?? null;
+  const read = usePolled<Chat>("chat_messages", current && { chat: current.id }, tick);
+  const pick = (id: number) => {
+    localStorage.setItem(TAB_KEY, String(id));
+    setPicked(id);
+  };
+  // A read of another tab's chat, still showing just after a switch, is not this one's.
+  const chat = read?.chat.id === current?.id ? read : null;
+  return { list, current, chat, pick, reload: () => setTick((t) => t + 1) };
+}
 
-// What the main pane shows, which Deliver gives Claude: `key` names it to the back end (panes.rs), `name` to people,
-// and `pane` is the tmux pane of a conversation's agent, which Send to Claude types into.
+// A guest always has the chats; the owner has them unless they switched sharing off in Settings.
+export const chatShown = (me: Whoami, list: ChatList) => isReadOnly(me) || list.sharing;
+
+// Each new view `chat`'s Claude shows, sent to App (useNotificationTargets) once: not the one it had when first read.
+export const CHAT_VIEW_EVENT = "harness-chat-view";
+export const followView = (view: ChatView) => dispatchEvent(new CustomEvent(CHAT_VIEW_EVENT, { detail: view }));
+
+export function useFollowView(chat: ChatInfo | null) {
+  const seen = useRef(new Map<number, number>());
+  useEffect(() => {
+    if (!chat) return;
+    const last = seen.current.get(chat.id);
+    seen.current.set(chat.id, chat.view_seq);
+    if (last !== undefined && chat.view_seq > last && chat.view) followView(chat.view);
+  }, [chat?.id, chat?.view_seq]);
+}
+
+// What the main pane shows: `key` names it to the back end (panes.rs), `name` to people, and `pane` is the tmux pane
+// of a conversation's agent, which Send to Claude types into.
 export type ShownPane = { kind: PaneKind; key: string; name: string; pane: string | null };
 export const ShownPaneContext = createContext<[ShownPane | null, (shown: ShownPane | null) => void]>([null, () => {}]);
 export const useShownPane = () => useContext(ShownPaneContext)[0];
@@ -83,24 +121,6 @@ export function useShowPane(shown: ShownPane | null) {
 
 // The key of a conversation's log: its session, and its transcript where that differs (panes.rs log_key).
 export const logKey = (sessionId: string, transcript: string) => (sessionId === transcript ? sessionId : `${sessionId}/${transcript}`);
-const LOG_KINDS: PaneKind[] = ["log", "assistant"];
-
-// How a delivery line names what was delivered, before its name.
-export const KIND_WORDS: Record<PaneKind, string> = {
-  log: "the conversation",
-  assistant: "the conversation",
-  brief: "the item",
-  archived: "the archived item",
-  pr: "the pull request",
-  "branch-diff": "the branch's changes to",
-  file: "the file",
-  artifact: "the artifact",
-  metrics: "the metrics of",
-};
-
-// A delivery line's link: App opens the conversation (useNotificationTargets).
-export const CONVERSATION_LINK_EVENT = "harness-conversation-link";
-export const openConversation = (sessionId: string) => dispatchEvent(new CustomEvent(CONVERSATION_LINK_EVENT, { detail: sessionId }));
 
 const ownerName = (me: Whoami) => me.owner || (isReadOnly(me) ? "" : me.name) || "Owner";
 
@@ -156,18 +176,24 @@ export function withQueueLinks(text: string) {
     .join("");
 }
 
+// The names of a chat's projects, in its order; a project this window cannot see is left out.
+export const contextProjects = (chat: ChatInfo, projects: ChatProject[]) => chat.projects.flatMap((id) => projects.filter((p) => p.id === id));
+
 const SEEN_KEY = "chatSeen";
 
-// How many messages others posted since the chat was last open; none while it is open.
-export function useChatUnread(chat: Chat, me: Whoami, open: boolean) {
-  const last = chat.messages[chat.messages.length - 1]?.id ?? 0;
-  const [seen, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || 0);
+// How many messages others posted in `chat` since it was last open; none while it is open.
+export function useChatUnread(chat: Chat | null, me: Whoami, open: boolean) {
+  const messages = chat?.messages ?? [];
+  const key = `${SEEN_KEY}:${chat?.chat.id ?? 0}`;
+  const last = messages[messages.length - 1]?.id ?? 0;
+  const [seen, setSeen] = useState<Record<string, number>>({});
+  const seenHere = seen[key] ?? (Number(localStorage.getItem(key)) || 0);
   useEffect(() => {
-    if (!open || last <= seen) return;
-    localStorage.setItem(SEEN_KEY, String(last));
-    setSeen(last);
-  }, [open, last, seen]);
-  return open ? 0 : chat.messages.filter((m) => m.id > seen && m.author !== me.login).length;
+    if (!open || last <= seenHere) return;
+    localStorage.setItem(key, String(last));
+    setSeen((s) => ({ ...s, [key]: last }));
+  }, [open, last, seenHere, key]);
+  return open ? 0 : messages.filter((m) => m.id > seenHere && m.author !== me.login).length;
 }
 
 // The phone's top-bar button that opens the chat drawer, with the number of unread messages.
@@ -181,55 +207,89 @@ export function ChatButton({ unread, open, onOpen }: { unread: number; open: boo
 }
 
 const MIN_HEIGHT = 120;
+const OPEN_KEY = "chatOpen";
 
-// Whether the chat under a project's queue is open (kept in localStorage per project, open until closed).
-function useChatOpen(project: string) {
-  const key = `queueChat:${project}`;
-  const [open, setOpen] = useState(() => localStorage.getItem(key) !== "0");
+// Whether the chat under the queue is open (kept in localStorage, open until minimised).
+function useChatOpen() {
+  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== "0");
   const toggle = () => {
-    localStorage.setItem(key, open ? "0" : "1");
+    localStorage.setItem(OPEN_KEY, open ? "0" : "1");
     setOpen(!open);
   };
   return { open, toggle };
 }
 
-// The chat's height under a project's queue, dragged by its top edge and kept per project; null for half the column.
-function useChatHeight(project: string) {
-  const key = `chatHeight:${project}`;
+// The chat's height under the queue, dragged by its top edge and kept; null for half the column.
+function useChatHeight() {
+  const key = "chatHeight";
   const [height, setHeight] = useState<number | null>(() => Number(localStorage.getItem(key)) || null);
   const save = () => height && localStorage.setItem(key, String(height));
   return { height, setHeight, save };
 }
 
-// Where a link in the chat leads: `queue` for an item, `pane` for anything else delivered (a conversation, a pull request).
+// Where a link in the chat leads: `queue` for an item, `pane` for a project opened from the chat's context.
 export type ChatLeave = "queue" | "pane";
 
-// `drawer`: a drawer from the right, not under the queue. Under the queue, `project` is the project whose queue it is: the
-// chat's open state and height are kept for it.
-export function SharedChat({ chat, reload, project = "", drawer = false, onLeave }: { chat: Chat; reload: () => void; project?: string; drawer?: boolean; onLeave?: (to: ChatLeave) => void }) {
+// The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread count, the Back
+// to chat button that a link followed out of the drawer leaves, and `focus`: the open tab's chat while it is open and
+// not minimised, whose projects alone the sidebar lists. `embedded`: the chat shows under the queue.
+export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
+  const chats = useChats();
+  const fold = useChatOpen();
+  const [open, setOpen] = useState(false);
+  const [back, setBack] = useState(false);
+  const on = chatShown(me, chats.list);
+  const showing = embedded ? fold.open : open;
+  const unread = useChatUnread(chats.chat, me, showing);
+  useFollowView(on ? chats.current : null);
+  const leave = (to: ChatLeave) => {
+    setOpen(false);
+    setBack(true);
+    if (to === "queue") openQueue();
+  };
+  const reopen = () => {
+    setBack(false);
+    closeQueue();
+    setOpen(true);
+  };
+  const focus = on && showing ? chats.current : null;
+  return { ...chats, fold, on, open, setOpen, back, unread, leave, reopen, focus };
+}
+
+export type SharedChatState = ReturnType<typeof useSharedChat>;
+
+// `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
+// context and pick a new one. `selected`: the project shown, the context a new chat starts with. `onProject` opens a
+// project named in the context.
+export function SharedChat({ shared, projects, selected = null, drawer = false, onProject }: { shared: SharedChatState; projects: ChatProject[]; selected?: string | null; drawer?: boolean; onProject: (id: string) => void }) {
   const me = useMe();
   const phone = usePhone();
   const owner = !isReadOnly(me);
   const shown = useShownPane();
-  const people = chatPeople(me, chat.invites);
+  const { current, chat, reload } = shared;
+  const invites = chat?.invites ?? [];
+  const people = chatPeople(me, invites);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
+  // The context dialog: `new` to start a chat, `edit` to change the open one's projects.
+  const [choosing, setChoosing] = useState<"new" | "edit" | null>(null);
   const [voting, setVoting] = useState<ChatMessage | null>(null);
   const ending = useDialogButton();
-  const { height, setHeight, save } = useChatHeight(project);
-  const fold = useChatOpen(project);
-  const open = drawer || fold.open;
+  const { height, setHeight, save } = useChatHeight();
+  const open = drawer || shared.fold.open;
   const box = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const dictation = useDictation(field, text, setText, setError);
   // Not kept with the project, as the text is not: a guest would read the owner's.
   const pictures = useImages(field);
-  const count = chat.messages.length;
+  const messages = chat?.messages ?? [];
+  const count = messages.length;
   const toBottom = () => void list.current?.scrollTo?.(0, list.current.scrollHeight);
   useEffect(toBottom, [count]);
+  const hint = emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -245,30 +305,34 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
       setBusy(false);
     }
   }
-  const deliver = () => shown && run(() => invoke("deliver_to_claude", { kind: shown.kind, key: shown.key, name: shown.name }));
-  const withdraw = (h: Holding) => run(() => invoke("withdraw_delivery", { kind: h.kind, key: h.key }));
-  const end = () => run(() => invoke("end_chat"));
+  const end = () => run(() => invoke("end_chat", { chat: current!.id }));
   const forward = (m: ChatMessage) => shown?.pane && run(() => invoke("send_chat_to_claude", { id: m.id, pane: shown.pane }));
   async function send(e: FormEvent) {
     e.preventDefault();
     dictation.cancel();
-    if (await run(() => invoke("post_chat", { text: withImages(text, pictures.images) }))) {
+    if (await run(() => invoke("post_chat", { chat: current!.id, text: withImages(text, pictures.images) }))) {
       setText("");
       pictures.clear();
     }
   }
   function leave(e: MouseEvent) {
-    const a = (e.target as Element).closest("a");
-    if (a?.getAttribute("href")?.startsWith(QUEUE_LINK)) onLeave?.("queue");
-    else if (a?.dataset.pane) onLeave?.("pane");
+    if ((e.target as Element).closest("a")?.getAttribute("href")?.startsWith(QUEUE_LINK)) shared.leave("queue");
+  }
+  function openProject(id: string) {
+    onProject(id);
+    if (drawer) shared.leave("pane");
+  }
+  function started(c: ChatInfo) {
+    shared.pick(c.id);
+    reload();
   }
 
   return (
     <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" style={height && !drawer && open ? { height } : undefined}>
       {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head">
-        <h2>{drawer ? "Collaborate" : <button aria-expanded={open} aria-controls="chat-body" onClick={fold.toggle}>Collaborate</button>}</h2>
-        {open && (
+        <h2>{drawer ? "Collaborate" : <button aria-expanded={open} aria-controls="chat-body" onClick={shared.fold.toggle}>Collaborate</button>}</h2>
+        {open && current && (
           <>
             <ul className="chat-people">
               {people.filter((p) => p.login !== me.login).map((p) => (
@@ -279,7 +343,7 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
               ))}
               <li className="chat-chip tone-claude">Claude</li>
             </ul>
-            {owner && !phone && (
+            {owner && !phone && current.projects.length > 0 && (
               <button className="chat-invite" onClick={() => setInviting(true)}>
                 Invite
               </button>
@@ -293,70 +357,109 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <div className="chat-claude-bar">
-          <button className="chat-deliver" disabled={!shown || busy} title={shown ? undefined : "Open a conversation, item, pull request or file to deliver it"} onClick={deliver}>
-            {phone ? "Deliver this to Claude" : "Deliver pane contents to Claude"}
-          </button>
-          {chat.holdings.length > 0 && <span className="muted">Claude has:</span>}
-          {chat.holdings.map((h) => (
-            <span key={`${h.kind} ${h.key}`} className="chat-holding">
-              {h.name}{" "}
-              <span className="muted">
-                {LOG_KINDS.includes(h.kind) ? "to" : "at"} {hhmm(h.last_time)}
-              </span>
-              <button aria-label={`Withdraw ${h.name} from Claude`} disabled={busy} onClick={() => withdraw(h)}>
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
+        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} onNew={owner ? () => setChoosing("new") : undefined} />
+        {current && <ChatContext chat={current} named={contextProjects(current, projects)} onProject={openProject} onEdit={owner ? () => setChoosing("edit") : undefined} />}
         {error && (
           <p className="chat-error" role="alert">
             {error}
           </p>
         )}
-        {owner && !chat.invites.length && !chat.messages.length && (
-          <p className="chat-empty muted">
-            {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here."}
-          </p>
-        )}
+        {hint && <p className="chat-empty muted">{hint}</p>}
         {/* Again once a message's image has loaded, as it makes the list taller. */}
         <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
-          {chat.messages.map((m) => (
+          {messages.map((m) => (
             <ChatLine
               key={m.id}
               m={m}
-              tone={tone(m.author, chat.invites)}
+              tone={tone(m.author, invites)}
               owner={owner}
               ownerName={ownerName(me)}
               shown={shown}
               busy={busy}
-              vote={chat.votes.find((v) => v.message_id === m.id)}
+              vote={chat?.votes.find((v) => v.message_id === m.id)}
               login={me.login}
               onForward={() => forward(m)}
               onStartVote={() => setVoting(m)}
             />
           ))}
         </ol>
-        <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
-          <ImageField state={pictures} disabled={busy} />
-          <AddImageButton state={pictures} disabled={busy} />
-          <MicButton dictation={dictation} disabled={busy} />
-          <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} onPaste={pictures.onPaste} />
-          <button disabled={busy || (!text.trim() && !pictures.ready) || pictures.uploading}>{pictures.uploading ? "Uploading…" : "Send"}</button>
-        </form>
+        {current && (
+          <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
+            <ImageField state={pictures} disabled={busy} />
+            <AddImageButton state={pictures} disabled={busy} />
+            <MicButton dictation={dictation} disabled={busy} />
+            <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} onPaste={pictures.onPaste} />
+            <button disabled={busy || (!text.trim() && !pictures.ready) || pictures.uploading}>{pictures.uploading ? "Uploading…" : "Send"}</button>
+          </form>
+        )}
       </Fold>
-      {inviting && <InviteDialog onClose={() => (setInviting(false), reload())} />}
-      {ending.open && <EndChatDialog onEnd={end} onClose={ending.close} />}
+      {inviting && current && <InviteDialog chat={current} onClose={() => (setInviting(false), reload())} />}
+      {choosing && (
+        <ChatContextDialog
+          chat={choosing === "edit" ? current : null}
+          projects={projects}
+          start={choosing === "edit" ? current!.projects : selected ? [selected] : []}
+          onDone={started}
+          onClose={() => setChoosing(null)}
+        />
+      )}
+      {ending.open && current && <EndChatDialog title={current.title} onEnd={end} onClose={ending.close} />}
       {voting && <StartVoteDialog m={voting} onStarted={reload} onClose={() => setVoting(null)} />}
       {!drawer && <VotePopup chat={chat} reload={reload} />}
     </section>
   );
 }
 
+// What an empty chat says: that there is no chat yet, or, to the owner, the next step to share this one.
+function emptyHint(current: ChatInfo | null, owner: boolean, phone: boolean, started: boolean) {
+  if (!current) return owner ? "No chats yet. Start one with New chat, about the projects you pick." : "You are not in any chat.";
+  if (!owner) return null;
+  if (!current.projects.length) return "Add a project to the chat to invite people to it. They read only the projects in it.";
+  if (started) return null;
+  return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.";
+}
+
+// A tab for each chat, and New chat for the owner.
+function ChatTabs({ chats, current, onPick, onNew }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void; onNew?: () => void }) {
+  return (
+    <div className="chat-tabs" role="tablist" aria-label="Chats">
+      {chats.map((c) => (
+        <button key={c.id} role="tab" aria-selected={c.id === current?.id} className="chat-tab" onClick={() => onPick(c.id)}>
+          {c.title}
+        </button>
+      ))}
+      {onNew && (
+        <button className="chat-new" onClick={onNew}>
+          New chat
+        </button>
+      )}
+    </div>
+  );
+}
+
+// The projects in the open chat, each opening in the main pane, and for the owner the button that edits them.
+function ChatContext({ chat, named, onProject, onEdit }: { chat: ChatInfo; named: ChatProject[]; onProject: (id: string) => void; onEdit?: () => void }) {
+  return (
+    <div className="chat-context">
+      <span className="muted">Projects:</span>
+      {named.map((p) => (
+        <button key={p.id} className="chat-project" onClick={() => onProject(p.id)}>
+          {p.name}
+        </button>
+      ))}
+      {!named.length && <span className="muted">none yet</span>}
+      {onEdit && (
+        <button className="chat-context-edit" aria-label={`Choose the projects in ${chat.title}`} onClick={onEdit}>
+          {named.length ? "Edit projects" : "Add projects"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // Confirms ending the chat, saying everything it deletes first. Cancel comes first, so Enter on opening does not end it.
 // `onEnd` answers whether it ended; when it did not, the chat shows the error and the dialog stays.
-function EndChatDialog({ onEnd, onClose }: { onEnd: () => Promise<boolean>; onClose: () => void }) {
+function EndChatDialog({ title, onEnd, onClose }: { title: string; onEnd: () => Promise<boolean>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [ending, setEnding] = useState(false);
   useEffect(() => dialog.current?.showModal(), []);
@@ -367,13 +470,12 @@ function EndChatDialog({ onEnd, onClose }: { onEnd: () => Promise<boolean>; onCl
   }
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="end-chat-title" onClose={onClose} onCancel={(e) => ending && e.preventDefault()}>
-      <h2 id="end-chat-title">End the chat?</h2>
+      <h2 id="end-chat-title">End {title}?</h2>
       <p>Ending the chat cannot be undone. It:</p>
       <ul className="end-chat-effects">
         <li>deletes every message in the chat</li>
-        <li>withdraws everything delivered to Claude</li>
-        <li>stops the chat's Claude, so the next @Claude starts a new one that knows nothing of this chat</li>
-        <li>removes every invite, so the people you invited can no longer read Harness until you invite them again</li>
+        <li>stops the chat's Claude, so its next @Claude starts a new one that knows nothing of this chat</li>
+        <li>removes every invite to the chat, so the people you invited can no longer read its projects</li>
       </ul>
       <div className="settings-row settings-actions">
         <button type="button" className="close" disabled={ending} onClick={() => dialog.current?.close()}>
@@ -417,7 +519,7 @@ function StartVoteDialog({ m, onStarted, onClose }: { m: ChatMessage; onStarted:
   const ready = choices.every((c) => c.trim()) && Number(minutes) >= 1;
   function start(e: FormEvent) {
     e.preventDefault();
-    call("start_vote", { messageId: m.id, choices, minutes: Number(minutes) });
+    call("start_vote", { chat: m.chat_id, messageId: m.id, choices, minutes: Number(minutes) });
   }
   return (
     <dialog ref={dialog} className="connect vote-start" aria-labelledby="vote-start-title" onClose={onClose}>
@@ -461,9 +563,9 @@ function StartVoteDialog({ m, onStarted, onClose }: { m: ChatMessage; onStarted:
   );
 }
 
-// Asks this window's person to vote, one open vote at a time, in each they have not voted in. Not now, or Escape, puts
+// Asks this window's person to vote, one open vote at a time, in each of the open tab's chat's votes they have not voted in. Not now, or Escape, puts
 // a vote aside until its line's Vote button is pressed (VOTE_EVENT).
-export function VotePopup({ chat, reload }: { chat: Chat; reload: () => void }) {
+export function VotePopup({ chat, reload }: { chat: Chat | null; reload: () => void }) {
   const me = useMe();
   const [aside, setAside] = useState<number[]>([]);
   useEffect(() => {
@@ -471,15 +573,15 @@ export function VotePopup({ chat, reload }: { chat: Chat; reload: () => void }) 
     addEventListener(VOTE_EVENT, show);
     return () => removeEventListener(VOTE_EVENT, show);
   }, []);
-  const vote = chat.votes.find((v) => !v.voted.includes(me.login) && !aside.includes(v.id));
-  return vote ? <VoteDialog key={vote.id} vote={vote} onVoted={reload} onClose={() => setAside((ids) => [...ids, vote.id])} /> : null;
+  const vote = chat?.votes.find((v) => !v.voted.includes(me.login) && !aside.includes(v.id));
+  return chat && vote ? <VoteDialog key={vote.id} chat={chat.chat.id} vote={vote} onVoted={reload} onClose={() => setAside((ids) => [...ids, vote.id])} /> : null;
 }
 
-function VoteDialog({ vote, onVoted, onClose }: { vote: OpenVote; onVoted: () => void; onClose: () => void }) {
+function VoteDialog({ chat, vote, onVoted, onClose }: { chat: number; vote: OpenVote; onVoted: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { busy, error, call } = useDialogCall(dialog, onVoted);
   useEffect(() => dialog.current?.showModal(), []);
-  const cast = (choice: string) => call("cast_vote", { voteId: vote.id, choice });
+  const cast = (choice: string) => call("cast_vote", { chat, voteId: vote.id, choice });
   return (
     <dialog ref={dialog} className="connect vote-popup" aria-labelledby="vote-title" onClose={onClose}>
       <h2 id="vote-title">{vote.name} asks you to vote</h2>
@@ -570,14 +672,6 @@ type ChatLineProps = {
 function ChatLine({ m, tone, owner, ownerName, shown, busy, vote, login, onForward, onStartVote }: ChatLineProps) {
   const name = <span className={`chat-name tone-${tone}`}>{m.name}</span>;
   if (m.kind === "vote") return <VoteLine m={m} name={name} />;
-  if (m.kind === "delivery" || m.kind === "withdrawn") {
-    const d = m.delivery;
-    return (
-      <li className="chat-line chat-delivery">
-        {name} {m.kind === "delivery" ? "delivered" : "withdrew"} {d ? <>{KIND_WORDS[d.kind]} <DeliveryLink d={d} /></> : "a pane"} {m.kind === "delivery" ? "to" : "from"} Claude · {hhmm(m.at)}
-      </li>
-    );
-  }
   return (
     <li className={`chat-line chat-${m.kind}`}>
       <div className="chat-meta">
@@ -615,53 +709,15 @@ function ChatText({ text }: { text: string }) {
   );
 }
 
-// What a delivery line names: a conversation opens in its pane, an item or pull request at its link, anything else is
-// only named.
-function DeliveryLink({ d }: { d: DeliveryLine }) {
-  if (d.kind === "log")
-    return (
-      <a href="#" data-pane={d.key} onClick={(e) => (e.preventDefault(), openConversation(d.key.split("/")[0]))}>
-        {d.name}
-      </a>
-    );
-  if (d.link)
-    return (
-      <a href={d.link} data-pane={d.key} onClick={(e) => (e.preventDefault(), openLink(d.link!, e.metaKey))}>
-        {d.name}
-      </a>
-    );
-  return <>{d.name}</>;
-}
-
-// The chat's state for App: the chat itself, whether it shows, its drawer, its unread count, and the Back to chat button
-// that a link followed out of the drawer leaves. `embedded`: the chat shows under the queue, so it counts as read.
-export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
-  const { chat, reload } = useChat();
-  const [open, setOpen] = useState(false);
-  const [back, setBack] = useState(false);
-  const unread = useChatUnread(chat, me, open || embedded);
-  const leave = (to: ChatLeave) => {
-    setOpen(false);
-    setBack(true);
-    if (to === "queue") openQueue();
-  };
-  const reopen = () => {
-    setBack(false);
-    closeQueue();
-    setOpen(true);
-  };
-  return { chat, reload, on: chatShown(me, chat), open, setOpen, back, unread, leave, reopen };
-}
-
 // The chat as a drawer from the right, and Back to chat after a link out of it (the phone shows that button only).
 // The vote popup shows whether the drawer is open or not.
-export function ChatDrawer({ shared }: { shared: ReturnType<typeof useSharedChat> }) {
+export function ChatDrawer({ shared, projects, selected, onProject }: { shared: SharedChatState; projects: ChatProject[]; selected?: string | null; onProject: (id: string) => void }) {
   return (
     <>
       {shared.open ? (
         <>
           <div className="chat-backdrop" onClick={() => shared.setOpen(false)} />
-          <SharedChat chat={shared.chat} reload={shared.reload} drawer onLeave={shared.leave} />
+          <SharedChat shared={shared} projects={projects} selected={selected} drawer onProject={onProject} />
         </>
       ) : (
         shared.back && (

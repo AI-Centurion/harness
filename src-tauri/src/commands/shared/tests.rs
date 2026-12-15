@@ -8,20 +8,21 @@ fn will() -> Peer {
 
 #[test]
 fn the_owner_has_full_access_under_their_own_name() {
-    let w = whoami_for(None, Some(will()));
+    let w = whoami_for(None, false, Some(will()));
     assert_eq!(w, Whoami { access: Access::Full, login: "owner".into(), name: "Will".into(), owner: "Will".into(), mac: "wills-mbp".into() });
 }
 
 #[test]
 fn a_caller_reads_the_owners_harness() {
     let daniel = Caller { login: "daniel@x.com".into(), name: "Daniel".into() };
-    let w = whoami_for(Some(daniel), Some(will()));
+    let w = whoami_for(Some(daniel.clone()), false, Some(will()));
     assert_eq!(w, Whoami { access: Access::Read, login: "daniel@x.com".into(), name: "Daniel".into(), owner: "Will".into(), mac: "wills-mbp".into() });
+    assert_eq!(whoami_for(Some(daniel), true, Some(will())).access, Access::Guest);
 }
 
 #[test]
 fn without_tailscale_the_owner_is_unnamed() {
-    assert_eq!(whoami_for(None, None), Whoami { access: Access::Full, login: "owner".into(), name: String::new(), owner: String::new(), mac: String::new() });
+    assert_eq!(whoami_for(None, false, None), Whoami { access: Access::Full, login: "owner".into(), name: String::new(), owner: String::new(), mac: String::new() });
 }
 
 fn status() -> Value {
@@ -94,97 +95,102 @@ fn a_message_is_trimmed_and_neither_empty_nor_too_long() {
     assert!(message_text(&"x".repeat(crate::tools::MAX_TEXT + 1)).unwrap_err().contains("too long"));
 }
 
-fn pane<'a>(kind: &'a str, key: &'a str, name: &'a str) -> Pane<'a> {
-    Pane { kind, key, name }
-}
-
-fn line(time: &str, text: &str) -> (String, String) {
-    (time.into(), text.into())
-}
-
-#[test]
-fn withdrawing_takes_back_every_delivery_of_a_pane_and_says_so() {
-    let c = crate::db::open(":memory:").unwrap();
-    assert!(withdraw(&c, &daniel(), "log", "s1").unwrap_err().contains("nothing of that pane"));
-    let log = pane("log", "s1", "Queue jump");
-    deliver_log(&c, &daniel(), &log, &[line("10:00", "a")]).unwrap();
-    let last = deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:48", "b")]).unwrap().delivery.unwrap().id;
-    let withdrawn = withdraw(&c, &daniel(), "log", "s1").unwrap();
-    assert_eq!((withdrawn.kind.as_str(), withdrawn.name.as_str(), withdrawn.delivery.map(|d| d.id)), ("withdrawn", "Daniel", Some(last)));
-    assert!(shared::holdings(&c).unwrap().is_empty());
-}
-
-#[test]
-fn a_log_delivery_gives_only_the_entries_added_since_the_last() {
-    let c = crate::db::open(":memory:").unwrap();
-    let log = pane("assistant", "meta", "Meta");
-    let first = deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:01", "b")]).unwrap();
-    assert_eq!(first.delivery.as_ref().map(|d| (d.kind.as_str(), d.entries, d.last_time.as_str())), Some(("assistant", 2, "10:01")));
-    assert!(deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:01", "b")]).unwrap_err().contains("Claude has all of Meta already"));
-    deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:01", "b"), line("10:02", "c")]).unwrap();
-    let texts: Vec<String> = shared::deliveries(&c).unwrap().into_iter().map(|d| d.text).collect();
-    assert_eq!(texts, ["a\n\nb", "c"]);
-}
-
-fn snap(text: &str) -> panes::Snapshot {
-    panes::Snapshot { text: text.into(), link: Some("https://harness.invalid/queue/7".into()) }
-}
-
-#[test]
-fn a_snapshot_replaces_the_last_of_its_pane_unless_it_is_the_same() {
-    let c = crate::db::open(":memory:").unwrap();
-    let brief = pane("brief", "7", "Dark mode");
-    let first = deliver_snapshot(&c, &daniel(), &brief, &snap("v1")).unwrap().delivery.unwrap();
-    assert_eq!((first.entries, first.link.as_deref()), (0, Some("https://harness.invalid/queue/7")));
-    assert!(!first.last_time.is_empty());
-    assert!(deliver_snapshot(&c, &daniel(), &brief, &snap("v1")).unwrap_err().contains("Claude has Dark mode as it is already"));
-    deliver_snapshot(&c, &daniel(), &pane("brief", "8", "Other"), &snap("other")).unwrap();
-    deliver_snapshot(&c, &daniel(), &brief, &snap("v2")).unwrap();
-    let held: Vec<(String, String)> = shared::deliveries(&c).unwrap().into_iter().map(|d| (d.key, d.text)).collect();
-    assert_eq!(held, [("8".into(), "other".into()), ("7".into(), "v2".into())]);
-    // Withdrawn, the same text can be delivered again.
-    withdraw(&c, &daniel(), "brief", "7").unwrap();
-    assert!(deliver_snapshot(&c, &daniel(), &brief, &snap("v2")).is_ok());
-}
-
 #[test]
 fn a_line_sent_to_claude_says_who_wrote_it_and_who_sent_it() {
     let c = crate::db::open(":memory:").unwrap();
-    let m = shared::post(&c, shared::CLAUDE, "Claude", "It merged at 10:48.", "claude", None).unwrap();
+    let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
+    let m = shared::post(&c, chat, shared::CLAUDE, "Claude", "It merged at 10:48.", "claude").unwrap();
     assert_eq!(forwarded(&m, "Will"), "It merged at 10:48.\n\n— Claude · sent by Will");
 }
 
 #[test]
-fn the_chat_says_whether_sharing_is_on() {
+fn the_chat_list_says_whether_sharing_is_on() {
     let c = crate::db::open(":memory:").unwrap();
-    assert!(chat_in(&c).unwrap().sharing);
+    let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
+    let list = chat_list(&c).unwrap();
+    assert!(list.sharing);
+    assert_eq!(list.chats.iter().map(|ch| ch.id).collect::<Vec<_>>(), [chat]);
     crate::db::set_setting(&c, crate::remote::SHARING, "false").unwrap();
-    assert!(!chat_in(&c).unwrap().sharing);
+    assert!(!chat_list(&c).unwrap().sharing);
+}
+
+#[test]
+fn a_chat_holds_its_messages_and_invites_only() {
+    let c = crate::db::open(":memory:").unwrap();
+    let p = crate::db::create_project(&c, "Harness").unwrap().id;
+    let a = start_chat(&c, "A", &[p.clone()]).unwrap().id;
+    let b = start_chat(&c, "B", &[p]).unwrap().id;
+    shared::post(&c, a, "owner", "Will", "in a", "message").unwrap();
+    invite_all(&c, b, &[Invitee { login: " daniel@x.com ".into(), name: " Daniel ".into() }]).unwrap();
+    let (ca, cb) = (chat_in(&c, a).unwrap(), chat_in(&c, b).unwrap());
+    assert_eq!((ca.messages.len(), ca.invites.len()), (1, 0));
+    assert_eq!((cb.messages.len(), cb.invites[0].login.as_str(), cb.invites[0].name.as_str()), (0, "daniel@x.com", "Daniel"));
+    assert!(chat_in(&c, 99).unwrap_err().contains("No chat 99"));
+}
+
+#[test]
+fn a_blank_title_is_named_for_the_chat() {
+    let c = crate::db::open(":memory:").unwrap();
+    let chat = start_chat(&c, "  ", &[]).unwrap();
+    assert_eq!(chat.title, format!("Chat {}", chat.id));
+    assert_eq!(start_chat(&c, " Release ", &[]).unwrap().title, "Release");
+}
+
+#[test]
+fn a_chat_is_about_known_projects_only() {
+    let c = crate::db::open(":memory:").unwrap();
+    let p = crate::db::create_project(&c, "Harness").unwrap().id;
+    assert_eq!(known_projects(&c, &[p.clone()]).unwrap(), [p.clone()]);
+    assert_eq!(known_projects(&c, &["nope".into()]).unwrap_err(), "No project with id nope.");
+    assert!(start_chat(&c, "A", &[p, "nope".into()]).is_err());
+}
+
+#[test]
+fn nobody_is_invited_to_a_chat_about_no_project() {
+    let c = crate::db::open(":memory:").unwrap();
+    let chat = start_chat(&c, "A", &[]).unwrap().id;
+    let daniel = Invitee { login: "daniel@x.com".into(), name: "Daniel".into() };
+    assert_eq!(invite_all(&c, chat, std::slice::from_ref(&daniel)).unwrap_err(), "Add a project to the chat before inviting anyone.");
+    assert!(invite_all(&c, 99, &[daniel]).unwrap_err().contains("No chat 99"));
+}
+
+#[test]
+fn a_context_is_changed_only_for_an_open_chat_and_known_projects() {
+    let c = crate::db::open(":memory:").unwrap();
+    let a = crate::db::create_project(&c, "A").unwrap().id;
+    let b = crate::db::create_project(&c, "B").unwrap().id;
+    let chat = start_chat(&c, "Chat", &[a.clone()]).unwrap().id;
+    assert_eq!(change_context(&c, chat, &[b.clone()]).unwrap().projects, [b.clone()]);
+    assert!(change_context(&c, chat, &["nope".into()]).is_err());
+    assert_eq!(shared::chat_projects(&c, chat).unwrap(), [b.clone()]);
+    assert!(change_context(&c, 99, &[a]).unwrap_err().contains("No chat 99"));
 }
 
 #[test]
 fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
     let c = crate::db::open(":memory:").unwrap();
-    shared::invite(&c, "daniel@x.com", "Daniel").unwrap();
-    let q = shared::post(&c, shared::OWNER, "Will", "Ship it?", "message", None).unwrap();
-    let opened = shared::start_vote(&c, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    let chat = start_chat(&c, "Release", &[]).unwrap().id;
+    shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
+    let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
+    let opened = shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
     let will = author_for(None, Some(will()));
-    vote(&c, &will, opened.id, "Yes").unwrap();
-    assert_eq!(chat_in(&c).unwrap().votes.len(), 1);
-    vote(&c, &daniel(), opened.id, "No").unwrap();
-    let chat = chat_in(&c).unwrap();
-    assert!(chat.votes.is_empty());
-    assert_eq!(chat.messages.last().unwrap().kind, "vote");
-    assert!(vote(&c, &daniel(), opened.id, "No").unwrap_err().contains("ended"));
+    vote(&c, &will, chat, opened.id, "Yes").unwrap();
+    assert_eq!(chat_in(&c, chat).unwrap().votes.len(), 1);
+    vote(&c, &daniel(), chat, opened.id, "No").unwrap();
+    let state = chat_in(&c, chat).unwrap();
+    assert!(state.votes.is_empty());
+    assert_eq!(state.messages.last().unwrap().kind, "vote");
+    assert!(vote(&c, &daniel(), chat, opened.id, "No").unwrap_err().contains("ended"));
 }
 
 #[test]
 fn the_chat_closes_votes_whose_time_is_up() {
     let c = crate::db::open(":memory:").unwrap();
-    let q = shared::post(&c, shared::OWNER, "Will", "Ship it?", "message", None).unwrap();
-    shared::start_vote(&c, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    let chat = start_chat(&c, "Release", &[]).unwrap().id;
+    let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
+    shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
     c.execute("UPDATE chat_votes SET ends_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
-    let chat = chat_in(&c).unwrap();
-    assert!(chat.votes.is_empty());
-    assert_eq!(chat.messages.last().unwrap().vote.as_ref().unwrap().missed, ["Will"]);
+    let state = chat_in(&c, chat).unwrap();
+    assert!(state.votes.is_empty());
+    assert_eq!(state.messages.last().unwrap().vote.as_ref().unwrap().missed, ["Will"]);
 }

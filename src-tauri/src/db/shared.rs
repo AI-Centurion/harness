@@ -1,8 +1,10 @@
 //! Sharing Harness over the tailnet: who is invited to read it, which of the owner's devices are paired or may read,
-//! and the chat between them and Claude (remote.rs, commands/shared.rs).
+//! and the chats between them and Claude, each about some of the owner's projects (remote.rs, guest.rs,
+//! commands/shared.rs).
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::{err, NOW};
 
@@ -25,28 +27,33 @@ pub struct Invite {
     pub added_at: String,
 }
 
-/// Invites `login`, or renames an invite already made.
-pub fn invite(c: &Connection, login: &str, name: &str) -> Result<(), String> {
+/// Invites `login` to chat `chat`, or renames an invite already made. An error when the chat has ended.
+pub fn invite(c: &Connection, chat: i64, login: &str, name: &str) -> Result<(), String> {
+    open_chat(c, chat)?;
     c.execute(
-        &format!("INSERT INTO invites (login, name, added_at) VALUES (?1, ?2, {NOW}) ON CONFLICT (login) DO UPDATE SET name = ?2"),
-        params![login, name],
+        &format!(
+            "INSERT INTO invites (chat_id, login, name, added_at) VALUES (?1, ?2, ?3, {NOW})
+             ON CONFLICT (chat_id, login) DO UPDATE SET name = ?3"
+        ),
+        params![chat, login, name],
     )
     .map(drop)
     .map_err(err)
 }
 
-pub fn remove_invite(c: &Connection, login: &str) -> Result<(), String> {
-    c.execute("DELETE FROM invites WHERE login = ?1", [login]).map(drop).map_err(err)
+pub fn remove_invite(c: &Connection, chat: i64, login: &str) -> Result<(), String> {
+    c.execute("DELETE FROM invites WHERE chat_id = ?1 AND login = ?2", params![chat, login]).map(drop).map_err(err)
 }
 
+/// Whether `login` is invited to any chat that has not ended: a guest (access.rs `decide`).
 pub fn is_invited(c: &Connection, login: &str) -> Result<bool, String> {
-    c.query_row("SELECT 1 FROM invites WHERE login = ?1", [login], |_| Ok(())).optional().map(|r| r.is_some()).map_err(err)
+    Ok(!chats_for_login(c, login)?.is_empty())
 }
 
-/// Oldest first.
-pub fn invites(c: &Connection) -> Result<Vec<Invite>, String> {
-    let mut stmt = c.prepare("SELECT login, name, added_at FROM invites ORDER BY added_at, login").map_err(err)?;
-    let rows = stmt.query_map([], |r| Ok(Invite { login: r.get(0)?, name: r.get(1)?, added_at: r.get(2)? })).map_err(err)?;
+/// Chat `chat`'s invites, oldest first.
+pub fn invites(c: &Connection, chat: i64) -> Result<Vec<Invite>, String> {
+    let mut stmt = c.prepare("SELECT login, name, added_at FROM invites WHERE chat_id = ?1 ORDER BY added_at, login").map_err(err)?;
+    let rows = stmt.query_map([chat], |r| Ok(Invite { login: r.get(0)?, name: r.get(1)?, added_at: r.get(2)? })).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
@@ -145,33 +152,119 @@ pub fn device_requests(c: &Connection) -> Result<Vec<DeviceRequest>, String> {
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-/// One line of the chat.
+/// A chat: the owner, the people invited to it, and its own Claude, about the projects in its context. Guests read
+/// those projects and nothing else (guest.rs); its Claude reads them with its tools (tools.rs).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Chat {
+    pub id: i64,
+    pub title: String,
+    pub created_at: String,
+    /// Project ids, in the order the projects were added.
+    pub projects: Vec<String>,
+    /// What its Claude last showed everyone in it (tools.rs `set_view`), as JSON; None until it shows something.
+    pub view: Option<Value>,
+    /// How many views it has shown, so a window follows each new one once.
+    pub view_seq: i64,
+}
+
+/// Starts a chat about `projects`.
+pub fn new_chat(c: &Connection, title: &str, projects: &[String]) -> Result<Chat, String> {
+    c.execute(&format!("INSERT INTO chats (title, created_at) VALUES (?1, {NOW})"), [title]).map_err(err)?;
+    let id = c.last_insert_rowid();
+    set_chat_projects(c, id, projects)?;
+    open_chat(c, id)
+}
+
+/// Chat `id`, if it has not ended.
+pub fn open_chat(c: &Connection, id: i64) -> Result<Chat, String> {
+    let (title, created_at, view, view_seq) = c
+        .query_row("SELECT title, created_at, view, view_seq FROM chats WHERE id = ?1 AND ended_at IS NULL", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<String>>(2)?, r.get(3)?))
+        })
+        .optional()
+        .map_err(err)?
+        .ok_or_else(|| format!("No chat {id}: it ended, or was never started."))?;
+    let view = view.and_then(|v| serde_json::from_str(&v).ok());
+    Ok(Chat { id, title, created_at, projects: chat_projects(c, id)?, view, view_seq })
+}
+
+/// Shows `view` to everyone in chat `chat`: the owner's windows and the guests' follow it at their next poll.
+pub fn set_chat_view(c: &Connection, chat: i64, view: &Value) -> Result<(), String> {
+    open_chat(c, chat)?;
+    c.execute("UPDATE chats SET view = ?2, view_seq = view_seq + 1 WHERE id = ?1", params![chat, view.to_string()]).map_err(err)?;
+    Ok(())
+}
+
+/// The chats that have not ended, oldest first.
+pub fn chats(c: &Connection) -> Result<Vec<Chat>, String> {
+    chats_where(c, "SELECT id FROM chats WHERE ended_at IS NULL ORDER BY id", [])
+}
+
+/// The chats `login` is invited to that have not ended, oldest first.
+pub fn chats_for_login(c: &Connection, login: &str) -> Result<Vec<Chat>, String> {
+    chats_where(c, "SELECT id FROM chats WHERE ended_at IS NULL AND id IN (SELECT chat_id FROM invites WHERE login = ?1) ORDER BY id", [login])
+}
+
+/// The chats whose ids `sql` selects.
+fn chats_where(c: &Connection, sql: &str, args: impl rusqlite::Params) -> Result<Vec<Chat>, String> {
+    let mut stmt = c.prepare(sql).map_err(err)?;
+    let ids: Vec<i64> = stmt.query_map(args, |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    ids.into_iter().map(|id| open_chat(c, id)).collect()
+}
+
+/// The projects in chat `chat`'s context, in the order added; none for a chat that ended.
+pub fn chat_projects(c: &Connection, chat: i64) -> Result<Vec<String>, String> {
+    let mut stmt = c.prepare("SELECT project FROM chat_projects WHERE chat_id = ?1 ORDER BY rowid").map_err(err)?;
+    let rows = stmt.query_map([chat], |r| r.get(0)).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// Makes `projects` chat `chat`'s whole context. Guests lose a project taken out at their next call.
+pub fn set_chat_projects(c: &Connection, chat: i64, projects: &[String]) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(err)?;
+    tx.execute("DELETE FROM chat_projects WHERE chat_id = ?1", [chat]).map_err(err)?;
+    for p in projects {
+        tx.execute("INSERT OR IGNORE INTO chat_projects (chat_id, project) VALUES (?1, ?2)", params![chat, p]).map_err(err)?;
+    }
+    tx.commit().map_err(err)
+}
+
+/// Whether `login` is invited to chat `chat`, which has not ended.
+pub fn is_guest_of(c: &Connection, login: &str, chat: i64) -> Result<bool, String> {
+    Ok(chats_for_login(c, login)?.iter().any(|ch| ch.id == chat))
+}
+
+/// Whether `login` may read project `project` in chat `chat`: they are invited to it, it has not ended, and the
+/// project is in its context.
+pub fn guest_may_reach(c: &Connection, login: &str, chat: i64, project: &str) -> Result<bool, String> {
+    Ok(chats_for_login(c, login)?.iter().any(|ch| ch.id == chat && ch.projects.iter().any(|p| p == project)))
+}
+
+/// Every project in the context of a chat `login` is invited to: all a guest may read.
+pub fn guest_projects(c: &Connection, login: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for p in chats_for_login(c, login)?.into_iter().flat_map(|ch| ch.projects) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+
+/// One line of a chat.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatMessage {
     pub id: i64,
+    pub chat_id: i64,
     /// A Tailscale login, `owner` or `claude`.
     pub author: String,
     pub name: String,
     pub text: String,
     pub at: String,
-    /// `message`, `claude`, `delivery`, `withdrawn` or `vote`.
+    /// `message`, `claude` (Claude's answer), `added` (Claude joined) or `vote` (a vote's result).
     pub kind: String,
-    /// What a `delivery` or `withdrawn` line is about.
-    pub delivery: Option<DeliveryLine>,
     /// The result a `vote` line shows.
     pub vote: Option<VoteResult>,
-}
-
-/// The delivery a chat line tells of, for its text and its link.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct DeliveryLine {
-    pub id: i64,
-    pub kind: String,
-    pub key: String,
-    pub name: String,
-    pub link: Option<String>,
-    pub entries: i64,
-    pub last_time: String,
 }
 
 /// The author Claude's answers carry.
@@ -181,18 +274,19 @@ pub const OWNER: &str = "owner";
 /// The most messages `chat` returns: the newest.
 pub const CHAT_LIMIT: i64 = 500;
 
-pub fn post(c: &Connection, author: &str, name: &str, text: &str, kind: &str, delivery_id: Option<i64>) -> Result<ChatMessage, String> {
+/// Adds a line to chat `chat`. An error when the chat has ended.
+pub fn post(c: &Connection, chat: i64, author: &str, name: &str, text: &str, kind: &str) -> Result<ChatMessage, String> {
+    open_chat(c, chat)?;
     c.execute(
-        &format!("INSERT INTO chat_messages (author, name, text, at, kind, delivery_id) VALUES (?1, ?2, ?3, {NOW}, ?4, ?5)"),
-        params![author, name, text, kind, delivery_id],
+        &format!("INSERT INTO chat_messages (chat_id, author, name, text, at, kind) VALUES (?1, ?2, ?3, ?4, {NOW}, ?5)"),
+        params![chat, author, name, text, kind],
     )
     .map_err(err)?;
     message(c, c.last_insert_rowid())
 }
 
-/// A chat line's columns, with its delivery's.
-const MESSAGE: &str = "SELECT m.id, m.author, m.name, m.text, m.at, m.kind, d.id, d.kind, d.key, d.name, d.link, d.entries,
-    d.last_time, v.result FROM chat_messages m LEFT JOIN chat_deliveries d ON d.id = m.delivery_id
+/// A chat line's columns, with the result of the vote it shows.
+const MESSAGE: &str = "SELECT m.id, m.chat_id, m.author, m.name, m.text, m.at, m.kind, v.result FROM chat_messages m
     LEFT JOIN chat_votes v ON v.id = m.vote_id";
 
 pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
@@ -203,20 +297,8 @@ pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
 }
 
 fn to_message(r: &rusqlite::Row) -> rusqlite::Result<ChatMessage> {
-    let delivery = match r.get::<_, Option<i64>>(6)? {
-        Some(id) => Some(DeliveryLine {
-            id,
-            kind: r.get(7)?,
-            key: r.get(8)?,
-            name: r.get(9)?,
-            link: r.get(10)?,
-            entries: r.get(11)?,
-            last_time: r.get(12)?,
-        }),
-        None => None,
-    };
-    let vote = r.get::<_, Option<String>>(13)?.map(|json| from_json(13, &json)).transpose()?;
-    Ok(ChatMessage { id: r.get(0)?, author: r.get(1)?, name: r.get(2)?, text: r.get(3)?, at: r.get(4)?, kind: r.get(5)?, delivery, vote })
+    let vote = r.get::<_, Option<String>>(7)?.map(|json| from_json(7, &json)).transpose()?;
+    Ok(ChatMessage { id: r.get(0)?, chat_id: r.get(1)?, author: r.get(2)?, name: r.get(3)?, text: r.get(4)?, at: r.get(5)?, kind: r.get(6)?, vote })
 }
 
 /// Column `index`'s JSON, read as a `T`.
@@ -224,129 +306,14 @@ fn from_json<T: serde::de::DeserializeOwned>(index: usize, json: &str) -> rusqli
     serde_json::from_str(json).map_err(|e| rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(e)))
 }
 
-/// The newest `CHAT_LIMIT` messages, oldest first.
-pub fn chat(c: &Connection) -> Result<Vec<ChatMessage>, String> {
-    let mut stmt = c.prepare(&format!("SELECT * FROM ({MESSAGE} ORDER BY m.id DESC LIMIT ?1) ORDER BY 1")).map_err(err)?;
-    let rows = stmt.query_map([CHAT_LIMIT], to_message).map_err(err)?;
+/// Chat `chat`'s newest `CHAT_LIMIT` messages, oldest first.
+pub fn chat(c: &Connection, chat: i64) -> Result<Vec<ChatMessage>, String> {
+    let mut stmt = c.prepare(&format!("SELECT * FROM ({MESSAGE} WHERE m.chat_id = ?1 ORDER BY m.id DESC LIMIT ?2) ORDER BY 1")).map_err(err)?;
+    let rows = stmt.query_map(params![chat, CHAT_LIMIT], to_message).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-/// What a pane showed, delivered to Claude. `kind` names the pane: `log` or `assistant` (a conversation's log, given in
-/// parts: `entries` log entries, the last at `last_time`) or `brief`, `archived`, `metrics`, `pr`, `branch-diff`,
-/// `file` or `artifact` (a snapshot, replaced by the next delivery of the same `key`; `last_time` is when it was
-/// taken). `key` names which pane of the kind it is (commands/shared.rs `pane_text`).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Delivery {
-    pub id: i64,
-    pub kind: String,
-    pub key: String,
-    pub name: String,
-    pub link: Option<String>,
-    pub by_name: String,
-    pub entries: i64,
-    pub last_time: String,
-    pub text: String,
-    pub at: String,
-}
-
-/// What Claude has of one pane, for the chip "Claude has: <name> to HH:MM".
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Holding {
-    pub kind: String,
-    pub key: String,
-    pub name: String,
-    pub last_time: String,
-}
-
-/// The time of the last entry Claude has of a log, not withdrawn: the next delivery starts after it.
-pub fn delivered_to(c: &Connection, kind: &str, key: &str) -> Result<Option<String>, String> {
-    c.query_row(
-        "SELECT MAX(last_time) FROM chat_deliveries WHERE kind = ?1 AND key = ?2 AND revoked_at IS NULL",
-        params![kind, key],
-        |r| r.get(0),
-    )
-    .map_err(err)
-}
-
-/// The fields of a new delivery; its id and time are given when stored. An empty `last_time` is the time stored.
-pub struct NewDelivery<'a> {
-    pub kind: &'a str,
-    pub key: &'a str,
-    pub name: &'a str,
-    pub link: Option<&'a str>,
-    pub by_name: &'a str,
-    pub entries: i64,
-    pub last_time: &'a str,
-    pub text: &'a str,
-}
-
-pub fn add_delivery(c: &Connection, d: &NewDelivery) -> Result<i64, String> {
-    c.execute(
-        &format!(
-            "INSERT INTO chat_deliveries (kind, key, name, link, by_name, entries, last_time, text, at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, COALESCE(NULLIF(?7, ''), {NOW}), ?8, {NOW})"
-        ),
-        params![d.kind, d.key, d.name, d.link, d.by_name, d.entries, d.last_time, d.text],
-    )
-    .map_err(err)?;
-    Ok(c.last_insert_rowid())
-}
-
-/// Withdraws everything Claude has of a pane. Returns how many deliveries that was.
-pub fn revoke(c: &Connection, kind: &str, key: &str) -> Result<usize, String> {
-    c.execute(
-        &format!("UPDATE chat_deliveries SET revoked_at = {NOW} WHERE kind = ?1 AND key = ?2 AND revoked_at IS NULL"),
-        params![kind, key],
-    )
-    .map_err(err)
-}
-
-/// Every delivery not withdrawn, oldest first: what Claude may read.
-pub fn deliveries(c: &Connection) -> Result<Vec<Delivery>, String> {
-    let mut stmt = c
-        .prepare(
-            "SELECT id, kind, key, name, link, by_name, entries, last_time, text, at FROM chat_deliveries
-             WHERE revoked_at IS NULL ORDER BY id",
-        )
-        .map_err(err)?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(Delivery {
-                id: r.get(0)?,
-                kind: r.get(1)?,
-                key: r.get(2)?,
-                name: r.get(3)?,
-                link: r.get(4)?,
-                by_name: r.get(5)?,
-                entries: r.get(6)?,
-                last_time: r.get(7)?,
-                text: r.get(8)?,
-                at: r.get(9)?,
-            })
-        })
-        .map_err(err)?;
-    rows.collect::<Result<_, _>>().map_err(err)
-}
-
-/// The newest delivery of a pane not withdrawn.
-pub fn latest(c: &Connection, kind: &str, key: &str) -> Result<Option<Delivery>, String> {
-    Ok(deliveries(c)?.into_iter().rev().find(|d| d.kind == kind && d.key == key))
-}
-
-/// One entry per pane Claude has, in the order first delivered, with its newest delivery's name and time.
-pub fn holdings(c: &Connection) -> Result<Vec<Holding>, String> {
-    let mut out: Vec<Holding> = Vec::new();
-    for d in deliveries(c)? {
-        let holding = Holding { kind: d.kind, key: d.key, name: d.name, last_time: d.last_time };
-        match out.iter_mut().find(|h| h.kind == holding.kind && h.key == holding.key) {
-            Some(h) => *h = holding,
-            None => out.push(holding),
-        }
-    }
-    Ok(out)
-}
-
-/// A chat question put to a vote and not yet closed, for the popup that asks each person in the chat to vote.
+/// A chat question put to a vote and not yet closed, for the popup that asks each person in its chat to vote.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct OpenVote {
     pub id: i64,
@@ -382,27 +349,31 @@ pub struct Tally {
 pub const MAX_CHOICES: usize = 10;
 pub const MAX_VOTE_MINUTES: i64 = 24 * 60;
 
-/// Puts chat line `message_id`'s question to a vote among `choices` for `minutes`, started by `login` `name`; `owner_name`
-/// names the owner among those who did not vote. A line is put to one vote at a time.
-pub fn start_vote(c: &Connection, message_id: i64, choices: &[String], minutes: i64, login: &str, name: &str, owner_name: &str) -> Result<OpenVote, String> {
+/// Puts chat `chat`'s line `message_id`'s question to a vote among `choices` for `minutes`, started by `login` `name`;
+/// `owner_name` names the owner among those who did not vote. A line is put to one vote at a time.
+pub fn start_vote(c: &Connection, chat: i64, message_id: i64, choices: &[String], minutes: i64, login: &str, name: &str, owner_name: &str) -> Result<OpenVote, String> {
     let choices = vote_choices(choices)?;
     if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
         return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));
     }
+    open_chat(c, chat)?;
     let question = message(c, message_id)?;
+    if question.chat_id != chat {
+        return Err(format!("No chat message {message_id}."));
+    }
     if !matches!(question.kind.as_str(), "message" | "claude") {
         return Err("Only a message can be put to a vote.".into());
     }
-    if open_votes(c)?.iter().any(|v| v.message_id == message_id) {
+    if open_votes(c, chat)?.iter().any(|v| v.message_id == message_id) {
         return Err("That question is being voted on already.".into());
     }
     c.execute(
-        "INSERT INTO chat_votes (message_id, question, choices, started_by, name, owner_name, ends_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?7))",
-        params![message_id, question.text, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
+        "INSERT INTO chat_votes (chat_id, message_id, question, choices, started_by, name, owner_name, ends_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?8))",
+        params![chat, message_id, question.text, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
     )
     .map_err(err)?;
-    open_vote(c, c.last_insert_rowid())
+    open_vote(c, chat, c.last_insert_rowid())
 }
 
 /// `choices` trimmed: at least two, no more than `MAX_CHOICES`, none empty and no two the same.
@@ -420,17 +391,17 @@ fn vote_choices(choices: &[String]) -> Result<Vec<String>, String> {
     Ok(choices)
 }
 
-/// The votes not yet closed, oldest first.
-pub fn open_votes(c: &Connection) -> Result<Vec<OpenVote>, String> {
+/// Chat `chat`'s votes not yet closed, oldest first.
+pub fn open_votes(c: &Connection, chat: i64) -> Result<Vec<OpenVote>, String> {
     let mut stmt = c
         .prepare(
             "SELECT v.id, v.message_id, v.question, v.choices, v.name, v.ends_at,
                  (SELECT COALESCE(json_group_array(b.login), '[]') FROM chat_ballots b WHERE b.vote_id = v.id)
-             FROM chat_votes v WHERE v.closed_at IS NULL ORDER BY v.id",
+             FROM chat_votes v WHERE v.chat_id = ?1 AND v.closed_at IS NULL ORDER BY v.id",
         )
         .map_err(err)?;
     let rows = stmt
-        .query_map([], |r| {
+        .query_map([chat], |r| {
             Ok(OpenVote {
                 id: r.get(0)?,
                 message_id: r.get(1)?,
@@ -445,13 +416,13 @@ pub fn open_votes(c: &Connection) -> Result<Vec<OpenVote>, String> {
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-fn open_vote(c: &Connection, id: i64) -> Result<OpenVote, String> {
-    open_votes(c)?.into_iter().find(|v| v.id == id).ok_or_else(|| "That vote has ended.".into())
+fn open_vote(c: &Connection, chat: i64, id: i64) -> Result<OpenVote, String> {
+    open_votes(c, chat)?.into_iter().find(|v| v.id == id).ok_or_else(|| "That vote has ended.".into())
 }
 
-/// Records `login` `name`'s `choice` in vote `id`. One ballot each, while the vote is open.
-pub fn cast_ballot(c: &Connection, id: i64, login: &str, name: &str, choice: &str) -> Result<(), String> {
-    let vote = open_vote(c, id)?;
+/// Records `login` `name`'s `choice` in chat `chat`'s vote `id`. One ballot each, while the vote is open.
+pub fn cast_ballot(c: &Connection, chat: i64, id: i64, login: &str, name: &str, choice: &str) -> Result<(), String> {
+    let vote = open_vote(c, chat, id)?;
     if !vote.choices.iter().any(|ch| ch == choice) {
         return Err(format!("{choice} is not one of the choices."));
     }
@@ -463,32 +434,35 @@ pub fn cast_ballot(c: &Connection, id: i64, login: &str, name: &str, choice: &st
         .map_err(err)
 }
 
-/// Everyone in the chat but Claude, as (login, name): the owner, named `owner_name`, then the people invited.
-fn participants(c: &Connection, owner_name: &str) -> Result<Vec<(String, String)>, String> {
-    let guests = invites(c)?.into_iter().map(|i| (i.login, i.name));
+/// Everyone in chat `chat` but its Claude, as (login, name): the owner, named `owner_name`, then the people invited.
+fn participants(c: &Connection, chat: i64, owner_name: &str) -> Result<Vec<(String, String)>, String> {
+    let guests = invites(c, chat)?.into_iter().map(|i| (i.login, i.name));
     Ok(std::iter::once((OWNER.to_string(), owner_name.to_string())).chain(guests).collect())
 }
 
-/// Whether everyone in the chat has voted in open vote `id`.
-pub fn everyone_voted(c: &Connection, id: i64) -> Result<bool, String> {
-    let vote = open_vote(c, id)?;
+/// Whether everyone in chat `chat` has voted in its open vote `id`.
+pub fn everyone_voted(c: &Connection, chat: i64, id: i64) -> Result<bool, String> {
+    let vote = open_vote(c, chat, id)?;
     let owner_name: String = c.query_row("SELECT owner_name FROM chat_votes WHERE id = ?1", [id], |r| r.get(0)).map_err(err)?;
-    Ok(participants(c, &owner_name)?.iter().all(|(login, _)| vote.voted.contains(login)))
+    Ok(participants(c, chat, &owner_name)?.iter().all(|(login, _)| vote.voted.contains(login)))
 }
 
-/// Closes vote `id` and posts its result to the chat, as a `vote` line from who started it. `timed_out`: the time
-/// limit ended it, so the result names those in the chat who did not vote.
-pub fn close_vote(c: &Connection, id: i64, timed_out: bool) -> Result<ChatMessage, String> {
-    let vote = open_vote(c, id)?;
+/// Closes chat `chat`'s vote `id` and posts its result to the chat, as a `vote` line from who started it. `timed_out`:
+/// the time limit ended it, so the result names those in the chat who did not vote.
+pub fn close_vote(c: &Connection, chat: i64, id: i64, timed_out: bool) -> Result<ChatMessage, String> {
+    let vote = open_vote(c, chat, id)?;
     let (login, owner_name): (String, String) = c.query_row("SELECT started_by, owner_name FROM chat_votes WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
-    let missed = if timed_out { participants(c, &owner_name)?.into_iter().filter(|(l, _)| !vote.voted.contains(l)).map(|(_, name)| name).collect() } else { Vec::new() };
+    let missed = if timed_out { participants(c, chat, &owner_name)?.into_iter().filter(|(l, _)| !vote.voted.contains(l)).map(|(_, name)| name).collect() } else { Vec::new() };
     let tallies = tallies(&vote.choices, &ballots(c, id)?);
     let result = VoteResult { question: vote.question, timed_out, tallies, missed };
     let tx = c.unchecked_transaction().map_err(err)?;
     tx.execute(&format!("UPDATE chat_votes SET closed_at = {NOW}, result = ?2 WHERE id = ?1"), params![id, serde_json::to_string(&result).map_err(|e| e.to_string())?])
         .map_err(err)?;
-    tx.execute(&format!("INSERT INTO chat_messages (author, name, text, at, kind, vote_id) VALUES (?1, ?2, '', {NOW}, 'vote', ?3)"), params![login, vote.name, id])
-        .map_err(err)?;
+    tx.execute(
+        &format!("INSERT INTO chat_messages (chat_id, author, name, text, at, kind, vote_id) VALUES (?1, ?2, ?3, '', {NOW}, 'vote', ?4)"),
+        params![chat, login, vote.name, id],
+    )
+    .map_err(err)?;
     let line = tx.last_insert_rowid();
     tx.commit().map_err(err)?;
     message(c, line)
@@ -509,18 +483,28 @@ fn tallies(choices: &[String], ballots: &[(String, String)]) -> Vec<Tally> {
         .collect()
 }
 
-/// Closes every open vote whose time limit has passed, posting each result.
-pub fn close_due_votes(c: &Connection) -> Result<(), String> {
-    let mut stmt = c.prepare(&format!("SELECT id FROM chat_votes WHERE closed_at IS NULL AND ends_at <= {NOW} ORDER BY id")).map_err(err)?;
-    let due: Vec<i64> = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
-    due.into_iter().try_for_each(|id| close_vote(c, id, true).map(drop))
+/// Closes chat `chat`'s open votes whose time limit has passed, posting each result.
+pub fn close_due_votes(c: &Connection, chat: i64) -> Result<(), String> {
+    let mut stmt = c.prepare(&format!("SELECT id FROM chat_votes WHERE chat_id = ?1 AND closed_at IS NULL AND ends_at <= {NOW} ORDER BY id")).map_err(err)?;
+    let due: Vec<i64> = stmt.query_map([chat], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    due.into_iter().try_for_each(|id| close_vote(c, chat, id, true).map(drop))
 }
 
-/// Ends the chat: deletes every message, delivery, vote and invite, at once. Invited people lose Read access
-/// (access.rs `decide`) until invited again; the owner's paired devices and answered devices keep theirs.
-pub fn end_chat(c: &Connection) -> Result<(), String> {
+/// Ends chat `chat`: deletes its messages, votes, invites and context at once, and marks it ended. Its guests lose
+/// access to its projects (and all access, when it was their only chat) at their next call; the owner's paired and
+/// answered devices keep theirs. Ending a chat that already ended does nothing.
+pub fn end_chat(c: &Connection, chat: i64) -> Result<(), String> {
     let tx = c.unchecked_transaction().map_err(err)?;
-    tx.execute_batch("DELETE FROM chat_messages; DELETE FROM chat_deliveries; DELETE FROM chat_votes; DELETE FROM chat_ballots; DELETE FROM invites;").map_err(err)?;
+    for sql in [
+        "DELETE FROM chat_messages WHERE chat_id = ?1",
+        "DELETE FROM chat_ballots WHERE vote_id IN (SELECT id FROM chat_votes WHERE chat_id = ?1)",
+        "DELETE FROM chat_votes WHERE chat_id = ?1",
+        "DELETE FROM invites WHERE chat_id = ?1",
+        "DELETE FROM chat_projects WHERE chat_id = ?1",
+    ] {
+        tx.execute(sql, [chat]).map_err(err)?;
+    }
+    tx.execute(&format!("UPDATE chats SET ended_at = {NOW}, view = NULL WHERE id = ?1 AND ended_at IS NULL"), [chat]).map_err(err)?;
     tx.commit().map_err(err)
 }
 

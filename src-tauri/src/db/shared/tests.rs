@@ -8,20 +8,81 @@ fn phone() -> Device {
     Device { id: "nPHONE".into(), login: "will@example.com".into(), name: "wills-iphone".into(), os: "iOS".into() }
 }
 
+fn projects(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
 #[test]
-fn invites_are_added_renamed_listed_and_removed() {
+fn invites_are_added_renamed_listed_and_removed_per_chat() {
     let c = memory_db();
+    let one = new_chat(&c, "One", &[]).unwrap().id;
+    let two = new_chat(&c, "Two", &[]).unwrap().id;
     assert!(!is_invited(&c, "daniel@example.com").unwrap());
-    invite(&c, "daniel@example.com", "Daniel").unwrap();
-    invite(&c, "priya@example.com", "Priya").unwrap();
-    invite(&c, "daniel@example.com", "Daniel K").unwrap();
+    invite(&c, one, "daniel@example.com", "Daniel").unwrap();
+    invite(&c, one, "priya@example.com", "Priya").unwrap();
+    invite(&c, one, "daniel@example.com", "Daniel K").unwrap();
+    invite(&c, two, "daniel@example.com", "Daniel").unwrap();
     assert!(is_invited(&c, "daniel@example.com").unwrap());
-    let names: Vec<_> = invites(&c).unwrap().into_iter().map(|i| (i.login, i.name)).collect();
+    let names: Vec<_> = invites(&c, one).unwrap().into_iter().map(|i| (i.login, i.name)).collect();
     assert_eq!(names.len(), 2);
     assert!(names.contains(&("daniel@example.com".into(), "Daniel K".into())));
-    remove_invite(&c, "daniel@example.com").unwrap();
+    remove_invite(&c, one, "daniel@example.com").unwrap();
+    assert_eq!(invites(&c, one).unwrap().len(), 1);
+    // Still invited to the other chat.
+    assert!(is_invited(&c, "daniel@example.com").unwrap());
+    remove_invite(&c, two, "daniel@example.com").unwrap();
     assert!(!is_invited(&c, "daniel@example.com").unwrap());
-    assert_eq!(invites(&c).unwrap().len(), 1);
+}
+
+#[test]
+fn nobody_is_invited_to_a_chat_that_ended_or_never_started() {
+    let c = memory_db();
+    assert!(invite(&c, 7, "daniel@example.com", "Daniel").unwrap_err().contains("No chat 7"));
+    let id = new_chat(&c, "One", &[]).unwrap().id;
+    end_chat(&c, id).unwrap();
+    assert!(invite(&c, id, "daniel@example.com", "Daniel").unwrap_err().contains("ended"));
+}
+
+#[test]
+fn a_chat_is_started_with_its_context_and_listed_until_it_ends() {
+    let c = memory_db();
+    let one = new_chat(&c, "Dark mode", &projects(&["p1", "p2", "p1"])).unwrap();
+    assert_eq!((one.title.as_str(), one.projects.clone()), ("Dark mode", projects(&["p1", "p2"])));
+    let two = new_chat(&c, "Billing", &[]).unwrap();
+    assert!(two.id > one.id);
+    assert_eq!(chats(&c).unwrap(), [one.clone(), two.clone()]);
+    set_chat_projects(&c, two.id, &projects(&["p3"])).unwrap();
+    assert_eq!(chat_projects(&c, two.id).unwrap(), projects(&["p3"]));
+    end_chat(&c, one.id).unwrap();
+    assert_eq!(chats(&c).unwrap().iter().map(|ch| ch.id).collect::<Vec<_>>(), [two.id]);
+    assert!(open_chat(&c, one.id).is_err());
+    assert!(chat_projects(&c, one.id).unwrap().is_empty());
+    // An ended chat's id is never given again.
+    assert!(new_chat(&c, "Three", &[]).unwrap().id > two.id);
+}
+
+#[test]
+fn a_guest_reaches_only_the_projects_of_their_open_chats() {
+    let c = memory_db();
+    let one = new_chat(&c, "One", &projects(&["p1", "p2"])).unwrap().id;
+    let two = new_chat(&c, "Two", &projects(&["p2", "p3"])).unwrap().id;
+    let other = new_chat(&c, "Other", &projects(&["p4"])).unwrap().id;
+    invite(&c, one, "dan", "Dan").unwrap();
+    invite(&c, two, "dan", "Dan").unwrap();
+    invite(&c, other, "priya", "Priya").unwrap();
+    assert_eq!(chats_for_login(&c, "dan").unwrap().iter().map(|ch| ch.id).collect::<Vec<_>>(), [one, two]);
+    assert_eq!(guest_projects(&c, "dan").unwrap(), projects(&["p1", "p2", "p3"]));
+    assert!(is_guest_of(&c, "dan", one).unwrap());
+    assert!(!is_guest_of(&c, "dan", other).unwrap());
+    assert!(guest_may_reach(&c, "dan", one, "p1").unwrap());
+    assert!(!guest_may_reach(&c, "dan", one, "p3").unwrap());
+    assert!(!guest_may_reach(&c, "dan", other, "p4").unwrap());
+    // A project taken out of the context, and a chat that ended, are out of reach at once.
+    set_chat_projects(&c, one, &projects(&["p2"])).unwrap();
+    assert!(!guest_may_reach(&c, "dan", one, "p1").unwrap());
+    end_chat(&c, two).unwrap();
+    assert_eq!(guest_projects(&c, "dan").unwrap(), projects(&["p2"]));
+    assert!(!is_guest_of(&c, "dan", two).unwrap());
 }
 
 #[test]
@@ -65,109 +126,87 @@ fn only_read_or_refused_answers_a_device_that_asked() {
 }
 
 #[test]
-fn chat_keeps_the_newest_messages_oldest_first() {
+fn a_chat_keeps_its_newest_messages_oldest_first() {
     let c = memory_db();
-    let first = post(&c, "will@example.com", "Will", "hello", "message", None).unwrap();
-    assert_eq!((first.author.as_str(), first.text.as_str(), first.kind.as_str(), &first.delivery), ("will@example.com", "hello", "message", &None));
+    let id = new_chat(&c, "One", &[]).unwrap().id;
+    let other = new_chat(&c, "Two", &[]).unwrap().id;
+    let first = post(&c, id, "will@example.com", "Will", "hello", "message").unwrap();
+    assert_eq!((first.chat_id, first.author.as_str(), first.text.as_str(), first.kind.as_str()), (id, "will@example.com", "hello", "message"));
+    post(&c, other, OWNER, "Will", "elsewhere", "message").unwrap();
     for i in 0..CHAT_LIMIT {
-        post(&c, CLAUDE, "Claude", &format!("answer {i}"), "claude", None).unwrap();
+        post(&c, id, CLAUDE, "Claude", &format!("answer {i}"), "claude").unwrap();
     }
-    let all = chat(&c).unwrap();
+    let all = chat(&c, id).unwrap();
     assert_eq!(all.len(), CHAT_LIMIT as usize);
     assert_eq!(all[0].text, "answer 0");
     assert_eq!(all.last().unwrap().text, format!("answer {}", CHAT_LIMIT - 1));
+    assert_eq!(chat(&c, other).unwrap().iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["elsewhere"]);
     assert_eq!(message(&c, first.id).unwrap(), first);
     assert!(message(&c, 99999).unwrap_err().contains("No chat message"));
 }
 
-fn deliver(c: &Connection, session: &str, conversation: &str, entries: i64, time: &str) -> i64 {
-    add_delivery(c, &NewDelivery { kind: "log", key: session, name: conversation, link: None, by_name: "Will", entries, last_time: time, text: "log" }).unwrap()
+#[test]
+fn nothing_is_posted_to_a_chat_that_ended() {
+    let c = memory_db();
+    let id = new_chat(&c, "One", &[]).unwrap().id;
+    end_chat(&c, id).unwrap();
+    assert!(post(&c, id, OWNER, "Will", "late", "message").unwrap_err().contains("No chat"));
 }
 
 #[test]
-fn deliveries_continue_where_the_last_stopped_until_withdrawn() {
+fn ending_a_chat_deletes_its_messages_invites_and_context_but_keeps_other_chats_and_devices() {
     let c = memory_db();
-    assert_eq!(delivered_to(&c, "log", "s1").unwrap(), None);
-    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
-    deliver(&c, "s1", "Queue jump (renamed)", 5, "10:52");
-    deliver(&c, "s2", "Other", 2, "11:00");
-    assert_eq!(delivered_to(&c, "log", "s1").unwrap().as_deref(), Some("10:52"));
-    assert_eq!(delivered_to(&c, "assistant", "s1").unwrap(), None);
-    assert_eq!(deliveries(&c).unwrap()[0].id, id);
-    assert_eq!(latest(&c, "log", "s1").unwrap().map(|d| d.name), Some("Queue jump (renamed)".into()));
-    let held = holdings(&c).unwrap();
-    assert_eq!(held.len(), 2);
-    assert_eq!((held[0].name.as_str(), held[0].last_time.as_str()), ("Queue jump (renamed)", "10:52"));
-    assert_eq!(revoke(&c, "log", "s1").unwrap(), 2);
-    assert_eq!(revoke(&c, "log", "s1").unwrap(), 0);
-    assert_eq!(delivered_to(&c, "log", "s1").unwrap(), None);
-    assert_eq!(latest(&c, "log", "s1").unwrap(), None);
-    assert_eq!(holdings(&c).unwrap().iter().map(|h| h.key.as_str()).collect::<Vec<_>>(), ["s2"]);
-}
-
-#[test]
-fn a_snapshot_without_a_time_is_stamped_when_stored() {
-    let c = memory_db();
-    let d = NewDelivery { kind: "brief", key: "7", name: "Dark mode", link: Some("https://harness.invalid/queue/7"), by_name: "Will", entries: 0, last_time: "", text: "brief" };
-    add_delivery(&c, &d).unwrap();
-    let got = latest(&c, "brief", "7").unwrap().unwrap();
-    assert_eq!(got.last_time, got.at);
-    assert_eq!(got.link.as_deref(), Some("https://harness.invalid/queue/7"));
-}
-
-#[test]
-fn a_delivery_line_carries_its_delivery() {
-    let c = memory_db();
-    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
-    let line = post(&c, "daniel@example.com", "Daniel", "", "delivery", Some(id)).unwrap();
-    let want = DeliveryLine { id, kind: "log".into(), key: "s1".into(), name: "Queue jump".into(), link: None, entries: 4, last_time: "10:48".into() };
-    assert_eq!(line.delivery, Some(want.clone()));
-    // Still there once withdrawn, for the line that tells of it.
-    revoke(&c, "log", "s1").unwrap();
-    assert_eq!(chat(&c).unwrap()[0].delivery, Some(want));
-}
-
-#[test]
-fn ending_the_chat_deletes_messages_deliveries_and_invites_but_keeps_devices() {
-    let c = memory_db();
-    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
-    post(&c, "daniel@example.com", "Daniel", "", "delivery", Some(id)).unwrap();
-    post(&c, OWNER, "Will", "hello", "message", None).unwrap();
-    invite(&c, "daniel@example.com", "Daniel").unwrap();
+    let id = new_chat(&c, "One", &projects(&["p1"])).unwrap().id;
+    let other = new_chat(&c, "Two", &projects(&["p2"])).unwrap().id;
+    post(&c, id, OWNER, "Will", "hello", "message").unwrap();
+    post(&c, other, OWNER, "Will", "stays", "message").unwrap();
+    invite(&c, id, "daniel@example.com", "Daniel").unwrap();
+    invite(&c, other, "priya@example.com", "Priya").unwrap();
     pin_device(&c, &phone()).unwrap();
     ask_access(&c, &Device { id: "nPAD".into(), ..phone() }, "100.88.14.3").unwrap();
     set_device_access(&c, "nPAD", "read").unwrap();
 
-    end_chat(&c).unwrap();
+    end_chat(&c, id).unwrap();
+    end_chat(&c, id).unwrap();
 
-    assert!(chat(&c).unwrap().is_empty());
-    assert!(deliveries(&c).unwrap().is_empty());
-    assert!(holdings(&c).unwrap().is_empty());
-    assert!(invites(&c).unwrap().is_empty());
+    assert!(chat(&c, id).unwrap().is_empty());
+    assert!(invites(&c, id).unwrap().is_empty());
     assert!(!is_invited(&c, "daniel@example.com").unwrap());
+    assert!(is_invited(&c, "priya@example.com").unwrap());
+    assert_eq!(chat(&c, other).unwrap().len(), 1);
+    assert_eq!(chat_projects(&c, other).unwrap(), projects(&["p2"]));
     assert!(is_pinned(&c, "nPHONE").unwrap());
     assert_eq!(device_access(&c, "nPAD").unwrap().as_deref(), Some("read"));
-    // The chat starts again from nothing.
-    assert_eq!(post(&c, OWNER, "Will", "again", "message", None).unwrap().text, "again");
 }
 
 #[test]
-fn ending_an_empty_chat_does_nothing() {
+fn a_view_is_set_on_an_open_chat_and_counted_and_cleared_when_it_ends() {
     let c = memory_db();
-    end_chat(&c).unwrap();
-    assert!(chat(&c).unwrap().is_empty());
+    let chat = new_chat(&c, "Chat", &[]).unwrap().id;
+    assert_eq!((open_chat(&c, chat).unwrap().view, open_chat(&c, chat).unwrap().view_seq), (None, 0));
+    let view = serde_json::json!({ "kind": "brief", "key": "7" });
+    set_chat_view(&c, chat, &view).unwrap();
+    set_chat_view(&c, chat, &view).unwrap();
+    let opened = open_chat(&c, chat).unwrap();
+    assert_eq!((opened.view, opened.view_seq), (Some(view.clone()), 2));
+    end_chat(&c, chat).unwrap();
+    assert!(set_chat_view(&c, chat, &view).unwrap_err().contains(&format!("No chat {chat}")));
+    let ended: Option<String> = c.query_row("SELECT view FROM chats WHERE id = ?1", [chat], |r| r.get(0)).unwrap();
+    assert_eq!(ended, None);
+    assert!(set_chat_view(&c, 99, &view).is_err());
 }
 
 fn choices(list: &[&str]) -> Vec<String> {
     list.iter().map(|c| c.to_string()).collect()
 }
 
-/// A question from Daniel, with Daniel invited, put to a vote of Yes or No by the owner.
-fn question(c: &Connection) -> (ChatMessage, OpenVote) {
-    invite(c, "daniel@example.com", "Daniel").unwrap();
-    let q = post(c, "daniel@example.com", "Daniel", "Ship it today?", "message", None).unwrap();
-    let vote = start_vote(c, q.id, &choices(&["Yes", "No"]), 5, OWNER, "Will", "Will").unwrap();
-    (q, vote)
+/// A chat with Daniel invited, and his question in it put to a vote of Yes or No by the owner.
+fn question(c: &Connection) -> (i64, ChatMessage, OpenVote) {
+    let chat = new_chat(c, "Release", &[]).unwrap().id;
+    invite(c, chat, "daniel@example.com", "Daniel").unwrap();
+    let q = post(c, chat, "daniel@example.com", "Daniel", "Ship it today?", "message").unwrap();
+    let vote = start_vote(c, chat, q.id, &choices(&["Yes", "No"]), 5, OWNER, "Will", "Will").unwrap();
+    (chat, q, vote)
 }
 
 fn time_out(c: &Connection) {
@@ -177,33 +216,46 @@ fn time_out(c: &Connection) {
 #[test]
 fn a_vote_is_open_with_its_question_and_choices_until_closed() {
     let c = memory_db();
-    let (q, vote) = question(&c);
+    let (chat, q, vote) = question(&c);
     assert_eq!((vote.message_id, vote.question.as_str(), vote.name.as_str()), (q.id, "Ship it today?", "Will"));
     assert_eq!((vote.choices, vote.voted), (choices(&["Yes", "No"]), Vec::<String>::new()));
     assert!(vote.ends_at.as_str() > q.at.as_str());
-    assert_eq!(open_votes(&c).unwrap().len(), 1);
+    assert_eq!(open_votes(&c, chat).unwrap().len(), 1);
 }
 
 #[test]
 fn a_line_has_one_open_vote_and_only_messages_are_put_to_one() {
     let c = memory_db();
-    let (q, vote) = question(&c);
-    assert!(start_vote(&c, q.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will").unwrap_err().contains("already"));
-    close_vote(&c, vote.id, false).unwrap();
-    start_vote(&c, q.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will").unwrap();
-    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
-    let line = post(&c, OWNER, "Will", "", "delivery", Some(id)).unwrap();
-    assert!(start_vote(&c, line.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will").unwrap_err().contains("Only a message"));
-    assert!(start_vote(&c, 9999, &choices(&["A", "B"]), 5, OWNER, "Will", "Will").unwrap_err().contains("No chat message"));
-    let answer = post(&c, CLAUDE, "Claude", "Or tomorrow?", "claude", None).unwrap();
-    assert!(start_vote(&c, answer.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will").is_ok());
+    let (chat, q, vote) = question(&c);
+    let start = |id| start_vote(&c, chat, id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will");
+    assert!(start(q.id).unwrap_err().contains("already"));
+    close_vote(&c, chat, vote.id, false).unwrap();
+    start(q.id).unwrap();
+    let joined = post(&c, chat, CLAUDE, "Claude", "Claude joined", "added").unwrap();
+    assert!(start(joined.id).unwrap_err().contains("Only a message"));
+    assert!(start(9999).unwrap_err().contains("No chat message"));
+    let answer = post(&c, chat, CLAUDE, "Claude", "Or tomorrow?", "claude").unwrap();
+    assert!(start(answer.id).is_ok());
+}
+
+#[test]
+fn a_vote_is_on_a_line_of_its_own_chat_and_the_chat_has_not_ended() {
+    let c = memory_db();
+    let (chat, q, _) = question(&c);
+    let other = new_chat(&c, "Other", &[]).unwrap().id;
+    let start = |chat| start_vote(&c, chat, q.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will");
+    assert!(start(other).unwrap_err().contains("No chat message"));
+    assert!(start(99).unwrap_err().contains("No chat 99"));
+    end_chat(&c, chat).unwrap();
+    assert!(start(chat).unwrap_err().contains(&format!("No chat {chat}")));
 }
 
 #[test]
 fn a_vote_needs_two_to_ten_distinct_choices_and_a_time_limit_of_up_to_a_day() {
     let c = memory_db();
-    let q = post(&c, OWNER, "Will", "Which?", "message", None).unwrap();
-    let start = |list: &[&str], minutes| start_vote(&c, q.id, &choices(list), minutes, OWNER, "Will", "Will");
+    let chat = new_chat(&c, "Release", &[]).unwrap().id;
+    let q = post(&c, chat, OWNER, "Will", "Which?", "message").unwrap();
+    let start = |list: &[&str], minutes| start_vote(&c, chat, q.id, &choices(list), minutes, OWNER, "Will", "Will");
     assert!(start(&["Yes"], 5).unwrap_err().contains("2 to 10"));
     assert!(start(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"], 5).unwrap_err().contains("2 to 10"));
     assert!(start(&["Yes", " "], 5).unwrap_err().contains("empty"));
@@ -216,24 +268,34 @@ fn a_vote_needs_two_to_ten_distinct_choices_and_a_time_limit_of_up_to_a_day() {
 #[test]
 fn each_person_votes_once_for_one_of_the_choices() {
     let c = memory_db();
-    let (_, vote) = question(&c);
-    assert!(cast_ballot(&c, vote.id, OWNER, "Will", "Maybe").unwrap_err().contains("not one of the choices"));
-    cast_ballot(&c, vote.id, OWNER, "Will", "Yes").unwrap();
-    assert!(cast_ballot(&c, vote.id, OWNER, "Will", "No").unwrap_err().contains("already"));
-    assert_eq!(open_votes(&c).unwrap()[0].voted, [OWNER]);
-    assert!(cast_ballot(&c, 9999, OWNER, "Will", "Yes").unwrap_err().contains("ended"));
+    let (chat, _, vote) = question(&c);
+    assert!(cast_ballot(&c, chat, vote.id, OWNER, "Will", "Maybe").unwrap_err().contains("not one of the choices"));
+    cast_ballot(&c, chat, vote.id, OWNER, "Will", "Yes").unwrap();
+    assert!(cast_ballot(&c, chat, vote.id, OWNER, "Will", "No").unwrap_err().contains("already"));
+    assert_eq!(open_votes(&c, chat).unwrap()[0].voted, [OWNER]);
+    assert!(cast_ballot(&c, chat, 9999, OWNER, "Will", "Yes").unwrap_err().contains("ended"));
+}
+
+#[test]
+fn a_ballot_is_cast_only_in_the_votes_own_chat() {
+    let c = memory_db();
+    let (chat, _, vote) = question(&c);
+    let other = new_chat(&c, "Other", &[]).unwrap().id;
+    assert!(open_votes(&c, other).unwrap().is_empty());
+    assert!(cast_ballot(&c, other, vote.id, OWNER, "Will", "Yes").unwrap_err().contains("ended"));
+    assert!(open_votes(&c, chat).unwrap()[0].voted.is_empty());
 }
 
 #[test]
 fn the_last_ballot_closes_the_vote_with_who_chose_what() {
     let c = memory_db();
-    let (_, vote) = question(&c);
-    cast_ballot(&c, vote.id, OWNER, "Will", "No").unwrap();
-    assert!(!everyone_voted(&c, vote.id).unwrap());
-    cast_ballot(&c, vote.id, "daniel@example.com", "Daniel", "No").unwrap();
-    assert!(everyone_voted(&c, vote.id).unwrap());
-    let line = close_vote(&c, vote.id, false).unwrap();
-    assert_eq!((line.kind.as_str(), line.author.as_str(), line.name.as_str()), ("vote", OWNER, "Will"));
+    let (chat, _, vote) = question(&c);
+    cast_ballot(&c, chat, vote.id, OWNER, "Will", "No").unwrap();
+    assert!(!everyone_voted(&c, chat, vote.id).unwrap());
+    cast_ballot(&c, chat, vote.id, "daniel@example.com", "Daniel", "No").unwrap();
+    assert!(everyone_voted(&c, chat, vote.id).unwrap());
+    let line = close_vote(&c, chat, vote.id, false).unwrap();
+    assert_eq!((line.chat_id, line.kind.as_str(), line.author.as_str(), line.name.as_str()), (chat, "vote", OWNER, "Will"));
     let want = VoteResult {
         question: "Ship it today?".into(),
         timed_out: false,
@@ -241,24 +303,28 @@ fn the_last_ballot_closes_the_vote_with_who_chose_what() {
         missed: vec![],
     };
     assert_eq!(line.vote, Some(want));
-    assert!(open_votes(&c).unwrap().is_empty());
-    assert!(cast_ballot(&c, vote.id, OWNER, "Will", "Yes").unwrap_err().contains("ended"));
-    assert!(close_vote(&c, vote.id, false).unwrap_err().contains("ended"));
-    assert!(everyone_voted(&c, vote.id).unwrap_err().contains("ended"));
+    assert!(open_votes(&c, chat).unwrap().is_empty());
+    assert!(cast_ballot(&c, chat, vote.id, OWNER, "Will", "Yes").unwrap_err().contains("ended"));
+    assert!(close_vote(&c, chat, vote.id, false).unwrap_err().contains("ended"));
+    assert!(everyone_voted(&c, chat, vote.id).unwrap_err().contains("ended"));
 }
 
 #[test]
-fn the_time_limit_closes_the_vote_naming_who_did_not_vote() {
+fn the_time_limit_closes_the_vote_naming_who_in_its_chat_did_not_vote() {
     let c = memory_db();
-    let (_, vote) = question(&c);
-    invite(&c, "priya@example.com", "Priya").unwrap();
-    cast_ballot(&c, vote.id, "daniel@example.com", "Daniel", "Yes").unwrap();
-    close_due_votes(&c).unwrap();
-    assert_eq!(open_votes(&c).unwrap().len(), 1, "not due yet");
+    let (chat, _, vote) = question(&c);
+    invite(&c, chat, "priya@example.com", "Priya").unwrap();
+    let other = new_chat(&c, "Other", &[]).unwrap().id;
+    invite(&c, other, "sam@example.com", "Sam").unwrap();
+    cast_ballot(&c, chat, vote.id, "daniel@example.com", "Daniel", "Yes").unwrap();
+    close_due_votes(&c, chat).unwrap();
+    assert_eq!(open_votes(&c, chat).unwrap().len(), 1, "not due yet");
     time_out(&c);
-    close_due_votes(&c).unwrap();
-    assert!(open_votes(&c).unwrap().is_empty());
-    let result = chat(&c).unwrap().pop().unwrap().vote.unwrap();
+    close_due_votes(&c, other).unwrap();
+    assert_eq!(open_votes(&c, chat).unwrap().len(), 1, "another chat's poll leaves it open");
+    close_due_votes(&c, chat).unwrap();
+    assert!(open_votes(&c, chat).unwrap().is_empty());
+    let result = super::chat(&c, chat).unwrap().pop().unwrap().vote.unwrap();
     assert!(result.timed_out);
     assert_eq!(result.tallies[0].voters, ["Daniel"]);
     assert_eq!(result.missed, ["Will", "Priya"]);
@@ -267,19 +333,22 @@ fn the_time_limit_closes_the_vote_naming_who_did_not_vote() {
 #[test]
 fn a_vote_line_with_unreadable_result_is_an_error() {
     let c = memory_db();
-    let (_, vote) = question(&c);
-    let line = close_vote(&c, vote.id, false).unwrap();
+    let (chat, _, vote) = question(&c);
+    let line = close_vote(&c, chat, vote.id, false).unwrap();
     c.execute("UPDATE chat_votes SET result = 'not json'", []).unwrap();
     assert!(message(&c, line.id).is_err());
 }
 
 #[test]
-fn ending_the_chat_deletes_votes_and_ballots() {
+fn ending_a_chat_deletes_its_votes_and_ballots_and_no_others() {
     let c = memory_db();
-    let (_, vote) = question(&c);
-    cast_ballot(&c, vote.id, OWNER, "Will", "Yes").unwrap();
-    end_chat(&c).unwrap();
-    assert!(open_votes(&c).unwrap().is_empty());
+    let (chat, _, vote) = question(&c);
+    cast_ballot(&c, chat, vote.id, OWNER, "Will", "Yes").unwrap();
+    let (other, _, kept) = question(&c);
+    cast_ballot(&c, other, kept.id, OWNER, "Will", "No").unwrap();
+    end_chat(&c, chat).unwrap();
+    assert!(open_votes(&c, chat).unwrap().is_empty());
+    assert_eq!(open_votes(&c, other).unwrap()[0].voted, [OWNER]);
     let ballots: i64 = c.query_row("SELECT COUNT(*) FROM chat_ballots", [], |r| r.get(0)).unwrap();
-    assert_eq!(ballots, 0);
+    assert_eq!(ballots, 1);
 }

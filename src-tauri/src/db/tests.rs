@@ -984,29 +984,36 @@ fn migrated_until(marker: &str) -> Connection {
 }
 
 #[test]
-fn deliveries_made_before_panes_had_kinds_become_log_deliveries() {
-    let mut conn = migrated_until("CREATE TABLE chat_deliveries_new");
+fn the_one_chat_there_was_becomes_chat_1_with_its_votes_and_without_its_delivery_lines() {
+    let mut conn = migrated_until("CREATE TABLE chats (");
     conn.execute_batch(
-        "INSERT INTO chat_deliveries (id, session_id, transcript, conversation, by_name, entries, last_time, text, at, revoked_at)
-         VALUES (4, 's1', 's1', 'Queue jump', 'Will', 3, '10:48', 'log', '10:49', NULL),
-                (9, 's2', 'sub', 'Helper', 'Daniel', 1, '11:00', 'more', '11:01', '11:05');",
+        "INSERT INTO invites (login, name, added_at) VALUES ('dan', 'Dan', '09:00');
+         INSERT INTO chat_deliveries (id, kind, key, name, by_name, entries, last_time, text, at)
+             VALUES (4, 'log', 's1', 'Queue jump', 'Will', 3, '10:48', 'log', '10:49');
+         INSERT INTO chat_messages (id, author, name, text, at, kind, delivery_id) VALUES
+             (1, 'owner', 'Will', '', '10:49', 'delivery', 4),
+             (2, 'dan', 'Dan', 'hello', '10:50', 'message', NULL),
+             (3, 'owner', 'Will', '', '10:51', 'withdrawn', 4);
+         INSERT INTO chat_votes (id, message_id, question, choices, started_by, name, owner_name, ends_at)
+             VALUES (5, 2, 'hello', '[\"Yes\",\"No\"]', 'dan', 'Dan', 'Will', '2999-01-01T00:00:00.000Z');",
     )
     .unwrap();
     migrate(&mut conn).unwrap();
-    let rows: Vec<(i64, String, String, String, Option<String>, Option<String>)> = conn
-        .prepare("SELECT id, kind, key, name, link, revoked_at FROM chat_deliveries ORDER BY id")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(
-        rows,
-        [
-            (4, "log".into(), "s1".into(), "Queue jump".into(), None, None),
-            (9, "log".into(), "s2/sub".into(), "Helper".into(), None, Some("11:05".into())),
-        ]
-    );
+    let chats = shared::chats(&conn).unwrap();
+    assert_eq!(chats.iter().map(|c| (c.id, c.title.as_str())).collect::<Vec<_>>(), [(1, "Chat")]);
+    assert!(chats[0].projects.is_empty());
+    assert_eq!(shared::invites(&conn, 1).unwrap().iter().map(|i| i.login.as_str()).collect::<Vec<_>>(), ["dan"]);
+    assert_eq!(shared::chat(&conn, 1).unwrap().iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["hello"]);
+    let tables: i64 = conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'chat_deliveries'", [], |r| r.get(0)).unwrap();
+    assert_eq!(tables, 0);
+    assert_eq!(shared::open_votes(&conn, 1).unwrap().iter().map(|v| v.id).collect::<Vec<_>>(), [5]);
+}
+
+#[test]
+fn an_empty_chat_from_before_is_not_kept() {
+    let mut conn = migrated_until("CREATE TABLE chats (");
+    migrate(&mut conn).unwrap();
+    assert!(shared::chats(&conn).unwrap().is_empty());
 }
 
 #[test]

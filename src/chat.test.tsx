@@ -1,27 +1,29 @@
-// The shared chat (chat.tsx): its helpers, its polling, the desktop and phone views for the owner and for a guest,
-// and every call it makes, with Tauri's back end mocked.
+// The chats (chat.tsx): their helpers, their polling, the tabs, the context row, the desktop and phone views for the
+// owner and for a guest, and every call they make, with Tauri's back end mocked.
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   CHAT_POLL_MS,
-  CONVERSATION_LINK_EVENT,
+  CHAT_VIEW_EVENT,
   ChatButton,
   ChatDrawer,
-  NO_CHAT,
+  NO_CHATS,
   SharedChat,
   ShownPaneContext,
   chatPeople,
   chatShown,
+  contextProjects,
+  followView,
   hhmm,
-  openConversation,
+  logKey,
   placeholder,
   tone,
-  useChat,
   useChatUnread,
+  useChats,
+  useFollowView,
   useSharedChat,
-  logKey,
   useShowPane,
   useShownPane,
   VOTE_EVENT,
@@ -30,12 +32,13 @@ import {
   votes,
   withQueueLinks,
   type Chat,
-  type ChatLeave,
-  type DeliveryLine,
+  type ChatInfo,
+  type ChatList,
+  type SharedChatState,
   type OpenVote,
   type ShownPane,
 } from "./chat";
-import { CHAT, GUEST_ME, OWNER_ME } from "./mock/shared";
+import { CHATS, GUEST_ME, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./mock/shared";
 import { makeItem, makePr, makePrDiff, makeProject } from "./mock/fixtures";
 import { BriefView } from "./queue";
 import { ArchivedItemView, MetricsPane } from "./metrics";
@@ -44,7 +47,7 @@ import { ArtifactView, FileView } from "./files";
 import { LogView } from "./log";
 import { itemTitle, type ArchivedItem } from "./util";
 import { MeContext, type Whoami } from "./sharing";
-import { phoneLayout, PR_LINK_EVENT, QUEUE_LINK, usePhone } from "./util";
+import { phoneLayout, QUEUE_LINK, usePhone } from "./util";
 
 // jsdom has no ResizeObserver, which the artifact, log and pull request panes watch their size with.
 globalThis.ResizeObserver ??= class {
@@ -64,7 +67,14 @@ const INVITES = [
   { login: "daniel@adeptmind.ai", name: "Daniel", added_at: "2026-12-01 09:00:00" },
   { login: "priya@adeptmind.ai", name: "Priya", added_at: "2026-12-01 09:00:00" },
 ];
-const FULL: Chat = { ...CHAT, invites: INVITES };
+const [QUEUE_JUMP, BILLING, SITE] = CHATS.map((c) => c.info);
+const FULL: Chat = { chat: QUEUE_JUMP, messages: CHATS[0].messages, invites: INVITES, votes: CHATS[0].votes };
+const LIST: ChatList = { chats: [QUEUE_JUMP, BILLING, SITE], sharing: true };
+const PROJECTS = [
+  { id: "harness", name: "Harness" },
+  { id: "api", name: "Billing API" },
+  { id: "site", name: "Site" },
+];
 const SHOWN: ShownPane = { kind: "log", key: "sid-x/tx", name: "Queue jump with Daniel", pane: "%3" };
 
 beforeEach(() => {
@@ -88,11 +98,61 @@ function view(ui: ReactNode, me: Whoami = OWNER_ME, shown: ShownPane | null = SH
   );
 }
 
-test("the owner sees the chat unless sharing is switched off; a guest always does", () => {
-  expect(chatShown(OWNER_ME, NO_CHAT)).toBe(false);
-  expect(chatShown(OWNER_ME, FULL)).toBe(true);
-  expect(chatShown(GUEST_ME, NO_CHAT)).toBe(true);
-  expect(chatShown(OWNER_ME, { ...NO_CHAT, sharing: true })).toBe(true);
+// The chats' state as useSharedChat gives it, with the open tab on Queue jump and every action a mock.
+function stub(over: Partial<SharedChatState> = {}): SharedChatState {
+  return {
+    list: LIST,
+    current: QUEUE_JUMP,
+    chat: FULL,
+    pick: vi.fn(),
+    reload: vi.fn(),
+    fold: { open: true, toggle: vi.fn() },
+    on: true,
+    open: false,
+    setOpen: vi.fn(),
+    back: false,
+    unread: 0,
+    leave: vi.fn(),
+    reopen: vi.fn(),
+    focus: QUEUE_JUMP,
+    ...over,
+  };
+}
+
+// The open tab's chat with nothing in it yet.
+const empty = (chat: ChatInfo = SITE) => stub({ current: chat, chat: { chat, messages: [], invites: [], votes: [] } });
+
+function chat(shared: SharedChatState, me: Whoami = OWNER_ME, more: { drawer?: boolean; selected?: string | null; onProject?: (id: string) => void; shown?: ShownPane | null } = {}) {
+  const { shown = SHOWN, onProject = () => {}, ...rest } = more;
+  return view(<SharedChat shared={shared} projects={PROJECTS} onProject={onProject} {...rest} />, me, shown);
+}
+
+function asPhone(run: () => void) {
+  const desktop = phoneLayout.matches;
+  Object.defineProperty(phoneLayout, "matches", { value: true, configurable: true });
+  try {
+    run();
+  } finally {
+    Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
+  }
+}
+
+// The mock back end with the three chats, as `me` sees them.
+function live(me: Whoami = OWNER_ME, sharing = true) {
+  const s = makeShared(me, PEOPLE, undefined, CHATS);
+  s.sharing = sharing;
+  backend(sharedAnswers(s));
+  return s;
+}
+
+test("the owner sees the chats unless sharing is switched off; a guest always does", () => {
+  expect(chatShown(OWNER_ME, NO_CHATS)).toBe(false);
+  expect(chatShown(OWNER_ME, LIST)).toBe(true);
+  expect(chatShown(GUEST_ME, NO_CHATS)).toBe(true);
+});
+
+test("a chat's projects are named in its order, leaving out any this window cannot see", () => {
+  expect(contextProjects({ ...BILLING, projects: ["api", "gone", "harness"] }, PROJECTS)).toEqual([PROJECTS[1], PROJECTS[0]]);
 });
 
 test("each author has a tone: the owner's, Claude's, one of four for the people invited, or a plain one", () => {
@@ -129,38 +189,6 @@ test("times show as hours and minutes, and nothing for a bad one", () => {
 test("item numbers become links, except in code and inside other words or links", () => {
   expect(withQueueLinks("see T103 and T7.")).toBe(`see [T103](${QUEUE_LINK}103) and [T7](${QUEUE_LINK}7).`);
   expect(withQueueLinks("`T103` and\n```\nT104\n```\nAT105 [T106](x) /T107")).toBe("`T103` and\n```\nT104\n```\nAT105 [T106](x) /T107");
-});
-
-test("the chat is read at once, every 3 seconds, and again on reload; a failed read keeps the last", async () => {
-  vi.useFakeTimers();
-  let answer: () => Chat = () => FULL;
-  backend({ chat_messages: () => answer() });
-  const { result, unmount } = renderHook(() => useChat());
-  expect(result.current.chat).toBe(NO_CHAT);
-  await act(async () => {});
-  expect(result.current.chat).toEqual(FULL);
-  answer = () => {
-    throw "offline";
-  };
-  await act(async () => void vi.advanceTimersByTime(CHAT_POLL_MS));
-  expect(calls("chat_messages")).toHaveLength(2);
-  expect(result.current.chat).toEqual(FULL);
-  answer = () => NO_CHAT;
-  await act(async () => result.current.reload());
-  expect(calls("chat_messages")).toHaveLength(3);
-  expect(result.current.chat).toEqual(NO_CHAT);
-  unmount();
-  await act(async () => void vi.advanceTimersByTime(CHAT_POLL_MS * 2));
-  expect(calls("chat_messages")).toHaveLength(3);
-});
-
-test("a read that answers after the chat is gone changes nothing", async () => {
-  let answer!: (c: Chat) => void;
-  backend({ chat_messages: () => new Promise<Chat>((r) => (answer = r)) });
-  const { result, unmount } = renderHook(() => useChat());
-  unmount();
-  await act(async () => answer(FULL));
-  expect(result.current.chat).toBe(NO_CHAT);
 });
 
 test("a shown pane is told to the chat until it is not shown", () => {
@@ -232,25 +260,6 @@ test("a log's key is its session, with its transcript when that differs", () => 
   expect(logKey("s1", "t1")).toBe("s1/t1");
 });
 
-test("opening a conversation sends its session to the app", () => {
-  const heard = vi.fn();
-  addEventListener(CONVERSATION_LINK_EVENT, (e) => heard((e as CustomEvent).detail), { once: true });
-  openConversation("sid-1");
-  expect(heard).toHaveBeenCalledWith("sid-1");
-});
-
-test("unread counts others' messages since the chat was last open, and opening it marks them seen", () => {
-  const { result, rerender } = renderHook(({ chat, open }: { chat: Chat; open: boolean }) => useChatUnread(chat, GUEST_ME, open), { initialProps: { chat: FULL, open: false } });
-  expect(result.current).toBe(6);
-  rerender({ chat: FULL, open: true });
-  expect(result.current).toBe(0);
-  expect(localStorage.getItem("chatSeen")).toBe("8");
-  rerender({ chat: { ...FULL, messages: [...FULL.messages, { ...FULL.messages[4], id: 9 }] }, open: false });
-  expect(result.current).toBe(1);
-  expect(renderHook(() => useChatUnread(NO_CHAT, GUEST_ME, true)).result.current).toBe(0);
-  expect(localStorage.getItem("chatSeen")).toBe("8");
-});
-
 test("the chat button shows the unread count, and none at zero", () => {
   const onOpen = vi.fn();
   const { rerender } = render(<ChatButton unread={2} open={false} onOpen={onOpen} />);
@@ -262,322 +271,117 @@ test("the chat button shows the unread count, and none at zero", () => {
   expect(document.querySelector(".chat-unread")).toBeNull();
 });
 
-test("the owner's chat has the chips, Invite, the delivery, Claude's holding and every message", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />);
-  const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
-  expect(chips).toEqual(["Daniel", "Priya", "Claude"]);
-  expect(button("Invite")).toBeTruthy();
-  expect(button("Deliver pane contents to Claude").disabled).toBe(false);
-  expect(screen.getByText("Claude has:")).toBeTruthy();
-  expect(document.querySelector(".chat-holding")!.textContent).toBe(`dark-mode-toggle to ${hhmm(CHAT.holdings[0].last_time)}×`);
-  expect(document.querySelector(".chat-delivery")!.textContent).toBe(`Will delivered the conversation dark-mode-toggle to Claude · ${hhmm(CHAT.messages[0].at)}`);
-  expect(screen.getByRole("link", { name: "T103" }).getAttribute("href")).toBe(`${QUEUE_LINK}103`);
-  expect(button("Send to Claude in Queue jump with Daniel")).toBeTruthy();
-  expect((screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement).placeholder).toBe("Message Daniel and Priya · @Claude to ask Claude");
-  expect(document.querySelector(".resize-handle.bottom")).toBeTruthy();
+
+test("the chats are listed and the first one's messages read at once; picking a tab keeps it and reads that chat", async () => {
+  live();
+  const { result } = renderHook(() => useChats());
+  expect(result.current.list).toBe(NO_CHATS);
+  expect(result.current.current).toBeNull();
+  expect(result.current.chat).toBeNull();
+  await waitFor(() => expect(result.current.chat?.chat.id).toBe(1));
+  expect(result.current.list.chats.map((c) => c.title)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
+  act(() => result.current.pick(2));
+  expect(localStorage.getItem("chatTab")).toBe("2");
+  expect(result.current.current?.id).toBe(2);
+  // The read of Queue jump still held is not Billing launch's.
+  expect(result.current.chat).toBeNull();
+  await waitFor(() => expect(result.current.chat?.messages.map((m) => m.id)).toEqual([5]));
+  expect(calls("chat_messages").at(-1)).toEqual({ chat: 2 });
 });
 
-test("a collapsed chat shows only its Collaborate heading, with no chips and no Invite", () => {
-  localStorage.setItem("queueChat:p", "0");
-  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  expect(document.querySelectorAll(".chat-chip")).toHaveLength(0);
-  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
-  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("false");
-  expect(document.getElementById("chat")!.getAttribute("data-open")).toBe("false");
-  expect(document.getElementById("chat")!.style.height).toBe("");
-  expect(document.querySelector(".resize-handle.bottom")).toBeNull();
+test("the tab kept from before is open at the start, and one whose chat has ended gives way to the first", async () => {
+  live();
+  localStorage.setItem("chatTab", "3");
+  const kept = renderHook(() => useChats());
+  await waitFor(() => expect(kept.result.current.current?.id).toBe(3));
+  kept.unmount();
+  localStorage.setItem("chatTab", "9");
+  const gone = renderHook(() => useChats());
+  await waitFor(() => expect(gone.result.current.current?.id).toBe(1));
 });
 
-test("a guest's chat names the host, has no Invite, and says the owner can send Claude's answer", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
-  expect([...document.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Will host", "Priya", "Claude"]);
-  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
-  expect(screen.getByText("Will can send this to Claude")).toBeTruthy();
-});
-
-test("with nothing shown, Deliver is off and Claude's answer has nothing to be sent to", () => {
-  view(<SharedChat chat={{ ...FULL, holdings: [] }} reload={() => {}} />, OWNER_ME, null);
-  expect(button("Deliver pane contents to Claude").disabled).toBe(true);
-  expect(screen.queryByText("Claude has:")).toBeNull();
-  expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
-});
-
-test("a conversation with no pane cannot be sent to", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />, OWNER_ME, { ...SHOWN, pane: null });
-  expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
-});
-
-test("Deliver, withdraw and Send to Claude call the back end and reload", async () => {
-  const reload = vi.fn();
-  view(<SharedChat chat={FULL} reload={reload} />);
-  fireEvent.click(button("Deliver pane contents to Claude"));
-  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-  expect(calls("deliver_to_claude")).toEqual([{ kind: "log", key: "sid-x/tx", name: "Queue jump with Daniel" }]);
-  fireEvent.click(button("Withdraw dark-mode-toggle from Claude"));
-  await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
-  expect(calls("withdraw_delivery")).toEqual([{ kind: "log", key: "sid-dark-mode-toggle" }]);
-  fireEvent.click(button("Send to Claude in Queue jump with Daniel"));
-  await waitFor(() => expect(reload).toHaveBeenCalledTimes(3));
-  expect(calls("send_chat_to_claude")).toEqual([{ id: 3, pane: "%3" }]);
-});
-
-test("a message is posted and the box emptied; one that fails stays, with the error, until the next works", async () => {
-  const reload = vi.fn();
-  let fails = true;
-  backend({
-    post_chat: () => {
-      if (fails) throw "The chat is closed.";
-    },
-  });
-  view(<SharedChat chat={FULL} reload={reload} />);
-  const input = screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement;
-  expect(button("Send").disabled).toBe(true);
-  fireEvent.change(input, { target: { value: "hi" } });
-  fireEvent.click(button("Send"));
-  await screen.findByRole("alert");
-  expect(screen.getByRole("alert").textContent).toBe("The chat is closed.");
-  expect(input.value).toBe("hi");
-  expect(reload).not.toHaveBeenCalled();
-  fails = false;
-  fireEvent.click(button("Send"));
-  await waitFor(() => expect(input.value).toBe(""));
-  expect(calls("post_chat")).toEqual([{ text: "hi" }, { text: "hi" }]);
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(reload).toHaveBeenCalledTimes(1);
-});
-
-test("Invite opens the Invite dialog, and closing it reloads the chat", async () => {
-  backend({ tailnet_people: () => [] });
-  const reload = vi.fn();
-  view(<SharedChat chat={FULL} reload={reload} />);
-  fireEvent.click(button("Invite"));
-  const dialog = document.querySelector("dialog.invite") as HTMLDialogElement;
-  expect(dialog).toBeTruthy();
-  act(() => dialog.close());
-  expect(reload).toHaveBeenCalled();
-  expect(document.querySelector("dialog.invite")).toBeNull();
-});
-
-test("withdrawn lines, and lines whose conversation is gone, read as such", () => {
-  const withdrawn = { ...CHAT.messages[0], id: 9, kind: "withdrawn" as const };
-  const gone = { ...CHAT.messages[0], id: 10, delivery: null };
-  view(<SharedChat chat={{ ...FULL, messages: [withdrawn, gone] }} reload={() => {}} />);
-  const lines = [...document.querySelectorAll(".chat-delivery")].map((l) => l.textContent);
-  expect(lines[0]).toMatch(/^Will withdrew the conversation dark-mode-toggle from Claude · /);
-  expect(lines[1]).toMatch(/^Will delivered a pane to Claude · /);
-});
-
-const delivered = (d: Partial<DeliveryLine>) => ({ ...CHAT.messages[0], delivery: { ...CHAT.messages[0].delivery!, ...d } });
-
-test("a delivery line names the kind of pane, and a snapshot Claude holds is as it was at a time", () => {
-  const kinds: [DeliveryLine["kind"], string][] = [
-    ["assistant", "the conversation"],
-    ["brief", "the item"],
-    ["archived", "the archived item"],
-    ["pr", "the pull request"],
-    ["branch-diff", "the branch's changes to"],
-    ["file", "the file"],
-    ["artifact", "the artifact"],
-    ["metrics", "the metrics of"],
-  ];
-  const messages = kinds.map(([kind], i) => ({ ...delivered({ kind, name: "X" }), id: 20 + i }));
-  view(<SharedChat chat={{ ...FULL, messages, holdings: [{ kind: "brief", key: "103", name: "Fix it", last_time: CHAT.holdings[0].last_time }] }} reload={() => {}} />);
-  const lines = [...document.querySelectorAll(".chat-delivery")].map((l) => l.textContent);
-  kinds.forEach(([, words], i) => expect(lines[i]).toMatch(new RegExp(`^Will delivered ${words} X to Claude · `)));
-  expect(document.querySelector(".chat-holding")!.textContent).toBe(`Fix it at ${hhmm(CHAT.holdings[0].last_time)}×`);
-});
-
-test("a delivery of an item or pull request links to it, and one with no link only names it", () => {
-  const onLeave = vi.fn<(to: ChatLeave) => void>();
-  const pr = vi.fn();
-  addEventListener(PR_LINK_EVENT, pr);
-  const messages = [
-    { ...delivered({ kind: "brief", key: "103", name: "Fix it", link: `${QUEUE_LINK}103` }), id: 20 },
-    { ...delivered({ kind: "pr", key: "/r#7", name: "Fix it (#7)", link: "https://github.com/o/r/pull/7" }), id: 21 },
-    { ...delivered({ kind: "file", key: "md\n/r\nREADME.md", name: "README.md", link: null }), id: 22 },
-    { ...delivered({ kind: "log", key: "sid-a/tx", name: "Side chat", link: null }), id: 23 },
-  ];
-  view(<SharedChat chat={{ ...FULL, messages }} reload={() => {}} onLeave={onLeave} />);
-  const item = screen.getByRole("link", { name: "Fix it" });
-  item.addEventListener("click", (e) => e.preventDefault());
-  fireEvent.click(item);
-  expect(onLeave).toHaveBeenLastCalledWith("queue");
-  fireEvent.click(screen.getByRole("link", { name: "Fix it (#7)" }));
-  expect(onLeave).toHaveBeenLastCalledWith("pane");
-  expect(pr).toHaveBeenCalledTimes(1);
-  removeEventListener(PR_LINK_EVENT, pr);
-  expect(screen.queryByRole("link", { name: "README.md" })).toBeNull();
-  expect(screen.getByText(/README\.md/)).toBeTruthy();
-  const heard = vi.fn();
-  addEventListener(CONVERSATION_LINK_EVENT, (e) => heard((e as CustomEvent).detail), { once: true });
-  fireEvent.click(screen.getByRole("link", { name: "Side chat" }));
-  expect(heard).toHaveBeenCalledWith("sid-a");
-});
-
-test("following a conversation or an item out of the chat says where it went; other clicks do not", () => {
-  const onLeave = vi.fn<(to: ChatLeave) => void>();
-  const heard = vi.fn();
-  addEventListener(CONVERSATION_LINK_EVENT, heard);
-  view(<SharedChat chat={FULL} reload={() => {}} onLeave={onLeave} />);
-  fireEvent.click(screen.getByRole("link", { name: "dark-mode-toggle" }));
-  expect(onLeave).toHaveBeenLastCalledWith("pane");
-  expect(heard.mock.calls.map(([e]) => (e as CustomEvent).detail)).toEqual(["sid-dark-mode-toggle"]);
-  removeEventListener(CONVERSATION_LINK_EVENT, heard);
-  const queueLink = screen.getByRole("link", { name: "T103" });
-  queueLink.addEventListener("click", (e) => e.preventDefault());
-  fireEvent.click(queueLink);
-  expect(onLeave).toHaveBeenLastCalledWith("queue");
-  fireEvent.click(screen.getByText("Good, I'll ask for that test."));
-  expect(onLeave).toHaveBeenCalledTimes(2);
-});
-
-test("links work with no one listening for a leave", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />);
-  expect(() => fireEvent.click(screen.getByRole("link", { name: "dark-mode-toggle" }))).not.toThrow();
-});
-
-function asPhone(run: () => void) {
-  const desktop = phoneLayout.matches;
-  Object.defineProperty(phoneLayout, "matches", { value: true, configurable: true });
-  try {
-    run();
-  } finally {
-    Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
-  }
-}
-
-test("the phone chat has its own Deliver label and no Invite", () =>
-  asPhone(() => {
-    view(<SharedChat chat={FULL} reload={() => {}} />);
-    expect(button("Deliver this to Claude")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
-  }));
-
-test("the drawer has no resize handle and ignores a kept height; on a desktop it keeps Invite", () => {
-  localStorage.setItem("chatHeight:p", "300");
-  view(<SharedChat chat={FULL} reload={() => {}} drawer />);
-  expect(screen.queryByRole("separator")).toBeNull();
-  expect(document.getElementById("chat")!.className).toBe("chat drawer");
-  expect(document.getElementById("chat")!.style.height).toBe("");
-  expect(button("Invite")).toBeTruthy();
-});
-
-test("the owner's chat with nobody invited and no messages says how to invite", () => {
-  view(<SharedChat chat={{ ...NO_CHAT, sharing: true }} reload={() => {}} />);
-  expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here.")).toBeTruthy();
-});
-
-test("on the phone, the empty chat says to invite from the Mac", () =>
-  asPhone(() => {
-    view(<SharedChat chat={{ ...NO_CHAT, sharing: true }} reload={() => {}} />);
-    expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac.")).toBeTruthy();
-  }));
-
-test("the empty-chat hint is gone once someone is invited, once there are messages, and for a guest", () => {
-  const hint = () => document.querySelector(".chat-empty");
-  const a = view(<SharedChat chat={{ ...NO_CHAT, invites: INVITES }} reload={() => {}} />);
-  expect(hint()).toBeNull();
-  a.unmount();
-  const b = view(<SharedChat chat={CHAT} reload={() => {}} />);
-  expect(hint()).toBeNull();
-  b.unmount();
-  view(<SharedChat chat={NO_CHAT} reload={() => {}} />, GUEST_ME);
-  expect(hint()).toBeNull();
-});
-
-test("the chat's height follows its handle and is kept", () => {
-  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  const chat = document.getElementById("chat")!;
-  expect(chat.style.height).toBe("");
-  fireEvent.keyDown(screen.getByRole("separator", { name: "Collaborate height" }), { key: "ArrowUp" });
-  expect(chat.style.height).toBe("120px");
-  fireEvent.keyDown(screen.getByRole("separator", { name: "Collaborate height" }), { key: "ArrowUp" });
-  expect(chat.style.height).toBe("130px");
-  expect(localStorage.getItem("chatHeight:p")).toBe("120");
-  fireEvent.keyDown(screen.getByRole("separator", { name: "Collaborate height" }), { key: "ArrowDown" });
-  expect(localStorage.getItem("chatHeight:p")).toBe("130");
-});
-
-test("a kept height is used, and a height not yet set is not saved", () => {
-  localStorage.setItem("chatHeight:p", "250");
-  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  expect(document.getElementById("chat")!.style.height).toBe("250px");
-});
-
-test("the heading folds the chat's body, and the open state is kept for the project and survives a remount", () => {
-  const first = view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  const chat = document.getElementById("chat")!;
-  const heading = button("Collaborate");
-  expect(heading.getAttribute("aria-expanded")).toBe("true");
-  expect(chat.dataset.open).toBe("true");
-  expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(false);
-  fireEvent.click(heading);
-  expect(heading.getAttribute("aria-expanded")).toBe("false");
-  expect(chat.dataset.open).toBe("false");
-  expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(true);
-  expect(screen.queryByRole("separator")).toBeNull();
-  expect(localStorage.getItem("queueChat:p")).toBe("0");
-  first.unmount();
-  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(button("Collaborate"));
-  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("true");
-  expect(localStorage.getItem("queueChat:p")).toBe("1");
-});
-
-test("a closed chat keeps no height, and another project's chat is open", () => {
-  localStorage.setItem("queueChat:p", "0");
-  localStorage.setItem("chatHeight:p", "250");
-  const first = view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  expect(document.getElementById("chat")!.style.height).toBe("");
-  first.unmount();
-  view(<SharedChat project="q" chat={FULL} reload={() => {}} />);
-  expect(button("Collaborate").getAttribute("aria-expanded")).toBe("true");
-});
-
-test("dragging the top edge sets the chat's height, and ending the drag keeps it", () => {
-  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  const handle = screen.getByRole("separator", { name: "Collaborate height" });
-  Object.assign(handle, { setPointerCapture: vi.fn(), hasPointerCapture: () => true });
-  fireEvent.pointerDown(handle, { pointerId: 1 });
-  fireEvent.pointerMove(handle, { pointerId: 1, clientY: innerHeight - 300 });
-  expect(document.getElementById("chat")!.style.height).toBe("300px");
-  fireEvent.lostPointerCapture(handle, { pointerId: 1 });
-  expect(localStorage.getItem("chatHeight:p")).toBe("300");
-});
-
-test("the drawer's heading is plain text and its body is always open", () => {
-  localStorage.setItem("queueChat:", "0");
-  view(<SharedChat chat={FULL} reload={() => {}} drawer />);
-  expect(screen.getByRole("heading", { name: "Collaborate" }).querySelector("button")).toBeNull();
-  expect(document.getElementById("chat-body")!.getAttribute("data-open")).toBe("true");
-});
-
-test("usePhone follows the phone layout", () => {
-  const add = vi.spyOn(phoneLayout, "addEventListener");
-  const remove = vi.spyOn(phoneLayout, "removeEventListener");
-  const { result, unmount } = renderHook(() => usePhone());
-  expect(result.current).toBe(false);
-  expect(add).toHaveBeenCalledWith("change", expect.any(Function));
+test("the chats are read every 3 seconds and again on reload; a failed read keeps the last, and none follow unmounting", async () => {
+  vi.useFakeTimers();
+  let answer: () => ChatList = () => LIST;
+  backend({ list_chats: () => answer(), chat_messages: () => FULL });
+  const { result, unmount } = renderHook(() => useChats());
+  await act(async () => {});
+  expect(result.current.list).toEqual(LIST);
+  answer = () => {
+    throw "offline";
+  };
+  await act(async () => void vi.advanceTimersByTime(CHAT_POLL_MS));
+  expect(calls("list_chats")).toHaveLength(2);
+  expect(result.current.list).toEqual(LIST);
+  answer = () => NO_CHATS;
+  await act(async () => result.current.reload());
+  expect(calls("list_chats")).toHaveLength(3);
+  expect(result.current.list).toEqual(NO_CHATS);
+  expect(result.current.current).toBeNull();
   unmount();
-  expect(remove).toHaveBeenCalledWith("change", add.mock.calls[0][1]);
+  await act(async () => void vi.advanceTimersByTime(CHAT_POLL_MS * 2));
+  expect(calls("list_chats")).toHaveLength(3);
 });
 
-function sharedHook(embedded: boolean, me: Whoami = GUEST_ME) {
+test("a read that answers after the chats are gone changes nothing", async () => {
+  let answer!: (l: ChatList) => void;
+  backend({ list_chats: () => new Promise<ChatList>((r) => (answer = r)) });
+  const { result, unmount } = renderHook(() => useChats());
+  unmount();
+  await act(async () => answer(LIST));
+  expect(result.current.list).toBe(NO_CHATS);
+});
+
+test("a view a chat's Claude shows is sent to the app once, and not the one the chat had when first read", () => {
+  const heard = vi.fn();
+  const listen = (e: Event) => heard((e as CustomEvent).detail);
+  addEventListener(CHAT_VIEW_EVENT, listen);
+  const brief = { kind: "brief" as const, key: "103" };
+  const { rerender } = renderHook(({ chat }: { chat: ChatInfo | null }) => useFollowView(chat), { initialProps: { chat: { ...QUEUE_JUMP, view: brief, view_seq: 2 } as ChatInfo | null } });
+  rerender({ chat: { ...QUEUE_JUMP, view: brief, view_seq: 2 } });
+  expect(heard).not.toHaveBeenCalled();
+  rerender({ chat: { ...QUEUE_JUMP, view: { kind: "project", key: "harness" }, view_seq: 3 } });
+  expect(heard.mock.calls).toEqual([[{ kind: "project", key: "harness" }]]);
+  rerender({ chat: { ...QUEUE_JUMP, view: null, view_seq: 4 } });
+  rerender({ chat: { ...BILLING, view: brief, view_seq: 7 } });
+  rerender({ chat: null });
+  expect(heard).toHaveBeenCalledTimes(1);
+  followView(brief);
+  expect(heard).toHaveBeenLastCalledWith(brief);
+  removeEventListener(CHAT_VIEW_EVENT, listen);
+});
+
+test("unread counts others' messages in a chat since it was last open, and opening it marks them seen", () => {
+  const { result, rerender } = renderHook(({ chat, open }: { chat: Chat | null; open: boolean }) => useChatUnread(chat, GUEST_ME, open), { initialProps: { chat: FULL as Chat | null, open: false } });
+  expect(result.current).toBe(5);
+  rerender({ chat: FULL, open: true });
+  expect(result.current).toBe(0);
+  expect(localStorage.getItem("chatSeen:1")).toBe("8");
+  rerender({ chat: { ...FULL, messages: [...FULL.messages, { ...FULL.messages[3], id: 9 }] }, open: false });
+  expect(result.current).toBe(1);
+  rerender({ chat: { chat: BILLING, messages: CHATS[1].messages, invites: [], votes: [] }, open: false });
+  expect(result.current).toBe(1);
+  rerender({ chat: null, open: true });
+  expect(result.current).toBe(0);
+  expect(localStorage.getItem("chatSeen:0")).toBeNull();
+});
+
+function sharedHook(embedded: boolean, me: Whoami = GUEST_ME, sharing = true) {
   const openQueue = vi.fn();
   const closeQueue = vi.fn();
-  backend({ chat_messages: () => FULL });
+  live(me, sharing);
   const hook = renderHook(() => useSharedChat(me, embedded, openQueue, closeQueue));
   return { ...hook, openQueue, closeQueue };
 }
 
 test("in a drawer, leaving for an item opens the queue and leaves Back to chat, which reopens the chat", async () => {
   const { result, openQueue, closeQueue } = sharedHook(false);
-  await waitFor(() => expect(result.current.unread).toBe(6));
+  await waitFor(() => expect(result.current.unread).toBe(5));
   expect(result.current.on).toBe(true);
+  expect(result.current.focus).toBeNull();
   act(() => result.current.setOpen(true));
   expect(result.current.unread).toBe(0);
+  expect(result.current.focus?.id).toBe(1);
   act(() => result.current.leave("queue"));
   expect(result.current.open).toBe(false);
   expect(result.current.back).toBe(true);
@@ -588,18 +392,305 @@ test("in a drawer, leaving for an item opens the queue and leaves Back to chat, 
   expect(result.current.back).toBe(false);
 });
 
-test("leaving for a pane does not open the queue, and a chat under the queue has nothing unread", async () => {
+test("under the queue, the chat is open until minimised, which is kept; while open its projects are the focus", async () => {
   const { result, openQueue } = sharedHook(true, OWNER_ME);
-  await waitFor(() => expect(result.current.chat).toEqual(FULL));
+  await waitFor(() => expect(result.current.chat?.chat.id).toBe(1));
   expect(result.current.unread).toBe(0);
+  expect(result.current.focus?.id).toBe(1);
+  act(() => result.current.fold.toggle());
+  expect(result.current.fold.open).toBe(false);
+  expect(result.current.focus).toBeNull();
+  expect(localStorage.getItem("chatOpen")).toBe("0");
+  act(() => result.current.fold.toggle());
+  expect(localStorage.getItem("chatOpen")).toBe("1");
   act(() => result.current.leave("pane"));
   expect(openQueue).not.toHaveBeenCalled();
   expect(result.current.back).toBe(true);
 });
 
-function drawer(over: Partial<ReturnType<typeof useSharedChat>>) {
-  const shared = { chat: FULL, reload: vi.fn(), on: true, open: false, setOpen: vi.fn(), back: false, unread: 0, leave: vi.fn(), reopen: vi.fn(), ...over };
-  view(<ChatDrawer shared={shared} />, GUEST_ME);
+test("with sharing switched off, the owner has no chats and nothing in focus", async () => {
+  const { result } = sharedHook(true, OWNER_ME, false);
+  await waitFor(() => expect(result.current.list.chats).toHaveLength(3));
+  expect(result.current.on).toBe(false);
+  expect(result.current.focus).toBeNull();
+});
+
+test("the owner's chat has a tab for each chat, New chat, its projects, the people, Invite, End chat and every message", () => {
+  chat(stub());
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs.map((t) => t.textContent)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
+  expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+  expect(button("New chat")).toBeTruthy();
+  expect(document.querySelector(".chat-context")!.textContent).toBe("Projects:HarnessEdit projects");
+  expect(button("Choose the projects in Queue jump").textContent).toBe("Edit projects");
+  const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
+  expect(chips).toEqual(["Daniel", "Priya", "Claude"]);
+  expect(button("Invite")).toBeTruthy();
+  expect(button("End chat")).toBeTruthy();
+  expect(document.querySelectorAll(".chat-line")).toHaveLength(7);
+  expect(screen.getByRole("link", { name: "T103" }).getAttribute("href")).toBe(`${QUEUE_LINK}103`);
+  expect(button("Send to Claude in Queue jump with Daniel")).toBeTruthy();
+  expect((screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement).placeholder).toBe("Message Daniel and Priya · @Claude to ask Claude");
+  expect(document.querySelector(".resize-handle.bottom")).toBeTruthy();
+  expect(document.querySelector(".chat-empty")).toBeNull();
+});
+
+test("a tab opens its chat", () => {
+  const shared = stub();
+  chat(shared);
+  fireEvent.click(screen.getByRole("tab", { name: "Billing launch" }));
+  expect(shared.pick).toHaveBeenCalledWith(2);
+});
+
+test("a guest's chat names the host, and has no New chat, no project chooser, no Invite and no End chat", () => {
+  chat(stub(), GUEST_ME);
+  expect([...document.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Will host", "Priya", "Claude"]);
+  for (const name of ["New chat", "Choose the projects in Queue jump", "Invite", "End chat"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
+  expect(screen.getByText("Will can send this to Claude")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Harness" })).toBeTruthy();
+});
+
+test("a chat with no projects cannot be shared yet, and says so", () => {
+  chat(empty({ ...SITE, projects: [] }));
+  expect(document.querySelector(".chat-context")!.textContent).toBe("Projects:none yetAdd projects");
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  expect(screen.getByText("Add a project to the chat to invite people to it. They read only the projects in it.")).toBeTruthy();
+});
+
+test("with no chats, the owner is told to start one and a guest that they are in none; neither can send", () => {
+  const none = { list: { chats: [], sharing: true }, current: null, chat: null, focus: null };
+  const owner = chat(stub(none));
+  expect(screen.getByText("No chats yet. Start one with New chat, about the projects you pick.")).toBeTruthy();
+  expect(document.querySelector(".chat-context")).toBeNull();
+  expect(document.querySelector(".chat-send")).toBeNull();
+  expect(document.querySelector(".chat-people")).toBeNull();
+  owner.unmount();
+  chat(stub(none), GUEST_ME);
+  expect(screen.getByText("You are not in any chat.")).toBeTruthy();
+});
+
+test("the owner's chat with projects, nobody invited and no messages says how to invite", () => {
+  chat(empty());
+  expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.")).toBeTruthy();
+});
+
+test("on the phone, the empty chat says to invite from the Mac, and there is no Invite", () =>
+  asPhone(() => {
+    chat(empty());
+    expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  }));
+
+test("the empty-chat hint is gone once someone is invited, once there are messages, for a guest, and before the chat is read", () => {
+  const hint = () => document.querySelector(".chat-empty");
+  const cases: [SharedChatState, Whoami][] = [
+    [stub({ current: SITE, chat: { chat: SITE, messages: [], invites: INVITES, votes: [] } }), OWNER_ME],
+    [stub({ current: SITE, chat: { chat: SITE, messages: FULL.messages, invites: [], votes: [] } }), OWNER_ME],
+    [empty(), GUEST_ME],
+  ];
+  for (const [shared, me] of cases) {
+    chat(shared, me).unmount();
+    expect(hint()).toBeNull();
+  }
+  chat(stub({ current: SITE, chat: null }));
+  expect(hint()).toBeTruthy();
+});
+
+test("a project in the chat opens; from the drawer it also leaves the chat for the pane", () => {
+  const onProject = vi.fn();
+  const shared = stub();
+  const first = chat(shared, OWNER_ME, { onProject });
+  fireEvent.click(button("Harness"));
+  expect(onProject).toHaveBeenCalledWith("harness");
+  expect(shared.leave).not.toHaveBeenCalled();
+  first.unmount();
+  chat(shared, OWNER_ME, { onProject, drawer: true });
+  fireEvent.click(button("Harness"));
+  expect(shared.leave).toHaveBeenCalledWith("pane");
+});
+
+test("following an item out of the chat leaves for the queue; other clicks do not", () => {
+  const shared = stub();
+  chat(shared);
+  const queueLink = screen.getByRole("link", { name: "T103" });
+  queueLink.addEventListener("click", (e) => e.preventDefault());
+  fireEvent.click(queueLink);
+  expect(shared.leave).toHaveBeenCalledWith("queue");
+  fireEvent.click(screen.getByText("Good, I'll ask for that test."));
+  expect(shared.leave).toHaveBeenCalledTimes(1);
+});
+
+test("Send to Claude types Claude's answer into the shown conversation's pane; with no pane there is no button", async () => {
+  const shared = stub();
+  const first = chat(shared);
+  fireEvent.click(button("Send to Claude in Queue jump with Daniel"));
+  await waitFor(() => expect(shared.reload).toHaveBeenCalled());
+  expect(calls("send_chat_to_claude")).toEqual([{ id: 2, pane: "%3" }]);
+  first.unmount();
+  const second = chat(stub(), OWNER_ME, { shown: { ...SHOWN, pane: null } });
+  expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
+  second.unmount();
+  chat(stub(), OWNER_ME, { shown: null });
+  expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
+});
+
+test("a message is posted to the open chat and the box emptied; one that fails stays, with the error, until the next works", async () => {
+  let fails = true;
+  backend({
+    post_chat: () => {
+      if (fails) throw "The chat is closed.";
+    },
+  });
+  const shared = stub();
+  chat(shared);
+  const input = screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement;
+  expect(button("Send").disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "hi" } });
+  fireEvent.click(button("Send"));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("alert").textContent).toBe("The chat is closed.");
+  expect(input.value).toBe("hi");
+  expect(shared.reload).not.toHaveBeenCalled();
+  fails = false;
+  fireEvent.click(button("Send"));
+  await waitFor(() => expect(input.value).toBe(""));
+  expect(calls("post_chat")).toEqual([
+    { chat: 1, text: "hi" },
+    { chat: 1, text: "hi" },
+  ]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(shared.reload).toHaveBeenCalledTimes(1);
+});
+
+test("Invite opens the Invite dialog for the open chat, and closing it reloads the chats", async () => {
+  backend({ tailnet_people: () => [] });
+  const shared = stub();
+  chat(shared);
+  fireEvent.click(button("Invite"));
+  const dialog = document.querySelector("dialog.invite") as HTMLDialogElement;
+  await waitFor(() => expect(calls("tailnet_people")).toEqual([{ chat: 1 }]));
+  act(() => dialog.close());
+  expect(shared.reload).toHaveBeenCalled();
+  expect(document.querySelector("dialog.invite")).toBeNull();
+});
+
+const contextDialog = () => document.querySelector("dialog[aria-labelledby='chat-context-title']") as HTMLDialogElement | null;
+const box = (name: string) => within(contextDialog()!).getByRole("checkbox", { name }) as HTMLInputElement;
+
+test("New chat starts with the shown project picked, and starting it opens its tab", async () => {
+  const started = { ...SITE, id: 4, title: "Launch", projects: ["harness", "site"] };
+  backend({ new_chat: () => started });
+  const shared = stub();
+  chat(shared, OWNER_ME, { selected: "harness" });
+  fireEvent.click(button("New chat"));
+  const dialog = contextDialog()!;
+  expect(within(dialog).getByRole("heading").textContent).toBe("New chat");
+  expect(box("Harness").checked).toBe(true);
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Launch" } });
+  fireEvent.click(box("Site"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start chat" }));
+  await waitFor(() => expect(contextDialog()).toBeNull());
+  expect(calls("new_chat")).toEqual([{ title: "Launch", projects: ["harness", "site"] }]);
+  expect(shared.pick).toHaveBeenCalledWith(4);
+  expect(shared.reload).toHaveBeenCalled();
+});
+
+test("with no project shown, a new chat starts with none picked", () => {
+  chat(stub());
+  fireEvent.click(button("New chat"));
+  expect(PROJECTS.map((p) => box(p.name).checked)).toEqual([false, false, false]);
+});
+
+test("Edit projects opens the open chat's projects, and Cancel changes nothing", () => {
+  chat(stub({ current: BILLING, chat: { chat: BILLING, messages: [], invites: [], votes: [] } }));
+  fireEvent.click(button("Choose the projects in Billing launch"));
+  expect(within(contextDialog()!).getByRole("heading").textContent).toBe("Projects in Billing launch");
+  expect(PROJECTS.map((p) => box(p.name).checked)).toEqual([true, true, false]);
+  fireEvent.click(within(contextDialog()!).getByRole("button", { name: "Cancel" }));
+  expect(contextDialog()).toBeNull();
+  expect(calls("set_chat_context")).toEqual([]);
+});
+
+test("Edit projects saves the projects ticked in the open chat, then reloads", async () => {
+  backend({ set_chat_context: () => ({ ...BILLING, projects: ["harness", "site"] }) });
+  const shared = stub({ current: BILLING, chat: { chat: BILLING, messages: [], invites: [], votes: [] } });
+  chat(shared);
+  fireEvent.click(button("Choose the projects in Billing launch"));
+  fireEvent.click(box("Billing API"));
+  fireEvent.click(box("Site"));
+  fireEvent.click(within(contextDialog()!).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(contextDialog()).toBeNull());
+  expect(calls("set_chat_context")).toEqual([{ chat: BILLING.id, projects: ["harness", "site"] }]);
+  expect(shared.pick).toHaveBeenCalledWith(BILLING.id);
+  expect(shared.reload).toHaveBeenCalled();
+});
+
+test("a minimised chat shows only its Collaborate heading, which opens it again", () => {
+  const shared = stub({ fold: { open: false, toggle: vi.fn() } });
+  chat(shared);
+  expect(document.querySelectorAll(".chat-chip")).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
+  expect(document.getElementById("chat")!.getAttribute("data-open")).toBe("false");
+  expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(true);
+  expect(document.querySelector(".resize-handle.bottom")).toBeNull();
+  const heading = button("Collaborate");
+  expect(heading.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(heading);
+  expect(shared.fold.toggle).toHaveBeenCalled();
+});
+
+test("the chat's height follows its handle and is kept", () => {
+  chat(stub());
+  const chatBox = document.getElementById("chat")!;
+  expect(chatBox.style.height).toBe("");
+  const handle = screen.getByRole("separator", { name: "Collaborate height" });
+  fireEvent.keyDown(handle, { key: "ArrowUp" });
+  expect(chatBox.style.height).toBe("120px");
+  fireEvent.keyDown(handle, { key: "ArrowUp" });
+  expect(chatBox.style.height).toBe("130px");
+  expect(localStorage.getItem("chatHeight")).toBe("120");
+});
+
+test("a kept height is used while the chat is open, and not while it is minimised", () => {
+  localStorage.setItem("chatHeight", "250");
+  chat(stub()).unmount();
+  chat(stub());
+  expect(document.getElementById("chat")!.style.height).toBe("250px");
+});
+
+test("a minimised chat keeps no height", () => {
+  localStorage.setItem("chatHeight", "250");
+  chat(stub({ fold: { open: false, toggle: vi.fn() } }));
+  expect(document.getElementById("chat")!.style.height).toBe("");
+});
+
+test("dragging the top edge sets the chat's height, and ending the drag keeps it", () => {
+  chat(stub());
+  const handle = screen.getByRole("separator", { name: "Collaborate height" });
+  Object.assign(handle, { setPointerCapture: vi.fn(), hasPointerCapture: () => true });
+  fireEvent.pointerDown(handle, { pointerId: 1 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientY: innerHeight - 300 });
+  expect(document.getElementById("chat")!.style.height).toBe("300px");
+  fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+  expect(localStorage.getItem("chatHeight")).toBe("300");
+});
+
+test("the drawer's heading is plain text, its body always open, with no handle and no kept height; on a desktop it keeps Invite", () => {
+  localStorage.setItem("chatHeight", "300");
+  chat(stub({ fold: { open: false, toggle: vi.fn() } }), OWNER_ME, { drawer: true });
+  expect(screen.getByRole("heading", { name: "Collaborate" }).querySelector("button")).toBeNull();
+  expect(document.getElementById("chat-body")!.getAttribute("data-open")).toBe("true");
+  expect(screen.queryByRole("separator")).toBeNull();
+  expect(document.getElementById("chat")!.className).toBe("chat drawer");
+  expect(document.getElementById("chat")!.style.height).toBe("");
+  expect(button("Invite")).toBeTruthy();
+});
+
+function drawer(over: Partial<SharedChatState>) {
+  const shared = stub(over);
+  view(<ChatDrawer shared={shared} projects={PROJECTS} onProject={() => {}} />, GUEST_ME);
   return shared;
 }
 
@@ -618,52 +709,38 @@ test("after a link out of the drawer, Back to chat reopens it", () => {
 });
 
 test("a closed drawer with no link followed shows nothing", () => {
-  const { container } = render(<ChatDrawer shared={{ chat: FULL, reload: vi.fn(), on: true, open: false, setOpen: vi.fn(), back: false, unread: 0, leave: vi.fn(), reopen: vi.fn() }} />);
+  const { container } = render(<ChatDrawer shared={stub()} projects={PROJECTS} onProject={() => {}} />);
   expect(container.innerHTML).toBe("");
 });
 
 const endDialog = () => document.querySelector("dialog[aria-labelledby='end-chat-title']") as HTMLDialogElement | null;
 
-test("only the owner's open chat has End chat", () => {
-  const { unmount } = view(<SharedChat chat={FULL} reload={() => {}} />);
-  expect(button("End chat")).toBeTruthy();
-  unmount();
-  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
-  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
-});
-
-test("a collapsed chat has no End chat", () => {
-  localStorage.setItem("queueChat:p", "0");
-  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
-  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
-});
-
-test("End chat asks first, naming all it deletes, and Cancel ends nothing", () => {
-  const reload = vi.fn();
-  view(<SharedChat chat={FULL} reload={reload} />);
+test("End chat asks first, naming the chat and all it deletes, and Cancel ends nothing", () => {
+  const shared = stub();
+  chat(shared);
   const end = button("End chat");
   fireEvent.click(end);
   const dialog = endDialog()!;
   expect(dialog.open).toBe(true);
+  expect(within(dialog).getByRole("heading").textContent).toBe("End Queue jump?");
   const effects = [...dialog.querySelectorAll("li")].map((l) => l.textContent);
   expect(effects).toEqual([
     "deletes every message in the chat",
-    "withdraws everything delivered to Claude",
-    "stops the chat's Claude, so the next @Claude starts a new one that knows nothing of this chat",
-    "removes every invite, so the people you invited can no longer read Harness until you invite them again",
+    "stops the chat's Claude, so its next @Claude starts a new one that knows nothing of this chat",
+    "removes every invite to the chat, so the people you invited can no longer read its projects",
   ]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(endDialog()).toBeNull();
   expect(calls("end_chat")).toEqual([]);
-  expect(reload).not.toHaveBeenCalled();
+  expect(shared.reload).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(end);
 });
 
-test("confirming ends the chat, reloads it and closes the dialog; Escape cannot close it while it ends", async () => {
+test("confirming ends the open chat, reloads the chats and closes the dialog; Escape cannot close it while it ends", async () => {
   let finish = () => {};
   backend({ end_chat: () => new Promise<void>((r) => (finish = r)) });
-  const reload = vi.fn();
-  view(<SharedChat chat={FULL} reload={reload} />);
+  const shared = stub();
+  chat(shared);
   fireEvent.click(button("End chat"));
   const dialog = endDialog()!;
   const cancel = new Event("cancel", { cancelable: true });
@@ -676,8 +753,8 @@ test("confirming ends the chat, reloads it and closes the dialog; Escape cannot 
   dialog.dispatchEvent(during);
   expect(during.defaultPrevented).toBe(true);
   await act(async () => finish());
-  expect(calls("end_chat")).toEqual([undefined]);
-  expect(reload).toHaveBeenCalledTimes(1);
+  expect(calls("end_chat")).toEqual([{ chat: 1 }]);
+  expect(shared.reload).toHaveBeenCalledTimes(1);
   expect(endDialog()).toBeNull();
 });
 
@@ -687,7 +764,7 @@ test("when ending fails, the dialog stays open and the chat shows why", async ()
       throw "database is locked";
     },
   });
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  chat(stub());
   fireEvent.click(button("End chat"));
   const dialog = endDialog()!;
   await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "End chat" })));
@@ -697,8 +774,8 @@ test("when ending fails, the dialog stays open and the chat shows why", async ()
 });
 
 // Votes: the icon on question lines, the dialog that starts a vote, the popup that asks for one, and the result line.
-const [, , , , , DANIEL_ASKS, RESULT, PRIYA_ASKS] = CHAT.messages;
-const OPEN = CHAT.votes[0];
+const [, , , , DANIEL_ASKS, RESULT, PRIYA_ASKS] = FULL.messages;
+const OPEN = FULL.votes[0];
 const startIcon = () => screen.queryAllByRole("button", { name: "Put this question to a vote" });
 const iconLines = () => startIcon().map((b) => b.closest("li")!.querySelector(".chat-text")!.textContent);
 const ASKS_CLAUDE = "@Claude why keepOrderUntilGone and not a stable key on the rows?";
@@ -724,23 +801,23 @@ test("votes are counted as 1 vote, or N votes", () => {
 });
 
 test("only question lines with no open vote have the vote icon, with a tooltip saying what it does", () => {
-  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={() => {}} />);
+  chat(stub({ chat: { ...FULL, votes: [] }, reload: vi.fn() }));
   expect(iconLines()).toEqual([ASKS_CLAUDE, DANIEL_ASKS.text, PRIYA_ASKS.text]);
   expect(startIcon()[0].title).toBe("Click to put this question to a vote");
 });
 
 test("a line with an open vote says until when instead of the icon; a Vote button only shows to who has not voted", () => {
-  const { unmount } = view(<SharedChat chat={FULL} reload={() => {}} />);
+  const { unmount } = chat(stub({ chat: FULL, reload: vi.fn() }));
   const open = lineOf(PRIYA_ASKS.text).querySelector(".chat-vote-open")!;
   expect(open.textContent).toBe(`Voting until ${hhmm(OPEN.ends_at)}`);
   expect(iconLines()).toEqual([ASKS_CLAUDE, DANIEL_ASKS.text]);
   unmount();
-  view(<SharedChat chat={chatWith(asked)} reload={() => {}} />, GUEST_ME);
+  chat(stub({ chat: chatWith(asked), reload: vi.fn() }), GUEST_ME);
   expect(within(lineOf(PRIYA_ASKS.text)).getByRole("button", { name: "Vote" })).toBeTruthy();
 });
 
 test("the vote icon opens a dialog with the question, two empty choices and five minutes; Cancel starts nothing", () => {
-  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={() => {}} />);
+  chat(stub({ chat: { ...FULL, votes: [] }, reload: vi.fn() }));
   startOn(DANIEL_ASKS.text);
   const dialog = startDialog()!;
   expect(dialog.open).toBe(true);
@@ -754,7 +831,7 @@ test("the vote icon opens a dialog with the question, two empty choices and five
 });
 
 test("choices can be added up to ten and removed down to two", () => {
-  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={() => {}} />);
+  chat(stub({ chat: { ...FULL, votes: [] }, reload: vi.fn() }));
   fireEvent.click(startIcon()[0]);
   expect(button("Remove choice 1").disabled).toBe(true);
   for (let i = 2; i < 10; i++) fireEvent.click(button("Add a choice"));
@@ -768,7 +845,7 @@ test("choices can be added up to ten and removed down to two", () => {
 });
 
 async function fillVote(reload = vi.fn()) {
-  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={reload} />);
+  chat(stub({ chat: { ...FULL, votes: [] }, reload }));
   startOn(DANIEL_ASKS.text);
   fireEvent.change(screen.getByRole("textbox", { name: "Choice 1" }), { target: { value: "Yes" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Choice 2" }), { target: { value: "No" } });
@@ -783,7 +860,7 @@ test("Start vote sends the line, the choices and the minutes, reloads the chat a
   const reload = await fillVote();
   fireEvent.click(button("Start vote"));
   await waitFor(() => expect(startDialog()).toBeNull());
-  expect(calls("start_vote")).toEqual([{ messageId: DANIEL_ASKS.id, choices: ["Yes", "No"], minutes: 10 }]);
+  expect(calls("start_vote")).toEqual([{ chat: 1, messageId: DANIEL_ASKS.id, choices: ["Yes", "No"], minutes: 10 }]);
   expect(reload).toHaveBeenCalled();
 });
 
@@ -818,7 +895,7 @@ test("a choice casts the vote, reloads the chat and closes the popup", async () 
   view(<VotePopup chat={chatWith(asked)} reload={reload} />, GUEST_ME);
   fireEvent.click(button("Slide"));
   await waitFor(() => expect(reload).toHaveBeenCalled());
-  expect(calls("cast_vote")).toEqual([{ voteId: OPEN.id, choice: "Slide" }]);
+  expect(calls("cast_vote")).toEqual([{ chat: 1, voteId: OPEN.id, choice: "Slide" }]);
   expect(voteDialog()).toBeNull();
 });
 
@@ -836,7 +913,7 @@ test("a vote that fails keeps the popup open with the reason", async () => {
 
 test("Not now sets the vote aside, shows the next, and the line's Vote button brings it back", () => {
   const second: OpenVote = { ...asked, id: 3, message_id: 6, question: DANIEL_ASKS.text, name: "Priya" };
-  view(<SharedChat chat={chatWith(asked, second)} reload={() => {}} />, GUEST_ME);
+  chat(stub({ chat: chatWith(asked, second), reload: vi.fn() }), GUEST_ME);
   expect(within(voteDialog()!).getByRole("heading").textContent).toBe("Will asks you to vote");
   fireEvent.click(button("Not now"));
   expect(within(voteDialog()!).getByRole("heading").textContent).toBe("Priya asks you to vote");
@@ -860,7 +937,7 @@ test("the drawer asks for a vote whether it is open or not, and the open drawer 
 });
 
 test("a result line counts each choice, names who chose it, and who did not vote when time ran out", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  chat(stub({ chat: FULL, reload: vi.fn() }));
   const line = document.querySelector(".chat-vote")!;
   expect(line.querySelector(".chat-meta")!.textContent).toBe(`Will vote result · time ran out ${hhmm(RESULT.at)}`);
   expect(line.querySelector(".vote-question")!.textContent).toBe(RESULT.vote!.question);
@@ -871,7 +948,7 @@ test("a result line counts each choice, names who chose it, and who did not vote
 test("a result everyone voted in says so and names nobody missing; a result line with no result shows only its heading", () => {
   const everyone = { ...RESULT, id: 20, vote: { ...RESULT.vote!, timed_out: false, missed: [] } };
   const empty = { ...RESULT, id: 21, vote: null };
-  view(<SharedChat chat={{ ...FULL, messages: [everyone, empty], votes: [] }} reload={() => {}} />);
+  chat(stub({ chat: { ...FULL, messages: [everyone, empty], votes: [] }, reload: vi.fn() }));
   const [done, bare] = document.querySelectorAll(".chat-vote");
   expect(done.querySelector(".chat-meta")!.textContent).toContain("vote result · everyone voted");
   expect(done.querySelector(".vote-missed")).toBeNull();
@@ -887,44 +964,46 @@ function withObjectUrls() {
   URL.createObjectURL = vi.fn(() => "blob:1");
   URL.revokeObjectURL = vi.fn();
 }
+// The open chat with one message from the owner.
+const saying = (text: string) => stub({ chat: { ...FULL, messages: [{ id: 1, chat_id: 1, author: "owner", name: "Will", text, at: "2026-12-01T09:00:00Z", kind: "message", vote: null }] } });
 
 test("a pasted image is saved, blocks Send while it uploads, and is sent as its path, with no text needed", async () => {
   withObjectUrls();
   let save!: (path: string) => void;
   backend({ save_attachment: () => new Promise((r) => (save = r)) });
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  chat(stub());
   pasteImage([png()]);
   await waitFor(() => expect(calls("save_attachment")).toEqual([new Uint8Array([1, 2, 3])]));
   expect(button("Uploading…").disabled).toBe(true);
   await act(async () => save(SAVED));
   expect(screen.getByText("Ready")).toBeTruthy();
   fireEvent.click(button("Send"));
-  await waitFor(() => expect(calls("post_chat")).toEqual([{ text: SAVED }]));
+  await waitFor(() => expect(calls("post_chat")).toEqual([{ chat: 1, text: SAVED }]));
   await waitFor(() => expect(screen.queryByText("Ready")).toBeNull());
 });
 
 test("a guest pastes an image and sends it after their text", async () => {
   withObjectUrls();
   backend({ save_attachment: () => SAVED });
-  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
+  chat(stub(), GUEST_ME);
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "look" } });
   pasteImage([png()]);
   await screen.findByText("Ready");
   fireEvent.click(button("Send"));
-  await waitFor(() => expect(calls("post_chat")).toEqual([{ text: `look\n\n${SAVED}` }]));
+  await waitFor(() => expect(calls("post_chat")).toEqual([{ chat: 1, text: `look\n\n${SAVED}` }]));
 });
 
 test("an image the Mac refuses says why and is not sent", async () => {
   withObjectUrls();
   backend({ save_attachment: () => Promise.reject("This image is larger than 10 MB.") });
-  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
+  chat(stub(), GUEST_ME);
   pasteImage([png()]);
   expect((await screen.findByRole("alert")).textContent).toBe("Not added: This image is larger than 10 MB.");
   expect(button("Send").disabled).toBe(true);
 });
 
 test("pasting text leaves it to the field, and nothing is saved", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  chat(stub());
   pasteImage([new File(["hi"], "notes.txt", { type: "text/plain" })]);
   expect(calls("save_attachment")).toEqual([]);
 });
@@ -932,7 +1011,7 @@ test("pasting text leaves it to the field, and nothing is saved", () => {
 test("an image dropped on the message box is added; any other file dropped is left to the browser", async () => {
   withObjectUrls();
   backend({ save_attachment: () => SAVED });
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  chat(stub());
   const form = screen.getByRole("textbox", { name: "Message" }).closest("form")!;
   expect(fireEvent.dragOver(form)).toBe(false);
   expect(fireEvent.drop(form, { dataTransfer: { files: [new File(["hi"], "notes.txt", { type: "text/plain" })] } })).toBe(true);
@@ -946,8 +1025,7 @@ test("an image dropped on the message box is added; any other file dropped is le
 test("a message's images show under its text, read from the Mac, for the owner and for a guest", async () => {
   for (const me of [OWNER_ME, GUEST_ME]) {
     backend({ read_attachment: ({ name }: { name: string }) => `data:image/png;base64,${name}` });
-    const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: `T12 broke\n\n${SAVED}`, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null, vote: null }] };
-    const { unmount } = view(<SharedChat chat={chat} reload={() => {}} />, me);
+    const { unmount } = chat(saying(`T12 broke\n\n${SAVED}`), me);
     const image = (await screen.findByRole("img", { name: "Sent image" })) as HTMLImageElement;
     expect(image.src).toBe("data:image/png;base64,cat.png");
     expect(screen.getByRole("link", { name: "T12" })).toBeTruthy();
@@ -958,8 +1036,7 @@ test("a message's images show under its text, read from the Mac, for the owner a
 
 test("a message of images alone has no text block", async () => {
   backend({ read_attachment: () => "data:image/png;base64,x" });
-  const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: SAVED, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null, vote: null }] };
-  view(<SharedChat chat={chat} reload={() => {}} />);
+  chat(saying(SAVED));
   await screen.findByRole("img", { name: "Sent image" });
   expect(document.querySelector(".chat-text .md")).toBeNull();
 });
@@ -968,11 +1045,20 @@ test("the list scrolls to the bottom again once a message's image has loaded", a
   backend({ read_attachment: () => "data:image/png;base64,x" });
   const scrollTo = vi.fn();
   HTMLElement.prototype.scrollTo = scrollTo;
-  const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: SAVED, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null, vote: null }] };
-  view(<SharedChat chat={chat} reload={() => {}} />);
+  chat(saying(SAVED));
   const image = await screen.findByRole("img", { name: "Sent image" });
   scrollTo.mockClear();
   fireEvent.load(image);
   expect(scrollTo).toHaveBeenCalledTimes(1);
   delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+});
+
+test("usePhone follows the phone layout", () => {
+  const add = vi.spyOn(phoneLayout, "addEventListener");
+  const remove = vi.spyOn(phoneLayout, "removeEventListener");
+  const { result, unmount } = renderHook(() => usePhone());
+  expect(result.current).toBe(false);
+  expect(add).toHaveBeenCalledWith("change", expect.any(Function));
+  unmount();
+  expect(remove).toHaveBeenCalledWith("change", add.mock.calls[0][1]);
 });

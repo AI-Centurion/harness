@@ -9,7 +9,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::access::{Access, Caller};
-use crate::db::shared::{self, ChatMessage, DeviceRequest, Holding, Paired};
+use crate::db::shared::{self, ChatMessage, DeviceRequest, Paired};
 use crate::{with_db, Db};
 
 /// Who is using this window, for the read-only banner.
@@ -26,18 +26,26 @@ pub(crate) struct Whoami {
     mac: String,
 }
 
-fn whoami_for(caller: Option<Caller>, owner: Option<crate::access::Peer>) -> Whoami {
+fn whoami_for(caller: Option<Caller>, guest: bool, owner: Option<crate::access::Peer>) -> Whoami {
     let owner = owner.unwrap_or_default();
     match caller {
-        Some(c) => Whoami { access: Access::Read, login: c.login, name: c.name, owner: owner.name, mac: owner.device.name },
+        Some(c) => {
+            let access = if guest { Access::Guest } else { Access::Read };
+            Whoami { access, login: c.login, name: c.name, owner: owner.name, mac: owner.device.name }
+        }
         None => Whoami { access: Access::Full, login: shared::OWNER.into(), name: owner.name.clone(), owner: owner.name, mac: owner.device.name },
     }
 }
 
-/// The caller's access: Read for someone invited (remote.rs `call` names them as `caller`), Full for the owner.
+/// The caller's access: Guest for someone invited, Read for the owner's own read-only devices (remote.rs `call` names
+/// both as `caller`), Full for the owner.
 #[tauri::command]
-pub(crate) async fn whoami(app: AppHandle, caller: Option<Caller>) -> Result<Whoami, String> {
-    Ok(whoami_for(caller, crate::remote::owner(&app).await))
+pub(crate) async fn whoami(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>) -> Result<Whoami, String> {
+    let guest = match &caller {
+        Some(c) => with_db(&db, |conn| shared::is_invited(conn, &c.login))?,
+        None => false,
+    };
+    Ok(whoami_for(caller, guest, crate::remote::owner(&app).await))
 }
 
 /// Someone on the tailnet, for the Invite dialog.
@@ -97,11 +105,11 @@ fn people(status: &Value, invites: &[shared::Invite]) -> Vec<Person> {
     list
 }
 
-/// Everyone on the tailnet the owner can invite, and everyone invited.
+/// Everyone on the tailnet the owner can invite to chat `chat`, and everyone invited to it.
 #[tauri::command(async)]
-pub(crate) fn tailnet_people(db: State<Db>) -> Result<Vec<Person>, String> {
+pub(crate) fn tailnet_people(db: State<Db>, chat: i64) -> Result<Vec<Person>, String> {
     let status: Value = serde_json::from_str(&crate::remote::tailscale(&["status", "--json"])?).map_err(|e| e.to_string())?;
-    Ok(people(&status, &with_db(&db, shared::invites)?))
+    Ok(people(&status, &with_db(&db, |c| shared::invites(c, chat))?))
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,16 +118,24 @@ pub(crate) struct Invitee {
     name: String,
 }
 
-/// Lets each of `people` read this Harness from their own devices on the tailnet.
+/// Invites each of `people` to chat `chat`: from their own devices on the tailnet they read the chat and the projects
+/// in its context. A chat about no project has nothing to show them, so nobody is invited to it.
 #[tauri::command(async)]
-pub(crate) fn invite_people(db: State<Db>, people: Vec<Invitee>) -> Result<(), String> {
-    with_db(&db, |c| people.iter().try_for_each(|p| shared::invite(c, p.login.trim(), p.name.trim())))
+pub(crate) fn invite_people(db: State<Db>, chat: i64, people: Vec<Invitee>) -> Result<(), String> {
+    with_db(&db, |c| invite_all(c, chat, &people))
 }
 
-/// Takes back an invite: their next request is refused.
+fn invite_all(c: &Connection, chat: i64, people: &[Invitee]) -> Result<(), String> {
+    if shared::open_chat(c, chat)?.projects.is_empty() {
+        return Err("Add a project to the chat before inviting anyone.".into());
+    }
+    people.iter().try_for_each(|p| shared::invite(c, chat, p.login.trim(), p.name.trim()))
+}
+
+/// Takes back an invite to chat `chat`: their next request about it is refused.
 #[tauri::command(async)]
-pub(crate) fn remove_invite(db: State<Db>, login: String) -> Result<(), String> {
-    with_db(&db, |c| shared::remove_invite(c, &login))
+pub(crate) fn remove_invite(db: State<Db>, chat: i64, login: String) -> Result<(), String> {
+    with_db(&db, |c| shared::remove_invite(c, chat, &login))
 }
 
 /// The owner's own devices: those paired with the token, and those that asked to read, with the answer.
@@ -149,31 +165,86 @@ pub(crate) fn remove_device(db: State<Db>, id: String) -> Result<(), String> {
     })
 }
 
-/// The chat, what Claude has been given of each conversation, the people invited, who are in the chat, the votes
-/// still open, and whether sharing is on (remote.rs), which shows the chat to the owner.
+/// The chats that have not ended, and whether sharing is on (remote.rs), which shows the chats to the owner.
 #[derive(Debug, Serialize)]
-pub(crate) struct Chat {
-    messages: Vec<ChatMessage>,
-    holdings: Vec<Holding>,
-    invites: Vec<shared::Invite>,
-    votes: Vec<shared::OpenVote>,
+pub(crate) struct ChatList {
+    chats: Vec<shared::Chat>,
     sharing: bool,
 }
 
+/// The chats that have not ended. A guest gets only theirs (guest.rs `filter`); the owner's devices get every one.
 #[tauri::command(async)]
-pub(crate) fn chat_messages(db: State<Db>) -> Result<Chat, String> {
-    with_db(&db, chat_in)
+pub(crate) fn list_chats(db: State<Db>) -> Result<ChatList, String> {
+    with_db(&db, chat_list)
 }
 
-/// Closes the votes whose time is up first, so everyone polling sees their results; no timer is needed.
-fn chat_in(c: &Connection) -> Result<Chat, String> {
-    shared::close_due_votes(c)?;
-    Ok(Chat {
-        messages: shared::chat(c)?,
-        holdings: shared::holdings(c)?,
-        invites: shared::invites(c)?,
-        votes: shared::open_votes(c)?,
-        sharing: crate::remote::sharing_on(c)?,
+fn chat_list(c: &Connection) -> Result<ChatList, String> {
+    Ok(ChatList { chats: shared::chats(c)?, sharing: crate::remote::sharing_on(c)? })
+}
+
+/// Starts a chat about `projects`, titled `title` (or "Chat <id>" when blank). The owner's only (access.rs: Write).
+#[tauri::command(async)]
+pub(crate) fn new_chat(db: State<Db>, title: String, projects: Vec<String>) -> Result<shared::Chat, String> {
+    with_db(&db, |c| start_chat(c, &title, &projects))
+}
+
+fn start_chat(c: &Connection, title: &str, projects: &[String]) -> Result<shared::Chat, String> {
+    let projects = known_projects(c, projects)?;
+    let chat = shared::new_chat(c, title.trim(), &projects)?;
+    if !chat.title.is_empty() {
+        return Ok(chat);
+    }
+    c.execute("UPDATE chats SET title = ?2 WHERE id = ?1", rusqlite::params![chat.id, format!("Chat {}", chat.id)]).map_err(|e| e.to_string())?;
+    shared::open_chat(c, chat.id)
+}
+
+/// Makes `projects` chat `chat`'s whole context. Guests lose a project taken out at their next call, and its Claude
+/// at its next tool call. The owner's only (access.rs: Write).
+#[tauri::command(async)]
+pub(crate) fn set_chat_context(db: State<Db>, chat: i64, projects: Vec<String>) -> Result<shared::Chat, String> {
+    with_db(&db, |c| change_context(c, chat, &projects))
+}
+
+fn change_context(c: &Connection, chat: i64, projects: &[String]) -> Result<shared::Chat, String> {
+    shared::open_chat(c, chat)?;
+    shared::set_chat_projects(c, chat, &known_projects(c, projects)?)?;
+    shared::open_chat(c, chat)
+}
+
+/// `projects`, refused if any is not a project.
+fn known_projects(c: &Connection, projects: &[String]) -> Result<Vec<String>, String> {
+    let all = crate::db::list_projects(c, true)?;
+    for p in projects {
+        if !all.iter().any(|q| &q.id == p) {
+            return Err(format!("No project with id {p}."));
+        }
+    }
+    Ok(projects.to_vec())
+}
+
+/// Chat `chat` with its messages, the people invited to it and its votes still open.
+#[derive(Debug, Serialize)]
+pub(crate) struct ChatState {
+    chat: shared::Chat,
+    messages: Vec<ChatMessage>,
+    invites: Vec<shared::Invite>,
+    votes: Vec<shared::OpenVote>,
+}
+
+#[tauri::command(async)]
+pub(crate) fn chat_messages(db: State<Db>, chat: i64) -> Result<ChatState, String> {
+    with_db(&db, |c| chat_in(c, chat))
+}
+
+/// Closes the chat's votes whose time is up first, so everyone polling sees their results; no timer is needed.
+fn chat_in(c: &Connection, chat: i64) -> Result<ChatState, String> {
+    let open = shared::open_chat(c, chat)?;
+    shared::close_due_votes(c, chat)?;
+    Ok(ChatState {
+        chat: open,
+        messages: shared::chat(c, chat)?,
+        invites: shared::invites(c, chat)?,
+        votes: shared::open_votes(c, chat)?,
     })
 }
 
@@ -205,132 +276,49 @@ fn message_text(text: &str) -> Result<&str, String> {
     Ok(text)
 }
 
-/// Posts `text` to the chat as the caller. A message that mentions @Claude goes to the chat's Claude too, whose answer
-/// is posted when it comes (chat.rs).
+/// Posts `text` to chat `chat` as the caller. A message that mentions @Claude goes to the chat's Claude too, whose
+/// answer is posted when it comes (chat.rs).
 #[tauri::command]
-pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, text: String) -> Result<ChatMessage, String> {
+pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, chat: i64, text: String) -> Result<ChatMessage, String> {
     let text = message_text(&text)?.to_string();
     let owner = crate::remote::owner(&app).await;
     let by = author_for(caller, owner.clone());
-    let posted = with_db(&db, |c| shared::post(c, &by.login, &by.name, &text, "message", None))?;
+    let posted = with_db(&db, |c| shared::post(c, chat, &by.login, &by.name, &text, "message"))?;
     if crate::chat::mentions_claude(&text) {
         let owner = owner_name(owner);
         std::thread::spawn(move || {
-            if let Err(e) = crate::chat::ask(&app, &owner, &by.name, &text) {
-                let _ = with_db(&app.state::<Db>(), |c| shared::post(c, shared::CLAUDE, crate::chat::CLAUDE_NAME, &format!("Claude could not start: {e}"), "claude", None));
+            if let Err(e) = crate::chat::ask(&app, chat, &owner, &by.name, &text) {
+                let why = format!("Claude could not start: {e}");
+                let _ = with_db(&app.state::<Db>(), |c| shared::post(c, chat, shared::CLAUDE, crate::chat::CLAUDE_NAME, &why, "claude"));
             }
         });
     }
     Ok(posted)
 }
 
-/// Puts the question on chat line `message_id` to a vote among `choices`, closing after `minutes`; every person in the
-/// chat is asked to vote (chat.tsx `VotePopup`).
+/// Puts the question on chat `chat`'s line `message_id` to a vote among `choices`, closing after `minutes`; every
+/// person in the chat is asked to vote (chat.tsx `VotePopup`).
 #[tauri::command]
-pub(crate) async fn start_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, message_id: i64, choices: Vec<String>, minutes: i64) -> Result<shared::OpenVote, String> {
+pub(crate) async fn start_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, chat: i64, message_id: i64, choices: Vec<String>, minutes: i64) -> Result<shared::OpenVote, String> {
     let owner = crate::remote::owner(&app).await;
     let by = author_for(caller, owner.clone());
-    with_db(&db, |c| shared::start_vote(c, message_id, &choices, minutes, &by.login, &by.name, &owner_name(owner)))
+    with_db(&db, |c| shared::start_vote(c, chat, message_id, &choices, minutes, &by.login, &by.name, &owner_name(owner)))
 }
 
-/// Casts the caller's vote for `choice`, and closes the vote once everyone in the chat has voted.
+/// Casts the caller's vote for `choice` in chat `chat`'s vote `vote_id`, and closes the vote once everyone in the chat
+/// has voted.
 #[tauri::command]
-pub(crate) async fn cast_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, vote_id: i64, choice: String) -> Result<(), String> {
+pub(crate) async fn cast_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, chat: i64, vote_id: i64, choice: String) -> Result<(), String> {
     let by = author_for(caller, crate::remote::owner(&app).await);
-    with_db(&db, |c| vote(c, &by, vote_id, &choice))
+    with_db(&db, |c| vote(c, &by, chat, vote_id, &choice))
 }
 
-fn vote(c: &Connection, by: &Caller, id: i64, choice: &str) -> Result<(), String> {
-    shared::cast_ballot(c, id, &by.login, &by.name, choice)?;
-    if shared::everyone_voted(c, id)? {
-        shared::close_vote(c, id, false)?;
+fn vote(c: &Connection, by: &Caller, chat: i64, id: i64, choice: &str) -> Result<(), String> {
+    shared::cast_ballot(c, chat, id, &by.login, &by.name, choice)?;
+    if shared::everyone_voted(c, chat, id)? {
+        shared::close_vote(c, chat, id, false)?;
     }
     Ok(())
-}
-
-/// Gives the chat's Claude what pane `kind` `key` shows, under the label `name`, and posts a line saying so. A log
-/// (`panes::LOG_KINDS`) gives the entries added since its last delivery; any other pane gives a snapshot that replaces
-/// the last one of the same key. Anyone in the chat may deliver; the text is read here, never taken from the window.
-#[tauri::command]
-pub(crate) async fn deliver_to_claude(app: AppHandle, caller: Option<Caller>, kind: String, key: String, name: String) -> Result<ChatMessage, String> {
-    let by = author_for(caller, crate::remote::owner(&app).await);
-    tauri::async_runtime::spawn_blocking(move || {
-        let pane = Pane { kind: &kind, key: &key, name: &name };
-        if panes::LOG_KINDS.contains(&kind.as_str()) {
-            let (session_id, transcript) = panes::log_key(&key);
-            let log = crate::sessions::plain_log(&super::terminals::transcript_log(app.clone(), session_id.into(), transcript.into(), None)?);
-            with_db(&app.state::<Db>(), |c| deliver_log(c, &by, &pane, &log))
-        } else {
-            let snapshot = panes::snapshot(&app, &kind, &key)?;
-            with_db(&app.state::<Db>(), |c| deliver_snapshot(c, &by, &pane, &snapshot))
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Which pane a delivery is of, and its label in the chat.
-struct Pane<'a> {
-    kind: &'a str,
-    key: &'a str,
-    name: &'a str,
-}
-
-/// Delivers the entries of `log`, (time, text) pairs, added since the pane's last delivery.
-fn deliver_log(c: &Connection, by: &Caller, pane: &Pane, log: &[(String, String)]) -> Result<ChatMessage, String> {
-    let after = shared::delivered_to(c, pane.kind, pane.key)?;
-    let fresh = crate::chat::fresh(log, after.as_deref()).ok_or_else(|| format!("Claude has all of {} already.", pane.name))?;
-    let delivery = shared::NewDelivery {
-        kind: pane.kind,
-        key: pane.key,
-        name: pane.name,
-        link: None,
-        by_name: &by.name,
-        entries: fresh.entries,
-        last_time: &fresh.last_time,
-        text: &fresh.text,
-    };
-    store(c, by, &delivery)
-}
-
-/// Delivers `snapshot` in place of the pane's last, unless that one says the same.
-fn deliver_snapshot(c: &Connection, by: &Caller, pane: &Pane, snapshot: &panes::Snapshot) -> Result<ChatMessage, String> {
-    if let Some(held) = shared::latest(c, pane.kind, pane.key)? {
-        if held.text == snapshot.text {
-            return Err(format!("Claude has {} as it is already.", pane.name));
-        }
-        shared::revoke(c, pane.kind, pane.key)?;
-    }
-    let delivery = shared::NewDelivery {
-        kind: pane.kind,
-        key: pane.key,
-        name: pane.name,
-        link: snapshot.link.as_deref(),
-        by_name: &by.name,
-        entries: 0,
-        last_time: "",
-        text: &snapshot.text,
-    };
-    store(c, by, &delivery)
-}
-
-/// Stores `delivery` and posts the line that says `by` made it.
-fn store(c: &Connection, by: &Caller, delivery: &shared::NewDelivery) -> Result<ChatMessage, String> {
-    let id = shared::add_delivery(c, delivery)?;
-    shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
-}
-
-/// Takes back everything the chat's Claude has of pane `kind` `key`, and posts a line saying so.
-#[tauri::command]
-pub(crate) async fn withdraw_delivery(app: AppHandle, caller: Option<Caller>, kind: String, key: String) -> Result<ChatMessage, String> {
-    let by = author_for(caller, crate::remote::owner(&app).await);
-    with_db(&app.state::<Db>(), |c| withdraw(c, &by, &kind, &key))
-}
-
-fn withdraw(c: &Connection, by: &Caller, kind: &str, key: &str) -> Result<ChatMessage, String> {
-    let last = shared::latest(c, kind, key)?.ok_or("Claude has nothing of that pane.")?;
-    shared::revoke(c, kind, key)?;
-    shared::post(c, &by.login, &by.name, "", "withdrawn", Some(last.id))
 }
 
 /// What chat line `message` sends into a conversation: its text, then who wrote it and that the owner sent it.
@@ -346,15 +334,16 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
     super::terminals::send_to_pane(app, pane, text).await
 }
 
-/// Ends the chat: stops its Claude, then deletes every message, delivery, vote and invite (db/shared.rs `end_chat`). The
-/// owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into the empty chat.
+/// Ends chat `chat`: stops its Claude, then deletes its messages, votes, invites and context (db/shared.rs
+/// `end_chat`). The owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into
+/// the ended chat.
 #[tauri::command]
-pub(crate) async fn end_chat(db: State<'_, Db>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(crate::chat::stop).await.map_err(|e| e.to_string())??;
-    with_db(&db, shared::end_chat)
+pub(crate) async fn end_chat(app: AppHandle, db: State<'_, Db>, chat: i64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::chat::stop(&app, chat)).await.map_err(|e| e.to_string())??;
+    with_db(&db, |c| shared::end_chat(c, chat))
 }
 
-mod panes;
+pub(crate) mod panes;
 
 #[cfg(test)]
 mod tests;

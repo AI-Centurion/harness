@@ -32,7 +32,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, renameWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, renameWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -101,7 +101,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   unarchive: (id: string) => Promise<void>;
   settingsOpen: boolean;
   setSettingsOpen: Setter<boolean>;
-  // The shared chat's button (chat.tsx), while it shows.
+  // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
+  chatFocus?: { title: string; projects: string[] } | null;
 }) {
   return (
     <>
@@ -145,6 +146,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         {projectError && <p className="error">{projectError}</p>}
         {collapsedFailed && <p className="error">{collapsedFailed}</p>}
         {seenError && <p className="error">{seenError}</p>}
+        {chatFocus && <p className="chat-focus muted">Projects in {chatFocus.title}. Minimise the chat to see them all.</p>}
         <ul
           ref={projectList}
           className="list"
@@ -153,7 +155,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           // Pointer events, not HTML drag and drop: Tauri's window takes drag events for dropped files.
           onPointerDown={(e) => {
             const li = (e.target as Element).closest(".row-main .name")?.closest("li.row[data-id]");
-            if (e.button !== 0 || !li) return;
+            if (e.button !== 0 || !li || chatFocus) return;
             const start: NonNullable<typeof dragStart.current> = { id: li.getAttribute("data-id")!, y: e.clientY };
             const list = e.currentTarget;
             const pointer = e.pointerId;
@@ -188,7 +190,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
             if (dragStart.current?.live) (e.preventDefault(), e.stopPropagation());
           }}
         >
-          {active.map((p, i) => (
+          {active.map((p, i) => (chatFocus && !chatFocus.projects.includes(p.id) ? null : (
             <ProjectRow
               key={p.id}
               dragClass={dragClass(i)}
@@ -271,7 +273,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               productionQuality={p.production}
               accountTag={accountTag(p)}
             />
-          ))}
+          )))}
         </ul>
         <section className="archived" inert={setupLocked}>
           <div className="archived-head">

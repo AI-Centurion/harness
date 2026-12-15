@@ -1,13 +1,14 @@
 // The sidebar's red count per project, and what a click on a project opens, as App shows them with Tauri's back end
 // replaced by fixed lists.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import App, { FindBar } from "./App";
 import { Markdown } from "./markdown";
 import { makeItem, makePr, makeProject, makeSession } from "./mock/fixtures";
-import { CHAT, GUEST_ME } from "./mock/shared";
-import { openConversation } from "./chat";
+import { CHATS, GUEST_ME, OWNER_ME, PEOPLE, makeShared, sharedAnswers, type Shared } from "./mock/shared";
+import { followView } from "./chat";
+import type { Whoami } from "./sharing";
 import { phoneLayout } from "./util";
 import { playChime, setChimesOn } from "./app/useChimes";
 import { prCache, setWorktrees, type QueueItem } from "./util";
@@ -37,8 +38,9 @@ type Backend = {
   state?: { view: unknown };
   // What whoami returns: who this window is. Unset, the call fails, and the window stays the owner's.
   me?: unknown;
-  // What chat_messages returns. Unset, the call fails, and the owner's window shows no chat, as when sharing is off.
-  chat?: unknown;
+  // The chats, answering the chat commands (mock/shared.ts). Unset, they fail, and the owner's window shows no chat, as
+  // when sharing is off.
+  shared?: Shared;
   // What get_settings returns. Unset, the call fails, and the app keeps its defaults.
   settings?: unknown;
 };
@@ -87,17 +89,17 @@ const serve = (b: Backend) =>
       case "whoami":
         if (!b.me) throw new Error("not mocked: whoami");
         return b.me;
-      case "chat_messages":
-        if (!b.chat) throw new Error("not mocked: chat_messages");
-        return b.chat;
       case "get_settings":
         if (!b.settings) throw new Error("not mocked: get_settings");
         return b.settings;
       case "get_project_state":
         if (!b.state) throw new Error("not mocked: get_project_state");
         return b.state;
-      default:
-        throw new Error(`not mocked: ${cmd}`);
+      default: {
+        const answer = b.shared && sharedAnswers(b.shared)[cmd];
+        if (!answer) throw new Error(`not mocked: ${cmd}`);
+        return answer(args as Record<string, unknown>);
+      }
     }
   });
 
@@ -1160,42 +1162,120 @@ test("the owner's window has no banner and is not marked read-only", async () =>
   expect(container.querySelector(".read-only-chip")).toBeNull();
 });
 
-const INVITED = { ...CHAT, invites: [{ login: "daniel@adeptmind.ai", name: "Daniel", added_at: "" }] };
+// The mock's three chats, about `contexts`: Queue jump (Daniel and Priya invited), Billing launch (Daniel invited) and
+// Site copy (nobody), as `me` sees them.
+function chatsFor(me: Whoami, contexts = [["p1"], ["p1", "p2"], ["p3"]], sharing = true) {
+  const s = makeShared(me, PEOPLE, undefined, CHATS.map((c, i) => ({ ...c, info: { ...c.info, projects: contexts[i] } })));
+  s.sharing = sharing;
+  return s;
+}
+const called = (cmd: string) => vi.mocked(invoke).mock.calls.some(([c]) => c === cmd);
+const THREE = [project("p1", "Alpha"), project("p2", "Beta"), project("p3", "Gamma")];
+const listed = (name: string) => screen.queryAllByText(name).some((e) => e.matches("button.name"));
 
-test("the owner has the chat under the queue, with nobody invited", async () => {
+test("the owner has the chats under the queue, a tab each", async () => {
   select("p1");
-  serve({ projects: [project("p1", "Alpha")], chat: CHAT });
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
   render(<App />);
   await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
 });
 
 test("with sharing switched off the owner has no chat and no Collaborate button", async () => {
   select("p1");
-  serve({ projects: [project("p1", "Alpha")], chat: { ...CHAT, sharing: false } });
+  serve({ projects: [project("p1", "Alpha")], shared: chatsFor(OWNER_ME, undefined, false) });
   render(<App />);
-  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "chat_messages")).toBe(true));
+  await waitFor(() => expect(called("list_chats")).toBe(true));
   await screen.findAllByText("Alpha");
   expect(document.getElementById("chat")).toBeNull();
   expect(screen.queryByRole("button", { name: /^Collaborate/ })).toBeNull();
 });
 
-test("a conversation linked from the chat opens its item's conversation, in its own project", async () => {
+test("while a chat is open the sidebar lists only its projects, and minimising the chat lists them all", async () => {
+  select("p1");
+  localStorage.setItem("chatTab", "2");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, true, false]);
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate" }));
+  expect(listed("Gamma")).toBe(true);
+  expect(screen.queryByText(/^Projects in Billing launch/)).toBeNull();
+});
+
+test("projects cannot be dragged into a new order while the sidebar lists only a chat's projects", async () => {
+  select("p1");
+  localStorage.setItem("chatTab", "2");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  const list = screen.getByRole("list", { name: "Projects" });
+  list.setPointerCapture = vi.fn();
+  const name = list.querySelector("li.row[data-id='p1'] .row-main .name")!;
+  fireEvent.pointerDown(name, { button: 0, clientY: 0, pointerType: "mouse" });
+  fireEvent.pointerMove(list, { buttons: 1, clientY: 50, pointerType: "mouse" });
+  expect(list.querySelector(".dragging")).toBeNull();
+  fireEvent.pointerUp(list);
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate" }));
+  fireEvent.pointerDown(list.querySelector("li.row[data-id='p1'] .row-main .name")!, { button: 0, clientY: 0, pointerType: "mouse" });
+  fireEvent.pointerMove(list, { buttons: 1, clientY: 50, pointerType: "mouse" });
+  expect(list.querySelector("li.row[data-id='p1']")!.className).toContain("dragging");
+  fireEvent.pointerCancel(list);
+});
+
+test("a project named in the chat opens in the main pane", async () => {
+  select("p1");
+  localStorage.setItem("chatTab", "2");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector("#chat .chat-project")).not.toBeNull());
+  fireEvent.click(within(document.getElementById("chat")!).getByRole("button", { name: "Beta" }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
+});
+
+test("a view the chat's Claude shows opens: a project, its metrics, a pull request in the project with its folder or in the one shown, and an item", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   select("p1");
-  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], queue: [item(7, "p1", { worker_session_id: "s7" }), item(8, "p2", { worker_session_id: "s8" })], listed: true, chat: INVITED });
+  serve({ projects: THREE, queue: [item(8, "p3")], listed: true });
   render(<App />);
-  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "list_all_queue")).toBe(true));
-  await waitFor(() => expect(document.getElementById("chat")).not.toBeNull());
-  act(() => openConversation("nobody"));
-  expect(stored()).toEqual({ project: "p1", view: null });
-  act(() => openConversation("s7"));
-  const opened = (sessionId: string) => vi.mocked(invoke).mock.calls.some(([c, a]) => c === "transcript_log" && (a as { sessionId: string }).sessionId === sessionId);
-  await waitFor(() => expect(opened("s7")).toBe(true));
-  // The conversation shown is the one Deliver gives Claude.
-  await waitFor(() => expect((screen.getByRole("button", { name: "Deliver pane contents to Claude" }) as HTMLButtonElement).disabled).toBe(false));
-  act(() => openConversation("s8"));
+  await waitFor(() => expect(called("list_all_queue")).toBe(true));
+  act(() => followView({ kind: "project", key: "p2" }));
   await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
-  await waitFor(() => expect(opened("s8")).toBe(true));
+  act(() => followView({ kind: "project", key: "gone" }));
+  act(() => followView({ kind: "metrics", key: "p1" }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: { session: "project", metrics: true } }));
+  act(() => followView({ kind: "pr", key: "/p2/sub#7" }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 7, cwd: "/p2/sub" } }));
+  act(() => followView({ kind: "pr", key: "/elsewhere#8" }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 8, cwd: "/elsewhere" } }));
+  act(() => followView({ kind: "brief", key: "8" }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p3", view: null }));
+});
+
+test("a pull request the chat's Claude shows opens nothing when no project has its folder and none is shown", async () => {
+  serve({ projects: THREE });
+  render(<App />);
+  await screen.findAllByText("Alpha");
+  act(() => followView({ kind: "pr", key: "/elsewhere#8" }));
+  expect(stored()).toEqual({ project: null, view: null });
+});
+
+test("a guest has no sidebar and reads only the open chat's projects; when the project leaves the chat its pane closes", async () => {
+  select("p3");
+  const s = chatsFor(GUEST_ME);
+  serve({ projects: THREE, me: GUEST_ME, shared: s });
+  const { container } = render(<App />);
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null }));
+  expect(container.querySelector(".app")!.classList.contains("guest")).toBe(true);
+  expect(container.querySelector(".sidebar")).toBeNull();
+  await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+  s.chats[0].info.projects = [];
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hi" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(stored()).toEqual({ project: null, view: null }));
+  expect(screen.getByText("Pick a project in the chat.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open the chat" }));
+  expect(document.getElementById("chat")!.className).toBe("chat drawer");
 });
 
 test("on the phone a guest opens the chat from the top bar, as a drawer, and a link out of it leaves Back to chat", async () => {
@@ -1203,9 +1283,9 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
   Object.defineProperty(phoneLayout, "matches", { value: true, configurable: true });
   try {
     select("p1");
-    serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, chat: CHAT });
+    serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, shared: chatsFor(GUEST_ME) });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 6 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 5 unread" }));
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();

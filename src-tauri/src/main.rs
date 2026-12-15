@@ -12,6 +12,7 @@ mod context_map;
 mod db;
 mod files;
 mod git;
+mod guest;
 mod names;
 mod notify;
 mod personas;
@@ -287,10 +288,11 @@ fn main() {
             commands::shared::remove_device,
             commands::shared::chat_messages,
             commands::shared::post_chat,
+            commands::shared::list_chats,
+            commands::shared::new_chat,
+            commands::shared::set_chat_context,
             commands::shared::start_vote,
             commands::shared::cast_vote,
-            commands::shared::deliver_to_claude,
-            commands::shared::withdraw_delivery,
             commands::shared::send_chat_to_claude,
             commands::shared::end_chat,
             commands::settings::get_settings,

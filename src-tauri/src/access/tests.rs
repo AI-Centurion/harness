@@ -39,10 +39,10 @@ fn full_access_on_the_tailnet_needs_the_token_and_a_paired_device() {
 }
 
 #[test]
-fn invited_people_read_and_everyone_else_is_refused() {
+fn invited_people_are_guests_and_everyone_else_is_refused() {
     let daniel = peer("daniel@example.com", "n2");
-    assert_eq!(tailnet(false, Some(&daniel), Known { invited: true, ..Known::default() }), Decision::Grant(Access::Read));
-    assert_eq!(tailnet(true, Some(&daniel), Known { invited: true, ..Known::default() }), Decision::Grant(Access::Read));
+    assert_eq!(tailnet(false, Some(&daniel), Known { invited: true, ..Known::default() }), Decision::Grant(Access::Guest));
+    assert_eq!(tailnet(true, Some(&daniel), Known { invited: true, ..Known::default() }), Decision::Grant(Access::Guest));
     assert_eq!(tailnet(false, Some(&daniel), Known::default()), Decision::Refuse);
     // An answer about a device counts only for the owner's own devices.
     assert_eq!(tailnet(false, Some(&daniel), Known { answer: Some("read"), ..Known::default() }), Decision::Refuse);
@@ -72,8 +72,9 @@ fn decide_with_reads_the_database() {
     let mine = peer(OWNER, "n1");
     let go = |p: &Peer, token| decide_with(&c, Listener::Tailnet, token, Some(p), Some(OWNER)).unwrap();
     assert_eq!(go(&daniel, false), Decision::Refuse);
-    shared::invite(&c, "daniel@example.com", "Daniel").unwrap();
-    assert_eq!(go(&daniel, false), Decision::Grant(Access::Read));
+    let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
+    shared::invite(&c, chat, "daniel@example.com", "Daniel").unwrap();
+    assert_eq!(go(&daniel, false), Decision::Grant(Access::Guest));
 
     assert_eq!(go(&mine, true), Decision::Pair);
     shared::pin_device(&c, &mine.device).unwrap();
@@ -134,14 +135,20 @@ fn verdicts_follow_the_label_and_access() {
     assert!(refused(verdict("add_queue_item", Access::Read)));
     assert!(refused(verdict("get_settings", Access::Read)));
     assert_eq!(verdict("save_seen", Access::Read), Skip);
-    for cmd in ["post_chat", "deliver_to_claude", "withdraw_delivery", "chat_messages", "start_vote", "cast_vote"] {
+    for cmd in ["post_chat", "list_chats", "chat_messages", "start_vote", "cast_vote"] {
         assert_eq!(verdict(cmd, Access::Read), Run, "{cmd}");
         assert_eq!(verdict(cmd, Access::Full), Run, "{cmd}");
     }
+    assert!(refused(verdict("deliver_to_claude", Access::Read)));
     assert!(refused(verdict("send_chat_to_claude", Access::Read)));
+    for cmd in ["new_chat", "set_chat_context", "invite_people"] {
+        assert!(refused(verdict(cmd, Access::Read)), "{cmd}");
+        assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
+        assert_eq!(verdict(cmd, Access::Full), Run, "{cmd}");
+    }
     assert!(refused(verdict("end_chat", Access::Read)));
     assert_eq!(verdict("end_chat", Access::Full), Run);
-    for access in [Access::Read, Access::Full] {
+    for access in [Access::Read, Access::Guest, Access::Full] {
         assert_eq!(verdict("save_attachment", access), Run, "a guest adds images to chat messages");
         assert_eq!(verdict("read_attachment", access), Run, "a guest sees images in chat messages");
     }
@@ -159,26 +166,16 @@ fn every_label_is_given_once() {
     assert_eq!(names.len(), before);
 }
 
-/// A delivery reads a pane's text on the back end (commands/shared/panes.rs) through what these commands read, so a
-/// guest delivers only what they could open themselves.
 #[test]
-fn a_guest_delivers_only_what_a_guest_may_read() {
-    assert_eq!((label("deliver_to_claude"), label("withdraw_delivery")), (Some(Chat), Some(Chat)));
-    let reads = [
-        "transcript_log",
-        "list_queue",
-        "queue_brief",
-        "list_archived_queue",
-        "saved_pull_request_diff",
-        "pull_request_diff",
-        "pull_request_file_diff",
-        "branch_file_diff",
-        "read_file",
-        "read_markdown",
-        "session_artifacts",
-        "project_metrics",
-    ];
-    for cmd in reads {
-        assert_eq!(label(cmd), Some(Read), "{cmd}");
+fn a_guest_runs_only_what_has_a_guest_rule() {
+    use Verdict::*;
+    let refused = |v: Verdict| matches!(v, Refuse(_));
+    for cmd in ["list_queue", "chat_messages", "post_chat", "whoami", "pull_requests"] {
+        assert_eq!(verdict(cmd, Access::Guest), Run, "{cmd}");
     }
+    // Read commands that name folders or files anywhere, and every Own, Write and Private command.
+    for cmd in ["folder_repos", "browse_files", "checkout_folder", "read_file", "tmux_sessions", "save_seen", "add_queue_item", "get_settings", "new_chat", "invite_people", "end_chat"] {
+        assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
+    }
+    assert!(refused(verdict("open_url", Access::Guest)));
 }

@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { invoke } from "./transport";
 
-export type Access = "none" | "read" | "full";
+// "read" is one of the owner's own devices; "guest" is a person the owner invited to a chat, who reads only its projects.
+export type Access = "none" | "read" | "guest" | "full";
 
 export type Whoami = {
   access: Access;

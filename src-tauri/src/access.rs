@@ -16,8 +16,10 @@ use crate::db::shared::{self, Device};
 #[serde(rename_all = "lowercase")]
 pub enum Access {
     None,
-    /// An invited person, or one of the owner's own devices allowed to read: sees everything, changes nothing but the chat.
+    /// One of the owner's own devices allowed to read: sees everything, changes nothing but the chats.
     Read,
+    /// A person invited to a chat: sees only their chats and the projects in them (guest.rs), and posts to their chats.
+    Guest,
     /// The owner, from a device holding the token.
     Full,
 }
@@ -39,7 +41,7 @@ pub struct Peer {
     pub name: String,
 }
 
-/// Who runs a command with Read access: remote.rs `call` sets it in the command's arguments as `caller`. A command
+/// Who runs a command with Read or Guest access: remote.rs `call` sets it in the command's arguments as `caller`. A command
 /// that takes `caller: Option<Caller>` gets None from the owner (the Mac's window, a paired phone, the assistant).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caller {
@@ -83,7 +85,7 @@ pub fn decide(listener: Listener, token: bool, peer: Option<&Peer>, owner: Optio
         return Decision::Pair;
     }
     if known.invited {
-        return Decision::Grant(Access::Read);
+        return Decision::Grant(Access::Guest);
     }
     if !is_owner {
         return Decision::Refuse;
@@ -154,6 +156,10 @@ pub fn verdict(cmd: &str, access: Access) -> Verdict {
     match (label, access) {
         (Label::Mac, _) => Verdict::Refuse(format!("{cmd} cannot be used from a phone.")),
         (_, Access::None) => Verdict::Refuse("This device has no access.".into()),
+        (_, Access::Guest) if crate::guest::scope(cmd) == crate::guest::Scope::Refuse => {
+            Verdict::Refuse(format!("{cmd} is not open to people invited to a chat."))
+        }
+        (_, Access::Guest) => Verdict::Run,
         (Label::Read | Label::Chat, _) | (_, Access::Full) => Verdict::Run,
         (Label::Own, Access::Read) => Verdict::Skip,
         (Label::Write | Label::Private, Access::Read) => Verdict::Refuse(format!("Read only: {cmd} needs the owner's own device.")),
@@ -250,13 +256,12 @@ pub const LABELS: &[(&str, Label)] = &[
     ("save_project_state", Own),
     ("save_seen", Own),
     ("set_pr_pins", Own),
-    // The chat: everyone in it may read, post, deliver, withdraw, and start and cast votes.
+    // The chats: everyone in one may read it, post to it, and start and cast votes in it, and list the chats they are in.
     ("cast_vote", Chat),
     ("chat_messages", Chat),
-    ("deliver_to_claude", Chat),
+    ("list_chats", Chat),
     ("post_chat", Chat),
     ("start_vote", Chat),
-    ("withdraw_delivery", Chat),
     // Changes.
     ("add_finishing_item", Write),
     ("add_important_file", Write),
@@ -285,6 +290,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("enable_auto_merge", Write),
     ("end_agent", Write),
     ("end_chat", Write),
+    ("new_chat", Write),
     ("end_cloud", Write),
     ("hold_queue_item", Write),
     ("interrupt_pane", Write),
@@ -316,6 +322,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("send_chat_to_claude", Write),
     ("send_to_pane", Write),
     ("set_automatic", Write),
+    ("set_chat_context", Write),
     ("set_project_account", Write),
     ("set_project_automatic", Write),
     ("set_project_dependabot_prs", Write),

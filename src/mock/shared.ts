@@ -1,19 +1,22 @@
 // The mock back end's answers about sharing Harness (src/sharing.ts): who the window is, the people on the tailnet,
-// and the owner's devices. Invites and answers to devices change the scenario's copy, so the dialogs can be tried.
-import type { Chat, ChatMessage, DeliveryLine, Holding, OpenVote, PaneKind, VoteResult } from "../chat";
+// the owner's devices and the chats. Invites, chats and answers to devices change the scenario's copy, so the dialogs
+// can be tried.
+import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote, VoteResult } from "../chat";
 import type { Devices, Person, Whoami } from "../sharing";
 
-export type Shared = { me: Whoami; people: Person[]; devices: Devices; chat: Chat };
+// A chat as the mock keeps it: what list_chats gives, its messages, the logins invited to it, and its open votes.
+export type MockChat = { info: ChatInfo; messages: ChatMessage[]; invited: string[]; votes: OpenVote[] };
+export type Shared = { me: Whoami; people: Person[]; devices: Devices; chats: MockChat[]; sharing: boolean };
 
 export const OWNER_ME: Whoami = { access: "full", name: "Will", login: "owner", owner: "Will", mac: "wills-mbp" };
-export const GUEST_ME: Whoami = { access: "read", name: "Daniel", login: "daniel@adeptmind.ai", owner: "Will", mac: "wills-mbp" };
+export const GUEST_ME: Whoami = { access: "guest", name: "Daniel", login: "daniel@adeptmind.ai", owner: "Will", mac: "wills-mbp" };
 
 const person = (name: string, login: string, device: string, over: Partial<Person> = {}): Person => ({ name, login, device, online: true, last_seen: null, invited: false, ...over });
 
 export const PEOPLE: Person[] = [
-  person("Daniel", "daniel@adeptmind.ai", "daniels-mbp", { invited: true }),
+  person("Daniel", "daniel@adeptmind.ai", "daniels-mbp"),
   person("Danielle Okafor", "danielle@adeptmind.ai", "danielles-mbp", { online: false, last_seen: "2026-11-28T09:00:00Z" }),
-  person("Priya Shah", "priya@adeptmind.ai", "priyas-mbp", { invited: true }),
+  person("Priya Shah", "priya@adeptmind.ai", "priyas-mbp"),
   person("Sam Reid", "sam@adeptmind.ai", "sams-mbp"),
 ];
 
@@ -22,14 +25,22 @@ export const DEVICES: Devices = {
   requests: [],
 };
 
-// The chat about the dark mode worker (T100), with the conversation delivered to Claude and Claude's answer.
-const DELIVERY: DeliveryLine = { id: 1, kind: "log", key: "sid-dark-mode-toggle", name: "dark-mode-toggle", link: null, entries: 12, last_time: "2026-12-01T10:48:00Z" };
-const line = (id: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message", vote: VoteResult | null = null): ChatMessage =>
-  ({ id, author, name, text, at: `2026-12-01T${at}:00Z`, kind, delivery: kind === "delivery" || kind === "withdrawn" ? DELIVERY : null, vote });
+const info = (id: number, title: string, projects: string[]): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", projects, view: null, view_seq: 0 });
+const line = (id: number, chat: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message", vote: VoteResult | null = null): ChatMessage => ({
+  id,
+  chat_id: chat,
+  author,
+  name,
+  text,
+  at: `2026-12-01T${at}:00Z`,
+  kind,
+  vote,
+});
 
-// A vote the time limit ended before Daniel voted, and one still open that the owner and Daniel have voted in.
+// In the queue jump chat, a vote the time limit ended before Daniel voted, and one still open that the owner and
+// Daniel have voted in.
 const FLAG_VOTE: VoteResult = {
-  question: "Ship the toggle behind a flag first?",
+  question: "Ship the fix behind a flag first?",
   timed_out: true,
   tallies: [
     { choice: "Yes", voters: ["Will", "Priya"] },
@@ -39,93 +50,118 @@ const FLAG_VOTE: VoteResult = {
 };
 const OPEN_VOTE: OpenVote = { id: 2, message_id: 8, question: "Should the finished row fade out instead of sliding?", choices: ["Fade", "Slide", "Leave it"], name: "Will", ends_at: "2026-12-01T11:05:00Z", voted: ["owner", "daniel@adeptmind.ai"] };
 
-export const CHAT: Chat = {
-  messages: [
-    line(1, "owner", "Will", "10:48", "", "delivery"),
-    line(2, "daniel@adeptmind.ai", "Daniel", "10:49", "@Claude why `keepOrderUntilGone` and not a stable key on the rows?"),
-    line(3, "claude", "Claude", "10:49", "The rows in T103 already have stable keys, so React doesn't remount them. The jump comes from the list sorting again while the finished row is still sliding out. `keepOrderUntilGone` holds the old order until that row is gone.", "claude"),
-    line(4, "priya@adeptmind.ai", "Priya", "10:50", "Two finishing at once happens every morning when the overnight items land. I'd like that test too."),
-    line(5, "owner", "Will", "10:51", "Good, I'll ask for that test."),
-    line(6, "daniel@adeptmind.ai", "Daniel", "10:52", FLAG_VOTE.question),
-    line(7, "owner", "Will", "10:57", "", "vote", FLAG_VOTE),
-    line(8, "priya@adeptmind.ai", "Priya", "10:58", OPEN_VOTE.question),
-  ],
-  holdings: [{ kind: DELIVERY.kind, key: DELIVERY.key, name: DELIVERY.name, last_time: DELIVERY.last_time }],
-  invites: [],
-  votes: [OPEN_VOTE],
-  sharing: true,
-};
+// Three chats: about the queue jump in Harness (Daniel and Priya invited), the billing launch across Harness and the
+// billing API (Daniel invited), and the marketing site's copy (nobody yet). Daniel, the guest scenario, is in the first two.
+export const CHATS: MockChat[] = [
+  {
+    info: info(1, "Queue jump", ["harness"]),
+    messages: [
+      line(1, 1, "daniel@adeptmind.ai", "Daniel", "10:49", "@Claude why `keepOrderUntilGone` and not a stable key on the rows?"),
+      line(2, 1, "claude", "Claude", "10:49", "The rows in T103 already have stable keys, so React doesn't remount them. The jump comes from the list sorting again while the finished row is still sliding out. `keepOrderUntilGone` holds the old order until that row is gone.", "claude"),
+      line(3, 1, "priya@adeptmind.ai", "Priya", "10:50", "Two finishing at once happens every morning when the overnight items land. I'd like that test too."),
+      line(4, 1, "owner", "Will", "10:51", "Good, I'll ask for that test."),
+      line(6, 1, "daniel@adeptmind.ai", "Daniel", "10:52", FLAG_VOTE.question),
+      line(7, 1, "owner", "Will", "10:57", "", "vote", FLAG_VOTE),
+      line(8, 1, "priya@adeptmind.ai", "Priya", "10:58", OPEN_VOTE.question),
+    ],
+    invited: ["daniel@adeptmind.ai", "priya@adeptmind.ai"],
+    votes: [OPEN_VOTE],
+  },
+  {
+    info: info(2, "Billing launch", ["harness", "api"]),
+    messages: [line(5, 2, "owner", "Will", "11:02", "@Claude which pull requests in the billing API are still open?")],
+    invited: ["daniel@adeptmind.ai"],
+    votes: [],
+  },
+  { info: info(3, "Site copy", ["site"]), messages: [], invited: [], votes: [] },
+];
 
-export function makeShared(me: Whoami, people: Person[] = [], devices: Devices = { paired: [], requests: [] }, chat: Chat = { messages: [], holdings: [], invites: [], votes: [], sharing: true }): Shared {
-  return { me, people: people.map((p) => ({ ...p })), devices: structuredClone(devices), chat: structuredClone(chat) };
+// The projects of the chats `login` is invited to, in the order the chats list them.
+export const guestProjects = (chats: MockChat[], login: string) => [...new Set(chats.filter((c) => c.invited.includes(login)).flatMap((c) => c.info.projects))];
+
+export function makeShared(me: Whoami, people: Person[] = [], devices: Devices = { paired: [], requests: [] }, chats: MockChat[] = []): Shared {
+  return { me, people: people.map((p) => ({ ...p })), devices: structuredClone(devices), chats: structuredClone(chats), sharing: true };
 }
 
 type Args = Record<string, unknown>;
 
-// The sharing commands' answers, reading and changing `s`.
+// The sharing commands' answers, reading and changing `s`. A guest lists only the chats they are invited to.
 export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
-  const setInvited = (login: unknown, invited: boolean) => s.people.forEach((p) => p.login === login && (p.invited = invited));
-  const post = (text: string, kind: ChatMessage["kind"], delivery: ChatMessage["delivery"] = null, vote: VoteResult | null = null) => {
-    const m: ChatMessage = { id: s.chat.messages.length + 1, author: s.me.login, name: s.me.name, text, at: new Date().toISOString(), kind, delivery, vote };
-    s.chat.messages.push(m);
+  const find = (a: Args) => {
+    const chat = s.chats.find((c) => c.info.id === a.chat);
+    if (!chat) throw `No chat ${String(a.chat)}: it ended, or was never started.`;
+    return chat;
+  };
+  const visible = () => (s.me.access === "guest" ? s.chats.filter((c) => c.invited.includes(s.me.login)) : s.chats);
+  const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
+  const post = (chat: MockChat, text: string, kind: ChatMessage["kind"], vote: VoteResult | null = null) => {
+    const m: ChatMessage = { id: nextId(s.chats.flatMap((c) => c.messages.map((m) => m.id))), chat_id: chat.info.id, author: s.me.login, name: s.me.name, text, at: new Date().toISOString(), kind, vote };
+    chat.messages.push(m);
     return m;
   };
-  // The ballots cast in the mock, by vote; a vote closes once the owner and everyone invited has voted.
+  // The ballots cast in the mock, by vote; a vote closes once the owner and everyone invited to its chat has voted.
   const ballots = new Map<number, { name: string; choice: string }[]>();
-  const everyone = () => ["owner", ...s.people.filter((p) => p.invited).map((p) => p.login)];
   return {
     whoami: () => s.me,
-    tailnet_people: () => s.people,
-    invite_people: (a) => void (a.people as { login: string }[]).forEach((p) => setInvited(p.login, true)),
-    remove_invite: (a) => void setInvited(a.login, false),
+    tailnet_people: (a) => s.people.map((p) => ({ ...p, invited: find(a).invited.includes(p.login) })),
+    invite_people: (a) => {
+      const chat = find(a);
+      chat.invited = [...new Set([...chat.invited, ...(a.people as { login: string }[]).map((p) => p.login)])];
+    },
+    remove_invite: (a) => {
+      const chat = find(a);
+      chat.invited = chat.invited.filter((l) => l !== a.login);
+    },
     device_requests: () => s.devices,
     decide_device: (a) => void s.devices.requests.forEach((r) => r.device.id === a.id && (r.access = a.access as "read" | "refused")),
     remove_device: (a) => {
       s.devices.paired = s.devices.paired.filter((p) => p.device.id !== a.id);
       s.devices.requests = s.devices.requests.filter((r) => r.device.id !== a.id);
     },
-    chat_messages: () => ({ ...s.chat, invites: s.people.filter((p) => p.invited).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" })) }),
-    post_chat: (a) => post(String(a.text), "message"),
-    // A conversation is delivered again with one more line; anything else Claude has already counts as unchanged, as the
-    // mock has no text to compare.
-    deliver_to_claude: (a) => {
-      const held: Holding = { kind: a.kind as PaneKind, key: String(a.key), name: String(a.name), last_time: new Date().toISOString() };
-      const same = (h: Holding) => h.kind === held.kind && h.key === held.key;
-      if (held.kind !== "log" && held.kind !== "assistant" && s.chat.holdings.some(same)) throw `Claude has ${held.name} as it is already.`;
-      s.chat.holdings = [...s.chat.holdings.filter((h) => !same(h)), held];
-      return post("", "delivery", { id: s.chat.messages.length + 1, entries: 1, link: null, ...held });
+    list_chats: (): ChatList => ({ chats: visible().map((c) => c.info), sharing: s.sharing }),
+    new_chat: (a) => {
+      const id = nextId(s.chats.map((c) => c.info.id));
+      const chat: MockChat = { info: info(id, String(a.title).trim() || `Chat ${id}`, a.projects as string[]), messages: [], invited: [], votes: [] };
+      s.chats.push(chat);
+      return chat.info;
     },
-    withdraw_delivery: (a) => {
-      const held = s.chat.holdings.find((h) => h.kind === a.kind && h.key === a.key);
-      if (!held) throw "Claude has nothing of that pane.";
-      s.chat.holdings = s.chat.holdings.filter((h) => h !== held);
-      return post("", "withdrawn", { id: 0, entries: 0, link: null, ...held });
+    set_chat_context: (a) => {
+      const chat = find(a);
+      chat.info.projects = a.projects as string[];
+      return chat.info;
     },
+    chat_messages: (a): Chat => {
+      const chat = find(a);
+      const invites = s.people.filter((p) => chat.invited.includes(p.login)).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" }));
+      return { chat: chat.info, messages: chat.messages, invites, votes: chat.votes };
+    },
+    post_chat: (a) => post(find(a), String(a.text), "message"),
     start_vote: (a) => {
-      if (s.chat.votes.some((v) => v.message_id === a.messageId)) throw "That question is being voted on already.";
-      const question = s.chat.messages.find((m) => m.id === a.messageId)?.text ?? "";
+      const chat = find(a);
+      if (chat.votes.some((v) => v.message_id === a.messageId)) throw "That question is being voted on already.";
+      const question = chat.messages.find((m) => m.id === a.messageId)?.text ?? "";
       const ends_at = new Date(Date.now() + Number(a.minutes) * 60_000).toISOString();
-      const vote: OpenVote = { id: s.chat.votes.length + s.chat.messages.length + 1, message_id: Number(a.messageId), question, choices: a.choices as string[], name: s.me.name, ends_at, voted: [] };
-      s.chat.votes.push(vote);
+      const id = nextId(s.chats.flatMap((c) => c.votes.map((v) => v.id)).concat([...ballots.keys()]));
+      const vote: OpenVote = { id, message_id: Number(a.messageId), question, choices: a.choices as string[], name: s.me.name, ends_at, voted: [] };
+      chat.votes.push(vote);
       return vote;
     },
     cast_vote: (a) => {
-      const vote = s.chat.votes.find((v) => v.id === a.voteId);
+      const chat = find(a);
+      const vote = chat.votes.find((v) => v.id === a.voteId);
       if (!vote) throw "That vote has ended.";
       vote.voted.push(s.me.login);
       const cast = [...(ballots.get(vote.id) ?? []), { name: s.me.name, choice: String(a.choice) }];
       ballots.set(vote.id, cast);
-      if (!everyone().every((login) => vote.voted.includes(login))) return;
-      s.chat.votes = s.chat.votes.filter((v) => v !== vote);
+      if (!["owner", ...chat.invited].every((login) => vote.voted.includes(login))) return;
+      chat.votes = chat.votes.filter((v) => v !== vote);
       const tallies = vote.choices.map((choice) => ({ choice, voters: cast.filter((b) => b.choice === choice).map((b) => b.name) }));
-      post("", "vote", null, { question: vote.question, timed_out: false, tallies, missed: [] });
+      post(chat, "", "vote", { question: vote.question, timed_out: false, tallies, missed: [] });
     },
     send_chat_to_claude: () => undefined,
-    end_chat: () => {
-      s.chat.messages = [];
-      s.chat.holdings = [];
-      s.chat.votes = [];
-      s.people.forEach((p) => (p.invited = false));
+    end_chat: (a) => {
+      const chat = find(a);
+      s.chats = s.chats.filter((c) => c !== chat);
     },
   };
 }

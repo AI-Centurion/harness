@@ -259,35 +259,93 @@ body.resizing:has(.resize-handle.bottom:active) {
   line-height: 1.5;
 }
 
-.chat-claude-bar {
+
+
+
+
+/* The chats, one tab each, and the New chat button after them. */
+.chat-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 12px 6px;
+}
+
+.chat-tab {
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: none;
+}
+
+.chat-tab[aria-selected="true"] {
+  border-color: var(--agent-say);
+  background: color-mix(in srgb, var(--agent-say) 15%, transparent);
+}
+
+.chat-new {
+  padding: 2px 10px;
+}
+
+/* The open chat's projects: each opens the project; Edit projects picks them. */
+.chat-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
   padding: 4px 12px 8px;
   border-bottom: 1px solid var(--border);
 }
 
-.chat-deliver {
-  border-color: var(--agent-say);
-  color: var(--agent-say);
+.chat-project,
+.chat-context-edit {
+  padding: 1px 8px;
 }
 
-.chat-holding {
-  display: inline-flex;
+/* Outlined and in the accent colour, so it reads as a control and not as one more project. */
+.chat-context-edit {
+  margin-left: 4px;
+  border-color: var(--border);
+  color: var(--accent);
+}
+
+.chat-context-list {
+  display: grid;
+  gap: 6px;
+  max-height: 50vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.chat-context-list label {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 4px 1px 8px;
-  border-radius: 999px;
-  background: rgb(251 146 60 / 0.15);
-  white-space: nowrap;
+  gap: 8px;
 }
 
-.chat-holding button {
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--muted);
+/* The global input rule makes inputs fill their box, which pushed each project's name to the far edge. */
+.chat-context-list input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+
+/* The sidebar's note while it shows only the open chat's projects. */
+.chat-focus {
+  margin: 4px 12px;
+  font-size: 12px;
+}
+
+/* An invited guest has no sidebar, so no buttons that open it. */
+.app.guest .nav-open-button,
+.app.guest .sidebar-open-button {
+  display: none;
 }
 
 .chat-error {
@@ -344,11 +402,6 @@ button.chat-forward {
   padding: 2px 8px;
 }
 
-.chat-delivery {
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: rgb(251 146 60 / 0.12);
-}
 
 /* Votes: the icon beside a question line, the line's open vote, and the result once it closes. */
 .chat-vote-start {
@@ -545,13 +598,11 @@ button.chat-forward {
     min-height: 28px;
   }
 
-  .chat-deliver {
-    min-height: 44px;
-  }
-
-  .chat-holding button {
-    min-width: 32px;
-    min-height: 32px;
+  .chat-tab,
+  .chat-new,
+  .chat-project,
+  .chat-context-edit {
+    min-height: 36px;
   }
 
   /* A 44px touch target that does not make the line's heading taller. */
