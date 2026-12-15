@@ -10,7 +10,7 @@ import { Markdown } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
-import { openLink, QUEUE_LINK, usePhone } from "./util";
+import { openLink, QUEUE_LINK, useDialogButton, usePhone } from "./util";
 
 // What the main pane can show and Deliver can give Claude (commands/shared/panes.rs). `log` and `assistant` are
 // conversations, delivered a line at a time; the others are delivered whole, each delivery replacing the last.
@@ -204,6 +204,7 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
+  const ending = useDialogButton();
   const { height, setHeight, save } = useChatHeight(project);
   const fold = useChatOpen(project);
   const open = drawer || fold.open;
@@ -230,6 +231,7 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   }
   const deliver = () => shown && run(() => invoke("deliver_to_claude", { kind: shown.kind, key: shown.key, name: shown.name }));
   const withdraw = (h: Holding) => run(() => invoke("withdraw_delivery", { kind: h.kind, key: h.key }));
+  const end = () => run(() => invoke("end_chat"));
   const forward = (m: ChatMessage) => shown?.pane && run(() => invoke("send_chat_to_claude", { id: m.id, pane: shown.pane }));
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -260,6 +262,11 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
             {owner && !phone && (
               <button className="chat-invite" onClick={() => setInviting(true)}>
                 Invite
+              </button>
+            )}
+            {owner && (
+              <button ref={ending.button} className="chat-end" disabled={busy} onClick={ending.show}>
+                End chat
               </button>
             )}
           </>
@@ -305,7 +312,41 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
         </form>
       </Fold>
       {inviting && <InviteDialog onClose={() => (setInviting(false), reload())} />}
+      {ending.open && <EndChatDialog onEnd={end} onClose={ending.close} />}
     </section>
+  );
+}
+
+// Confirms ending the chat, saying everything it deletes first. Cancel comes first, so Enter on opening does not end it.
+// `onEnd` answers whether it ended; when it did not, the chat shows the error and the dialog stays.
+export function EndChatDialog({ onEnd, onClose }: { onEnd: () => Promise<boolean>; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [ending, setEnding] = useState(false);
+  useEffect(() => dialog.current?.showModal(), []);
+  async function confirm() {
+    setEnding(true);
+    if (await onEnd()) dialog.current?.close();
+    else setEnding(false);
+  }
+  return (
+    <dialog ref={dialog} className="connect" aria-labelledby="end-chat-title" onClose={onClose} onCancel={(e) => ending && e.preventDefault()}>
+      <h2 id="end-chat-title">End the chat?</h2>
+      <p>Ending the chat cannot be undone. It:</p>
+      <ul className="end-chat-effects">
+        <li>deletes every message in the chat</li>
+        <li>withdraws everything delivered to Claude</li>
+        <li>stops the chat's Claude, so the next @Claude starts a new one that knows nothing of this chat</li>
+        <li>removes every invite, so the people you invited can no longer read Harness until you invite them again</li>
+      </ul>
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" disabled={ending} onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+        <button type="button" className="close" disabled={ending} data-primary data-danger onClick={confirm}>
+          {ending ? "Ending…" : "End chat"}
+        </button>
+      </div>
+    </dialog>
   );
 }
 

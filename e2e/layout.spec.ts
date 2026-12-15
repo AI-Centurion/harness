@@ -94,7 +94,7 @@ for (const scenario of SCENARIOS) {
 }
 
 // The controls that change Harness, none of which someone invited to read it may see.
-const CHANGING = [".new", ".meta-open", ".more", ".add", ".settings-open", ".pair-open", ".ask-open", ".quality-switch", ".bar-new", ".bar-talk", ".ask-menu-button", ".queue-new", ".queue-head .queue-brief", ".queue-actions", ".brief-actions", ".log-send textarea"];
+const CHANGING = [".new", ".meta-open", ".more", ".add", ".settings-open", ".pair-open", ".ask-open", ".quality-switch", ".bar-new", ".bar-talk", ".ask-menu-button", ".queue-new", ".queue-head .queue-brief", ".queue-actions", ".brief-actions", ".log-send textarea", ".chat-end"];
 
 test("guest sees the read-only banner and none of the controls that change Harness", async ({ page }) => {
   await open(page, "guest");
@@ -128,6 +128,23 @@ test.describe("desktop", () => {
   test("offline says what could not be loaded", async ({ page }) => {
     await open(page, "offline");
     await expect(page.getByText(/back end is not answering/).first()).toBeInViewport();
+  });
+
+  test("busy-queue's chat ends after a confirmation, leaving no messages and no invites", async ({ page }) => {
+    await open(page, "busy-queue");
+    const chat = page.locator("#chat");
+    await chat.getByRole("button", { name: "End chat" }).click();
+    const dialog = page.getByRole("dialog", { name: "End the chat?" });
+    await expect(dialog).toBeInViewport();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
+    await dialog.getByRole("button", { name: "End chat" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(chat.locator(".chat-line")).toHaveCount(0);
+    await expect(chat.locator(".chat-holding")).toHaveCount(0);
+    await expect(chat.locator(".chat-chip")).toHaveText(["Will you", "Claude"]);
+    await checkLayout(page);
+    await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });
 });
 

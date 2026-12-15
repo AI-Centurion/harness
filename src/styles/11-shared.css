@@ -62,7 +62,8 @@
     .queue-head .queue-badges,
     .queue-actions,
     .brief-actions,
-    .queue-heading-working label
+    .queue-heading-working label,
+    .chat-end
   ) {
   display: none;
 }
@@ -226,8 +227,25 @@ body.resizing:has(.resize-handle.bottom:active) {
   --tone: #f9a8d4;
 }
 
-.chat-invite {
+.chat-invite,
+.chat-end {
   flex: none;
+}
+
+/* Ending the chat deletes it: red, apart from Invite beside it and Cancel in its dialog. */
+.chat-end,
+.connect button[data-danger] {
+  color: var(--error);
+}
+
+.connect button[data-danger] {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+
+.end-chat-effects {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  line-height: 1.5;
 }
 
 .chat-claude-bar {
