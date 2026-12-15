@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
+import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { AUTO, type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
@@ -15,6 +15,7 @@ import { useProjectDrag } from "./app/useProjectDrag";
 import { useWaiting } from "./app/useWaiting";
 import { setChimesOn } from "./app/useChimes";
 import { type Swept, usePrSweep } from "./app/usePrSweep";
+import { useChatSwitch } from "./app/useChatSwitch";
 import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
 import { isMac, Sidebar } from "./app/Sidebar";
@@ -170,10 +171,6 @@ function readIds(key: string): string[] {
 // looked up in the project and session lists on every render, so it simply matches nothing.
 const SELECTION_KEY = "selection";
 
-// A pull request or file saved by an older version, without its folder, is dropped.
-const readView = (v: any): View | null =>
-  typeof v?.session === "string" && ((v.pr === undefined && v.file === undefined) || typeof v.cwd === "string") ? v : null;
-
 function readSelection(): { project: string | null; view: View | null } {
   try {
     const s = JSON.parse(localStorage.getItem(SELECTION_KEY) ?? "null");
@@ -286,7 +283,7 @@ export default function App() {
   const newFocus = useRefocus();
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
-  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
+  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
 
   // Capture phase on the window, so the shortcut works inside a terminal and never reaches xterm.
   useEffect(() => {
@@ -608,21 +605,15 @@ export default function App() {
   const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue);
   const shownPane = useState<ShownPane | null>(null);
   // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
-  // chat: the pane shows one of them, the first when the one shown leaves the chat, and nothing when the chat has none.
+  // chat (useChatSwitch).
   const guest = me.access === "guest";
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
-  const scope = shared.current?.all ? active.map((p) => p.id) : (shared.current?.projects ?? []);
-  const guestProject = guest && shared.current ? (scope.includes(selectedId ?? "") ? selectedId : (scope.find((id) => active.some((p) => p.id === id)) ?? null)) : selectedId;
-  useEffect(() => {
-    if (guestProject === selectedId) return;
-    setSelectedId(guestProject);
-    setView(null);
-  }, [guestProject]);
   const openChatProject = (id: string) => {
     setSelectedId(id);
     setView(null);
     restoreView(id);
   };
+  useChatSwitch({ chat: shared.on ? shared.current : null, chats: shared.list.chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
   // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
   const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });

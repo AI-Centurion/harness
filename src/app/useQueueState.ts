@@ -210,6 +210,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   // project or view, closes it; opening it closes the brief.
   const [archivedItem, setArchivedItem] = useState<OpenArchived | null>(null);
   const openArchived = (o: OpenArchived) => (setBriefId(null), setArchivedItem(o));
+  const closeArchived = () => setArchivedItem(null);
   useEffect(() => void (briefId !== null && setArchivedItem(null)), [briefId]);
   // The brief a queue item link in a terminal opens once its project is selected; otherwise a project or view change closes the brief.
   const briefNext = useRef<number | null>(null);
@@ -255,5 +256,5 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
     await optimistic.run({ cmd: "rename_queue_item", args, key: String(w.id), expect: expectedChange("rename_queue_item", args), onError: (e) => (error = e) });
     return error;
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker, renameWorker };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker, renameWorker };
 }
