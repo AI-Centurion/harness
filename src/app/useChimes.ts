@@ -12,8 +12,44 @@ let context: AudioContext | undefined;
 // Settings' "Play a sound when something needs you"; set from get_settings when the app loads and after each save.
 let chimesOn = true;
 
+const COOLDOWN_MS = 10_000;
+// While a cooldown runs, `timer` is set and `held` is the loudest chime asked for since it began (0: none).
+let timer: ReturnType<typeof setTimeout> | undefined;
+let held: 0 | 1 | 2 = 0;
+
 export function setChimesOn(on: boolean) {
   chimesOn = on;
+  if (!on) held = 0;
+}
+
+// Plays `times` now when no cooldown runs, and starts one. During a cooldown it holds the request; the cooldown's end
+// plays what is held as one chime and starts the next cooldown, or ends silently when nothing is held.
+function chime(times: 1 | 2) {
+  if (!chimesOn) return;
+  if (timer !== undefined) {
+    held = Math.max(held, times) as 1 | 2;
+    return;
+  }
+  void playChime(times);
+  startCooldown();
+}
+
+function startCooldown() {
+  timer = setTimeout(() => {
+    timer = undefined;
+    if (held === 0 || !chimesOn) return;
+    const times = held;
+    held = 0;
+    void playChime(times);
+    startCooldown();
+  }, COOLDOWN_MS);
+}
+
+// For tests: ends any cooldown and forgets what is held.
+export function resetChimesForTest() {
+  clearTimeout(timer);
+  timer = undefined;
+  held = 0;
 }
 
 function tone(ctx: AudioContext, hz: number, at: number) {
@@ -55,6 +91,8 @@ export function chimeKey(projectId: string, target: View | number): string {
 // Chimes once when a red key appears and twice when a project becomes blocked (both: only twice), each only the first
 // time it is seen since the app opened: a key that drops out for a poll (a pull request list switching source, checks
 // running again) and comes back stays silent. The first run only records what it sees, so opening the app is silent.
+// The first new thing chimes at once and starts a 10 second cooldown; what appears during it is held and plays as one
+// chime when it ends (two tones if any held thing was a project becoming blocked), which starts the next cooldown.
 export function useChimes(red: string[], blocked: string[]) {
   const seen = useRef<{ red: Set<string>; blocked: Set<string> } | null>(null);
   useEffect(() => {
@@ -63,8 +101,8 @@ export function useChimes(red: string[], blocked: string[]) {
     const blockedIsNew = markSeen(ever.blocked, blocked);
     const redIsNew = markSeen(ever.red, red);
     if (first) return;
-    if (blockedIsNew) void playChime(2);
-    else if (redIsNew) void playChime(1);
+    if (blockedIsNew) chime(2);
+    else if (redIsNew) chime(1);
   }, [JSON.stringify([red, blocked])]);
 }
 
