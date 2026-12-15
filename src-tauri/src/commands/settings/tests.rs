@@ -66,6 +66,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(s.notify_mac);
     assert!(!s.auto_update);
     assert!(s.keep_awake);
+    assert!(s.chimes);
     assert!(s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
@@ -93,6 +94,7 @@ fn read_settings_gives_the_saved_values() {
             (notify::MAC, "false"),
             (update::AUTO, "true"),
             (awake::KEY, "false"),
+            (CHIMES, "false"),
             (remote::SHARING, "false"),
             (queue::AGENTS_AT_ONCE, "5"),
             (queue::WORKING_TREES_TOTAL, "12"),
@@ -114,6 +116,7 @@ fn read_settings_gives_the_saved_values() {
     assert!(!s.notify_mac);
     assert!(s.auto_update);
     assert!(!s.keep_awake);
+    assert!(!s.chimes);
     assert!(!s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
@@ -136,6 +139,7 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
             (notify::MAC, "no"),
             (update::AUTO, "yes"),
             (awake::KEY, "off"),
+            (CHIMES, "off"),
             (db::AUTOMATIC, "0"),
             (queue::AGENTS_AT_ONCE, "1"),
         ],
@@ -145,6 +149,7 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
     assert!(s.notify_mac);
     assert!(!s.auto_update);
     assert!(s.keep_awake);
+    assert!(s.chimes);
     assert!(s.automatic);
 }
 
@@ -175,6 +180,7 @@ struct Form {
     notify_mac: bool,
     auto_update: bool,
     keep_awake: bool,
+    chimes: bool,
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
@@ -196,6 +202,7 @@ impl Form {
             notify_mac: false,
             auto_update: true,
             keep_awake: true,
+            chimes: true,
             tailnet_sharing: true,
             agents_at_once: 3,
             working_trees_total: 10,
@@ -220,6 +227,7 @@ impl Form {
             self.notify_mac,
             self.auto_update,
             self.keep_awake,
+            self.chimes,
             self.tailnet_sharing,
             self.agents_at_once,
             self.working_trees_total,
@@ -278,6 +286,7 @@ fn save_settings_saves_every_setting() {
         (notify::MAC, "false"),
         (update::AUTO, "true"),
         (awake::KEY, "true"),
+        (CHIMES, "true"),
         (queue::AGENTS_AT_ONCE, "3"),
         (queue::WORKING_TREES_TOTAL, "10"),
         (queue::WORKER_TREES, "6"),
@@ -301,6 +310,7 @@ fn save_settings_saves_the_other_choices() {
         notify_mac: true,
         auto_update: false,
         keep_awake: false,
+        chimes: false,
         tailnet_sharing: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
@@ -322,6 +332,7 @@ fn save_settings_saves_the_other_choices() {
         (notify::MAC, "true"),
         (update::AUTO, "false"),
         (awake::KEY, "false"),
+        (CHIMES, "false"),
         (remote::SHARING, "false"),
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),

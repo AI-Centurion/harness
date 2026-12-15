@@ -13,6 +13,7 @@ import { queueLayout, usePhoneDrawers } from "./app/usePhoneDrawers";
 import { useSessions } from "./app/useSessions";
 import { useProjectDrag } from "./app/useProjectDrag";
 import { useWaiting } from "./app/useWaiting";
+import { setChimesOn } from "./app/useChimes";
 import { type Swept, usePrSweep } from "./app/usePrSweep";
 import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
@@ -349,6 +350,7 @@ export default function App() {
     invoke<Settings>("get_settings").then((s) => {
       setRelevantPrsOnly(s.relevant_prs_only);
       setPersonas(workPersonas(s.personas.personas));
+      setChimesOn(s.chimes);
     }, () => {});
     // The per-project ids of the "Only Relevant PRs" menu switch this setting replaced.
     try {
