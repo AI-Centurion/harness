@@ -329,20 +329,36 @@ pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), S
 
 /// Deletes the token from the Keychain and the name from the list. Refused while a project uses the account.
 pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
+    refuse_if_in_use(c, name)?;
+    delete_secret(name, kind(c, name)?)?;
+    if paused(c)?.iter().any(|n| n == name) {
+        set_paused(c, name, false)?;
+    }
+    set_kind(c, name, None)?;
+    let list: Vec<String> = names(c)?.into_iter().filter(|n| n != name).collect();
+    save_names(c, &list)
+}
+
+/// An error naming the projects, archived ones included, that run on account `name`; Ok when none do.
+fn refuse_if_in_use(c: &Connection, name: &str) -> Result<(), String> {
     let users: Vec<String> = db::list_projects(c, true)?
         .into_iter()
         .filter(|p| p.account.as_deref() == Some(name))
         .map(|p| p.name)
         .collect();
-    if !users.is_empty() {
-        return Err(format!(
-            "{} use{} this account. Switch {} to another account in the project's settings first.",
-            users.join(", "),
-            if users.len() == 1 { "s" } else { "" },
-            if users.len() == 1 { "it" } else { "them" },
-        ));
+    if users.is_empty() {
+        return Ok(());
     }
-    let kind = kind(c, name)?;
+    Err(format!(
+        "{} use{} this account. Switch {} to another account in the project's settings first.",
+        users.join(", "),
+        if users.len() == 1 { "s" } else { "" },
+        if users.len() == 1 { "it" } else { "them" },
+    ))
+}
+
+/// Deletes account `name`'s secret from the Keychain. A secret already gone counts as deleted.
+fn delete_secret(name: &str, kind: Kind) -> Result<(), String> {
     let out = Command::new(security())
         .args(["delete-generic-password", "-s", kind.service(), "-a", name])
         .stdin(Stdio::null())
@@ -352,12 +368,7 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
     if !out.status.success() && out.status.code() != Some(44) {
         return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
     }
-    if paused(c)?.iter().any(|n| n == name) {
-        set_paused(c, name, false)?;
-    }
-    set_kind(c, name, None)?;
-    let list: Vec<String> = names(c)?.into_iter().filter(|n| n != name).collect();
-    save_names(c, &list)
+    Ok(())
 }
 
 /// The account's token or API key, read from the Keychain; an error naming the account if it is not there.

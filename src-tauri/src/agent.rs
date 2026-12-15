@@ -64,12 +64,17 @@ pub fn start(name: &str, folder: &str, login: &Login, command: &str, first: Opti
     let script = compose_claude_script(&dir, command)?;
     let mut child = prepare_claude_process(&script, folder, login, &handle).spawn().map_err(|e| format!("Could not start claude: {e}"))?;
     std::fs::write(dir.join("pid"), child.id().to_string()).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("account"), &login.account).map_err(|e| e.to_string())?;
-    let kind = serde_json::to_string(&login.kind).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("kind"), kind).map_err(|e| e.to_string())?;
+    write_login(&dir, login)?;
     // Reaped here, so an ended agent is not left a zombie that `alive` would count.
     std::thread::spawn(move || child.wait());
     Ok(handle)
+}
+
+/// Notes in `dir` the account and kind the agent runs on, for `account` and `kind` to read back.
+fn write_login(dir: &Path, login: &Login) -> Result<(), String> {
+    std::fs::write(dir.join("account"), &login.account).map_err(|e| e.to_string())?;
+    let kind = serde_json::to_string(&login.kind).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("kind"), kind).map_err(|e| e.to_string())
 }
 
 /// Starts the inbox afresh: `initialize`, then `first` as a user message if given.
