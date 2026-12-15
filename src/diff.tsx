@@ -480,7 +480,7 @@ function PullRequestPage({ project, name, cwd, number, workers, production, mult
           <PinnedFacts facts={facts} unpinned={unpinned} />
         </header>
         {description && <div className="pr-description">{description}</div>}
-        <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName }} />
+        <DiffFiles files={files} source={{ cwd, head: pr.headRefOid, base: pr.baseRefName, number }} />
       </div>
       {requestDialog.open && (
         <RequestChangesDialog project={project} cwd={cwd} number={number} reference={ref} holder={holder} request={request} onSent={onSent} onClose={requestDialog.close} />
@@ -984,8 +984,9 @@ function CheckRunsRow({ runs, elapsed }: { runs: Run[]; elapsed: string }) {
   );
 }
 
-// Where a file's whole content comes from: the repository's folder, the pull request's head commit and its base branch.
-type FileSource = { cwd: string; head: string; base: string };
+// Where a file's whole content comes from: the repository's folder, the pull request's head commit and its base branch,
+// and the pull request's number, which a branch's file has none of.
+type FileSource = { cwd: string; head: string; base: string; number?: number };
 
 const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 const isImage = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path);
@@ -1093,10 +1094,37 @@ function FileChanges({ f, source }: { f: DiffFile; source: FileSource }) {
   if (f.binary && isImage(f.path)) return <ImageChanges f={f} source={source} />;
   if (f.binary) return <p className="muted diff-note">Binary file, not shown.</p>;
   if (f.lines.length === 0 && f.left === 0) return <p className="muted diff-note">No changes to the text.</p>;
+  // Keyed on the head commit, so a push drops lines loaded from the commit before.
+  if (f.left > 0 && source.number !== undefined) return <CappedChanges key={source.head} f={f} source={source} number={source.number} />;
   return (
     <>
       {f.lines.length > 0 && <DiffBody f={f} />}
       {f.left > 0 && <p className="muted diff-note">{f.left} more lines not shown.</p>}
+    </>
+  );
+}
+
+// A file of the pull request's view drawn only in part (src-tauri/src/git.rs `parse_diff`'s caps), with a button that
+// loads its whole diff (`pull_request_file_diff`) in place of the part.
+function CappedChanges({ f, source, number }: { f: DiffFile; source: FileSource; number: number }) {
+  const [whole, setWhole] = useState<{ file: DiffFile | null } | { error: string } | "loading" | null>(null);
+  const load = () => {
+    setWhole("loading");
+    invoke<{ file: DiffFile | null }>("pull_request_file_diff", { cwd: source.cwd, number, path: f.path }).then(setWhole, (e) => setWhole({ error: String(e) }));
+  };
+  if (whole && typeof whole === "object" && "file" in whole) {
+    return whole.file ? <FileChanges f={whole.file} source={source} /> : <p className="muted diff-note">The pull request no longer changes this file.</p>;
+  }
+  const label = f.lines.length > 0 ? `Show ${plural(f.left, "more line", "more lines")}` : "Load diff";
+  return (
+    <>
+      {f.lines.length > 0 && <DiffBody f={f} />}
+      <p className="diff-note diff-more">
+        <button disabled={whole === "loading"} onClick={load}>
+          {whole === "loading" ? "Loading…" : label}
+        </button>
+        {whole && typeof whole === "object" && <span className="error">Could not load the diff: {whole.error}</span>}
+      </p>
     </>
   );
 }

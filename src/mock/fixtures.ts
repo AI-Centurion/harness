@@ -127,7 +127,20 @@ export const compactedLog: Entry[] = [
   { key: "b1:0", time: "2026-12-01T11:20:12Z", kind: "tool", name: "Bash", arg: "npm test" },
 ];
 
-// The pull request page's view of `pr` (commands/prs.rs `pull_request_diff`): open, mergeable, with one changed file.
+type DiffFile = PullRequestDiff["files"][number];
+
+// An added file of 125 lines, drawn up to its first `drawn` lines (one is the hunk header); the rest count as `left`, as
+// src-tauri/src/git.rs `parse_diff` leaves out the lines past its caps. Undrawn, it is the whole file
+// (`pull_request_file_diff`).
+export const makeCappedFile = (drawn?: number): DiffFile => {
+  const lines: DiffFile["lines"] = [{ kind: "hunk", text: "@@ -0,0 +1,125 @@" }];
+  for (let n = 1; n <= 125; n++) lines.push({ kind: "add", text: `+export const field${n} = "field_${n}";`, new: n });
+  const shown = lines.slice(0, drawn);
+  return { path: "src/generated/schema.ts", from: "src/generated/schema.ts", status: "added", binary: false, add: 125, del: 0, lines: shown, left: lines.length - shown.length };
+};
+
+// The pull request page's view of `pr` (commands/prs.rs `pull_request_diff`): open, mergeable, with a changed file and
+// an added one drawn in part.
 export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {}): PullRequestDiff => ({
   number: pr.number,
   title: pr.title,
@@ -164,6 +177,7 @@ export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {})
         { kind: "ctx", text: "export { x };", old: 2, new: 2 },
       ],
     },
+    makeCappedFile(6),
   ],
   commits: [],
   ...over,
