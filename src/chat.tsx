@@ -10,9 +10,13 @@ import { Markdown } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
-import { QUEUE_LINK, usePhone } from "./util";
+import { openLink, QUEUE_LINK, usePhone } from "./util";
 
-export type DeliveryLine = { id: number; session_id: string; transcript: string; conversation: string; entries: number; last_time: string };
+// What the main pane can show and Deliver can give Claude (commands/shared/panes.rs). `log` and `assistant` are
+// conversations, delivered a line at a time; the others are delivered whole, each delivery replacing the last.
+export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics";
+// `link`: the queue item or pull request the delivery was of, where it has one.
+export type DeliveryLine = { id: number; kind: PaneKind; key: string; name: string; link: string | null; entries: number; last_time: string };
 export type ChatMessage = {
   id: number;
   // A Tailscale login, `owner` or `claude`.
@@ -23,8 +27,8 @@ export type ChatMessage = {
   kind: "message" | "claude" | "delivery" | "withdrawn";
   delivery: DeliveryLine | null;
 };
-// A conversation Claude has, up to `last_time`.
-export type Holding = { session_id: string; transcript: string; conversation: string; last_time: string };
+// A pane Claude has: a conversation up to `last_time`, or anything else as it was at `last_time`.
+export type Holding = { kind: PaneKind; key: string; name: string; last_time: string };
 export type Invite = { login: string; name: string; added_at: string };
 // `sharing`: the owner has not switched sharing off in Settings.
 export type Chat = { messages: ChatMessage[]; holdings: Holding[]; invites: Invite[]; sharing: boolean };
@@ -52,21 +56,39 @@ export function useChat() {
 // A guest always has the chat; the owner has it unless they switched sharing off in Settings.
 export const chatShown = (me: Whoami, chat: Chat) => isReadOnly(me) || chat.sharing;
 
-// The conversation the main pane shows, which Deliver gives Claude and which Send to Claude types into.
-export type ShownLog = { sessionId: string; transcript: string; name: string; pane: string | null };
-export const ShownLogContext = createContext<[ShownLog | null, (log: ShownLog | null) => void]>([null, () => {}]);
-export const useShownLog = () => useContext(ShownLogContext)[0];
+// What the main pane shows, which Deliver gives Claude: `key` names it to the back end (panes.rs), `name` to people,
+// and `pane` is the tmux pane of a conversation's agent, which Send to Claude types into.
+export type ShownPane = { kind: PaneKind; key: string; name: string; pane: string | null };
+export const ShownPaneContext = createContext<[ShownPane | null, (shown: ShownPane | null) => void]>([null, () => {}]);
+export const useShownPane = () => useContext(ShownPaneContext)[0];
 
-// Tells the chat that `log` is shown, until it is not.
-export function useShowLog(log: ShownLog | null) {
-  const set = useContext(ShownLogContext)[1];
-  const key = log && JSON.stringify(log);
+// Tells the chat that `shown` is shown, until it is not.
+export function useShowPane(shown: ShownPane | null) {
+  const set = useContext(ShownPaneContext)[1];
+  const key = shown && JSON.stringify(shown);
   useEffect(() => {
     if (!key) return;
-    set(JSON.parse(key) as ShownLog);
+    set(JSON.parse(key) as ShownPane);
     return () => set(null);
   }, [key]);
 }
+
+// The key of a conversation's log: its session, and its transcript where that differs (panes.rs log_key).
+export const logKey = (sessionId: string, transcript: string) => (sessionId === transcript ? sessionId : `${sessionId}/${transcript}`);
+const LOG_KINDS: PaneKind[] = ["log", "assistant"];
+
+// How a delivery line names what was delivered, before its name.
+export const KIND_WORDS: Record<PaneKind, string> = {
+  log: "the conversation",
+  assistant: "the conversation",
+  brief: "the item",
+  archived: "the archived item",
+  pr: "the pull request",
+  "branch-diff": "the branch's changes to",
+  file: "the file",
+  artifact: "the artifact",
+  metrics: "the metrics of",
+};
 
 // A delivery line's link: App opens the conversation (useNotificationTargets).
 export const CONVERSATION_LINK_EVENT = "harness-conversation-link";
@@ -167,8 +189,8 @@ function useChatHeight(project: string) {
   return { height, setHeight, save };
 }
 
-// Where a link in the chat leads: `queue` for an item, `conversation` for a delivered conversation.
-export type ChatLeave = "queue" | "conversation";
+// Where a link in the chat leads: `queue` for an item, `pane` for anything else delivered (a conversation, a pull request).
+export type ChatLeave = "queue" | "pane";
 
 // `drawer`: a drawer from the right, not under the queue. Under the queue, `project` is the project whose queue it is: the
 // chat's open state and height are kept for it.
@@ -176,7 +198,7 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   const me = useMe();
   const phone = usePhone();
   const owner = !isReadOnly(me);
-  const shown = useShownLog();
+  const shown = useShownPane();
   const people = chatPeople(me, chat.invites);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -206,8 +228,8 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
       setBusy(false);
     }
   }
-  const deliver = () => shown && run(() => invoke("deliver_to_claude", { sessionId: shown.sessionId, transcript: shown.transcript, conversation: shown.name }));
-  const withdraw = (h: Holding) => run(() => invoke("withdraw_delivery", { sessionId: h.session_id, transcript: h.transcript }));
+  const deliver = () => shown && run(() => invoke("deliver_to_claude", { kind: shown.kind, key: shown.key, name: shown.name }));
+  const withdraw = (h: Holding) => run(() => invoke("withdraw_delivery", { kind: h.kind, key: h.key }));
   const forward = (m: ChatMessage) => shown?.pane && run(() => invoke("send_chat_to_claude", { id: m.id, pane: shown.pane }));
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -216,8 +238,8 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   }
   function leave(e: MouseEvent) {
     const a = (e.target as Element).closest("a");
-    if (a?.dataset.conversation) onLeave?.("conversation");
-    else if (a?.getAttribute("href")?.startsWith(QUEUE_LINK)) onLeave?.("queue");
+    if (a?.getAttribute("href")?.startsWith(QUEUE_LINK)) onLeave?.("queue");
+    else if (a?.dataset.pane) onLeave?.("pane");
   }
 
   return (
@@ -243,14 +265,17 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
       </header>
       <Fold open={open} id="chat-body">
         <div className="chat-claude-bar">
-          <button className="chat-deliver" disabled={!shown || busy} title={shown ? undefined : "Open a conversation to deliver it"} onClick={deliver}>
-            {phone ? "Deliver this conversation to Claude" : "Deliver pane contents to Claude"}
+          <button className="chat-deliver" disabled={!shown || busy} title={shown ? undefined : "Open a conversation, item, pull request or file to deliver it"} onClick={deliver}>
+            {phone ? "Deliver this to Claude" : "Deliver pane contents to Claude"}
           </button>
           {chat.holdings.length > 0 && <span className="muted">Claude has:</span>}
           {chat.holdings.map((h) => (
-            <span key={`${h.session_id} ${h.transcript}`} className="chat-holding">
-              {h.conversation} <span className="muted">to {hhmm(h.last_time)}</span>
-              <button aria-label={`Withdraw ${h.conversation} from Claude`} disabled={busy} onClick={() => withdraw(h)}>
+            <span key={`${h.kind} ${h.key}`} className="chat-holding">
+              {h.name}{" "}
+              <span className="muted">
+                {LOG_KINDS.includes(h.kind) ? "to" : "at"} {hhmm(h.last_time)}
+              </span>
+              <button aria-label={`Withdraw ${h.name} from Claude`} disabled={busy} onClick={() => withdraw(h)}>
                 ×
               </button>
             </span>
@@ -282,20 +307,13 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   );
 }
 
-function ChatLine({ m, tone, owner, ownerName, shown, busy, onForward }: { m: ChatMessage; tone: string; owner: boolean; ownerName: string; shown: ShownLog | null; busy: boolean; onForward: () => void }) {
+function ChatLine({ m, tone, owner, ownerName, shown, busy, onForward }: { m: ChatMessage; tone: string; owner: boolean; ownerName: string; shown: ShownPane | null; busy: boolean; onForward: () => void }) {
   const name = <span className={`chat-name tone-${tone}`}>{m.name}</span>;
   if (m.kind === "delivery" || m.kind === "withdrawn") {
     const d = m.delivery;
-    const link = d ? (
-      <a href="#" data-conversation={d.session_id} onClick={(e) => (e.preventDefault(), openConversation(d.session_id))}>
-        {d.conversation}
-      </a>
-    ) : (
-      "a conversation"
-    );
     return (
       <li className="chat-line chat-delivery">
-        {name} {m.kind === "delivery" ? "delivered" : "withdrew"} {link} {m.kind === "delivery" ? "to" : "from"} Claude · {hhmm(m.at)}
+        {name} {m.kind === "delivery" ? "delivered" : "withdrew"} {d ? <>{KIND_WORDS[d.kind]} <DeliveryLink d={d} /></> : "a pane"} {m.kind === "delivery" ? "to" : "from"} Claude · {hhmm(m.at)}
       </li>
     );
   }
@@ -319,6 +337,24 @@ function ChatLine({ m, tone, owner, ownerName, shown, busy, onForward }: { m: Ch
         ))}
     </li>
   );
+}
+
+// What a delivery line names: a conversation opens in its pane, an item or pull request at its link, anything else is
+// only named.
+function DeliveryLink({ d }: { d: DeliveryLine }) {
+  if (d.kind === "log")
+    return (
+      <a href="#" data-pane={d.key} onClick={(e) => (e.preventDefault(), openConversation(d.key.split("/")[0]))}>
+        {d.name}
+      </a>
+    );
+  if (d.link)
+    return (
+      <a href={d.link} data-pane={d.key} onClick={(e) => (e.preventDefault(), openLink(d.link!, e.metaKey))}>
+        {d.name}
+      </a>
+    );
+  return <>{d.name}</>;
 }
 
 // The chat's state for App: the chat itself, whether it shows, its drawer, its unread count, and the Back to chat button

@@ -4,6 +4,7 @@ import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, ty
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
+import { useShowPane } from "./chat";
 import type { ChatStarter } from "./diff";
 import type { OpenArchived } from "./metrics";
 
@@ -1467,6 +1468,7 @@ function BriefView({
 }) {
   const revision = useRevision(item, call);
   const brief = useBrief(item);
+  useShowPane({ kind: "brief", key: String(item.id), name: itemTitle(item), pane: null });
   return (
     <div className="brief">
       <h2>{itemTitle(item)}</h2>

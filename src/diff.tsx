@@ -3,6 +3,7 @@ import { invoke } from "./transport";
 import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDialogButton, useDraft, usePoll, useRefocus, workOn } from "./util";
 import { AgentIcon, CodeIcon, DocumentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
 import { NewItemDialog } from "./queue";
+import { useShowPane } from "./chat";
 import { highlight, lowlight, Markdown, RepoImage } from "./markdown";
 
 // One pull request with its diff parsed into files, as `pull_request_diff` returns it.
@@ -391,6 +392,8 @@ function DiffView(props: DiffViewProps) {
   const flow = useMergeFlow(props.cwd, props.number, props.onMerged);
   const { fetched, pr, refreshError } = usePullRequest(props.cwd, props.number, flow.merge === "waiting", flow.reload);
   usePendingMerge(flow, fetched);
+  const title = pr && typeof pr === "object" ? `${pr.title} (#${props.number})` : `#${props.number}`;
+  useShowPane({ kind: "pr", key: `${props.cwd}#${props.number}`, name: title, pane: null });
   if (pr === null) return <p className="muted">Loading…</p>;
   if (typeof pr === "string") return <p className="muted">{pr}</p>;
   if (flow.merged) return <MergedNote note={flow.mergeNote} onClose={props.onMerged} />;
@@ -1127,6 +1130,7 @@ type BranchFile = { base: string; head: string; file: DiffFile | null };
 // pull request page.
 function BranchFileDiff({ cwd, branch, path, from }: { cwd: string; branch: string; path: string; from?: string }) {
   const [answer, setAnswer] = useState<BranchFile | string | null>(null);
+  useShowPane({ kind: "branch-diff", key: `${cwd}\n${branch}\n${from ?? ""}\n${path}`, name: `${baseName(path)} on ${branch}`, pane: null });
   useEffect(() => {
     let live = true;
     setAnswer(null);

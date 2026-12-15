@@ -421,7 +421,7 @@ export function MainPane({ chatButton, navButtonRef, navOpen, openNav, setSideba
           onSent={showTerminal}
         />
       );
-    if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} />;
+    if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} />;
     if (view?.pr !== undefined)
       return view.cwd ? (
         <DiffView

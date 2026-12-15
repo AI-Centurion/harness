@@ -5,7 +5,7 @@ import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { AUTO, DevicePrompt } from "./dialogs";
 import { isReadOnly, MeContext, useWhoami } from "./sharing";
-import { ChatButton, ChatDrawer, ChatSidebarButton, SharedChat, type ShownLog, ShownLogContext, useSharedChat } from "./chat";
+import { ChatButton, ChatDrawer, ChatSidebarButton, SharedChat, type ShownPane, ShownPaneContext, useSharedChat } from "./chat";
 import { ReadOnlyBanner } from "./readonly";
 import { type Open, readOpen, useQueueState } from "./app/useQueueState";
 import { useOptimisticCall } from "./app/useOptimisticCall";
@@ -617,7 +617,7 @@ export default function App() {
     else setQueueWidth((w) => (w < QUEUE_BREAKS.hide ? 500 : w));
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#chat .chat-send input")?.focus());
   }
-  const shownLog = useState<ShownLog | null>(null);
+  const shownPane = useState<ShownPane | null>(null);
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
   // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
   const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });
@@ -685,7 +685,7 @@ export default function App() {
   const readOnly = isReadOnly(me);
   return (
     <MeContext.Provider value={me}>
-    <ShownLogContext.Provider value={shownLog}>
+    <ShownPaneContext.Provider value={shownPane}>
     {readOnly && <ReadOnlyBanner me={me} />}
     <div
       className={["app", readOnly && "read-only", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
@@ -741,7 +741,7 @@ export default function App() {
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
       <DevicePrompt me={me} />
     </div>
-    </ShownLogContext.Provider>
+    </ShownPaneContext.Provider>
     </MeContext.Provider>
   );
 }

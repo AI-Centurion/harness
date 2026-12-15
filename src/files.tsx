@@ -5,6 +5,7 @@ import { CopyIcon } from "./CopyIcon";
 import { usePoll } from "./util";
 import { highlight, lowlight, Markdown } from "./markdown";
 import { RequestDialog } from "./diff";
+import { useShowPane } from "./chat";
 
 export type DirEntry = { name: string; path: string; dir: boolean };
 
@@ -177,8 +178,9 @@ function artifactCall(cmd: string, args: Record<string, unknown>) {
 
 // An artifact's claude.ai page: a native webview (see open_artifact in main.rs) laid over this placeholder. It draws
 // above all HTML, so it hides while a dialog or menu is open, and when the view changes.
-export function ArtifactView({ url }: { url: string }) {
+export function ArtifactView({ url, name }: { url: string; name: string }) {
   const box = useRef<HTMLDivElement>(null);
+  useShowPane({ kind: "artifact", key: url, name, pane: null });
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const el = box.current!;
@@ -244,6 +246,7 @@ function CopyFileButton({ text }: { text: string }) {
 
 export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: string; path: string; name: string; project: string; tree?: boolean; onSent: () => void }) {
   const [file] = usePoll<{ text: string; truncated: boolean }>(tree ? "read_file" : "read_markdown", cwd, true, 2000, undefined, path, 0, project);
+  useShowPane({ kind: "file", key: tree ? `tree\n${project}\n${path}` : `md\n${cwd}\n${path}`, name, pane: null });
   const [asking, setAsking] = useState(false);
   // Focus returns here when the dialog closes; WebKit does not focus a button on click, so it is not
   // read from document.activeElement.
