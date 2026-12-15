@@ -1757,8 +1757,9 @@ fn kept_worktree(legacy: Option<String>, prs: &[db::MergedPr]) -> Option<String>
     legacy.or_else(|| prs.first().and_then(|pr| pr.worktree.clone()).filter(|_| prs.iter().all(|pr| pr.worktree.is_some())))
 }
 
-/// The first message of `item`'s worker, which Harness writes, so it starts with `tmux::HORSE`: where it works, whether it resumes an earlier worker's tree, the open pull
-/// request it works on and the checks that failed there, then `brief`, the item's own text and its images.
+/// The first message of `item`'s worker, starting with `tmux::HORSE` because Harness writes it: where it works, whether
+/// it resumes an earlier worker's tree, the open pull request it works on and the checks that failed there, then
+/// `brief`, the item's own text and its images.
 fn worker_prompt(item: &QueueItem, folder: &str, branch: &str, worktree: &str, report: &Path, resumed: bool, brief: &str) -> String {
     let id = item.id;
     let mut prompt = format!("{}Main checkout: {folder}\nItem number: {id}\nBranch: {branch}\nWorking tree: {worktree}\nReport file: {}\n", tmux::HORSE, report.display());
