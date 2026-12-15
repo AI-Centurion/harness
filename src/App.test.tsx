@@ -1234,7 +1234,7 @@ test("where the queue is a drawer, the sidebar's Chat button opens the queue", (
 test("with no project open, the sidebar's Chat button opens the chat as a drawer", async () => {
   serve({ projects: [project("p1", "Alpha")], chat: CHAT });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Chat, 3 unread" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 3 unread" }));
   expect(document.getElementById("chat")!.className).toBe("chat drawer");
   expect(document.querySelector("#queue #chat")).toBeNull();
 });
@@ -1265,7 +1265,7 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     select("p1");
     serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, chat: CHAT });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Chat, 4 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 4 unread" }));
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();
@@ -1275,11 +1275,11 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     expect(document.getElementById("chat")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to chat" }));
     expect(document.getElementById("chat")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Collaborate" })).toBeTruthy();
   } finally {
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }
 });
 
 // The sidebar's Chat button, not the heading of the chat under the queue, which has the same name.
-const sidebarChat = () => screen.getAllByRole("button", { name: "Chat" }).find((b) => b.classList.contains("chat-sidebar-open"))!;
+const sidebarChat = () => screen.getAllByRole("button", { name: "Collaborate" }).find((b) => b.classList.contains("chat-sidebar-open"))!;

@@ -1,6 +1,6 @@
 // The chat the owner shares with the people they invite, and the Claude in it, which reads only the conversations
 // someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, and a drawer on the
-// phone or where no queue shows; the sidebar's Chat button or the phone's top bar opens it.
+// phone or where no queue shows; the sidebar's Collaborate button or the phone's top bar opens it.
 import { createContext, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { InviteDialog } from "./dialogs";
@@ -148,11 +148,11 @@ export function useChatUnread(chat: Chat, me: Whoami, open: boolean) {
   return open ? 0 : chat.messages.filter((m) => m.id > seen && m.author !== me.login).length;
 }
 
-// The sidebar's Chat button, beside Settings, with the number of unread messages.
+// The sidebar's Collaborate button, beside Settings, with the number of unread messages.
 export function ChatSidebarButton({ unread, onOpen }: { unread: number; onOpen: () => void }) {
   return (
-    <button className="chat-sidebar-open" aria-label={unread ? `Chat, ${unread} unread` : "Chat"} aria-controls="chat" onClick={onOpen}>
-      <TalkIcon /> Chat
+    <button className="chat-sidebar-open" aria-label={unread ? `Collaborate, ${unread} unread` : "Collaborate"} aria-controls="chat" onClick={onOpen}>
+      <TalkIcon /> Collaborate
       {unread > 0 && <span className="chat-unread">{unread}</span>}
     </button>
   );
@@ -161,7 +161,7 @@ export function ChatSidebarButton({ unread, onOpen }: { unread: number; onOpen: 
 // The phone's top-bar button that opens the chat drawer, with the number of unread messages.
 export function ChatButton({ unread, open, onOpen }: { unread: number; open: boolean; onOpen: () => void }) {
   return (
-    <button className="chat-open-button" aria-label={unread ? `Chat, ${unread} unread` : "Chat"} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
+    <button className="chat-open-button" aria-label={unread ? `Collaborate, ${unread} unread` : "Collaborate"} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
       <TalkIcon />
       {unread > 0 && <span className="chat-unread">{unread}</span>}
     </button>
@@ -243,10 +243,10 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   }
 
   return (
-    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Chat" style={height && !drawer && open ? { height } : undefined}>
-      {!drawer && open && <ResizeHandle label="Chat height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
+    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" style={height && !drawer && open ? { height } : undefined}>
+      {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head">
-        <h2>{drawer ? "Chat" : <button aria-expanded={open} aria-controls="chat-body" onClick={fold.toggle}>Chat</button>}</h2>
+        <h2>{drawer ? "Collaborate" : <button aria-expanded={open} aria-controls="chat-body" onClick={fold.toggle}>Collaborate</button>}</h2>
         <ul className="chat-people">
           {people.map((p) => (
             <li key={p.login} className={`chat-chip tone-${p.tone}`}>
