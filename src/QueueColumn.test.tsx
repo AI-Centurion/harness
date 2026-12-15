@@ -1343,7 +1343,7 @@ test("a drop into Overnight does not move the item when marking it overnight fai
 
 // The column as the app runs it: its items, call and busy state from useQueueState, over the mocked back end.
 function Connected() {
-  const q = useQueueState({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
+  const q = useQueueState({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
   return <QueueColumn {...props()} items={q.queueHere} error={q.queueError ?? q.queueListError} paused={q.queuePaused} limit={q.queueLimit} call={q.queueCall} busy={q.queueBusy} />;
 }
 

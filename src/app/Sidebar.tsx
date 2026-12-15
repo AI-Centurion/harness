@@ -72,7 +72,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   setSelectedId: Setter<string | null>;
   view: View | null;
   setView: Setter<View | null>;
-  restoreView: (id: string, over?: boolean) => void;
+  restoreView: (id: string) => void;
   viewLoading: MutableRefObject<string | null>;
   briefId: Q["briefId"];
   setBriefId: Q["setBriefId"];
