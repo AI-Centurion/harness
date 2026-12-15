@@ -207,6 +207,9 @@
 .queue-item > .gutter {
   right: 100%;
   left: auto;
+  flex-direction: column; /* red above blue */
+  align-items: center;
+  gap: 4px;
   margin-right: 8px; /* the 4px border and a 4px gap */
 }
 
