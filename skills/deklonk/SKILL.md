@@ -63,10 +63,50 @@ user which line blocked it.
 
 ## 4. Mutate (test files only)
 
-Run `mutator --max-workers 1 --mutate-all <file>` for each file holding a target (always
-one worker: the default builds once per core and runs out of memory). Kill each survivor
-in a target by asserting the exact value, count or error. Afterwards `git status` shows
-no modified production file.
+**Test command.** Every mutant runs the test command once, so give `mutator` one that runs
+only the tests covering the targets: the tests step 3 wrote, plus the existing tests that
+call a target. For example:
+
+- Go: `go test -count=1 -failfast -run '^(TestFoo|TestBar)$' ./internal/pkg/`
+- vitest: `npx vitest run src/foo.test.ts src/bar.test.ts`
+- cargo: `cargo test foo::tests::` (a test-name filter)
+
+Before mutating, check that this command alone covers each target 100%, the gate step 3
+uses. Run it with coverage and read each target's lines:
+
+- Go: `go test -count=1 -run '<same names>' -coverprofile=/tmp/deklonk.out ./internal/pkg/ && go tool cover -func=/tmp/deklonk.out`
+- vitest: `npx vitest run <same files> --coverage --coverage.include=<target file> --coverage.reporter=text`
+- cargo: `cargo llvm-cov --show-missing-lines -- <same filter>`
+
+If a target line is missed, widen the command (more test names or files) until none
+is. A narrower test set can only let more mutants survive, never kill one the full suite
+would not, so no gate gets weaker.
+
+**First run** for each file holding a target, with `<test command>` in single quotes:
+
+    mutator --max-workers 1 --mutate-all --test-command '<test command>' <file>
+
+**Survivors.** A survivor in a target may be killed by a test outside the narrow
+command. Run its line once with the full suite (no `--test-command`) before writing a
+test for it:
+
+    mutator --max-workers 1 --lines <n>[,<n>...] <file>
+
+Kill each mutant that still survives by asserting the exact value, count or error, then
+**rerun** without `--mutate-all`:
+
+    mutator --max-workers 1 --test-command '<test command>' <file>
+
+Repeat survivors and rerun until none is left in a target. `--mutate-all` belongs on
+the first run only: it tests again every mutant earlier runs already killed. Without it,
+`mutator` reruns only the survivors and the sites in functions whose text changed.
+
+One worker, not the default of one per core: each worker builds the project in its own
+directory, so one per core ran out of memory
+([#493](https://github.com/codeallthethingz/harness-harness/pull/493)), and on a Rust
+crate two workers took twice as long as one.
+
+Afterwards `git status` shows no modified production file.
 
 **Gate:** every mutant in each target killed. Commit.
 
@@ -78,7 +118,14 @@ Other functions in the file are out of scope. Behaviour stays byte-identical; te
 after each extraction and are frozen for this commit. Record bugs found for the PR and
 leave them.
 
-Rerun `mutator --max-workers 1`; kill any new survivor in a separate test-only commit.
+Rerun `mutator` on each file you changed, without `--mutate-all`, using the test command
+from step 4 (widened if an extracted function's lines are not covered by it):
+
+    mutator --max-workers 1 --test-command '<test command>' <file>
+
+This tests only the survivors and the sites in functions whose text changed, which
+includes every extracted function. Treat a new survivor as in step 4: one full-suite run
+of its line, then a test. Kill it in a separate test-only commit.
 
 **Gate:** every touched or new function under 10 at 100% coverage; tests pass; no test
 file changed in the refactor commit.
