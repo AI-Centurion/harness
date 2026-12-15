@@ -1,7 +1,7 @@
 // The chat the owner shares with the people they invite, and the Claude in it, which reads only the conversations
 // someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, and a drawer on the
 // phone or where no queue shows; the sidebar's Collaborate button or the phone's top bar opens it.
-import { createContext, type FormEvent, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type FormEvent, type MouseEvent, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
@@ -376,27 +376,37 @@ function EndChatDialog({ onEnd, onClose }: { onEnd: () => Promise<boolean>; onCl
   );
 }
 
+// A dialog's call to the back end: while it runs `busy`; when it works, `done` and the dialog closes; when it fails,
+// the dialog stays open with the `error`.
+function useDialogCall(dialog: RefObject<HTMLDialogElement | null>, done: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function call(cmd: string, args: Record<string, unknown>) {
+    setBusy(true);
+    try {
+      await invoke(cmd, args);
+      done();
+      dialog.current?.close();
+    } catch (err) {
+      setError(String(err));
+      setBusy(false);
+    }
+  }
+  return { busy, error, call };
+}
+
 // The question put to a vote, its choices, which start as two empty rows, and the time limit. It stays open with the
 // error when the vote cannot start.
 function StartVoteDialog({ m, onStarted, onClose }: { m: ChatMessage; onStarted: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [choices, setChoices] = useState(["", ""]);
   const [minutes, setMinutes] = useState("5");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, call } = useDialogCall(dialog, onStarted);
   useEffect(() => dialog.current?.showModal(), []);
   const ready = choices.every((c) => c.trim()) && Number(minutes) >= 1;
-  async function start(e: FormEvent) {
+  function start(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    try {
-      await invoke("start_vote", { messageId: m.id, choices, minutes: Number(minutes) });
-      onStarted();
-      dialog.current?.close();
-    } catch (err) {
-      setError(String(err));
-      setBusy(false);
-    }
+    call("start_vote", { messageId: m.id, choices, minutes: Number(minutes) });
   }
   return (
     <dialog ref={dialog} className="connect vote-start" aria-labelledby="vote-start-title" onClose={onClose}>
@@ -456,20 +466,9 @@ export function VotePopup({ chat, reload }: { chat: Chat; reload: () => void }) 
 
 function VoteDialog({ vote, onVoted, onClose }: { vote: OpenVote; onVoted: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, call } = useDialogCall(dialog, onVoted);
   useEffect(() => dialog.current?.showModal(), []);
-  async function cast(choice: string) {
-    setBusy(true);
-    try {
-      await invoke("cast_vote", { voteId: vote.id, choice });
-      onVoted();
-      dialog.current?.close();
-    } catch (err) {
-      setError(String(err));
-      setBusy(false);
-    }
-  }
+  const cast = (choice: string) => call("cast_vote", { voteId: vote.id, choice });
   return (
     <dialog ref={dialog} className="connect vote-popup" aria-labelledby="vote-title" onClose={onClose}>
       <h2 id="vote-title">{vote.name} asks you to vote</h2>

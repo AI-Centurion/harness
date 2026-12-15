@@ -1,6 +1,6 @@
 // The shared chat (chat.tsx): its helpers, its polling, the desktop and phone views for the owner and for a guest,
 // and every call it makes, with Tauri's back end mocked.
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -24,10 +24,15 @@ import {
   logKey,
   useShowPane,
   useShownPane,
+  VOTE_EVENT,
+  VotePopup,
+  looksLikeQuestion,
+  votes,
   withQueueLinks,
   type Chat,
   type ChatLeave,
   type DeliveryLine,
+  type OpenVote,
   type ShownPane,
 } from "./chat";
 import { CHAT, GUEST_ME, OWNER_ME } from "./mock/shared";
@@ -689,4 +694,187 @@ test("when ending fails, the dialog stays open and the chat shows why", async ()
   expect(endDialog()!.open).toBe(true);
   expect((within(dialog).getByRole("button", { name: "End chat" }) as HTMLButtonElement).disabled).toBe(false);
   expect(screen.getByRole("alert").textContent).toBe("database is locked");
+});
+
+// Votes: the icon on question lines, the dialog that starts a vote, the popup that asks for one, and the result line.
+const [, , , , , DANIEL_ASKS, RESULT, PRIYA_ASKS] = CHAT.messages;
+const OPEN = CHAT.votes[0];
+const startIcon = () => screen.queryAllByRole("button", { name: "Put this question to a vote" });
+const iconLines = () => startIcon().map((b) => b.closest("li")!.querySelector(".chat-text")!.textContent);
+const ASKS_CLAUDE = "@Claude why keepOrderUntilGone and not a stable key on the rows?";
+const startOn = (text: string) => fireEvent.click(within(lineOf(text)).getByRole("button", { name: "Put this question to a vote" }));
+const lineOf = (text: string) => screen.getByText(text, { selector: ".chat-text *" }).closest("li")!;
+const voteDialog = () => document.querySelector("dialog[aria-labelledby='vote-title']") as HTMLDialogElement | null;
+const startDialog = () => document.querySelector("dialog[aria-labelledby='vote-start-title']") as HTMLDialogElement | null;
+const asked: OpenVote = { ...OPEN, voted: ["owner"] };
+const chatWith = (...open: OpenVote[]): Chat => ({ ...FULL, votes: open });
+
+test("a line looks like a question when its text, less code, ends with a question mark", () => {
+  expect(looksLikeQuestion("Ship it today?")).toBe(true);
+  expect(looksLikeQuestion("  Ship it today?  \n")).toBe(true);
+  expect(looksLikeQuestion("Ship it today.")).toBe(false);
+  expect(looksLikeQuestion("Is it `a?`")).toBe(false);
+  expect(looksLikeQuestion("Which one?\n```\nx?\n```")).toBe(true);
+  expect(looksLikeQuestion("Look:\n```\nwhy?\n```")).toBe(false);
+  expect(looksLikeQuestion("")).toBe(false);
+});
+
+test("votes are counted as 1 vote, or N votes", () => {
+  expect([0, 1, 2].map(votes)).toEqual(["0 votes", "1 vote", "2 votes"]);
+});
+
+test("only question lines with no open vote have the vote icon, with a tooltip saying what it does", () => {
+  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={() => {}} />);
+  expect(iconLines()).toEqual([ASKS_CLAUDE, DANIEL_ASKS.text, PRIYA_ASKS.text]);
+  expect(startIcon()[0].title).toBe("Click to put this question to a vote");
+});
+
+test("a line with an open vote says until when instead of the icon; a Vote button only shows to who has not voted", () => {
+  const { unmount } = view(<SharedChat chat={FULL} reload={() => {}} />);
+  const open = lineOf(PRIYA_ASKS.text).querySelector(".chat-vote-open")!;
+  expect(open.textContent).toBe(`Voting until ${hhmm(OPEN.ends_at)}`);
+  expect(iconLines()).toEqual([ASKS_CLAUDE, DANIEL_ASKS.text]);
+  unmount();
+  view(<SharedChat chat={chatWith(asked)} reload={() => {}} />, GUEST_ME);
+  expect(within(lineOf(PRIYA_ASKS.text)).getByRole("button", { name: "Vote" })).toBeTruthy();
+});
+
+test("the vote icon opens a dialog with the question, two empty choices and five minutes; Cancel starts nothing", () => {
+  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={() => {}} />);
+  startOn(DANIEL_ASKS.text);
+  const dialog = startDialog()!;
+  expect(dialog.open).toBe(true);
+  expect(dialog.querySelector(".vote-question")!.textContent).toBe(DANIEL_ASKS.text);
+  expect(within(dialog).getAllByRole("textbox").map((i) => (i as HTMLInputElement).value)).toEqual(["", ""]);
+  expect((within(dialog).getByRole("spinbutton") as HTMLInputElement).value).toBe("5");
+  expect(button("Start vote").disabled).toBe(true);
+  fireEvent.click(button("Cancel"));
+  expect(startDialog()).toBeNull();
+  expect(calls("start_vote")).toEqual([]);
+});
+
+test("choices can be added up to ten and removed down to two", () => {
+  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={() => {}} />);
+  fireEvent.click(startIcon()[0]);
+  expect(button("Remove choice 1").disabled).toBe(true);
+  for (let i = 2; i < 10; i++) fireEvent.click(button("Add a choice"));
+  expect(screen.getAllByRole("textbox", { name: /^Choice/ })).toHaveLength(10);
+  expect(button("Add a choice").disabled).toBe(true);
+  fireEvent.change(screen.getByRole("textbox", { name: "Choice 2" }), { target: { value: "second" } });
+  fireEvent.click(button("Remove choice 1"));
+  expect(screen.getAllByRole("textbox", { name: /^Choice/ })).toHaveLength(9);
+  expect((screen.getByRole("textbox", { name: "Choice 1" }) as HTMLInputElement).value).toBe("second");
+  expect(button("Add a choice").disabled).toBe(false);
+});
+
+async function fillVote(reload = vi.fn()) {
+  view(<SharedChat chat={{ ...FULL, votes: [] }} reload={reload} />);
+  startOn(DANIEL_ASKS.text);
+  fireEvent.change(screen.getByRole("textbox", { name: "Choice 1" }), { target: { value: "Yes" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Choice 2" }), { target: { value: "No" } });
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "0" } });
+  expect(button("Start vote").disabled).toBe(true);
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "10" } });
+  return reload;
+}
+
+test("Start vote sends the line, the choices and the minutes, reloads the chat and closes", async () => {
+  backend({ start_vote: () => null });
+  const reload = await fillVote();
+  fireEvent.click(button("Start vote"));
+  await waitFor(() => expect(startDialog()).toBeNull());
+  expect(calls("start_vote")).toEqual([{ messageId: DANIEL_ASKS.id, choices: ["Yes", "No"], minutes: 10 }]);
+  expect(reload).toHaveBeenCalled();
+});
+
+test("a vote that cannot start keeps the dialog open with the reason", async () => {
+  let fail!: (e: string) => void;
+  backend({ start_vote: () => new Promise((_, reject) => (fail = reject)) });
+  const reload = await fillVote();
+  fireEvent.click(button("Start vote"));
+  expect(button("Starting…").disabled).toBe(true);
+  await act(async () => fail("Two choices are the same."));
+  expect(within(startDialog()!).getByRole("alert").textContent).toBe("Two choices are the same.");
+  expect(button("Start vote").disabled).toBe(false);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("the popup asks whoever has not voted, naming who asks, the choices and when it ends", () => {
+  const { unmount } = view(<VotePopup chat={chatWith(OPEN)} reload={() => {}} />, GUEST_ME);
+  expect(voteDialog()).toBeNull();
+  unmount();
+  view(<VotePopup chat={chatWith(asked)} reload={() => {}} />, GUEST_ME);
+  const dialog = voteDialog()!;
+  expect(dialog.open).toBe(true);
+  expect(within(dialog).getByRole("heading").textContent).toBe("Will asks you to vote");
+  expect(dialog.querySelector(".vote-question")!.textContent).toBe(OPEN.question);
+  expect([...dialog.querySelectorAll(".vote-buttons button")].map((b) => b.textContent)).toEqual(OPEN.choices);
+  expect(dialog.textContent).toContain(`The vote ends at ${hhmm(OPEN.ends_at)}, or once everyone has voted.`);
+});
+
+test("a choice casts the vote, reloads the chat and closes the popup", async () => {
+  backend({ cast_vote: () => null });
+  const reload = vi.fn();
+  view(<VotePopup chat={chatWith(asked)} reload={reload} />, GUEST_ME);
+  fireEvent.click(button("Slide"));
+  await waitFor(() => expect(reload).toHaveBeenCalled());
+  expect(calls("cast_vote")).toEqual([{ voteId: OPEN.id, choice: "Slide" }]);
+  expect(voteDialog()).toBeNull();
+});
+
+test("a vote that fails keeps the popup open with the reason", async () => {
+  backend({
+    cast_vote: () => {
+      throw "That vote has ended.";
+    },
+  });
+  view(<VotePopup chat={chatWith(asked)} reload={() => {}} />, GUEST_ME);
+  fireEvent.click(button("Fade"));
+  await waitFor(() => expect(within(voteDialog()!).getByRole("alert").textContent).toBe("That vote has ended."));
+  expect(button("Fade").disabled).toBe(false);
+});
+
+test("Not now sets the vote aside, shows the next, and the line's Vote button brings it back", () => {
+  const second: OpenVote = { ...asked, id: 3, message_id: 6, question: DANIEL_ASKS.text, name: "Priya" };
+  view(<SharedChat chat={chatWith(asked, second)} reload={() => {}} />, GUEST_ME);
+  expect(within(voteDialog()!).getByRole("heading").textContent).toBe("Will asks you to vote");
+  fireEvent.click(button("Not now"));
+  expect(within(voteDialog()!).getByRole("heading").textContent).toBe("Priya asks you to vote");
+  fireEvent.click(button("Not now"));
+  expect(voteDialog()).toBeNull();
+  fireEvent.click(within(lineOf(PRIYA_ASKS.text)).getByRole("button", { name: "Vote" }));
+  expect(within(voteDialog()!).getByRole("heading").textContent).toBe("Will asks you to vote");
+  act(() => {
+    dispatchEvent(new CustomEvent(VOTE_EVENT, { detail: 99 }));
+  });
+  expect(within(voteDialog()!).getByRole("heading").textContent).toBe("Will asks you to vote");
+});
+
+test("the drawer asks for a vote whether it is open or not, and the open drawer asks only once", () => {
+  drawer({ chat: chatWith(asked) });
+  expect(document.getElementById("chat")).toBeNull();
+  expect(voteDialog()!.open).toBe(true);
+  cleanup();
+  drawer({ chat: chatWith(asked), open: true });
+  expect(document.querySelectorAll("dialog[aria-labelledby='vote-title']")).toHaveLength(1);
+});
+
+test("a result line counts each choice, names who chose it, and who did not vote when time ran out", () => {
+  view(<SharedChat chat={FULL} reload={() => {}} />);
+  const line = document.querySelector(".chat-vote")!;
+  expect(line.querySelector(".chat-meta")!.textContent).toBe(`Will vote result · time ran out ${hhmm(RESULT.at)}`);
+  expect(line.querySelector(".vote-question")!.textContent).toBe(RESULT.vote!.question);
+  expect([...line.querySelectorAll(".vote-tallies li")].map((li) => li.textContent)).toEqual(["Yes 2 votes Will, Priya", "No 0 votes "]);
+  expect(line.querySelector(".vote-missed")!.textContent).toBe("Did not vote: Daniel");
+});
+
+test("a result everyone voted in says so and names nobody missing; a result line with no result shows only its heading", () => {
+  const everyone = { ...RESULT, id: 20, vote: { ...RESULT.vote!, timed_out: false, missed: [] } };
+  const empty = { ...RESULT, id: 21, vote: null };
+  view(<SharedChat chat={{ ...FULL, messages: [everyone, empty], votes: [] }} reload={() => {}} />);
+  const [done, bare] = document.querySelectorAll(".chat-vote");
+  expect(done.querySelector(".chat-meta")!.textContent).toContain("vote result · everyone voted");
+  expect(done.querySelector(".vote-missed")).toBeNull();
+  expect(bare.querySelector(".vote-question")).toBeNull();
+  expect(bare.querySelector(".chat-meta")!.textContent).toContain("vote result · everyone voted");
 });

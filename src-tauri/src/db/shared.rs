@@ -402,8 +402,7 @@ pub fn start_vote(c: &Connection, message_id: i64, choices: &[String], minutes: 
         params![message_id, question.text, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
     )
     .map_err(err)?;
-    let id = c.last_insert_rowid();
-    open_votes(c)?.into_iter().find(|v| v.id == id).ok_or_else(|| format!("No open vote {id}."))
+    open_vote(c, c.last_insert_rowid())
 }
 
 /// `choices` trimmed: at least two, no more than `MAX_CHOICES`, none empty and no two the same.
@@ -482,17 +481,8 @@ pub fn everyone_voted(c: &Connection, id: i64) -> Result<bool, String> {
 pub fn close_vote(c: &Connection, id: i64, timed_out: bool) -> Result<ChatMessage, String> {
     let vote = open_vote(c, id)?;
     let (login, owner_name): (String, String) = c.query_row("SELECT started_by, owner_name FROM chat_votes WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
-    let mut stmt = c.prepare("SELECT login, name, choice FROM chat_ballots WHERE vote_id = ?1 ORDER BY rowid").map_err(err)?;
-    let ballots: Vec<(String, String, String)> = stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
-    let tallies = vote
-        .choices
-        .iter()
-        .map(|choice| Tally { choice: choice.clone(), voters: ballots.iter().filter(|b| &b.2 == choice).map(|b| b.1.clone()).collect() })
-        .collect();
-    let missed = match timed_out {
-        true => participants(c, &owner_name)?.into_iter().filter(|(l, _)| !vote.voted.contains(l)).map(|(_, name)| name).collect(),
-        false => Vec::new(),
-    };
+    let missed = if timed_out { participants(c, &owner_name)?.into_iter().filter(|(l, _)| !vote.voted.contains(l)).map(|(_, name)| name).collect() } else { Vec::new() };
+    let tallies = tallies(&vote.choices, &ballots(c, id)?);
     let result = VoteResult { question: vote.question, timed_out, tallies, missed };
     let tx = c.unchecked_transaction().map_err(err)?;
     tx.execute(&format!("UPDATE chat_votes SET closed_at = {NOW}, result = ?2 WHERE id = ?1"), params![id, serde_json::to_string(&result).map_err(|e| e.to_string())?])
@@ -502,6 +492,21 @@ pub fn close_vote(c: &Connection, id: i64, timed_out: bool) -> Result<ChatMessag
     let line = tx.last_insert_rowid();
     tx.commit().map_err(err)?;
     message(c, line)
+}
+
+/// Vote `id`'s ballots in the order they were cast, as (voter's name, choice).
+fn ballots(c: &Connection, id: i64) -> Result<Vec<(String, String)>, String> {
+    let mut stmt = c.prepare("SELECT name, choice FROM chat_ballots WHERE vote_id = ?1 ORDER BY rowid").map_err(err)?;
+    let rows = stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// Each of `choices`, in order, with the names of those whose ballot chose it.
+fn tallies(choices: &[String], ballots: &[(String, String)]) -> Vec<Tally> {
+    choices
+        .iter()
+        .map(|choice| Tally { choice: choice.clone(), voters: ballots.iter().filter(|(_, chose)| chose == choice).map(|(name, _)| name.clone()).collect() })
+        .collect()
 }
 
 /// Closes every open vote whose time limit has passed, posting each result.
