@@ -2090,15 +2090,18 @@ pub fn set_queue_state(conn: &Connection, id: i64, state: &str) -> Result<(), St
         .map_err(err)
 }
 
-/// Moves a queued or held item to the bottom of `project`'s queue, on hold; refused once a worker has taken it.
-pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str) -> Result<(), String> {
+/// Moves a queued or held item to the bottom of `project`'s queue and back to triage under session
+/// `triager_session_id` (None: the queue loop starts one, `untriaged`), as its brief was written for the old project;
+/// refused once a worker has taken it. A held item is no longer held: once triaged it is queued.
+pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str, triager_session_id: Option<&str>) -> Result<(), String> {
     let n = conn
         .execute(
             &format!(
                 "UPDATE queue_items SET project_id = ?2, position = (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?2),
-                    state = 'hold', error = NULL, updated_at = {NOW} WHERE id = ?1 AND state IN ('queued', 'hold')"
+                    state = 'triaging', triager_session_id = ?3, hold_after_triage = 0, error = NULL, updated_at = {NOW}
+                 WHERE id = ?1 AND state IN ('queued', 'hold')"
             ),
-            params![id, project],
+            params![id, project, triager_session_id],
         )
         .map_err(err)?;
     if n == 0 {

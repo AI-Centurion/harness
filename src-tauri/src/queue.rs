@@ -739,17 +739,15 @@ fn triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, b: &
     }
 }
 
-/// Moves item `id`, Triaging under `triager_session_id`, to the bottom of project `to`'s queue
-/// (commands::queue::move_item) and marks it Triaging again under a new session, which it returns; None when another
-/// run has taken the item. All or nothing.
+/// Moves item `id`, Triaging under `triager_session_id`, to the bottom of project `to`'s queue, Triaging again under a
+/// new session (commands::queue::move_item), which it returns; None when another run has taken the item. All or nothing.
 fn record_triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, to: &str) -> Result<Option<String>, String> {
     let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
     if !db::hold_triaging(&tx, id, triager_session_id)? {
         return Ok(None);
     }
-    crate::commands::queue::move_item(&tx, id, to)?;
     let session = uuid::Uuid::new_v4().to_string();
-    db::start_triage(&tx, id, &session, None)?;
+    crate::commands::queue::move_item(&tx, id, to, Some(&session))?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(Some(session))
 }

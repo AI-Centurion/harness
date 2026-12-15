@@ -123,6 +123,27 @@ fn retry_moves_a_failed_item_back_to_triaging_under_a_new_session() {
 }
 
 #[test]
+fn move_sends_a_queued_item_to_triage_in_its_new_project_under_a_new_session() {
+    let (db, project) = memory_db();
+    let other = with_db(&db, |c| db::create_project(c, "q")).unwrap().id;
+    let (id, first) = record_add(&db, &project, "Fix it", &[], false).unwrap();
+    with_db(&db, |c| c.execute("UPDATE queue_items SET state = 'queued' WHERE id = ?1", [id]).map_err(|e| e.to_string())).unwrap();
+    let session = record_move(&db, id, &other).unwrap();
+    let it = item(&db, id);
+    assert_ne!(session, first);
+    assert_eq!((it.project_id.as_str(), it.state.as_str(), it.triager_session_id.as_deref()), (other.as_str(), "triaging", Some(session.as_str())));
+}
+
+#[test]
+fn move_refuses_an_item_a_worker_has_taken() {
+    let (db, project) = memory_db();
+    let other = with_db(&db, |c| db::create_project(c, "q")).unwrap().id;
+    let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
+    assert_eq!(record_move(&db, id, &other).unwrap_err(), format!("Item {id} is triaging: only a queued or held item can be moved."));
+    assert_eq!(item(&db, id).project_id, project);
+}
+
+#[test]
 fn retry_reports_a_database_that_cannot_be_written() {
     assert!(record_retry(&broken_db(), 1).unwrap_err().contains("no such table: queue_items"));
 }
@@ -556,15 +577,17 @@ fn queue_move_takes_a_project_by_its_name_ignoring_case() {
     let conn = conn_in(&home);
     let gamma = db::create_project(&conn, "Gamma").unwrap().id;
     let said = queue_move_in(home.to_str(), &args(&[&format!("T{id}"), "GAMMA"])).unwrap();
-    assert_eq!(said, format!("Moved item {id} to the bottom of Gamma's queue, on hold."));
+    assert_eq!(said, format!("Moved item {id} to the bottom of Gamma's queue; it is triaged again there."));
     let it = db::queue_item(&conn, id).unwrap();
-    assert_eq!((it.project_id.as_str(), it.state.as_str()), (gamma.as_str(), "hold"));
+    // With no triager session, the app's queue loop starts one.
+    assert_eq!((it.project_id.as_str(), it.state.as_str(), it.triager_session_id), (gamma.as_str(), "triaging", None));
+    assert_eq!(db::untriaged(&conn), Ok(vec![id]));
 }
 
 #[test]
 fn queue_move_takes_a_project_by_its_id() {
     let (home, [_, beta, ..], id) = move_home("id");
-    assert_eq!(queue_move_in(home.to_str(), &args(&[&id.to_string(), &beta])), Ok(format!("Moved item {id} to the bottom of Beta's queue, on hold.")));
+    assert_eq!(queue_move_in(home.to_str(), &args(&[&id.to_string(), &beta])), Ok(format!("Moved item {id} to the bottom of Beta's queue; it is triaged again there.")));
     assert_eq!(db::queue_item(&conn_in(&home), id).unwrap().project_id, beta);
 }
 
@@ -596,7 +619,7 @@ fn queue_move_refuses_a_missing_item_and_its_own_project() {
 fn move_item_refuses_a_project_that_does_not_exist() {
     let (db, project) = memory_db();
     let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
-    assert_eq!(with_db(&db, |c| move_item(c, id, "gone")), Err("No project with id gone.".into()));
+    assert_eq!(with_db(&db, |c| move_item(c, id, "gone", None)), Err("No project with id gone.".into()));
 }
 
 #[test]
