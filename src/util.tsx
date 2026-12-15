@@ -358,6 +358,29 @@ const prCache = new Map<string, PullRequest[]>(
   })(),
 );
 
+// When each folder's list in `prCache` was stored in this run of the app (Date.now()); none for a list read at start-up.
+const prCacheAt = new Map<string, number>();
+
+// Stores `prs` as `cwd`'s list, now, and saves the cache.
+function cachePrs(cwd: string, prs: PullRequest[]) {
+  prCache.set(cwd, prs);
+  prCacheAt.set(cwd, Date.now());
+  try {
+    localStorage.setItem(PR_CACHE_KEY, JSON.stringify(Object.fromEntries(prCache)));
+  } catch {}
+}
+
+// Sent with `{cwd, number}` when Harness has merged a pull request, so the sidebar's sweep drops it too.
+const PR_MERGED_EVENT = "harness-pr-merged";
+
+// Drops pull request `number`, which Harness has just merged, from `cwd`'s lists, so no project's count waits for the
+// next poll or sweep to drop it.
+function forgetMergedPr(cwd: string, number: number) {
+  const list = prCache.get(cwd);
+  if (list) cachePrs(cwd, list.filter((p) => p.number !== number));
+  dispatchEvent(new CustomEvent(PR_MERGED_EVENT, { detail: { cwd, number } }));
+}
+
 // The open pull requests a merge's clean-up found in conflict with their base branch (git.rs `update_open`); the others
 // it updated itself.
 type Conflict = { number: number; title: string; headRefName: string; baseRefName: string };
@@ -737,5 +760,5 @@ function noAutocomplete(root: Document = document) {
   ).observe(root.body, { childList: true, subtree: true });
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noAutocomplete, noteCold, onDesktop, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noAutocomplete, noteCold, onDesktop, openLink, phoneLayout, plural, cachePrs, forgetMergedPr, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, PR_MERGED_EVENT, prCache, prCacheAt, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
 export type { Account, AccountKind, ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, shown, UNREACHABLE } from "../transport";
 import { type FolderPrs, findWaiting } from "../waiting";
-import { prCache, type Project, type QueueItem, type Row, unreadKey, type View, worktreesOf } from "../util";
+import { prCache, prCacheAt, type Project, type QueueItem, type Row, unreadKey, type View, worktreesOf } from "../util";
 import { itemRank } from "../queue";
 import { chimeKey, useChimes } from "./useChimes";
 import type { Swept } from "./usePrSweep";
@@ -18,10 +18,12 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
   briefId: number | null;
   view: View | null;
 }) {
-  // A folder's pull requests: the open project's page's own list first, so the sidebar counts what the project shows,
-  // else the sweep's, else the page's last list.
+  // A folder's pull requests: the open project's page's own list first, so the sidebar counts what the project shows;
+  // for another project, the newer of the sweep's and the page's last list, so a list a merge changed is not replaced
+  // by an older sweep answer.
+  const pageListFirst = (p: Project, c: string) => p.id === selectedId || (prCacheAt.get(c) ?? 0) > (swept[c]?.at ?? 0);
   const folderPrs = (p: Project, c: string): FolderPrs => ({
-    list: (p.id === selectedId ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [],
+    list: (pageListFirst(p, c) ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [],
     trees: worktreesOf[c] ?? swept[c]?.worktrees ?? [],
   });
   const waitingTargets = (p: Project) => findWaiting(p, projectRows(p), allQueue, workers, (c) => folderPrs(p, c));
