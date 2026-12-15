@@ -346,6 +346,18 @@
   font-size: 12px;
 }
 
+/* diff.tsx CappedChanges: the button that loads a file's other lines, and the error beside it if that fails. */
+.diff-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.diff-more button {
+  border-color: var(--border);
+}
+
 .diff-body {
   overflow-x: auto;
 }
