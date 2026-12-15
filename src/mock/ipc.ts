@@ -77,6 +77,13 @@ function addProjectContext(s: Scenario, a: Args) {
   return true;
 }
 
+// Puts the projects in the order `ids`, those in `below` under the agent work line, as reorder_projects does.
+function reorderProjects(s: Scenario, a: Args) {
+  const below = a.below as string[];
+  const order = (a.ids as string[]).map((id) => ({ ...s.projects.find((p) => p.id === id)!, below_line: below.includes(id) }));
+  s.projects = [...order, ...s.projects.filter((p) => p.archived)];
+}
+
 // Where the Mac keeps images added to messages; markdown.tsx shows a message's lines under it as images.
 export const ATTACHMENTS = "/Users/me/Library/Application Support/dev.harness.desktop/attachments";
 
@@ -98,8 +105,13 @@ function answers(s: Scenario): Record<string, Answer> {
     tmux_sessions: () => s.tmux,
     list_queue: (a) => s.items.filter((i) => i.project_id === a.project),
     list_all_queue: () => s.items,
-    queue_ahead: nothing,
-    queue_paused: () => false,
+    queue_ahead: (a) => {
+      const p = s.projects.find((p) => p.id === a.project);
+      return p?.below_line && !p.paused ? "below_line" : null;
+    },
+    queue_paused: (a) => !!s.projects.find((p) => p.id === a.project)?.paused,
+    set_queue_paused: (a) => void (s.projects = s.projects.map((p) => (p.id === a.project ? { ...p, paused: a.on as boolean } : p))),
+    reorder_projects: (a) => reorderProjects(s, a),
     queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
     swept_pull_requests: (a) => s.prs[a.cwd as string] ?? [],
     pull_requests: (a) => s.prs[a.cwd as string] ?? [],
