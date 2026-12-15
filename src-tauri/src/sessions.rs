@@ -1256,15 +1256,21 @@ fn find_preview_calls(command: &str) -> Vec<(String, String)> {
 }
 
 /// Checks `harness preview`'s arguments: a task id, and an http(s) address with a host.
-pub fn check_preview(id: &str, url: &str) -> Result<(), String> {
+fn check_preview(id: &str, url: &str) -> Result<(), String> {
     if id.is_empty() {
         return Err("The task id is empty.".into());
     }
-    let host = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://")).and_then(|r| r.split(['/', '?', '#']).next());
-    if !host.is_some_and(|h| !h.is_empty()) || url.contains(char::is_whitespace) {
+    if !is_web_address(url) {
         return Err(format!("{url} is not an http or https address."));
     }
     Ok(())
+}
+
+/// Whether `url` is an http(s) address with a host and no whitespace.
+fn is_web_address(url: &str) -> bool {
+    let rest = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"));
+    let host = rest.and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
+    !host.is_empty() && !url.contains(char::is_whitespace)
 }
 
 /// `harness preview <task-id> <url>`: checks the arguments and confirms. Harness reads the call from the transcript.
