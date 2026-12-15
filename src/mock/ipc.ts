@@ -37,6 +37,8 @@ const settings = {
   auto_update: true,
   keep_awake: false,
   chimes: true,
+  overnight_enabled: true,
+  overnight_threshold: 70,
   tailnet_sharing: true,
   agents_at_once: 4,
   working_trees_total: 8,

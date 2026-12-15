@@ -997,6 +997,26 @@ dialog .image-empty {
   cursor: default;
 }
 
+/* The overnight switch with its usage slider beside it; the slider goes under the switch when the dialog is narrow. */
+.overnight-row {
+  flex-wrap: wrap;
+}
+
+.overnight-threshold {
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-threshold input[type="range"] {
+  flex: none;
+  width: 120px;
+  margin: 0;
+  padding: 0;
+}
+
+.overnight-threshold:has(input:disabled) {
+  opacity: 0.5;
+}
+
 .request textarea {
   height: 8em;
 }
