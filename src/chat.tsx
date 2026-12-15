@@ -630,9 +630,11 @@ function LineVote({ m, vote, login, onStart }: { m: ChatMessage; vote: OpenVote 
   );
 }
 
-// A closed vote's result: the question, then each choice with its count and who chose it, then who did not vote.
+// A closed vote's result: the question, then a bar per choice (most votes first, longest bar for the leader) with its count and, beneath, who chose it, then who did not vote.
 function VoteLine({ m, name }: { m: ChatMessage; name: ReactNode }) {
   const v = m.vote;
+  const tallies = v ? [...v.tallies].sort((a, b) => b.voters.length - a.voters.length) : [];
+  const most = tallies[0]?.voters.length || 1;
   return (
     <li className="chat-line chat-vote">
       <div className="chat-meta">
@@ -642,9 +644,16 @@ function VoteLine({ m, name }: { m: ChatMessage; name: ReactNode }) {
         <>
           <p className="vote-question">{v.question}</p>
           <ul className="vote-tallies">
-            {v.tallies.map((t) => (
+            {tallies.map((t) => (
               <li key={t.choice}>
-                <span className="vote-choice">{t.choice}</span> <span className="vote-count">{votes(t.voters.length)}</span> {t.voters.length > 0 && <span className="muted">{t.voters.join(", ")}</span>}
+                <div className="vote-row">
+                  <span className="vote-choice">{t.choice}</span>
+                  <span className="vote-bar" aria-hidden="true">
+                    <span className="vote-bar-fill" style={{ width: `${(t.voters.length / most) * 100}%` }} />
+                  </span>
+                  <span className="vote-count">{votes(t.voters.length)}</span>
+                </div>
+                {t.voters.length > 0 && <p className="vote-voters muted">{t.voters.join(", ")}</p>}
               </li>
             ))}
           </ul>

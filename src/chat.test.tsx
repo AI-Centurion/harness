@@ -941,8 +941,26 @@ test("a result line counts each choice, names who chose it, and who did not vote
   const line = document.querySelector(".chat-vote")!;
   expect(line.querySelector(".chat-meta")!.textContent).toBe(`Will vote result · time ran out ${hhmm(RESULT.at)}`);
   expect(line.querySelector(".vote-question")!.textContent).toBe(RESULT.vote!.question);
-  expect([...line.querySelectorAll(".vote-tallies li")].map((li) => li.textContent)).toEqual(["Yes 2 votes Will, Priya", "No 0 votes "]);
+  expect([...line.querySelectorAll(".vote-tallies li")].map((li) => li.textContent)).toEqual(["Yes2 votesWill, Priya", "No0 votes"]);
+  expect([...line.querySelectorAll(".vote-bar-fill")].map((b) => (b as HTMLElement).style.width)).toEqual(["100%", "0%"]);
   expect(line.querySelector(".vote-missed")!.textContent).toBe("Did not vote: Daniel");
+});
+
+test("a result lists the choice with the most votes first, sized against the largest count, and keeps tied choices in order", () => {
+  const tallies = [
+    { choice: "No", voters: ["Daniel"] },
+    { choice: "Maybe", voters: ["Ann"] },
+    { choice: "Yes", voters: ["Will", "Priya"] },
+  ];
+  const sorted = { ...RESULT, id: 22, vote: { ...RESULT.vote!, tallies } };
+  const none = { ...RESULT, id: 23, vote: { ...RESULT.vote!, tallies: [{ choice: "A", voters: [] }] } };
+  chat(stub({ chat: { ...FULL, messages: [sorted, none], votes: [] }, reload: vi.fn() }));
+  const [first, second] = document.querySelectorAll(".chat-vote");
+  expect([...first.querySelectorAll(".vote-choice")].map((c) => c.textContent)).toEqual(["Yes", "No", "Maybe"]);
+  expect([...first.querySelectorAll(".vote-bar-fill")].map((b) => (b as HTMLElement).style.width)).toEqual(["100%", "50%", "50%"]);
+  expect(tallies.map((t) => t.choice)).toEqual(["No", "Maybe", "Yes"]);
+  expect(second.querySelector(".vote-bar-fill")!.getAttribute("style")).toContain("width: 0%");
+  expect(second.querySelector(".vote-voters")).toBeNull();
 });
 
 test("a result everyone voted in says so and names nobody missing; a result line with no result shows only its heading", () => {
