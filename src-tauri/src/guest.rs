@@ -43,6 +43,8 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("whoami", Open),
     ("queue_image", Image),
     ("read_attachment", Image),
+    // Saves an image a guest adds to a chat message; it names no project.
+    ("save_attachment", Open),
     ("chat_messages", Chat),
     ("post_chat", Chat),
     ("list_chats", List),

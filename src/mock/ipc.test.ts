@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { mockBackEnd, OFFLINE_ERROR, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
+import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
 import { scenarioFrom } from "./scenarios";
 
 const busy = scenarioFrom("?scenario=busy-queue");
@@ -109,4 +109,12 @@ test("warns on the console by default", async () => {
 test("fails every command when the scenario is offline", async () => {
   const offline = mockBackEnd(scenarioFrom("?scenario=offline"));
   await expect(offline("list_projects")).rejects.toBe(OFFLINE_ERROR);
+});
+
+test("keeps an added image and reads it back by its file name, and refuses one it never saved", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:1");
+  const images = mockBackEnd(scenarioFrom("?scenario=guest"));
+  expect(await images("save_attachment", new Uint8Array([1, 2, 3]) as never)).toBe(`${ATTACHMENTS}/mock-1.png`);
+  expect(await images("read_attachment", { name: "mock-1.png" })).toBe("blob:1");
+  await expect(images("read_attachment", { name: "mock-2.png" })).rejects.toBe("No image mock-2.png.");
 });

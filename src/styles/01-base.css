@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  /* The height of every bar in the queue column: its section headings and the folded Collaborate heading. */
+  --queue-bar-h: 24px;
   --bg: #1c1c1e;
   --sidebar-bg: #1a2030; /* blue-tinted near-black; the tones drawn on it are tinted in .sidebar */
   --version-bg: #0a0a0c; /* the version row at the sidebar's foot; --muted is 7.8:1 on it, --error 7.2:1 */
