@@ -105,9 +105,9 @@ fn a_conversation_not_yet_written_has_an_empty_log() {
     std::fs::create_dir_all(claude.join("projects/-x")).unwrap();
     let id = "794235d1-a93c-4c81-a603-a59a6a9703b4";
     // A worker started with `--session-id` before Claude Code writes its first line.
-    assert!(transcript_log(&claude, id, id, None).unwrap().is_empty());
+    assert!(transcript_log(&claude, id, id, Cursor::Open).unwrap().entries.is_empty());
     // An agent of a session that cannot be found is still an error.
-    assert!(transcript_log(&claude, id, "other", None).is_err());
+    assert!(transcript_log(&claude, id, "other", Cursor::Open).is_err());
     std::fs::remove_dir_all(&claude).unwrap();
 }
 
@@ -195,44 +195,9 @@ fn a_session_is_found_in_another_folder_than_its_projects_main_one() {
     assert_eq!(missing, claude.join("projects/-new"));
 }
 
-/// The log's last entry, for a transcript of `records` and a pane showing `running`.
-fn last_entry(name: &str, records: &[Value], running: Option<&str>) -> Value {
-    let claude = std::env::temp_dir().join(format!("harness-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(claude.join("projects/-x")).unwrap();
-    let id = "794235d1-a93c-4c81-a603-a59a6a9703b4";
-    let lines: String = records.iter().map(|r| format!("{r}\n")).collect();
-    std::fs::write(claude.join(format!("projects/-x/{id}.jsonl")), lines).unwrap();
-    let log = transcript_log(&claude, id, id, running).unwrap();
-    std::fs::remove_dir_all(&claude).unwrap();
-    serde_json::to_value(log.last()).unwrap()
-}
-
-fn bash(uuid: &str, id: &str, command: &str) -> Value {
-    serde_json::json!({"type": "assistant", "uuid": uuid, "isSidechain": false,
-        "message": {"content": [{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}]}})
-}
-
 fn result(uuid: &str, id: &str) -> Value {
     serde_json::json!({"type": "user", "uuid": uuid, "isSidechain": false,
         "message": {"content": [{"type": "tool_result", "tool_use_id": id, "content": "ok"}]}})
-}
-
-#[test]
-fn a_call_with_no_result_yet_is_the_logs_last_entry() {
-    let got = last_entry("running", &[bash("a", "t1", "ls"), result("b", "t1"), bash("c", "t2", "sleep 60")], None);
-    assert_eq!(got, serde_json::json!({"key": "c:0", "time": null, "kind": "tool", "name": "Bash", "arg": "sleep 60"}));
-    // The pane's call is the same one: not shown twice.
-    let got = last_entry("running-same", &[bash("a", "t1", "ls"), result("b", "t1"), bash("c", "t2", "sleep 60")], Some("sleep 60"));
-    assert_eq!(got["key"], "c:0");
-}
-
-#[test]
-fn a_call_the_pane_shows_before_the_transcript_does_is_added() {
-    let got = last_entry("pane", &[bash("a", "t1", "ls"), result("b", "t1")], Some("sleep 60"));
-    assert_eq!(got, serde_json::json!({"key": "running:sleep 60", "time": null, "kind": "tool", "name": "Bash", "arg": "sleep 60"}));
-    // The pane still shows a call that has just finished, cut short by its width.
-    let got = last_entry("pane-done", &[bash("a", "t1", "sleep 60 && make all"), result("b", "t1")], Some("sleep 60 && ma…"));
-    assert_eq!(got["key"], "a:0");
 }
 
 /// An empty folder for one test, under the system's temp folder.
@@ -345,15 +310,16 @@ fn list_without_a_sessions_folder_is_empty() {
 
 const LOG_ID: &str = "794235d1-a93c-4c81-a603-a59a6a9703b4";
 
-/// The log of transcript `transcript` of session `LOG_ID`, whose records are `records`, as the page receives it.
-fn log_of(name: &str, transcript: &str, records: &[Value], running: Option<&str>) -> Value {
+/// The entries of the opened log of transcript `transcript` of session `LOG_ID`, whose records are `records`, as the
+/// page receives them.
+fn log_of(name: &str, transcript: &str, records: &[Value]) -> Value {
     let claude = fresh_dir(name);
     let project = claude.join("projects/-x");
     write_jsonl(&project.join(format!("{LOG_ID}.jsonl")), &[]);
     write_jsonl(&project.join(format!("{transcript}.jsonl")), records);
-    let log = transcript_log(&claude, LOG_ID, transcript, running).unwrap();
+    let log = transcript_log(&claude, LOG_ID, transcript, Cursor::Open).unwrap();
     std::fs::remove_dir_all(&claude).unwrap();
-    serde_json::to_value(log).unwrap()
+    serde_json::to_value(log.entries).unwrap()
 }
 
 fn prompt(uuid: &str, sidechain: bool, text: &str) -> Value {
@@ -372,7 +338,7 @@ fn read_call(uuid: &str, id: &str) -> Value {
 #[test]
 fn transcript_log_refuses_names_that_leave_the_projects_folder() {
     let claude = fresh_dir("log-names");
-    let refused = |id: &str, transcript: &str| transcript_log(&claude, id, transcript, None).err();
+    let refused = |id: &str, transcript: &str| transcript_log(&claude, id, transcript, Cursor::Open).err();
     let not_a_name = Some("Not a transcript name.".to_string());
     assert_eq!(refused("../x", "x"), not_a_name);
     assert_eq!(refused("", "x"), not_a_name);
@@ -386,32 +352,184 @@ fn transcript_log_refuses_names_that_leave_the_projects_folder() {
 fn transcript_log_of_a_missing_transcript_is_an_error() {
     let claude = fresh_dir("log-missing");
     write_jsonl(&claude.join(format!("projects/-x/{LOG_ID}.jsonl")), &[]);
-    let got = transcript_log(&claude, LOG_ID, "other", None).err();
+    let got = transcript_log(&claude, LOG_ID, "other", Cursor::Open).err();
     std::fs::remove_dir_all(&claude).unwrap();
     assert_eq!(got.as_deref(), Some("The transcript could not be read."));
 }
 
 #[test]
-fn transcript_log_shows_the_task_and_a_gap_once_the_tail_has_lost_them() {
-    // Over the 256 KiB tail, in tool results: user records that give no log lines and are small enough to count toward it.
-    let filler = |uuid: &str| serde_json::json!({"type": "user", "uuid": uuid, "message": {"content": [{"type": "tool_result", "content": "x".repeat(60 * 1024)}]}});
-    let records = [
-        prompt("other", true, "Someone else's task"),
-        prompt("reminder", false, "<system-reminder>Not a task</system-reminder>"),
-        prompt("task", false, "Do the task"),
-        filler("f1"),
-        filler("f2"),
-        filler("f3"),
-        filler("f4"),
-        filler("f5"),
-        prompt("later", false, "And this"),
-    ];
-    let got = log_of("log-task", LOG_ID, &records, None);
-    assert_eq!(got, serde_json::json!([
+fn transcript_log_with_both_names_fine_reads_an_empty_transcript_as_empty() {
+    let got = log_of("log-empty", LOG_ID, &[]);
+    assert_eq!(got, serde_json::json!([]));
+}
+
+/// A transcript of `rounds` rounds after a task: the agent's text, then a Read call and its result. Its messages are
+/// the task and each round's text.
+fn rounds(rounds: usize) -> Vec<Value> {
+    let mut records = vec![prompt("task", false, "Do the task")];
+    for i in 1..=rounds {
+        records.extend([said(&format!("s{i}"), false, &format!("Step {i}")), read_call(&format!("c{i}"), &format!("t{i}")), result(&format!("r{i}"), &format!("t{i}"))]);
+    }
+    records
+}
+
+/// A `claude` folder for one test whose session `LOG_ID` has the transcript `records`, and that transcript's path.
+fn log_folder(name: &str, records: &[Value]) -> (PathBuf, PathBuf) {
+    let claude = fresh_dir(name);
+    let path = claude.join(format!("projects/-x/{LOG_ID}.jsonl"));
+    write_jsonl(&path, records);
+    (claude, path)
+}
+
+/// The log of `LOG_ID` in `claude` read at `cursor`: its entries' keys, start and end.
+fn page(claude: &Path, cursor: Cursor) -> (Vec<String>, u64, u64) {
+    let page = transcript_log(claude, LOG_ID, LOG_ID, cursor).unwrap();
+    (page.entries.iter().map(|e| e.key.clone()).collect(), page.start, page.end)
+}
+
+/// The byte offset where line `n` (from 0) of `records`, written by `write_jsonl`, starts.
+fn line_start(records: &[Value], n: usize) -> u64 {
+    records[..n].iter().map(|r| r.to_string().len() as u64 + 1).sum()
+}
+
+fn appended(path: &Path, text: &str) {
+    use std::io::Write;
+    std::fs::OpenOptions::new().append(true).open(path).unwrap().write_all(text.as_bytes()).unwrap();
+}
+
+#[test]
+fn an_opened_log_holds_the_last_30_messages_and_the_calls_between_them() {
+    let records = rounds(40);
+    let (claude, path) = log_folder("log-open", &records);
+    let (keys, start, end) = page(&claude, Cursor::Open);
+    std::fs::remove_dir_all(&claude).unwrap();
+    // Rounds 11 to 40: thirty texts, each with the call after it; the page starts at round 11's text.
+    let want: Vec<String> = (11..=40).flat_map(|i| [format!("s{i}:0"), format!("c{i}:0")]).collect();
+    assert_eq!(keys, want);
+    assert_eq!(start, line_start(&records, 1 + 10 * 3));
+    assert_eq!(end, std::fs::metadata(&path).map_or(line_start(&records, records.len()), |m| m.len()));
+}
+
+#[test]
+fn an_earlier_page_reaches_back_to_the_start_with_the_task_first() {
+    let records = rounds(40);
+    let (claude, _) = log_folder("log-before", &records);
+    let (_, start, _) = page(&claude, Cursor::Open);
+    let got = transcript_log(&claude, LOG_ID, LOG_ID, Cursor::Before(start)).unwrap();
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!((got.start, got.end), (0, start));
+    let keys: Vec<&str> = got.entries.iter().map(|e| e.key.as_str()).collect();
+    let want: Vec<String> = std::iter::once("task:0".to_string()).chain((1..=10).flat_map(|i| [format!("s{i}:0"), format!("c{i}:0")])).collect();
+    assert_eq!(keys, want);
+    assert_eq!(serde_json::to_value(&got.entries[0]).unwrap()["kind"], "task");
+}
+
+#[test]
+fn a_page_stops_at_its_oldest_message_when_another_message_comes_before() {
+    // 31 messages: the page holds the last 30 and starts at the first of them, not at the start of the file.
+    let records = rounds(30);
+    let (claude, _) = log_folder("log-31", &records);
+    let (keys, start, _) = page(&claude, Cursor::Open);
+    assert_eq!((keys[0].as_str(), start), ("s1:0", line_start(&records, 1)));
+    // An earlier page of only the task reaches the start; its first message is the task.
+    let got = transcript_log(&claude, LOG_ID, LOG_ID, Cursor::Before(start)).unwrap();
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!(serde_json::to_value(&got.entries).unwrap(), serde_json::json!([
         {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
-        {"key": "gap", "time": null, "kind": "gap"},
-        {"key": "later:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "And this"},
     ]));
+}
+
+#[test]
+fn a_page_of_30_messages_with_records_before_them_reaches_the_start() {
+    // Claude Code writes records that are not messages before the task; with no message before them the page takes them in.
+    let mut records = vec![serde_json::json!({"type": "summary", "uuid": "head"})];
+    records.extend(rounds(29));
+    let (claude, _) = log_folder("log-head", &records);
+    let (keys, start, _) = page(&claude, Cursor::Open);
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!((keys[0].as_str(), start), ("task:0", 0));
+}
+
+#[test]
+fn a_refresh_reads_only_whole_lines_written_since() {
+    let records = rounds(1);
+    let (claude, path) = log_folder("log-after", &records);
+    let (_, _, end) = page(&claude, Cursor::Open);
+    assert_eq!(page(&claude, Cursor::After(end)), (vec![], end, end));
+    let next = said("s2", false, "Step 2").to_string();
+    let partial = said("s3", false, "Step 3").to_string();
+    appended(&path, &format!("{next}\n{}", &partial[..10]));
+    let got = page(&claude, Cursor::After(end));
+    let end2 = end + next.len() as u64 + 1;
+    assert_eq!(got, (vec!["s2:0".to_string()], end, end2));
+    // The rest of the line still being written comes with the next refresh.
+    appended(&path, &format!("{}\n", &partial[10..]));
+    let got = page(&claude, Cursor::After(end2));
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!(got.0, ["s3:0"]);
+}
+
+#[test]
+fn an_opened_log_leaves_out_a_line_still_being_written() {
+    let records = rounds(1);
+    let (claude, path) = log_folder("log-open-partial", &records);
+    appended(&path, "{\"type\": \"assis");
+    let (keys, start, end) = page(&claude, Cursor::Open);
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!(keys, ["task:0", "s1:0", "c1:0"]);
+    assert_eq!((start, end), (0, line_start(&records, records.len())));
+}
+
+#[test]
+fn a_refresh_past_the_end_of_a_transcript_written_again_opens_it() {
+    let records = rounds(1);
+    let (claude, _) = log_folder("log-rewritten", &records);
+    let got = page(&claude, Cursor::After(1_000_000));
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!(got, (vec!["task:0".to_string(), "s1:0".into(), "c1:0".into()], 0, line_start(&records, records.len())));
+}
+
+#[test]
+fn a_late_tool_result_comes_back_as_its_calls_entry() {
+    let edit = serde_json::json!({"type": "assistant", "uuid": "e", "isSidechain": false, "message": {"content": [
+        {"type": "tool_use", "id": "t9", "name": "Edit", "input": {"file_path": "/a.rs", "old_string": "x", "new_string": "y"}}]}});
+    let (claude, path) = log_folder("log-late", &[prompt("task", false, "Do the task"), edit]);
+    let open = transcript_log(&claude, LOG_ID, LOG_ID, Cursor::Open).unwrap();
+    let patch = serde_json::json!([{"oldStart": 3, "lines": [" a", "-x", "+y"]}]);
+    let done = serde_json::json!({"type": "user", "uuid": "d", "isSidechain": false, "toolUseResult": {"structuredPatch": patch},
+        "message": {"content": [{"type": "tool_result", "tool_use_id": "t9", "content": "Edited"}]}});
+    appended(&path, &format!("{done}\n"));
+    let got = transcript_log(&claude, LOG_ID, LOG_ID, Cursor::After(open.end)).unwrap();
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert_eq!(open.entries[1].key, "e:0");
+    assert_eq!(serde_json::to_value(&got.entries).unwrap(), serde_json::json!([
+        {"key": "e:0", "time": null, "kind": "tool", "name": "Edit", "arg": "/a.rs", "diff": patch, "result": "Edited"},
+    ]));
+}
+
+#[test]
+fn an_earlier_page_ending_on_a_call_finds_its_result_in_the_page_after() {
+    // A message typed while the call ran is written before its result, so the newer page starts between them.
+    let mut records = vec![prompt("task", false, "Do the task"), read_call("c0", "t0"), prompt("typed", false, "Also this")];
+    records.push(result("r0", "t0"));
+    records.extend((1..=29).map(|i| said(&format!("s{i}"), false, "Step")));
+    let (claude, _) = log_folder("log-split", &records);
+    let (keys, start, _) = page(&claude, Cursor::Open);
+    assert_eq!((keys[0].as_str(), start), ("typed:0", line_start(&records, 2)));
+    let got = transcript_log(&claude, LOG_ID, LOG_ID, Cursor::Before(start)).unwrap();
+    std::fs::remove_dir_all(&claude).unwrap();
+    let got = serde_json::to_value(&got.entries).unwrap();
+    assert_eq!(got[1], serde_json::json!({"key": "c0:0", "time": null, "kind": "tool", "name": "Read", "arg": "/a.rs", "result": "ok"}));
+}
+
+#[test]
+fn a_refresh_whose_result_has_no_call_found_gives_nothing_for_it() {
+    let (claude, path) = log_folder("log-orphan", &[prompt("task", false, "Do the task")]);
+    let (_, _, end) = page(&claude, Cursor::Open);
+    appended(&path, &format!("{}\n", result("r", "nowhere")));
+    let got = page(&claude, Cursor::After(end));
+    std::fs::remove_dir_all(&claude).unwrap();
+    assert!(got.0.is_empty());
 }
 
 /// Claude Code's records of a compaction: its boundary, then the summary the agent goes on from.
@@ -433,9 +551,9 @@ fn a_compaction_is_one_marker_and_keeps_the_turns_before_it() {
     records.extend(compaction("boundary", "summary"));
     records.extend((0..9).map(|i| listing(&format!("l{i}"))));
     records.push(prompt("after", false, "Next"));
-    let got = log_of("log-compacted", LOG_ID, &records, None);
+    let got = log_of("log-compacted", LOG_ID, &records);
     assert_eq!(got, serde_json::json!([
-        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task"},
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
         {"key": "s1:0", "time": null, "kind": "text", "text": "On it."},
         {"key": "q:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "And this?"},
         {"key": "s2:0", "time": null, "kind": "text", "text": "Done."},
@@ -448,18 +566,18 @@ fn a_compaction_is_one_marker_and_keeps_the_turns_before_it() {
 fn a_compactions_summary_is_not_shown_as_a_message() {
     let mut records = vec![prompt("task", false, "Do the task")];
     records.extend(compaction("boundary", "summary"));
-    let got = log_of("log-summary", LOG_ID, &records, None);
+    let got = log_of("log-summary", LOG_ID, &records);
     assert_eq!(got, serde_json::json!([
-        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task"},
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
         {"key": "boundary", "time": "2026-01-02T00:00:00Z", "kind": "compacted"},
     ]));
 }
 
 #[test]
-fn transcript_log_shows_a_task_still_in_the_tail_once() {
-    let got = log_of("log-task-tail", LOG_ID, &[prompt("task", false, "Do the task"), said("s", false, "On it.")], None);
+fn the_first_message_of_a_log_read_from_its_start_is_the_task() {
+    let got = log_of("log-task-tail", LOG_ID, &[prompt("task", false, "Do the task"), said("s", false, "On it.")]);
     assert_eq!(got, serde_json::json!([
-        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task"},
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
         {"key": "s:0", "time": null, "kind": "text", "text": "On it."},
     ]));
 }
@@ -467,27 +585,19 @@ fn transcript_log_shows_a_task_still_in_the_tail_once() {
 #[test]
 fn a_message_harness_wrote_is_marked_auto_without_its_horse() {
     let records = [prompt("a", false, "🐴 Do the task\n"), prompt("b", false, "Typed 🐴 here")];
-    let got = log_of("log-auto", LOG_ID, &records, None);
+    let got = log_of("log-auto", LOG_ID, &records);
     assert_eq!(got, serde_json::json!([
-        {"key": "a:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task", "auto": true},
+        {"key": "a:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task", "auto": true},
         {"key": "b:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Typed 🐴 here"},
     ]));
 }
 
 #[test]
-fn a_lost_task_harness_wrote_stays_auto() {
-    let filler = |uuid: &str| serde_json::json!({"type": "user", "uuid": uuid, "message": {"content": [{"type": "tool_result", "content": "x".repeat(60 * 1024)}]}});
-    let records = [prompt("task", false, "🐴 Do the task"), filler("f1"), filler("f2"), filler("f3"), filler("f4"), filler("f5")];
-    let got = log_of("log-auto-task", LOG_ID, &records, None);
-    assert_eq!(got[0], serde_json::json!({"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task", "auto": true}));
-}
-
-#[test]
 fn an_interrupt_is_its_own_entry_not_a_message() {
     let records = [prompt("p", false, "Do it"), prompt("i", false, "[Request interrupted by user]\n")];
-    let got = log_of("log-interrupt", LOG_ID, &records, None);
+    let got = log_of("log-interrupt", LOG_ID, &records);
     assert_eq!(got, serde_json::json!([
-        {"key": "p:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do it"},
+        {"key": "p:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do it"},
         {"key": "i:0", "time": "2026-01-02T00:00:00Z", "kind": "interrupted"},
     ]));
 }
@@ -495,43 +605,8 @@ fn an_interrupt_is_its_own_entry_not_a_message() {
 #[test]
 fn a_pane_agents_log_leaves_out_its_sidechain_records() {
     let records = [said("side", true, "Someone else"), said("own", false, "Mine")];
-    let got = log_of("log-mate", LOG_ID, &records, None);
+    let got = log_of("log-mate", LOG_ID, &records);
     assert_eq!(got, serde_json::json!([{"key": "own:0", "time": null, "kind": "text", "text": "Mine"}]));
-}
-
-#[test]
-fn only_the_logs_last_call_keeps_its_result() {
-    let records = [read_call("a", "t1"), result("b", "t1"), bash("c", "t2", "ls"), result("d", "t2"), said("e", false, "Done.")];
-    let got = log_of("log-results", LOG_ID, &records, None);
-    assert_eq!(got, serde_json::json!([
-        {"key": "a:0", "time": null, "kind": "tool", "name": "Read", "arg": "/a.rs"},
-        {"key": "c:0", "time": null, "kind": "tool", "name": "Bash", "arg": "ls", "result": "ok"},
-        {"key": "e:0", "time": null, "kind": "text", "text": "Done."},
-    ]));
-}
-
-#[test]
-fn the_pane_command_is_added_after_text_and_after_another_tools_call() {
-    let running = |e: &Value| e["key"] == "running:make";
-    // The last call is a finished Bash with another command; text after it does not count as a call.
-    let got = log_of("log-run-1", LOG_ID, &[bash("a", "t1", "ls"), result("b", "t1"), said("c", false, "Next.")], Some("make"));
-    assert!(running(&got[2]));
-    assert_eq!(got[0]["result"], Value::Null, "the pane's call is now the last");
-    // A finished call to another tool whose argument starts with the command.
-    let read_make = serde_json::json!({"type": "assistant", "uuid": "a", "isSidechain": false,
-        "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "make"}}]}});
-    let got = log_of("log-run-2", LOG_ID, &[read_make, result("b", "t1")], Some("make"));
-    assert!(running(&got[1]));
-    // No calls at all.
-    let got = log_of("log-run-3", LOG_ID, &[said("a", false, "Hello")], Some("make"));
-    assert!(running(&got[1]));
-}
-
-#[test]
-fn the_pane_command_waits_while_another_call_is_open() {
-    let got = log_of("log-run-open", LOG_ID, &[read_call("a", "t1")], Some("make"));
-    assert_eq!(got.as_array().unwrap().len(), 1);
-    assert_eq!(got[0]["key"], "a:0");
 }
 
 /// `(title, url, published_at, key)` of each artifact `scan` has found.
@@ -999,7 +1074,7 @@ fn log_lines_shows_a_calls_change_and_result() {
     let lines = |results: &HashMap<&str, &Value>| serde_json::to_value(log_lines(&edit, results)).unwrap();
     assert_eq!(lines(&HashMap::new()), serde_json::json!([{"key": "a:0", "time": null, "kind": "tool", "name": "Edit", "arg": "a.rs",
         "diff": [{"lines": ["-x", "+y"]}]}]));
-    assert_eq!(lines(&HashMap::from([("e1", &done)])), serde_json::json!([{"key": "a:0:done", "time": null, "kind": "tool", "name": "Edit", "arg": "a.rs",
+    assert_eq!(lines(&HashMap::from([("e1", &done)])), serde_json::json!([{"key": "a:0", "time": null, "kind": "tool", "name": "Edit", "arg": "a.rs",
         "diff": patch, "result": "Edited"}]));
     // A call that changes nothing keeps its key when its result lands.
     let read = serde_json::json!({"type": "assistant", "uuid": "r", "message": {"content": [{"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": "a.rs"}}]}});
@@ -1351,7 +1426,6 @@ fn a_plain_log_has_who_said_what_and_leaves_out_markers_and_untimed_entries() {
         entry(at(2), Kind::Text { text: "Done.".into() }),
         entry(at(3), Kind::Tool { name: "Bash".into(), arg: "ls".into(), diff: None, result: None }),
         entry(at(4), Kind::Answered { questions: vec![answered] }),
-        entry(at(5), Kind::Gap),
         entry(at(6), Kind::Interrupted),
         entry(at(7), Kind::Compacted),
         entry(None, Kind::Text { text: "raw".into() }),
@@ -1484,4 +1558,38 @@ fn a_session_with_a_preview_running_stops_working_and_asks() {
     assert!(previews.is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(turn(&dir, "s"), (false, false, None, None, Vec::new()));
+}
+
+#[test]
+fn lines_read_back_cross_the_reads_they_are_read_in() {
+    let dir = fresh_dir("lines-back");
+    let path = dir.join("t.jsonl");
+    // Lines longer than a read, so each read ends inside one.
+    let long = |c: char| c.to_string().repeat(BACK_CHUNK as usize + 10);
+    std::fs::write(&path, format!("{}\n{}\nhalf", long('a'), long('b'))).unwrap();
+    let mut file = std::fs::File::open(&path).unwrap();
+    let len = file.metadata().unwrap().len();
+    let got: Vec<(u64, Vec<u8>)> = LinesBack::new(&mut file, len).collect();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let line = BACK_CHUNK + 11;
+    assert_eq!(got, [(2 * line, b"half".to_vec()), (line, long('b').into_bytes()), (0, long('a').into_bytes())]);
+}
+
+#[test]
+fn lines_from_past_the_end_of_a_file_are_none() {
+    let dir = fresh_dir("lines-from");
+    let path = dir.join("t.jsonl");
+    std::fs::write(&path, "one\ntwo\n").unwrap();
+    let mut file = std::fs::File::open(&path).unwrap();
+    let got: Vec<Vec<u8>> = lines_from(&mut file, 4).collect();
+    let past: Vec<Vec<u8>> = lines_from(&mut file, 100).collect();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!((got, past), (vec![b"two".to_vec()], vec![]));
+}
+
+#[test]
+fn finding_records_skips_lines_that_are_not_json_and_records_without_the_id() {
+    let lines = ["not json t1".as_bytes().to_vec(), result("r0", "t1x").to_string().into_bytes(), result("r1", "t1").to_string().into_bytes()];
+    let got = find_records(lines.into_iter(), HashSet::from(["t1".to_string()]), result_id);
+    assert_eq!(got, [result("r1", "t1")]);
 }
