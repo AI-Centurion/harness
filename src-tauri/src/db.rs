@@ -2184,6 +2184,18 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
     Ok(n > 0)
 }
 
+/// Puts item `id` on hold if it is still Triaging under `triager_session_id`, so its triager can move it to another
+/// project (queue.rs `record_triage_move`); false when another run has taken it, or it is gone.
+pub fn hold_triaging(conn: &Connection, id: i64, triager_session_id: &str) -> Result<bool, String> {
+    let n = conn
+        .execute(
+            &format!("UPDATE queue_items SET state = 'hold', updated_at = {NOW} WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"),
+            params![id, triager_session_id],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 pub fn fail_triage(conn: &Connection, id: i64, triager_session_id: &str, error: &str) -> Result<(), String> {
     conn.execute(
         &format!("UPDATE queue_items SET state = 'failed', error = ?3, updated_at = {NOW} WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"),

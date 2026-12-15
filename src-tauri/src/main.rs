@@ -39,7 +39,7 @@ use std::sync::Mutex;
 #[cfg(target_os = "macos")]
 use commands::files::ignore_unhandled_keys;
 use commands::prs::{all_folders};
-use commands::queue::{item_tick, message_cli, queue_add, queue_cleanup, worktree_cli};
+use commands::queue::{item_tick, message_cli, queue_add, queue_cleanup, queue_move, queue_projects, worktree_cli};
 use commands::settings::{AGENTS_FILE, data_dir, watch_usage};
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager, RunEvent};
@@ -90,6 +90,18 @@ pub(crate) const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "queue cleanup <file>",
         about: "Add the file's text to this project's queue as a chore.",
         run: |a| print(queue_cleanup(a).map(|id| id.to_string())),
+    },
+    HarnessCommand {
+        name: "queue move",
+        usage: "queue move <number> <project name or id>",
+        about: "Move queue item <number> to another project's queue.",
+        run: |a| print(queue_move(a)),
+    },
+    HarnessCommand {
+        name: "queue projects",
+        usage: "queue projects",
+        about: "List the projects that are not archived: id, name and the paths of their project contexts.",
+        run: |a| print(queue_projects(a)),
     },
     HarnessCommand {
         name: "item tick",

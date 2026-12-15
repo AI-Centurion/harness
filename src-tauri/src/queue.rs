@@ -529,6 +529,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
+            "move_to": { "type": "string" },
             "clarify": {
                 "type": "array",
                 "items": {
@@ -692,7 +693,65 @@ fn message(app: &AppHandle, item: &QueueItem) -> String {
         m.push('\n');
         m.push_str(TRIAGE_AGENT_WRITTEN);
     }
+    let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).unwrap_or_default();
+    m.push_str(&other_projects_section(&other_projects(projects, &item.project_id)));
     m
+}
+
+/// The projects among `projects` that are not archived and not `own`: those a triager's `move_to` may name.
+fn other_projects(projects: Vec<db::Project>, own: &str) -> Vec<db::Project> {
+    projects.into_iter().filter(|p| !p.archived && p.id != own).collect()
+}
+
+/// What a triager's message ends with: the projects its `move_to` may name, with their ids, names and the paths of
+/// their project contexts; empty when there are none.
+fn other_projects_section(others: &[db::Project]) -> String {
+    if others.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from("\nThe other projects, which move_to may name (id: name, then the paths of its project contexts):\n");
+    for p in others {
+        let paths: Vec<&str> = p.project_contexts.iter().map(|f| f.path.as_str()).collect();
+        let paths = if paths.is_empty() { "no project contexts".to_string() } else { paths.join(", ") };
+        s.push_str(&format!("- {}: {} ({paths})\n", p.id, p.name));
+    }
+    s
+}
+
+/// The project the triager's output `b` names in `move_to`, when it is one of `others` (`other_projects`).
+fn move_target<'a>(b: &Value, others: &'a [db::Project]) -> Option<&'a db::Project> {
+    let id = b["move_to"].as_str()?.trim();
+    others.iter().find(|p| p.id == id)
+}
+
+/// When the triager's output `b` names another project in `move_to`, moves item `id` there (`record_triage_move`) and
+/// returns the new triager session; None when it names none, its own project or an unknown one, or another run has
+/// taken the item.
+fn triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, b: &Value) -> Result<Option<String>, String> {
+    if !b["move_to"].is_string() {
+        return Ok(None);
+    }
+    let Ok(item) = db::queue_item(c, id) else { return Ok(None) };
+    let others = other_projects(db::list_projects(c, false)?, &item.project_id);
+    match move_target(b, &others) {
+        Some(to) => record_triage_move(c, id, triager_session_id, &to.id),
+        None => Ok(None),
+    }
+}
+
+/// Moves item `id`, Triaging under `triager_session_id`, to the bottom of project `to`'s queue
+/// (commands::queue::move_item) and marks it Triaging again under a new session, which it returns; None when another
+/// run has taken the item. All or nothing.
+fn record_triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, to: &str) -> Result<Option<String>, String> {
+    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    if !db::hold_triaging(&tx, id, triager_session_id)? {
+        return Ok(None);
+    }
+    crate::commands::queue::move_item(&tx, id, to)?;
+    let session = uuid::Uuid::new_v4().to_string();
+    db::start_triage(&tx, id, &session, None)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(Some(session))
 }
 
 /// Saves the brief from the triager's output, or returns why there is none.
@@ -706,6 +765,10 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
     if out["is_error"] == true || !b.is_object() {
         let why = out["result"].as_str().filter(|r| !r.is_empty()).unwrap_or("it returned no brief");
         return Err(format!("The triager failed: {why}"));
+    }
+    // An item for another project goes there without a word, and its triager there writes the brief.
+    if let Some(session) = with_db(&app.state::<Db>(), |c| triage_move(c, id, triager_session_id, b))? {
+        return crate::commands::queue::start_triager(app, id, &session);
     }
     let text = |k: &str| b[k].as_str().unwrap_or_default().trim().to_string();
     let files: Vec<String> = b["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).map(|f| format!("- {f}\n")).collect();

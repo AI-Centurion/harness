@@ -454,20 +454,9 @@ fn list_tasks(app: &AppHandle, args: &Value) -> Result<String, String> {
 async fn move_task(app: &AppHandle, args: &Value) -> Result<String, String> {
     let item = task(app, args)?;
     let p = project(app, args)?;
-    refuse_move(item.id, &item.state, &item.project_id, &p)?;
+    // The Move menu's command, which refuses a bad move (commands::queue::move_item).
     command(app, "move_queue_item_to_project", json!({ "id": item.id, "project": p.id })).await?;
     Ok(format!("Moved task {} to the bottom of {}'s queue, on hold.", item.id, p.name))
-}
-
-/// Refuses to move task `id`, in `state` and in project `from`, to `to` when it is there already or a worker has it.
-fn refuse_move(id: i64, state: &str, from: &str, to: &db::Project) -> Result<(), String> {
-    if from == to.id {
-        return Err(format!("Task {id} is already in {}.", to.name));
-    }
-    if !matches!(state, "queued" | "hold") {
-        return Err(format!("Task {id} is {state}: only a queued or held task can be moved."));
-    }
-    Ok(())
 }
 
 async fn set_task_status(app: &AppHandle, args: &Value) -> Result<String, String> {

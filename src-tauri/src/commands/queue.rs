@@ -301,6 +301,59 @@ fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
     Ok(format!("Left the message for conversation {number}; Harness posts it there within a few seconds while it runs."))
 }
 
+/// `harness queue move <number> <project name or id>`: moves queue item `<number>` to the bottom of that project's
+/// queue, on hold (`move_item`). Works on the database, without the app; its queue loop picks the change up.
+pub(crate) fn queue_move(args: &[String]) -> Result<String, String> {
+    queue_move_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `queue_move` with the home folder `home`, None when HOME is not set.
+fn queue_move_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    let [number, project] = args else { return Err(crate::usage("queue move")) };
+    let number = item_number(number)?;
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
+    let to = find_project(&db::list_projects(&conn, false)?, project)?.id.clone();
+    let to = move_item(&conn, number, &to)?;
+    Ok(format!("Moved item {number} to the bottom of {}'s queue, on hold.", to.name))
+}
+
+/// `harness queue projects`: the projects that are not archived, one a line (`project_lines`).
+pub(crate) fn queue_projects(args: &[String]) -> Result<String, String> {
+    queue_projects_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `queue_projects` with the home folder `home`, None when HOME is not set.
+fn queue_projects_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    if !args.is_empty() {
+        return Err(crate::usage("queue projects"));
+    }
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
+    Ok(project_lines(&db::list_projects(&conn, false)?))
+}
+
+/// The project among `projects` whose id is `word`, or else the one whose name is `word`, ignoring case; an error
+/// listing them all when none is, or more than one.
+fn find_project<'a>(projects: &'a [db::Project], word: &str) -> Result<&'a db::Project, String> {
+    if let Some(p) = projects.iter().find(|p| p.id == word) {
+        return Ok(p);
+    }
+    let named: Vec<&db::Project> = projects.iter().filter(|p| p.name.to_lowercase() == word.to_lowercase()).collect();
+    match named[..] {
+        [p] => Ok(p),
+        [] => Err(format!("No project is named {word}. The projects:\n{}", project_lines(projects))),
+        _ => Err(format!("More than one project is named {word}; name it by its id. The projects:\n{}", project_lines(projects))),
+    }
+}
+
+/// `projects` one a line: id, name, and the paths of its project contexts.
+fn project_lines(projects: &[db::Project]) -> String {
+    let line = |p: &db::Project| {
+        let paths: Vec<&str> = p.project_contexts.iter().map(|f| f.path.as_str()).collect();
+        format!("{}  {}  {}", p.id, p.name, paths.join(", ")).trim_end().to_string()
+    };
+    projects.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
 /// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
 /// it, then moves the item's `updated_at`, so the brief open in the app shows the tick on its next poll.
 fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
@@ -625,12 +678,35 @@ pub(crate) fn hold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::set_queue_state(c, id, "hold"))
 }
 
-/// Moves a queued or held item to the bottom of another project's queue, on hold.
+/// Moves a queued or held item to the bottom of another project's queue, on hold (`move_item`).
 #[tauri::command(async)]
 pub(crate) fn move_queue_item_to_project(db: State<Db>, id: i64, project: String) -> Result<(), String> {
-    with_db(&db, |c| db::move_queue_item_to_project(c, id, &project))?;
+    with_db(&db, |c| move_item(c, id, &project))?;
     // The old project's queue may now be free to start its next item.
     queue::nudge();
+    Ok(())
+}
+
+/// Moves queued or held item `id` to the bottom of project `project`'s queue, on hold, and returns that project; refused
+/// when the project does not exist, the item is in it already, or the item is not queued or held (`refuse_move`). The
+/// one path every move takes: the Move menu, the chat tool `move_task` (tools.rs) and `harness queue move`.
+pub(crate) fn move_item(c: &Connection, id: i64, project: &str) -> Result<db::Project, String> {
+    let to = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).ok_or(format!("No project with id {project}."))?;
+    let item = db::queue_item(c, id).map_err(|_| format!("There is no queue item {id}."))?;
+    refuse_move(id, &item.state, &item.project_id, &to)?;
+    db::move_queue_item_to_project(c, id, &to.id)?;
+    Ok(to)
+}
+
+/// Refuses to move item `id`, in `state` and in project `from`, to `to` when it is there already or is not queued or
+/// held: a worker has it, or it is a conversation.
+pub(crate) fn refuse_move(id: i64, state: &str, from: &str, to: &db::Project) -> Result<(), String> {
+    if from == to.id {
+        return Err(format!("Item {id} is already in {}.", to.name));
+    }
+    if !matches!(state, "queued" | "hold") {
+        return Err(format!("Item {id} is {state}: only a queued or held item can be moved."));
+    }
     Ok(())
 }
 
