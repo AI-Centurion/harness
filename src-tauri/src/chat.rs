@@ -10,7 +10,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 use crate::db::shared::{self, Delivery};
-use crate::{tmux, tools, with_db, Db};
+use crate::{accounts, tmux, tools, with_db, Db};
 
 /// The agent's name, so its handle is `json:harness-chat` and its folder `<app data>/agents/harness-chat`.
 const NAME: &str = "harness-chat";
@@ -58,20 +58,33 @@ pub fn fresh(log: &[(String, String)], after: Option<&str>) -> Option<Fresh> {
     Some(Fresh { text: new.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n\n"), entries: new.len() as i64, last_time })
 }
 
-/// The answers in `bytes`, a part of the agent's outbox: the text of each `result` line. Returns them and how many
-/// bytes were whole lines; a last line without its line break is left for the next read.
+/// The answers in `bytes`, a part of the agent's outbox: what each `result` line says (see `answer`). Returns them and
+/// how many bytes were whole lines; a last line without its line break is left for the next read.
 pub fn answers(bytes: &[u8]) -> (Vec<String>, usize) {
     let Some(end) = bytes.iter().rposition(|b| *b == b'\n').map(|n| n + 1) else { return (vec![], 0) };
     let texts = String::from_utf8_lossy(&bytes[..end])
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .filter(|v| v["type"] == "result")
-        .map(|v| match v["result"].as_str().filter(|r| v["is_error"] != true && !r.trim().is_empty()) {
-            Some(r) => r.trim().to_string(),
-            None => "I could not answer that.".into(),
-        })
+        .map(|v| answer(&v))
         .collect();
     (texts, end)
+}
+
+/// What a `result` line posts: its text; for an error, what went wrong, so a usage limit or a failed run shows in the
+/// chat.
+fn answer(result: &Value) -> String {
+    let text = result["result"].as_str().map(str::trim).unwrap_or_default();
+    if result["is_error"] != true {
+        return if text.is_empty() { "I could not answer that.".into() } else { text.into() };
+    }
+    let errors = result["errors"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim).collect::<Vec<_>>().join("; ");
+    let subtype = result["subtype"].as_str().unwrap_or_default();
+    let why = [text, errors.as_str(), subtype].into_iter().find(|w| !w.is_empty());
+    match why {
+        Some(why) => format!("Claude hit an error: {why}"),
+        None => "Claude hit an error with no details.".into(),
+    }
 }
 
 /// Its instructions: who is in the chat, and that it knows only what was delivered.
@@ -99,19 +112,33 @@ fn command_line(mcp_config: &str, owner: &str) -> String {
 /// Whether its session was started since the app started: one from an earlier start holds an old token.
 static STARTED: Mutex<bool> = Mutex::new(false);
 
-/// Sends `text` from `name` to the chat's Claude, starting it first when it is not running. Blocks.
+/// Whether the chat's Claude starts afresh: it is not `running` (or was started before this app start), or the account
+/// it runs on (`current`) is at its usage limit and `next`, the one Automatic picks, is not.
+fn restarts(running: bool, current: &str, next: &str, limited: impl Fn(&str) -> bool) -> bool {
+    !running || crate::queue::moves_off_limit(true, limited(current), limited(next))
+}
+
+/// Sends `text` from `name` to the chat's Claude, starting it first when it is not running, on the account Automatic
+/// picks (`accounts::pick`). Blocks.
 pub fn ask(app: &AppHandle, owner: &str, name: &str, text: &str) -> Result<(), String> {
     if app.try_state::<tools::Tools>().is_none() {
         return Err("Claude's tool did not start with Harness. Quit Harness and open it again.".into());
     }
     let h = handle();
+    let usage = crate::commands::settings::usage_dir(app)?;
+    let next = with_db(&app.state::<Db>(), |c| accounts::pick(c, Some(accounts::AUTO), &usage))?;
+    let current = crate::agent::account(&h).unwrap_or_else(|| accounts::MAIN.into());
+    let now = crate::usage::now();
+    let limited = |a: &str| crate::usage::limited_until(&usage, a, now).is_some();
     let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
-    if !*started || !crate::agent::alive(&h) {
+    if restarts(*started && crate::agent::alive(&h), &current, &next, limited) {
         crate::agent::stop(&h)?;
         // An empty folder of its own, so it starts in no project.
         let folder = crate::commands::settings::data_dir(app)?.join("chat-claude");
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        crate::agent::start(NAME, &folder.to_string_lossy(), &crate::accounts::Login::main(), &command_line(&tools::chat_config_file(app)?.to_string_lossy(), owner), None)?;
+        let command = command_line(&tools::chat_config_file(app)?.to_string_lossy(), owner);
+        let login = accounts::login(&app.state::<Db>(), &next)?;
+        crate::agent::start(NAME, &folder.to_string_lossy(), &login, &command, None)?;
         *started = true;
     }
     crate::agent::send(&h, &[], &format!("{name}: {text}"))
