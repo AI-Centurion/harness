@@ -29,7 +29,7 @@ const STEP_CHARS: usize = 60;
 
 /// The address a queue item's number is linked to, followed by its id; App.tsx `openTerminalLink` opens the item on a
 /// click. It stays http(s) because the terminal drops links in other schemes.
-const QUEUE_LINK: &str = "https://harness.invalid/queue/";
+pub(crate) const QUEUE_LINK: &str = "https://harness.invalid/queue/";
 
 /// The rule every queue worker and conversation gets: queue item numbers are links that open the item in Harness.
 fn queue_link_rules() -> String {

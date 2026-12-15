@@ -49,7 +49,7 @@ pub fn list(dir: &Path, home: &Path) -> Result<Vec<Entry>, String> {
 
 #[derive(Serialize)]
 pub struct File {
-    text: String,
+    pub text: String,
     /// True when the file is longer than `MAX_BYTES` and `text` stops there.
     truncated: bool,
 }

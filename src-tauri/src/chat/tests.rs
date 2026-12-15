@@ -11,12 +11,13 @@ fn only_an_at_claude_not_run_on_into_a_longer_word_asks_claude() {
     assert!(!mentions_claude("@claude_bot"));
 }
 
-fn delivery(conversation: &str, text: &str) -> Delivery {
+fn delivery(kind: &str, name: &str, text: &str) -> Delivery {
     Delivery {
         id: 1,
-        session_id: "s".into(),
-        transcript: "s".into(),
-        conversation: conversation.into(),
+        kind: kind.into(),
+        key: "s".into(),
+        name: name.into(),
+        link: None,
         by_name: "Daniel".into(),
         entries: 1,
         last_time: "2026-12-14T10:48:00Z".into(),
@@ -26,14 +27,34 @@ fn delivery(conversation: &str, text: &str) -> Delivery {
 }
 
 #[test]
-fn claude_reads_each_delivery_under_its_conversation() {
-    let text = delivered_text(&[delivery("Queue jump", "User: hi"), delivery("Other", "Claude: yes")]);
+fn claude_reads_each_delivery_under_its_name_and_kind() {
+    let text = delivered_text(&[delivery("log", "Queue jump", "User: hi"), delivery("brief", "Dark mode", "# Dark mode")]);
     assert_eq!(
         text,
-        "## Queue jump (delivered by Daniel, up to 2026-12-14T10:48:00Z)\n\nUser: hi\n\n\
-         ## Other (delivered by Daniel, up to 2026-12-14T10:48:00Z)\n\nClaude: yes"
+        "## Queue jump (a conversation, delivered by Daniel, up to 2026-12-14T10:48:00Z)\n\nUser: hi\n\n\
+         ## Dark mode (a queue item, delivered by Daniel, as it was at 2026-12-14T10:48:00Z)\n\n# Dark mode"
     );
     assert!(delivered_text(&[]).starts_with("Nothing has been delivered"));
+}
+
+#[test]
+fn every_kind_of_pane_is_named_in_words() {
+    let names: Vec<&str> = ["log", "assistant", "brief", "archived", "pr", "branch-diff", "file", "artifact", "metrics", "other"].map(kind_name).to_vec();
+    assert_eq!(
+        names,
+        [
+            "a conversation",
+            "the assistant's conversation",
+            "a queue item",
+            "an archived queue item",
+            "a pull request",
+            "a file a branch changed",
+            "a file",
+            "an artifact",
+            "a project's metrics",
+            "a part of Harness"
+        ]
+    );
 }
 
 fn line(time: &str, text: &str) -> (String, String) {

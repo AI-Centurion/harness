@@ -215,50 +215,84 @@ pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<
     Ok(posted)
 }
 
-/// Gives the chat's Claude what conversation `session_id`'s transcript holds since its last delivery, and posts a
-/// line saying so. Anyone in the chat may deliver.
+/// Gives the chat's Claude what pane `kind` `key` shows, under the label `name`, and posts a line saying so. A log
+/// (`panes::LOG_KINDS`) gives the entries added since its last delivery; any other pane gives a snapshot that replaces
+/// the last one of the same key. Anyone in the chat may deliver; the text is read here, never taken from the window.
 #[tauri::command]
-pub(crate) async fn deliver_to_claude(
-    app: AppHandle,
-    caller: Option<Caller>,
-    session_id: String,
-    transcript: String,
-    conversation: String,
-) -> Result<ChatMessage, String> {
+pub(crate) async fn deliver_to_claude(app: AppHandle, caller: Option<Caller>, kind: String, key: String, name: String) -> Result<ChatMessage, String> {
     let by = author_for(caller, crate::remote::owner(&app).await);
     tauri::async_runtime::spawn_blocking(move || {
-        let log = crate::sessions::plain_log(&super::terminals::transcript_log(app.clone(), session_id.clone(), transcript.clone(), None)?);
-        with_db(&app.state::<Db>(), |c| {
-            let after = shared::delivered_to(c, &session_id, &transcript)?;
-            let fresh = crate::chat::fresh(&log, after.as_deref()).ok_or_else(|| format!("Claude has all of {conversation} already."))?;
-            let delivery = shared::NewDelivery {
-                session_id: &session_id,
-                transcript: &transcript,
-                conversation: &conversation,
-                by_name: &by.name,
-                entries: fresh.entries,
-                last_time: &fresh.last_time,
-                text: &fresh.text,
-            };
-            let id = shared::add_delivery(c, &delivery)?;
-            shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
-        })
+        let pane = Pane { kind: &kind, key: &key, name: &name };
+        if panes::LOG_KINDS.contains(&kind.as_str()) {
+            let (session_id, transcript) = panes::log_key(&key);
+            let log = crate::sessions::plain_log(&super::terminals::transcript_log(app.clone(), session_id.into(), transcript.into(), None)?);
+            with_db(&app.state::<Db>(), |c| deliver_log(c, &by, &pane, &log))
+        } else {
+            let snapshot = panes::snapshot(&app, &kind, &key)?;
+            with_db(&app.state::<Db>(), |c| deliver_snapshot(c, &by, &pane, &snapshot))
+        }
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Takes back everything the chat's Claude has of a transcript, and posts a line saying so.
-#[tauri::command]
-pub(crate) async fn withdraw_delivery(app: AppHandle, caller: Option<Caller>, session_id: String, transcript: String) -> Result<ChatMessage, String> {
-    let by = author_for(caller, crate::remote::owner(&app).await);
-    with_db(&app.state::<Db>(), |c| withdraw(c, &by, &session_id, &transcript))
+/// Which pane a delivery is of, and its label in the chat.
+struct Pane<'a> {
+    kind: &'a str,
+    key: &'a str,
+    name: &'a str,
 }
 
-fn withdraw(c: &rusqlite::Connection, by: &Caller, session_id: &str, transcript: &str) -> Result<ChatMessage, String> {
-    let last = shared::deliveries(c)?.into_iter().rev().find(|d| d.session_id == session_id && d.transcript == transcript);
-    let last = last.ok_or("Claude has nothing of that conversation.")?;
-    shared::revoke(c, session_id, transcript)?;
+/// Delivers the entries of `log`, (time, text) pairs, added since the pane's last delivery.
+fn deliver_log(c: &Connection, by: &Caller, pane: &Pane, log: &[(String, String)]) -> Result<ChatMessage, String> {
+    let after = shared::delivered_to(c, pane.kind, pane.key)?;
+    let fresh = crate::chat::fresh(log, after.as_deref()).ok_or_else(|| format!("Claude has all of {} already.", pane.name))?;
+    let delivery = shared::NewDelivery {
+        kind: pane.kind,
+        key: pane.key,
+        name: pane.name,
+        link: None,
+        by_name: &by.name,
+        entries: fresh.entries,
+        last_time: &fresh.last_time,
+        text: &fresh.text,
+    };
+    let id = shared::add_delivery(c, &delivery)?;
+    shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
+}
+
+/// Delivers `snapshot` in place of the pane's last, unless that one says the same.
+fn deliver_snapshot(c: &Connection, by: &Caller, pane: &Pane, snapshot: &panes::Snapshot) -> Result<ChatMessage, String> {
+    if let Some(held) = shared::latest(c, pane.kind, pane.key)? {
+        if held.text == snapshot.text {
+            return Err(format!("Claude has {} as it is already.", pane.name));
+        }
+        shared::revoke(c, pane.kind, pane.key)?;
+    }
+    let delivery = shared::NewDelivery {
+        kind: pane.kind,
+        key: pane.key,
+        name: pane.name,
+        link: snapshot.link.as_deref(),
+        by_name: &by.name,
+        entries: 0,
+        last_time: "",
+        text: &snapshot.text,
+    };
+    let id = shared::add_delivery(c, &delivery)?;
+    shared::post(c, &by.login, &by.name, "", "delivery", Some(id))
+}
+
+/// Takes back everything the chat's Claude has of pane `kind` `key`, and posts a line saying so.
+#[tauri::command]
+pub(crate) async fn withdraw_delivery(app: AppHandle, caller: Option<Caller>, kind: String, key: String) -> Result<ChatMessage, String> {
+    let by = author_for(caller, crate::remote::owner(&app).await);
+    with_db(&app.state::<Db>(), |c| withdraw(c, &by, &kind, &key))
+}
+
+fn withdraw(c: &Connection, by: &Caller, kind: &str, key: &str) -> Result<ChatMessage, String> {
+    let last = shared::latest(c, kind, key)?.ok_or("Claude has nothing of that pane.")?;
+    shared::revoke(c, kind, key)?;
     shared::post(c, &by.login, &by.name, "", "withdrawn", Some(last.id))
 }
 
@@ -274,6 +308,8 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
     let text = forwarded(&message, &owner_name(crate::remote::owner(&app).await));
     super::terminals::send_to_pane(app, pane, text).await
 }
+
+mod panes;
 
 #[cfg(test)]
 mod tests;

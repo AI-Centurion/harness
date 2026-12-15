@@ -81,25 +81,38 @@ fn chat_keeps_the_newest_messages_oldest_first() {
 }
 
 fn deliver(c: &Connection, session: &str, conversation: &str, entries: i64, time: &str) -> i64 {
-    add_delivery(c, &NewDelivery { session_id: session, transcript: session, conversation, by_name: "Will", entries, last_time: time, text: "log" }).unwrap()
+    add_delivery(c, &NewDelivery { kind: "log", key: session, name: conversation, link: None, by_name: "Will", entries, last_time: time, text: "log" }).unwrap()
 }
 
 #[test]
 fn deliveries_continue_where_the_last_stopped_until_withdrawn() {
     let c = memory_db();
-    assert_eq!(delivered_to(&c, "s1", "s1").unwrap(), None);
+    assert_eq!(delivered_to(&c, "log", "s1").unwrap(), None);
     let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
     deliver(&c, "s1", "Queue jump (renamed)", 5, "10:52");
     deliver(&c, "s2", "Other", 2, "11:00");
-    assert_eq!(delivered_to(&c, "s1", "s1").unwrap().as_deref(), Some("10:52"));
+    assert_eq!(delivered_to(&c, "log", "s1").unwrap().as_deref(), Some("10:52"));
+    assert_eq!(delivered_to(&c, "assistant", "s1").unwrap(), None);
     assert_eq!(deliveries(&c).unwrap()[0].id, id);
+    assert_eq!(latest(&c, "log", "s1").unwrap().map(|d| d.name), Some("Queue jump (renamed)".into()));
     let held = holdings(&c).unwrap();
     assert_eq!(held.len(), 2);
-    assert_eq!((held[0].conversation.as_str(), held[0].last_time.as_str()), ("Queue jump (renamed)", "10:52"));
-    assert_eq!(revoke(&c, "s1", "s1").unwrap(), 2);
-    assert_eq!(revoke(&c, "s1", "s1").unwrap(), 0);
-    assert_eq!(delivered_to(&c, "s1", "s1").unwrap(), None);
-    assert_eq!(holdings(&c).unwrap().iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s2"]);
+    assert_eq!((held[0].name.as_str(), held[0].last_time.as_str()), ("Queue jump (renamed)", "10:52"));
+    assert_eq!(revoke(&c, "log", "s1").unwrap(), 2);
+    assert_eq!(revoke(&c, "log", "s1").unwrap(), 0);
+    assert_eq!(delivered_to(&c, "log", "s1").unwrap(), None);
+    assert_eq!(latest(&c, "log", "s1").unwrap(), None);
+    assert_eq!(holdings(&c).unwrap().iter().map(|h| h.key.as_str()).collect::<Vec<_>>(), ["s2"]);
+}
+
+#[test]
+fn a_snapshot_without_a_time_is_stamped_when_stored() {
+    let c = memory_db();
+    let d = NewDelivery { kind: "brief", key: "7", name: "Dark mode", link: Some("https://harness.invalid/queue/7"), by_name: "Will", entries: 0, last_time: "", text: "brief" };
+    add_delivery(&c, &d).unwrap();
+    let got = latest(&c, "brief", "7").unwrap().unwrap();
+    assert_eq!(got.last_time, got.at);
+    assert_eq!(got.link.as_deref(), Some("https://harness.invalid/queue/7"));
 }
 
 #[test]
@@ -107,9 +120,9 @@ fn a_delivery_line_carries_its_delivery() {
     let c = memory_db();
     let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
     let line = post(&c, "daniel@example.com", "Daniel", "", "delivery", Some(id)).unwrap();
-    let want = DeliveryLine { id, session_id: "s1".into(), transcript: "s1".into(), conversation: "Queue jump".into(), entries: 4, last_time: "10:48".into() };
+    let want = DeliveryLine { id, kind: "log".into(), key: "s1".into(), name: "Queue jump".into(), link: None, entries: 4, last_time: "10:48".into() };
     assert_eq!(line.delivery, Some(want.clone()));
     // Still there once withdrawn, for the line that tells of it.
-    revoke(&c, "s1", "s1").unwrap();
+    revoke(&c, "log", "s1").unwrap();
     assert_eq!(chat(&c).unwrap()[0].delivery, Some(want));
 }

@@ -160,13 +160,14 @@ pub struct ChatMessage {
     pub delivery: Option<DeliveryLine>,
 }
 
-/// The delivery a chat line tells of, for its text and its link to the conversation.
+/// The delivery a chat line tells of, for its text and its link.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DeliveryLine {
     pub id: i64,
-    pub session_id: String,
-    pub transcript: String,
-    pub conversation: String,
+    pub kind: String,
+    pub key: String,
+    pub name: String,
+    pub link: Option<String>,
     pub entries: i64,
     pub last_time: String,
 }
@@ -188,7 +189,7 @@ pub fn post(c: &Connection, author: &str, name: &str, text: &str, kind: &str, de
 }
 
 /// A chat line's columns, with its delivery's.
-const MESSAGE: &str = "SELECT m.id, m.author, m.name, m.text, m.at, m.kind, d.id, d.session_id, d.transcript, d.conversation, d.entries,
+const MESSAGE: &str = "SELECT m.id, m.author, m.name, m.text, m.at, m.kind, d.id, d.kind, d.key, d.name, d.link, d.entries,
     d.last_time FROM chat_messages m LEFT JOIN chat_deliveries d ON d.id = m.delivery_id";
 
 pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
@@ -202,11 +203,12 @@ fn to_message(r: &rusqlite::Row) -> rusqlite::Result<ChatMessage> {
     let delivery = match r.get::<_, Option<i64>>(6)? {
         Some(id) => Some(DeliveryLine {
             id,
-            session_id: r.get(7)?,
-            transcript: r.get(8)?,
-            conversation: r.get(9)?,
-            entries: r.get(10)?,
-            last_time: r.get(11)?,
+            kind: r.get(7)?,
+            key: r.get(8)?,
+            name: r.get(9)?,
+            link: r.get(10)?,
+            entries: r.get(11)?,
+            last_time: r.get(12)?,
         }),
         None => None,
     };
@@ -220,45 +222,49 @@ pub fn chat(c: &Connection) -> Result<Vec<ChatMessage>, String> {
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-/// A part of a conversation's log delivered to Claude: `entries` log entries, the last at `last_time`.
+/// What a pane showed, delivered to Claude. `kind` names the pane: `log` or `assistant` (a conversation's log, given in
+/// parts: `entries` log entries, the last at `last_time`) or `brief`, `archived`, `metrics`, `pr`, `branch-diff`,
+/// `file` or `artifact` (a snapshot, replaced by the next delivery of the same `key`; `last_time` is when it was
+/// taken). `key` names which pane of the kind it is (commands/shared.rs `pane_text`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Delivery {
     pub id: i64,
-    pub session_id: String,
-    pub transcript: String,
-    pub conversation: String,
+    pub kind: String,
+    pub key: String,
+    pub name: String,
+    pub link: Option<String>,
     pub by_name: String,
     pub entries: i64,
-    /// The time of the last entry delivered.
     pub last_time: String,
     pub text: String,
     pub at: String,
 }
 
-/// What Claude has of one conversation, for the chip "Claude has: <conversation> to HH:MM".
+/// What Claude has of one pane, for the chip "Claude has: <name> to HH:MM".
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Holding {
-    pub session_id: String,
-    pub transcript: String,
-    pub conversation: String,
+    pub kind: String,
+    pub key: String,
+    pub name: String,
     pub last_time: String,
 }
 
-/// The time of the last entry Claude has of a transcript, not withdrawn: the next delivery starts after it.
-pub fn delivered_to(c: &Connection, session_id: &str, transcript: &str) -> Result<Option<String>, String> {
+/// The time of the last entry Claude has of a log, not withdrawn: the next delivery starts after it.
+pub fn delivered_to(c: &Connection, kind: &str, key: &str) -> Result<Option<String>, String> {
     c.query_row(
-        "SELECT MAX(last_time) FROM chat_deliveries WHERE session_id = ?1 AND transcript = ?2 AND revoked_at IS NULL",
-        params![session_id, transcript],
+        "SELECT MAX(last_time) FROM chat_deliveries WHERE kind = ?1 AND key = ?2 AND revoked_at IS NULL",
+        params![kind, key],
         |r| r.get(0),
     )
     .map_err(err)
 }
 
-/// The fields of a new delivery; its id and time are given when stored.
+/// The fields of a new delivery; its id and time are given when stored. An empty `last_time` is the time stored.
 pub struct NewDelivery<'a> {
-    pub session_id: &'a str,
-    pub transcript: &'a str,
-    pub conversation: &'a str,
+    pub kind: &'a str,
+    pub key: &'a str,
+    pub name: &'a str,
+    pub link: Option<&'a str>,
     pub by_name: &'a str,
     pub entries: i64,
     pub last_time: &'a str,
@@ -268,20 +274,20 @@ pub struct NewDelivery<'a> {
 pub fn add_delivery(c: &Connection, d: &NewDelivery) -> Result<i64, String> {
     c.execute(
         &format!(
-            "INSERT INTO chat_deliveries (session_id, transcript, conversation, by_name, entries, last_time, text, at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW})"
+            "INSERT INTO chat_deliveries (kind, key, name, link, by_name, entries, last_time, text, at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, COALESCE(NULLIF(?7, ''), {NOW}), ?8, {NOW})"
         ),
-        params![d.session_id, d.transcript, d.conversation, d.by_name, d.entries, d.last_time, d.text],
+        params![d.kind, d.key, d.name, d.link, d.by_name, d.entries, d.last_time, d.text],
     )
     .map_err(err)?;
     Ok(c.last_insert_rowid())
 }
 
-/// Withdraws everything Claude has of a transcript. Returns how many deliveries that was.
-pub fn revoke(c: &Connection, session_id: &str, transcript: &str) -> Result<usize, String> {
+/// Withdraws everything Claude has of a pane. Returns how many deliveries that was.
+pub fn revoke(c: &Connection, kind: &str, key: &str) -> Result<usize, String> {
     c.execute(
-        &format!("UPDATE chat_deliveries SET revoked_at = {NOW} WHERE session_id = ?1 AND transcript = ?2 AND revoked_at IS NULL"),
-        params![session_id, transcript],
+        &format!("UPDATE chat_deliveries SET revoked_at = {NOW} WHERE kind = ?1 AND key = ?2 AND revoked_at IS NULL"),
+        params![kind, key],
     )
     .map_err(err)
 }
@@ -290,7 +296,7 @@ pub fn revoke(c: &Connection, session_id: &str, transcript: &str) -> Result<usiz
 pub fn deliveries(c: &Connection) -> Result<Vec<Delivery>, String> {
     let mut stmt = c
         .prepare(
-            "SELECT id, session_id, transcript, conversation, by_name, entries, last_time, text, at FROM chat_deliveries
+            "SELECT id, kind, key, name, link, by_name, entries, last_time, text, at FROM chat_deliveries
              WHERE revoked_at IS NULL ORDER BY id",
         )
         .map_err(err)?;
@@ -298,26 +304,32 @@ pub fn deliveries(c: &Connection) -> Result<Vec<Delivery>, String> {
         .query_map([], |r| {
             Ok(Delivery {
                 id: r.get(0)?,
-                session_id: r.get(1)?,
-                transcript: r.get(2)?,
-                conversation: r.get(3)?,
-                by_name: r.get(4)?,
-                entries: r.get(5)?,
-                last_time: r.get(6)?,
-                text: r.get(7)?,
-                at: r.get(8)?,
+                kind: r.get(1)?,
+                key: r.get(2)?,
+                name: r.get(3)?,
+                link: r.get(4)?,
+                by_name: r.get(5)?,
+                entries: r.get(6)?,
+                last_time: r.get(7)?,
+                text: r.get(8)?,
+                at: r.get(9)?,
             })
         })
         .map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
-/// One entry per conversation Claude has, in the order first delivered, with its newest delivery's name and time.
+/// The newest delivery of a pane not withdrawn.
+pub fn latest(c: &Connection, kind: &str, key: &str) -> Result<Option<Delivery>, String> {
+    Ok(deliveries(c)?.into_iter().rev().find(|d| d.kind == kind && d.key == key))
+}
+
+/// One entry per pane Claude has, in the order first delivered, with its newest delivery's name and time.
 pub fn holdings(c: &Connection) -> Result<Vec<Holding>, String> {
     let mut out: Vec<Holding> = Vec::new();
     for d in deliveries(c)? {
-        let holding = Holding { session_id: d.session_id, transcript: d.transcript, conversation: d.conversation, last_time: d.last_time };
-        match out.iter_mut().find(|h| h.session_id == holding.session_id && h.transcript == holding.transcript) {
+        let holding = Holding { kind: d.kind, key: d.key, name: d.name, last_time: d.last_time };
+        match out.iter_mut().find(|h| h.kind == holding.kind && h.key == holding.key) {
             Some(h) => *h = holding,
             None => out.push(holding),
         }

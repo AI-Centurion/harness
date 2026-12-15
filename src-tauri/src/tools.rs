@@ -82,11 +82,11 @@ const TOOLS: &[Tool] = &[
     Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
 ];
 
-/// The one tool of the chat's Claude: the conversations people delivered to it.
+/// The one tool of the chat's Claude: the parts of Harness people delivered to it.
 const CHAT_TOOLS: &[Tool] = &[Tool {
     name: "read_delivered",
     ask: false,
-    description: "Gives the parts of Harness conversations people in the chat delivered to you, each headed by the conversation's name, who delivered it and the time of its last entry. This is everything you may know about Harness.",
+    description: "Gives the parts of Harness people in the chat delivered to you (conversations, briefs, pull requests, files and more), each headed by its name, what kind of part it is, who delivered it, and the time of a conversation's last entry or of when anything else was delivered. This is everything you may know about Harness.",
     args: &[],
 }];
 

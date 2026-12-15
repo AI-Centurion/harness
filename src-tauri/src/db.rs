@@ -282,6 +282,18 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE chat_deliveries (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, transcript TEXT NOT NULL,
         conversation TEXT NOT NULL, by_name TEXT NOT NULL, entries INTEGER NOT NULL, last_time TEXT NOT NULL,
         text TEXT NOT NULL, at TEXT NOT NULL, revoked_at TEXT);",
+    // A delivery is of any pane, not only a conversation's log: `kind` names the pane (log, assistant, brief,
+    // archived, metrics, pr, branch-diff, file or artifact) and `key` which one (db/shared.rs `Delivery`). `link` is
+    // the address a delivery line opens, where there is one. Deliveries made before were all of logs, keyed by the
+    // session, with the transcript after a `/` when it differs.
+    "CREATE TABLE chat_deliveries_new (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL,
+        link TEXT, by_name TEXT NOT NULL, entries INTEGER NOT NULL, last_time TEXT NOT NULL, text TEXT NOT NULL,
+        at TEXT NOT NULL, revoked_at TEXT);
+    INSERT INTO chat_deliveries_new (id, kind, key, name, by_name, entries, last_time, text, at, revoked_at)
+        SELECT id, 'log', CASE WHEN session_id = transcript THEN session_id ELSE session_id || '/' || transcript END,
+            conversation, by_name, entries, last_time, text, at, revoked_at FROM chat_deliveries;
+    DROP TABLE chat_deliveries;
+    ALTER TABLE chat_deliveries_new RENAME TO chat_deliveries;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -1005,6 +1017,14 @@ pub fn queue_item(conn: &Connection, id: i64) -> Result<QueueItem, String> {
         .ok_or_else(|| "This item is no longer in the queue.".to_string())
 }
 
+/// An archived item, as the archive opens it.
+pub fn archived_item(conn: &Connection, id: i64) -> Result<QueueItem, String> {
+    conn.query_row(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1 AND archived_at IS NOT NULL"), [id], to_queue_item)
+        .optional()
+        .map_err(err)?
+        .ok_or_else(|| "That item is not in the archive.".to_string())
+}
+
 /// Adds an item at the bottom of the project's queue, triaging under `triager_session_id`.
 pub fn add_queue_item(conn: &Connection, project: &str, text: &str, images: &[String], triager_session_id: &str, agent_written: bool) -> Result<QueueItem, String> {
     let images = serde_json::to_string(images).map_err(|e| e.to_string())?;
@@ -1160,7 +1180,7 @@ impl ArchivePage<'_> {
 }
 
 /// An item's title as the queue shows it (`itemTitle` in util.tsx): its description, else its text's first line.
-fn item_title<'a>(description: Option<&'a str>, text: &'a str) -> &'a str {
+pub fn item_title<'a>(description: Option<&'a str>, text: &'a str) -> &'a str {
     [description.unwrap_or_default(), text.split('\n').next().unwrap_or_default()].into_iter().find(|t| !t.is_empty()).unwrap_or("Images only")
 }
 

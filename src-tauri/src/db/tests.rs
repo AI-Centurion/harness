@@ -950,3 +950,34 @@ fn a_taken_tree_leaves_the_task_and_is_recorded_on_it() {
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.worktree.as_deref(), item.taken_tree), (Some("/wt-3-odd-yak"), None));
 }
+
+#[test]
+fn deliveries_made_before_panes_had_kinds_become_log_deliveries() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    let before = MIGRATIONS.len() - 1;
+    for sql in &MIGRATIONS[..before] {
+        conn.execute_batch(sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", before as i64).unwrap();
+    conn.execute_batch(
+        "INSERT INTO chat_deliveries (id, session_id, transcript, conversation, by_name, entries, last_time, text, at, revoked_at)
+         VALUES (4, 's1', 's1', 'Queue jump', 'Will', 3, '10:48', 'log', '10:49', NULL),
+                (9, 's2', 'sub', 'Helper', 'Daniel', 1, '11:00', 'more', '11:01', '11:05');",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let rows: Vec<(i64, String, String, String, Option<String>, Option<String>)> = conn
+        .prepare("SELECT id, kind, key, name, link, revoked_at FROM chat_deliveries ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (4, "log".into(), "s1".into(), "Queue jump".into(), None, None),
+            (9, "log".into(), "s2/sub".into(), "Helper".into(), None, Some("11:05".into())),
+        ]
+    );
+}

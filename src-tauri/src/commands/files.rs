@@ -102,7 +102,7 @@ pub(crate) async fn read_markdown(app: AppHandle, db: State<'_, Db>, cwd: String
     tauri::async_runtime::spawn_blocking(move || files::read(Path::new(&cwd), &home, &added, &path)).await.map_err(|e| e.to_string())?
 }
 
-fn project_contexts(db: &Db, id: &str) -> Result<Vec<String>, String> {
+pub(super) fn project_contexts(db: &Db, id: &str) -> Result<Vec<String>, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let p = projects.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
     Ok(p.project_contexts.into_iter().map(|f| f.path).collect())
@@ -110,7 +110,7 @@ fn project_contexts(db: &Db, id: &str) -> Result<Vec<String>, String> {
 
 /// `folders` and the working trees of their repositories, which can sit outside them: where the file trees in the
 /// left-hand navigation may list and read.
-fn with_worktrees(mut folders: Vec<String>) -> Vec<String> {
+pub(super) fn with_worktrees(mut folders: Vec<String>) -> Vec<String> {
     let trees: Vec<String> =
         folders.iter().filter_map(|f| git::repo(Path::new(f)).ok()).flat_map(|r| r.worktrees.into_iter().map(|w| w.path)).collect();
     folders.extend(trees);
