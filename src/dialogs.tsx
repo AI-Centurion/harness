@@ -3,6 +3,9 @@ import { invoke, isRemote } from "./transport";
 import { DictatedTextarea } from "./dictation";
 import { type Account, baseName, type Folder, type Project, type Session, useDraft } from "./util";
 import { SettingsForm } from "./settings";
+import { readPairingUrl, type RemoteStatus } from "./phone";
+import { copyText } from "./clipboard";
+import { CopyIcon } from "./CopyIcon";
 import { type DirEntry, useDir } from "./files";
 import { type DeviceRequest, type Devices, type Person, type Whoami, asking, lastSeen, matching, useDevices } from "./sharing";
 import type { ChatInfo, ChatProject } from "./chat";
@@ -1121,6 +1124,31 @@ function PersonRow({ person, busy, onClick }: { person: Person; busy: boolean; o
   );
 }
 
+// The chat's address with a button that copies it, or why there is none. `url` is undefined until Harness answers.
+function ShareLink({ url }: { url: string | null | undefined }) {
+  const [done, setDone] = useState(false);
+  if (url === undefined) return null;
+  if (!url) return <p className="muted">Phone access is off, so there is no link to share yet.</p>;
+  return (
+    <div className="settings-row">
+      <code>{url}</code>
+      <button
+        type="button"
+        className="close"
+        aria-label="Copy link"
+        title={done ? "Copied" : "Copy link"}
+        onClick={async (ev) => {
+          if (!(await copyText(url, ev.currentTarget.closest("dialog")!))) return;
+          setDone(true);
+          setTimeout(() => setDone(false), 1000);
+        }}
+      >
+        <CopyIcon done={done} />
+      </button>
+    </div>
+  );
+}
+
 // Lets the owner invite people on the tailnet to `chat`, and take the invite back. Each change applies at once.
 export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -1128,11 +1156,14 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Undefined until Harness answers; null when phone access is off or the answer fails.
+  const [link, setLink] = useState<string | null | undefined>(undefined);
 
   const load = () => invoke<Person[]>("tailnet_people", { chat: chat.id }).then(setPeople, (e) => (setPeople([]), setError(String(e))));
   useEffect(() => {
     dialog.current?.showModal();
     load();
+    invoke<RemoteStatus>("remote_access").then((s) => setLink(readPairingUrl(s) ?? null), () => setLink(null));
   }, []);
 
   async function change(call: Promise<unknown>) {
@@ -1165,6 +1196,7 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
           nothing else in Harness. They can ask the chat's Claude; only you can message the Claude sessions in a project.
         </p>
       )}
+      <ShareLink url={link} />
       <h3>Invited · read access</h3>
       {invited.length ? (
         <ul className="list">
@@ -1193,8 +1225,8 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
       )}
       {error && <p className="error">{error}</p>}
       <p className="muted">
-        Tailscale tells Harness who each connection belongs to, so there's no link or token to send. Devices with no
-        signed-in person, such as servers, can't be invited.
+        People you invite open this link on a device signed in to your Tailscale network; Tailscale tells Harness who
+        they are, so they need no token. Devices with no signed-in person, such as servers, can't be invited.
       </p>
       <div className="settings-row settings-actions">
         <button type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
