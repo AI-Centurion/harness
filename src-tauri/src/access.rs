@@ -279,6 +279,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("edit_queue_text", Write),
     ("enable_auto_merge", Write),
     ("end_agent", Write),
+    ("end_chat", Write),
     ("end_cloud", Write),
     ("hold_queue_item", Write),
     ("interrupt_pane", Write),

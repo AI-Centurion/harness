@@ -139,6 +139,8 @@ fn verdicts_follow_the_label_and_access() {
         assert_eq!(verdict(cmd, Access::Full), Run, "{cmd}");
     }
     assert!(refused(verdict("send_chat_to_claude", Access::Read)));
+    assert!(refused(verdict("end_chat", Access::Read)));
+    assert_eq!(verdict("end_chat", Access::Full), Run);
     assert!(refused(verdict("post_chat", Access::None)));
     assert!(refused(verdict("list_queue", Access::None)));
 }
