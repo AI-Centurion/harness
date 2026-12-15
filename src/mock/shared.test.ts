@@ -104,3 +104,11 @@ test("a vote started in a chat asks for ballots and posts its result in that cha
   expect(() => answer.cast_vote({ chat: 1, voteId: vote.id, choice: "Yes" })).toThrow("ended");
   expect(CHATS[0].votes).toHaveLength(1);
 });
+
+test("phone access gives the Mac's addresses while sharing is on, and none while it is off", () => {
+  const s = makeShared(OWNER_ME);
+  const answer = sharedAnswers(s);
+  expect(answer.remote_access({})).toMatchObject({ on: true, https_url: "https://macbook.tail1234.ts.net:7879/" });
+  s.sharing = false;
+  expect(answer.remote_access({})).toMatchObject({ on: false, url: null, https_url: null });
+});
