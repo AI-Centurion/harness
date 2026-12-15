@@ -197,7 +197,7 @@ export default function App() {
   // The open project's 5 s poll replaces the sweep's older list, so the sidebar counts what the project shows.
   const onPrs = useCallback(
     (cwd: string, prs: PullRequest[]) =>
-      setSwept((s) => (JSON.stringify(s[cwd]?.prs) === JSON.stringify(prs) ? s : { ...s, [cwd]: { prs, worktrees: s[cwd]?.worktrees ?? [] } })),
+      setSwept((s) => (JSON.stringify(s[cwd]?.prs) === JSON.stringify(prs) ? s : { ...s, [cwd]: { prs, worktrees: s[cwd]?.worktrees ?? [], at: Date.now() } })),
     [],
   );
   const me = useWhoami();

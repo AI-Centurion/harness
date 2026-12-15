@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "vitest";
-import { noAutocomplete } from "./util";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { makePr } from "./mock/fixtures";
+import { forgetMergedPr, noAutocomplete, PR_CACHE_KEY, PR_MERGED_EVENT, prCache, prCacheAt } from "./util";
 
 noAutocomplete();
 
@@ -58,5 +59,48 @@ describe("noAutocomplete", () => {
     noAutocomplete(doc);
     expect(doc.querySelector("input")!.getAttribute("autocomplete")).toBe("off");
     expect(doc.querySelector("textarea")!.getAttribute("autocorrect")).toBe("off");
+  });
+});
+
+describe("forgetMergedPr", () => {
+  afterEach(() => {
+    prCache.clear();
+    prCacheAt.clear();
+    localStorage.clear();
+  });
+
+  test("drops the pull request from its folder's cached list, stamps and saves it, and tells the sweep", () => {
+    prCache.set("/a", [makePr(1), makePr(2)]);
+    const told: unknown[] = [];
+    const listen = (e: Event) => told.push((e as CustomEvent).detail);
+    addEventListener(PR_MERGED_EVENT, listen);
+    try {
+      forgetMergedPr("/a", 1);
+    } finally {
+      removeEventListener(PR_MERGED_EVENT, listen);
+    }
+    expect(prCache.get("/a")).toEqual([makePr(2)]);
+    expect(prCacheAt.get("/a")).toBeGreaterThan(0);
+    expect(JSON.parse(localStorage.getItem(PR_CACHE_KEY)!)).toEqual({ "/a": [makePr(2)] });
+    expect(told).toEqual([{ cwd: "/a", number: 1 }]);
+  });
+
+  test("a folder with no cached list gets none", () => {
+    forgetMergedPr("/a", 1);
+    expect(prCache.has("/a")).toBe(false);
+    expect(prCacheAt.has("/a")).toBe(false);
+  });
+
+  test("a cache that cannot be saved still drops the pull request", () => {
+    prCache.set("/a", [makePr(1)]);
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    try {
+      forgetMergedPr("/a", 1);
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(prCache.get("/a")).toEqual([]);
   });
 });
