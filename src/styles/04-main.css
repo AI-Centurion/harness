@@ -184,6 +184,38 @@
   line-height: 0;
 }
 
+/* DictatedTextarea: the mic in the field's top right corner, clear of the resize grip at the bottom; the field keeps
+   its text out from under it. */
+.dictation {
+  position: relative;
+}
+
+.dictation > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.dictation.with-mic > textarea {
+  padding-right: 36px;
+}
+
+.dictation > .mic {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--bg);
+}
+
+/* .settings textarea's top margin goes on the wrapper, so the mic lines up with the field's top edge. */
+.settings .dictation {
+  margin-top: 12px;
+}
+
+.settings .dictation > textarea {
+  margin-top: 0;
+}
+
 .mic .icon {
   width: 16px;
   height: 16px;

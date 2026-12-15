@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { SettingsDialog } from "./settings";
 import { playChime, setChimesOn } from "./app/useChimes";
 import type { Persona } from "./util";
+import { dictateInto, installSpeech } from "./test/speech";
 
 // Settings → Personas, driven through the Settings dialog; what Save sends to save_settings is what a caller sees.
 
@@ -319,4 +320,21 @@ test("Sharing shows the saved value and sends the one ticked", async () => {
   expect(box.checked).toBe(false);
   const sent = (await saved()) as unknown as { tailnetSharing: boolean };
   expect(sent.tailnetSharing).toBe(false);
+});
+
+test("the rules for agents and a persona's instructions take dictation", async () => {
+  const removeSpeech = installSpeech();
+  try {
+    await open({ personas: [persona()] });
+    const rules = screen.getByRole("textbox", { hidden: true, name: "Rules for agents" }) as HTMLTextAreaElement;
+    dictateInto(rules, "Keep it short.");
+    expect(rules.value).toBe("Keep it short.");
+    fireEvent.click(inPanel("Open"));
+    const body = field("Instructions for dev") as unknown as HTMLTextAreaElement;
+    body.setSelectionRange(body.value.length, body.value.length);
+    dictateInto(body, "Run the tests.");
+    expect(body.value).toBe("Be brief. Run the tests.");
+  } finally {
+    removeSpeech();
+  }
 });
