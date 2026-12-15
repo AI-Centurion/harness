@@ -151,8 +151,9 @@ with "Add repository…" are cloned into the project folder.
   Prototype / Production.
 - Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
   and screenshots of interface changes. The triager ends each brief with a step to run `/harness:deklonk` on
-  the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). The worker
-  runs it in the same pull request and puts the skill's "Before and after" table in its description. The
+  the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
+  itself is done and its tests and lint pass, the worker marks the pull request ready for review, then runs
+  the skill in the same pull request and adds its "Before and after" table to the description. The
   judge, which decides whether a pull request could merge without you, says no unless that table is there
   with every function at 100% coverage and a CRAP score under 10.
   The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
