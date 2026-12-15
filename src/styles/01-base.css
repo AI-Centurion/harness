@@ -37,6 +37,8 @@
   --log-message-bg: #1f2937;
   /* What the agent says (its text and its questions), apart from the user's messages in --accent blue; 6.9:1 on --log-message-bg. */
   --agent-say: #fb923c;
+  /* What Harness writes itself (queue instructions, nudges), apart from the user's blue; 6:1 on --log-message-bg. */
+  --harness-say: #c084fc;
   --code-bg: rgba(255, 255, 255, 0.07);
   --tool-file: #7dd3fc;
   --tool-edit: #f0a8d8;

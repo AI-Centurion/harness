@@ -411,6 +411,22 @@
   border-left: 3px solid var(--agent-say);
 }
 
+/* A message Harness wrote itself: purple, apart from the user's blue. */
+.log-message.auto {
+  border-left-color: var(--harness-say);
+  background: color-mix(in srgb, var(--harness-say) 10%, var(--log-message-bg));
+}
+
+.log-message.auto .log-from {
+  color: var(--harness-say);
+}
+
+/* The agent's own name above each of its replies. */
+.log-text .log-from {
+  color: var(--agent-say);
+  font-size: 0.85em;
+}
+
 .log-tool,
 .log-gap {
   color: var(--muted);

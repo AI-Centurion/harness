@@ -163,6 +163,16 @@ fn send_pastes_the_text_then_presses_enter() {
 }
 
 #[test]
+fn send_auto_pastes_the_horse_then_the_text() {
+    let log = fake(|_| printed(""));
+    assert_eq!(send_auto("%3", &[], "two\nlines"), Ok(()));
+    assert_eq!(
+        calls(&log),
+        ["set-buffer -b harness-send -- 🐴 two\nlines", "paste-buffer -p -d -b harness-send -t %3", "send-keys -t %3 Enter"]
+    );
+}
+
+#[test]
 fn send_with_no_text_only_presses_enter() {
     let log = fake(|_| printed(""));
     assert_eq!(send("%3", &[], ""), Ok(()));

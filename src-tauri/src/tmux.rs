@@ -96,6 +96,16 @@ pub fn send(pane: &str, images: &[String], text: &str) -> Result<(), String> {
     tmux_ok(&["send-keys", "-t", pane, "Enter"])
 }
 
+/// What starts every message Harness writes itself, so the agent and whoever reads its pane or log can tell it from one
+/// the user typed. Not a colour code: Harness pastes into Claude Code's input box, where one would be stray characters.
+pub const HORSE: &str = "🐴 ";
+
+/// `send` for a message Harness writes itself (a nudge, a queue instruction): `text` goes in after `HORSE`. A message
+/// typed in the app goes through `send` and has no horse.
+pub fn send_auto(pane: &str, images: &[String], text: &str) -> Result<(), String> {
+    send(pane, images, &format!("{HORSE}{text}"))
+}
+
 /// Pastes each of `images` into `pane`, each followed by a space, then waits until the screen shows a new
 /// `[Image #…]` marker for each, or 5 s have passed.
 fn paste_images(pane: &str, images: &[String]) -> Result<(), String> {

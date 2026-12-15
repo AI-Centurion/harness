@@ -110,6 +110,33 @@ test("a compaction shows as a divider between the turns before and after it, wit
   expect(rows[1].querySelector("button")).toBeNull();
 });
 
+test("a message Harness wrote shows purple and says so; one the user typed does not", async () => {
+  await logOf([
+    { key: "t", time: null, kind: "task", text: "Do the task", auto: true },
+    { key: "a", time: null, kind: "message", text: "Checks failed", auto: true },
+    { key: "m", time: null, kind: "message", text: "Typed" },
+  ]);
+  const messages = [...document.querySelectorAll(".log-message")];
+  expect(messages.map((m) => [m.className, m.querySelector(".log-from")!.textContent])).toEqual([
+    ["log-message auto", "Task from Harness"],
+    ["log-message auto", "Message from Harness"],
+    ["log-message", "Message"],
+  ]);
+});
+
+test("a named agent's replies show its name; an unnamed agent's show none", async () => {
+  const reply = { key: "r", time: null, kind: "text", text: "Done." };
+  localStorage.setItem("trail:log:s1", "false");
+  backend({ transcript_log: () => [reply] });
+  const page = render(<LogView sessionId="s1" transcript="s1" agent={{ name: "Fix it", agentName: "pesky-lory", working: false, pane: "%7" }} />);
+  await settle();
+  expect(document.querySelector(".log-text .log-from")!.textContent).toBe("pesky-lory");
+  page.unmount();
+  await logOf([reply]);
+  expect(document.querySelector(".log-text")!.textContent).toBe("Done.");
+  expect(document.querySelector(".log-text .log-from")).toBeNull();
+});
+
 // The Trail switch, and whether the log's tool calls are one line of boxes.
 const trailSwitch = () => screen.getByRole("switch", { name: "Trail" }) as HTMLInputElement;
 const boxed = () => document.querySelector(".log-steps") !== null;

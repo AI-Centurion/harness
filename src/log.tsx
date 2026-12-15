@@ -14,6 +14,8 @@ import { logKey, useShowPane } from "./chat";
 // The agent a LogView shows: a queue worker, or the assistant.
 type LogAgent = {
   name: string;
+  // Its own name, as pesky-lory; none for an agent without one.
+  agentName?: string | null;
   working: boolean;
   // The model of its last assistant turn, and the tokens that turn sent; null with no transcript.
   model?: string | null;
@@ -28,7 +30,8 @@ type LogAgent = {
 
 // One piece of an agent's log, as `transcript_log` returns it.
 export type Entry = { key: string; time: string | null } & (
-  | { kind: "task" | "message"; text: string }
+  // `auto`: Harness wrote it (a queue instruction, a nudge), not the user.
+  | { kind: "task" | "message"; text: string; auto?: boolean }
   | { kind: "text"; text: string }
   | { kind: "tool"; name: string; arg: string; diff?: Hunk[]; result?: string }
   | { kind: "answered"; questions: { header: string; question: string; answer: string }[] }
@@ -89,22 +92,28 @@ const LOCKED_MESSAGE = "Answer or dismiss the question above before you continue
 const toolMark = (name: string) => (TOOL_FAMILY[name] === "edit" ? "E" : toolName(name)[0]);
 
 // An entry's content never changes under its key, so a refresh re-parses only new entries. `newest`: the log's last
-// tool call, the only one whose edit shows its diff; earlier edits stay one line.
-const LogEntry = memo(function LogEntry({ e, newest }: { e: Entry; newest?: boolean }) {
+// tool call, the only one whose edit shows its diff; earlier edits stay one line. `agentName`: the agent's own name,
+// shown above each of its replies when it has one.
+const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: Entry; newest?: boolean; agentName?: string | null }) {
   switch (e.kind) {
     case "task":
     case "message": {
       const { text, images } = splitImages(e.text);
       return (
-        <div className="log-message">
-          <div className="log-from">{e.kind === "task" ? "Task" : "Message"}</div>
+        <div className={e.auto ? "log-message auto" : "log-message"}>
+          <div className="log-from">{e.kind === "task" ? "Task" : "Message"}{e.auto && " from Harness"}</div>
           {text && <Markdown text={text} />}
           {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
         </div>
       );
     }
     case "text":
-      return <div className="log-text"><Markdown text={e.text} /></div>;
+      return (
+        <div className="log-text">
+          {agentName && <div className="log-from">{agentName}</div>}
+          <Markdown text={e.text} />
+        </div>
+      );
     case "tool":
       return (
         <div className="log-tool">
@@ -131,7 +140,7 @@ const LogEntry = memo(function LogEntry({ e, newest }: { e: Entry; newest?: bool
     case "compacted":
       return <div className="log-gap log-compacted">Conversation compacted</div>;
   }
-}, (a, b) => a.e.key === b.e.key && a.newest === b.newest);
+}, (a, b) => a.e.key === b.e.key && a.newest === b.newest && a.agentName === b.agentName);
 
 // A research agent's task: the user's question first, then the rest of its brief.
 const Question = memo(function Question({ text }: { text: string }) {
@@ -618,7 +627,7 @@ function LogView({
                   <div key={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
                     <CopyBox text={copy}>
-                      {research && !assistant && !conversation && i === 0 && (e.kind === "task" || e.kind === "message") ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} />}
+                      {research && !assistant && !conversation && i === 0 && (e.kind === "task" || e.kind === "message") ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
                     </CopyBox>
                   </div>
                 );
