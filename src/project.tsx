@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
 import { baseName, cachePrs, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
-import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PencilIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
+import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
 import { BranchFileTree, type ChangedFile, FileTree, toggled } from "./files";
@@ -51,6 +51,8 @@ function AgentLine({
   kind,
   mark,
   dot,
+  onDoubleClick,
+  lineRef,
 }: {
   name: string;
   working: boolean;
@@ -70,13 +72,18 @@ function AgentLine({
   // Replaces the state mark, for a folder with no Claude session.
   mark?: ReactNode;
   dot?: ReactNode;
+  onDoubleClick?: () => void;
+  // The row's button, for putting focus back on it.
+  lineRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={lineRef}
       className="line"
       aria-current={selected ? "true" : undefined}
       aria-expanded={expanded}
       onClick={onSelect}
+      onDoubleClick={onDoubleClick}
     >
       {dot && <span className="gutter">{dot}</span>}
       {kind}
@@ -1051,8 +1058,8 @@ type WorkerRowProps = {
   onRenameWorker?: RenameWorker;
 };
 
-// A queue worker, from Harness's own record of each item's pane and transcript. A conversation's row can be renamed in
-// place, as a project's name is.
+// A queue worker, from Harness's own record of each item's pane and transcript. Double-clicking a conversation's row
+// renames it in place, as double-clicking a project's name does.
 function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker }: WorkerRowProps) {
   const [renaming, setRenaming] = useState(false);
   const renameFocus = useRefocus();
@@ -1070,7 +1077,7 @@ function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker 
           label="Conversation name"
           initial={w.label}
           onSubmit={async (name) => {
-            // The Rename button shows only with onRenameWorker.
+            // Double-clicking opens the field only with onRenameWorker.
             const err = await onRenameWorker!(w, name);
             if (!err) stopRenaming();
             return err;
@@ -1092,13 +1099,10 @@ function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker 
         dot={<><AgentDot asking={w.agent_asking} blocked={w.agent_blocked} />{unread && <Dot kind="unread" />}</>}
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
+        onDoubleClick={w.state === "talking" && onRenameWorker ? () => setRenaming(true) : undefined}
+        lineRef={renameFocus.ref}
       />
       <PreviewButtons urls={w.agent_previews} />
-      {w.state === "talking" && onRenameWorker && (
-        <button ref={renameFocus.ref} className="remove" aria-label={`Rename the conversation ${w.label}`} title="Rename this conversation" onClick={() => setRenaming(true)}>
-          <PencilIcon />
-        </button>
-      )}
       {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );
