@@ -10,6 +10,7 @@ import { CHAT, GUEST_ME } from "./mock/shared";
 import { openConversation } from "./chat";
 import { queueLayout } from "./app/usePhoneDrawers";
 import { phoneLayout } from "./util";
+import { playChime, setChimesOn } from "./app/useChimes";
 import { prCache, setWorktrees, type QueueItem } from "./util";
 
 const project = makeProject;
@@ -39,6 +40,8 @@ type Backend = {
   me?: unknown;
   // What chat_messages returns. Unset, the call fails, and the owner's window shows no chat, as when sharing is off.
   chat?: unknown;
+  // What get_settings returns. Unset, the call fails, and the app keeps its defaults.
+  settings?: unknown;
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -88,6 +91,9 @@ const serve = (b: Backend) =>
       case "chat_messages":
         if (!b.chat) throw new Error("not mocked: chat_messages");
         return b.chat;
+      case "get_settings":
+        if (!b.settings) throw new Error("not mocked: get_settings");
+        return b.settings;
       case "get_project_state":
         if (!b.state) throw new Error("not mocked: get_project_state");
         return b.state;
@@ -129,6 +135,20 @@ test("a project with nothing waiting shows no count", async () => {
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "list_all_queue")).toBe(true));
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "git_repo")).toBe(true));
   expect(countOf("Alpha")).toBeNull();
+});
+
+test("the sound switch saved off silences the chime once the app has loaded its settings", async () => {
+  const context = vi.fn();
+  vi.stubGlobal("AudioContext", context);
+  setChimesOn(true);
+  serve({ projects: [project("p1", "Alpha")], settings: { relevant_prs_only: true, personas: { personas: [] }, chimes: false } });
+  render(<App />);
+  await screen.findAllByText("Alpha");
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_settings")).toBe(true));
+  await act(async () => {});
+  await playChime(1);
+  expect(context).not.toHaveBeenCalled();
+  setChimesOn(true);
 });
 
 test("a linked session asking the user counts once as a question; one that only works does not", async () => {
