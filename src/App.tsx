@@ -600,7 +600,7 @@ export default function App() {
     return [own, ...old, ...cloud, ...linked];
   }
   const { waitingTargets, waiting, unread, seenError } = useWaiting({ projectRows, selectedId, swept, allQueue, workers, active, briefId, view });
-  const { projectsLoaded } = usePrSweep({ projects, active, projectRows, setSwept });
+  const { projectsLoaded } = usePrSweep({ projects, active, allQueue, selectedId, projectRows, setSwept });
   const phone = usePhone();
   // The queue column, and on a desktop the chat under it.
   const queueShown = !!context && !setup && !metricsShown;
