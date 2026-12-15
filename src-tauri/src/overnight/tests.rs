@@ -59,8 +59,13 @@ fn no_prs(_: &Path) -> Result<Vec<Value>, String> {
     Ok(vec![])
 }
 
-fn is_eligible(db: &Db, id: &str, usage: &Path, open_prs: &dyn Fn(&Path) -> Result<Vec<Value>, String>) -> bool {
-    eligible(db, &read(db, id), usage, 70, open_prs).unwrap()
+/// A night at the default threshold.
+fn night<'a>(db: &'a Db, usage: &'a Path, open_prs: OpenPrs<'a>) -> Night<'a> {
+    Night { db, usage, threshold: 70, open_prs }
+}
+
+fn is_eligible(db: &Db, id: &str, usage: &Path, open_prs: OpenPrs) -> bool {
+    night(db, usage, open_prs).eligible(&read(db, id)).unwrap()
 }
 
 // The settings
@@ -195,11 +200,11 @@ fn a_check_that_fails_fails_eligible() {
     let db = memory_db();
     let id = project(&db, "broken");
     let prs = prs_from(HashMap::new());
-    assert_eq!(eligible(&db, &read(&db, &id), &usage_with(&[], 1000), 70, &prs).unwrap_err(), "GitHub did not answer.");
+    assert_eq!(night(&db, &usage_with(&[], 1000), &prs).eligible(&read(&db, &id)).unwrap_err(), "GitHub did not answer.");
     let id = project(&db, "p");
     let p = read(&db, &id);
     set(&db, "claude_account_kinds", "not json");
-    assert!(eligible(&db, &p, &usage_with(&[], 1000), 70, &no_prs).is_err());
+    assert!(night(&db, &usage_with(&[], 1000), &no_prs).eligible(&p).is_err());
 }
 
 #[test]
@@ -257,7 +262,7 @@ fn a_project_whose_items_cannot_be_added_adds_none() {
     let id = project(&db, "p");
     let p = read(&db, &id);
     db.lock().unwrap().execute_batch("DROP TABLE queue_events").unwrap();
-    assert!(improve(&db, &p, &usage_with(&[], 1000), 70, &no_prs).is_err());
+    assert!(night(&db, &usage_with(&[], 1000), &no_prs).improve(&p).is_err());
 }
 
 #[test]

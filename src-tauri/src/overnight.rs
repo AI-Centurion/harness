@@ -1,5 +1,5 @@
 //! Improvement work for idle projects at night: once a day, in the hour from 3 am, when "Improve idle projects
-//! overnight" is on in Settings, each eligible project (`eligible`) gets a deklonk item, and a Production project also
+//! overnight" is on in Settings, each eligible project (`Night::eligible`) gets a deklonk item, and a Production project also
 //! a security review on Fable. Their pull requests wait for the user (`db::add_harness_item`).
 
 use std::path::Path;
@@ -87,10 +87,12 @@ fn claim_night(c: &Connection, today: &str, hour: i32) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Goes through the projects in the left-hand list's order and adds each eligible one's items (`add_items`). A
-/// project that fails a check or whose items cannot be added is skipped, and the others still go ahead. Returns the
-/// items added.
-fn run(db: &Db, usage: &Path, open_prs: &dyn Fn(&Path) -> Result<Vec<Value>, String>) -> Vec<i64> {
+/// Lists the open pull requests of the repository in a folder: `open_prs_in`, or a stand-in in tests.
+type OpenPrs<'a> = &'a dyn Fn(&Path) -> Result<Vec<Value>, String>;
+
+/// Goes through the projects in the left-hand list's order and adds each eligible one's items. A project that fails a
+/// check or whose items cannot be added is skipped, and the others still go ahead. Returns the items added.
+fn run(db: &Db, usage: &Path, open_prs: OpenPrs) -> Vec<i64> {
     let (projects, threshold) = match with_db(db, |c| Ok((db::list_projects(c, false)?, threshold(c)?))) {
         Ok(read) => read,
         Err(e) => {
@@ -98,9 +100,10 @@ fn run(db: &Db, usage: &Path, open_prs: &dyn Fn(&Path) -> Result<Vec<Value>, Str
             return vec![];
         }
     };
+    let night = Night { db, usage, threshold, open_prs };
     let mut added = vec![];
     for project in &projects {
-        match improve(db, project, usage, threshold, open_prs) {
+        match night.improve(project) {
             Ok(ids) => added.extend(ids),
             Err(e) => eprintln!("overnight: {}: {e}", project.name),
         }
@@ -108,33 +111,47 @@ fn run(db: &Db, usage: &Path, open_prs: &dyn Fn(&Path) -> Result<Vec<Value>, Str
     added
 }
 
-/// Adds `project`'s items when it is `eligible`; returns them, none when it is not.
-fn improve(db: &Db, project: &db::Project, usage: &Path, threshold: u8, open_prs: &dyn Fn(&Path) -> Result<Vec<Value>, String>) -> Result<Vec<i64>, String> {
-    if !eligible(db, project, usage, threshold, open_prs)? {
-        return Ok(vec![]);
-    }
-    with_db(db, |c| add_items(c, project))
+/// What a night's run reads each project's eligibility from: the database, the usage figures' folder, the weekly
+/// usage threshold in percent, and the pull request lists.
+struct Night<'a> {
+    db: &'a Db,
+    usage: &'a Path,
+    threshold: u8,
+    open_prs: OpenPrs<'a>,
 }
 
-/// Whether `project` gets tonight's items: it is above the agent line, its queue is empty, the Claude account its
-/// items would run on (its own, or Automatic's pick) has used less than `threshold` percent of its weekly limit (or
-/// has reported no figure), and none of its repositories has an open pull request the sidebar lists. The pull
-/// requests come last, as they may ask GitHub.
-fn eligible(db: &Db, project: &db::Project, usage: &Path, threshold: u8, open_prs: &dyn Fn(&Path) -> Result<Vec<Value>, String>) -> Result<bool, String> {
-    if !above_agent_line(project) || project.queue > 0 {
-        return Ok(false);
-    }
-    let account = with_db(db, |c| accounts::pick_claude(c, project.choice(), usage))?;
-    if weekly_used(usage, &account).is_some_and(|used| used >= f64::from(threshold)) {
-        return Ok(false);
-    }
-    for folder in &project.project_contexts {
-        let dependabot = project.dependabot_overrides.get(&folder.path).copied().unwrap_or(project.dependabot_prs);
-        if open_prs(Path::new(&folder.path))?.iter().any(|pr| listed(pr, dependabot)) {
-            return Ok(false);
+impl Night<'_> {
+    /// Adds `project`'s items when it is `eligible`; returns them, none when it is not.
+    fn improve(&self, project: &db::Project) -> Result<Vec<i64>, String> {
+        if !self.eligible(project)? {
+            return Ok(vec![]);
         }
+        with_db(self.db, |c| add_items(c, project))
     }
-    Ok(true)
+
+    /// Whether `project` gets tonight's items: it is above the agent line, its queue is empty, its Claude account has
+    /// room, and it has no open pull request. The pull requests come last, as they may ask GitHub.
+    fn eligible(&self, project: &db::Project) -> Result<bool, String> {
+        Ok(above_agent_line(project) && project.queue == 0 && !self.account_is_busy(project)? && !self.has_open_prs(project)?)
+    }
+
+    /// Whether the Claude account `project`'s items would run on (its own, or Automatic's pick) has used `threshold`
+    /// percent of its weekly limit or more; not when it has reported no figure.
+    fn account_is_busy(&self, project: &db::Project) -> Result<bool, String> {
+        let account = with_db(self.db, |c| accounts::pick_claude(c, project.choice(), self.usage))?;
+        Ok(weekly_used(self.usage, &account).is_some_and(|used| used >= f64::from(self.threshold)))
+    }
+
+    /// Whether any of `project`'s repositories has an open pull request the sidebar lists.
+    fn has_open_prs(&self, project: &db::Project) -> Result<bool, String> {
+        for folder in &project.project_contexts {
+            let dependabot = project.dependabot_overrides.get(&folder.path).copied().unwrap_or(project.dependabot_prs);
+            if (self.open_prs)(Path::new(&folder.path))?.iter().any(|pr| listed(pr, dependabot)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
 }
 
 /// Whether `project` is above the line in the project list below which projects get no agents.
