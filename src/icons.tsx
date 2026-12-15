@@ -218,8 +218,9 @@ const TalkIcon = () => (
 
 const VoteIcon = () => (
   <Icon>
-    <circle cx="6" cy="6" r="4.75" />
-    <path d="M3.9 6.1l1.4 1.4 2.8-2.9" />
+    <rect x="1.5" y="5.5" width="9" height="5" rx="0.75" />
+    <path d="M4.5 7.5h3" />
+    <path d="M4.5 4.5V1.5h3v3" />
   </Icon>
 );
 
