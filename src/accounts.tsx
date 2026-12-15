@@ -53,7 +53,7 @@ function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run:
 function ConfirmRemove({ account, busy, run, cancel }: { account: Account; busy: boolean; run: Run; cancel: () => void }) {
   return (
     <>
-      <span>
+      <span className="accounts-question">
         Remove {account.name} and delete its {account.kind === "deepseek" ? "API key" : "token"} from the Keychain?
       </span>
       <span className="accounts-confirm">
@@ -95,9 +95,9 @@ function SwitchAt({ name, label, percent, busy, run }: { name: string; label: st
   useEffect(() => setDraft(String(percent)), [percent]);
   function save() {
     const value = Math.min(100, Math.max(1, Number(draft)));
-    if (draft.trim() === "" || Number.isNaN(value) || value === percent) return setDraft(String(percent));
-    setDraft(String(value));
-    run(() => invoke("set_claude_account_threshold", { name, percent: value }));
+    const changed = draft.trim() !== "" && !Number.isNaN(value) && value !== percent;
+    setDraft(String(changed ? value : percent));
+    if (changed) run(() => invoke("set_claude_account_threshold", { name, percent: value }));
   }
   return (
     <label className="accounts-threshold" title="Automatic moves projects to the next account once this much of a usage window is used">
@@ -137,13 +137,9 @@ function AccountRow(props: {
       ) : (
         <>
           <AccountName account={account} paused={paused} />
+          {account.kind === "claude" && <SwitchAt name={account.name} label={account.name} percent={threshold} busy={busy} run={run} />}
           <span className="accounts-confirm">
-            {account.kind === "claude" && (
-              <>
-                <SwitchAt name={account.name} label={account.name} percent={threshold} busy={busy} run={run} />
-                <PauseButton name={account.name} paused={paused} busy={busy} run={run} />
-              </>
-            )}
+            {account.kind === "claude" && <PauseButton name={account.name} paused={paused} busy={busy} run={run} />}
             <button className="close" aria-label={`Remove ${account.name}`} onClick={() => setConfirming(account.name)}>
               Remove
             </button>
@@ -286,9 +282,7 @@ function ClaudeAccounts() {
       {HOW_TO_ADD}
       <ul className="list accounts-list">
         <MainLogin>
-          <span className="accounts-confirm">
-            <SwitchAt name={MAIN} label="Main login" percent={threshold(MAIN)} busy={busy} run={run} />
-          </span>
+          <SwitchAt name={MAIN} label="Main login" percent={threshold(MAIN)} busy={busy} run={run} />
         </MainLogin>
         {accounts.map((a) => (
           <AccountRow

@@ -109,9 +109,9 @@ pub fn ask(app: &AppHandle, chat: i64, owner: &str, name: &str, text: &str) -> R
     let (next, thresholds) = with_db(&app.state::<Db>(), |c| Ok((accounts::pick(c, Some(accounts::AUTO), &usage)?, accounts::thresholds(c)?)))?;
     let current = crate::agent::account(&h).unwrap_or_else(|| accounts::MAIN.into());
     let now = crate::usage::now();
-    let limited = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
+    let at_threshold = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
     let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
-    if restarts(started.contains(&chat) && crate::agent::alive(&h), &current, &next, limited) {
+    if restarts(started.contains(&chat) && crate::agent::alive(&h), &current, &next, at_threshold) {
         crate::agent::stop(&h)?;
         // An empty folder of its own, so it starts in no project.
         let folder = crate::commands::settings::data_dir(app)?.join("chat-claude").join(chat.to_string());

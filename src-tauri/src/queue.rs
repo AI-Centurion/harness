@@ -2119,7 +2119,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
     let usage = crate::commands::settings::usage_dir(app)?;
     let now = crate::usage::now();
     let thresholds = with_db(&db, accounts::thresholds)?;
-    let limited = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
+    let at_threshold = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     for item in with_db(&db, db::all_queue_items)? {
         let (Some(pane), Some(session_id)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref()) else { continue };
@@ -2131,7 +2131,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
         }
         let Some(current) = pane_account(pane) else { continue };
         let next = with_db(&db, |c| accounts::pick(c, Some(accounts::AUTO), &usage))?;
-        if !moves_off_limit(on_auto, limited(&current), limited(&next)) {
+        if !moves_off_limit(on_auto, at_threshold(&current), at_threshold(&next)) {
             continue;
         }
         match resume(app, &projects, &item, pane, session_id, &next, None) {
@@ -2164,10 +2164,10 @@ fn can_move(app: &AppHandle, usage: &Path, on_auto: bool, pane: &str) -> bool {
     }
     let now = crate::usage::now();
     let Ok(thresholds) = with_db(&app.state::<Db>(), accounts::thresholds) else { return false };
-    let limited = |a: &str| crate::usage::limited_until(usage, a, now, thresholds.of(a)).is_some();
+    let at_threshold = |a: &str| crate::usage::limited_until(usage, a, now, thresholds.of(a)).is_some();
     let Some(current) = pane_account(pane) else { return false };
     let next = with_db(&app.state::<Db>(), |c| accounts::pick(c, Some(accounts::AUTO), usage));
-    next.is_ok_and(|next| moves_off_limit(on_auto, limited(&current), limited(&next)))
+    next.is_ok_and(|next| moves_off_limit(on_auto, at_threshold(&current), at_threshold(&next)))
 }
 
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`
