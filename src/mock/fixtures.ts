@@ -118,10 +118,12 @@ export const makePr = (number: number, over: Partial<PullRequest> = {}): PullReq
 // A worker's log (sessions.rs `transcript_log`) through a compaction: the turns before it stay, with a divider where
 // Claude Code compacted the conversation and the agent went on from a summary of them.
 export const compactedLog: Entry[] = [
-  { key: "task:0", time: "2026-12-01T10:00:00Z", kind: "task", text: "Add a dark mode switch to Settings" },
+  { key: "task:0", time: "2026-12-01T10:00:00Z", kind: "task", text: "Add a dark mode switch to Settings", auto: true },
   { key: "s1:0", time: "2026-12-01T10:00:05Z", kind: "text", text: "Reading how Settings stores its options." },
   { key: "r1:0", time: "2026-12-01T10:00:06Z", kind: "tool", name: "Read", arg: "src/settings.tsx" },
   { key: "s2:0", time: "2026-12-01T10:40:00Z", kind: "text", text: "The switch is in; the theme follows it on every page." },
+  { key: "m1:0", time: "2026-12-01T10:41:00Z", kind: "message", text: "Make the switch remember its setting." },
+  { key: "m2:0", time: "2026-12-01T10:50:00Z", kind: "message", text: "Your pull request's checks failed: lint. Fix them on the same branch and push.", auto: true },
   { key: "boundary", time: "2026-12-01T11:20:00Z", kind: "compacted" },
   { key: "s3:0", time: "2026-12-01T11:20:10Z", kind: "text", text: "Running the tests again after the compaction." },
   { key: "b1:0", time: "2026-12-01T11:20:12Z", kind: "tool", name: "Bash", arg: "npm test" },
