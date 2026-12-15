@@ -12,7 +12,8 @@ import { AttachmentImage, Markdown, splitImages } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
-import { QUEUE_LINK, useDialogButton, usePhone } from "./util";
+import { NameField } from "./project";
+import { QUEUE_LINK, useDialogButton, usePhone, useRefocus } from "./util";
 
 // What the main pane can show (useShowPane): Send to Claude types into the pane of a conversation's agent.
 export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics";
@@ -52,7 +53,7 @@ export const CHAT_POLL_MS = 3000;
 const TAB_KEY = "chatTab";
 
 // `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
-// the last answer.
+// the last answer. `set` changes it until the next read.
 function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
   const [value, setValue] = useState<T | null>(null);
   const key = args && JSON.stringify(args);
@@ -67,23 +68,34 @@ function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: n
       clearInterval(timer);
     };
   }, [cmd, key, tick]);
-  return key === null ? null : value;
+  return { value: key === null ? null : value, set: setValue };
 }
 
-// The chats, the one whose tab is picked (else the first), and its messages.
+// The chats, the one whose tab is picked (else the first), and its messages. `rename` renames a chat and shows its new
+// name at once; it resolves to null, or the error to show.
 export function useChats() {
   const [tick, setTick] = useState(0);
-  const list = usePolled<ChatList>("list_chats", {}, tick) ?? NO_CHATS;
+  const polled = usePolled<ChatList>("list_chats", {}, tick);
+  const list = polled.value ?? NO_CHATS;
   const [picked, setPicked] = useState(() => Number(localStorage.getItem(TAB_KEY)) || 0);
   const current = list.chats.find((c) => c.id === picked) ?? list.chats.at(0) ?? null;
-  const read = usePolled<Chat>("chat_messages", current && { chat: current.id }, tick);
+  const read = usePolled<Chat>("chat_messages", current && { chat: current.id }, tick).value;
   const pick = (id: number) => {
     localStorage.setItem(TAB_KEY, String(id));
     setPicked(id);
   };
+  async function rename(id: number, title: string) {
+    try {
+      const renamed = await invoke<ChatInfo>("rename_chat", { chat: id, title });
+      polled.set((l) => l && { ...l, chats: l.chats.map((c) => (c.id === id ? renamed : c)) });
+      return null;
+    } catch (e) {
+      return String(e);
+    }
+  }
   // A read of another tab's chat, still showing just after a switch, is not this one's.
   const chat = read?.chat.id === current?.id ? read : null;
-  return { list, current, chat, pick, reload: () => setTick((t) => t + 1) };
+  return { list, current, chat, pick, rename, reload: () => setTick((t) => t + 1) };
 }
 
 // A guest always has the chats; the owner has them unless they switched sharing off in Settings.
@@ -385,7 +397,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} />
+        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} onRename={owner ? shared.rename : undefined} />
         {current && (
           <div className="chat-bar">
             <ul className="chat-people">
@@ -471,17 +483,62 @@ function emptyHint(current: ChatInfo | null, owner: boolean, phone: boolean, sta
   return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.";
 }
 
-// A tab for each chat.
-function ChatTabs({ chats, current, onPick }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void }) {
+type RenameChat = (id: number, title: string) => Promise<string | null>;
+
+// A tab for each chat. With `onRename` (the owner's), a double click or F2 turns a tab into a field that renames it.
+function ChatTabs({ chats, current, onPick, onRename }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void; onRename?: RenameChat }) {
   return (
     <div className="chat-tabs" role="tablist" aria-label="Chats">
       {chats.map((c) => (
-        <button key={c.id} role="tab" aria-selected={c.id === current?.id} className="chat-tab" onClick={() => onPick(c.id)}>
-          <TalkIcon />
-          <span>{c.title}</span>
-        </button>
+        <ChatTab key={c.id} chat={c} selected={c.id === current?.id} onPick={() => onPick(c.id)} onRename={onRename} />
       ))}
     </div>
+  );
+}
+
+function ChatTab({ chat, selected, onPick, onRename }: { chat: ChatInfo; selected: boolean; onPick: () => void; onRename?: RenameChat }) {
+  const [renaming, setRenaming] = useState(false);
+  const tabFocus = useRefocus();
+  const startRenaming = onRename && (() => setRenaming(true));
+
+  function stopRenaming() {
+    tabFocus.arm();
+    setRenaming(false);
+  }
+
+  if (renaming)
+    return (
+      <NameField
+        id={`rename-chat-${chat.id}`}
+        label="Chat name"
+        initial={chat.title}
+        onSubmit={async (title) => {
+          // The field opens only with onRename.
+          const err = await onRename!(chat.id, title);
+          if (!err) stopRenaming();
+          return err;
+        }}
+        onCancel={stopRenaming}
+      />
+    );
+  return (
+    <button
+      ref={tabFocus.ref}
+      role="tab"
+      aria-selected={selected}
+      className="chat-tab"
+      onClick={onPick}
+      onDoubleClick={startRenaming}
+      onKeyDown={(e) => {
+        if (e.key === "F2" && startRenaming) {
+          e.preventDefault();
+          startRenaming();
+        }
+      }}
+    >
+      <TalkIcon />
+      <span>{chat.title}</span>
+    </button>
   );
 }
 
