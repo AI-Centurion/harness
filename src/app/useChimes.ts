@@ -60,12 +60,17 @@ export function useChimes(red: string[], blocked: string[]) {
   useEffect(() => {
     const first = !seen.current;
     const ever = (seen.current ??= { red: new Set(), blocked: new Set() });
-    const newBlocked = blocked.filter((id) => !ever.blocked.has(id));
-    const newRed = red.filter((k) => !ever.red.has(k));
-    newBlocked.forEach((id) => ever.blocked.add(id));
-    newRed.forEach((k) => ever.red.add(k));
+    const blockedIsNew = markSeen(ever.blocked, blocked);
+    const redIsNew = markSeen(ever.red, red);
     if (first) return;
-    if (newBlocked.length) void playChime(2);
-    else if (newRed.length) void playChime(1);
+    if (blockedIsNew) void playChime(2);
+    else if (redIsNew) void playChime(1);
   }, [JSON.stringify([red, blocked])]);
+}
+
+// Adds `keys` to `seen`; true when any of them was not in it.
+function markSeen(seen: Set<string>, keys: string[]): boolean {
+  const before = seen.size;
+  keys.forEach((k) => seen.add(k));
+  return seen.size > before;
 }
