@@ -24,6 +24,8 @@ pub struct Project {
     pub cloud_sessions: Vec<Folder>,
     /// The saved Claude account (see accounts.rs) its sessions start under; None for the main login.
     pub account: Option<String>,
+    /// What `account` signs in to: Claude for the main login.
+    pub account_kind: crate::accounts::Kind,
     /// On Automatic (see `accounts::pick`): its own switch in the project menu if flipped, else the app-wide one in Settings.
     pub automatic: bool,
     /// Its queue workers and conversations start with the Production rules (tmux::PRODUCTION_RULES).
@@ -2480,6 +2482,7 @@ fn to_folder(r: &Row) -> rusqlite::Result<Folder> {
 fn read_project_settings(conn: &Connection, project: &mut Project) -> Result<(), String> {
     let id = &project.id;
     project.account = get_setting(conn, &account_key(id))?.filter(|a| !a.is_empty());
+    project.account_kind = project.account.as_deref().map_or(Ok(crate::accounts::Kind::Claude), |a| crate::accounts::kind(conn, a))?;
     project.automatic = is_automatic(conn, id)?;
     project.production = get_setting(conn, &production_key(id))?.as_deref() == Some("1");
     project.dependabot_prs = get_setting(conn, &dependabot_prs_key(id))?.as_deref() != Some("0");
@@ -2513,6 +2516,7 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
         files: Vec::new(),
         cloud_sessions: Vec::new(),
         account: None,
+        account_kind: crate::accounts::Kind::Claude,
         automatic: false,
         production: false,
         dependabot_prs: true,

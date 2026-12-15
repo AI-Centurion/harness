@@ -502,12 +502,17 @@ test("the focus stays put on close when the button that opened the dialog is gon
 
 // The settings dialog for a project with two folders, its settings and accounts loaded.
 async function settingsDialog(busy: boolean) {
-  backend({ get_project_settings: () => ({ instructions: "" }), list_claude_accounts: () => ["work"] });
+  backend({ get_project_settings: () => ({ instructions: "" }), list_claude_accounts: () => [{ name: "work", kind: "claude" }, { name: "ds", kind: "deepseek" }] });
   const project = makeProject("p1", "Alpha", { project_contexts: [{ path: "/a", tmux_session: null }, { path: "/b", tmux_session: null }] });
   render(<ProjectSettingsDialog project={project} busy={busy} onAccount={vi.fn()} onDependabotPrs={vi.fn()} onClose={vi.fn()} />);
   await screen.findByRole("option", { name: "work" });
-  return [screen.getByRole("combobox", { name: /Claude account/ }), screen.getByRole("checkbox", { name: /Show Dependabot/ }), screen.getByRole("combobox", { name: /^a/ }), screen.getByRole("combobox", { name: /^b/ })] as HTMLInputElement[];
+  return [screen.getByRole("combobox", { name: /^Account/ }), screen.getByRole("checkbox", { name: /Show Dependabot/ }), screen.getByRole("combobox", { name: /^a/ }), screen.getByRole("combobox", { name: /^b/ })] as HTMLInputElement[];
 }
+
+test("project settings: a DeepSeek account is offered as one for queue workers only", async () => {
+  await settingsDialog(false);
+  expect(screen.getByRole("option", { name: "ds (DeepSeek: queue workers only)" })).toBeTruthy();
+});
 
 test("project settings: the account and Dependabot controls are enabled once loaded", async () => {
   expect((await settingsDialog(false)).map((c) => c.disabled)).toEqual([false, false, false, false]);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { invoke } from "./transport";
-import { baseName, type Folder, type Project, type Session, useDraft } from "./util";
+import { type Account, baseName, type Folder, type Project, type Session, useDraft } from "./util";
 import { SettingsForm } from "./settings";
 import { type DirEntry, useDir } from "./files";
 import { type DeviceRequest, type Devices, type Person, type Whoami, asking, lastSeen, matching, useDevices } from "./sharing";
@@ -631,8 +631,8 @@ export function CloudDialog({
 
 // The account choice that means Automatic; accounts::AUTO in Rust.
 export const AUTO = "@auto";
-// `account` is AUTO, "" for the main login, or a saved account; `accounts` are the saved names to choose from.
-type ProjectSettings = { instructions: string; account: string; accounts: string[]; dependabotPrs: boolean; dependabotOverrides: Record<string, boolean> };
+// `account` is AUTO, "" for the main login, or a saved account's name; `accounts` are the saved ones to choose from.
+type ProjectSettings = { instructions: string; account: string; accounts: Account[]; dependabotPrs: boolean; dependabotOverrides: Record<string, boolean> };
 
 // The queue item that asks a worker to move a project's instructions into its repository's CLAUDE.md.
 const moveToClaudeMdPrompt = (path: string, text: string) => `Please add the standing instructions below to the CLAUDE.md at the root of the repository in ${path}. Create CLAUDE.md if it does not exist.
@@ -698,7 +698,7 @@ export function ProjectSettingsDialog({
       load={() =>
         Promise.all([
           invoke<{ instructions: string }>("get_project_settings", { id: project.id }),
-          invoke<string[]>("list_claude_accounts"),
+          invoke<Account[]>("list_claude_accounts"),
         ]).then(([s, accounts]) => ({ ...s, account: project.automatic ? AUTO : project.account ?? "", accounts, dependabotPrs: project.dependabot_prs, dependabotOverrides: project.dependabot_overrides }))
       }
       save={async (s) => {
@@ -756,7 +756,7 @@ export function ProjectSettingsDialog({
           {moveError && <p className="error">{moveError}</p>}
           <div className="settings-row">
             <label>
-              Claude account{" "}
+              Account{" "}
               <select
                 aria-describedby="account-help"
                 disabled={!settings || busy}
@@ -766,8 +766,8 @@ export function ProjectSettingsDialog({
                 <option value={AUTO}>Automatic</option>
                 <option value="">Main login</option>
                 {settings?.accounts.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
+                  <option key={a.name} value={a.name}>
+                    {a.kind === "deepseek" ? `${a.name} (DeepSeek: queue workers only)` : a.name}
                   </option>
                 ))}
               </select>

@@ -153,6 +153,22 @@ fn tail_writes_the_accounts_usage_from_the_last_rate_limit_event() {
     assert_eq!(unknown("json:usage-event"), vec![odd]);
 }
 
+#[test]
+fn tail_writes_no_usage_for_a_deepseek_agent() {
+    let _ = data();
+    let agent = data().join("agents/usage-deepseek");
+    std::fs::create_dir_all(&agent).unwrap();
+    std::fs::write(agent.join("account"), "deep").unwrap();
+    std::fs::write(agent.join("kind"), "\"deepseek\"").unwrap();
+    let event = json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
+        "five_hour": {"utilization": 0.5, "resetsAt": 3_999_999_999u64}}}}).to_string();
+    std::fs::write(agent.join("outbox.jsonl"), lines(&[&event])).unwrap();
+    tail("json:usage-deepseek");
+    assert!(crate::usage::windows(&data().join("usage"), "deep").is_empty());
+    // An agent started before the kind file was written is a Claude one.
+    assert_eq!(kind("json:usage-events-none"), Kind::Claude);
+}
+
 /// The data folder every test in this process shares (ROOT is set once), with a fake `claude` first on PATH that
 /// records, in the folder it runs in, its arguments (`args`), environment (`env`) and first stdin line (`stdin`),
 /// writes `out` and `err`, stays up while `stay` exists, writes `done`, then ends its process group (the
@@ -200,7 +216,7 @@ fn read_to_string(path: impl AsRef<Path>) -> String {
 #[test]
 fn start_runs_claude_with_the_stream_json_flags_and_the_first_message_in_the_inbox() {
     let folder = folder("first");
-    let handle = start("pin-first", &folder.to_string_lossy(), "work", Some("tok-1"), "exec claude --model opus", Some("Hello")).unwrap();
+    let handle = start("pin-first", &folder.to_string_lossy(), &Login::new("work", Kind::Claude, Some("tok-1")), "exec claude --model opus", Some("Hello")).unwrap();
     assert_eq!(handle, "json:pin-first");
     wait_for("claude to end", || folder.join("done").exists());
     stop(&handle).unwrap();
@@ -237,7 +253,7 @@ fn start_without_a_first_message_or_token_sends_only_initialize_and_drops_the_ap
     let agent = data().join("agents/pin-bare");
     std::fs::create_dir_all(&agent).unwrap();
     std::fs::write(agent.join("outbox.jsonl"), "old\n").unwrap();
-    let handle = start("pin-bare", &folder.to_string_lossy(), "main", None, "claude --permission-mode plan", None).unwrap();
+    let handle = start("pin-bare", &folder.to_string_lossy(), &Login::main(), "claude --permission-mode plan", None).unwrap();
     wait_for("claude to end", || folder.join("done").exists());
     stop(&handle).unwrap();
     assert_eq!(read_to_string(folder.join("args")).lines().collect::<Vec<_>>().join(" "), format!("{FLAGS} --permission-mode plan"));
@@ -248,13 +264,48 @@ fn start_without_a_first_message_or_token_sends_only_initialize_and_drops_the_ap
 }
 
 #[test]
+fn start_on_deepseek_signs_in_to_deepseek_and_drops_the_apps_claude_variables() {
+    let folder = folder("deepseek");
+    std::env::set_var("ANTHROPIC_API_KEY", "parent-key");
+    std::env::set_var("ANTHROPIC_MODEL", "parent-model");
+    let handle = start("pin-deepseek", &folder.to_string_lossy(), &Login::new("ds", Kind::DeepSeek, Some("key-1")), "claude --model fable", None).unwrap();
+    wait_for("claude to end", || folder.join("done").exists());
+    stop(&handle).unwrap();
+    let env = read_to_string(folder.join("env"));
+    let env: HashMap<&str, &str> = env.lines().filter_map(|l| l.split_once('=')).collect();
+    assert_eq!(env.get("HARNESS_ACCOUNT"), Some(&"ds"));
+    assert_eq!(env.get("HARNESS_ACCOUNT_KIND"), Some(&"deepseek"));
+    assert_eq!(env.get("ANTHROPIC_BASE_URL"), Some(&"https://api.deepseek.com/anthropic"));
+    assert_eq!(env.get("ANTHROPIC_AUTH_TOKEN"), Some(&"key-1"));
+    assert_eq!(env.get("ANTHROPIC_DEFAULT_FABLE_MODEL"), Some(&"deepseek-v4-pro"));
+    assert_eq!(env.get("CLAUDE_CODE_SUBAGENT_MODEL"), Some(&"deepseek-flash"));
+    for gone in ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"] {
+        assert_eq!(env.get(gone), None, "{gone}");
+    }
+    assert_eq!(env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), Some(&crate::tmux::AUTO_COMPACT_WINDOW));
+    assert_eq!(read_to_string(data().join("agents/pin-deepseek/kind")), "\"deepseek\"");
+}
+
+#[test]
+fn start_on_claude_drops_deepseek_variables_the_app_has() {
+    let folder = folder("claude-after-deepseek");
+    std::env::set_var("ANTHROPIC_BASE_URL", "https://elsewhere.invalid");
+    let handle = start("pin-claude", &folder.to_string_lossy(), &Login::main(), "claude --model opus", None).unwrap();
+    wait_for("claude to end", || folder.join("done").exists());
+    stop(&handle).unwrap();
+    let env = read_to_string(folder.join("env"));
+    assert!(!env.lines().any(|l| l.starts_with("ANTHROPIC_BASE_URL=")), "{env}");
+    assert_eq!(read_to_string(data().join("agents/pin-claude/kind")), "\"claude\"");
+}
+
+#[test]
 fn start_refuses_an_agent_that_is_running_already() {
     let folder = folder("twice");
     std::fs::write(folder.join("stay"), "").unwrap();
-    let handle = start("pin-twice", &folder.to_string_lossy(), "main", None, "claude --model opus", Some("one")).unwrap();
+    let handle = start("pin-twice", &folder.to_string_lossy(), &Login::main(), "claude --model opus", Some("one")).unwrap();
     wait_for("claude to start", || folder.join("stdin").exists());
     let inbox = read_to_string(data().join("agents/pin-twice/inbox.jsonl"));
-    assert_eq!(start("pin-twice", &folder.to_string_lossy(), "main", None, "claude --model opus", Some("two")), Err("This agent is running already.".into()));
+    assert_eq!(start("pin-twice", &folder.to_string_lossy(), &Login::main(), "claude --model opus", Some("two")), Err("This agent is running already.".into()));
     assert_eq!(read_to_string(data().join("agents/pin-twice/inbox.jsonl")), inbox);
     stop(&handle).unwrap();
     assert!(!alive(&handle));
@@ -262,16 +313,16 @@ fn start_refuses_an_agent_that_is_running_already() {
 
 #[test]
 fn start_refuses_a_name_that_is_not_a_plain_folder_name() {
-    assert_eq!(start("../x", "/tmp", "main", None, "claude", None), Err("This is not an agent Harness runs.".into()));
+    assert_eq!(start("../x", "/tmp", &Login::main(), "claude", None), Err("This is not an agent Harness runs.".into()));
 }
 
 #[test]
 fn start_refuses_a_command_that_is_not_claude_after_writing_the_inbox() {
     let folder = folder("ls");
-    assert_eq!(start("pin-ls", &folder.to_string_lossy(), "main", None, "exec ls -l", None), Err("The command does not start claude.".into()));
-    assert_eq!(start("pin-ls", &folder.to_string_lossy(), "main", None, "claudette", None), Err("The command does not start claude.".into()));
+    assert_eq!(start("pin-ls", &folder.to_string_lossy(), &Login::main(), "exec ls -l", None), Err("The command does not start claude.".into()));
+    assert_eq!(start("pin-ls", &folder.to_string_lossy(), &Login::main(), "claudette", None), Err("The command does not start claude.".into()));
     // A bare `claude`, with no arguments, is refused too.
-    assert_eq!(start("pin-ls", &folder.to_string_lossy(), "main", None, "claude", None), Err("The command does not start claude.".into()));
+    assert_eq!(start("pin-ls", &folder.to_string_lossy(), &Login::main(), "claude", None), Err("The command does not start claude.".into()));
     assert!(data().join("agents/pin-ls/inbox.jsonl").exists());
     assert!(!data().join("agents/pin-ls/pid").exists());
 }
@@ -279,7 +330,7 @@ fn start_refuses_a_command_that_is_not_claude_after_writing_the_inbox() {
 #[test]
 fn start_reports_a_folder_that_does_not_exist() {
     let missing = data().join("folders/missing");
-    assert_eq!(start("pin-missing", &missing.to_string_lossy(), "main", None, "claude --model opus", None), Err("Could not start claude: No such file or directory (os error 2)".into()));
+    assert_eq!(start("pin-missing", &missing.to_string_lossy(), &Login::main(), "claude --model opus", None), Err("Could not start claude: No such file or directory (os error 2)".into()));
     assert!(!data().join("agents/pin-missing/pid").exists());
 }
 
@@ -288,11 +339,11 @@ fn start_reports_each_file_it_cannot_write() {
     let agents = data().join("agents");
     std::fs::create_dir_all(&agents).unwrap();
     std::fs::write(agents.join("pin-file"), "").unwrap();
-    assert_eq!(start("pin-file", "/tmp", "main", None, "claude", None), Err("File exists (os error 17)".into()));
+    assert_eq!(start("pin-file", "/tmp", &Login::main(), "claude", None), Err("File exists (os error 17)".into()));
     for (name, blocked) in [("pin-inbox", "inbox.jsonl"), ("pin-pid", "pid"), ("pin-account", "account")] {
         let folder = folder(name);
         std::fs::create_dir_all(agents.join(name).join(blocked)).unwrap();
-        assert_eq!(start(name, &folder.to_string_lossy(), "main", None, "claude --model opus", None), Err("Is a directory (os error 21)".into()), "{blocked}");
+        assert_eq!(start(name, &folder.to_string_lossy(), &Login::main(), "claude --model opus", None), Err("Is a directory (os error 21)".into()), "{blocked}");
         wait_for("claude to end", || blocked == "inbox.jsonl" || folder.join("done").exists());
     }
 }

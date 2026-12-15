@@ -3,7 +3,7 @@
 // vitest tests build their data from these; each takes the fields that differ from the defaults.
 import type { PullRequestDiff } from "../diff";
 import type { Entry } from "../log";
-import type { Project, PullRequest, QueueItem, Session } from "../util";
+import type { Account, Project, PullRequest, QueueItem, Session } from "../util";
 
 export const makeProject = (id: string, name: string, over: Partial<Project> = {}): Project => ({
   id,
@@ -16,6 +16,7 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   files: [],
   cloud_sessions: [],
   account: null,
+  account_kind: "claude",
   automatic: false,
   production: false,
   dependabot_prs: false,
@@ -24,6 +25,12 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   queue: 0,
   ...over,
 });
+
+// The saved accounts Settings lists: a Claude account and a DeepSeek one.
+export const ACCOUNTS: Account[] = [
+  { name: "work", kind: "claude" },
+  { name: "deepseek", kind: "deepseek" },
+];
 
 export const makeSession = (bridge: string, over: Partial<Session> = {}): Session => ({
   pid: 1,

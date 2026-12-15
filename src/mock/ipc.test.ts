@@ -13,6 +13,9 @@ test("answers the lists from the scenario", async () => {
   expect(await send("list_remote_sessions")).toBe(busy.sessions);
   expect(await send("tmux_sessions")).toBe(busy.tmux);
   expect(await send("list_all_queue")).toBe(busy.items);
+  expect(await send("list_claude_accounts")).toBe(busy.accounts);
+  expect(busy.accounts.map((a) => a.kind)).toEqual(["claude", "deepseek"]);
+  expect(await mockBackEnd(scenarioFrom("?scenario=empty"))("list_claude_accounts")).toEqual([]);
 });
 
 test("answers one project's queue and how many items are working", async () => {
@@ -43,7 +46,7 @@ test("answers the settings and the app's state", async () => {
   expect(await send("pane_prompting")).toBe(false);
   for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "health", "account_usage", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
-  for (const cmd of ["list_claude_accounts", "list_paused_claude_accounts", "pending_plugins", "transcript_log", "session_artifacts"])
+  for (const cmd of ["list_paused_claude_accounts", "pending_plugins", "transcript_log", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["queue_ahead", "origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "assistant_state", "pane_dialog"])
     expect(await send(cmd)).toBeNull();

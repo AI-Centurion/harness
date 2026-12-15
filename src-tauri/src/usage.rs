@@ -50,9 +50,11 @@ pub fn settings(dir: &Path) -> Result<String, String> {
     .to_string())
 }
 
-/// The session's account if it is a name the app gave (see `accounts`): no path separators can come from it.
+/// The session's account if it is a name the app gave (see `accounts`): no path separators can come from it. None for
+/// a DeepSeek account's session, which has no Claude limits to write.
 fn account() -> Option<String> {
-    std::env::var("HARNESS_ACCOUNT").ok().filter(|a| is_account(a))
+    let deepseek = std::env::var(crate::accounts::KIND_VAR).is_ok_and(|k| k == "deepseek");
+    std::env::var("HARNESS_ACCOUNT").ok().filter(|a| is_account(a) && !deepseek)
 }
 
 /// Whether `a` can be an account name the app gave, and so a file name with no path separators in it.
@@ -519,6 +521,11 @@ mod tests {
     /// this test binary again, in `folder`, with `stdin` as its input, `account` as `HARNESS_ACCOUNT`, and `HOME` and
     /// `CLAUDE_CONFIG_DIR` inside `folder`. Returns its exit code.
     fn harness(folder: &Path, what: &str, account: Option<&str>, stdin: &[u8]) -> i32 {
+        harness_as(folder, what, account, None, stdin)
+    }
+
+    /// `harness`, with `kind` as the session's account kind (`accounts::KIND_VAR`).
+    fn harness_as(folder: &Path, what: &str, account: Option<&str>, kind: Option<&str>, stdin: &[u8]) -> i32 {
         let mut c = Command::new(std::env::current_exe().unwrap());
         c.args(["usage::tests::run_in_child", "--exact", "--ignored", "--nocapture", "--quiet"])
             .current_dir(folder)
@@ -527,10 +534,14 @@ mod tests {
             .env("HOME", folder.join("home"))
             .env("CLAUDE_CONFIG_DIR", folder.join("config"))
             .env_remove("HARNESS_ACCOUNT")
+            .env_remove(crate::accounts::KIND_VAR)
             .stdin(Stdio::piped())
             .stdout(Stdio::null());
         if let Some(a) = account {
             c.env("HARNESS_ACCOUNT", a);
+        }
+        if let Some(k) = kind {
+            c.env(crate::accounts::KIND_VAR, k);
         }
         let mut child = c.spawn().unwrap();
         child.stdin.take().unwrap().write_all(stdin).unwrap();
@@ -622,6 +633,21 @@ mod tests {
         files.sort();
         assert_eq!(files, ["abc-123", "s"]);
         assert_eq!(std::fs::read_dir(folder.join("usage")).unwrap().count(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_deepseek_session_writes_no_usage_and_no_limit() {
+        let folder = case("deepseek");
+        let dir = folder.join("usage");
+        let limits = json!({"cwd": folder, "rate_limits": {"five_hour": {"used_percentage": 1, "resets_at": 1}}}).to_string();
+        assert_eq!(harness_as(&folder, "statusline", Some("ds"), Some("deepseek"), limits.as_bytes()), 0);
+        assert_eq!(harness_as(&folder, "limit-hit", Some("ds"), Some("deepseek"), b""), 0);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        assert_eq!(limited_until(&dir, "ds", now()), None);
+        // Any other kind is a Claude session's.
+        assert_eq!(harness_as(&folder, "limit-hit", Some("ds"), Some("claude"), b""), 0);
+        assert!(dir.join("ds.hit").exists());
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

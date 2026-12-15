@@ -14,8 +14,10 @@ type Project = {
   files: string[];
   // Cloud sessions the app started, each with its folder and tmux session (they may have ended).
   cloud_sessions: Folder[];
-  // The saved Claude account its sessions start under while Automatic is off; null for the main login.
+  // The saved account its sessions start under while Automatic is off; null for the main login.
   account: string | null;
+  // What `account` signs in to; "claude" for the main login.
+  account_kind: AccountKind;
   // On Automatic: its own switch in the project menu if flipped, else the one in Settings.
   automatic: boolean;
   // Its workers start with the Production rules; the 💪 on the project heading.
@@ -29,6 +31,10 @@ type Project = {
   // Items waiting in its queue: triaging or queued.
   queue: number;
 };
+
+// A saved account signs in to Claude with a token, or to DeepSeek with an API key.
+type AccountKind = "claude" | "deepseek";
+type Account = { name: string; kind: AccountKind };
 
 // Whether Dependabot's pull requests in the repository at `cwd` count: that folder's override, else the project's switch.
 const showsDependabot = (p: Project, cwd: string) => p.dependabot_overrides[cwd] ?? p.dependabot_prs;
@@ -698,4 +704,4 @@ function useDialogButton() {
 }
 
 export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noteCold, onDesktop, openLink, phoneLayout, plural, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, prCache, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
-export type { ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
+export type { Account, AccountKind, ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

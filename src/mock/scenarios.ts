@@ -1,8 +1,8 @@
 // The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
 // address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to read it.
-import type { Project, PullRequest, QueueItem, Repo, Session } from "../util";
+import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
-import { compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
+import { ACCOUNTS, compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
 import { CHAT, DEVICES, GUEST_ME, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
@@ -15,6 +15,8 @@ export type Scenario = {
   prs: Record<string, PullRequest[]>;
   trees: Record<string, Repo["worktrees"]>;
   tmux: string[];
+  // The saved accounts Settings lists, besides the main login.
+  accounts: Account[];
   // Each worker's log, by its session id.
   logs: Record<string, Entry[]>;
   // The project the page opens on, saved as the selection before the app loads; null for none.
@@ -42,7 +44,12 @@ const projects: Project[] = [
     project_contexts: [{ path: SITE, tmux_session: null }],
     queue: 1,
   }),
-  makeProject("api", "Billing API", { project_contexts: [{ path: API, tmux_session: "api-main" }], dependabot_prs: true }),
+  makeProject("api", "Billing API", {
+    project_contexts: [{ path: API, tmux_session: "api-main" }],
+    dependabot_prs: true,
+    account: "deepseek",
+    account_kind: "deepseek",
+  }),
   makeProject("old", "Old experiments", { archived: true }),
 ];
 
@@ -128,8 +135,8 @@ const sessions: Session[] = [
 
 const logs = { "sid-dark-mode-toggle": compactedLog };
 
-const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHAT) };
-const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHAT) };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
 const guest: Scenario = { ...busy, name: "guest", shared: makeShared(GUEST_ME, PEOPLE, undefined, CHAT) };
 const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest };

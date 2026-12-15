@@ -24,7 +24,9 @@ type S = ReturnType<typeof useSessions>;
 // The faded line under a project's name, short, and the full sentence for its tooltip: its fixed account; none on
 // Automatic or the main login.
 function accountTag(project: Project): [string, string] | null {
-  return !project.automatic && project.account ? [project.account, `On the Claude account ${project.account}`] : null;
+  if (project.automatic || !project.account) return null;
+  const provider = project.account_kind === "deepseek" ? "DeepSeek" : "Claude";
+  return [project.account, `On the ${provider} account ${project.account}`];
 }
 export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";

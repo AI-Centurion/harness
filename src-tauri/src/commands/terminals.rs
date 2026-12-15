@@ -79,7 +79,7 @@ pub(crate) async fn start_assistant(app: AppHandle) -> Result<String, String> {
             command += " --continue";
         }
         with_db(&app.state::<Db>(), |c| agent::reset(c, &handle))?;
-        agent::start(tmux::ASSISTANT, &dir.to_string_lossy(), accounts::MAIN, None, &command, None)?;
+        agent::start(tmux::ASSISTANT, &dir.to_string_lossy(), &accounts::Login::main(), &command, None)?;
         *started = Some(tools.start.clone());
         Ok(handle)
     })

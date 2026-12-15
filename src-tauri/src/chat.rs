@@ -137,7 +137,8 @@ pub fn ask(app: &AppHandle, owner: &str, name: &str, text: &str) -> Result<(), S
         let folder = crate::commands::settings::data_dir(app)?.join("chat-claude");
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let command = command_line(&tools::chat_config_file(app)?.to_string_lossy(), owner);
-        crate::agent::start(NAME, &folder.to_string_lossy(), &next, accounts::token_for(&next)?.as_deref(), &command, None)?;
+        let login = accounts::login(&app.state::<Db>(), &next)?;
+        crate::agent::start(NAME, &folder.to_string_lossy(), &login, &command, None)?;
         *started = true;
     }
     crate::agent::send(&h, &[], &format!("{name}: {text}"))
