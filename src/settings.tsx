@@ -6,6 +6,7 @@ import { MODELS, openLink, type Persona, type SetupCheck } from "./util";
 import { SessionTerminal } from "./terminal";
 import { ClaudeAccounts } from "./accounts";
 import { PhoneNotifications } from "./phone";
+import { setChimesOn } from "./app/useChimes";
 
 // The method Anthropic's install page marks Recommended for macOS, and that page.
 const CLAUDE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash";
@@ -111,6 +112,8 @@ type Settings = {
   auto_update: boolean;
   // Keep the Mac from sleeping when idle while Harness runs, so the phone can reach it.
   keep_awake: boolean;
+  // Play a chime when something new needs the user (app/useChimes.ts). On unless switched off here.
+  chimes: boolean;
   // Whether the people invited on the tailnet can read Harness and chat (remote.rs). On unless switched off here.
   tailnet_sharing: boolean;
   // How many queue workers run at the same time, across all projects.
@@ -298,6 +301,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
           notifyMac: s.notify_mac,
           autoUpdate: s.auto_update,
           keepAwake: s.keep_awake,
+          chimes: s.chimes,
           tailnetSharing: s.tailnet_sharing,
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
@@ -308,7 +312,10 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
           newerPending: Object.keys(s.personas.newer),
           // Only personas that still exist: a deleted one's choices go with it.
           pluginAllowed: Object.fromEntries(s.personas.personas.map((p) => [p.name, s.plugins.allowed[p.name] ?? []])),
-        }).then(() => onSaved(s))
+        }).then(() => {
+          setChimesOn(s.chimes);
+          onSaved(s);
+        })
       }
       onClose={onClose}
     >
@@ -413,6 +420,17 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
               </label>
             </div>
             <p className="muted">So the phone can reach it and agents keep working. Closing the lid still puts it to sleep.</p>
+            <div className="settings-row">
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!settings}
+                  checked={settings?.chimes ?? true}
+                  onChange={(e) => settings && setSettings({ ...settings, chimes: e.target.checked })}
+                />{" "}
+                Play a sound when something needs you
+              </label>
+            </div>
             {!isRemote && (
               <>
                 <div className="settings-row">

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { View } from "../util";
 
 const FIRST_HZ = 880;
 const SECOND_HZ = 1175;
@@ -8,6 +9,12 @@ const RISE_S = 0.01;
 const FADE_S = 0.3;
 
 let context: AudioContext | undefined;
+// Settings' "Play a sound when something needs you"; set from get_settings when the app loads and after each save.
+let chimesOn = true;
+
+export function setChimesOn(on: boolean) {
+  chimesOn = on;
+}
 
 function tone(ctx: AudioContext, hz: number, at: number) {
   const osc = ctx.createOscillator();
@@ -24,6 +31,7 @@ function tone(ctx: AudioContext, hz: number, at: number) {
 
 // A soft chime: one tone, or two with the second a step higher. Never throws; a blocked or missing audio device is silent.
 export async function playChime(times: 1 | 2) {
+  if (!chimesOn) return;
   try {
     context ??= new AudioContext();
     await context.resume();
@@ -35,15 +43,34 @@ export async function playChime(times: 1 | 2) {
   }
 }
 
-// Chimes once when a red key appears and twice when a project becomes blocked (both: only twice). The first run only
-// records the sets, so opening the app is silent.
+// The key of one red thing in project `projectId`: a queue item by its id, a pull request by its folder and number, a
+// session's question by the session. Nothing else goes in, so a poll that changes a pull request's other fields keeps
+// its key.
+export function chimeKey(projectId: string, target: View | number): string {
+  if (typeof target === "number") return [projectId, "item", target].join("\n");
+  if (target.pr !== undefined) return [projectId, "pr", target.cwd, target.pr].join("\n");
+  return [projectId, "session", target.session].join("\n");
+}
+
+// Chimes once when a red key appears and twice when a project becomes blocked (both: only twice), each only the first
+// time it is seen since the app opened: a key that drops out for a poll (a pull request list switching source, checks
+// running again) and comes back stays silent. The first run only records what it sees, so opening the app is silent.
 export function useChimes(red: string[], blocked: string[]) {
-  const before = useRef<{ red: Set<string>; blocked: Set<string> } | null>(null);
+  const seen = useRef<{ red: Set<string>; blocked: Set<string> } | null>(null);
   useEffect(() => {
-    const prev = before.current;
-    before.current = { red: new Set(red), blocked: new Set(blocked) };
-    if (!prev) return;
-    if (blocked.some((id) => !prev.blocked.has(id))) void playChime(2);
-    else if (red.some((k) => !prev.red.has(k))) void playChime(1);
+    const first = !seen.current;
+    const ever = (seen.current ??= { red: new Set(), blocked: new Set() });
+    const blockedIsNew = markSeen(ever.blocked, blocked);
+    const redIsNew = markSeen(ever.red, red);
+    if (first) return;
+    if (blockedIsNew) void playChime(2);
+    else if (redIsNew) void playChime(1);
   }, [JSON.stringify([red, blocked])]);
+}
+
+// Adds `keys` to `seen`; true when any of them was not in it.
+function markSeen(seen: Set<string>, keys: string[]): boolean {
+  const before = seen.size;
+  keys.forEach((k) => seen.add(k));
+  return seen.size > before;
 }
