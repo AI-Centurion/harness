@@ -2,7 +2,7 @@
 //! and the chat between them and Claude (remote.rs, commands/shared.rs).
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{err, NOW};
 
@@ -154,10 +154,12 @@ pub struct ChatMessage {
     pub name: String,
     pub text: String,
     pub at: String,
-    /// `message`, `claude`, `delivery` or `withdrawn`.
+    /// `message`, `claude`, `delivery`, `withdrawn` or `vote`.
     pub kind: String,
     /// What a `delivery` or `withdrawn` line is about.
     pub delivery: Option<DeliveryLine>,
+    /// The result a `vote` line shows.
+    pub vote: Option<VoteResult>,
 }
 
 /// The delivery a chat line tells of, for its text and its link.
@@ -190,7 +192,8 @@ pub fn post(c: &Connection, author: &str, name: &str, text: &str, kind: &str, de
 
 /// A chat line's columns, with its delivery's.
 const MESSAGE: &str = "SELECT m.id, m.author, m.name, m.text, m.at, m.kind, d.id, d.kind, d.key, d.name, d.link, d.entries,
-    d.last_time FROM chat_messages m LEFT JOIN chat_deliveries d ON d.id = m.delivery_id";
+    d.last_time, v.result FROM chat_messages m LEFT JOIN chat_deliveries d ON d.id = m.delivery_id
+    LEFT JOIN chat_votes v ON v.id = m.vote_id";
 
 pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
     c.query_row(&format!("{MESSAGE} WHERE m.id = ?1"), [id], to_message)
@@ -212,7 +215,13 @@ fn to_message(r: &rusqlite::Row) -> rusqlite::Result<ChatMessage> {
         }),
         None => None,
     };
-    Ok(ChatMessage { id: r.get(0)?, author: r.get(1)?, name: r.get(2)?, text: r.get(3)?, at: r.get(4)?, kind: r.get(5)?, delivery })
+    let vote = r.get::<_, Option<String>>(13)?.map(|json| from_json(13, &json)).transpose()?;
+    Ok(ChatMessage { id: r.get(0)?, author: r.get(1)?, name: r.get(2)?, text: r.get(3)?, at: r.get(4)?, kind: r.get(5)?, delivery, vote })
+}
+
+/// Column `index`'s JSON, read as a `T`.
+fn from_json<T: serde::de::DeserializeOwned>(index: usize, json: &str) -> rusqlite::Result<T> {
+    serde_json::from_str(json).map_err(|e| rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(e)))
 }
 
 /// The newest `CHAT_LIMIT` messages, oldest first.
@@ -337,11 +346,176 @@ pub fn holdings(c: &Connection) -> Result<Vec<Holding>, String> {
     Ok(out)
 }
 
-/// Ends the chat: deletes every message, every delivery and every invite, at once. Invited people lose Read access
+/// A chat question put to a vote and not yet closed, for the popup that asks each person in the chat to vote.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OpenVote {
+    pub id: i64,
+    /// The chat line the question is.
+    pub message_id: i64,
+    pub question: String,
+    pub choices: Vec<String>,
+    /// The name of who started the vote.
+    pub name: String,
+    pub ends_at: String,
+    /// The logins of those who have voted.
+    pub voted: Vec<String>,
+}
+
+/// How a vote ended: each choice with the names of those who chose it, in the order the choices were given, and, when
+/// the time ran out first, the names of those in the chat who did not vote.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VoteResult {
+    pub question: String,
+    /// The time limit ended the vote, not the last ballot.
+    pub timed_out: bool,
+    pub tallies: Vec<Tally>,
+    pub missed: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tally {
+    pub choice: String,
+    pub voters: Vec<String>,
+}
+
+/// The most choices a vote may offer, and the longest time limit, in minutes (a day).
+pub const MAX_CHOICES: usize = 10;
+pub const MAX_VOTE_MINUTES: i64 = 24 * 60;
+
+/// Puts chat line `message_id`'s question to a vote among `choices` for `minutes`, started by `login` `name`; `owner_name`
+/// names the owner among those who did not vote. A line is put to one vote at a time.
+pub fn start_vote(c: &Connection, message_id: i64, choices: &[String], minutes: i64, login: &str, name: &str, owner_name: &str) -> Result<OpenVote, String> {
+    let choices = vote_choices(choices)?;
+    if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
+        return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));
+    }
+    let question = message(c, message_id)?;
+    if !matches!(question.kind.as_str(), "message" | "claude") {
+        return Err("Only a message can be put to a vote.".into());
+    }
+    if open_votes(c)?.iter().any(|v| v.message_id == message_id) {
+        return Err("That question is being voted on already.".into());
+    }
+    c.execute(
+        "INSERT INTO chat_votes (message_id, question, choices, started_by, name, owner_name, ends_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?7))",
+        params![message_id, question.text, serde_json::to_string(&choices).map_err(|e| e.to_string())?, login, name, owner_name, format!("+{minutes} minutes")],
+    )
+    .map_err(err)?;
+    let id = c.last_insert_rowid();
+    open_votes(c)?.into_iter().find(|v| v.id == id).ok_or_else(|| format!("No open vote {id}."))
+}
+
+/// `choices` trimmed: at least two, no more than `MAX_CHOICES`, none empty and no two the same.
+fn vote_choices(choices: &[String]) -> Result<Vec<String>, String> {
+    let choices: Vec<String> = choices.iter().map(|c| c.trim().to_string()).collect();
+    if choices.len() < 2 || choices.len() > MAX_CHOICES {
+        return Err(format!("Give 2 to {MAX_CHOICES} choices."));
+    }
+    if choices.iter().any(String::is_empty) {
+        return Err("A choice is empty: fill it in or remove it.".into());
+    }
+    if choices.iter().enumerate().any(|(i, choice)| choices[..i].contains(choice)) {
+        return Err("Two choices are the same.".into());
+    }
+    Ok(choices)
+}
+
+/// The votes not yet closed, oldest first.
+pub fn open_votes(c: &Connection) -> Result<Vec<OpenVote>, String> {
+    let mut stmt = c
+        .prepare(
+            "SELECT v.id, v.message_id, v.question, v.choices, v.name, v.ends_at,
+                 (SELECT COALESCE(json_group_array(b.login), '[]') FROM chat_ballots b WHERE b.vote_id = v.id)
+             FROM chat_votes v WHERE v.closed_at IS NULL ORDER BY v.id",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(OpenVote {
+                id: r.get(0)?,
+                message_id: r.get(1)?,
+                question: r.get(2)?,
+                choices: from_json(3, &r.get::<_, String>(3)?)?,
+                name: r.get(4)?,
+                ends_at: r.get(5)?,
+                voted: from_json(6, &r.get::<_, String>(6)?)?,
+            })
+        })
+        .map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+fn open_vote(c: &Connection, id: i64) -> Result<OpenVote, String> {
+    open_votes(c)?.into_iter().find(|v| v.id == id).ok_or_else(|| "That vote has ended.".into())
+}
+
+/// Records `login` `name`'s `choice` in vote `id`. One ballot each, while the vote is open.
+pub fn cast_ballot(c: &Connection, id: i64, login: &str, name: &str, choice: &str) -> Result<(), String> {
+    let vote = open_vote(c, id)?;
+    if !vote.choices.iter().any(|ch| ch == choice) {
+        return Err(format!("{choice} is not one of the choices."));
+    }
+    if vote.voted.iter().any(|l| l == login) {
+        return Err("You have voted on this already.".into());
+    }
+    c.execute("INSERT INTO chat_ballots (vote_id, login, name, choice) VALUES (?1, ?2, ?3, ?4)", params![id, login, name, choice])
+        .map(drop)
+        .map_err(err)
+}
+
+/// Everyone in the chat but Claude, as (login, name): the owner, named `owner_name`, then the people invited.
+fn participants(c: &Connection, owner_name: &str) -> Result<Vec<(String, String)>, String> {
+    let guests = invites(c)?.into_iter().map(|i| (i.login, i.name));
+    Ok(std::iter::once((OWNER.to_string(), owner_name.to_string())).chain(guests).collect())
+}
+
+/// Whether everyone in the chat has voted in open vote `id`.
+pub fn everyone_voted(c: &Connection, id: i64) -> Result<bool, String> {
+    let vote = open_vote(c, id)?;
+    let owner_name: String = c.query_row("SELECT owner_name FROM chat_votes WHERE id = ?1", [id], |r| r.get(0)).map_err(err)?;
+    Ok(participants(c, &owner_name)?.iter().all(|(login, _)| vote.voted.contains(login)))
+}
+
+/// Closes vote `id` and posts its result to the chat, as a `vote` line from who started it. `timed_out`: the time
+/// limit ended it, so the result names those in the chat who did not vote.
+pub fn close_vote(c: &Connection, id: i64, timed_out: bool) -> Result<ChatMessage, String> {
+    let vote = open_vote(c, id)?;
+    let (login, owner_name): (String, String) = c.query_row("SELECT started_by, owner_name FROM chat_votes WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+    let mut stmt = c.prepare("SELECT login, name, choice FROM chat_ballots WHERE vote_id = ?1 ORDER BY rowid").map_err(err)?;
+    let ballots: Vec<(String, String, String)> = stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    let tallies = vote
+        .choices
+        .iter()
+        .map(|choice| Tally { choice: choice.clone(), voters: ballots.iter().filter(|b| &b.2 == choice).map(|b| b.1.clone()).collect() })
+        .collect();
+    let missed = match timed_out {
+        true => participants(c, &owner_name)?.into_iter().filter(|(l, _)| !vote.voted.contains(l)).map(|(_, name)| name).collect(),
+        false => Vec::new(),
+    };
+    let result = VoteResult { question: vote.question, timed_out, tallies, missed };
+    let tx = c.unchecked_transaction().map_err(err)?;
+    tx.execute(&format!("UPDATE chat_votes SET closed_at = {NOW}, result = ?2 WHERE id = ?1"), params![id, serde_json::to_string(&result).map_err(|e| e.to_string())?])
+        .map_err(err)?;
+    tx.execute(&format!("INSERT INTO chat_messages (author, name, text, at, kind, vote_id) VALUES (?1, ?2, '', {NOW}, 'vote', ?3)"), params![login, vote.name, id])
+        .map_err(err)?;
+    let line = tx.last_insert_rowid();
+    tx.commit().map_err(err)?;
+    message(c, line)
+}
+
+/// Closes every open vote whose time limit has passed, posting each result.
+pub fn close_due_votes(c: &Connection) -> Result<(), String> {
+    let mut stmt = c.prepare(&format!("SELECT id FROM chat_votes WHERE closed_at IS NULL AND ends_at <= {NOW} ORDER BY id")).map_err(err)?;
+    let due: Vec<i64> = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    due.into_iter().try_for_each(|id| close_vote(c, id, true).map(drop))
+}
+
+/// Ends the chat: deletes every message, delivery, vote and invite, at once. Invited people lose Read access
 /// (access.rs `decide`) until invited again; the owner's paired devices and answered devices keep theirs.
 pub fn end_chat(c: &Connection) -> Result<(), String> {
     let tx = c.unchecked_transaction().map_err(err)?;
-    tx.execute_batch("DELETE FROM chat_messages; DELETE FROM chat_deliveries; DELETE FROM invites;").map_err(err)?;
+    tx.execute_batch("DELETE FROM chat_messages; DELETE FROM chat_deliveries; DELETE FROM chat_votes; DELETE FROM chat_ballots; DELETE FROM invites;").map_err(err)?;
     tx.commit().map_err(err)
 }
 

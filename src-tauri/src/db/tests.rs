@@ -955,7 +955,7 @@ fn a_taken_tree_leaves_the_task_and_is_recorded_on_it() {
 #[test]
 fn deliveries_made_before_panes_had_kinds_become_log_deliveries() {
     let mut conn = Connection::open_in_memory().unwrap();
-    let before = MIGRATIONS.len() - 1;
+    let before = MIGRATIONS.iter().position(|m| m.contains("chat_deliveries_new")).unwrap();
     for sql in &MIGRATIONS[..before] {
         conn.execute_batch(sql).unwrap();
     }

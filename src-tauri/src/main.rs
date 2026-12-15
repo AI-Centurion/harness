@@ -275,6 +275,8 @@ fn main() {
             commands::shared::remove_device,
             commands::shared::chat_messages,
             commands::shared::post_chat,
+            commands::shared::start_vote,
+            commands::shared::cast_vote,
             commands::shared::deliver_to_claude,
             commands::shared::withdraw_delivery,
             commands::shared::send_chat_to_claude,
