@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { invoke } from "./transport";
+import { DictatedTextarea } from "./dictation";
 import { type Asked } from "./util";
 import { Markdown } from "./markdown";
 
@@ -198,13 +199,14 @@ function AskFieldset({ hidden, question, picked, other, disabled, screen, onPick
         ))}
       </div>
       {!question.multiSelect && !screen && (
-        <textarea
+        <DictatedTextarea
           className="ask-other"
           rows={2}
           aria-label={`Other answer to: ${question.question}`}
           placeholder="Other (Shift+Enter for a new line)"
           value={other}
-          onChange={(e) => onOther(e.target.value)}
+          disabled={disabled}
+          onValue={onOther}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
