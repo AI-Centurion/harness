@@ -366,7 +366,8 @@ fn run_bytes(program: &str, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String
 /// repository allows auto-merge, `reviewRequested`: whether review is
 /// asked of the `gh` user, `mine`: whether the `gh` user wrote it, `reviewers` as `reviewers` gives it (null if that call failed),
 /// `checks` as `pull_requests` gives it, plus `runs` as `runs` gives it, `commits` as `commits` gives it (null if that failed), and
-/// `files`: the unified diff `gh pr diff` prints, as `parse_diff` parses it.
+/// `files`: the unified diff `gh pr diff` prints, as `parse_diff` parses it, or when GitHub refuses that for its size,
+/// GitHub's list of the files as `listed_files` reads it.
 pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     let n = number.to_string();
     let fields = "number,title,body,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,autoMergeRequest,createdAt";
@@ -389,8 +390,12 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     });
     // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
     // The REST form of `gh pr diff`, which first looks the pull request up with a GraphQL call.
-    let diff = run("gh", cwd, &["api", "-H", "Accept: application/vnd.github.diff", &format!("repos/{{owner}}/{{repo}}/pulls/{n}")])?;
-    pr["files"] = files_value(&diff);
+    pr["files"] = match pull_request_diff_text(cwd, &n) {
+        Ok(diff) => files_value(&diff),
+        // Too large for GitHub's diff: the files one by one, as GitHub lists them.
+        Err(e) if diff_too_large(&e) => serde_json::to_value(listed_files(&changed_files(cwd, &n)?, CAPPED)).unwrap_or_default(),
+        Err(e) => return Err(e),
+    };
     // review-requested also matches a team the user is on; GitHub drops the request once they review.
     // A search for the repository, not this pull request, so a minute's answer serves every one opened.
     let requested = cached(cwd, "requested", Duration::from_secs(60), || {
@@ -407,6 +412,88 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     pr["autoMergeAllowed"] = (allowed.ok() == Some(Value::Bool(true))).into();
     pr["reviewRequested"] = requested.ok().and_then(|v| v.as_array().map(|prs| prs.iter().any(|p| p["number"] == number))).unwrap_or(false).into();
     Ok(pr)
+}
+
+/// Pull request `n`'s unified diff, as `gh pr diff` prints it: its REST form, as `gh pr diff` first looks the pull
+/// request up with a GraphQL call.
+fn pull_request_diff_text(cwd: &Path, n: &str) -> Result<String, String> {
+    run("gh", cwd, &["api", "-H", "Accept: application/vnd.github.diff", &format!("repos/{{owner}}/{{repo}}/pulls/{n}")])
+}
+
+/// Whether `err` is GitHub refusing a pull request's diff for its size (over 300 files or 20,000 lines).
+pub(crate) fn diff_too_large(err: &str) -> bool {
+    err.contains("HTTP 406") || err.contains("exceeded the maximum")
+}
+
+/// Pull request `n`'s files as GitHub's `pulls/{n}/files` lists them: `{filename, previous_filename, status, additions,
+/// deletions, patch}`, with `patch` missing for a binary file or one too large for GitHub to send.
+fn changed_files(cwd: &Path, n: &str) -> Result<Vec<Value>, String> {
+    let jq = ".[] | {filename, previous_filename, status, additions, deletions, patch}";
+    let out = run("gh", cwd, &["api", "--paginate", &format!("repos/{{owner}}/{{repo}}/pulls/{n}/files"), "--jq", jq])?;
+    out.lines().map(|l| serde_json::from_str(l).map_err(|e| e.to_string())).collect()
+}
+
+/// The files GitHub lists in `entries` (`changed_files`), parsed as `parse_diff` parses a diff within `caps`. A file
+/// whose patch GitHub left out has no lines; its added and removed lines all count as `left` unless none changed,
+/// which marks it binary (or a rename and no more).
+pub(crate) fn listed_files(entries: &[Value], caps: Caps) -> Vec<DiffFile> {
+    let text: String = entries.iter().map(patch_text).collect();
+    let mut files = parse_diff_within(&text, caps);
+    for (f, e) in files.iter_mut().zip(entries).filter(|(_, e)| !e["patch"].is_string()) {
+        let count = |key: &str| e[key].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        (f.add, f.del) = (count("additions"), count("deletions"));
+        f.left = f.add + f.del;
+        f.binary = f.left == 0 && f.status != "renamed";
+    }
+    files
+}
+
+/// One entry of `changed_files` as a file of a unified diff, with the header lines `parse_diff` reads its status from.
+fn patch_text(e: &Value) -> String {
+    let path = e["filename"].as_str().unwrap_or_default();
+    let from = e["previous_filename"].as_str().unwrap_or(path);
+    let header = match e["status"].as_str() {
+        Some("added") => "new file mode 100644\n".to_string(),
+        Some("removed") => "deleted file mode 100644\n".to_string(),
+        Some("renamed") => format!("rename from {from}\nrename to {path}\n"),
+        _ => String::new(),
+    };
+    let patch = e["patch"].as_str().map_or(String::new(), |p| format!("{p}\n"));
+    format!("diff --git a/{from} b/{path}\n{header}{patch}")
+}
+
+/// `{file}`: the whole diff of the file at `path` in pull request `number`, as `parse_diff_whole` gives it, past the
+/// caps the pull request's view draws within; null if the pull request does not change it. When GitHub refuses the
+/// pull request's diff for its size, the file's patch from GitHub's list of files; when GitHub leaves that out too,
+/// the diff from the pull request's base to its head in the repository at `cwd`, if it has their commits.
+pub fn pull_request_file_diff(cwd: &Path, number: u32, path: &str) -> Result<Value, String> {
+    let n = number.to_string();
+    limited()?;
+    let file = match limit(cwd, pull_request_diff_text(cwd, &n)) {
+        Ok(diff) => parse_diff_whole(&diff).into_iter().find(|f| f.path == path),
+        Err(e) if diff_too_large(&e) => listed_file(cwd, &n, path)?,
+        Err(e) => return Err(e),
+    };
+    Ok(serde_json::json!({ "file": file }))
+}
+
+/// The file at `path` in GitHub's list of pull request `n`'s files, read from the repository at `cwd` when GitHub
+/// leaves its patch out.
+fn listed_file(cwd: &Path, n: &str, path: &str) -> Result<Option<DiffFile>, String> {
+    let entries = changed_files(cwd, n)?;
+    let Some(entry) = entries.iter().find(|e| e["filename"] == path) else { return Ok(None) };
+    let file = listed_files(std::slice::from_ref(entry), WHOLE).pop();
+    if file.as_ref().is_none_or(|f| f.left == 0) {
+        return Ok(file);
+    }
+    let out = run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/pulls/{n}"), "--jq", r#".base.sha + "..." + .head.sha"#])?;
+    let range = out.trim();
+    if !range.chars().all(|c| c.is_ascii_hexdigit() || c == '.') {
+        return Err(format!("GitHub gave an odd base and head: {range}"));
+    }
+    range_file_diff(cwd, range, path, entry["previous_filename"].as_str(), WHOLE).map_err(|_| {
+        "GitHub does not send the diff of a file this large, and this repository does not have the pull request's commits; fetch them to see it here.".to_string()
+    })
 }
 
 /// The pull request's commits, oldest first: `[{oid, message, date, fromBase, pr}]`, with the message's first line and the
@@ -468,19 +555,39 @@ pub struct DiffFile {
     left: u32,
 }
 
-// shortcut: draws at most 500 lines of a file and 3000 in all, so a huge pull request cannot freeze
-// the window (GitHub itself refuses diffs over 20,000 lines); page through the rest if that is needed.
+/// The most lines a parse draws: `file` of each file and `total` in all; the rest count as each file's `left`.
+#[derive(Clone, Copy)]
+pub struct Caps {
+    file: usize,
+    total: usize,
+}
+
 const FILE_LINES: usize = 500;
 const TOTAL_LINES: usize = 3000;
+/// A pull request's view draws at most 500 lines of a file and 3000 in all, so a huge pull request cannot freeze the
+/// window; the view loads a file's other lines when asked (`pull_request_file_diff`).
+const CAPPED: Caps = Caps { file: FILE_LINES, total: TOTAL_LINES };
+/// No caps, for one file's whole diff.
+const WHOLE: Caps = Caps { file: usize::MAX, total: usize::MAX };
 
 /// `parse_diff` of `text` as JSON, for a pull request's view.
 pub fn files_value(text: &str) -> Value {
     serde_json::to_value(parse_diff(text)).unwrap_or_default()
 }
 
-/// The files of the unified diff `text`, with their lines numbered, as the front end draws them.
-// shortcut: paths git quotes (with tabs, quotes or non-ASCII) show as git wrote them.
+/// The files of the unified diff `text`, with their lines numbered, as the front end draws them, within the view's caps.
 pub fn parse_diff(text: &str) -> Vec<DiffFile> {
+    parse_diff_within(text, CAPPED)
+}
+
+/// `parse_diff` with every line drawn.
+pub fn parse_diff_whole(text: &str) -> Vec<DiffFile> {
+    parse_diff_within(text, WHOLE)
+}
+
+/// The files of the unified diff `text`, with their lines numbered, drawing no more lines than `caps`.
+// shortcut: paths git quotes (with tabs, quotes or non-ASCII) show as git wrote them.
+fn parse_diff_within(text: &str, caps: Caps) -> Vec<DiffFile> {
     let mut files: Vec<DiffFile> = Vec::new();
     let mut in_hunk = false;
     let (mut old_n, mut new_n) = (0, 0);
@@ -505,7 +612,7 @@ pub fn parse_diff(text: &str) -> Vec<DiffFile> {
         } else {
             continue;
         };
-        if f.lines.len() < FILE_LINES && drawn < TOTAL_LINES {
+        if f.lines.len() < caps.file && drawn < caps.total {
             f.lines.push(line);
             drawn += 1;
         } else {
@@ -664,13 +771,19 @@ pub fn branch_file_diff(cwd: &Path, branch: &str, path: &str, from: Option<&str>
         return Err("Not a file in this repository.".into());
     }
     let BranchRange { base, tip, range } = branch_range(cwd, branch)?;
+    let file = range_file_diff(cwd, &range, path, from, CAPPED)?;
+    Ok(serde_json::json!({ "base": base.name, "head": tip, "file": file }))
+}
+
+/// The diff over git's `range` in the repository at `cwd` of the file at `path` (renamed from `from`), drawn within
+/// `caps`; None if the range does not change it.
+fn range_file_diff(cwd: &Path, range: &str, path: &str, from: Option<&str>, caps: Caps) -> Result<Option<DiffFile>, String> {
     // Paths from the repository's top, taken as written, not as patterns.
     let specs: Vec<String> = [Some(path), from].into_iter().flatten().map(|p| format!(":(top,literal){p}")).collect();
-    let mut args = vec!["diff", "--no-ext-diff", "--no-color", "-M", &range, "--"];
+    let mut args = vec!["diff", "--no-ext-diff", "--no-color", "-M", range, "--"];
     args.extend(specs.iter().map(String::as_str));
     let out = run("git", cwd, &args)?;
-    let file = parse_diff(&out).into_iter().find(|f| f.path == path);
-    Ok(serde_json::json!({ "base": base.name, "head": tip, "file": file }))
+    Ok(parse_diff_within(&out, caps).into_iter().find(|f| f.path == path))
 }
 
 /// Largest image `pull_request_image` returns.

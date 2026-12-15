@@ -76,6 +76,7 @@ test("answers a scenario pull request's page, and GitHub's error for one that is
   await expect(send("pull_request_diff", { cwd: HARNESS, number: 999 })).rejects.toBe(`no pull request #999 in ${HARNESS}`);
   await expect(send("pull_request_diff", { cwd: "/none", number: pr.number })).rejects.toBe(`no pull request #${pr.number} in /none`);
   expect(await send("saved_pull_request_diff", { cwd: HARNESS, number: pr.number })).toBeNull();
+  expect(await send("pull_request_file_diff", { cwd: HARNESS, number: pr.number, path: "src/generated/schema.ts" })).toMatchObject({ file: { left: 0, add: 125 } });
   expect(await send("pending_merge", { cwd: HARNESS, number: pr.number })).toBeNull();
 });
 
