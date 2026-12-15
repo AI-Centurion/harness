@@ -8,7 +8,6 @@ import { Markdown } from "./markdown";
 import { makeItem, makePr, makeProject, makeSession } from "./mock/fixtures";
 import { CHAT, GUEST_ME } from "./mock/shared";
 import { openConversation } from "./chat";
-import { queueLayout } from "./app/usePhoneDrawers";
 import { phoneLayout } from "./util";
 import { playChime, setChimesOn } from "./app/useChimes";
 import { prCache, setWorktrees, type QueueItem } from "./util";
@@ -1163,12 +1162,11 @@ test("the owner's window has no banner and is not marked read-only", async () =>
 
 const INVITED = { ...CHAT, invites: [{ login: "daniel@adeptmind.ai", name: "Daniel", added_at: "" }] };
 
-test("the owner has the chat under the queue and a Chat button in the sidebar, with nobody invited", async () => {
+test("the owner has the chat under the queue, with nobody invited", async () => {
   select("p1");
   serve({ projects: [project("p1", "Alpha")], chat: CHAT });
   render(<App />);
   await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-  expect(sidebarChat().closest(".sidebar-actions")).not.toBeNull();
 });
 
 test("with sharing switched off the owner has no chat and no Collaborate button", async () => {
@@ -1179,64 +1177,6 @@ test("with sharing switched off the owner has no chat and no Collaborate button"
   await screen.findAllByText("Alpha");
   expect(document.getElementById("chat")).toBeNull();
   expect(screen.queryByRole("button", { name: /^Collaborate/ })).toBeNull();
-});
-
-// Runs `check` with the queue as a column beside the main pane (`wide`) or as a drawer.
-async function withQueueLayout(wide: boolean, check: () => Promise<void>) {
-  const was = queueLayout.matches;
-  Object.defineProperty(queueLayout, "matches", { value: !wide, configurable: true });
-  try {
-    await check();
-  } finally {
-    Object.defineProperty(queueLayout, "matches", { value: was, configurable: true });
-  }
-}
-
-test("the sidebar's Chat button opens a closed queue to show the chat, and puts the cursor in its message box", async () => {
-  localStorage.setItem("queueWidth", "100");
-  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => (f(0), 0));
-  await withQueueLayout(true, async () => {
-    select("p1");
-    serve({ projects: [project("p1", "Alpha")], chat: CHAT });
-    const { container } = render(<App />);
-    await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-    expect(container.querySelector(".app")!.classList.contains("queue-closed")).toBe(true);
-    fireEvent.click(sidebarChat());
-    expect(container.querySelector(".app")!.classList.contains("queue-closed")).toBe(false);
-    expect(localStorage.getItem("queueWidth")).toBe("500");
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
-  });
-  frame.mockRestore();
-});
-
-test("the sidebar's Chat button leaves an open queue its width", () =>
-  withQueueLayout(true, async () => {
-    localStorage.setItem("queueWidth", "420");
-    select("p1");
-    serve({ projects: [project("p1", "Alpha")], chat: CHAT });
-    render(<App />);
-    await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-    fireEvent.click(sidebarChat());
-    expect(localStorage.getItem("queueWidth")).toBe("420");
-  }));
-
-test("where the queue is a drawer, the sidebar's Chat button opens the queue", () =>
-  withQueueLayout(false, async () => {
-    select("p1");
-    serve({ projects: [project("p1", "Alpha")], chat: CHAT });
-    const { container } = render(<App />);
-    await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-    expect(container.querySelector(".app")!.classList.contains("queue-open")).toBe(false);
-    fireEvent.click(sidebarChat());
-    expect(container.querySelector(".app")!.classList.contains("queue-open")).toBe(true);
-  }));
-
-test("with no project open, the sidebar's Chat button opens the chat as a drawer", async () => {
-  serve({ projects: [project("p1", "Alpha")], chat: CHAT });
-  render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 3 unread" }));
-  expect(document.getElementById("chat")!.className).toBe("chat drawer");
-  expect(document.querySelector("#queue #chat")).toBeNull();
 });
 
 test("a conversation linked from the chat opens its item's conversation, in its own project", async () => {
@@ -1280,6 +1220,3 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }
 });
-
-// The sidebar's Chat button, not the heading of the chat under the queue, which has the same name.
-const sidebarChat = () => screen.getAllByRole("button", { name: "Collaborate" }).find((b) => b.classList.contains("chat-sidebar-open"))!;
