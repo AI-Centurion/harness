@@ -210,6 +210,13 @@ const TalkIcon = () => (
   </Icon>
 );
 
+const VoteIcon = () => (
+  <Icon>
+    <circle cx="6" cy="6" r="4.75" />
+    <path d="M3.9 6.1l1.4 1.4 2.8-2.9" />
+  </Icon>
+);
+
 const QueueIcon = () => (
   <Icon>
     <path d="M2 3h8M2 6h8M2 9h5" />
@@ -247,4 +254,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };

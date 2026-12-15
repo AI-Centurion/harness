@@ -236,14 +236,14 @@ test("opening a conversation sends its session to the app", () => {
 
 test("unread counts others' messages since the chat was last open, and opening it marks them seen", () => {
   const { result, rerender } = renderHook(({ chat, open }: { chat: Chat; open: boolean }) => useChatUnread(chat, GUEST_ME, open), { initialProps: { chat: FULL, open: false } });
-  expect(result.current).toBe(4);
+  expect(result.current).toBe(6);
   rerender({ chat: FULL, open: true });
   expect(result.current).toBe(0);
-  expect(localStorage.getItem("chatSeen")).toBe("5");
-  rerender({ chat: { ...FULL, messages: [...FULL.messages, { ...FULL.messages[4], id: 6 }] }, open: false });
+  expect(localStorage.getItem("chatSeen")).toBe("8");
+  rerender({ chat: { ...FULL, messages: [...FULL.messages, { ...FULL.messages[4], id: 9 }] }, open: false });
   expect(result.current).toBe(1);
   expect(renderHook(() => useChatUnread(NO_CHAT, GUEST_ME, true)).result.current).toBe(0);
-  expect(localStorage.getItem("chatSeen")).toBe("5");
+  expect(localStorage.getItem("chatSeen")).toBe("8");
 });
 
 test("the chat button shows the unread count, and none at zero", () => {
@@ -569,7 +569,7 @@ function sharedHook(embedded: boolean, me: Whoami = GUEST_ME) {
 
 test("in a drawer, leaving for an item opens the queue and leaves Back to chat, which reopens the chat", async () => {
   const { result, openQueue, closeQueue } = sharedHook(false);
-  await waitFor(() => expect(result.current.unread).toBe(4));
+  await waitFor(() => expect(result.current.unread).toBe(6));
   expect(result.current.on).toBe(true);
   act(() => result.current.setOpen(true));
   expect(result.current.unread).toBe(0);
