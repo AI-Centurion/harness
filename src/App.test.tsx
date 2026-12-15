@@ -1171,14 +1171,14 @@ test("the owner has the chat under the queue and a Chat button in the sidebar, w
   expect(sidebarChat().closest(".sidebar-actions")).not.toBeNull();
 });
 
-test("with sharing switched off the owner has no chat and no Chat button", async () => {
+test("with sharing switched off the owner has no chat and no Collaborate button", async () => {
   select("p1");
   serve({ projects: [project("p1", "Alpha")], chat: { ...CHAT, sharing: false } });
   render(<App />);
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "chat_messages")).toBe(true));
   await screen.findAllByText("Alpha");
   expect(document.getElementById("chat")).toBeNull();
-  expect(screen.queryByRole("button", { name: /^Chat/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Collaborate/ })).toBeNull();
 });
 
 // Runs `check` with the queue as a column beside the main pane (`wide`) or as a drawer.
