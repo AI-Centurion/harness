@@ -18,7 +18,7 @@ fn world() -> World {
     let b = db::create_project(&c, "B").unwrap().id;
     db::add_project_context(&c, &a, "/code/a").unwrap();
     db::add_project_context(&c, &b, "/code/b").unwrap();
-    let chat = shared::new_chat(&c, "About A", std::slice::from_ref(&a)).unwrap().id;
+    let chat = shared::new_chat(&c, "About A", false, std::slice::from_ref(&a)).unwrap().id;
     shared::invite(&c, chat, DANIEL, "Daniel").unwrap();
     World { c, a, b, chat }
 }
@@ -71,7 +71,7 @@ fn open_image_and_list_commands_need_no_project() {
 fn a_chat_command_reaches_only_the_guests_own_open_chats() {
     let w = world();
     assert_eq!(go(&w, "chat_messages", json!({ "chat": w.chat })), Ok(()));
-    let other = shared::new_chat(&w.c, "About B", std::slice::from_ref(&w.b)).unwrap().id;
+    let other = shared::new_chat(&w.c, "About B", false, std::slice::from_ref(&w.b)).unwrap().id;
     assert_eq!(go(&w, "chat_messages", json!({ "chat": other })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "post_chat", json!({ "chat": other, "text": "hi" })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "post_chat", json!({ "text": "hi" })).unwrap_err(), OUTSIDE);
@@ -88,7 +88,7 @@ fn a_project_command_reaches_only_projects_in_the_guests_chats() {
     assert_eq!(go(&w, "list_queue", json!({ "project": w.b, "chat": w.chat })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "list_queue", json!({})).unwrap_err(), OUTSIDE);
     // A chat the guest is not in gives nothing, even about a project they may read elsewhere.
-    let other = shared::new_chat(&w.c, "Also A", std::slice::from_ref(&w.a)).unwrap().id;
+    let other = shared::new_chat(&w.c, "Also A", false, std::slice::from_ref(&w.a)).unwrap().id;
     assert_eq!(go(&w, "list_queue", json!({ "project": w.a, "chat": other })).unwrap_err(), OUTSIDE);
 }
 
@@ -96,11 +96,30 @@ fn a_project_command_reaches_only_projects_in_the_guests_chats() {
 fn a_project_taken_out_of_the_chat_is_refused_at_the_next_call() {
     let w = world();
     assert_eq!(go(&w, "project_metrics", json!({ "project": w.a })), Ok(()));
-    shared::set_chat_projects(&w.c, w.chat, std::slice::from_ref(&w.b)).unwrap();
+    shared::set_chat_context(&w.c, w.chat, false, std::slice::from_ref(&w.b)).unwrap();
     assert_eq!(go(&w, "project_metrics", json!({ "project": w.a })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "project_metrics", json!({ "project": w.b })), Ok(()));
     shared::remove_invite(&w.c, w.chat, DANIEL).unwrap();
     assert_eq!(go(&w, "project_metrics", json!({ "project": w.b })).unwrap_err(), OUTSIDE);
+}
+
+#[test]
+fn an_all_chat_lets_its_guest_read_every_project_including_one_added_later() {
+    let w = world();
+    shared::set_chat_context(&w.c, w.chat, true, &[]).unwrap();
+    let later = db::create_project(&w.c, "Later").unwrap().id;
+    db::add_project_context(&w.c, &later, "/code/later").unwrap();
+    for p in [&w.a, &w.b, &later] {
+        assert_eq!(go(&w, "project_metrics", json!({ "project": p, "chat": w.chat })), Ok(()), "{p}");
+    }
+    assert_eq!(go(&w, "git_repo", json!({ "cwd": "/code/later/src" })), Ok(()));
+    let mut list = json!([{ "id": w.a }, { "id": w.b }, { "id": later }]);
+    filter(&w.c, DANIEL, "list_projects", &mut list).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    // Turning All off goes back to the stored list.
+    shared::set_chat_context(&w.c, w.chat, false, std::slice::from_ref(&w.a)).unwrap();
+    assert_eq!(go(&w, "project_metrics", json!({ "project": later })).unwrap_err(), OUTSIDE);
+    assert_eq!(go(&w, "git_repo", json!({ "cwd": "/code/later/src" })).unwrap_err(), OUTSIDE);
 }
 
 #[test]
@@ -180,7 +199,7 @@ fn context_folders_are_in_the_order_added() {
 #[test]
 fn a_list_keeps_only_what_the_guest_may_read() {
     let w = world();
-    let other = shared::new_chat(&w.c, "About B", std::slice::from_ref(&w.b)).unwrap().id;
+    let other = shared::new_chat(&w.c, "About B", false, std::slice::from_ref(&w.b)).unwrap().id;
     let mut chats = json!({ "chats": [{ "id": w.chat }, { "id": other }, { "id": "x" }], "sharing": true });
     filter(&w.c, DANIEL, "list_chats", &mut chats).unwrap();
     assert_eq!(chats, json!({ "chats": [{ "id": w.chat }], "sharing": true }));

@@ -407,6 +407,10 @@ const MIGRATIONS: &[&str] = &[
     "DELETE FROM chat_messages WHERE kind IN ('delivery', 'withdrawn');
     ALTER TABLE chat_messages DROP COLUMN delivery_id;
     DROP TABLE chat_deliveries;",
+    // A chat whose context is All (db/shared.rs `chat_scope`): its guests and its Claude read every project, including
+    // ones added after it started; `chat_projects` holds its list only while the flag is off. Chats started before
+    // keep their list.
+    "ALTER TABLE chats ADD COLUMN all_projects INTEGER NOT NULL DEFAULT 0;",
     // A message Harness writes itself (queue.rs `announce_commands`) waits with the others, and goes in after Harness's
     // marker; it may be for a queue worker too, not only a conversation.
     "ALTER TABLE pending_messages ADD COLUMN harness INTEGER NOT NULL DEFAULT 0;",
