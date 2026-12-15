@@ -625,13 +625,18 @@ pub(crate) fn hold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::set_queue_state(c, id, "hold"))
 }
 
-/// Moves a queued or held item to the bottom of another project's queue, on hold.
-#[tauri::command(async)]
-pub(crate) fn move_queue_item_to_project(db: State<Db>, id: i64, project: String) -> Result<(), String> {
-    with_db(&db, |c| db::move_queue_item_to_project(c, id, &project))?;
-    // The old project's queue may now be free to start its next item.
-    queue::nudge();
-    Ok(())
+/// Moves a queued or held item to the bottom of another project's queue and starts its triager there, as its brief was
+/// written for the old project. Starting the triager nudges the queue, so the old project may start its next item.
+#[tauri::command]
+pub(crate) async fn move_queue_item_to_project(app: AppHandle, id: i64, project: String) -> Result<(), String> {
+    write_then_triage(app, move |app| record_move(&app.state::<Db>(), id, &project).map(|session| (id, session)), spawn_triager).await
+}
+
+/// Moves item `id` to `project` and back to Triaging; returns its triager's session.
+fn record_move(db: &Db, id: i64, project: &str) -> Result<String, String> {
+    let session = uuid::Uuid::new_v4().to_string();
+    with_db(db, |c| db::move_queue_item_to_project(c, id, project, &session))?;
+    Ok(session)
 }
 
 /// Returns an item on hold to the queue, in the same place.
