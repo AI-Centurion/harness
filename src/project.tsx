@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, cachePrs, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PencilIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
@@ -528,12 +528,6 @@ function queueFixesForFolder(cwd: string, fresh: PullRequest[]) {
   } catch {}
 }
 
-function savePrCache() {
-  try {
-    localStorage.setItem(PR_CACHE_KEY, JSON.stringify(Object.fromEntries(prCache)));
-  } catch {}
-}
-
 // How long a folder's polls must fail in a row before the error shows. It counts time, not failures: the back end
 // caches each GitHub answer, errors included, for 30 s, so one GitHub failure reaches the sidebar several times.
 const PR_ERROR_DELAY_MS = 90_000;
@@ -571,9 +565,8 @@ export function usePullRequestPolls(
         (e) => setError(cwd, e),
       );
       queueFixesForFolder(cwd, r);
-      prCache.set(cwd, r);
+      cachePrs(cwd, r);
       onPrs(cwd, r);
-      savePrCache();
       delete failingSince[cwd];
       setError(cwd, null);
     };

@@ -76,14 +76,49 @@ pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
 /// Every caller (the Mac window, the phone page, a loop on the Mac) and every folder of the repository
 /// share that answer. A call costs 5 of GitHub's 5,000 GraphQL points an hour per 100 open pull requests, plus 1 for the merged list.
 pub fn pull_requests_within(cwd: &Path, max_age: Duration) -> Result<Value, String> {
-    let all = cached(cwd, "prs", max_age, || fetch_pull_requests(cwd))?;
+    let all = cached_pull_requests(cwd, max_age)?;
     Ok(all.as_array().map_or(all.clone(), |a| a.iter().filter(|p| p["state"] != "MERGED").cloned().collect()))
 }
 
 /// `pull_requests`, followed by the pull requests merged into the branch of one still open (`state` MERGED), for
 /// the page's list, which nests them under it. Those have `checks` state none and `reviewer` false.
 pub fn pull_requests_with_merged(cwd: &Path) -> Result<Value, String> {
-    cached(cwd, "prs", Duration::from_secs(30), || fetch_pull_requests(cwd))
+    cached_pull_requests(cwd, Duration::from_secs(30))
+}
+
+/// The repository's cached pull request list (see `cached`), less those this app merged (see `MERGED_HERE`).
+fn cached_pull_requests(cwd: &Path, max_age: Duration) -> Result<Value, String> {
+    let all = cached(cwd, "prs", max_age, || fetch_pull_requests(cwd))?;
+    let mut merged = MERGED_HERE.lock().unwrap_or_else(|e| e.into_inner());
+    if merged.is_empty() {
+        return Ok(all);
+    }
+    let repo = repo_key(cwd);
+    let Some(numbers) = merged.get_mut(&repo) else { return Ok(all) };
+    let kept = leave_out_merged(numbers, all);
+    if numbers.is_empty() {
+        merged.remove(&repo);
+    }
+    Ok(kept)
+}
+
+/// The pull requests this app merged, by repository (`repo_key`). GitHub's list can still show one as open for a
+/// moment after the merge, and an answer fetched then would bring it back for as long as it is cached: the 30 s
+/// polls and the sweep's 5 minutes. Each is left out of every answer until GitHub's list leaves it out too.
+static MERGED_HERE: LazyLock<Mutex<HashMap<String, HashSet<u64>>>> = LazyLock::new(Mutex::default);
+
+/// Records that this app merged pull request `number` in the repository at `cwd`, so the cached lists drop it at once.
+fn note_merged(cwd: &Path, number: u32) {
+    MERGED_HERE.lock().unwrap_or_else(|e| e.into_inner()).entry(repo_key(cwd)).or_default().insert(number.into());
+}
+
+/// `list` without the open entries numbered in `merged`. A number `list` has no open entry for is done: GitHub has caught
+/// up, so it leaves `merged`. An entry marked MERGED (merged into an open one's branch) stays.
+fn leave_out_merged(merged: &mut HashSet<u64>, list: Value) -> Value {
+    let Value::Array(list) = list else { return list };
+    let open_number = |p: &Value| p["number"].as_u64().filter(|_| p["state"] != "MERGED");
+    merged.retain(|n| list.iter().any(|p| open_number(p) == Some(*n)));
+    list.into_iter().filter(|p| !open_number(p).is_some_and(|n| merged.contains(&n))).collect()
 }
 
 /// Those of the merged pull requests `merged` whose base branch is the head branch of one of the open pull requests `open`.
@@ -972,6 +1007,7 @@ pub fn update_and_merge(cwd: &Path, number: u32, head: &str) -> Result<Value, St
         .and_then(|out| serde_json::from_str::<Value>(&out).ok());
     Ok(match pr {
         Some(pr) if pr["state"] == "MERGED" => {
+            note_merged(cwd, number);
             let (note, conflicts) = clean_up_pull_request(cwd, number, &pr, &new_head);
             serde_json::json!({ "state": "merged", "note": note, "conflicts": conflicts })
         }
@@ -1089,6 +1125,7 @@ pub fn merge_pull_request(cwd: &Path, number: u32, head: &str) -> Result<Value, 
     // A failure here does not stop the merge; it is reported beside it.
     let reviewer = add_me_as_reviewer(cwd, &n);
     run("gh", cwd, &["pr", "merge", &n, "--squash", "--match-head-commit", head]).map_err(moved)?;
+    note_merged(cwd, number);
     // The merge is done; from here on a failure only adds to the note.
     let pr = run("gh", cwd, &["pr", "view", &n, "--json", "headRefName,baseRefName,isCrossRepository"])
         .ok()
