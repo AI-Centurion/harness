@@ -45,6 +45,12 @@ export function splice(before: string, said: string, after: string) {
   return before + lead + said + trail + after;
 }
 
+// Every result so far, final and still being recognised, as one line of words.
+const heard = (results: ArrayLike<ArrayLike<Alternative>>) =>
+  Array.from(results, (result) => result[0].transcript.trim())
+    .filter(Boolean)
+    .join(" ");
+
 type Field = HTMLTextAreaElement | HTMLInputElement;
 
 // Dictation into the draft `text` of the field `box`, at its caret. Each result replaces the words still being
@@ -80,8 +86,7 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
     r.interimResults = true;
     r.lang = navigator.language;
     r.onresult = (e) => {
-      const said = Array.from(e.results, (result) => result[0].transcript.trim()).filter(Boolean).join(" ");
-      latest.current.setText(splice(before, said, after));
+      latest.current.setText(splice(before, heard(e.results), after));
     };
     r.onerror = (e) => e.error !== "aborted" && latest.current.onError(dictationError(e.error));
     r.onend = () => {

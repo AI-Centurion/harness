@@ -193,8 +193,11 @@
 
 .mic.listening {
   border-color: var(--error);
-  color: var(--error);
   animation: blocked-pulse 1.4s ease-out infinite;
+}
+
+.mic.listening .icon {
+  color: var(--error);
 }
 
 /* With motion reduced, a steady ring still tells it from a mic that is off. */
