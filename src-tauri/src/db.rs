@@ -407,6 +407,9 @@ const MIGRATIONS: &[&str] = &[
     "DELETE FROM chat_messages WHERE kind IN ('delivery', 'withdrawn');
     ALTER TABLE chat_messages DROP COLUMN delivery_id;
     DROP TABLE chat_deliveries;",
+    // A message Harness writes itself (queue.rs `announce_commands`) waits with the others, and goes in after Harness's
+    // marker; it may be for a queue worker too, not only a conversation.
+    "ALTER TABLE pending_messages ADD COLUMN harness INTEGER NOT NULL DEFAULT 0;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -1505,24 +1508,31 @@ pub fn rename_queue_item(conn: &Connection, id: i64, name: &str) -> Result<(), S
     add_event(conn, id, "renamed", Some(&old))
 }
 
-/// A message `harness message` left for conversation `item_id`, waiting to be posted into it.
+/// A message waiting to be posted into item `item_id`'s agent: one `harness message` left for a conversation, or, with
+/// `harness`, one Harness wrote itself (queue.rs `announce_commands`).
 #[derive(Debug, PartialEq)]
 pub struct PendingMessage {
     pub id: i64,
     pub item_id: i64,
     pub text: String,
+    pub harness: bool,
 }
 
-/// Leaves `text` for conversation `item_id`, for the app to post into it; returns the row's id.
-pub fn add_pending_message(conn: &Connection, item_id: i64, text: &str) -> Result<i64, String> {
-    conn.execute(&format!("INSERT INTO pending_messages (item_id, text, created_at) VALUES (?1, ?2, {NOW})"), params![item_id, text]).map_err(err)?;
+/// Leaves `text` for item `item_id`'s agent, for the app to post into it, as Harness's own with `harness`; returns the
+/// row's id.
+pub fn add_pending_message(conn: &Connection, item_id: i64, text: &str, harness: bool) -> Result<i64, String> {
+    conn.execute(
+        &format!("INSERT INTO pending_messages (item_id, text, harness, created_at) VALUES (?1, ?2, ?3, {NOW})"),
+        params![item_id, text, harness],
+    )
+    .map_err(err)?;
     Ok(conn.last_insert_rowid())
 }
 
 /// Every message waiting to be posted, oldest first.
 pub fn pending_messages(conn: &Connection) -> Result<Vec<PendingMessage>, String> {
-    let mut stmt = conn.prepare("SELECT id, item_id, text FROM pending_messages ORDER BY id").map_err(err)?;
-    let rows = stmt.query_map([], |r| Ok(PendingMessage { id: r.get(0)?, item_id: r.get(1)?, text: r.get(2)? })).map_err(err)?;
+    let mut stmt = conn.prepare("SELECT id, item_id, text, harness FROM pending_messages ORDER BY id").map_err(err)?;
+    let rows = stmt.query_map([], |r| Ok(PendingMessage { id: r.get(0)?, item_id: r.get(1)?, text: r.get(2)?, harness: r.get(3)? })).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
