@@ -448,7 +448,32 @@ button.chat-forward {
 }
 
 .vote-tallies li {
+  margin-top: 4px;
   overflow-wrap: anywhere;
+}
+
+.vote-row {
+  display: grid;
+  grid-template-columns: minmax(3em, 30%) 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.vote-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  overflow: hidden;
+}
+
+.vote-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.vote-voters {
+  margin: 2px 0 0;
 }
 
 .vote-choice {
