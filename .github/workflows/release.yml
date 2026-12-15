@@ -168,6 +168,9 @@ jobs:
           # Signed with the certificate, not ad hoc: an ad-hoc release would make every Mac ask for its permissions again.
           signature=$(codesign -dvv "$app" 2>&1)
           grep -qx 'Authority=Harness Self-Signed Code Signing' <<< "$signature"
+          # Without the microphone entitlement the hardened runtime hands dictation silent audio.
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
+          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$RUNNER_TEMP/entitlements.plist" | grep -qx true
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
           hdiutil detach /tmp/harness-dmg
 

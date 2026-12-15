@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SharedChat } from "./chat";
-import { dictationError, MicButton, splice, useDictation } from "./dictation";
+import { dictationError, HEARD_NOTHING, MicButton, SILENCE_MS, splice, useDictation } from "./dictation";
 import { LogView } from "./log";
 import { CHAT, OWNER_ME } from "./mock/shared";
 import { MeContext } from "./sharing";
@@ -20,16 +20,20 @@ globalThis.ResizeObserver ??= class {
 
 type Result = { isFinal: boolean; 0: { transcript: string }; length: number };
 
-// One recognition started by a click; `say` delivers the results so far, each [words, final].
+// One recognition started by a click; `say` delivers the results so far, each [words, final]. It reports starting
+// at once, unless `quietStart` is set: then only `audioStart` does.
 class FakeRecognition {
   static all: FakeRecognition[] = [];
   static failStart = false;
+  static quietStart = false;
   continuous = false;
   interimResults = false;
   lang = "";
   onresult: ((e: { results: Result[] }) => void) | null = null;
   onerror: ((e: { error: string }) => void) | null = null;
   onend: (() => void) | null = null;
+  onstart: (() => void) | null = null;
+  onaudiostart: (() => void) | null = null;
   stopped = false;
   aborted = false;
   constructor() {
@@ -37,6 +41,10 @@ class FakeRecognition {
   }
   start() {
     if (FakeRecognition.failStart) throw new Error("InvalidStateError");
+    if (!FakeRecognition.quietStart) this.onstart?.();
+  }
+  audioStart() {
+    act(() => this.onaudiostart?.());
   }
   stop() {
     this.stopped = true;
@@ -62,10 +70,12 @@ beforeEach(() => {
   localStorage.clear();
   FakeRecognition.all = [];
   FakeRecognition.failStart = false;
+  FakeRecognition.quietStart = false;
   engines.webkitSpeechRecognition = FakeRecognition;
   vi.mocked(invoke).mockImplementation((async () => undefined) as typeof invoke);
 });
 afterEach(() => {
+  vi.useRealTimers();
   delete engines.webkitSpeechRecognition;
   delete engines.SpeechRecognition;
 });
@@ -193,6 +203,47 @@ test("speech recognition that will not start shows why and does not listen", asy
   fireEvent.click(mic()!);
   expect(screen.getByRole("alert").textContent).toBe("Dictation did not start: Error: InvalidStateError");
   expect(mic()!.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("the button turns red only once speech recognition says it has started", async () => {
+  FakeRecognition.quietStart = true;
+  await agent();
+  fireEvent.click(mic()!);
+  expect(mic()!.getAttribute("aria-pressed")).toBe("false");
+  last().audioStart();
+  expect(mic()!.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a session that hears nothing shows why and stops listening", async () => {
+  await agent();
+  vi.useFakeTimers();
+  fireEvent.click(mic()!);
+  const r = last();
+  expect(mic()!.getAttribute("aria-pressed")).toBe("true");
+  act(() => vi.advanceTimersByTime(SILENCE_MS - 1));
+  expect(screen.queryByRole("alert")).toBeNull();
+  act(() => vi.advanceTimersByTime(1));
+  expect(screen.getByRole("alert").textContent).toBe(HEARD_NOTHING);
+  expect(r.aborted).toBe(true);
+  expect(mic()!.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("a session that hears words, ends, or is cancelled raises no silence error later", async () => {
+  await agent();
+  vi.useFakeTimers();
+  fireEvent.click(mic()!);
+  last().say(["hello", false]);
+  act(() => vi.advanceTimersByTime(SILENCE_MS));
+  expect(mic()!.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(mic()!);
+  fireEvent.click(mic()!);
+  last().end();
+  act(() => vi.advanceTimersByTime(SILENCE_MS));
+  fireEvent.click(mic()!);
+  fireEvent.change(agentBox(), { target: { value: "typed" } });
+  act(() => vi.advanceTimersByTime(SILENCE_MS));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(agentBox().value).toBe("typed");
 });
 
 test("each error has a plain message", () => {

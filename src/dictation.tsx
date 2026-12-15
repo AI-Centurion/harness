@@ -15,6 +15,8 @@ type Recognition = {
   onresult: ((e: { results: ArrayLike<ArrayLike<Alternative>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
+  onaudiostart: (() => void) | null;
   start(): void;
   stop(): void;
   abort(): void;
@@ -35,6 +37,10 @@ const ERRORS: Record<string, string> = {
   network: "Dictation could not reach speech recognition.",
   "no-speech": "Dictation heard nothing and stopped.",
 };
+// How long a session may go without a result before it counts as hearing nothing. An app without microphone access
+// can get silent audio and no error, which would look like listening.
+export const SILENCE_MS = 8000;
+export const HEARD_NOTHING = "Dictation heard nothing. Harness may not have access to the microphone: check System Settings › Privacy & Security › Microphone.";
 export const dictationError = (error: string) => ERRORS[error] ?? `Dictation stopped: ${error}.`;
 
 // `said` put between the text before and after the caret, with a space where it would touch a word.
@@ -62,14 +68,16 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
   const available = !isRemote && !phone && !!engine();
   const [listening, setListening] = useState(false);
   const session = useRef<Recognition | null>(null);
+  const silenceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ text, setText, onError });
   latest.current = { text, setText, onError };
 
   const cancel = () => {
+    clearTimeout(silenceTimer.current);
     const r = session.current;
     if (!r) return;
     session.current = null;
-    r.onresult = r.onerror = r.onend = null;
+    r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = null;
     r.abort();
     setListening(false);
   };
@@ -85,11 +93,15 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
     r.continuous = true;
     r.interimResults = true;
     r.lang = navigator.language;
+    // Red only once the recogniser has started; WebKit can return from start() and never listen.
+    r.onstart = r.onaudiostart = () => setListening(true);
     r.onresult = (e) => {
+      clearTimeout(silenceTimer.current);
       latest.current.setText(splice(before, heard(e.results), after));
     };
     r.onerror = (e) => e.error !== "aborted" && latest.current.onError(dictationError(e.error));
     r.onend = () => {
+      clearTimeout(silenceTimer.current);
       session.current = null;
       setListening(false);
     };
@@ -97,7 +109,10 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
     try {
       r.start();
       session.current = r;
-      setListening(true);
+      silenceTimer.current = setTimeout(() => {
+        latest.current.onError(HEARD_NOTHING);
+        cancel();
+      }, SILENCE_MS);
     } catch (e) {
       latest.current.onError(`Dictation did not start: ${String(e)}`);
     }
