@@ -235,3 +235,13 @@ test("an error reported from outside the queue column shows in the queue's error
   act(() => reportQueueError("after"));
   expect(result.current.queueError).toBe("no queue");
 });
+
+test("each project's agent count holds its workers and conversations that have a pane, and no other", async () => {
+  const pane = (id: number, project_id: string, state: QueueItem["state"], worker_pane: string | null) => makeItem({ id, project_id, state, worker_pane } as Partial<QueueItem>);
+  backend([], [pane(1, "a", "working", "%1"), pane(2, "a", "talking", "%2"), pane(3, "a", "checks", null), pane(4, "b", "review", "%4"), pane(5, "c", "queued", "%5")]);
+  const { result } = await loadedWith();
+  expect([...result.current.agentCounts]).toEqual([
+    ["a", 2],
+    ["b", 1],
+  ]);
+});

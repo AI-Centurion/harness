@@ -241,6 +241,9 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const openWorker = showBrief ? undefined : findOpenWorker(briefId, briefItem, clarifyTalk, workers);
   const workerAsked = useWorkerAsked(openWorker?.worker_pane);
   const projectWorkers = workers.filter((w) => w.project_id === selectedId);
+  // Each project's running agents and conversations: the count beside its name in the sidebar.
+  const agentCounts = new Map<string, number>();
+  for (const w of workers) if (w.worker_pane) agentCounts.set(w.project_id, (agentCounts.get(w.project_id) ?? 0) + 1);
   const workerRows: Worker[] = workers.filter((w) => w.project_id === contextId).map((w) => ({ ...w, label: (w.state !== "talking" && w.branch) || itemTitle(w) }));
   // Runs a queue command, showing the change it should make at once, then loads the queue again; false, with the error
   // shown, if it failed or a command already runs on its item or project.
@@ -255,5 +258,5 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
     await optimistic.run({ cmd: "rename_queue_item", args, key: String(w.id), expect: expectedChange("rename_queue_item", args), onError: (e) => (error = e) });
     return error;
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker, renameWorker };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
 }
