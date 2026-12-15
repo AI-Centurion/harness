@@ -177,18 +177,18 @@ fn a_proposed_item_is_added_only_from_proposed() {
 fn pending_messages_come_back_oldest_first_until_removed() {
     let conn = open(":memory:").unwrap();
     assert_eq!(pending_messages(&conn).unwrap(), []);
-    let first = add_pending_message(&conn, 7, "check the logs").unwrap();
-    let second = add_pending_message(&conn, 3, "and again").unwrap();
-    let message = |id, item_id, text: &str| PendingMessage { id, item_id, text: text.into() };
-    assert_eq!(pending_messages(&conn).unwrap(), [message(first, 7, "check the logs"), message(second, 3, "and again")]);
+    let first = add_pending_message(&conn, 7, "check the logs", false).unwrap();
+    let second = add_pending_message(&conn, 3, "and again", true).unwrap();
+    let message = |id, item_id, text: &str, harness| PendingMessage { id, item_id, text: text.into(), harness };
+    assert_eq!(pending_messages(&conn).unwrap(), [message(first, 7, "check the logs", false), message(second, 3, "and again", true)]);
     remove_pending_message(&conn, first).unwrap();
-    assert_eq!(pending_messages(&conn).unwrap(), [message(second, 3, "and again")]);
+    assert_eq!(pending_messages(&conn).unwrap(), [message(second, 3, "and again", true)]);
 }
 
 #[test]
 fn pending_messages_report_a_database_without_their_table() {
     let conn = Connection::open_in_memory().unwrap();
-    assert!(add_pending_message(&conn, 1, "hi").unwrap_err().contains("pending_messages"));
+    assert!(add_pending_message(&conn, 1, "hi", false).unwrap_err().contains("pending_messages"));
     assert!(pending_messages(&conn).unwrap_err().contains("pending_messages"));
     assert!(remove_pending_message(&conn, 1).unwrap_err().contains("pending_messages"));
 }

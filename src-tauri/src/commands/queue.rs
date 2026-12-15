@@ -237,7 +237,7 @@ fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
 
 /// The database and the trimmed text of `<file>`, for `harness queue <verb> <file>`.
 fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String> {
-    let [file] = args else { return Err(format!("Usage: harness queue {verb} <file>")) };
+    let [file] = args else { return Err(crate::usage(&format!("queue {verb}"))) };
     let text = std::fs::read_to_string(file).map_err(|e| format!("Could not read {file}: {e}"))?;
     let text = text.trim();
     if text.is_empty() {
@@ -257,7 +257,7 @@ pub(crate) fn item_tick(args: &[String]) -> Result<(), String> {
 
 /// `item_tick` with the home folder `home`, None when HOME is not set.
 fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
-    let [number, text] = args else { return Err("Usage: harness item tick <number> \"<box text>\"".into()) };
+    let [number, text] = args else { return Err(crate::usage("item tick")) };
     let number = item_number(number)?;
     let home = home.ok_or("HOME is not set.")?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
@@ -279,7 +279,7 @@ pub(crate) fn message_cli(args: &[String]) -> Result<String, String> {
 
 /// `message_cli` with the home folder `home`, None when HOME is not set.
 fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
-    let [number, text] = args else { return Err("Usage: harness message <number> \"<text>\"".into()) };
+    let [number, text] = args else { return Err(crate::usage("message")) };
     let number = item_number(number)?;
     let text = text.trim();
     if text.is_empty() {
@@ -297,7 +297,7 @@ fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
     if item.state != "talking" {
         return Err(format!("Item {number} is not a conversation."));
     }
-    db::add_pending_message(&conn, number, text)?;
+    db::add_pending_message(&conn, number, text, false)?;
     Ok(format!("Left the message for conversation {number}; Harness posts it there within a few seconds while it runs."))
 }
 
@@ -332,7 +332,7 @@ pub(crate) fn worktree_cli(args: &[String]) -> Result<String, String> {
     if item.state != "talking" {
         return worker_worktree(&conn, &item);
     }
-    let [branch] = args else { return Err("Usage: harness worktree <branch>".into()) };
+    let [branch] = args else { return Err(crate::usage("worktree")) };
     conversation_worktree(&conn, &item, branch)
 }
 
