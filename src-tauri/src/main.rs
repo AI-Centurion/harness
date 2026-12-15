@@ -15,6 +15,7 @@ mod git;
 mod guest;
 mod names;
 mod notify;
+mod overnight;
 mod personas;
 mod plugins;
 mod prompts;
@@ -296,6 +297,7 @@ fn main() {
             queue::watch(app.handle().clone());
             queue::judge_prs(app.handle().clone());
             watch_usage(app.handle().clone());
+            overnight::start(app.handle().clone());
             notify::watch(app.handle().clone());
             secrets::start(app.handle().clone());
             if let (Some(project), Some(text)) = (talk_in, rules_talk) {

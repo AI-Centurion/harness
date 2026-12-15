@@ -414,6 +414,10 @@ const MIGRATIONS: &[&str] = &[
     // A message Harness writes itself (queue.rs `announce_commands`) waits with the others, and goes in after Harness's
     // marker; it may be for a queue worker too, not only a conversation.
     "ALTER TABLE pending_messages ADD COLUMN harness INTEGER NOT NULL DEFAULT 0;",
+    // An item Harness adds at night (overnight.rs): its pull request waits for the user rather than merging by itself,
+    // and the model it was added with outlasts triage.
+    "ALTER TABLE queue_items ADD COLUMN no_automerge INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE queue_items ADD COLUMN fixed_model TEXT;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -976,6 +980,11 @@ pub struct QueueItem {
     pub taken_tree: Option<String>,
     /// The name of its agent (`name_agent`), shown in its robot's tooltip; None until one starts.
     pub agent_name: Option<String>,
+    /// Its pull request waits for the user: Harness never merges it by itself (queue.rs `merges_itself`), and the
+    /// judge gives it no verdict. Set on the items overnight.rs adds.
+    pub no_automerge: bool,
+    /// The model it was added with, which triage keeps (`finish_triage`); None lets the triager choose.
+    pub fixed_model: Option<String>,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
@@ -1031,7 +1040,7 @@ pub struct QueueItem {
     pub clarify: Vec<crate::sessions::Ask>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -1118,8 +1127,8 @@ fn read_lineage(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Columns 43 to 50: who wrote it, why it waits, the triager's open questions, its pause and worker number, the
-/// working tree taken from it, and its agent's name.
+/// Columns 43 to 52: who wrote it, why it waits, the triager's open questions, its pause and worker number, the
+/// working tree taken from it, its agent's name, and what was fixed when it was added.
 fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.agent_written = r.get(43)?;
     item.waiting = r.get(44)?;
@@ -1129,6 +1138,8 @@ fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.agent_number = r.get(48)?;
     item.taken_tree = r.get(49)?;
     item.agent_name = r.get(50)?;
+    item.no_automerge = r.get(51)?;
+    item.fixed_model = r.get(52)?;
     Ok(())
 }
 
@@ -1211,6 +1222,35 @@ pub fn add_cleanup_item(conn: &Connection, project: &str, text: &str, added_by: 
              RETURNING id"
         ),
         params![project, text, added_by],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
+/// Adds an item Harness wrote itself (overnight.rs) at the bottom of the project's queue, with its "add" event: Triaging
+/// with no triager yet, which the queue loop starts (queue.rs `step`). Its pull request never merges by itself, and
+/// `model`, when given, outlasts triage. Returns its number.
+pub fn add_harness_item(conn: &Connection, project: &str, text: &str, model: Option<&str>) -> Result<i64, String> {
+    let id = conn
+        .query_row(
+            &format!(
+                "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, no_automerge, fixed_model, created_at, updated_at)
+                 VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, '[]', 1, 1, ?3, {NOW}, {NOW})
+                 RETURNING id"
+            ),
+            params![project, text, model],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    add_event(conn, id, "action", Some("add"))?;
+    Ok(id)
+}
+
+/// Whether the first item that opened pull request `number` in `folder` (`item_for_pr`) must not merge by itself.
+pub fn pr_waits_for_user(conn: &Connection, folder: &str, number: i64) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT COALESCE((SELECT no_automerge FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2 ORDER BY id LIMIT 1), 0)",
+        params![folder, number],
         |r| r.get(0),
     )
     .map_err(err)
@@ -2180,7 +2220,8 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
     let sql = format!(
         "UPDATE queue_items SET state = CASE WHEN ?10 IS NOT NULL THEN 'clarify' WHEN hold_after_triage THEN 'hold' ELSE 'queued' END,
             hold_after_triage = CASE WHEN ?10 IS NULL THEN 0 ELSE hold_after_triage END, clarify = ?10, name = NULLIF(?9, ''),
-            description = ?3, persona = ?4, model = ?5, model_reason = ?6, size = ?7,
+            description = ?3, persona = ?4, model = COALESCE(fixed_model, ?5),
+            model_reason = CASE WHEN fixed_model IS NULL THEN ?6 ELSE 'Chosen when Harness added it.' END, size = ?7,
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
                 ELSE (SELECT MAX(position) + 1 FROM queue_items q WHERE q.project_id = queue_items.project_id) END,

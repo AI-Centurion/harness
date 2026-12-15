@@ -25,6 +25,8 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         auto_update: false,
         keep_awake: true,
         chimes: true,
+        overnight_enabled: false,
+        overnight_threshold: 70,
         tailnet_sharing: true,
         agents_at_once: 1,
         working_trees_total: 8,
@@ -273,6 +275,31 @@ test("Keep this Mac awake shows the saved value and sends the one ticked", async
   expect(box.checked).toBe(false);
   const sent = (await saved()) as unknown as { keepAwake: boolean };
   expect(sent.keepAwake).toBe(false);
+});
+
+const OVERNIGHT = "Improve idle projects overnight";
+const overnightBox = () => screen.getByRole("checkbox", { hidden: true, name: OVERNIGHT }) as HTMLInputElement;
+const overnightSlider = () => screen.getByRole("slider", { hidden: true, name: "Weekly usage limit for overnight work" }) as HTMLInputElement;
+
+test("overnight work is off, at 70%, and disabled while the settings load", async () => {
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+  render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
+  await act(async () => {});
+  expect([overnightBox().checked, overnightBox().disabled]).toEqual([false, true]);
+  expect([overnightSlider().value, overnightSlider().disabled]).toEqual(["70", true]);
+  expect(overnightSlider().closest("label")!.textContent).toBe("Below  70% weekly usage");
+});
+
+test("the overnight slider stays disabled while the switch is off, and Save sends both once it is on", async () => {
+  await open({ personas: [persona()] });
+  expect([overnightBox().checked, overnightBox().disabled, overnightSlider().disabled]).toEqual([false, false, true]);
+  fireEvent.click(overnightBox());
+  expect(overnightSlider().disabled).toBe(false);
+  fireEvent.change(overnightSlider(), { target: { value: "45" } });
+  expect(overnightSlider().getAttribute("aria-valuetext")).toBe("45% of the weekly limit");
+  expect(overnightSlider().closest("label")!.textContent).toBe("Below  45% weekly usage");
+  const sent = (await saved()) as unknown as { overnightEnabled: boolean; overnightThreshold: number };
+  expect([sent.overnightEnabled, sent.overnightThreshold]).toEqual([true, 45]);
 });
 
 const CHIMES = "Play a sound when something needs you";
