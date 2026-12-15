@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { invoke } from "./transport";
+import { DictatedTextarea } from "./dictation";
 import { type Account, baseName, type Folder, type Project, type Session, useDraft } from "./util";
 import { SettingsForm } from "./settings";
 import { type DirEntry, useDir } from "./files";
@@ -741,14 +742,14 @@ export function ProjectSettingsDialog({
           <p id="instructions-running" className="muted">
             Agents that are already running keep the instructions they were started with.
           </p>
-          <textarea
+          <DictatedTextarea
             aria-labelledby="instructions-title"
             aria-describedby="instructions-help instructions-running"
             spellCheck={false}
             // Read-only, not disabled, while loading, so showModal still puts focus here.
             readOnly={!settings}
             value={settings?.instructions ?? ""}
-            onChange={(e) => settings && setSettings({ ...settings, instructions: e.target.value })}
+            onValue={(instructions) => settings && setSettings({ ...settings, instructions })}
           />
           {project.project_contexts.length === 0 && <p className="muted">Add a folder to this project to move the text.</p>}
           <p className="muted" role="status">

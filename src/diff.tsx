@@ -1,5 +1,6 @@
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "./transport";
+import { DictatedTextarea } from "./dictation";
 import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDialogButton, useDraft, usePoll, useRefocus, workOn } from "./util";
 import { AgentIcon, CodeIcon, DocumentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
 import { NewItemDialog } from "./queue";
@@ -1312,7 +1313,7 @@ function RequestDialog({
     >
       <h2 id="request-title">{label}</h2>
       <p className="muted">{note}</p>
-      <textarea aria-labelledby="request-title" value={text} onChange={(e) => setText(e.target.value)} />
+      <DictatedTextarea aria-labelledby="request-title" value={text} readOnly={sending} onValue={setText} />
       {error && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
         <button className="close" onClick={() => dialog.current?.close()}>

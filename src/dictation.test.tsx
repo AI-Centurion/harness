@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SharedChat, type SharedChatState } from "./chat";
-import { dictationError, HEARD_NOTHING, MicButton, SILENCE_MS, splice, useDictation } from "./dictation";
+import { DictatedTextarea, dictationError, HEARD_NOTHING, MicButton, SILENCE_MS, splice, useDictation } from "./dictation";
 import { LogView } from "./log";
 import { CHATS, OWNER_ME } from "./mock/shared";
 import { MeContext } from "./sharing";
@@ -353,4 +353,70 @@ test("typing in the chat stops dictation, and its errors show in the chat's erro
   const r = last();
   fireEvent.change(chatBox(), { target: { value: "typed" } });
   expect(r.aborted).toBe(true);
+});
+
+// DictatedTextarea, the multi-line field with its own mic and error line.
+function Dictated({ readOnly = false, disabled = false, withBox = false }: { readOnly?: boolean; disabled?: boolean; withBox?: boolean }) {
+  const [text, setText] = useState("note");
+  const box = useRef<HTMLTextAreaElement>(null);
+  return <DictatedTextarea aria-label="Note" value={text} onValue={setText} readOnly={readOnly} disabled={disabled} box={withBox ? box : undefined} />;
+}
+const note = () => screen.getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
+
+test("a dictated field gets the words at its caret, and typing in it stops dictation", () => {
+  render(<Dictated />);
+  expect(note().parentElement!.className).toBe("dictation with-mic");
+  note().setSelectionRange(0, 0);
+  fireEvent.click(mic()!);
+  const r = last();
+  r.say(["a", true]);
+  expect(note().value).toBe("a note");
+  fireEvent.change(note(), { target: { value: "typed" } });
+  expect(r.aborted).toBe(true);
+  expect(note().value).toBe("typed");
+});
+
+test("a dictated field reads the caret from the ref it is given", () => {
+  render(<Dictated withBox />);
+  note().setSelectionRange(0, 0);
+  fireEvent.click(mic()!);
+  last().say(["first", true]);
+  expect(note().value).toBe("first note");
+});
+
+test("a dictated field turning read-only, as on sending, stops dictation and turns its mic off", () => {
+  const page = render(<Dictated />);
+  fireEvent.click(mic()!);
+  const r = last();
+  page.rerender(<Dictated readOnly />);
+  expect(r.aborted).toBe(true);
+  expect(mic()!.disabled).toBe(true);
+  page.rerender(<Dictated />);
+  expect(mic()!.disabled).toBe(false);
+});
+
+test("a dictated field shows dictation errors under it, and listening again clears them", () => {
+  render(<Dictated />);
+  fireEvent.click(mic()!);
+  last().fail("network");
+  expect(screen.getByRole("alert").textContent).toBe("Dictation could not reach speech recognition.");
+  last().end();
+  fireEvent.click(mic()!);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a dictated field has no mic, and no room kept for one, where there is no speech recognition", () => {
+  delete engines.webkitSpeechRecognition;
+  render(<Dictated />);
+  expect(mic()).toBeNull();
+  expect(note().parentElement!.className).toBe("dictation");
+});
+
+test("a dictated field turning disabled stops dictation and turns its mic off", () => {
+  const page = render(<Dictated />);
+  fireEvent.click(mic()!);
+  const r = last();
+  page.rerender(<Dictated disabled />);
+  expect(r.aborted).toBe(true);
+  expect(mic()!.disabled).toBe(true);
 });

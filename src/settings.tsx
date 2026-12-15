@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { AgentIcon, ConversationIcon } from "./icons";
 import { invoke, isRemote } from "./transport";
+import { DictatedTextarea } from "./dictation";
 import { CopyIcon } from "./CopyIcon";
 import { MODELS, openLink, type Persona, type SetupCheck } from "./util";
 import { SessionTerminal } from "./terminal";
@@ -338,14 +339,14 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
               These instructions are given to every agent this app starts for a project's queue and to every
               conversation. Agents that are already running keep the rules they started with.
             </p>
-            <textarea
+            <DictatedTextarea
               className="rules"
               aria-labelledby="rules-title"
               aria-describedby="rules-help"
               spellCheck={false}
               readOnly={!settings}
               value={settings?.rules ?? ""}
-              onChange={(e) => settings && setSettings({ ...settings, rules: e.target.value })}
+              onValue={(rules) => settings && setSettings({ ...settings, rules })}
             />
             <div className="settings-row">
               <label>
@@ -827,12 +828,12 @@ function PersonaEditor({
           </p>
         </>
       )}
-      <textarea
+      <DictatedTextarea
         className="rules"
         aria-label={`Instructions for ${draft.name}`}
         spellCheck={false}
         value={draft.body}
-        onChange={(e) => edit({ body: e.target.value })}
+        onValue={(body) => edit({ body })}
       />
       {newer && <NewerDefault what="this persona" text={personaText(newer)} useNew={() => onTakeNewer(newer)} keep={onKeepMine} />}
       <div className="settings-row settings-actions">
