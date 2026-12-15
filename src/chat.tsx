@@ -263,7 +263,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const messages = chat?.messages ?? [];
   const count = messages.length;
   useEffect(() => void list.current?.scrollTo?.(0, list.current.scrollHeight), [count]);
-  const named = current ? contextProjects(current, projects) : [];
+  const hint = emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -327,46 +327,14 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <div className="chat-tabs" role="tablist" aria-label="Chats">
-          {shared.list.chats.map((c) => (
-            <button key={c.id} role="tab" aria-selected={c.id === current?.id} className="chat-tab" onClick={() => shared.pick(c.id)}>
-              {c.title}
-            </button>
-          ))}
-          {owner && (
-            <button className="chat-new" onClick={() => setChoosing("new")}>
-              New chat
-            </button>
-          )}
-        </div>
-        {current && (
-          <div className="chat-context">
-            <span className="muted">Projects:</span>
-            {named.map((p) => (
-              <button key={p.id} className="chat-project" onClick={() => openProject(p.id)}>
-                {p.name}
-              </button>
-            ))}
-            {!named.length && <span className="muted">none yet</span>}
-            {owner && (
-              <button className="chat-context-edit" aria-label={`Choose the projects in ${current.title}`} onClick={() => setChoosing("edit")}>
-                {named.length ? "Change" : "Add projects"}
-              </button>
-            )}
-          </div>
-        )}
+        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} onNew={owner ? () => setChoosing("new") : undefined} />
+        {current && <ChatContext chat={current} named={contextProjects(current, projects)} onProject={openProject} onEdit={owner ? () => setChoosing("edit") : undefined} />}
         {error && (
           <p className="chat-error" role="alert">
             {error}
           </p>
         )}
-        {!current && <p className="chat-empty muted">{owner ? "No chats yet. Start one with New chat, about the projects you pick." : "You are not in any chat."}</p>}
-        {owner && current && !current.projects.length && <p className="chat-empty muted">Add a project to the chat to invite people to it. They read only the projects in it.</p>}
-        {owner && current && current.projects.length > 0 && !invites.length && !count && (
-          <p className="chat-empty muted">
-            {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here."}
-          </p>
-        )}
+        {hint && <p className="chat-empty muted">{hint}</p>}
         <ol className="chat-messages" ref={list} onClickCapture={leave}>
           {messages.map((m) => (
             <ChatLine key={m.id} m={m} tone={tone(m.author, invites)} owner={owner} ownerName={ownerName(me)} shown={shown} busy={busy} onForward={() => forward(m)} />
@@ -392,6 +360,53 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
       )}
       {ending.open && current && <EndChatDialog title={current.title} onEnd={end} onClose={ending.close} />}
     </section>
+  );
+}
+
+// What an empty chat says: that there is no chat yet, or, to the owner, the next step to share this one.
+function emptyHint(current: ChatInfo | null, owner: boolean, phone: boolean, started: boolean) {
+  if (!current) return owner ? "No chats yet. Start one with New chat, about the projects you pick." : "You are not in any chat.";
+  if (!owner) return null;
+  if (!current.projects.length) return "Add a project to the chat to invite people to it. They read only the projects in it.";
+  if (started) return null;
+  return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.";
+}
+
+// A tab for each chat, and New chat for the owner.
+function ChatTabs({ chats, current, onPick, onNew }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void; onNew?: () => void }) {
+  return (
+    <div className="chat-tabs" role="tablist" aria-label="Chats">
+      {chats.map((c) => (
+        <button key={c.id} role="tab" aria-selected={c.id === current?.id} className="chat-tab" onClick={() => onPick(c.id)}>
+          {c.title}
+        </button>
+      ))}
+      {onNew && (
+        <button className="chat-new" onClick={onNew}>
+          New chat
+        </button>
+      )}
+    </div>
+  );
+}
+
+// The projects in the open chat, each opening in the main pane, and for the owner the button that changes them.
+function ChatContext({ chat, named, onProject, onEdit }: { chat: ChatInfo; named: ChatProject[]; onProject: (id: string) => void; onEdit?: () => void }) {
+  return (
+    <div className="chat-context">
+      <span className="muted">Projects:</span>
+      {named.map((p) => (
+        <button key={p.id} className="chat-project" onClick={() => onProject(p.id)}>
+          {p.name}
+        </button>
+      ))}
+      {!named.length && <span className="muted">none yet</span>}
+      {onEdit && (
+        <button className="chat-context-edit" aria-label={`Choose the projects in ${chat.title}`} onClick={onEdit}>
+          {named.length ? "Change" : "Add projects"}
+        </button>
+      )}
+    </div>
   );
 }
 
