@@ -72,7 +72,7 @@ fn decide_with_reads_the_database() {
     let mine = peer(OWNER, "n1");
     let go = |p: &Peer, token| decide_with(&c, Listener::Tailnet, token, Some(p), Some(OWNER)).unwrap();
     assert_eq!(go(&daniel, false), Decision::Refuse);
-    let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
+    let chat = shared::new_chat(&c, "Chat", false, &[]).unwrap().id;
     shared::invite(&c, chat, "daniel@example.com", "Daniel").unwrap();
     assert_eq!(go(&daniel, false), Decision::Grant(Access::Guest));
 

@@ -97,14 +97,14 @@ fn folders_with_worktrees(app: &AppHandle, chat: i64, kind: &str, key: &str) -> 
     if kind != "pr" || key.is_empty() {
         return vec![];
     }
-    let folders = with_db(&app.state::<Db>(), |c| guest::project_folders(c, &shared::chat_projects(c, chat)?)).unwrap_or_default();
+    let folders = with_db(&app.state::<Db>(), |c| guest::project_folders(c, &shared::chat_scope(c, chat)?)).unwrap_or_default();
     crate::commands::files::with_worktrees(folders)
 }
 
 /// Refuses pane `kind` `key` unless it is in one of chat `chat`'s projects. `worktrees` gives the folders a pull
 /// request's repository may be in, from the projects' own folders.
 pub(super) fn in_chat(c: &Connection, chat: i64, kind: &str, key: &str, worktrees: &dyn Fn(Vec<String>) -> Vec<String>) -> Result<(), String> {
-    let projects = shared::chat_projects(c, chat)?;
+    let projects = shared::chat_scope(c, chat)?;
     let has = |p: Option<String>| p.is_some_and(|p| projects.contains(&p));
     let inside = match kind {
         "project" | "metrics" => has(Some(key.into())),
@@ -123,7 +123,7 @@ pub(super) fn in_chat(c: &Connection, chat: i64, kind: &str, key: &str, worktree
 
 /// Each project in chat `chat`: its id, name and folders.
 fn list_chat_projects(c: &Connection, chat: i64) -> Result<String, String> {
-    let projects = shared::chat_projects(c, chat)?;
+    let projects = shared::chat_scope(c, chat)?;
     let lines: Vec<String> = db::list_projects(c, true)?
         .into_iter()
         .filter(|p| projects.contains(&p.id))
@@ -153,7 +153,7 @@ fn search_tickets(c: &Connection, chat: i64, query: &str, brief: &dyn Fn(i64) ->
 
 /// Every task of chat `chat`'s projects, in the queue or archived, newest first; an archived one in state `archived`.
 fn chat_items(c: &Connection, chat: i64) -> Result<Vec<QueueItem>, String> {
-    let projects = shared::chat_projects(c, chat)?;
+    let projects = shared::chat_scope(c, chat)?;
     let mut stmt = c.prepare("SELECT id, archived_at IS NOT NULL, project_id FROM queue_items ORDER BY id DESC").map_err(db::err)?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?, r.get::<_, String>(2)?))).map_err(db::err)?;
     let mut items = Vec::new();

@@ -119,14 +119,16 @@ pub(crate) struct Invitee {
 }
 
 /// Invites each of `people` to chat `chat`: from their own devices on the tailnet they read the chat and the projects
-/// in its context. A chat about no project has nothing to show them, so nobody is invited to it.
+/// in its context, every project for an All chat. A chat about no project has nothing to show them, so nobody is
+/// invited to it.
 #[tauri::command(async)]
 pub(crate) fn invite_people(db: State<Db>, chat: i64, people: Vec<Invitee>) -> Result<(), String> {
     with_db(&db, |c| invite_all(c, chat, &people))
 }
 
 fn invite_all(c: &Connection, chat: i64, people: &[Invitee]) -> Result<(), String> {
-    if shared::open_chat(c, chat)?.projects.is_empty() {
+    let open = shared::open_chat(c, chat)?;
+    if !open.all && open.projects.is_empty() {
         return Err("Add a project to the chat before inviting anyone.".into());
     }
     people.iter().try_for_each(|p| shared::invite(c, chat, p.login.trim(), p.name.trim()))
@@ -182,15 +184,16 @@ fn chat_list(c: &Connection) -> Result<ChatList, String> {
     Ok(ChatList { chats: shared::chats(c)?, sharing: crate::remote::sharing_on(c)? })
 }
 
-/// Starts a chat about `projects`, titled `title` (or "Chat <id>" when blank). The owner's only (access.rs: Write).
+/// Starts a chat about every project when `all`, or about `projects`, titled `title` (or "Chat <id>" when blank). The
+/// owner's only (access.rs: Write).
 #[tauri::command(async)]
-pub(crate) fn new_chat(db: State<Db>, title: String, projects: Vec<String>) -> Result<shared::Chat, String> {
-    with_db(&db, |c| start_chat(c, &title, &projects))
+pub(crate) fn new_chat(db: State<Db>, title: String, all: bool, projects: Vec<String>) -> Result<shared::Chat, String> {
+    with_db(&db, |c| start_chat(c, &title, all, &projects))
 }
 
-fn start_chat(c: &Connection, title: &str, projects: &[String]) -> Result<shared::Chat, String> {
+fn start_chat(c: &Connection, title: &str, all: bool, projects: &[String]) -> Result<shared::Chat, String> {
     let projects = known_projects(c, projects)?;
-    let chat = shared::new_chat(c, title.trim(), &projects)?;
+    let chat = shared::new_chat(c, title.trim(), all, &projects)?;
     if !chat.title.is_empty() {
         return Ok(chat);
     }
@@ -198,16 +201,16 @@ fn start_chat(c: &Connection, title: &str, projects: &[String]) -> Result<shared
     shared::open_chat(c, chat.id)
 }
 
-/// Makes `projects` chat `chat`'s whole context. Guests lose a project taken out at their next call, and its Claude
-/// at its next tool call. The owner's only (access.rs: Write).
+/// Makes every project when `all`, or `projects`, chat `chat`'s whole context. Guests lose a project taken out at
+/// their next call, and its Claude at its next tool call. The owner's only (access.rs: Write).
 #[tauri::command(async)]
-pub(crate) fn set_chat_context(db: State<Db>, chat: i64, projects: Vec<String>) -> Result<shared::Chat, String> {
-    with_db(&db, |c| change_context(c, chat, &projects))
+pub(crate) fn set_chat_context(db: State<Db>, chat: i64, all: bool, projects: Vec<String>) -> Result<shared::Chat, String> {
+    with_db(&db, |c| change_context(c, chat, all, &projects))
 }
 
-fn change_context(c: &Connection, chat: i64, projects: &[String]) -> Result<shared::Chat, String> {
+fn change_context(c: &Connection, chat: i64, all: bool, projects: &[String]) -> Result<shared::Chat, String> {
     shared::open_chat(c, chat)?;
-    shared::set_chat_projects(c, chat, &known_projects(c, projects)?)?;
+    shared::set_chat_context(c, chat, all, &known_projects(c, projects)?)?;
     shared::open_chat(c, chat)
 }
 
