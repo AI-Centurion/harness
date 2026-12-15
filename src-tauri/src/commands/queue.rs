@@ -258,11 +258,47 @@ pub(crate) fn item_tick(args: &[String]) -> Result<(), String> {
 /// `item_tick` with the home folder `home`, None when HOME is not set.
 fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
     let [number, text] = args else { return Err("Usage: harness item tick <number> \"<box text>\"".into()) };
-    let number: i64 = number.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{number} is not a queue item number."))?;
+    let number = item_number(number)?;
     let home = home.ok_or("HOME is not set.")?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
     let path = Path::new(home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));
     tick_brief(&app_db_in(home)?, &path, number, text)
+}
+
+/// A queue item's number written as `12`, `#12` or `T12`.
+fn item_number(word: &str) -> Result<i64, String> {
+    word.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{word} is not a queue item number."))
+}
+
+/// `harness message <number> "<text>"`, run from outside the app (a launchd or cron job, a script): leaves `<text>` for
+/// conversation `<number>`, and the app's queue loop posts it there as if the user had typed it (queue.rs
+/// `deliver_messages`). Works on the database, without the app.
+pub(crate) fn message_cli(args: &[String]) -> Result<String, String> {
+    message_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `message_cli` with the home folder `home`, None when HOME is not set.
+fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    let [number, text] = args else { return Err("Usage: harness message <number> \"<text>\"".into()) };
+    let number = item_number(number)?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("The message is empty.".into());
+    }
+    if text.chars().count() > tools::MAX_TEXT {
+        return Err(format!("The message is longer than {} characters.", tools::MAX_TEXT));
+    }
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
+    let Ok(item) = db::queue_item(&conn, number) else {
+        // Ending a conversation archives it and keeps its state, so only the archive tells an ended one apart.
+        let ended = db::archived_item(&conn, number).is_ok_and(|i| i.state == "talking");
+        return Err(if ended { format!("Conversation {number} has ended.") } else { format!("There is no queue item {number}.") });
+    };
+    if item.state != "talking" {
+        return Err(format!("Item {number} is not a conversation."));
+    }
+    db::add_pending_message(&conn, number, text)?;
+    Ok(format!("Left the message for conversation {number}; Harness posts it there within a few seconds while it runs."))
 }
 
 /// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in

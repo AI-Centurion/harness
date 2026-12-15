@@ -1,6 +1,6 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Instant;
 use crate::db::{self, QueueItem};
@@ -1078,15 +1078,50 @@ fn a_usage_limit_stop_is_blocked_once_no_account_is_free_or_the_project_is_not_o
 #[test]
 fn conversation_rules_add_the_tools_then_the_cleanup_section_after_the_base_rules() {
     let harness = crate::prompts::harness();
-    let base = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation.md")), &[("harness", &harness)]);
+    let base = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation.md")), &[("harness", &harness), ("exe", &crate::prompts::exe()), ("id", "42")]);
     let tools = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", "p1")]);
     let cleanup = crate::prompts::fill(crate::prompts::text(include_str!("../../../prompts/conversation-cleanup.md")), &[("harness", &harness)]);
     assert!(base.contains(&format!("`{harness} queue add <file>`")), "{base}");
-    assert_eq!(conversation_rules(false, false, "p1"), base);
-    assert_eq!(conversation_rules(false, true, "p1"), format!("{base}\n\n{tools}"));
-    assert_eq!(conversation_rules(true, false, "p1"), format!("{base}\n\n{cleanup}"));
-    assert_eq!(conversation_rules(true, true, "p1"), format!("{base}\n\n{tools}\n\n{cleanup}"));
-    assert!(conversation_rules(false, true, "p2").contains("has the id p2;"));
+    assert_eq!(conversation_rules(42, false, false, "p1"), base);
+    assert_eq!(conversation_rules(42, false, true, "p1"), format!("{base}\n\n{tools}"));
+    assert_eq!(conversation_rules(42, true, false, "p1"), format!("{base}\n\n{cleanup}"));
+    assert_eq!(conversation_rules(42, true, true, "p1"), format!("{base}\n\n{tools}\n\n{cleanup}"));
+    assert!(conversation_rules(42, false, true, "p2").contains("has the id p2;"));
+}
+
+#[test]
+fn conversation_rules_give_the_message_command_with_the_conversations_number() {
+    let rules = conversation_rules(42, false, false, "p1");
+    assert!(rules.contains(&format!("`{} message 42 \"<text>\"`", crate::prompts::harness())), "{rules}");
+    assert!(rules.contains(&format!("<string>{}</string>", crate::prompts::exe())), "{rules}");
+    assert!(rules.contains("<key>StartCalendarInterval</key>"), "{rules}");
+    assert!(!rules.contains("{{"), "{rules}");
+}
+
+#[test]
+fn a_message_goes_to_a_running_conversation_whose_agent_is_live() {
+    let live: HashSet<String> = ["%3".to_string()].into();
+    let talk = QueueItem { worker_pane: Some("%3".into()), ..item(1, "p", "talking") };
+    assert_eq!(delivery(Some(&talk), &live, false), Delivery::Post("%3"));
+}
+
+#[test]
+fn a_message_waits_while_the_conversation_starts_switches_or_has_no_live_agent() {
+    let live: HashSet<String> = ["%3".to_string()].into();
+    let on = |pane: Option<&str>| QueueItem { worker_pane: pane.map(Into::into), ..item(1, "p", "talking") };
+    assert_eq!(delivery(Some(&on(Some("%3"))), &live, true), Delivery::Wait);
+    assert_eq!(delivery(Some(&on(Some("json:queue-talk-1"))), &live, false), Delivery::Wait);
+    assert_eq!(delivery(Some(&on(None)), &live, false), Delivery::Wait);
+}
+
+#[test]
+fn a_message_for_a_missing_ended_or_other_item_is_dropped() {
+    let live: HashSet<String> = ["%3".to_string()].into();
+    let ended = QueueItem { worker_pane: Some("%3".into()), archived_at: Some("now".into()), ..item(1, "p", "talking") };
+    let worker = QueueItem { worker_pane: Some("%3".into()), ..item(2, "p", "working") };
+    assert_eq!(delivery(None, &live, false), Delivery::Drop);
+    assert_eq!(delivery(Some(&ended), &live, false), Delivery::Drop);
+    assert_eq!(delivery(Some(&worker), &live, false), Delivery::Drop);
 }
 
 /// An in-memory database with projects named `names`, in that order in the sidebar; returns it and their ids.

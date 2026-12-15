@@ -443,3 +443,77 @@ fn item_tick_without_the_apps_database_says_where_it_looked() {
     let db = home.join(format!("Library/Application Support/{}/harness.db", identifier()));
     assert!(err.starts_with(&format!("Could not open {}: ", db.display())), "{err}");
 }
+
+/// A home folder with the app's database, holding a running conversation, an ended one and a queue item; the home and
+/// their ids, in that order.
+fn message_home(label: &str) -> (std::path::PathBuf, [i64; 3]) {
+    let home = std::env::temp_dir().join(format!("harness-message-home-{label}-{}", std::process::id()));
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    std::fs::create_dir_all(&data).unwrap();
+    let conn = db::open(data.join("harness.db").to_str().unwrap()).unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let talking = db::add_conversation(&conn, &p.id, "Watch the logs", &[], "").unwrap().id;
+    let ended = db::add_conversation(&conn, &p.id, "Old talk", &[], "").unwrap().id;
+    db::archive_queue_item(&conn, ended, false).unwrap();
+    let queued = db::add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    (home, [talking, ended, queued])
+}
+
+/// The messages waiting in `home`'s database, as (item, text).
+fn pending_in(home: &Path) -> Vec<(i64, String)> {
+    let conn = db::open_existing(home.join(format!("Library/Application Support/{}/harness.db", identifier()))).unwrap();
+    db::pending_messages(&conn).unwrap().into_iter().map(|m| (m.item_id, m.text)).collect()
+}
+
+#[test]
+fn message_leaves_the_trimmed_text_for_a_running_conversation() {
+    let (home, [talking, ..]) = message_home("ok");
+    let said = message_in(home.to_str(), &args(&[&format!("T{talking}"), "  check the logs \n"])).unwrap();
+    assert_eq!(said, format!("Left the message for conversation {talking}; Harness posts it there within a few seconds while it runs."));
+    assert_eq!(pending_in(&home), [(talking, "check the logs".to_string())]);
+}
+
+#[test]
+fn message_refuses_an_item_that_is_not_a_conversation_and_one_that_has_ended() {
+    let (home, [_, ended, queued]) = message_home("refused");
+    assert_eq!(message_in(home.to_str(), &args(&[&queued.to_string(), "hi"])), Err(format!("Item {queued} is not a conversation.")));
+    assert_eq!(message_in(home.to_str(), &args(&[&format!("#{ended}"), "hi"])), Err(format!("Conversation {ended} has ended.")));
+    assert_eq!(message_in(home.to_str(), &args(&["999", "hi"])), Err("There is no queue item 999.".into()));
+    assert_eq!(pending_in(&home), []);
+}
+
+#[test]
+fn message_without_two_words_says_how_to_use_it() {
+    let usage = Err("Usage: harness message <number> \"<text>\"".to_string());
+    assert_eq!(message_cli(&args(&["1"])), usage);
+    assert_eq!(message_in(Some("/h"), &args(&["1", "a", "b"])), usage);
+}
+
+#[test]
+fn message_refuses_a_bad_number_and_empty_or_long_text() {
+    assert_eq!(message_in(Some("/h"), &args(&["x1", "a"])), Err("x1 is not a queue item number.".into()));
+    assert_eq!(message_in(Some("/h"), &args(&["1", " \n"])), Err("The message is empty.".into()));
+    let long = "a".repeat(tools::MAX_TEXT + 1);
+    assert_eq!(message_in(Some("/h"), &args(&["1", &long])), Err(format!("The message is longer than {} characters.", tools::MAX_TEXT)));
+}
+
+#[test]
+fn message_without_home_says_so() {
+    assert_eq!(message_in(None, &args(&["1", "a"])), Err("HOME is not set.".into()));
+}
+
+#[test]
+fn message_without_the_apps_database_says_where_it_looked() {
+    let home = std::env::temp_dir().join(format!("harness-message-home-nodb-{}", std::process::id()));
+    let err = message_in(home.to_str(), &args(&["1", "a"])).unwrap_err();
+    let db = home.join(format!("Library/Application Support/{}/harness.db", identifier()));
+    assert!(err.starts_with(&format!("Could not open {}: ", db.display())), "{err}");
+}
+
+#[test]
+fn message_reports_a_database_that_cannot_take_the_message() {
+    let (home, [talking, ..]) = message_home("broken");
+    let conn = db::open_existing(home.join(format!("Library/Application Support/{}/harness.db", identifier()))).unwrap();
+    conn.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON pending_messages BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
+    assert_eq!(message_in(home.to_str(), &args(&[&talking.to_string(), "hi"])), Err("Database error: refused".into()));
+}
