@@ -9,6 +9,7 @@ import { TalkIcon } from "./icons";
 import { Markdown } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
+import { Fold } from "./queue";
 import { QUEUE_LINK, usePhone } from "./util";
 
 export type DeliveryLine = { id: number; session_id: string; transcript: string; conversation: string; entries: number; last_time: string };
@@ -145,21 +146,33 @@ export function ChatButton({ unread, open, onOpen }: { unread: number; open: boo
   );
 }
 
-const HEIGHT_KEY = "chatHeight";
 const MIN_HEIGHT = 120;
 
-// The chat's height under the queue, dragged by its top edge and kept; null for half the column.
-function useChatHeight() {
-  const [height, setHeight] = useState<number | null>(() => Number(localStorage.getItem(HEIGHT_KEY)) || null);
-  const save = () => height && localStorage.setItem(HEIGHT_KEY, String(height));
+// Whether the chat under a project's queue is open (kept in localStorage per project, open until closed).
+function useChatOpen(project: string) {
+  const key = `queueChat:${project}`;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== "0");
+  const toggle = () => {
+    localStorage.setItem(key, open ? "0" : "1");
+    setOpen(!open);
+  };
+  return { open, toggle };
+}
+
+// The chat's height under a project's queue, dragged by its top edge and kept per project; null for half the column.
+function useChatHeight(project: string) {
+  const key = `chatHeight:${project}`;
+  const [height, setHeight] = useState<number | null>(() => Number(localStorage.getItem(key)) || null);
+  const save = () => height && localStorage.setItem(key, String(height));
   return { height, setHeight, save };
 }
 
 // Where a link in the chat leads: `queue` for an item, `conversation` for a delivered conversation.
 export type ChatLeave = "queue" | "conversation";
 
-// `drawer`: a drawer from the right, not under the queue.
-export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Chat; reload: () => void; drawer?: boolean; onLeave?: (to: ChatLeave) => void }) {
+// `drawer`: a drawer from the right, not under the queue. Under the queue, `project` is the project whose queue it is: the
+// chat's open state and height are kept for it.
+export function SharedChat({ chat, reload, project = "", drawer = false, onLeave }: { chat: Chat; reload: () => void; project?: string; drawer?: boolean; onLeave?: (to: ChatLeave) => void }) {
   const me = useMe();
   const phone = usePhone();
   const owner = !isReadOnly(me);
@@ -169,7 +182,9 @@ export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Ch
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
-  const { height, setHeight, save } = useChatHeight();
+  const { height, setHeight, save } = useChatHeight(project);
+  const fold = useChatOpen(project);
+  const open = drawer || fold.open;
   const box = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -206,10 +221,10 @@ export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Ch
   }
 
   return (
-    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} aria-label="Chat" style={height && !drawer ? { height } : undefined}>
-      {!drawer && <ResizeHandle label="Chat height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
+    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Chat" style={height && !drawer && open ? { height } : undefined}>
+      {!drawer && open && <ResizeHandle label="Chat height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head">
-        <h2>Chat</h2>
+        <h2>{drawer ? "Chat" : <button aria-expanded={open} aria-controls="chat-body" onClick={fold.toggle}>Chat</button>}</h2>
         <ul className="chat-people">
           {people.map((p) => (
             <li key={p.login} className={`chat-chip tone-${p.tone}`}>
@@ -226,40 +241,42 @@ export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Ch
           </button>
         )}
       </header>
-      <div className="chat-claude-bar">
-        <button className="chat-deliver" disabled={!shown || busy} title={shown ? undefined : "Open a conversation to deliver it"} onClick={deliver}>
-          {phone ? "Deliver this conversation to Claude" : "Deliver pane contents to Claude"}
-        </button>
-        {chat.holdings.length > 0 && <span className="muted">Claude has:</span>}
-        {chat.holdings.map((h) => (
-          <span key={`${h.session_id} ${h.transcript}`} className="chat-holding">
-            {h.conversation} <span className="muted">to {hhmm(h.last_time)}</span>
-            <button aria-label={`Withdraw ${h.conversation} from Claude`} disabled={busy} onClick={() => withdraw(h)}>
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-      {error && (
-        <p className="chat-error" role="alert">
-          {error}
-        </p>
-      )}
-      {owner && !chat.invites.length && !chat.messages.length && (
-        <p className="chat-empty muted">
-          {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here."}
-        </p>
-      )}
-      <ol className="chat-messages" ref={list} onClickCapture={leave}>
-        {chat.messages.map((m) => (
-          <ChatLine key={m.id} m={m} tone={tone(m.author, chat.invites)} owner={owner} ownerName={ownerName(me)} shown={shown} busy={busy} onForward={() => forward(m)} />
-        ))}
-      </ol>
-      <form className="chat-send" onSubmit={send}>
-        <MicButton dictation={dictation} disabled={busy} />
-        <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} />
-        <button disabled={busy || !text.trim()}>Send</button>
-      </form>
+      <Fold open={open} id="chat-body">
+        <div className="chat-claude-bar">
+          <button className="chat-deliver" disabled={!shown || busy} title={shown ? undefined : "Open a conversation to deliver it"} onClick={deliver}>
+            {phone ? "Deliver this conversation to Claude" : "Deliver pane contents to Claude"}
+          </button>
+          {chat.holdings.length > 0 && <span className="muted">Claude has:</span>}
+          {chat.holdings.map((h) => (
+            <span key={`${h.session_id} ${h.transcript}`} className="chat-holding">
+              {h.conversation} <span className="muted">to {hhmm(h.last_time)}</span>
+              <button aria-label={`Withdraw ${h.conversation} from Claude`} disabled={busy} onClick={() => withdraw(h)}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+        {error && (
+          <p className="chat-error" role="alert">
+            {error}
+          </p>
+        )}
+        {owner && !chat.invites.length && !chat.messages.length && (
+          <p className="chat-empty muted">
+            {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here."}
+          </p>
+        )}
+        <ol className="chat-messages" ref={list} onClickCapture={leave}>
+          {chat.messages.map((m) => (
+            <ChatLine key={m.id} m={m} tone={tone(m.author, chat.invites)} owner={owner} ownerName={ownerName(me)} shown={shown} busy={busy} onForward={() => forward(m)} />
+          ))}
+        </ol>
+        <form className="chat-send" onSubmit={send}>
+          <MicButton dictation={dictation} disabled={busy} />
+          <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} />
+          <button disabled={busy || !text.trim()}>Send</button>
+        </form>
+      </Fold>
       {inviting && <InviteDialog onClose={() => (setInviting(false), reload())} />}
     </section>
   );

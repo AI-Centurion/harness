@@ -327,7 +327,7 @@ test("the phone chat has its own Deliver label and no Invite", () =>
   }));
 
 test("the drawer has no resize handle and ignores a kept height; on a desktop it keeps Invite", () => {
-  localStorage.setItem("chatHeight", "300");
+  localStorage.setItem("chatHeight:p", "300");
   view(<SharedChat chat={FULL} reload={() => {}} drawer />);
   expect(screen.queryByRole("separator")).toBeNull();
   expect(document.getElementById("chat")!.className).toBe("chat drawer");
@@ -369,22 +369,71 @@ test("the sidebar's Chat button names the unread count and opens the chat", () =
 });
 
 test("the chat's height follows its handle and is kept", () => {
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
   const chat = document.getElementById("chat")!;
   expect(chat.style.height).toBe("");
   fireEvent.keyDown(screen.getByRole("separator", { name: "Chat height" }), { key: "ArrowUp" });
   expect(chat.style.height).toBe("120px");
   fireEvent.keyDown(screen.getByRole("separator", { name: "Chat height" }), { key: "ArrowUp" });
   expect(chat.style.height).toBe("130px");
-  expect(localStorage.getItem("chatHeight")).toBe("120");
+  expect(localStorage.getItem("chatHeight:p")).toBe("120");
   fireEvent.keyDown(screen.getByRole("separator", { name: "Chat height" }), { key: "ArrowDown" });
-  expect(localStorage.getItem("chatHeight")).toBe("130");
+  expect(localStorage.getItem("chatHeight:p")).toBe("130");
 });
 
 test("a kept height is used, and a height not yet set is not saved", () => {
-  localStorage.setItem("chatHeight", "250");
-  view(<SharedChat chat={FULL} reload={() => {}} />);
+  localStorage.setItem("chatHeight:p", "250");
+  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
   expect(document.getElementById("chat")!.style.height).toBe("250px");
+});
+
+test("the heading folds the chat's body, and the open state is kept for the project and survives a remount", () => {
+  const first = view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
+  const chat = document.getElementById("chat")!;
+  const heading = button("Chat");
+  expect(heading.getAttribute("aria-expanded")).toBe("true");
+  expect(chat.dataset.open).toBe("true");
+  expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(false);
+  fireEvent.click(heading);
+  expect(heading.getAttribute("aria-expanded")).toBe("false");
+  expect(chat.dataset.open).toBe("false");
+  expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(true);
+  expect(screen.queryByRole("separator")).toBeNull();
+  expect(localStorage.getItem("queueChat:p")).toBe("0");
+  first.unmount();
+  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
+  expect(button("Chat").getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button("Chat"));
+  expect(button("Chat").getAttribute("aria-expanded")).toBe("true");
+  expect(localStorage.getItem("queueChat:p")).toBe("1");
+});
+
+test("a closed chat keeps no height, and another project's chat is open", () => {
+  localStorage.setItem("queueChat:p", "0");
+  localStorage.setItem("chatHeight:p", "250");
+  const first = view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
+  expect(document.getElementById("chat")!.style.height).toBe("");
+  first.unmount();
+  view(<SharedChat project="q" chat={FULL} reload={() => {}} />);
+  expect(button("Chat").getAttribute("aria-expanded")).toBe("true");
+});
+
+test("dragging the top edge sets the chat's height, and ending the drag keeps it", () => {
+  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
+  const handle = screen.getByRole("separator", { name: "Chat height" });
+  Object.assign(handle, { setPointerCapture: vi.fn(), hasPointerCapture: () => true });
+  fireEvent.pointerDown(handle, { pointerId: 1 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientY: innerHeight - 300 });
+  expect(document.getElementById("chat")!.style.height).toBe("300px");
+  fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+  expect(localStorage.getItem("chatHeight:p")).toBe("300");
+});
+
+test("the drawer's heading is plain text and its body is always open", () => {
+  localStorage.setItem("queueChat:", "0");
+  view(<SharedChat chat={FULL} reload={() => {}} drawer />);
+  expect(screen.getByRole("heading", { name: "Chat" }).querySelector("button")).toBeNull();
+  expect(document.getElementById("chat-body")!.getAttribute("data-open")).toBe("true");
 });
 
 test("usePhone follows the phone layout", () => {
