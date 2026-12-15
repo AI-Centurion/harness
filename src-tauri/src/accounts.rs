@@ -654,8 +654,10 @@ mod tests {
     #[test]
     fn a_missing_secret_names_the_accounts_provider() {
         let db = std::sync::Mutex::new(with_deepseek());
-        let name = format!("harness-test-missing-{}", std::process::id());
-        save_names(&db.lock().unwrap(), &[name.clone()]).unwrap();
+        let name = "gone".to_string();
+        save_names(&db.lock().unwrap(), std::slice::from_ref(&name)).unwrap();
+        // 44: `security` found no such item.
+        fake_security(44);
         let err = login(&db, &name).unwrap_err();
         assert!(err.starts_with(&format!("The token of the Claude account {name} is not in the Keychain")), "{err}");
         set_kind(&db.lock().unwrap(), &name, Some(Kind::DeepSeek)).unwrap();
