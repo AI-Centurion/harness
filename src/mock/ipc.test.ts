@@ -16,6 +16,17 @@ test("answers the lists from the scenario", async () => {
   expect(await send("list_claude_accounts")).toBe(busy.accounts);
   expect(busy.accounts.map((a) => a.kind)).toEqual(["claude", "deepseek"]);
   expect(await mockBackEnd(scenarioFrom("?scenario=empty"))("list_claude_accounts")).toEqual([]);
+  expect(await send("list_claude_account_thresholds")).toEqual({ "@main": 95, work: 95 });
+  expect(await mockBackEnd(scenarioFrom("?scenario=empty"))("list_claude_account_thresholds")).toEqual({ "@main": 95 });
+});
+
+test("keeps a switch threshold it is given, within 1 to 100", async () => {
+  const back = mockBackEnd(scenarioFrom("?scenario=busy-queue"));
+  await back("set_claude_account_threshold", { name: "work", percent: 80 });
+  await back("set_claude_account_threshold", { name: "@main", percent: 140 });
+  expect(await back("list_claude_account_thresholds")).toEqual({ "@main": 100, work: 80 });
+  await back("set_claude_account_threshold", { name: "work", percent: 0 });
+  expect(await back("list_claude_account_thresholds")).toEqual({ "@main": 100, work: 1 });
 });
 
 test("answers one project's queue and how many items are working", async () => {

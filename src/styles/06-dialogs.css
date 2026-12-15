@@ -369,6 +369,15 @@ dialog .image-empty {
   gap: 8px;
 }
 
+/* An account's switch threshold: a short number field between "Switch at" and "%". */
+.accounts-threshold {
+  white-space: nowrap;
+}
+
+.accounts-threshold input {
+  width: 4em;
+}
+
 .accounts-form input {
   flex: 1;
 }

@@ -349,6 +349,8 @@ fn main() {
             commands::settings::list_claude_accounts,
             commands::settings::list_paused_claude_accounts,
             commands::settings::set_claude_account_paused,
+            commands::settings::list_claude_account_thresholds,
+            commands::settings::set_claude_account_threshold,
             commands::settings::add_claude_account,
             commands::settings::remove_claude_account,
             commands::settings::set_project_account,

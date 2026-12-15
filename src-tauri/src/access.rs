@@ -245,6 +245,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("get_settings", Private),
     ("list_claude_accounts", Private),
     ("list_paused_claude_accounts", Private),
+    ("list_claude_account_thresholds", Private),
     ("pending_plugins", Private),
     ("push_status", Private),
     ("rank_repos", Private),
@@ -363,6 +364,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("add_claude_account", Mac),
     ("remove_claude_account", Mac),
     ("set_claude_account_paused", Mac),
+    ("set_claude_account_threshold", Mac),
     // The phone does these another way: the terminal WebSocket.
     ("close_terminal", Mac),
     ("open_terminal", Mac),
