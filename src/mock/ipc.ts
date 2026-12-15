@@ -2,7 +2,7 @@
 // so the UI runs in a browser. A command with no answer here logs a warning and returns null, so a missing fixture
 // shows in the console and does not stop the page.
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
-import { makePrDiff } from "./fixtures";
+import { makeCappedFile, makePrDiff } from "./fixtures";
 import type { Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 
@@ -113,6 +113,7 @@ function answers(s: Scenario): Record<string, Answer> {
     get_plugins: () => settings.plugins,
     pull_request_diff: (a) => pullRequestDiff(s, a),
     saved_pull_request_diff: nothing,
+    pull_request_file_diff: () => ({ file: makeCappedFile() }),
     pending_merge: nothing,
     ...sharedAnswers(s.shared),
   };

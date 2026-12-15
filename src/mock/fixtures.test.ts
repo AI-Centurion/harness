@@ -16,6 +16,9 @@ test("a pull request's page takes the pull request's fields, and defaults for th
   const full = makePr(3, { headRefOid: "abc", baseRefName: "dev", state: "MERGED", mine: true });
   expect(makePrDiff(full)).toMatchObject({ number: 3, title: "PR 3", headRefOid: "abc", baseRefName: "dev", state: "MERGED", mine: true });
   expect(makePrDiff(makePr(3))).toMatchObject({ headRefOid: "0000000", baseRefName: "main", state: "OPEN", mine: false });
-  expect(makePrDiff(makePr(3)).files).toHaveLength(1);
+  expect(makePrDiff(makePr(3)).files.map((f) => [f.path, f.lines.length, f.left])).toEqual([
+    ["src/app.ts", 4, 0],
+    ["src/generated/schema.ts", 6, 120],
+  ]);
   expect(makePrDiff(makePr(3), { isDraft: true }).isDraft).toBe(true);
 });
