@@ -62,6 +62,21 @@ function pullRequestDiff(s: Scenario, a: Args) {
   return makePrDiff(pr);
 }
 
+// What the Add project context dialog offers: the repositories `gh` suggests, and the folders in the folders location.
+export const REPO_SUGGESTIONS = ["acme/widgets", "acme/gadgets", "acme/billing-api", "acme/harness", "other/notes"];
+const FOLDERS = ["harness", "billing-api", "widgets", "notes", "sketches"];
+// The folder the Mac's folder picker returns.
+export const PICKED_FOLDER = "/Users/me/Desktop/sketchbook";
+
+// Puts `path` on project `id`'s context, once, as the back end does; the next list_projects shows it.
+function addProjectContext(s: Scenario, a: Args) {
+  const contexts = s.projects.find((p) => p.id === a.id)?.project_contexts;
+  if (!contexts) throw `no project ${a.id}`;
+  if (contexts.some((c) => c.path === a.path)) return false;
+  contexts.push({ path: a.path as string, tmux_session: null });
+  return true;
+}
+
 // Where the Mac keeps images added to messages; markdown.tsx shows a message's lines under it as images.
 export const ATTACHMENTS = "/Users/me/Library/Application Support/dev.harness.desktop/attachments";
 
@@ -130,6 +145,15 @@ function answers(s: Scenario): Record<string, Answer> {
       if (!url) throw `No image ${a.name}.`;
       return url;
     },
+    repo_suggestions: () => REPO_SUGGESTIONS,
+    rank_repos: (a) => (a.repos as string[]).filter((r) => r.includes(a.query as string)),
+    folder_options: () => ({
+      location: settings.folders_location,
+      folders: FOLDERS.map((name) => ({ name, path: `${settings.folders_location}/${name}` })),
+    }),
+    pick_folder: () => PICKED_FOLDER,
+    clone_repo: (a) => `${settings.folders_location}/${(a.repo as string).split("/").pop()}`,
+    add_project_context: (a) => addProjectContext(s, a),
     ...sharedAnswers(s.shared),
   };
 }

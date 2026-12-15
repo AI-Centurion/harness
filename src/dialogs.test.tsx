@@ -1,9 +1,9 @@
-// The Add repository and Add project context dialogs (dialogs.tsx), rendered with Tauri's back
-// end mocked: what each shows as its commands answer, and what its keys, clicks and buttons do.
+// The Add project context and project settings dialogs (dialogs.tsx), rendered with Tauri's back end mocked: what each
+// shows as its commands answer, and what its keys, clicks and buttons do.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
-import { FolderDialog, ProjectSettingsDialog, RepoDialog } from "./dialogs";
+import { AddContextsDialog, type ContextProgress, type ContextTab, type ContextToAdd, ProjectSettingsDialog } from "./dialogs";
 import { makeProject } from "./mock/fixtures";
 import type { Project } from "./util";
 
@@ -53,48 +53,102 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// RepoDialog
+// AddContextsDialog
 
 const ALL_REPOS = ["acme/widgets", "acme/gadgets", "acme/wonders", "other/thing"];
+const LOCATION = "/Users/me/src";
+const folder = (name: string) => ({ name, path: `${LOCATION}/${name}` });
+const FOLDERS = [folder("widgets"), folder("gadgets"), folder("wonders"), folder("harness")];
+const context = (path: string) => ({ path, tmux: null }) as unknown as Project["project_contexts"][number];
 
-function repoDialog(onAdd: (repo: string) => Promise<string | null> = async () => null) {
-  const props = { onAdd: vi.fn(onAdd), onClose: vi.fn() };
-  render(<RepoDialog {...props} />);
-  return { ...props, field: screen.getByRole("combobox") as HTMLInputElement };
+type OnAdd = (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
+// Adds every item without an error.
+const addAll: OnAdd = async (items, onProgress) => items.forEach((_, i) => onProgress(i, null));
+
+// Renders AddContextsDialog for a project whose context is the harness folder, after an "Add folder" button that has the
+// focus, as on the empty project.
+function contextsDialog({
+  contexts = [context(`${LOCATION}/harness`)],
+  tab,
+  onAdd = addAll,
+}: { contexts?: Project["project_contexts"]; tab?: ContextTab; onAdd?: OnAdd } = {}) {
+  const props = { projectContexts: contexts, tab, onAdd: vi.fn(onAdd), onClose: vi.fn() };
+  const opener = document.createElement("button");
+  opener.textContent = "Add folder";
+  document.body.append(opener);
+  opener.focus();
+  const view = render(<AddContextsDialog {...props} />);
+  return { ...props, opener, view };
 }
-// The backend for RepoDialog: `gh` suggests ALL_REPOS, and ranking returns the repositories containing the query.
-function repoBackend(over: Record<string, Handler> = {}) {
+// The back end: `gh` suggests ALL_REPOS, ranking returns the repositories containing the query, and the folders
+// location holds FOLDERS.
+function contextsBackend(over: Record<string, Handler> = {}) {
   backend({
     repo_suggestions: () => ALL_REPOS,
     rank_repos: ({ query, repos }: { query: string; repos: string[] }) => repos.filter((r) => r.includes(query)),
+    folder_options: () => ({ location: LOCATION, folders: FOLDERS }),
     ...over,
   });
 }
+const folderOptions = (over: Partial<{ location: string; folders: { name: string; path: string }[] }> = {}) => ({
+  folder_options: () => ({ location: LOCATION, folders: FOLDERS, ...over }),
+});
 const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
 const listbox = (id: string) => document.getElementById(id) as HTMLUListElement;
+const repoField = () => screen.getByRole("combobox", { name: "Repository" }) as HTMLInputElement;
+const filterField = () => screen.getByRole("combobox", { name: "Filter folders" }) as HTMLInputElement;
+const tab = (name: string) => screen.getByRole("tab", { name }) as HTMLButtonElement;
+// The list to add: each row's name and status.
+const staged = () =>
+  [...document.querySelectorAll(".staged li")].map((li) => `${li.querySelector(".staged-name")!.textContent} (${li.querySelector(".staged-status")!.textContent})`);
+// Opens the dialog on the Repo tab, with the suggestions loaded.
+async function repoTab(o: Parameters<typeof contextsDialog>[0] = {}) {
+  const d = contextsDialog(o);
+  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  return { ...d, field: repoField() };
+}
+// Opens the dialog on the Folder tab, with the folders loaded.
+async function folderTab(o: Parameters<typeof contextsDialog>[0] = {}) {
+  const d = contextsDialog({ tab: "folder", ...o });
+  await screen.findByText(`Folders in ${LOCATION}`);
+  return d;
+}
+function stageRepo(name: string) {
+  fireEvent.change(repoField(), { target: { value: name } });
+  fireEvent.click(button("Add to list"));
+}
 
-test("Add repository opens as a modal and asks gh for suggestions", async () => {
-  repoBackend();
-  const { field } = repoDialog();
+test("Add project context opens as a modal on the Repo tab, with the field focused and an empty list", async () => {
+  contextsBackend();
+  const { field } = await repoTab();
   expect(dialog().open).toBe(true);
-  expect(screen.getByRole("heading").textContent).toBe("Add repository");
-  expect(field.getAttribute("placeholder")).toBe("owner/name or clone URL");
-  await waitFor(() => expect(calls("repo_suggestions")).toEqual([undefined]));
-  expect(button("Add").disabled).toBe(true);
+  expect(dialog().tabIndex).toBe(-1);
+  expect(screen.getByRole("heading").textContent).toBe("Add project context");
+  expect(screen.getByRole("tablist").getAttribute("aria-label")).toBe("Kind of context");
+  expect(tab("Repo").getAttribute("aria-selected")).toBe("true");
+  expect(tab("Repo").tabIndex).toBe(0);
+  expect(tab("Folder").getAttribute("aria-selected")).toBe("false");
+  expect(tab("Folder").tabIndex).toBe(-1);
+  expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("contexts-tab-repo");
+  expect(field.placeholder).toBe("owner/name or clone URL");
+  expect(document.activeElement).toBe(field);
+  expect(screen.getByText("Nothing on the list yet.").className).toBe("muted staged-empty");
+  expect(button("Add to list").disabled).toBe(true);
+  expect(button("Add to project").disabled).toBe(true);
   expect(button("Cancel").disabled).toBe(false);
+  expect(calls("folder_options")).toEqual([undefined]);
 });
 
-test("a failed suggestion fetch says so, and typing then suggests nothing new", async () => {
-  backend({ repo_suggestions: fail("gh is not logged in"), rank_repos: () => ["x/y"] });
-  repoDialog();
+test("a failed suggestion fetch says so", async () => {
+  contextsBackend({ repo_suggestions: fail("gh is not logged in"), rank_repos: () => ["x/y"] });
+  contextsDialog();
   expect((await screen.findByText("No suggestions: gh is not logged in")).className).toBe("muted repo-note");
 });
 
 test("typing suggests the ranked repositories, at most eight, and clicking one fills the field and closes the list", async () => {
   const many = Array.from({ length: 10 }, (_, i) => `acme/r${i}`);
-  repoBackend({ repo_suggestions: () => many });
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend({ repo_suggestions: () => many });
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "  ACME  " } });
   await waitFor(() => expect(options()).toEqual(many.slice(0, 8)));
   expect(calls("rank_repos").at(-1)).toEqual({ query: "acme", repos: many });
@@ -114,21 +168,19 @@ test("typing suggests the ranked repositories, at most eight, and clicking one f
 });
 
 test("the suggestions from an earlier open show at once on the next", async () => {
-  repoBackend({ repo_suggestions: () => ["cached/one", "cached/two"] });
-  const first = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend({ repo_suggestions: () => ["cached/one", "cached/two"] });
+  const first = await repoTab();
   cleanup();
-  repoBackend({ repo_suggestions: () => new Promise(() => {}) });
-  const { field } = repoDialog();
+  contextsBackend({ repo_suggestions: () => new Promise(() => {}) });
+  contextsDialog();
   expect(first.field.isConnected).toBe(false);
-  fireEvent.change(field, { target: { value: "cached" } });
+  fireEvent.change(repoField(), { target: { value: "cached" } });
   await waitFor(() => expect(options()).toEqual(["cached/one", "cached/two"]));
 });
 
 test("a clone URL, an exact suggestion and blank text suggest nothing", async () => {
-  repoBackend();
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend();
+  const { field } = await repoTab();
   for (const value of ["https://github.com/acme/x", "http://x", "git@github.com:acme/x", "ssh://git@x", "ACME/Widgets", "   "]) {
     fireEvent.change(field, { target: { value } });
     await act(async () => {});
@@ -138,9 +190,8 @@ test("a clone URL, an exact suggestion and blank text suggest nothing", async ()
 });
 
 test("a ranking that fails shows no suggestions", async () => {
-  repoBackend({ rank_repos: fail("no ranking") });
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend({ rank_repos: fail("no ranking") });
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "acme" } });
   await waitFor(() => expect(calls("rank_repos")).toHaveLength(1));
   await act(async () => {});
@@ -148,13 +199,10 @@ test("a ranking that fails shows no suggestions", async () => {
 });
 
 test("a ranking that answers after the text changed is dropped, whether it succeeds or fails", async () => {
-  const first = later<string[]>();
-  const second = later<string[]>();
-  const third = later<string[]>();
-  const replies = [first, second, third];
-  repoBackend({ rank_repos: () => replies.shift()!.promise });
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  const replies = [later<string[]>(), later<string[]>(), later<string[]>()];
+  const [first, second, third] = replies;
+  contextsBackend({ rank_repos: () => replies.shift()!.promise });
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "a" } });
   await waitFor(() => expect(calls("rank_repos")).toHaveLength(1));
   fireEvent.change(field, { target: { value: "ac" } });
@@ -170,9 +218,8 @@ test("a ranking that answers after the text changed is dropped, whether it succe
 });
 
 test("arrow keys move through the suggestions, stopping at the last and going back to the text above the first", async () => {
-  repoBackend();
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend();
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "acme" } });
   await waitFor(() => expect(options()).toEqual(["acme/widgets", "acme/gadgets", "acme/wonders"]));
   const selected = () => screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected"));
@@ -203,9 +250,8 @@ test("arrow keys move through the suggestions, stopping at the last and going ba
 });
 
 test("typing again clears the highlight", async () => {
-  repoBackend();
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend();
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "acme" } });
   await waitFor(() => expect(options()).toHaveLength(3));
   keyKept(field, "ArrowDown");
@@ -215,10 +261,9 @@ test("typing again clears the highlight", async () => {
   expect(field.getAttribute("aria-activedescendant")).toBeNull();
 });
 
-test("Escape closes an open list first, then the dialog", async () => {
-  repoBackend();
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+test("Escape closes an open list of suggestions first, then the dialog", async () => {
+  contextsBackend();
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "acme" } });
   await waitFor(() => expect(options()).toHaveLength(3));
   expect(escapeKept()).toBe(true);
@@ -229,9 +274,8 @@ test("Escape closes an open list first, then the dialog", async () => {
 });
 
 test("leaving the field closes the list, and typing opens it again", async () => {
-  repoBackend();
-  const { field } = repoDialog();
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
+  contextsBackend();
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "acme" } });
   await waitFor(() => expect(options()).toHaveLength(3));
   fireEvent.blur(field);
@@ -240,103 +284,85 @@ test("leaving the field closes the list, and typing opens it again", async () =>
   await waitFor(() => expect(options()).toHaveLength(3));
 });
 
-test("Add clones the trimmed text and closes on success", async () => {
-  repoBackend();
-  const { field, onAdd, onClose } = repoDialog();
+test("Add to list puts the trimmed repository on the list, empties the field and keeps the focus there; nothing is cloned", async () => {
+  contextsBackend();
+  const { field, onAdd } = await repoTab();
   fireEvent.change(field, { target: { value: "  acme/widgets  " } });
-  expect(button("Add").disabled).toBe(false);
-  fireEvent.click(button("Add"));
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(onAdd.mock.calls).toEqual([["acme/widgets"]]);
-  expect(dialog().open).toBe(false);
+  expect(button("Add to list").disabled).toBe(false);
+  fireEvent.click(button("Add to list"));
+  expect(staged()).toEqual(["acme/widgets (Repo)"]);
+  expect(screen.getByRole("list", { name: "To add" }).querySelector("li")!.title).toBe("acme/widgets");
+  expect(field.value).toBe("");
+  expect(document.activeElement).toBe(field);
+  // Enter in the field does the same; the same repository is listed once.
+  fireEvent.change(field, { target: { value: "acme/widgets" } });
+  fireEvent.submit(field.form!);
+  fireEvent.change(field, { target: { value: "other/thing" } });
+  fireEvent.submit(field.form!);
+  expect(staged()).toEqual(["acme/widgets (Repo)", "other/thing (Repo)"]);
+  expect(button("Add to project").disabled).toBe(false);
+  expect(onAdd).not.toHaveBeenCalled();
+  expect(calls("clone_repo")).toEqual([]);
+  expect(calls("add_project_context")).toEqual([]);
 });
 
-test("submitting blank text does nothing", async () => {
-  repoBackend();
-  const { field, onAdd } = repoDialog();
+test("submitting blank text puts nothing on the list", async () => {
+  contextsBackend();
+  const { field } = await repoTab();
   fireEvent.change(field, { target: { value: "   " } });
   const submit = new Event("submit", { bubbles: true, cancelable: true });
   field.form!.dispatchEvent(submit);
   expect(submit.defaultPrevented).toBe(true);
-  expect(onAdd).not.toHaveBeenCalled();
+  expect(staged()).toEqual([]);
 });
 
-test("while cloning the field is read-only, the buttons are off, Escape waits, and a second submit is ignored; a failure shows its error", async () => {
-  repoBackend();
-  const clone = later<string | null>();
-  const { field, onAdd, onClose } = repoDialog(() => clone.promise);
-  await waitFor(() => expect(calls("repo_suggestions")).toHaveLength(1));
-  fireEvent.change(field, { target: { value: "acme" } });
-  await waitFor(() => expect(options()).toHaveLength(3));
-  fireEvent.submit(field.form!);
-  expect(field.readOnly).toBe(true);
-  expect(button("Cloning…").disabled).toBe(true);
-  expect(button("Cancel").disabled).toBe(true);
-  // The list closes while cloning.
-  expect(options()).toEqual([]);
-  expect(escapeKept()).toBe(true);
-  fireEvent.submit(field.form!);
-  expect(onAdd).toHaveBeenCalledTimes(1);
-  await act(async () => clone.resolve("repository not found"));
-  const error = screen.getByText("repository not found");
-  expect(error.id).toBe("repo-error");
-  expect(error.className).toBe("error");
-  expect(field.getAttribute("aria-invalid")).toBe("true");
-  expect(field.getAttribute("aria-describedby")).toBe("repo-error");
-  expect(field.readOnly).toBe(false);
-  expect(button("Add").disabled).toBe(false);
-  expect(onClose).not.toHaveBeenCalled();
-  expect(dialog().open).toBe(true);
-});
-
-test("before any error the field is not marked invalid", () => {
-  repoBackend();
-  const { field } = repoDialog();
-  expect(field.getAttribute("aria-invalid")).toBeNull();
-  expect(field.getAttribute("aria-describedby")).toBeNull();
-});
-
-test("Cancel closes the dialog", () => {
-  repoBackend();
-  const { onClose, onAdd } = repoDialog();
+test("Cancel closes the dialog without adding anything, and the focus goes back to the button that opened it", async () => {
+  contextsBackend();
+  const { onClose, onAdd, opener, view } = await repoTab();
+  stageRepo("acme/widgets");
   fireEvent.click(button("Cancel"));
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(onAdd).not.toHaveBeenCalled();
+  view.unmount();
+  expect(document.activeElement).toBe(opener);
+  opener.remove();
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// FolderDialog
-
-const LOCATION = "/Users/me/src";
-const folder = (name: string) => ({ name, path: `${LOCATION}/${name}` });
-const FOLDERS = [folder("widgets"), folder("gadgets"), folder("wonders"), folder("harness")];
-const context = (path: string) => ({ path, tmux: null }) as unknown as Project["project_contexts"][number];
-
-// Renders FolderDialog, after an "Add folder" button that has the focus, as on the empty project.
-function folderDialog({
-  contexts = [context(`${LOCATION}/harness`)],
-  onAdd = async () => null,
-}: { contexts?: Project["project_contexts"]; onAdd?: (path: string) => Promise<string | null> } = {}) {
-  const props = { projectContexts: contexts, onAdd: vi.fn(onAdd), onClose: vi.fn() };
-  const opener = document.createElement("button");
-  opener.textContent = "Add folder";
-  document.body.append(opener);
-  opener.focus();
-  const view = render(<FolderDialog {...props} />);
-  return { ...props, opener, view };
-}
-const folderOptions = (over: Partial<{ location: string; folders: { name: string; path: string }[] }> = {}) => ({
-  folder_options: () => ({ location: LOCATION, folders: FOLDERS, ...over }),
+test("the focus stays put on close when the button that opened the dialog is gone", async () => {
+  contextsBackend();
+  const { opener, view } = await folderTab();
+  opener.remove();
+  const focus = vi.spyOn(opener, "focus");
+  view.unmount();
+  expect(focus).not.toHaveBeenCalled();
 });
-const filterField = () => screen.getByRole("combobox", { name: "Filter folders" }) as HTMLInputElement;
 
-test("Add project context loads the folders in the location, leaving out the project's own, with the dialog focused", async () => {
-  backend(folderOptions());
-  folderDialog();
-  expect(dialog().open).toBe(true);
-  expect(dialog().tabIndex).toBe(-1);
-  expect(dialog().getAttribute("aria-describedby")).toBe("folder-location");
-  expect(screen.getByRole("heading").textContent).toBe("Add project context");
+test("the tabs switch between Repo and Folder by click and by Left and Right, keeping the typed repository and the list", async () => {
+  contextsBackend();
+  await repoTab();
+  fireEvent.change(repoField(), { target: { value: "acme/half" } });
+  stageRepo("acme/widgets");
+  fireEvent.click(tab("Folder"));
+  expect(tab("Folder").getAttribute("aria-selected")).toBe("true");
+  expect(tab("Repo").getAttribute("aria-selected")).toBe("false");
+  expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("contexts-tab-folder");
+  expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+  expect(options()).toEqual(["widgets", "gadgets", "wonders"]);
+  expect(staged()).toEqual(["acme/widgets (Repo)"]);
+  expect(keyKept(tab("Folder"), "ArrowLeft")).toBe(true);
+  expect(tab("Repo").getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab("Repo"));
+  expect(repoField().value).toBe("");
+  expect(keyKept(tab("Repo"), "ArrowRight")).toBe(true);
+  expect(document.activeElement).toBe(tab("Folder"));
+  expect(keyKept(tab("Folder"), "Enter")).toBe(false);
+  expect(tab("Folder").getAttribute("aria-selected")).toBe("true");
+});
+
+test("the Folder tab loads the folders in the location, leaving out the project's own, with the filter focused", async () => {
+  contextsBackend(folderOptions());
+  contextsDialog({ tab: "folder" });
+  expect(tab("Folder").getAttribute("aria-selected")).toBe("true");
   expect(document.getElementById("folder-location")!.textContent).toBe("Loading folders…");
   expect(await screen.findByText(`Folders in ${LOCATION}`)).toBeTruthy();
   expect(document.getElementById("folder-location")!.className).toBe("muted repo-note");
@@ -344,48 +370,47 @@ test("Add project context loads the folders in the location, leaving out the pro
   expect(screen.getAllByRole("option").map((o) => o.id)).toEqual(["folder-option-0", "folder-option-1", "folder-option-2"]);
   expect(filterField().getAttribute("aria-expanded")).toBe("true");
   expect(filterField().placeholder).toBe("Filter");
-  expect(calls("folder_options")).toEqual([undefined]);
-  // Off the phone the field takes the focus once the folders show.
   expect(document.activeElement).toBe(filterField());
 });
 
-test("on a phone the field does not take the focus, so the keyboard stays down", async () => {
+test("on a phone no field takes the focus, so the keyboard stays down", async () => {
   const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query === "(max-width: 700px)" }) as MediaQueryList);
-  backend(folderOptions());
-  folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
+  contextsBackend();
+  await repoTab();
   expect(document.activeElement).toBe(dialog());
+  fireEvent.click(tab("Folder"));
+  expect(document.activeElement).not.toBe(filterField());
   media.mockRestore();
 });
 
 test("a failed folder list shows its error and no Loading line", async () => {
-  backend({ folder_options: fail("no folders location set") });
-  folderDialog();
+  contextsBackend({ folder_options: fail("no folders location set") });
+  contextsDialog({ tab: "folder" });
   expect((await screen.findByText("no folders location set")).className).toBe("error");
   expect(document.getElementById("folder-location")).toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
 });
 
 test("an empty location says so, with no filter", async () => {
-  backend(folderOptions({ folders: [] }));
-  folderDialog();
+  contextsBackend(folderOptions({ folders: [] }));
+  contextsDialog({ tab: "folder" });
   expect((await screen.findByText(`No folders in ${LOCATION}.`)).className).toBe("muted");
   expect(screen.queryByRole("combobox")).toBeNull();
 });
 
-test("a location whose every folder is already a context says so", async () => {
-  backend(folderOptions({ folders: [folder("harness")] }));
-  folderDialog();
+test("a location whose every folder is a context or on the list says so", async () => {
+  contextsBackend(folderOptions({ folders: [folder("harness"), folder("widgets")] }));
+  await folderTab();
+  fireEvent.click(screen.getByRole("option", { name: "widgets" }));
   expect(
-    (await screen.findByText(`Every folder in ${LOCATION} is already one of this project's project contexts.`)).className,
+    screen.getByText(`Every folder in ${LOCATION} is in this project's context or on the list below.`).className,
   ).toBe("muted repo-note");
   expect(filterField().getAttribute("aria-expanded")).toBe("false");
 });
 
 test("typing filters the folders by name, ignoring case and spaces, and says when none match", async () => {
-  backend(folderOptions());
-  folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
+  contextsBackend();
+  await folderTab();
   fireEvent.change(filterField(), { target: { value: "  W " } });
   expect(options()).toEqual(["widgets", "wonders"]);
   fireEvent.change(filterField(), { target: { value: "zzz" } });
@@ -393,10 +418,9 @@ test("typing filters the folders by name, ignoring case and spaces, and says whe
   expect(screen.getByText("No folders match.").className).toBe("muted repo-note");
 });
 
-test("arrow keys move through the folders, stopping at the last and going back to the field above the first; Enter adds the highlighted one", async () => {
-  backend(folderOptions());
-  const { onAdd } = folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
+test("arrow keys move through the folders, stopping at the last and going back to the field above the first; Enter lists the highlighted one", async () => {
+  contextsBackend();
+  await folderTab();
   const field = filterField();
   const selected = () => screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected"));
   expect(field.getAttribute("aria-activedescendant")).toBeNull();
@@ -415,86 +439,152 @@ test("arrow keys move through the folders, stopping at the last and going back t
   keyKept(field, "ArrowUp");
   expect(field.getAttribute("aria-activedescendant")).toBeNull();
   expect(keyKept(field, "a")).toBe(false);
-  expect(onAdd).not.toHaveBeenCalled();
+  expect(staged()).toEqual([]);
   keyKept(field, "ArrowDown");
   keyKept(field, "ArrowDown");
   expect(keyKept(field, "Enter")).toBe(true);
-  expect(onAdd.mock.calls).toEqual([[`${LOCATION}/gadgets`]]);
+  expect(staged()).toEqual(["gadgets (Folder)"]);
+  expect(options()).toEqual(["widgets", "wonders"]);
 });
 
-test("typing clears the highlight, and Enter adds the only folder left without one", async () => {
-  backend(folderOptions());
-  const { onAdd, onClose } = folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
+test("typing clears the highlight, and Enter lists the only folder left without one", async () => {
+  contextsBackend();
+  await folderTab();
   const field = filterField();
   keyKept(field, "ArrowDown");
   fireEvent.change(field, { target: { value: "gad" } });
   expect(field.getAttribute("aria-activedescendant")).toBeNull();
   expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-selected"))).toEqual(["false"]);
   expect(keyKept(field, "Enter")).toBe(true);
-  expect(onAdd.mock.calls).toEqual([[`${LOCATION}/gadgets`]]);
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(staged()).toEqual(["gadgets (Folder)"]);
 });
 
-test("clicking a folder adds it and closes, keeping the focus in the field on mouse down", async () => {
-  backend(folderOptions());
-  const { onAdd, onClose } = folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
+test("clicking a folder lists it, keeping the focus in the field on mouse down", async () => {
+  contextsBackend();
+  const { onAdd } = await folderTab();
   const wonders = screen.getByRole("option", { name: "wonders" });
   const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
   wonders.dispatchEvent(down);
   expect(down.defaultPrevented).toBe(true);
   fireEvent.click(wonders);
-  expect(onAdd.mock.calls).toEqual([[`${LOCATION}/wonders`]]);
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(staged()).toEqual(["wonders (Folder)"]);
+  expect(screen.getByRole("list", { name: "To add" }).querySelector("li")!.title).toBe(`${LOCATION}/wonders`);
+  expect(onAdd).not.toHaveBeenCalled();
+  expect(dialog().open).toBe(true);
+});
+
+test("Choose folder… lists the folder picked on the Mac, ignores a cancelled pick and one already a context, and shows a failure", async () => {
+  const picks: unknown[] = ["/elsewhere/proj", null, `${LOCATION}/harness`, "/elsewhere/proj", new Error("no window")];
+  contextsBackend({
+    pick_folder: () => {
+      const p = picks.shift();
+      if (p instanceof Error) throw p.message;
+      return p;
+    },
+  });
+  await folderTab();
+  for (let i = 0; i < 4; i++) await act(async () => fireEvent.click(button("Choose folder…")));
+  expect(calls("pick_folder")).toHaveLength(4);
+  expect(staged()).toEqual(["proj (Folder)"]);
+  await act(async () => fireEvent.click(button("Choose folder…")));
+  expect(screen.getByText("no window").className).toBe("error");
+  picks.push(null);
+  await act(async () => fireEvent.click(button("Choose folder…")));
+  expect(screen.queryByText("no window")).toBeNull();
+});
+
+test("the × takes an item off the list, and it shows again among the folders", async () => {
+  contextsBackend();
+  await folderTab();
+  fireEvent.click(screen.getByRole("option", { name: "widgets" }));
+  fireEvent.click(screen.getByRole("option", { name: "gadgets" }));
+  expect(staged()).toEqual(["widgets (Folder)", "gadgets (Folder)"]);
+  const remove = button("Remove widgets from the list");
+  expect(remove.className).toBe("remove");
+  expect(remove.getAttribute("aria-describedby")).toBeNull();
+  fireEvent.click(remove);
+  expect(staged()).toEqual(["gadgets (Folder)"]);
+  expect(options()).toEqual(["widgets", "wonders"]);
+  fireEvent.click(button("Remove gadgets from the list"));
+  expect(screen.getByText("Nothing on the list yet.")).toBeTruthy();
+  expect(button("Add to project").disabled).toBe(true);
+});
+
+test("Add to project adds the whole list in order, showing each item's progress, then closes", async () => {
+  contextsBackend();
+  const progress: { report?: ContextProgress; done?: () => void } = {};
+  const { onAdd, onClose } = await repoTab({
+    onAdd: (_items, onProgress) => new Promise<void>((done) => Object.assign(progress, { report: onProgress, done })),
+  });
+  stageRepo("acme/widgets");
+  fireEvent.click(tab("Folder"));
+  fireEvent.click(screen.getByRole("option", { name: "widgets" }));
+  fireEvent.click(screen.getByRole("option", { name: "gadgets" }));
+  fireEvent.click(button("Add to project"));
+  expect(onAdd.mock.calls[0][0]).toEqual([
+    { kind: "repo", value: "acme/widgets" },
+    { kind: "folder", value: `${LOCATION}/widgets` },
+    { kind: "folder", value: `${LOCATION}/gadgets` },
+  ]);
+  expect(staged()).toEqual(["acme/widgets (Cloning…)", "widgets (Folder)", "gadgets (Folder)"]);
+  expect(button("Adding…").disabled).toBe(true);
+  expect(button("Cancel").disabled).toBe(true);
+  expect(button("Choose folder…").disabled).toBe(true);
+  expect(button("Remove widgets from the list").disabled).toBe(true);
+  expect(filterField().readOnly).toBe(true);
+  expect(escapeKept()).toBe(true);
+  // Nothing more goes on the list while adding.
+  fireEvent.click(screen.getByRole("option", { name: "wonders" }));
+  expect(staged()).toHaveLength(3);
+  act(() => progress.report!(0, null));
+  expect(staged()).toEqual(["acme/widgets (Added)", "widgets (Adding…)", "gadgets (Folder)"]);
+  act(() => progress.report!(1, null));
+  act(() => progress.report!(2, null));
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => progress.done!());
+  expect(onClose).toHaveBeenCalledTimes(1);
   expect(dialog().open).toBe(false);
 });
 
-test("while adding, the field is read-only, Cancel is off, Escape waits and a second pick is ignored; a failure shows its error and clears on the next try", async () => {
-  backend(folderOptions());
-  const adds = [later<string | null>(), later<string | null>()];
-  const replies = [...adds];
-  const { onAdd, onClose } = folderDialog({ onAdd: () => replies.shift()!.promise });
-  await screen.findByText(`Folders in ${LOCATION}`);
-  fireEvent.click(screen.getByRole("option", { name: "widgets" }));
-  expect(filterField().readOnly).toBe(true);
-  expect(button("Cancel").disabled).toBe(true);
-  expect(escapeKept()).toBe(true);
+test("while adding, the repository field is read-only and a typed repository does not go on the list", async () => {
+  contextsBackend();
+  const { field } = await repoTab({ onAdd: () => new Promise(() => {}) });
+  stageRepo("acme/widgets");
+  fireEvent.click(button("Add to project"));
+  expect(field.readOnly).toBe(true);
+  fireEvent.change(field, { target: { value: "acme/gadgets" } });
+  fireEvent.submit(field.form!);
+  expect(staged()).toEqual(["acme/widgets (Cloning…)"]);
+});
+
+test("a failure keeps the dialog open with only the failed items, each showing its error, and the list can be sent again", async () => {
+  contextsBackend();
+  const { onAdd, onClose } = await repoTab({
+    onAdd: async (items, onProgress) => items.forEach((item, i) => onProgress(i, item.value.includes("gadgets") || item.value === "acme/nope" ? `could not add ${item.value}` : null)),
+  });
+  stageRepo("acme/widgets");
+  stageRepo("acme/nope");
+  fireEvent.click(tab("Folder"));
   fireEvent.click(screen.getByRole("option", { name: "gadgets" }));
-  keyKept(filterField(), "ArrowDown");
-  keyKept(filterField(), "Enter");
-  expect(onAdd).toHaveBeenCalledTimes(1);
-  await act(async () => adds[0].resolve("not a git repository"));
-  expect(screen.getByText("not a git repository").className).toBe("error");
-  expect(filterField().readOnly).toBe(false);
+  await act(async () => fireEvent.click(button("Add to project")));
+  expect(onClose).not.toHaveBeenCalled();
+  expect(dialog().open).toBe(true);
+  expect(staged()).toEqual(["acme/nope (Repo)", "gadgets (Folder)"]);
+  const error = screen.getByText("could not add acme/nope");
+  expect(error.className).toBe("error");
+  expect(button("Remove acme/nope from the list").getAttribute("aria-describedby")).toBe(error.id);
+  expect(error.closest("li")!.querySelector(".staged-name")!.textContent).toBe("acme/nope");
+  expect(screen.getByText(`could not add ${LOCATION}/gadgets`)).toBeTruthy();
+  expect(button("Add to project").disabled).toBe(false);
   expect(button("Cancel").disabled).toBe(false);
   expect(escapeKept()).toBe(false);
-  fireEvent.click(screen.getByRole("option", { name: "gadgets" }));
-  expect(screen.queryByText("not a git repository")).toBeNull();
-  await act(async () => adds[1].resolve(null));
-  expect(onAdd.mock.calls).toEqual([[`${LOCATION}/widgets`], [`${LOCATION}/gadgets`]]);
+  // The failed folder is still on the list, so it stays out of the folders.
+  expect(options()).toEqual(["widgets", "wonders"]);
+  fireEvent.click(button("Remove acme/nope from the list"));
+  onAdd.mockImplementation(addAll);
+  await act(async () => fireEvent.click(button("Add to project")));
+  expect(onAdd.mock.calls[1][0]).toEqual([{ kind: "folder", value: `${LOCATION}/gadgets` }]);
   expect(onClose).toHaveBeenCalledTimes(1);
-});
-
-test("Cancel closes, and the focus goes back to the button that opened the dialog", async () => {
-  backend(folderOptions());
-  const { onClose, opener, view } = folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
-  fireEvent.click(button("Cancel"));
-  expect(onClose).toHaveBeenCalledTimes(1);
-  view.unmount();
-  expect(document.activeElement).toBe(opener);
-  opener.remove();
-});
-
-test("the focus stays put on close when the button that opened the dialog is gone", async () => {
-  backend(folderOptions());
-  const { opener, view } = folderDialog();
-  await screen.findByText(`Folders in ${LOCATION}`);
-  opener.remove();
-  const focus = vi.spyOn(opener, "focus");
-  view.unmount();
-  expect(focus).not.toHaveBeenCalled();
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
