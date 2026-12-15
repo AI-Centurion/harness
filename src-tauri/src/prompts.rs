@@ -61,6 +61,11 @@ pub fn harness() -> String {
     std::env::current_exe().map(|e| crate::tmux::shell_quote(&e.to_string_lossy())).unwrap_or_else(|_| "harness".into())
 }
 
+/// The path of this app's executable as it is, for a launchd plist's `ProgramArguments` (the `{{exe}}` placeholder).
+pub fn exe() -> String {
+    std::env::current_exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|_| "harness".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -383,6 +383,9 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE chat_ballots (vote_id INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, choice TEXT NOT NULL,
         UNIQUE (vote_id, login));
     ALTER TABLE chat_messages ADD COLUMN vote_id INTEGER;",
+    // Messages `harness message` left for a conversation, run from outside the app (a launchd or cron job); the app's
+    // queue loop posts each into its conversation and then deletes it (queue.rs `deliver_messages`).
+    "CREATE TABLE pending_messages (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);",
     // Several chats at once (db/shared.rs `Chat`), each with the projects its guests and its Claude may read
     // (`chat_projects`); an invite and a message belong to one chat. An ended chat keeps its row, with `ended_at`, so
     // its id is never given to another. The one chat there was becomes chat 1, if anything was in it, and a vote
@@ -1500,6 +1503,32 @@ pub fn rename_queue_item(conn: &Connection, id: i64, name: &str) -> Result<(), S
     let old = item.description.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| item.text.lines().next().unwrap_or_default().to_string());
     conn.execute(&format!("UPDATE queue_items SET description = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, name]).map_err(err)?;
     add_event(conn, id, "renamed", Some(&old))
+}
+
+/// A message `harness message` left for conversation `item_id`, waiting to be posted into it.
+#[derive(Debug, PartialEq)]
+pub struct PendingMessage {
+    pub id: i64,
+    pub item_id: i64,
+    pub text: String,
+}
+
+/// Leaves `text` for conversation `item_id`, for the app to post into it; returns the row's id.
+pub fn add_pending_message(conn: &Connection, item_id: i64, text: &str) -> Result<i64, String> {
+    conn.execute(&format!("INSERT INTO pending_messages (item_id, text, created_at) VALUES (?1, ?2, {NOW})"), params![item_id, text]).map_err(err)?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// Every message waiting to be posted, oldest first.
+pub fn pending_messages(conn: &Connection) -> Result<Vec<PendingMessage>, String> {
+    let mut stmt = conn.prepare("SELECT id, item_id, text FROM pending_messages ORDER BY id").map_err(err)?;
+    let rows = stmt.query_map([], |r| Ok(PendingMessage { id: r.get(0)?, item_id: r.get(1)?, text: r.get(2)? })).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+
+/// Deletes pending message `id`, once it is posted or its conversation has ended.
+pub fn remove_pending_message(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute("DELETE FROM pending_messages WHERE id = ?1", [id]).map(drop).map_err(err)
 }
 
 /// Adds a note to item `id`'s history; `updated_at` moves so an open item reloads its history.

@@ -134,6 +134,7 @@ function panel(o: Opts = {}) {
     onPrs: vi.fn(),
     onWorker: vi.fn(),
     onEndWorker: vi.fn(),
+    onRenameWorker: vi.fn(async (_w: Worker, _name: string) => null as string | null),
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async () => null),
     onRemoveProjectContext: vi.fn(async () => null),
@@ -180,6 +181,7 @@ function panel(o: Opts = {}) {
         openWorker={o.openWorker}
         onWorker={cb.onWorker}
         onEndWorker={q ? q.endWorker : cb.onEndWorker}
+        onRenameWorker={q ? q.renameWorker : cb.onRenameWorker}
       />
     </ul>
   );
@@ -767,6 +769,62 @@ test("End worker that succeeds keeps the worker off Agents until a later load sh
   await act(async () => landed([queued(1, { state: "checks", worker_pane: null })]));
   expect(screen.queryByText("item 1")).toBeNull();
   expect(screen.getByRole("alert").textContent).toBe("");
+});
+
+const renameButton = (label: string) => screen.queryByRole("button", { name: `Rename the conversation ${label}` });
+const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Conversation name" });
+
+test("Rename shows only on a conversation's row", async () => {
+  panel({ workers: [worker(1, { state: "talking" }), worker(2)] });
+  await settle();
+  expect(renameButton("Worker 1")?.title).toBe("Rename this conversation");
+  expect(renameButton("Worker 2")).toBeNull();
+});
+
+test("Rename names a conversation in place, its row shows the new name, and focus goes back to Rename", async () => {
+  let title = "item 1";
+  backend({
+    list_all_queue: () => [queued(1, { state: "talking", description: title })],
+    rename_queue_item: ({ name }: { name: string }) => void (title = name),
+  });
+  panel({ queue: true });
+  fireEvent.click((await screen.findByRole("button", { name: "Rename the conversation item 1" })) as HTMLElement);
+  expect(nameField().value).toBe("item 1");
+  expect(document.activeElement).toBe(nameField());
+  fireEvent.change(nameField(), { target: { value: "  Daily check " } });
+  fireEvent.keyDown(nameField(), { key: "Enter" });
+  await settle();
+  expect(calls("rename_queue_item")).toEqual([{ id: 1, name: "Daily check" }]);
+  expect(screen.queryByRole("textbox", { name: "Conversation name" })).toBeNull();
+  expect(screen.getByText("Daily check")).toBeTruthy();
+  expect(document.activeElement).toBe(renameButton("Daily check"));
+});
+
+test("Rename that fails keeps the field open with the error and the old name on the row", async () => {
+  backend({
+    list_all_queue: () => [queued(1, { state: "talking" })],
+    rename_queue_item: () => Promise.reject("This item is no longer in the queue."),
+  });
+  panel({ queue: true });
+  fireEvent.click((await screen.findByRole("button", { name: "Rename the conversation item 1" })) as HTMLElement);
+  fireEvent.change(nameField(), { target: { value: "Daily check" } });
+  fireEvent.keyDown(nameField(), { key: "Enter" });
+  await settle();
+  expect(nameField().value).toBe("Daily check");
+  expect(screen.getByText("This item is no longer in the queue.")).toBeTruthy();
+  fireEvent.keyDown(nameField(), { key: "Escape" });
+  expect(screen.getByText("item 1")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("");
+});
+
+test("Escape in the conversation's name field closes it without renaming", async () => {
+  const { onRenameWorker } = panel({ workers: [worker(1, { state: "talking" })] });
+  await settle();
+  fireEvent.click(renameButton("Worker 1")!);
+  fireEvent.change(nameField(), { target: { value: "Other" } });
+  fireEvent.keyDown(nameField(), { key: "Escape" });
+  expect(onRenameWorker).not.toHaveBeenCalled();
+  expect(screen.getByText("Worker 1")).toBeTruthy();
 });
 
 test("collapsed groups give their counts and dots", async () => {

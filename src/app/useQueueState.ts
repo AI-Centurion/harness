@@ -61,6 +61,7 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   set_queue_item_overnight: (a) => setItem(a.id, { overnight: a.on as boolean }),
   set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
   set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),
+  rename_queue_item: (a) => setItem(a.id, { description: a.name as string }),
   move_queue_item: (a) => (data) => ({ ...data, queue: moveBefore(data.queue, a.id, a.before) }),
   move_queue_item_to_project: (a) => (data) => ({ ...setItem(a.id, { project_id: a.project as string })(data), queue: removeItem(a.id)(data).queue }),
   set_queue_paused: (a) => (data) => ({ ...data, paused: a.on as boolean }),
@@ -244,5 +245,13 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const queueCall: QueueCall = (cmd, args) => optimistic.run({ cmd, args, key: busyKey(args), expect: expectedChange(cmd, args) });
   // Ends worker `w`, taking it off the Agents list at once; a failure puts it back and shows in the queue's error line.
   const endWorker = (w: QueueItem) => void optimistic.run({ cmd: "end_agent", args: { pane: w.worker_pane }, key: String(w.id), expect: endWorkerChange(w) });
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker };
+  // Names a conversation; an empty name goes back to the first line of its opening message. Resolves with the error, or
+  // null once it is saved, for the name field to show.
+  const renameWorker = async (w: QueueItem, name: string) => {
+    let error: string | null = null;
+    const args = { id: w.id, name: name.trim() };
+    await optimistic.run({ cmd: "rename_queue_item", args, key: String(w.id), expect: expectedChange("rename_queue_item", args), onError: (e) => (error = e) });
+    return error;
+  };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall, queueBusy: busy, endWorker, renameWorker };
 }

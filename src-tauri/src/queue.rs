@@ -1087,6 +1087,9 @@ fn step(app: &AppHandle) -> Result<(), String> {
             _ => {}
         }
     }
+    if let Err(e) = deliver_messages(app, &live) {
+        eprintln!("queue: could not post the messages left for conversations: {e}");
+    }
     // Paused projects neither start items nor hold lower ones back; their running workers still count toward the limit.
     let stopped = with_db(&db, paused)?;
     let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
@@ -2243,6 +2246,52 @@ fn restart_agents(app: &AppHandle) {
     }
 }
 
+/// What `deliver_messages` does with a message `harness message` left for a conversation.
+#[derive(Debug, PartialEq)]
+enum Delivery<'a> {
+    /// Types it into the conversation's pane (a tmux pane or a `json:` agent).
+    Post(&'a str),
+    /// Keeps it for a later step: the conversation's agent is starting, switching, or not running yet.
+    Wait,
+    /// Deletes it: there is no such conversation, or it has ended.
+    Drop,
+}
+
+/// What to do with a message for conversation `item` (None when the item is gone), given the panes and agents that run
+/// (`live`) and whether the queue leaves the item alone for now (`settling`: starting, or switching to or from a
+/// terminal). A conversation whose agent died is not live until `restart_agents`, which runs first in every `step`, has
+/// resumed it; the message waits until then.
+fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, settling: bool) -> Delivery<'a> {
+    let Some(item) = item.filter(|i| i.state == "talking" && i.archived_at.is_none()) else { return Delivery::Drop };
+    match item.worker_pane.as_deref() {
+        Some(pane) if live.contains(pane) && !settling => Delivery::Post(pane),
+        _ => Delivery::Wait,
+    }
+}
+
+/// Posts each message `harness message` left for a conversation (main.rs) into it, as the user's own message: the way
+/// the app sends one typed in it, without Harness's horse. A message that cannot be posted yet, or whose posting
+/// failed, stays for the next step; one for a conversation that has ended is dropped.
+fn deliver_messages(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
+    let db = app.state::<Db>();
+    for message in with_db(&db, db::pending_messages)? {
+        let item = with_db(&db, |c| db::queue_item(c, message.item_id)).ok();
+        let settling = switching(message.item_id) || STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&message.item_id);
+        match delivery(item.as_ref(), live, settling) {
+            Delivery::Wait => continue,
+            Delivery::Post(pane) => {
+                if let Err(e) = tmux::send(pane, &[], &message.text) {
+                    eprintln!("queue: conversation {}: could not post the message left for it: {e}", message.item_id);
+                    continue;
+                }
+            }
+            Delivery::Drop => eprintln!("queue: item {} is not a running conversation; dropped the message left for it.", message.item_id),
+        }
+        with_db(&db, |c| db::remove_pending_message(c, message.id))?;
+    }
+    Ok(())
+}
+
 /// Whether the disk had less than `LOW_DISK` free at the last `watch_disk`, and when it last cleaned the free slots.
 static DISK: Mutex<(bool, Option<Instant>)> = Mutex::new((false, None));
 
@@ -2468,11 +2517,13 @@ fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Opti
 
 /// The rules a conversation gets after the Settings rules, the project's and the secrets rules: how to talk, and how
 /// to propose a queue item (`harness queue add`, main.rs `queue_add`), and on Fable how to add a cleanup item without
-/// the user (`harness queue cleanup`, main.rs `queue_cleanup`). With `tools`, how to operate Harness for project
-/// `project` through the Harness tools (tools.rs).
-fn conversation_rules(fable: bool, tools: bool, project: &str) -> String {
+/// the user (`harness queue cleanup`, main.rs `queue_cleanup`), and how to have conversation `id` woken on a schedule
+/// (`harness message`, main.rs `message_cli`). With `tools`, how to operate Harness for project `project` through the
+/// Harness tools (tools.rs).
+fn conversation_rules(id: i64, fable: bool, tools: bool, project: &str) -> String {
     let harness = prompts::harness();
-    let mut rules = prompts::fill(prompts::text(include_str!("../../prompts/conversation.md")), &[("harness", &harness)]);
+    let vars = [("harness", harness.as_str()), ("exe", &prompts::exe()), ("id", &id.to_string())];
+    let mut rules = prompts::fill(prompts::text(include_str!("../../prompts/conversation.md")), &vars);
     if tools {
         rules += "\n\n";
         rules += &prompts::fill(prompts::text(include_str!("../../prompts/conversation-harness.md")), &[("project", project)]);
@@ -2528,7 +2579,7 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let name = name_agent(&db, id)?;
 
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
-    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), conversation_rules(id, tmux::MODELS[m] == "fable", app.try_state::<crate::tools::Tools>().is_some(), &project.id).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The conversation has no rules.")?;
     let mut prompt = item.text.trim().to_string();
     if !item.images.is_empty() {

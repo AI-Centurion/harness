@@ -13,3 +13,30 @@ You are in a conversation with the user, started from Harness outside the work q
 
 ## Agents
 - Do not start other agents (with the Agent tool or as an agent team). There are no sub-agents. When you need work done for you, add an item to the queue as in "Proposing a queue item", starting its text with "Needed for item [TN](https://harness.invalid/queue/N):" when it belongs to an item.
+
+## Waking this conversation on a schedule
+- When the user asks for something to be done again later or on a schedule in this conversation (a daily check, a weekly report), do not wait with `sleep`: background commands end when Harness or Claude restarts, and on macOS `sleep` does not count time the Mac is asleep. Set up a launchd job instead (or a cron entry, if the user asks for one) that runs `{{harness}} message {{id}} "<text>"`, where {{id}} is this conversation's number.
+- Harness posts `<text>` into this conversation as if the user had typed it; if the conversation's agent has stopped, Harness starts it again first. If Harness is not running, the message waits until it is. Once the conversation has ended, the command fails and nothing is posted.
+- Write `<text>` as the full instruction you will act on when it arrives, since you may not remember the setup by then.
+- A launchd job is a plist in `~/Library/LaunchAgents/`. `StartCalendarInterval` runs it at a set time, and once the Mac wakes if it was asleep at that time. Every day at 9:00:
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>dev.harness.message.{{id}}.daily-check</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>{{exe}}</string>
+      <string>message</string>
+      <string>{{id}}</string>
+      <string>Run the daily check we set up and post the report here.</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+  </dict>
+  </plist>
+  ```
+
+  Load it with `launchctl bootstrap gui/$(id -u) <plist>`. Tell the user the label and the plist's path, and that `launchctl bootout gui/$(id -u)/<label>`, then deleting the plist, removes it.

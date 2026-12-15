@@ -820,6 +820,13 @@ button.pr-status:hover {
   margin-left: 3px;
 }
 
+/* A conversation's name field, in place of its line: as wide as the row, starting where the line does. */
+.agent-row > .field {
+  flex: 1;
+  min-width: 0;
+  padding-left: 26px; /* .sessions .line's inset */
+}
+
 .agent-row:has(> .line[aria-current="true"]) {
   background: var(--selected);
 }
