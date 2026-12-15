@@ -104,12 +104,14 @@ fn a_line_sent_to_claude_says_who_wrote_it_and_who_sent_it() {
 }
 
 #[test]
-fn the_chat_says_whether_sharing_is_on() {
+fn the_chat_list_says_whether_sharing_is_on() {
     let c = crate::db::open(":memory:").unwrap();
     let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
-    assert!(chat_in(&c, chat).unwrap().sharing);
+    let list = chat_list(&c).unwrap();
+    assert!(list.sharing);
+    assert_eq!(list.chats.iter().map(|ch| ch.id).collect::<Vec<_>>(), [chat]);
     crate::db::set_setting(&c, crate::remote::SHARING, "false").unwrap();
-    assert!(!chat_in(&c, chat).unwrap().sharing);
+    assert!(!chat_list(&c).unwrap().sharing);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-import { CONVERSATION_LINK_EVENT } from "../chat";
+import { CHAT_VIEW_EVENT, type ChatView } from "../chat";
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useRef, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { type ArchivedItem, type ArchiveTarget, phoneLayout, PR_LINK, PR_LINK_EVENT, type Project, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem, type Row, type View } from "../util";
@@ -161,34 +161,42 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
     }
     invoke("open_url", { url }).catch(() => {});
   }
-  // A conversation linked from the chat: the queue item it is the agent of, shown in its project.
-  function openConversationLink(sessionId: string) {
-    const item = allQueue.find((i) => i.worker_session_id === sessionId);
-    if (!item) return;
-    setShowBrief(false);
-    if (item.project_id === selectedId) setBriefId(item.id);
-    else {
-      briefNext.current = item.id;
-      setSelectedId(item.project_id);
-      setView(null);
+  // A pane the chat's Claude opened for everyone in the chat (set_view in tools/chat.rs): a task or archived task by
+  // its number, a project's page or metrics by its id, or a pull request as "<repository folder>#<number>", shown in
+  // the project that has that folder, else in the one shown. A project this window does not have opens nothing.
+  function followChatView({ kind, key }: ChatView) {
+    if (kind === "brief" || kind === "archived") return void openQueueLink(QUEUE_LINK + key);
+    if (kind === "pr") {
+      const at = key.lastIndexOf("#");
+      const cwd = key.slice(0, at);
+      const inside = (f: { path: string }) => cwd === f.path || cwd.startsWith(f.path + "/");
+      const p = active.find((p) => p.project_contexts.some(inside)) ?? selected;
+      if (!p) return;
+      setSelectedId(p.id);
+      setView({ session: "project", pr: Number(key.slice(at + 1)), cwd });
+      return closeQueue();
     }
+    if (!active.some((p) => p.id === key)) return;
+    setSelectedId(key);
+    setView(kind === "metrics" ? { session: "project", metrics: true } : null);
   }
-  // Queue item and pull request links clicked outside App (markdown, the queue, the setup terminal), through openLink.
+  // Queue item and pull request links clicked outside App (markdown, the queue, the setup terminal), through openLink,
+  // and the chat's views.
   const queueLink = useRef(openQueueLink);
   queueLink.current = openQueueLink;
   const prLink = useRef(openPrLink);
   prLink.current = openPrLink;
-  const conversationLink = useRef(openConversationLink);
-  conversationLink.current = openConversationLink;
+  const chatView = useRef(followChatView);
+  chatView.current = followChatView;
   useEffect(() => {
-    const conversationClicked = (e: Event) => conversationLink.current((e as CustomEvent<string>).detail);
+    const viewChanged = (e: Event) => chatView.current((e as CustomEvent<ChatView>).detail);
     const queueClicked = (e: Event) => queueLink.current((e as CustomEvent<string>).detail);
     const prClicked = (e: Event) => void prLink.current((e as CustomEvent<string>).detail);
     addEventListener(QUEUE_LINK_EVENT, queueClicked);
     addEventListener(PR_LINK_EVENT, prClicked);
-    addEventListener(CONVERSATION_LINK_EVENT, conversationClicked);
+    addEventListener(CHAT_VIEW_EVENT, viewChanged);
     return () => {
-      removeEventListener(CONVERSATION_LINK_EVENT, conversationClicked);
+      removeEventListener(CHAT_VIEW_EVENT, viewChanged);
       removeEventListener(QUEUE_LINK_EVENT, queueClicked);
       removeEventListener(PR_LINK_EVENT, prClicked);
     };

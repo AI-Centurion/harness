@@ -215,7 +215,9 @@ pub(crate) fn inside(path: &str, folders: &[String]) -> bool {
 /// Keeps in a `List` command's answer only what guest `login` may read: their chats, the projects in them, and those
 /// projects' queue items. Any other answer is left as it is.
 pub fn filter(c: &Connection, login: &str, cmd: &str, answer: &mut Value) -> Result<(), String> {
-    let Some(rows) = answer.as_array_mut() else { return Ok(()) };
+    // list_chats answers its chats with whether sharing is on (commands/shared.rs `ChatList`).
+    let rows = if cmd == "list_chats" { answer.get_mut("chats") } else { Some(answer) };
+    let Some(rows) = rows.and_then(Value::as_array_mut) else { return Ok(()) };
     match cmd {
         "list_chats" => {
             let chats: Vec<i64> = shared::chats_for_login(c, login)?.into_iter().map(|ch| ch.id).collect();

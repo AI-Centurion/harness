@@ -181,9 +181,12 @@ fn context_folders_are_in_the_order_added() {
 fn a_list_keeps_only_what_the_guest_may_read() {
     let w = world();
     let other = shared::new_chat(&w.c, "About B", std::slice::from_ref(&w.b)).unwrap().id;
-    let mut chats = json!([{ "id": w.chat }, { "id": other }, { "id": "x" }]);
+    let mut chats = json!({ "chats": [{ "id": w.chat }, { "id": other }, { "id": "x" }], "sharing": true });
     filter(&w.c, DANIEL, "list_chats", &mut chats).unwrap();
-    assert_eq!(chats, json!([{ "id": w.chat }]));
+    assert_eq!(chats, json!({ "chats": [{ "id": w.chat }], "sharing": true }));
+    let mut bare = json!([{ "id": other }]);
+    filter(&w.c, DANIEL, "list_chats", &mut bare).unwrap();
+    assert_eq!(bare, json!([{ "id": other }]));
     let mut projects = json!([{ "id": w.a }, { "id": w.b }, {}]);
     filter(&w.c, DANIEL, "list_projects", &mut projects).unwrap();
     assert_eq!(projects, json!([{ "id": w.a }]));

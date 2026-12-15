@@ -1,26 +1,36 @@
 import { expect, test } from "vitest";
-import type { Chat } from "../chat";
-import { CHAT, DEVICES, GUEST_ME, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./shared";
+import type { Chat, ChatInfo, ChatList, ChatMessage } from "../chat";
+import type { Person } from "../sharing";
+import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./shared";
 
 const request = { device: { id: "nNew", login: "will@x.com", name: "wills-iphone-16", os: "iOS" }, ip: "100.88.14.2", access: "asking" as const, asked_at: "2026-12-01 10:00:00" };
 
 test("a scenario's sharing starts as copies, so changing one leaves the fixtures alone", () => {
-  const s = makeShared(OWNER_ME, PEOPLE, DEVICES);
-  s.people[0].invited = false;
+  const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS);
+  s.people[0].invited = true;
   s.devices.paired.pop();
-  expect(PEOPLE[0].invited).toBe(true);
+  s.chats[0].invited.pop();
+  expect(PEOPLE[0].invited).toBe(false);
   expect(DEVICES.paired).toHaveLength(1);
-  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: { paired: [], requests: [] }, chat: { messages: [], holdings: [], invites: [], sharing: true } });
+  expect(CHATS[0].invited).toHaveLength(2);
+  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: { paired: [], requests: [] }, chats: [], sharing: true });
 });
 
-test("invites and their removal change who is invited", () => {
-  const s = makeShared(OWNER_ME, PEOPLE);
+test("a guest reaches the projects of the chats they are invited to, each once", () => {
+  expect(guestProjects(CHATS, GUEST_ME.login)).toEqual(["harness", "api"]);
+  expect(guestProjects(CHATS, "sam@adeptmind.ai")).toEqual([]);
+});
+
+test("invites are per chat: the people list marks those invited to the chat asked about", () => {
+  const s = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
   const answer = sharedAnswers(s);
   expect(answer.whoami({})).toBe(OWNER_ME);
-  answer.invite_people({ people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }] });
-  answer.remove_invite({ login: "daniel@adeptmind.ai" });
-  const invited = (answer.tailnet_people({}) as typeof PEOPLE).filter((p) => p.invited).map((p) => p.name);
-  expect(invited).toEqual(["Priya Shah", "Sam Reid"]);
+  const invited = (chat: number) => (answer.tailnet_people({ chat }) as Person[]).filter((p) => p.invited).map((p) => p.name);
+  answer.invite_people({ chat: 1, people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }, { login: "daniel@adeptmind.ai", name: "Daniel" }] });
+  answer.remove_invite({ chat: 1, login: "priya@adeptmind.ai" });
+  expect(invited(1)).toEqual(["Daniel", "Sam Reid"]);
+  expect(invited(2)).toEqual(["Daniel"]);
+  expect(() => answer.tailnet_people({ chat: 9 })).toThrow("No chat 9: it ended, or was never started.");
 });
 
 test("answers to devices and their removal change the owner's devices", () => {
@@ -33,29 +43,41 @@ test("answers to devices and their removal change the owner's devices", () => {
   expect(answer.device_requests({})).toEqual({ paired: [], requests: [{ ...request, access: "read" }] });
 });
 
-test("the chat lists the people invited, and posts, deliveries and withdrawals change it", () => {
-  const s = makeShared(GUEST_ME, PEOPLE, undefined, CHAT);
-  const answer = sharedAnswers(s);
-  const chat = () => answer.chat_messages({}) as Chat;
-  expect(chat().invites.map((i) => [i.login, i.name])).toEqual([["daniel@adeptmind.ai", "Daniel"], ["priya@adeptmind.ai", "Priya"]]);
-  expect(answer.post_chat({ text: "hello" })).toMatchObject({ id: 6, author: "daniel@adeptmind.ai", name: "Daniel", text: "hello", kind: "message", delivery: null });
-  answer.deliver_to_claude({ kind: "log", key: "s2/t2", name: "Other" });
-  answer.deliver_to_claude({ kind: "log", key: "s2/t2", name: "Other" });
-  answer.deliver_to_claude({ kind: "brief", key: "103", name: "Fix the queue jump" });
-  expect(() => answer.deliver_to_claude({ kind: "brief", key: "103", name: "Fix the queue jump" })).toThrow("Claude has Fix the queue jump as it is already.");
-  expect(chat().holdings.map((h) => h.name)).toEqual(["dark-mode-toggle", "Other", "Fix the queue jump"]);
-  expect(answer.withdraw_delivery({ kind: "log", key: "s2/t2" })).toMatchObject({ kind: "withdrawn", delivery: { kind: "log", name: "Other" } });
-  expect(() => answer.withdraw_delivery({ kind: "log", key: "s2/t2" })).toThrow("Claude has nothing of that pane.");
-  expect(chat().messages.map((m) => m.kind).slice(5)).toEqual(["message", "delivery", "delivery", "delivery", "withdrawn"]);
-  expect(answer.send_chat_to_claude({ id: 3, pane: "%3" })).toBeUndefined();
-  expect(CHAT.messages).toHaveLength(5);
+test("the owner lists every chat, a guest only theirs", () => {
+  const ids = (me: typeof OWNER_ME) => (sharedAnswers(makeShared(me, PEOPLE, undefined, CHATS)).list_chats({}) as ChatList).chats.map((c) => c.id);
+  expect(ids(OWNER_ME)).toEqual([1, 2, 3]);
+  expect(ids(GUEST_ME)).toEqual([1, 2]);
+  expect((sharedAnswers(makeShared(OWNER_ME)).list_chats({}) as ChatList).sharing).toBe(true);
 });
 
-test("ending the chat empties it and takes back every invite", () => {
-  const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHAT);
+test("a new chat takes the title given, or Chat and its number, and the projects picked; its context can change", () => {
+  const s = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
   const answer = sharedAnswers(s);
-  expect(answer.end_chat({})).toBeUndefined();
-  expect(answer.chat_messages({})).toEqual({ messages: [], holdings: [], invites: [], sharing: true });
-  expect(s.devices.paired).toHaveLength(1);
-  expect(CHAT.messages).toHaveLength(5);
+  expect(answer.new_chat({ title: " Pricing ", projects: ["api"] })).toMatchObject({ id: 4, title: "Pricing", projects: ["api"] });
+  expect(answer.new_chat({ title: "", projects: [] })).toMatchObject({ id: 5, title: "Chat 5" });
+  expect(sharedAnswers(makeShared(OWNER_ME)).new_chat({ title: "", projects: [] })).toMatchObject({ id: 1, title: "Chat 1" });
+  expect((answer.set_chat_context({ chat: 5, projects: ["site", "api"] }) as ChatInfo).projects).toEqual(["site", "api"]);
+  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.title)).toEqual(["Queue jump", "Billing launch", "Site copy", "Pricing", "Chat 5"]);
+});
+
+test("each chat has its own messages and invites, and a post goes to the chat named", () => {
+  const s = makeShared(GUEST_ME, PEOPLE, undefined, CHATS);
+  const answer = sharedAnswers(s);
+  const chat = (id: number) => answer.chat_messages({ chat: id }) as Chat;
+  expect(chat(1).invites.map((i) => [i.login, i.name])).toEqual([["daniel@adeptmind.ai", "Daniel"], ["priya@adeptmind.ai", "Priya"]]);
+  expect(chat(2).messages).toHaveLength(1);
+  expect(answer.post_chat({ chat: 2, text: "hello" })).toMatchObject({ id: 6, chat_id: 2, author: "daniel@adeptmind.ai", name: "Daniel", text: "hello", kind: "message" });
+  expect(chat(2).messages.map((m: ChatMessage) => m.text)).toEqual(["@Claude which pull requests in the billing API are still open?", "hello"]);
+  expect(chat(1).messages).toHaveLength(4);
+  expect(answer.send_chat_to_claude({ id: 2, pane: "%3" })).toBeUndefined();
+  expect(CHATS[1].messages).toHaveLength(1);
+});
+
+test("ending a chat removes it and leaves the others", () => {
+  const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS);
+  const answer = sharedAnswers(s);
+  expect(answer.end_chat({ chat: 1 })).toBeUndefined();
+  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.id)).toEqual([2, 3]);
+  expect(() => answer.chat_messages({ chat: 1 })).toThrow("No chat 1");
+  expect(CHATS).toHaveLength(3);
 });

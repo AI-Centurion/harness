@@ -1,9 +1,9 @@
 // The fixture sets the mock back end (src/mock/ipc.ts) answers from, one per scenario, picked by `?scenario=` in the
-// address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to read it.
+// address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to two of its chats.
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { ACCOUNTS, compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
-import { CHAT, DEVICES, GUEST_ME, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
+import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
   name: ScenarioName;
@@ -135,10 +135,18 @@ const sessions: Session[] = [
 
 const logs = { "sid-dark-mode-toggle": compactedLog };
 
-const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHAT) };
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS) };
 const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
-const guest: Scenario = { ...busy, name: "guest", shared: makeShared(GUEST_ME, PEOPLE, undefined, CHAT) };
+// The back end answers a guest with only the projects of their chats, and those projects' items (guest.rs).
+const reach = guestProjects(CHATS, GUEST_ME.login);
+const guest: Scenario = {
+  ...busy,
+  name: "guest",
+  projects: projects.filter((p) => reach.includes(p.id)),
+  items: items.filter((i) => reach.includes(i.project_id)),
+  shared: makeShared(GUEST_ME, PEOPLE, undefined, CHATS),
+};
 const byName: Record<ScenarioName, Scenario> = { "busy-queue": busy, empty, offline, guest };
 
 // The scenario `?scenario=` names in `search` (a page address's query string); busy-queue when it names none or an

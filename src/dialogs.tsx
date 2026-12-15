@@ -4,6 +4,7 @@ import { type Account, baseName, type Folder, type Project, type Session, useDra
 import { SettingsForm } from "./settings";
 import { type DirEntry, useDir } from "./files";
 import { type DeviceRequest, type Devices, type Person, type Whoami, asking, lastSeen, matching, useDevices } from "./sharing";
+import type { ChatInfo, ChatProject } from "./chat";
 
 export function ConnectDialog({
   sessions,
@@ -949,15 +950,15 @@ function PersonRow({ person, busy, onClick }: { person: Person; busy: boolean; o
   );
 }
 
-// Lets the owner give people on the tailnet read access, and take it back. Each change applies at once.
-export function InviteDialog({ onClose }: { onClose: () => void }) {
+// Lets the owner invite people on the tailnet to `chat`, and take the invite back. Each change applies at once.
+export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => invoke<Person[]>("tailnet_people").then(setPeople, (e) => (setPeople([]), setError(String(e))));
+  const load = () => invoke<Person[]>("tailnet_people", { chat: chat.id }).then(setPeople, (e) => (setPeople([]), setError(String(e))));
   useEffect(() => {
     dialog.current?.showModal();
     load();
@@ -974,17 +975,17 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     }
     setBusy(false);
   }
-  const invite = (list: Person[]) => change(invoke("invite_people", { people: list.map(({ login, name }) => ({ login, name })) }));
-  const remove = (p: Person) => change(invoke("remove_invite", { login: p.login }));
+  const invite = (list: Person[]) => change(invoke("invite_people", { chat: chat.id, people: list.map(({ login, name }) => ({ login, name })) }));
+  const remove = (p: Person) => change(invoke("remove_invite", { chat: chat.id, login: p.login }));
 
   const invited = (people ?? []).filter((p) => p.invited);
   const others = matching((people ?? []).filter((p) => !p.invited), query);
   return (
     <dialog ref={dialog} className="connect invite" aria-labelledby="invite-title" onClose={onClose}>
-      <h2 id="invite-title">Invite people to read Harness</h2>
+      <h2 id="invite-title">Invite people to {chat.title}</h2>
       <p>
-        People on your Tailscale network. Everyone you invite gets read access to all of Harness on this Mac and joins
-        the chat panel. Only you can message Claude.
+        People on your Tailscale network. Everyone you invite joins this chat and can read the projects in it, and
+        nothing else in Harness. They can ask the chat's Claude; only you can message the Claude sessions in a project.
       </p>
       <h3>Invited · read access</h3>
       {invited.length ? (
@@ -1022,6 +1023,63 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
           Done
         </button>
       </div>
+    </dialog>
+  );
+}
+
+// Picks the projects a chat is about: for `chat`, changing its projects; with no chat, starting one with a title.
+// `start`: the projects ticked on opening. The chat's Claude, and the people invited to it, read only these projects.
+export function ChatContextDialog({ chat, projects, start, onDone, onClose }: { chat: ChatInfo | null; projects: ChatProject[]; start: string[]; onDone: (chat: ChatInfo) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [title, setTitle] = useState("");
+  const [picked, setPicked] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  // Kept in the order the projects are listed.
+  const toggle = (id: string, on: boolean) => setPicked(projects.map((p) => p.id).filter((p) => (p === id ? on : picked.includes(p))));
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const done = await (chat ? invoke<ChatInfo>("set_chat_context", { chat: chat.id, projects: picked }) : invoke<ChatInfo>("new_chat", { title, projects: picked }));
+      onDone(done);
+      dialog.current?.close();
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog ref={dialog} className="connect" aria-labelledby="chat-context-title" onClose={onClose}>
+      <form onSubmit={save}>
+        <h2 id="chat-context-title">{chat ? `Projects in ${chat.title}` : "New chat"}</h2>
+        <p>This chat's Claude, and the people you invite to it, read only the projects you pick here.</p>
+        {!chat && (
+          <div className="settings-row">
+            <input aria-label="Title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+        )}
+        <ul className="list chat-context-list">
+          {projects.map((p) => (
+            <li key={p.id}>
+              <label>
+                <input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} /> {p.name}
+              </label>
+            </li>
+          ))}
+          {!projects.length && <li className="muted">No projects yet.</li>}
+        </ul>
+        {error && <p className="error">{error}</p>}
+        <div className="settings-row settings-actions">
+          <button type="button" className="close" disabled={busy} onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
+          <button className="close" data-primary disabled={busy}>
+            {chat ? "Save" : "Start chat"}
+          </button>
+        </div>
+      </form>
     </dialog>
   );
 }

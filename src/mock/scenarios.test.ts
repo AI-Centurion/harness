@@ -21,9 +21,13 @@ test("offline is empty and fails every command; empty selects no project", () =>
   expect(scenarioFrom("?scenario=empty")).toMatchObject({ offline: false, projects: [], selected: null });
 });
 
-test("guest is busy-queue seen by someone invited to read it", () => {
+test("guest is busy-queue as someone invited to two chats sees it: only those chats' projects and their items", () => {
   const guest = scenarioFrom("?scenario=guest");
-  expect(guest.items).toBe(scenarioFrom("").items);
-  expect(guest.shared.me.access).toBe("read");
-  expect(scenarioFrom("").shared.me.access).toBe("full");
+  const busy = scenarioFrom("");
+  expect(guest.projects.map((p) => p.id)).toEqual(["harness", "api"]);
+  expect(guest.items.length).toBeGreaterThan(0);
+  expect(guest.items.every((i) => ["harness", "api"].includes(i.project_id))).toBe(true);
+  expect(guest.items.length).toBeLessThan(busy.items.length);
+  expect(guest.shared.me.access).toBe("guest");
+  expect(busy.shared.me.access).toBe("full");
 });

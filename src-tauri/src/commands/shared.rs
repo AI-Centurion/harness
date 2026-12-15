@@ -165,10 +165,21 @@ pub(crate) fn remove_device(db: State<Db>, id: String) -> Result<(), String> {
     })
 }
 
+/// The chats that have not ended, and whether sharing is on (remote.rs), which shows the chats to the owner.
+#[derive(Debug, Serialize)]
+pub(crate) struct ChatList {
+    chats: Vec<shared::Chat>,
+    sharing: bool,
+}
+
 /// The chats that have not ended. A guest gets only theirs (guest.rs `filter`); the owner's devices get every one.
 #[tauri::command(async)]
-pub(crate) fn list_chats(db: State<Db>) -> Result<Vec<shared::Chat>, String> {
-    with_db(&db, shared::chats)
+pub(crate) fn list_chats(db: State<Db>) -> Result<ChatList, String> {
+    with_db(&db, chat_list)
+}
+
+fn chat_list(c: &Connection) -> Result<ChatList, String> {
+    Ok(ChatList { chats: shared::chats(c)?, sharing: crate::remote::sharing_on(c)? })
 }
 
 /// Starts a chat about `projects`, titled `title` (or "Chat <id>" when blank). The owner's only (access.rs: Write).
@@ -211,14 +222,12 @@ fn known_projects(c: &Connection, projects: &[String]) -> Result<Vec<String>, St
     Ok(projects.to_vec())
 }
 
-/// Chat `chat` with its messages, the people invited to it, and whether sharing is on (remote.rs), which shows the
-/// chats to the owner.
+/// Chat `chat` with its messages and the people invited to it.
 #[derive(Debug, Serialize)]
 pub(crate) struct ChatState {
     chat: shared::Chat,
     messages: Vec<ChatMessage>,
     invites: Vec<shared::Invite>,
-    sharing: bool,
 }
 
 #[tauri::command(async)]
@@ -231,7 +240,6 @@ fn chat_in(c: &Connection, chat: i64) -> Result<ChatState, String> {
         chat: shared::open_chat(c, chat)?,
         messages: shared::chat(c, chat)?,
         invites: shared::invites(c, chat)?,
-        sharing: crate::remote::sharing_on(c)?,
     })
 }
 
