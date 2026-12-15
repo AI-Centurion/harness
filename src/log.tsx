@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, poll, UNREACHABLE } from "./transport";
 import { type Asked, confirmCold, onDesktop, useDraft, useSavedScroll } from "./util";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
@@ -10,6 +10,7 @@ import { isReadOnly, useMe } from "./sharing";
 import { ReadOnlyNote } from "./readonly";
 import { MicButton, useDictation } from "./dictation";
 import { logKey, useShowPane } from "./chat";
+import { appendPage, type LoadedLog, type LogPage, openLog, prependPage, shownEntries } from "./logPage";
 
 // The agent a LogView shows: a queue worker, or the assistant.
 type LogAgent = {
@@ -35,7 +36,6 @@ export type Entry = { key: string; time: string | null } & (
   | { kind: "text"; text: string }
   | { kind: "tool"; name: string; arg: string; diff?: Hunk[]; result?: string }
   | { kind: "answered"; questions: { header: string; question: string; answer: string }[] }
-  | { kind: "gap" }
   | { kind: "interrupted" }
   // Claude Code compacted the conversation here: the agent goes on from a summary of the rows above.
   | { kind: "compacted" }
@@ -91,7 +91,7 @@ const LOCKED_MESSAGE = "Answer or dismiss the question above before you continue
 // A step box's letter: the tool's initial, and E for every kind of edit.
 const toolMark = (name: string) => (TOOL_FAMILY[name] === "edit" ? "E" : toolName(name)[0]);
 
-// An entry's content never changes under its key, so a refresh re-parses only new entries. `newest`: the log's last
+// An entry is a new object only when its row changes (logPage.ts), so a refresh re-parses only those. `newest`: the log's last
 // tool call, the only one whose edit shows its diff; earlier edits stay one line. `agentName`: the agent's own name,
 // shown above each of its replies when it has one.
 const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: Entry; newest?: boolean; agentName?: string | null }) {
@@ -133,14 +133,12 @@ const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: Entry; ne
           ))}
         </div>
       );
-    case "gap":
-      return <div className="log-gap">…</div>;
     case "interrupted":
       return <div className="log-gap">Stopped</div>;
     case "compacted":
       return <div className="log-gap log-compacted">Conversation compacted</div>;
   }
-}, (a, b) => a.e.key === b.e.key && a.newest === b.newest && a.agentName === b.agentName);
+}, (a, b) => a.e === b.e && a.newest === b.newest && a.agentName === b.agentName);
 
 // A research agent's task: the user's question first, then the rest of its brief.
 const Question = memo(function Question({ text }: { text: string }) {
@@ -298,10 +296,12 @@ function LogView({
   const draft = useRef("");
   const pictures = useImages(box, project, `log:${sessionId}`);
   const dictation = useDictation(box, text, setText, setSendError, sessionId);
-  const [log, setLog] = useState<Entry[] | null>(null);
+  const [loaded, setLoaded] = useState<LoadedLog | null>(null);
+  const log = useMemo(() => loaded && shownEntries(loaded), [loaded]);
   const [error, setError] = useState<string | null>(null);
-  // The log's length when Escape stopped the agent: hides the spinner until a message is sent after it.
-  const [stopped, setStopped] = useState<number | null>(null);
+  // The key of the log's last entry when Escape stopped the agent ("" for none): hides the spinner until a message is
+  // sent after it.
+  const [stopped, setStopped] = useState<string | null>(null);
   // shortcut: same localStorage store as the selection.
   const [times, setTimes] = useState<boolean>(() => JSON.parse(localStorage.getItem(TIMESTAMPS_KEY) ?? "false"));
   const [trail, setTrail] = useTrail(project, `log:${sessionId}`);
@@ -354,22 +354,33 @@ function LogView({
   useEffect(() => {
     // The Assistant before its first message: no transcript yet.
     if (!transcript) {
-      setLog(null);
+      setLoaded(null);
       return;
     }
+    const source = logKey(sessionId, transcript);
     let stopped = false;
-    const load = () =>
+    // Where the last read ended; null until the log is opened.
+    let end: number | null = null;
+    let reading = false;
+    const load = () => {
+      if (reading) return;
+      reading = true;
+      const after = end;
       // The pane shows a call running seconds before Claude Code writes it to the transcript.
-      poll<Entry[]>("transcript_log", { sessionId, transcript, pane: agent.pane ?? null }).then(
-        (l) => {
-          if (!stopped) {
-            setLog(l);
+      poll<LogPage>("transcript_log", { sessionId, transcript, pane: agent.pane ?? null, ...(after === null ? {} : { after }) })
+        .then(
+          (page) => {
+            if (stopped) return;
+            end = page.end;
+            // A page that does not start where the last ended opened the transcript again, as one written over.
+            setLoaded((old) => (old?.source === source && page.start === after ? appendPage(old, page) : openLog(source, page)));
             setError(null);
-          }
-        },
-        // As usePoll: the phone keeps the last log while the Mac cannot be reached.
-        (e) => !stopped && e !== UNREACHABLE && setError(String(e)),
-      );
+          },
+          // As usePoll: the phone keeps the last log while the Mac cannot be reached.
+          (e) => !stopped && e !== UNREACHABLE && setError(String(e)),
+        )
+        .finally(() => (reading = false));
+    };
     load();
     const timer = setInterval(load, 1000);
     return () => {
@@ -378,13 +389,14 @@ function LogView({
     };
   }, [sessionId, transcript, agent.pane]);
 
-  // A research agent's first row is its question.
+  // A research agent's first row is its question, once the log reaches the transcript's start.
+  const atStart = loaded?.start === 0;
   const research = agent.name.startsWith("research-") || !!assistant || !!conversation;
   // A conversation is always passed working: derive it from the log: working until the agent's text arrives.
   const last = log?.[log.length - 1]?.kind;
   const working =
     (conversation ? last !== undefined && last !== "text" && last !== "interrupted" : agent.working) &&
-    (stopped === null || !!log?.slice(stopped).some((e) => e.kind === "message"));
+    (stopped === null || !!log?.slice(log.findIndex((e) => e.key === stopped) + 1).some((e) => e.kind === "message"));
   // What was sent to the agent, oldest first, for Up/Down and for Escape to put back.
   const sentMessages = () => (log ?? []).flatMap((x) => (x.kind === "task" || x.kind === "message" ? [x.text] : []));
   const who = assistant ? "Meta" : "the agent";
@@ -409,6 +421,35 @@ function LogView({
   useEffect(() => {
     if (atBottom.current && el.current) el.current.scrollTop = el.current.scrollHeight;
   }, [log]);
+  // The log's top loads the page before it. Its height and scroll before the earlier rows go in, so they go in above
+  // what the reader sees.
+  const older = useRef<{ height: number; top: number } | null>(null);
+  const loadingOlder = useRef(false);
+  const loadOlder = () => {
+    const p = el.current;
+    if (!loaded?.start || !p || loadingOlder.current) return;
+    loadingOlder.current = true;
+    const { source, start } = loaded;
+    poll<LogPage>("transcript_log", { sessionId, transcript, before: start })
+      .then(
+        (page) =>
+          setLoaded((old) => {
+            // Another transcript, or the same opened again, since.
+            if (old?.source !== source || old.start !== start) return old;
+            older.current = { height: p.scrollHeight, top: p.scrollTop };
+            return prependPage(old, page);
+          }),
+        (e) => e !== UNREACHABLE && setError(String(e)),
+      )
+      .finally(() => (loadingOlder.current = false));
+  };
+  useLayoutEffect(() => {
+    const p = el.current;
+    if (older.current && p) p.scrollTop = older.current.top + p.scrollHeight - older.current.height;
+    older.current = null;
+    // Rows too few to scroll give no top to reach: load the page before them now.
+    if (p?.clientHeight && p.scrollHeight <= p.clientHeight) loadOlder();
+  }, [loaded]);
   // The field growing, or a phone's keyboard opening, shortens the log from below: scroll it by as much, so the
   // lines above the field stay where they were, and one at its end stays there. New lines, or a row growing as it
   // draws, make its content taller: one following them is put back at the end.
@@ -491,7 +532,7 @@ function LogView({
     if ((e.target as Element).closest("dialog, [role=menu]")) return;
     e.preventDefault();
     setSendError(null);
-    setStopped(log?.length ?? 0);
+    setStopped(loaded?.entries[loaded.entries.length - 1]?.key ?? "");
     const message = sentMessages().pop();
     invoke("interrupt_pane", { pane }).then(
       () => {
@@ -599,6 +640,7 @@ function LogView({
             const p = e.currentTarget;
             if (p.scrollHeight - p.scrollTop - p.clientHeight < 8) atBottom.current = true;
             else if (userScroll.byUser()) atBottom.current = false;
+            if (p.scrollTop < 8) loadOlder();
           }}
         >
           {/* The content, watched for growing as new lines arrive. */}
@@ -619,7 +661,7 @@ function LogView({
                     </div>
                   ) : null;
                 const copy =
-                  e.kind === "gap" || e.kind === "interrupted" || e.kind === "compacted" ? null
+                  e.kind === "interrupted" || e.kind === "compacted" ? null
                   : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
                   : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
                   : e.text;
@@ -627,7 +669,7 @@ function LogView({
                   <div key={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
                     <CopyBox text={copy}>
-                      {research && !assistant && !conversation && i === 0 && (e.kind === "task" || e.kind === "message") ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
+                      {research && !assistant && !conversation && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
                     </CopyBox>
                   </div>
                 );
