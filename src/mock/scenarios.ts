@@ -89,7 +89,7 @@ const items: QueueItem[] = [
   item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
   item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
   item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
-  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal" }),
+  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal", agent_previews: ["http://127.0.0.1:8767"] }),
   item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6" }),
 ];
 
@@ -130,7 +130,7 @@ const trees: Record<string, Repo["worktrees"]> = {
 };
 
 const sessions: Session[] = [
-  makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
+  makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api", previews: ["http://localhost:5173/"] }),
 ];
 
 const logs = { "sid-dark-mode-toggle": compactedLog };

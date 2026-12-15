@@ -68,6 +68,8 @@ With no command, opens the Harness app. Commands:
   queue add <file>                             Propose the file's text as a queue item of this conversation's project.
   queue cleanup <file>                         Add the file's text to this project's queue as a chore.
   item tick <number> \"<box text>\"             Tick the one box in queue item <number>'s brief whose text matches.
+  preview <task-id> <url>                      Show <url> on this agent's row while background task <task-id> runs:
+                                               something left running for the user to look at, not work the agent waits on.
   worktree <branch>                            Take a working tree of this repository with the branch checked out; prints its path.
                                                Waits up to 9 minutes for one to be free; run it again if it is still waiting.
   worktree                                     For a queue worker: print its working tree, or take one with its branch checked out
@@ -120,6 +122,18 @@ fn main() {
         if let Err(e) = item_tick(&args[3..]) {
             eprintln!("{e}");
             std::process::exit(1);
+        }
+        return;
+    }
+    // An agent declaring a background task it left running for the user (default-rules.md); Harness reads the call from
+    // the transcript (sessions.rs `BackgroundTasks`). No window then.
+    if args.get(1).is_some_and(|a| a == "preview") {
+        match sessions::preview_cli(&args[2..]) {
+            Ok(confirmation) => println!("{confirmation}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
         }
         return;
     }

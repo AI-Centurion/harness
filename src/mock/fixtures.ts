@@ -44,6 +44,7 @@ export const makeSession = (bridge: string, over: Partial<Session> = {}): Sessio
   tmuxSession: null,
   tmuxPane: null,
   fable: false,
+  previews: [],
   ...over,
 });
 
@@ -72,6 +73,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   agent_asked: null,
   agent_tokens: null,
   agent_context_window: null,
+  agent_previews: [],
   worker_pane: null,
   agent_kind: null,
   agent_folder: null,
