@@ -294,6 +294,85 @@ const MIGRATIONS: &[&str] = &[
             conversation, by_name, entries, last_time, text, at, revoked_at FROM chat_deliveries;
     DROP TABLE chat_deliveries;
     ALTER TABLE chat_deliveries_new RENAME TO chat_deliveries;",
+    // A deleted project's queue items stay, archived (`delete_project`), so `project_id` no longer references
+    // `projects`: the foreign key made deleting any project that ever had an item fail. Dropping the table drops its
+    // triggers, so they are made again as they were.
+    "CREATE TABLE queue_items_new (
+        id INTEGER PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        text TEXT NOT NULL,
+        images TEXT NOT NULL,
+        description TEXT,
+        persona TEXT,
+        model TEXT,
+        model_reason TEXT,
+        size TEXT,
+        run_when TEXT NOT NULL DEFAULT 'now',
+        overlaps TEXT NOT NULL DEFAULT '[]',
+        note TEXT,
+        triager_session_id TEXT,
+        error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        worker_pane TEXT,
+        worker_session_id TEXT,
+        branch TEXT,
+        worktree TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        worker_report TEXT,
+        kind TEXT,
+        pr_number INTEGER,
+        pr_url TEXT,
+        pr_folder TEXT,
+        checks_head TEXT,
+        pr_failure TEXT,
+        category TEXT,
+        verdict TEXT,
+        verdict_reason TEXT,
+        added_by TEXT,
+        overnight INTEGER NOT NULL DEFAULT 0,
+        merged_prs TEXT,
+        archived_at TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0,
+        mode TEXT,
+        group_id INTEGER,
+        parent_id INTEGER,
+        spawn_type TEXT,
+        spawn_kind TEXT,
+        agent_kind TEXT,
+        agent_folder TEXT,
+        name TEXT,
+        agent_written INTEGER NOT NULL DEFAULT 0,
+        waiting TEXT,
+        waiting_since INTEGER,
+        clarify TEXT,
+        paused INTEGER NOT NULL DEFAULT 0,
+        agent_number INTEGER,
+        hold_after_triage INTEGER NOT NULL DEFAULT 0,
+        taken_tree TEXT,
+        agent_name TEXT
+    );
+    INSERT INTO queue_items_new SELECT * FROM queue_items;
+    DROP TABLE queue_items;
+    ALTER TABLE queue_items_new RENAME TO queue_items;
+    CREATE TRIGGER queue_items_archived BEFORE UPDATE OF state ON queue_items
+        WHEN OLD.archived_at IS NOT NULL AND NEW.state IS NOT OLD.state BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TRIGGER queue_events_created AFTER INSERT ON queue_items BEGIN
+        INSERT INTO queue_events VALUES (NEW.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'created', NULL),
+            (NEW.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NEW.state, NULL);
+    END;
+    CREATE TRIGGER queue_events_state AFTER UPDATE OF state ON queue_items WHEN NEW.state IS NOT OLD.state BEGIN
+        INSERT INTO queue_events VALUES (NEW.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NEW.state, NULL);
+    END;
+    CREATE TRIGGER queue_events_archived AFTER UPDATE OF archived_at ON queue_items
+        WHEN OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL BEGIN
+        INSERT INTO queue_events VALUES (NEW.id, NEW.archived_at, 'archived', NULL);
+    END;
+    CREATE TRIGGER queue_items_group AFTER INSERT ON queue_items WHEN NEW.group_id IS NULL BEGIN
+        UPDATE queue_items SET group_id = NEW.id WHERE id = NEW.id;
+    END;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";

@@ -952,14 +952,20 @@ fn a_taken_tree_leaves_the_task_and_is_recorded_on_it() {
     assert_eq!((item.worktree.as_deref(), item.taken_tree), (Some("/wt-3-odd-yak"), None));
 }
 
-#[test]
-fn deliveries_made_before_panes_had_kinds_become_log_deliveries() {
-    let mut conn = Connection::open_in_memory().unwrap();
-    let before = MIGRATIONS.len() - 1;
+/// A database brought up to just before the migration containing `marker`.
+fn migrated_until(marker: &str) -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    let before = MIGRATIONS.iter().position(|sql| sql.contains(marker)).unwrap();
     for sql in &MIGRATIONS[..before] {
         conn.execute_batch(sql).unwrap();
     }
     conn.pragma_update(None, "user_version", before as i64).unwrap();
+    conn
+}
+
+#[test]
+fn deliveries_made_before_panes_had_kinds_become_log_deliveries() {
+    let mut conn = migrated_until("CREATE TABLE chat_deliveries_new");
     conn.execute_batch(
         "INSERT INTO chat_deliveries (id, session_id, transcript, conversation, by_name, entries, last_time, text, at, revoked_at)
          VALUES (4, 's1', 's1', 'Queue jump', 'Will', 3, '10:48', 'log', '10:49', NULL),
@@ -981,4 +987,38 @@ fn deliveries_made_before_panes_had_kinds_become_log_deliveries() {
             (9, "log".into(), "s2/sub".into(), "Helper".into(), None, Some("11:05".into())),
         ]
     );
+}
+
+#[test]
+fn a_deleted_projects_queue_items_stay_archived_as_discarded() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    delete_project(&conn, &p.id).unwrap();
+    let projects: i64 = conn.query_row("SELECT COUNT(*) FROM projects WHERE id = ?1", [&p.id], |r| r.get(0)).unwrap();
+    assert_eq!(projects, 0);
+    let item = archived_item(&conn, id).unwrap();
+    assert_eq!((item.project_id.as_str(), item.deleted), (p.id.as_str(), true));
+}
+
+#[test]
+fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
+    let mut conn = migrated_until("CREATE TABLE queue_items_new");
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    conn.execute("UPDATE queue_items SET agent_name = 'odd-yak', paused = 1 WHERE id = ?1", [id]).unwrap();
+    let before = read_item(&conn, id).unwrap();
+    migrate(&mut conn).unwrap();
+    let after = read_item(&conn, id).unwrap();
+    assert_eq!(after, before);
+    let sql: String = conn.query_row("SELECT sql FROM sqlite_master WHERE name = 'queue_items'", [], |r| r.get(0)).unwrap();
+    assert!(!sql.contains("REFERENCES"));
+    let triggers: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'queue_items' ORDER BY name")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(triggers, ["queue_events_archived", "queue_events_created", "queue_events_state", "queue_items_archived", "queue_items_group"]);
 }

@@ -108,8 +108,8 @@ export type ChatPerson = { login: string; name: string; note: string; tone: stri
 
 // Everyone in the chat but Claude: the owner, then the people invited.
 export function chatPeople(me: Whoami, invites: Invite[]): ChatPerson[] {
-  const host = { login: "owner", name: ownerName(me), note: isReadOnly(me) ? "host" : "you", tone: "owner" };
-  const guests = invites.map((i) => ({ login: i.login, name: i.name, note: i.login === me.login ? "you · read access" : "read access", tone: tone(i.login, invites) }));
+  const host = { login: "owner", name: ownerName(me), note: "host", tone: "owner" };
+  const guests = invites.map((i) => ({ login: i.login, name: i.name, note: "", tone: tone(i.login, invites) }));
   return [host, ...guests];
 }
 
@@ -249,9 +249,10 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
         {open && (
           <>
             <ul className="chat-people">
-              {people.map((p) => (
+              {people.filter((p) => p.login !== me.login).map((p) => (
                 <li key={p.login} className={`chat-chip tone-${p.tone}`}>
-                  {p.name} <span>{p.note}</span>
+                  {p.name}
+                  {p.note && <span> {p.note}</span>}
                 </li>
               ))}
               <li className="chat-chip tone-claude">Claude</li>

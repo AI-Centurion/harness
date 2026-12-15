@@ -106,7 +106,6 @@
   flex-direction: column;
   height: 50%;
   min-height: 120px;
-  margin-top: auto;
   border-top: 1px solid var(--border);
   background: var(--bg);
   font-size: 13px;
@@ -156,7 +155,9 @@ body.resizing:has(.resize-handle.bottom:active) {
 
 .chat[data-open="false"] .chat-head {
   align-items: center;
-  padding: 4px 12px;
+  box-sizing: border-box;
+  min-height: var(--queue-bar-h);
+  padding: 0 12px;
 }
 
 .chat[data-open="false"] .chat-head h2 {

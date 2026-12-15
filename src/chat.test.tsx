@@ -99,8 +99,8 @@ test("each author has a tone: the owner's, Claude's, one of four for the people 
 });
 
 test("the people are the host, then the people invited, with notes for the reader", () => {
-  expect(chatPeople(OWNER_ME, INVITES).map((p) => `${p.name} ${p.note} ${p.tone}`)).toEqual(["Will you owner", "Daniel read access guest-0", "Priya read access guest-1"]);
-  expect(chatPeople(GUEST_ME, INVITES).map((p) => `${p.name} ${p.note}`)).toEqual(["Will host", "Daniel you · read access", "Priya read access"]);
+  expect(chatPeople(OWNER_ME, INVITES).map((p) => `${p.name} ${p.note} ${p.tone}`)).toEqual(["Will host owner", "Daniel  guest-0", "Priya  guest-1"]);
+  expect(chatPeople(GUEST_ME, INVITES).map((p) => `${p.name} ${p.note}`)).toEqual(["Will host", "Daniel ", "Priya "]);
 });
 
 test("the host is named from whoami, else the owner's own name, else Owner", () => {
@@ -260,7 +260,7 @@ test("the chat button shows the unread count, and none at zero", () => {
 test("the owner's chat has the chips, Invite, the delivery, Claude's holding and every message", () => {
   view(<SharedChat chat={FULL} reload={() => {}} />);
   const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
-  expect(chips).toEqual(["Will you", "Daniel read access", "Priya read access", "Claude"]);
+  expect(chips).toEqual(["Daniel", "Priya", "Claude"]);
   expect(button("Invite")).toBeTruthy();
   expect(button("Deliver pane contents to Claude").disabled).toBe(false);
   expect(screen.getByText("Claude has:")).toBeTruthy();
@@ -285,7 +285,7 @@ test("a collapsed chat shows only its Collaborate heading, with no chips and no 
 
 test("a guest's chat names the host, has no Invite, and says the owner can send Claude's answer", () => {
   view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
-  expect(document.querySelector(".chat-chip")!.textContent).toBe("Will host");
+  expect([...document.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Will host", "Priya", "Claude"]);
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
   expect(screen.getByText("Will can send this to Claude")).toBeTruthy();
