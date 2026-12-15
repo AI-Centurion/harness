@@ -80,9 +80,16 @@ function addProjectContext(s: Scenario, a: Args) {
 // Where the Mac keeps images added to messages; markdown.tsx shows a message's lines under it as images.
 export const ATTACHMENTS = "/Users/me/Library/Application Support/dev.harness.desktop/attachments";
 
+// Each Claude account's switch threshold, the main login's included, 95 where none was set, as the back end lists them.
+function thresholds(s: Scenario, set: Map<string, number>) {
+  const names = ["@main", ...s.accounts.filter((a) => a.kind === "claude").map((a) => a.name)];
+  return Object.fromEntries(names.map((n) => [n, set.get(n) ?? 95]));
+}
+
 function answers(s: Scenario): Record<string, Answer> {
   const nothing = () => null;
   const none = () => [];
+  const switchAt = new Map<string, number>();
   // Images added to messages, by file name, as object URLs of their bytes.
   const attachments = new Map<string, string>();
   return {
@@ -117,6 +124,8 @@ function answers(s: Scenario): Record<string, Answer> {
     assistant_state: nothing,
     list_claude_accounts: () => s.accounts,
     list_paused_claude_accounts: none,
+    list_claude_account_thresholds: () => thresholds(s, switchAt),
+    set_claude_account_threshold: (a) => void switchAt.set(a.name as string, Math.min(100, Math.max(1, a.percent as number))),
     pending_plugins: none,
     transcript_log: (a) => s.logs[a.transcript as string] ?? [],
     session_artifacts: none,
