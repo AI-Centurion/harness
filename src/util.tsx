@@ -62,6 +62,8 @@ type Session = {
   tmuxPane: string | null;
   fable: boolean;
   cold?: Cold | null;
+  // The addresses of what it left running in the background for you to look at (sessions.rs `BackgroundTasks`).
+  previews: string[];
 };
 
 // Set when a session has been idle longer than its prompt cache lasts (an hour) with more than 100,000 tokens of
@@ -489,6 +491,8 @@ type QueueItem = {
   agent_tokens: number | null;
   // The size of its context window in tokens, as Claude Code last reported it; null until it has.
   agent_context_window: number | null;
+  // The addresses of what its agent left running in the background for you to look at (sessions.rs `BackgroundTasks`).
+  agent_previews: string[];
   worker_pane: string | null;
   // While its worker's pane runs, the worker's number, shown on its robot; null otherwise and for conversations.
   agent_number?: number | null;
