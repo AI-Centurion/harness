@@ -14,6 +14,21 @@ use serde::{Deserialize, Serialize};
 use crate::db;
 
 const SECURITY: &str = "/usr/bin/security";
+
+#[cfg(test)]
+thread_local! {
+    /// The program tests run in place of `security`, so they never touch the Keychain.
+    static FAKE_SECURITY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The Keychain's command-line tool: `/usr/bin/security`, or in a test the fake it set.
+fn security() -> String {
+    #[cfg(test)]
+    if let Some(fake) = FAKE_SECURITY.with(|f| f.borrow().clone()) {
+        return fake;
+    }
+    SECURITY.to_string()
+}
 /// Settings key of the saved names, a JSON array in the order they were added.
 const NAMES: &str = "claude_accounts";
 /// Settings key of the saved accounts' kinds, a JSON object of name to kind; a name not in it is a Claude account.
@@ -293,13 +308,13 @@ pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), S
         return Err(format!("There is already an account named {name}."));
     }
     // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
-    let mut child = Command::new(SECURITY)
+    let mut child = Command::new(security())
         .arg("-i")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
+        .map_err(|e| format!("Could not run {}: {e}", security()))?;
     // -U replaces an item a removal left behind.
     let line = format!("add-generic-password -U -s \"{}\" -a \"{name}\" -w \"{token}\"\n", kind.service());
     let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
@@ -328,11 +343,11 @@ pub fn remove(c: &Connection, name: &str) -> Result<(), String> {
         ));
     }
     let kind = kind(c, name)?;
-    let out = Command::new(SECURITY)
+    let out = Command::new(security())
         .args(["delete-generic-password", "-s", kind.service(), "-a", name])
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
+        .map_err(|e| format!("Could not run {}: {e}", security()))?;
     // 44: no such item, which is the state wanted.
     if !out.status.success() && out.status.code() != Some(44) {
         return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
@@ -355,7 +370,7 @@ fn secret(name: &str, kind: Kind) -> Result<String, String> {
             kind.label()
         )
     };
-    let out = Command::new(SECURITY)
+    let out = Command::new(security())
         .args(["find-generic-password", "-s", kind.service(), "-a", name, "-w"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
