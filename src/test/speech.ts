@@ -1,7 +1,6 @@
 // A fake WebKit speech recognition for tests of fields that take dictation (dictation.tsx): `say` hands the field the
 // words heard so far.
 import { act } from "@testing-library/react";
-import { screen } from "@testing-library/react";
 
 class FakeSpeech {
   static all: FakeSpeech[] = [];
@@ -49,5 +48,4 @@ export function dictateInto(field: HTMLElement, words: string) {
   if (!mic) throw new Error(`No mic beside ${field.getAttribute("aria-label") ?? field.id}`);
   act(() => mic.click());
   lastSpeech().say(words);
-  return screen;
 }

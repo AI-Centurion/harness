@@ -207,9 +207,13 @@
   background: var(--bg);
 }
 
-/* .settings textarea sets a top margin on the field: the mic sits that much lower. */
-.settings .dictation > .mic {
-  top: 18px;
+/* .settings textarea's top margin goes on the wrapper, so the mic lines up with the field's top edge. */
+.settings .dictation {
+  margin-top: 12px;
+}
+
+.settings .dictation > textarea {
+  margin-top: 0;
 }
 
 .mic .icon {
