@@ -81,9 +81,11 @@ function ClaudeAccounts() {
 
   function add(e: FormEvent) {
     e.preventDefault();
+    // The box is in the form that was submitted, so it is there.
+    const box = token.current!;
     run(async () => {
-      await invoke("add_claude_account", { name, kind, token: token.current?.value ?? "" });
-      if (token.current) token.current.value = "";
+      await invoke("add_claude_account", { name, kind, token: box.value });
+      box.value = "";
       setName("");
     });
   }
