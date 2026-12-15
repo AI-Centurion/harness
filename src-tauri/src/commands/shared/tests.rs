@@ -98,7 +98,7 @@ fn a_message_is_trimmed_and_neither_empty_nor_too_long() {
 #[test]
 fn a_line_sent_to_claude_says_who_wrote_it_and_who_sent_it() {
     let c = crate::db::open(":memory:").unwrap();
-    let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
+    let chat = shared::new_chat(&c, "Chat", false, &[]).unwrap().id;
     let m = shared::post(&c, chat, shared::CLAUDE, "Claude", "It merged at 10:48.", "claude").unwrap();
     assert_eq!(forwarded(&m, "Will"), "It merged at 10:48.\n\n— Claude · sent by Will");
 }
@@ -106,7 +106,7 @@ fn a_line_sent_to_claude_says_who_wrote_it_and_who_sent_it() {
 #[test]
 fn the_chat_list_says_whether_sharing_is_on() {
     let c = crate::db::open(":memory:").unwrap();
-    let chat = shared::new_chat(&c, "Chat", &[]).unwrap().id;
+    let chat = shared::new_chat(&c, "Chat", false, &[]).unwrap().id;
     let list = chat_list(&c).unwrap();
     assert!(list.sharing);
     assert_eq!(list.chats.iter().map(|ch| ch.id).collect::<Vec<_>>(), [chat]);
@@ -118,8 +118,8 @@ fn the_chat_list_says_whether_sharing_is_on() {
 fn a_chat_holds_its_messages_and_invites_only() {
     let c = crate::db::open(":memory:").unwrap();
     let p = crate::db::create_project(&c, "Harness").unwrap().id;
-    let a = start_chat(&c, "A", &[p.clone()]).unwrap().id;
-    let b = start_chat(&c, "B", &[p]).unwrap().id;
+    let a = start_chat(&c, "A", false, &[p.clone()]).unwrap().id;
+    let b = start_chat(&c, "B", false, &[p]).unwrap().id;
     shared::post(&c, a, "owner", "Will", "in a", "message").unwrap();
     invite_all(&c, b, &[Invitee { login: " daniel@x.com ".into(), name: " Daniel ".into() }]).unwrap();
     let (ca, cb) = (chat_in(&c, a).unwrap(), chat_in(&c, b).unwrap());
@@ -131,9 +131,9 @@ fn a_chat_holds_its_messages_and_invites_only() {
 #[test]
 fn a_blank_title_is_named_for_the_chat() {
     let c = crate::db::open(":memory:").unwrap();
-    let chat = start_chat(&c, "  ", &[]).unwrap();
+    let chat = start_chat(&c, "  ", false, &[]).unwrap();
     assert_eq!(chat.title, format!("Chat {}", chat.id));
-    assert_eq!(start_chat(&c, " Release ", &[]).unwrap().title, "Release");
+    assert_eq!(start_chat(&c, " Release ", false, &[]).unwrap().title, "Release");
 }
 
 #[test]
@@ -142,16 +142,29 @@ fn a_chat_is_about_known_projects_only() {
     let p = crate::db::create_project(&c, "Harness").unwrap().id;
     assert_eq!(known_projects(&c, &[p.clone()]).unwrap(), [p.clone()]);
     assert_eq!(known_projects(&c, &["nope".into()]).unwrap_err(), "No project with id nope.");
-    assert!(start_chat(&c, "A", &[p, "nope".into()]).is_err());
+    assert!(start_chat(&c, "A", false, &[p, "nope".into()]).is_err());
 }
 
 #[test]
 fn nobody_is_invited_to_a_chat_about_no_project() {
     let c = crate::db::open(":memory:").unwrap();
-    let chat = start_chat(&c, "A", &[]).unwrap().id;
+    let chat = start_chat(&c, "A", false, &[]).unwrap().id;
     let daniel = Invitee { login: "daniel@x.com".into(), name: "Daniel".into() };
     assert_eq!(invite_all(&c, chat, std::slice::from_ref(&daniel)).unwrap_err(), "Add a project to the chat before inviting anyone.");
     assert!(invite_all(&c, 99, &[daniel]).unwrap_err().contains("No chat 99"));
+}
+
+#[test]
+fn an_all_chat_takes_invites_with_no_stored_project() {
+    let c = crate::db::open(":memory:").unwrap();
+    let chat = start_chat(&c, "Everything", true, &[]).unwrap();
+    assert!(chat.all && chat.projects.is_empty());
+    invite_all(&c, chat.id, &[Invitee { login: "daniel@x.com".into(), name: "Daniel".into() }]).unwrap();
+    assert_eq!(shared::invites(&c, chat.id).unwrap().len(), 1);
+    let a = crate::db::create_project(&c, "A").unwrap().id;
+    let changed = change_context(&c, chat.id, false, std::slice::from_ref(&a)).unwrap();
+    assert_eq!((changed.all, changed.projects), (false, vec![a]));
+    assert!(change_context(&c, chat.id, true, &[]).unwrap().all);
 }
 
 #[test]
@@ -159,17 +172,17 @@ fn a_context_is_changed_only_for_an_open_chat_and_known_projects() {
     let c = crate::db::open(":memory:").unwrap();
     let a = crate::db::create_project(&c, "A").unwrap().id;
     let b = crate::db::create_project(&c, "B").unwrap().id;
-    let chat = start_chat(&c, "Chat", &[a.clone()]).unwrap().id;
-    assert_eq!(change_context(&c, chat, &[b.clone()]).unwrap().projects, [b.clone()]);
-    assert!(change_context(&c, chat, &["nope".into()]).is_err());
+    let chat = start_chat(&c, "Chat", false, &[a.clone()]).unwrap().id;
+    assert_eq!(change_context(&c, chat, false, &[b.clone()]).unwrap().projects, [b.clone()]);
+    assert!(change_context(&c, chat, false, &["nope".into()]).is_err());
     assert_eq!(shared::chat_projects(&c, chat).unwrap(), [b.clone()]);
-    assert!(change_context(&c, 99, &[a]).unwrap_err().contains("No chat 99"));
+    assert!(change_context(&c, 99, false, &[a]).unwrap_err().contains("No chat 99"));
 }
 
 #[test]
 fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
     let c = crate::db::open(":memory:").unwrap();
-    let chat = start_chat(&c, "Release", &[]).unwrap().id;
+    let chat = start_chat(&c, "Release", false, &[]).unwrap().id;
     shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
     let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
     let opened = shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
@@ -186,7 +199,7 @@ fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
 #[test]
 fn the_chat_closes_votes_whose_time_is_up() {
     let c = crate::db::open(":memory:").unwrap();
-    let chat = start_chat(&c, "Release", &[]).unwrap().id;
+    let chat = start_chat(&c, "Release", false, &[]).unwrap().id;
     let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
     shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
     c.execute("UPDATE chat_votes SET ends_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
