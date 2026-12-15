@@ -4,11 +4,13 @@ import { type ArchiveTarget, type Asked, hasWorker, itemTitle, QUEUE_ERROR_EVENT
 import { queueLayout } from "./usePhoneDrawers";
 import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
+import type { ContextTab } from "../dialogs";
 
 // The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
 // shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
 const OPEN_KEY = "openDialogs";
-export type Open = { dialog: { kind: "repo" | "folder" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
+// tab: the Add project context dialog's open tab.
+export type Open = { dialog: { kind: "contexts" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string; tab?: ContextTab } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
 export function readOpen(): Open {
   const none: Open = { dialog: null, settings: false, pair: false, newItem: null, archived: false, queue: false };
   try {

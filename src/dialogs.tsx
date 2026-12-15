@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
-import { invoke } from "./transport";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref, type RefObject } from "react";
+import { invoke, isRemote } from "./transport";
 import { DictatedTextarea } from "./dictation";
 import { type Account, baseName, type Folder, type Project, type Session, useDraft } from "./util";
 import { SettingsForm } from "./settings";
@@ -80,22 +80,6 @@ const isArrowKey = (key: string) => key === "ArrowDown" || key === "ArrowUp";
 // to -1, the typed text.
 function stepHighlight(active: number, key: string, count: number) {
   return key === "ArrowDown" ? Math.min(active + 1, count - 1) : Math.max(active - 1, -1);
-}
-
-// Runs `onAdd` with the dialog's value: the dialog closes on success, and shows the error it returns otherwise.
-function useAddThenClose(onAdd: (value: string) => Promise<string | null>, dialog: RefObject<HTMLDialogElement | null>) {
-  const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function add(value: string) {
-    setAdding(true);
-    const err = await onAdd(value);
-    if (!err) return closeDialog(dialog);
-    setError(err);
-    setAdding(false);
-  }
-
-  return { adding, error, setError, add };
 }
 
 // Kept for the app run, so the dialog suggests at once when opened again; refreshed on each open.
@@ -184,11 +168,12 @@ function useRepoCombobox(repo: string, setRepo: (repo: string) => void, cloning:
 
 type RepoCombobox = ReturnType<typeof useRepoCombobox>;
 
-function RepoField({ repo, cloning, error, combobox }: { repo: string; cloning: boolean; error: string | null; combobox: RepoCombobox }) {
+function RepoField({ repo, cloning, combobox, inputRef }: { repo: string; cloning: boolean; combobox: RepoCombobox; inputRef: Ref<HTMLInputElement> }) {
   const { matches, active, highlighted } = combobox;
   return (
     <div className="repo-field">
       <input
+        ref={inputRef}
         id="repo-input"
         role="combobox"
         aria-expanded={matches.length > 0}
@@ -204,8 +189,6 @@ function RepoField({ repo, cloning, error, combobox }: { repo: string; cloning: 
         onChange={(e) => combobox.onChange(e.target.value)}
         onKeyDown={combobox.onKeyDown}
         onBlur={combobox.onBlur}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? "repo-error" : undefined}
       />
       <ul id="repo-options" role="listbox" aria-label="Suggestions" className="repo-options" hidden={!matches.length}>
         {matches.map((r, i) => (
@@ -226,61 +209,6 @@ function RepoField({ repo, cloning, error, combobox }: { repo: string; cloning: 
   );
 }
 
-function RepoActions({ dialog, cloning, blank }: { dialog: RefObject<HTMLDialogElement | null>; cloning: boolean; blank: boolean }) {
-  return (
-    <div className="settings-row settings-actions">
-      <CancelButton dialog={dialog} disabled={cloning} />
-      <button className="close" disabled={blank || cloning} data-primary>
-        {cloning ? "Cloning…" : "Add"}
-      </button>
-    </div>
-  );
-}
-
-// Clones a GitHub repository into the project's folder. Suggests the repositories `gh` can see;
-// any owner/name or clone URL can be typed instead.
-export function RepoDialog({ onAdd, onClose }: { onAdd: (repo: string) => Promise<string | null>; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  // showModal focuses the field, the first control.
-  useEffect(() => dialog.current?.showModal(), []);
-  const [repo, setRepo] = useState("");
-  const { adding: cloning, error, add } = useAddThenClose(onAdd, dialog);
-  const { repos, note } = useRepoSuggestions();
-  const combobox = useRepoCombobox(repo, setRepo, cloning, repos);
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!repo.trim() || cloning) return;
-    add(repo.trim());
-  }
-
-  return (
-    <dialog
-      ref={dialog}
-      className="connect repo-dialog"
-      aria-labelledby="repo-title"
-      onClose={onClose}
-      // Escape waits for the clone, so its result is not lost, and closes an open list first.
-      onCancel={(e) => (cloning || combobox.matches.length) && e.preventDefault()}
-    >
-      <h2 id="repo-title">Add repository</h2>
-      <form onSubmit={submit}>
-        <label className="repo-label" htmlFor="repo-input">
-          Repository
-        </label>
-        <RepoField repo={repo} cloning={cloning} error={error} combobox={combobox} />
-        {note && <p className="muted repo-note">{note}</p>}
-        {error && (
-          <p id="repo-error" className="error">
-            {error}
-          </p>
-        )}
-        <RepoActions dialog={dialog} cloning={cloning} blank={!repo.trim()} />
-      </form>
-    </dialog>
-  );
-}
-
 type FolderOptions = { location: string; folders: { name: string; path: string }[] };
 
 // Puts the focus back, on close, on what had it on opening, when that is still on the page, as the empty project's Add
@@ -290,9 +218,9 @@ function useRestoreFocus() {
   useEffect(() => () => void (before?.isConnected && before.focus()), [before]);
 }
 
-// The folders whose name contains the typed text, leaving out the project's own contexts.
-function filterFolders(folders: FolderOptions["folders"], projectContexts: Folder[], typed: string) {
-  return folders.filter((o) => !projectContexts.some((f) => f.path === o.path) && o.name.toLowerCase().includes(typed));
+// The folders whose name contains the typed text, leaving out the paths in `exclude`.
+function filterFolders(folders: FolderOptions["folders"], exclude: string[], typed: string) {
+  return folders.filter((o) => !exclude.includes(o.path) && o.name.toLowerCase().includes(typed));
 }
 
 // The folder Enter adds: the highlighted one, or the only one left when none is.
@@ -318,13 +246,14 @@ function FolderLocation({ options, error }: { options: FolderOptions | null; err
 // The filter field and the folders it leaves, once there are folders in the location.
 function FolderPicker({
   options,
-  projectContexts,
+  exclude,
   adding,
   phone,
   onPick,
 }: {
   options: FolderOptions;
-  projectContexts: Folder[];
+  // The project's contexts and the folders already on the list.
+  exclude: string[];
   adding: boolean;
   phone: boolean;
   onPick: (path: string) => void;
@@ -333,7 +262,7 @@ function FolderPicker({
   const [active, setActive] = useState(-1);
 
   const typed = filter.trim().toLowerCase();
-  const matches = filterFolders(options.folders, projectContexts, typed);
+  const matches = filterFolders(options.folders, exclude, typed);
   const highlighted = findEnterFolder(matches, active);
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -385,66 +314,307 @@ function FolderPicker({
       </ul>
       {!matches.length && (
         <p className="muted repo-note">
-          {typed ? "No folders match." : `Every folder in ${options.location} is already one of this project's project contexts.`}
+          {typed ? "No folders match." : `Every folder in ${options.location} is in this project's context or on the list below.`}
         </p>
       )}
     </>
   );
 }
 
-// "Add project context" on the phone, where the Mac's folder picker cannot open: every folder inside the folders location set
-// in Settings is listed at once, and typing filters them. Folders already among the project's project contexts are left out.
-export function FolderDialog({
+export type ContextTab = "repo" | "folder";
+// A context the Add project context dialog adds: a repository to clone, or a folder's path.
+export type ContextToAdd = { kind: ContextTab; value: string };
+// Runs while the dialog's list is added, after each item with its index and its error, or null once it is in.
+export type ContextProgress = (index: number, error: string | null) => void;
+// An item on the dialog's list: while adding, `state` says whether it is being added or is in; after, a failed one
+// keeps its error.
+type Staged = ContextToAdd & { state?: "adding" | "added"; error?: string };
+
+const TABS: [ContextTab, string][] = [
+  ["repo", "Repo"],
+  ["folder", "Folder"],
+];
+
+const stagedName = (s: ContextToAdd) => (s.kind === "repo" ? s.value : baseName(s.value));
+
+function stagedStatus(s: Staged) {
+  if (s.state === "added") return "Added";
+  if (s.state === "adding") return s.kind === "repo" ? "Cloning…" : "Adding…";
+  return s.kind === "repo" ? "Repo" : "Folder";
+}
+
+// Marks item `index` in or failed, and the next one as being added.
+function markProgress(list: Staged[], index: number, error: string | null): Staged[] {
+  return list.map((s, i) => {
+    if (i === index) return error ? { ...s, state: undefined, error } : { ...s, state: "added" };
+    return i === index + 1 ? { ...s, state: "adding" } : s;
+  });
+}
+
+function ContextTabs({ tab, onTab }: { tab: ContextTab; onTab: (tab: ContextTab) => void }) {
+  // Left and Right move between the tabs, as in any tab list. The focus moves to the new tab once its panel has mounted,
+  // so the Folder tab's filter does not take it.
+  const byKey = useRef(false);
+  useEffect(() => {
+    if (byKey.current) document.getElementById(`contexts-tab-${tab}`)?.focus();
+    byKey.current = false;
+  }, [tab]);
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    byKey.current = true;
+    onTab(tab === "repo" ? "folder" : "repo");
+  }
+
+  return (
+    <div role="tablist" aria-label="Kind of context" className="tabs" onKeyDown={onKeyDown}>
+      {TABS.map(([kind, label]) => (
+        <button
+          key={kind}
+          type="button"
+          role="tab"
+          id={`contexts-tab-${kind}`}
+          aria-selected={tab === kind}
+          aria-controls="contexts-panel"
+          tabIndex={tab === kind ? 0 : -1}
+          onClick={() => onTab(kind)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RepoTab({
+  repo,
+  adding,
+  combobox,
+  note,
+  inputRef,
+  onStage,
+}: {
+  repo: string;
+  adding: boolean;
+  combobox: RepoCombobox;
+  note: string | null;
+  inputRef: Ref<HTMLInputElement>;
+  onStage: () => void;
+}) {
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    onStage();
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <label className="repo-label" htmlFor="repo-input">
+        Repository
+      </label>
+      <div className="stage-row">
+        <RepoField repo={repo} cloning={adding} combobox={combobox} inputRef={inputRef} />
+        <button className="close" disabled={!repo.trim() || adding}>
+          Add to list
+        </button>
+      </div>
+      {note && <p className="muted repo-note">{note}</p>}
+    </form>
+  );
+}
+
+function FolderTab({
+  options,
+  optionsError,
+  exclude,
+  adding,
+  phone,
+  onStage,
+}: {
+  options: FolderOptions | null;
+  optionsError: string | null;
+  exclude: string[];
+  adding: boolean;
+  phone: boolean;
+  onStage: (path: string) => void;
+}) {
+  const [pickError, setPickError] = useState<string | null>(null);
+
+  // The Mac's own folder picker, for a folder outside the folders location.
+  async function choose() {
+    setPickError(null);
+    try {
+      const path = await invoke<string | null>("pick_folder");
+      if (path) onStage(path);
+    } catch (e) {
+      setPickError(String(e));
+    }
+  }
+
+  return (
+    <>
+      <FolderLocation options={options} error={optionsError} />
+      {options &&
+        (options.folders.length > 0 ? (
+          <FolderPicker options={options} exclude={exclude} adding={adding} phone={phone} onPick={onStage} />
+        ) : (
+          <p className="muted">No folders in {options.location}.</p>
+        ))}
+      {optionsError && <p className="error">{optionsError}</p>}
+      {/* The picker would open on the Mac's screen, so the phone has only the list. */}
+      {!isRemote && (
+        <button type="button" className="close choose-folder" disabled={adding} onClick={choose}>
+          Choose folder…
+        </button>
+      )}
+      {pickError && <p className="error">{pickError}</p>}
+    </>
+  );
+}
+
+function StagedList({ staged, adding, onRemove }: { staged: Staged[]; adding: boolean; onRemove: (index: number) => void }) {
+  if (!staged.length) return <p className="muted staged-empty">Nothing on the list yet.</p>;
+  return (
+    <ul aria-label="To add" className="staged">
+      {staged.map((s, i) => {
+        const name = stagedName(s);
+        const errorId = `staged-error-${i}`;
+        return (
+          <li key={`${s.kind}:${s.value}`} title={s.value}>
+            <span className="staged-name">{name}</span>
+            <span className="muted staged-status">{stagedStatus(s)}</span>
+            <button type="button" className="remove" aria-label={`Remove ${name} from the list`} aria-describedby={s.error ? errorId : undefined} disabled={adding} onClick={() => onRemove(i)}>
+              ×
+            </button>
+            {s.error && (
+              <p id={errorId} className="error">
+                {s.error}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// The list's items, adding `item` unless it is on the list already, or is a folder already in the project's context.
+// The folders location and its folders, loaded once, or why they could not be.
+function useFolderOptions() {
+  const [options, setOptions] = useState<FolderOptions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<FolderOptions>("folder_options").then(setOptions, (e) => setError(String(e)));
+  }, []);
+  return { options, error };
+}
+
+// The list with `item` added, unless it is on the list already or is a folder already in the project's context.
+function stageItem(list: Staged[], item: ContextToAdd, contexts: string[]) {
+  const listed = list.some((s) => s.kind === item.kind && s.value === item.value);
+  return listed || (item.kind === "folder" && contexts.includes(item.value)) ? list : [...list, item];
+}
+
+// The Project context +: repositories (to clone) and folders go on a list, which Add to project adds to the project in
+// one go. Nothing is cloned or added before that. The project's existing contexts are not listed here; the sidebar's
+// trash button removes those. The phone lists the folders location set in Settings, the Mac can also open its picker.
+export function AddContextsDialog({
   projectContexts,
+  tab: startTab = "repo",
   onAdd,
   onClose,
 }: {
   projectContexts: Folder[];
-  onAdd: (path: string) => Promise<string | null>;
+  tab?: ContextTab;
+  // Adds the items in order, reporting each; resolves once all are done.
+  onAdd: (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [options, setOptions] = useState<FolderOptions | null>(null);
-  const { adding, error, setError, add } = useAddThenClose(onAdd, dialog);
+  const repoInput = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState(startTab);
+  const [staged, setStaged] = useState<Staged[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [repo, setRepo] = useState("");
+  const { repos, note } = useRepoSuggestions();
+  const combobox = useRepoCombobox(repo, setRepo, adding, repos);
+  const { options, error: optionsError } = useFolderOptions();
   useRestoreFocus();
-  // On a phone, focus in the field would bring the keyboard up over the list, so the dialog takes it instead.
+  // On a phone, focus in a field would bring the keyboard up over the list, so the dialog takes it instead.
   const [phone] = useState(() => matchMedia("(max-width: 700px)").matches);
+  const contexts = projectContexts.map((f) => f.path);
 
   useEffect(() => {
     dialog.current?.showModal();
     dialog.current?.focus();
-    invoke<FolderOptions>("folder_options").then(setOptions, (e) => setError(String(e)));
-  }, [setError]);
+    if (!phone) repoInput.current?.focus();
+  }, [phone]);
 
-  function pick(path: string) {
-    if (adding) return;
-    setError(null);
-    add(path);
+  function stage(item: ContextToAdd) {
+    if (!adding) setStaged((list) => stageItem(list, item, contexts));
+  }
+
+  function stageRepo() {
+    const r = repo.trim();
+    if (!r || adding) return;
+    stage({ kind: "repo", value: r });
+    setRepo("");
+    repoInput.current?.focus();
+  }
+
+  function unstage(index: number) {
+    setStaged((list) => list.filter((_, i) => i !== index));
+  }
+
+  // The folders the Folder tab leaves out: those in the project's context already, and those on the list.
+  const excluded = [...contexts, ...staged.filter((s) => s.kind === "folder").map((s) => s.value)];
+
+  async function submit() {
+    const items = staged.map(({ kind, value }) => ({ kind, value }));
+    setAdding(true);
+    setStaged(items.map((s, i) => (i === 0 ? { ...s, state: "adding" } : s)));
+    const failed: Staged[] = [];
+    await onAdd(items, (index, error) => {
+      if (error) failed.push({ ...items[index], error });
+      setStaged((list) => markProgress(list, index, error));
+    });
+    if (!failed.length) return closeDialog(dialog);
+    setStaged(failed);
+    setAdding(false);
   }
 
   return (
     <dialog
       ref={dialog}
-      // Focusable, so the phone can put focus on the dialog instead of the field.
+      // Focusable, so the phone can put focus on the dialog instead of a field.
       tabIndex={-1}
-      className="connect"
-      aria-labelledby="folder-title"
-      aria-describedby="folder-location"
+      className="connect repo-dialog contexts-dialog"
+      aria-labelledby="contexts-title"
       onClose={onClose}
-      // Escape waits for the folder to be added, so its result is not lost.
-      onCancel={(e) => adding && e.preventDefault()}
+      // Escape waits for the adding, so its result is not lost, and closes an open list of suggestions first.
+      onCancel={(e) => (adding || combobox.matches.length) && e.preventDefault()}
     >
-      <h2 id="folder-title">Add project context</h2>
-      <FolderLocation options={options} error={error} />
-      {options &&
-        (options.folders.length > 0 ? (
-          <FolderPicker options={options} projectContexts={projectContexts} adding={adding} phone={phone} onPick={pick} />
+      <h2 id="contexts-title">Add project context</h2>
+      <ContextTabs tab={tab} onTab={setTab} />
+      <div id="contexts-panel" role="tabpanel" aria-labelledby={`contexts-tab-${tab}`} className="tab-panel">
+        {tab === "repo" ? (
+          <RepoTab repo={repo} adding={adding} combobox={combobox} note={note} inputRef={repoInput} onStage={stageRepo} />
         ) : (
-          <p className="muted">No folders in {options.location}.</p>
-        ))}
-      {error && <p className="error">{error}</p>}
+          <FolderTab
+            options={options}
+            optionsError={optionsError}
+            exclude={excluded}
+            adding={adding}
+            phone={phone}
+            onStage={(path) => stage({ kind: "folder", value: path })}
+          />
+        )}
+      </div>
+      <StagedList staged={staged} adding={adding} onRemove={unstage} />
       <div className="settings-row settings-actions">
         <CancelButton dialog={dialog} disabled={adding} />
+        <button type="button" className="close" data-primary disabled={!staged.length || adding} onClick={submit}>
+          {adding ? "Adding…" : "Add to project"}
+        </button>
       </div>
     </dialog>
   );
