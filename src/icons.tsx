@@ -175,6 +175,13 @@ const ExternalIcon = () => (
   </Icon>
 );
 
+const MicIcon = () => (
+  <Icon>
+    <rect x="4.25" y="1" width="3.5" height="6" rx="1.75" />
+    <path d="M2.5 5.5a3.5 3.5 0 0 0 7 0M6 9v2M4.5 11h3" />
+  </Icon>
+);
+
 const ImageIcon = () => (
   <Icon>
     <rect x="1.5" y="2" width="9" height="8" rx="1" />
@@ -232,4 +239,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };

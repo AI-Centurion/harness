@@ -1,14 +1,15 @@
 // The chat the owner shares with the people they invite, and the Claude in it, which reads only the conversations
 // someone delivers to it (src-tauri/src/chat.rs, commands/shared.rs). Under the queue on a desktop, and a drawer on the
 // phone or where no queue shows; the sidebar's Chat button or the phone's top bar opens it.
-import { createContext, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, type FormEvent, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./app/ResizeHandle";
 import { InviteDialog } from "./dialogs";
+import { MicButton, useDictation } from "./dictation";
 import { TalkIcon } from "./icons";
 import { Markdown } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
-import { phoneLayout, QUEUE_LINK } from "./util";
+import { QUEUE_LINK, usePhone } from "./util";
 
 export type DeliveryLine = { id: number; session_id: string; transcript: string; conversation: string; entries: number; last_time: string };
 export type ChatMessage = {
@@ -171,6 +172,8 @@ export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Ch
   const { height, setHeight, save } = useChatHeight();
   const box = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const dictation = useDictation(field, text, setText, setError);
   const count = chat.messages.length;
   useEffect(() => void list.current?.scrollTo?.(0, list.current.scrollHeight), [count]);
 
@@ -193,6 +196,7 @@ export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Ch
   const forward = (m: ChatMessage) => shown?.pane && run(() => invoke("send_chat_to_claude", { id: m.id, pane: shown.pane }));
   async function send(e: FormEvent) {
     e.preventDefault();
+    dictation.cancel();
     if (await run(() => invoke("post_chat", { text }))) setText("");
   }
   function leave(e: MouseEvent) {
@@ -252,7 +256,8 @@ export function SharedChat({ chat, reload, drawer = false, onLeave }: { chat: Ch
         ))}
       </ol>
       <form className="chat-send" onSubmit={send}>
-        <input aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => setText(e.target.value)} />
+        <MicButton dictation={dictation} disabled={busy} />
+        <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} />
         <button disabled={busy || !text.trim()}>Send</button>
       </form>
       {inviting && <InviteDialog onClose={() => (setInviting(false), reload())} />}
@@ -298,13 +303,6 @@ function ChatLine({ m, tone, owner, ownerName, shown, busy, onForward }: { m: Ch
     </li>
   );
 }
-
-// Whether the window has the phone layout, following changes: the chat moves between the queue and a drawer.
-export const usePhone = () =>
-  useSyncExternalStore(
-    (changed) => (phoneLayout.addEventListener("change", changed), () => phoneLayout.removeEventListener("change", changed)),
-    () => phoneLayout.matches,
-  );
 
 // The chat's state for App: the chat itself, whether it shows, its drawer, its unread count, and the Back to chat button
 // that a link followed out of the drawer leaves. `embedded`: the chat shows under the queue, so it counts as read.

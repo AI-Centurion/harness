@@ -73,7 +73,8 @@
   min-height: 32px;
 }
 
-.log-send-row > .add-image {
+.log-send-row > .add-image,
+.log-send-row > .mic {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -173,6 +174,35 @@
   height: 16px;
   margin: 0;
   padding: 0;
+}
+
+/* MicButton: a microphone beside the image button, or at the left of the chat's field; red, pulsing a ring, while
+   it listens. */
+.mic {
+  flex: none;
+  padding: 4px 6px;
+  line-height: 0;
+}
+
+.mic .icon {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.mic.listening {
+  border-color: var(--error);
+  color: var(--error);
+  animation: blocked-pulse 1.4s ease-out infinite;
+}
+
+/* With motion reduced, a steady ring still tells it from a mic that is off. */
+@media (prefers-reduced-motion: reduce) {
+  .mic.listening {
+    animation: none;
+    box-shadow: 0 0 0 2px rgb(220 38 38 / 0.7);
+  }
 }
 
 /* At the image limit. */
