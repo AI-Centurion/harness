@@ -337,5 +337,13 @@ pub fn holdings(c: &Connection) -> Result<Vec<Holding>, String> {
     Ok(out)
 }
 
+/// Ends the chat: deletes every message, every delivery and every invite, at once. Invited people lose Read access
+/// (access.rs `decide`) until invited again; the owner's paired devices and answered devices keep theirs.
+pub fn end_chat(c: &Connection) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(err)?;
+    tx.execute_batch("DELETE FROM chat_messages; DELETE FROM chat_deliveries; DELETE FROM invites;").map_err(err)?;
+    tx.commit().map_err(err)
+}
+
 #[cfg(test)]
 mod tests;

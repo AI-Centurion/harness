@@ -169,6 +169,15 @@ pub fn ask(app: &AppHandle, owner: &str, name: &str, text: &str) -> Result<(), S
     crate::agent::send(&h, &[], &format!("{name}: {text}"))
 }
 
+/// Ends the chat's Claude, so the next @Claude starts a fresh one that knows nothing of the chat before. `watch` keeps
+/// reading the outbox, which the next start appends to.
+pub fn stop() -> Result<(), String> {
+    let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    crate::agent::stop(&handle())?;
+    *started = false;
+    Ok(())
+}
+
 /// Starts the thread that posts each answer the chat's Claude gives, read from its outbox every second. Answers
 /// written before this app start were posted then.
 pub fn watch(app: AppHandle) {

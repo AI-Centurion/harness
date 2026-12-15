@@ -313,6 +313,14 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
     super::terminals::send_to_pane(app, pane, text).await
 }
 
+/// Ends the chat: stops its Claude, then deletes every message, delivery and invite (db/shared.rs `end_chat`). The
+/// owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into the empty chat.
+#[tauri::command]
+pub(crate) async fn end_chat(db: State<'_, Db>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(crate::chat::stop).await.map_err(|e| e.to_string())??;
+    with_db(&db, shared::end_chat)
+}
+
 mod panes;
 
 #[cfg(test)]

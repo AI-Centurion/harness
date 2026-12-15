@@ -278,6 +278,7 @@ fn main() {
             commands::shared::deliver_to_claude,
             commands::shared::withdraw_delivery,
             commands::shared::send_chat_to_claude,
+            commands::shared::end_chat,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::get_plugins,
