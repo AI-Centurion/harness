@@ -38,7 +38,7 @@ use std::sync::Mutex;
 #[cfg(target_os = "macos")]
 use commands::files::ignore_unhandled_keys;
 use commands::prs::{all_folders};
-use commands::queue::{item_tick, queue_add, queue_cleanup, worktree_cli};
+use commands::queue::{item_tick, message_cli, queue_add, queue_cleanup, worktree_cli};
 use commands::settings::{AGENTS_FILE, data_dir, watch_usage};
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager, RunEvent};
@@ -122,6 +122,18 @@ fn main() {
         if let Err(e) = item_tick(&args[3..]) {
             eprintln!("{e}");
             std::process::exit(1);
+        }
+        return;
+    }
+    // A script, or a launchd or cron job, posting a message into a conversation (queue.rs `conversation_rules`): no
+    // window then. The app delivers it.
+    if args.get(1).is_some_and(|a| a == "message") {
+        match message_cli(&args[2..]) {
+            Ok(confirmation) => println!("{confirmation}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
         }
         return;
     }
