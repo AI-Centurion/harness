@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import Offline, { ConnectionBar } from "./Offline";
 import { connection, isRemote } from "./transport";
-import { dragDialog } from "./util";
+import { dragDialog, noAutocomplete } from "./util";
 import "./styles.css";
 
 // Reload the window on every hot update instead of swapping modules in place: App.tsx keeps state in
@@ -82,6 +82,9 @@ class Crash extends Component<{ children: ReactNode }, { error?: Error; stack?: 
     );
   }
 }
+
+// No text field offers browser autofill or suggestions (util.tsx noAutocomplete).
+noAutocomplete();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

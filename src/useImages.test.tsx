@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import type { ClipboardEvent } from "react";
+import type { ClipboardEvent, DragEvent } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_IMAGES, useImages } from "./images";
 
@@ -190,6 +190,18 @@ test("pasting text with no images pastes as usual", () => {
   act(() => result.current.onPaste(e));
   expect(preventDefault).not.toHaveBeenCalled();
   expect(result.current.images).toEqual([]);
+});
+
+test("dropping images adds only the images and stops the drop; dropping no images is left to the browser", () => {
+  const { result } = hook();
+  const drop = (files: File[]) => {
+    const preventDefault = vi.fn();
+    act(() => result.current.onDrop({ dataTransfer: { files }, preventDefault } as unknown as DragEvent));
+    return preventDefault;
+  };
+  expect(drop([text()])).not.toHaveBeenCalled();
+  expect(drop([png("d.png"), text()])).toHaveBeenCalledTimes(1);
+  expect(result.current.images.map((i) => i.name)).toEqual(["d.png"]);
 });
 
 // Images kept with a draft: saved in the project's state under `draft-images:<key>`, as useDraft keeps the text.

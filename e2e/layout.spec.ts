@@ -140,6 +140,38 @@ test.describe("desktop", () => {
     await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBeCloseTo(heading.height, 0);
   });
 
+  test("busy-queue's section bars, Working's with its limit select, are all one height", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#chat .chat-head h2 button").click();
+    await expect(page.locator("#chat")).toHaveAttribute("data-open", "false");
+    await expect(page.locator("#queue .queue-heading-working select")).toBeVisible();
+    const bars = page.locator("#queue .queue-section > h3, #queue .queue-section-head");
+    expect(await bars.count()).toBeGreaterThan(3);
+    const heights = await bars.evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height));
+    expect(new Set(heights)).toEqual(new Set([heights[0]]));
+    // Polled while the chat's body finishes folding; its top border is one more pixel.
+    await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBe(heights[0]);
+  });
+
+  test("busy-queue's closed Archive bar sits on Collaborate, with the chat open or folded", async ({ page }) => {
+    await open(page, "busy-queue");
+    const gap = () =>
+      page.evaluate(() => {
+        const queue = document.getElementById("queue")!;
+        // The open chat stays at the column's foot while it scrolls, so Archive meets it only at the end.
+        queue.scrollTo(0, queue.scrollHeight);
+        const archive = queue.querySelector(".queue-archive")!.getBoundingClientRect();
+        return document.getElementById("chat")!.getBoundingClientRect().top - archive.bottom;
+      });
+    await expect.poll(gap).toBe(0);
+    await page.locator("#chat .chat-head h2 button").click();
+    await expect.poll(gap).toBe(0);
+    // Tall enough that the column does not scroll: the spare space goes above Archive, not below it.
+    await page.setViewportSize({ width: 1440, height: 3000 });
+    await expect.poll(gap).toBe(0);
+    await expect.poll(() => page.locator("#queue").evaluate((q) => q.scrollHeight - q.clientHeight)).toBe(0);
+  });
+
   test("empty says no project is selected", async ({ page }) => {
     await open(page, "empty");
     await expect(page.getByText("No project selected.")).toBeInViewport();
