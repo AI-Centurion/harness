@@ -11,9 +11,61 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation((async (cmd: string) => {
     if (cmd === "list_claude_accounts") return ACCOUNTS;
     if (cmd === "list_paused_claude_accounts") return ["work"];
+    if (cmd === "list_claude_account_thresholds") return { "@main": 95, work: 80 };
     if (cmd === "get_settings") return { automatic: true };
     return null;
   }) as typeof invoke);
+});
+
+const threshold = (label: string) => screen.getByRole("spinbutton", { name: `Switch threshold of ${label}, in percent` }) as HTMLInputElement;
+
+test("the main login and each Claude account show their switch threshold; a DeepSeek account has none", async () => {
+  render(<ClaudeAccounts />);
+  await waitFor(() => expect(threshold("work").value).toBe("80"));
+  expect(threshold("Main login").value).toBe("95");
+  expect(screen.queryByRole("spinbutton", { name: /deepseek/ })).toBeNull();
+  expect(screen.getByText(/move to the next account below when one reaches its switch threshold/)).toBeTruthy();
+});
+
+test("a switch threshold is saved on blur and on Enter, kept to 1 to 100", async () => {
+  render(<ClaudeAccounts />);
+  await waitFor(() => expect(threshold("work").value).toBe("80"));
+  fireEvent.change(threshold("work"), { target: { value: "90" } });
+  fireEvent.blur(threshold("work"));
+  await waitFor(() => expect(calls("set_claude_account_threshold")).toEqual([{ name: "work", percent: 90 }]));
+  await waitFor(() => expect(threshold("Main login").disabled).toBe(false));
+  const main = threshold("Main login");
+  main.focus();
+  fireEvent.change(main, { target: { value: "150" } });
+  fireEvent.keyDown(main, { key: "Enter" });
+  await waitFor(() => expect(calls("set_claude_account_threshold")).toHaveLength(2));
+  expect(calls("set_claude_account_threshold")[1]).toEqual({ name: "@main", percent: 100 });
+  expect(main.value).toBe("100");
+});
+
+test("an unchanged, empty or non-number threshold is not saved and shows the saved value again", async () => {
+  render(<ClaudeAccounts />);
+  await waitFor(() => expect(threshold("work").value).toBe("80"));
+  const work = threshold("work");
+  fireEvent.keyDown(work, { key: "Tab" });
+  fireEvent.blur(work);
+  fireEvent.change(work, { target: { value: "" } });
+  fireEvent.blur(work);
+  expect(work.value).toBe("80");
+  fireEvent.change(work, { target: { value: "1e" } });
+  fireEvent.blur(work);
+  expect(work.value).toBe("80");
+  expect(calls("set_claude_account_threshold")).toEqual([]);
+});
+
+test("before the thresholds are listed, each account shows the default of 95", async () => {
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+    if (cmd === "list_claude_accounts") return ACCOUNTS;
+    if (cmd === "list_claude_account_thresholds") return new Promise(() => {});
+    return [];
+  }) as typeof invoke);
+  render(<ClaudeAccounts />);
+  expect(threshold("Main login").value).toBe("95");
 });
 
 test("a DeepSeek account is marked for queue workers only and has no pause button", async () => {
@@ -70,6 +122,7 @@ test("Remove deletes the account, and the pause button pauses or resumes a Claud
   vi.mocked(invoke).mockImplementation((async (cmd: string) => {
     if (cmd === "list_claude_accounts") return [...ACCOUNTS, { name: "home", kind: "claude" }];
     if (cmd === "list_paused_claude_accounts") return ["work"];
+    if (cmd === "list_claude_account_thresholds") return {};
     if (cmd === "get_settings") return { automatic: true };
     return null;
   }) as typeof invoke);

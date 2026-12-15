@@ -92,21 +92,25 @@ fn a_saved_pr_view_is_replaced_by_the_next_and_deleted() {
 }
 
 #[test]
-fn a_moved_item_goes_on_hold_at_the_bottom_and_a_working_one_stays() {
+fn a_moved_item_is_triaged_again_at_the_bottom_and_a_working_one_stays() {
     let conn = open(":memory:").unwrap();
     let a = create_project(&conn, "a").unwrap();
     let b = create_project(&conn, "b").unwrap();
     let id = add_proposed_queue_item(&conn, &a.id, "Move me").unwrap();
     add_proposed_queue_item(&conn, &b.id, "One").unwrap();
     add_proposed_queue_item(&conn, &b.id, "Two").unwrap();
-    conn.execute("UPDATE queue_items SET state = 'queued' WHERE id = ?1", [id]).unwrap();
-    move_queue_item_to_project(&conn, id, &b.id).unwrap();
+    // Held, and set to go back on hold after a triage: the move drops both, as the brief was written for project a.
+    conn.execute("UPDATE queue_items SET state = 'hold', hold_after_triage = 1 WHERE id = ?1", [id]).unwrap();
+    move_queue_item_to_project(&conn, id, &b.id, Some("s1")).unwrap();
     let item = queue_item(&conn, id).unwrap();
-    assert_eq!((item.project_id.as_str(), item.state.as_str()), (b.id.as_str(), "hold"));
+    assert_eq!((item.project_id.as_str(), item.state.as_str(), item.triager_session_id.as_deref()), (b.id.as_str(), "triaging", Some("s1")));
     let max: i64 = conn.query_row("SELECT MAX(position) FROM queue_items WHERE project_id = ?1", [&b.id], |r| r.get(0)).unwrap();
     assert_eq!(conn.query_row("SELECT position FROM queue_items WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap(), max);
+    let brief = Brief { name: "", description: "d", persona: "", model: "", model_reason: "", size: "", category: "", clarify: &[] };
+    assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
+    assert_eq!(queue_item(&conn, id).unwrap().state, "queued");
     conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
-    assert_eq!(move_queue_item_to_project(&conn, id, &a.id), Err("This item can no longer be moved.".into()));
+    assert_eq!(move_queue_item_to_project(&conn, id, &a.id, Some("s2")), Err("This item can no longer be moved.".into()));
     assert_eq!(queue_item(&conn, id).unwrap().project_id, b.id);
 }
 

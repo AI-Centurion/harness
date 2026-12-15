@@ -736,17 +736,15 @@ fn triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, b: &
     }
 }
 
-/// Moves item `id`, Triaging under `triager_session_id`, to the bottom of project `to`'s queue
-/// (commands::queue::move_item) and marks it Triaging again under a new session, which it returns; None when another
-/// run has taken the item. All or nothing.
+/// Moves item `id`, Triaging under `triager_session_id`, to the bottom of project `to`'s queue, Triaging again under a
+/// new session (commands::queue::move_item), which it returns; None when another run has taken the item. All or nothing.
 fn record_triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, to: &str) -> Result<Option<String>, String> {
     let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
     if !db::hold_triaging(&tx, id, triager_session_id)? {
         return Ok(None);
     }
-    crate::commands::queue::move_item(&tx, id, to)?;
     let session = uuid::Uuid::new_v4().to_string();
-    db::start_triage(&tx, id, &session, None)?;
+    crate::commands::queue::move_item(&tx, id, to, Some(&session))?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(Some(session))
 }
@@ -2171,14 +2169,15 @@ pub fn tick(brief: &str, text: &str) -> Result<String, String> {
 /// The first message a worker restarted mid-work by `move_off_limits` gets.
 const CONTINUE: &str = prompts::text(include_str!("../../prompts/messages/continue.md"));
 
-/// Moves each running worker and conversation of a project on Automatic off an account at its usage limit, to the one
-/// `accounts::pick` gives: restarts its Claude in the same pane, resuming the same session. Run every minute (main.rs
-/// `watch_usage`). A session stays when every account is at its limit, so it moves once per limit hit.
+/// Moves each running worker and conversation of a project on Automatic off an account at its switch threshold, to the
+/// one `accounts::pick` gives: restarts its Claude in the same pane, resuming the same session. Run every minute (main.rs
+/// `watch_usage`). A session stays when every account is at its threshold, so it moves once per threshold reached.
 pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
     let db = app.state::<Db>();
     let usage = crate::commands::settings::usage_dir(app)?;
     let now = crate::usage::now();
-    let limited = |a: &str| crate::usage::limited_until(&usage, a, now).is_some();
+    let thresholds = with_db(&db, accounts::thresholds)?;
+    let at_threshold = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     for item in with_db(&db, db::all_queue_items)? {
         let (Some(pane), Some(session_id)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref()) else { continue };
@@ -2190,7 +2189,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
         }
         let Some(current) = pane_account(pane) else { continue };
         let next = with_db(&db, |c| accounts::pick(c, Some(accounts::AUTO), &usage))?;
-        if !moves_off_limit(on_auto, limited(&current), limited(&next)) {
+        if !moves_off_limit(on_auto, at_threshold(&current), at_threshold(&next)) {
             continue;
         }
         match resume(app, &projects, &item, pane, session_id, &next, None) {
@@ -2210,22 +2209,23 @@ fn pane_account(pane: &str) -> Option<String> {
 }
 
 /// Whether `move_off_limits` moves an agent to another account: its project is on Automatic (`on_auto`), its account is
-/// at its usage limit (`limited`), and the account Automatic would pick is not (`next_limited`).
+/// at its switch threshold (`limited`), and the account Automatic would pick is not (`next_limited`).
 pub(crate) fn moves_off_limit(on_auto: bool, limited: bool, next_limited: bool) -> bool {
     on_auto && limited && !next_limited
 }
 
 /// Whether the agent in `pane`, of a project on Automatic when `on_auto`, is one `move_off_limits` moves (or is moving)
-/// off its usage limit.
+/// off its switch threshold.
 fn can_move(app: &AppHandle, usage: &Path, on_auto: bool, pane: &str) -> bool {
     if !on_auto {
         return false;
     }
     let now = crate::usage::now();
-    let limited = |a: &str| crate::usage::limited_until(usage, a, now).is_some();
+    let Ok(thresholds) = with_db(&app.state::<Db>(), accounts::thresholds) else { return false };
+    let at_threshold = |a: &str| crate::usage::limited_until(usage, a, now, thresholds.of(a)).is_some();
     let Some(current) = pane_account(pane) else { return false };
     let next = with_db(&app.state::<Db>(), |c| accounts::pick(c, Some(accounts::AUTO), usage));
-    next.is_ok_and(|next| moves_off_limit(on_auto, limited(&current), limited(&next)))
+    next.is_ok_and(|next| moves_off_limit(on_auto, at_threshold(&current), at_threshold(&next)))
 }
 
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`

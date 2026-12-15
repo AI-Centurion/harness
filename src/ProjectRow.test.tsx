@@ -286,7 +286,7 @@ test("the actions button opens the menu at the sidebar's right edge, level with 
   ]);
   const toggle = screen.getByRole("menuitemcheckbox", { name: "Automatic account switching" });
   expect(toggle.getAttribute("aria-checked")).toBe("false");
-  expect(toggle.getAttribute("title")).toBe("Move to the next Claude account when one reaches its usage limit");
+  expect(toggle.getAttribute("title")).toBe("Move to the next Claude account when one reaches its switch threshold");
 });
 
 test("the menu stays inside the window: pulled up from the bottom, never above the top", () => {

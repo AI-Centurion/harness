@@ -302,7 +302,8 @@ fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
 }
 
 /// `harness queue move <number> <project name or id>`: moves queue item `<number>` to the bottom of that project's
-/// queue, on hold (`move_item`). Works on the database, without the app; its queue loop picks the change up.
+/// queue, to be triaged again there (`move_item`). Works on the database, without the app; its queue loop starts the
+/// triager.
 pub(crate) fn queue_move(args: &[String]) -> Result<String, String> {
     queue_move_in(std::env::var("HOME").ok().as_deref(), args)
 }
@@ -313,8 +314,8 @@ fn queue_move_in(home: Option<&str>, args: &[String]) -> Result<String, String> 
     let number = item_number(number)?;
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
     let target = find_project(&db::list_projects(&conn, false)?, project)?.id.clone();
-    let to = move_item(&conn, number, &target)?;
-    Ok(format!("Moved item {number} to the bottom of {}'s queue, on hold.", to.name))
+    let to = move_item(&conn, number, &target, None)?;
+    Ok(format!("Moved item {number} to the bottom of {}'s queue; it is triaged again there.", to.name))
 }
 
 /// `harness queue projects`: the projects that are not archived, one a line (`project_lines`).
@@ -675,23 +676,30 @@ pub(crate) fn hold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::set_queue_state(c, id, "hold"))
 }
 
-/// Moves a queued or held item to the bottom of another project's queue, on hold (`move_item`).
-#[tauri::command(async)]
-pub(crate) fn move_queue_item_to_project(db: State<Db>, id: i64, project: String) -> Result<(), String> {
-    with_db(&db, |c| move_item(c, id, &project))?;
-    // The old project's queue may now be free to start its next item.
-    queue::nudge();
-    Ok(())
+/// Moves a queued or held item to the bottom of another project's queue and starts its triager there, as its brief was
+/// written for the old project. Starting the triager nudges the queue, so the old project may start its next item.
+#[tauri::command]
+pub(crate) async fn move_queue_item_to_project(app: AppHandle, id: i64, project: String) -> Result<(), String> {
+    write_then_triage(app, move |app| record_move(&app.state::<Db>(), id, &project).map(|session| (id, session)), spawn_triager).await
 }
 
-/// Moves queued or held item `id` to the bottom of project `project`'s queue, on hold, and returns that project; refused
-/// when the project does not exist, the item is in it already, or the item is not queued or held (`refuse_move`). The
-/// one path every move takes: the Move menu, the chat tool `move_task` (tools.rs) and `harness queue move`.
-pub(crate) fn move_item(c: &Connection, id: i64, project: &str) -> Result<db::Project, String> {
+/// Moves item `id` to `project` and back to Triaging (`move_item`); returns its triager's session.
+fn record_move(db: &Db, id: i64, project: &str) -> Result<String, String> {
+    let session = uuid::Uuid::new_v4().to_string();
+    with_db(db, |c| move_item(c, id, project, Some(&session)))?;
+    Ok(session)
+}
+
+/// Moves queued or held item `id` to the bottom of project `project`'s queue and back to Triaging under
+/// `triager_session_id`, and returns that project; with no session, the app's queue loop starts its triager
+/// (`db::untriaged`). Refused when the project does not exist, the item is in it already, or the item is not queued or
+/// held (`refuse_move`). The one path every move takes: the Move menu, the chat tool `move_task` (tools.rs), a triager's
+/// `move_to` (queue.rs `record_triage_move`) and `harness queue move`.
+pub(crate) fn move_item(c: &Connection, id: i64, project: &str, triager_session_id: Option<&str>) -> Result<db::Project, String> {
     let to = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).ok_or(format!("No project with id {project}."))?;
     let item = db::queue_item(c, id).map_err(|_| format!("There is no queue item {id}."))?;
     refuse_move(id, &item.state, &item.project_id, &to)?;
-    db::move_queue_item_to_project(c, id, &to.id)?;
+    db::move_queue_item_to_project(c, id, &to.id, triager_session_id)?;
     Ok(to)
 }
 
