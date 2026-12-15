@@ -149,11 +149,25 @@ pub(crate) fn usage(name: &str) -> String {
 
 /// What `harness --help` prints: every command in `HARNESS_COMMANDS` with what it does.
 fn help() -> String {
-    let rows: Vec<(&str, &str)> = HARNESS_COMMANDS.iter().map(|c| (c.usage, c.about)).chain([("-h, --help", "Show this text.")]).collect();
-    let width = rows.iter().map(|(u, _)| u.chars().count()).max().unwrap_or(0) + 3;
-    let lines: String = rows.iter().map(|(u, a)| format!("  {u:<width$}{a}\n")).collect();
-    format!("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n{lines}")
+    let commands: Vec<(String, &str)> =
+        HARNESS_COMMANDS.iter().map(|c| (c.usage.to_string(), c.about)).chain([("-h, --help".to_string(), "Show this text.")]).collect();
+    let hooks: Vec<(String, &str)> = HOOK_COMMANDS.iter().map(|(name, about)| (format!("{name} <dir>"), *about)).collect();
+    let width = commands.iter().chain(&hooks).map(|(u, _)| u.chars().count()).max().unwrap_or(0) + 3;
+    let lines = |rows: &[(String, &str)]| -> String { rows.iter().map(|(u, a)| format!("  {u:<width$}{a}\n")).collect() };
+    format!(
+        "Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n{}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{}",
+        lines(&commands),
+        lines(&hooks)
+    )
 }
+
+/// The hook commands Claude Code runs with a session's folder (usage.rs `run`), each with what it does.
+const HOOK_COMMANDS: &[(&str, &str)] = &[
+    ("statusline", "The session's status line: records its usage and context window for <dir>."),
+    ("limit-hit", "Hook for a refused request: marks the session's account as at its limit."),
+    ("stop-failure", "Hook for a turn that ended in an error: records the failed turn."),
+    ("turn-end", "Hook for a finished turn: records the turn's end."),
+];
 
 #[derive(Debug, PartialEq)]
 enum Launch {
@@ -176,7 +190,7 @@ fn main() {
     // Claude Code runs this binary as a session's status line and hook (see usage.rs): no window then.
     let args: Vec<String> = std::env::args().collect();
     if let [_, what, dir] = args.as_slice() {
-        if what == "statusline" || what == "limit-hit" || what == "stop-failure" || what == "turn-end" {
+        if HOOK_COMMANDS.iter().any(|(name, _)| name == what) {
             std::process::exit(usage::run(what, Path::new(dir)));
         }
     }
@@ -545,6 +559,11 @@ mod tests {
             assert_eq!(line.find(c.about), Some(column), "{line}");
         }
         assert!(text.contains("  -h, --help "));
+        let (_, hooks) = text.split_once("Run by Claude Code as a session's status line and hooks, not by hand:\n").unwrap();
+        for (name, about) in HOOK_COMMANDS {
+            let line = hooks.lines().find(|l| l.starts_with(&format!("  {name} <dir> "))).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(line.find(about), Some(column), "{line}");
+        }
     }
 
     #[test]
