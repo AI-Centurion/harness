@@ -66,6 +66,7 @@ fn the_input_box_at_the_usage_limit_is_not_a_prompt() {
         ❯ what about now?\n\
         :: Usage limit reached again · set to continue automatically at 12:20pm\n\
         ⎿  You've hit your 5-hour limit · resets 12:20pm (America/Vancouver)\n\
+        ⎿  You've hit your 5-hour limit · resets 4am (UTC)\n\
         ──────────────────────────────────────────────── coder ─\n\
         ❯ \n\
         ────────────────────────────────────────────────────────\n\
