@@ -51,6 +51,9 @@ pub struct Session {
     fable: bool,
     #[serde(skip_deserializing)]
     cold: Option<Cold>,
+    /// The addresses of what it left running in the background for the user to look at (`harness preview`).
+    #[serde(skip_deserializing)]
+    pub previews: Vec<String>,
 }
 
 /// An unanswered AskUserQuestion: its record's `timestamp` and its questions, for the page to show and answer.
@@ -147,9 +150,10 @@ fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
     s.tmux_pane = s.tmux.as_deref().and_then(|t| t.rsplit('.').next()).filter(|p| p.starts_with('%')).map(String::from);
     if let Some(id) = &s.session_id {
         let dir = project_dir(claude, id);
-        let (model, working, asking, question, asked, cold, _) =
+        let (model, working, asking, question, asked, cold, _, previews) =
             dir.as_deref().and_then(|d| read_transcript(d, id)).unwrap_or_default();
         s.cold = cold;
+        s.previews = previews;
         s.working = working;
         s.asking = asking;
         s.question = question;
@@ -579,10 +583,13 @@ fn program(command: &str) -> String {
     }
 }
 
-/// Whether the session `id` in `dir` is mid-turn, whether its last turn asks the user something, and its unanswered
-/// AskUserQuestion, and the tokens its context holds; false, false, None and None with no transcript.
-pub fn turn(dir: &Path, id: &str) -> (bool, bool, Option<Asked>, Option<u64>) {
-    read_transcript(dir, id).map_or((false, false, None, None), |(_, working, asking, _, asked, _, tokens)| (working, asking, asked, tokens))
+/// Whether the session `id` in `dir` is mid-turn, whether its last turn asks the user something, its unanswered
+/// AskUserQuestion, the tokens its context holds and the addresses of its previews (see `BackgroundTasks`); false,
+/// false, None, None and none with no transcript.
+pub fn turn(dir: &Path, id: &str) -> (bool, bool, Option<Asked>, Option<u64>, Vec<String>) {
+    read_transcript(dir, id).map_or((false, false, None, None, Vec::new()), |(_, working, asking, _, asked, _, tokens, previews)| {
+        (working, asking, asked, tokens, previews)
+    })
 }
 
 /// Whether the session `id` in `dir` is mid-turn, as `turn` says; true when its transcript cannot be read.
@@ -1110,13 +1117,13 @@ fn unwrap_pastes(text: &str) -> String {
 }
 
 /// Model of the last assistant turn, whether the session is mid-task or waiting on a background task it started, whether it is asking, the question's text
-/// (see `Session::question`), its unanswered AskUserQuestion (`Asked`), whether it is `Cold` and the tokens its context holds, from the transcript. The session record's own
-/// `status` goes stale, so it is not used.
+/// (see `Session::question`), its unanswered AskUserQuestion (`Asked`), whether it is `Cold`, the tokens its context holds and the addresses of the
+/// previews it left running (see `BackgroundTasks`), from the transcript. The session record's own `status` goes stale, so it is not used.
 #[allow(clippy::type_complexity)]
 fn read_transcript(
     dir: &Path,
     id: &str,
-) -> Option<(Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>)> {
+) -> Option<(Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>, Vec<String>)> {
     let path = dir.join(format!("{id}.jsonl"));
     let recent = is_recent(&path, STALE);
     let idle = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
@@ -1124,43 +1131,81 @@ fn read_transcript(
     lines.reverse();
     let model = find_newest_model(&lines);
     let last_turn = lines.iter().find(|v| is_turn(v));
-    // A session waiting on its own background task is at work however long the task stays quiet.
-    let working = (recent && last_turn.is_some_and(is_mid_turn)) || has_open_background_task(&path);
+    // A session waiting on its own background task is at work however long the task stays quiet; a preview it left
+    // running for the user is not work.
+    let (waiting_on_task, previews) = read_background_tasks(&path);
+    let working = (recent && last_turn.is_some_and(is_mid_turn)) || waiting_on_task;
     let asking = last_turn.is_some_and(|v| is_asking(v, working));
     let question = last_turn.filter(|_| asking).and_then(find_question);
     let asked = last_turn.filter(|_| asking).and_then(asked_in);
     let context = count_context_tokens(&lines);
     let cold = find_cold_cache(idle, context);
-    Some((model, working, asking, question, asked, cold, context))
+    Some((model, working, asking, question, asked, cold, context, previews))
 }
 
 /// How long after it starts a background task stops counting as open: the longest Claude Code lets one run, so a task
 /// lost when Claude Code crashed cannot keep its session at work for ever.
 const BACKGROUND_LIMIT: f64 = 2.0 * 60.0 * 60.0;
 
-/// The background tasks one transcript started that have not ended, read a little further at each poll.
+/// A background task that has not ended.
+struct OpenTask {
+    /// The unix time it started.
+    start: f64,
+    /// The address the agent gave with `harness preview` when it left the task running for the user to look at.
+    preview: Option<String>,
+}
+
+/// The background tasks one transcript started that have not ended, read a little further at each poll. A task the
+/// agent declared with `harness preview` is a preview: something left running for the user, not work it waits on.
 #[derive(Default)]
 struct BackgroundTasks {
     offset: u64,
-    /// Task id to the unix time it started.
-    open: HashMap<String, f64>,
+    /// Task id to the task.
+    open: HashMap<String, OpenTask>,
+    /// Task id to the address declared for it before its start was read.
+    declared: HashMap<String, String>,
 }
 
 impl BackgroundTasks {
-    /// Starts or ends the background tasks record `v` starts or ends.
+    /// Starts, declares or ends the background tasks record `v` starts, declares as previews or ends.
     fn note_record(&mut self, v: &Value) {
         let started = v["toolUseResult"]["backgroundTaskId"].as_str();
         if let Some((id, start)) = started.zip(v["timestamp"].as_str().and_then(unix_secs)) {
-            self.open.insert(id.to_string(), start);
+            self.open.insert(id.to_string(), OpenTask { start, preview: self.declared.remove(id) });
+        }
+        for (id, url) in declared_previews(v) {
+            match self.open.get_mut(&id) {
+                Some(task) => task.preview = Some(url),
+                None => _ = self.declared.insert(id, url),
+            }
         }
         for id in ended_task_ids(v) {
             self.open.remove(&id);
+            self.declared.remove(&id);
         }
     }
 
-    /// Whether a task that started less than `BACKGROUND_LIMIT` before `now` (unix seconds) is still open.
-    fn any_open(&self, now: f64) -> bool {
-        self.open.values().any(|start| now - start < BACKGROUND_LIMIT)
+    /// The open tasks that started less than `BACKGROUND_LIMIT` before `now` (unix seconds), oldest first.
+    fn fresh(&self, now: f64) -> Vec<&OpenTask> {
+        let mut tasks: Vec<&OpenTask> = self.open.values().filter(|t| now - t.start < BACKGROUND_LIMIT).collect();
+        tasks.sort_by(|a, b| a.start.total_cmp(&b.start));
+        tasks
+    }
+
+    /// Whether a fresh task (see `fresh`) the session waits on, one that is not a preview, is still open.
+    fn any_working(&self, now: f64) -> bool {
+        self.fresh(now).iter().any(|t| t.preview.is_none())
+    }
+
+    /// The addresses of the fresh previews still open (see `fresh`), oldest first, each once.
+    fn previews(&self, now: f64) -> Vec<String> {
+        let mut urls: Vec<String> = Vec::new();
+        for url in self.fresh(now).into_iter().filter_map(|t| t.preview.clone()) {
+            if !urls.contains(&url) {
+                urls.push(url);
+            }
+        }
+        urls
     }
 }
 
@@ -1170,8 +1215,9 @@ impl LineScan for BackgroundTasks {
     }
 
     fn note(&mut self, text: &str) {
-        // Transcripts run to tens of megabytes, so only lines that can start or end a task are parsed.
-        let matters = ["\"backgroundTaskId\"", "<task-id>", "\"task_id\""].iter().any(|k| text.contains(k));
+        // Transcripts run to tens of megabytes, so only lines that can start, declare or end a task are parsed.
+        let declares = text.contains("harness") && text.contains(" preview ");
+        let matters = declares || ["\"backgroundTaskId\"", "<task-id>", "\"task_id\""].iter().any(|k| text.contains(k));
         if let Some(v) = matters.then(|| serde_json::from_str(text).ok()).flatten() {
             self.note_record(&v);
         }
@@ -1181,14 +1227,53 @@ impl LineScan for BackgroundTasks {
 /// Scans by transcript path, so a poll reads only what was written since the last one.
 static BACKGROUND_SCANS: LazyLock<Mutex<HashMap<PathBuf, BackgroundTasks>>> = LazyLock::new(Mutex::default);
 
-/// Whether the transcript at `path` started a background task (`run_in_background`, or a command moved to the
-/// background when it ran past its timeout) that has not ended and started less than `BACKGROUND_LIMIT` ago.
-fn has_open_background_task(path: &Path) -> bool {
+/// Of the background tasks the transcript at `path` started (`run_in_background`, or a command moved to the background
+/// when it ran past its timeout) that have not ended and started less than `BACKGROUND_LIMIT` ago: whether one is work
+/// the session waits on, and the addresses of those declared as previews.
+fn read_background_tasks(path: &Path) -> (bool, Vec<String>) {
     let mut scans = BACKGROUND_SCANS.lock().unwrap_or_else(|e| e.into_inner());
     let tasks = scans.entry(path.to_path_buf()).or_default();
     scan_new_lines(path, tasks);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-    tasks.any_open(now)
+    (tasks.any_working(now), tasks.previews(now))
+}
+
+/// The task id and address of each valid `harness preview <task-id> <url>` the Bash calls of assistant record `v` run.
+fn declared_previews(v: &Value) -> Vec<(String, String)> {
+    if v["type"] != "assistant" {
+        return Vec::new();
+    }
+    let blocks = v["message"]["content"].as_array().into_iter().flatten();
+    let commands = blocks.filter(|b| b["type"] == "tool_use" && b["name"] == "Bash").filter_map(|b| b["input"]["command"].as_str());
+    commands.flat_map(find_preview_calls).collect()
+}
+
+/// The task id and address of each valid `harness preview` call in shell `command`; `harness` may be a quoted path.
+fn find_preview_calls(command: &str) -> Vec<(String, String)> {
+    let words: Vec<&str> = command.split_whitespace().map(|w| w.trim_matches(['\'', '"'])).collect();
+    let calls = words.windows(4).filter(|w| w[0].rsplit('/').next() == Some("harness") && w[1] == "preview");
+    calls.filter(|w| check_preview(w[2], w[3]).is_ok()).map(|w| (w[2].to_string(), w[3].to_string())).collect()
+}
+
+/// Checks `harness preview`'s arguments: a task id, and an http(s) address with a host.
+pub fn check_preview(id: &str, url: &str) -> Result<(), String> {
+    if id.is_empty() {
+        return Err("The task id is empty.".into());
+    }
+    let host = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://")).and_then(|r| r.split(['/', '?', '#']).next());
+    if !host.is_some_and(|h| !h.is_empty()) || url.contains(char::is_whitespace) {
+        return Err(format!("{url} is not an http or https address."));
+    }
+    Ok(())
+}
+
+/// `harness preview <task-id> <url>`: checks the arguments and confirms. Harness reads the call from the transcript.
+pub fn preview_cli(args: &[String]) -> Result<String, String> {
+    let [id, url] = args else {
+        return Err("Usage: harness preview <task-id> <url>".into());
+    };
+    check_preview(id, url)?;
+    Ok(format!("Harness shows {url} on this agent's row until background task {id} ends."))
 }
 
 /// The ids of the background tasks record `v` says have ended: Claude Code's task notification, written as a user

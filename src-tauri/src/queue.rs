@@ -443,7 +443,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         let dir = sessions::session_dir(&claude, &main_folder(app, p)?, s);
         let path = dir.join(format!("{s}.jsonl"));
         item.step = sessions::last_intent(&path, STEP_CHARS);
-        (item.agent_working, item.agent_asking, item.agent_asked, item.agent_tokens) = sessions::turn(&dir, s);
+        (item.agent_working, item.agent_asking, item.agent_asked, item.agent_tokens, item.agent_previews) = sessions::turn(&dir, s);
         item.agent_context_window = crate::usage::context_window(&usage, s);
         // An agent without a terminal is answered by its open requests, so the page shows the one Submit answers
         // (`agent::waiting`), not the transcript's newest. A permission prompt is never in the transcript: read it

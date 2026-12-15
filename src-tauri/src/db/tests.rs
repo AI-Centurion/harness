@@ -733,6 +733,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         agent_asked: None,
         agent_tokens: None,
         agent_context_window: None,
+        agent_previews: Vec::new(),
         deklonk: None,
         clarify: vec![
             crate::sessions::Ask { question: "Which?".into(), header: String::new(), options: vec![], multi_select: false },
