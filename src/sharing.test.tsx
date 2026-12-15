@@ -111,8 +111,9 @@ test("useDevices asks nothing while off, then every 5 seconds and on reload, kee
 // InviteDialog
 
 // Daniel and Priya are invited to Queue jump.
-function inviteDialog(people: Person[] = PEOPLE.map((p) => ({ ...p, invited: CHATS[0].invited.includes(p.login) }))) {
+function inviteDialog(people: Person[] = PEOPLE.map((p) => ({ ...p, invited: CHATS[0].invited.includes(p.login) })), status: object = { url: "http://100.64.0.7:7878/", https_url: "https://mac.tail1234.ts.net:7879/" }) {
   backend({
+    remote_access: () => status,
     tailnet_people: () => people,
     invite_people: (a: { people: { login: string }[] }) => a.people.forEach((x) => people.forEach((p) => p.login === x.login && (p.invited = true))),
     remove_invite: (a: { login: string }) => people.forEach((p) => p.login === a.login && (p.invited = false)),
@@ -133,6 +134,33 @@ test("the Invite dialog names its chat, and lists the invited with Remove and ev
   expect(screen.getByText(/^danielle@adeptmind.ai · last seen \d+ days ago$/)).toBeTruthy();
   expect(screen.getByText("sam@adeptmind.ai · sams-mbp")).toBeTruthy();
   expect(screen.getAllByText("Offline")).toHaveLength(1);
+});
+
+test("the Invite dialog shows the chat's address, and Copy link copies it", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  inviteDialog();
+  await screen.findByText("https://mac.tail1234.ts.net:7879/");
+  fireEvent.click(button("Copy link"));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://mac.tail1234.ts.net:7879/"));
+  await screen.findByTitle("Copied");
+});
+
+test("without an HTTPS address the Invite dialog shows the plain one", async () => {
+  inviteDialog(undefined, { url: "http://100.64.0.7:7878/", https_url: null });
+  await screen.findByText("http://100.64.0.7:7878/");
+});
+
+test("when phone access is off the Invite dialog says there is no link, with no Copy link button", async () => {
+  inviteDialog(undefined, { url: null, https_url: null });
+  await screen.findByText("Phone access is off, so there is no link to share yet.");
+  expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+});
+
+test("when phone access cannot be read the Invite dialog says there is no link", async () => {
+  backend({ tailnet_people: () => [], remote_access: fail("no answer") });
+  render(<InviteDialog chat={QUEUE_JUMP} onClose={() => {}} />);
+  await screen.findByText("Phone access is off, so there is no link to share yet.");
 });
 
 test("Invite invites one person and Remove takes the invite back, each reloading the list", async () => {

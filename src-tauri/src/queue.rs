@@ -1596,9 +1596,10 @@ fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i6
     Ok(())
 }
 
-/// Whether `pr` is the open pull request of deklonk item `item`, which Harness merges once its checks pass.
+/// Whether `pr` is the open pull request of deklonk item `item`, which Harness merges once its checks pass, unless the
+/// item's pull requests wait for the user (`no_automerge`).
 fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
-    item.kind.as_deref() == Some("deklonk") && pr["state"] == "OPEN"
+    item.kind.as_deref() == Some("deklonk") && !item.no_automerge && pr["state"] == "OPEN"
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and archives the item.
@@ -2784,8 +2785,12 @@ fn judge_step(app: &AppHandle) -> Result<(), String> {
                 let key = (folder.to_string(), number, head.to_string());
                 seen.insert(key.clone());
                 let first = *FIRST_SEEN.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert_with(Instant::now);
-                // Only the user's own, ready pull requests: someone else's is theirs to merge.
+                // Only the user's own, ready pull requests: someone else's is theirs to merge. One from an item that
+                // waits for the user (overnight.rs) gets no verdict, so nothing offers to merge it without them.
                 if pr["mine"] != true || pr["isDraft"] == true || !heads.insert(head.to_string()) {
+                    continue;
+                }
+                if with_db(&db, |c| db::pr_waits_for_user(c, folder, number))? {
                     continue;
                 }
                 let title = pr["title"].as_str().unwrap_or_default();

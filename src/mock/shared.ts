@@ -106,6 +106,7 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   const ballots = new Map<number, { name: string; choice: string }[]>();
   return {
     whoami: () => s.me,
+    remote_access: () => ({ on: s.sharing, url: s.sharing ? "http://100.64.0.7:7878/" : null, https_url: s.sharing ? "https://macbook.tail1234.ts.net:7879/" : null, https_error: null, token: "mock-token", error: null }),
     tailnet_people: (a) => s.people.map((p) => ({ ...p, invited: find(a).invited.includes(p.login) })),
     invite_people: (a) => {
       const chat = find(a);

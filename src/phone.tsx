@@ -361,7 +361,7 @@ function NotifyStepButtons({ push, busy, close, back, turnOn }: NotifyStepButton
 // A phone getting notifications (push.rs); its push address and keys stay on the Mac.
 type PushPhone = { id: number; label: string; added_at: string };
 
-type RemoteStatus = {
+export type RemoteStatus = {
   on: boolean;
   url: string | null;
   https_url: string | null;
@@ -422,7 +422,7 @@ function useRemoteAccess(dialog: RefObject<HTMLDialogElement | null>) {
 }
 
 // The address over HTTPS when the Mac has one.
-const readPairingUrl = (status: RemoteStatus | null) => status?.https_url ?? status?.url;
+export const readPairingUrl = (status: RemoteStatus | null) => status?.https_url ?? status?.url;
 
 // Nothing until the Mac answers; then a button to turn phone access on, or how to pair.
 function PairingMain({ status, url, run }: { status: RemoteStatus | null; url: string | null | undefined; run: RunRemote }) {

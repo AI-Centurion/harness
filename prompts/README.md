@@ -32,3 +32,10 @@ change `default-rules.md`, copy its old text there as the next file and add it t
 
 `briefs/` holds the briefs Harness writes itself when a pull request merged, its checks failed, it conflicts with its
 base branch, the user asked for a change on it, or the user pressed its Deklonk button (`briefs/deklonk.md`). `briefs/detached.md` goes inside all but the first.
+
+## Overnight items
+
+`overnight/` holds the items Harness adds itself at 3 am to each idle project when "Improve idle projects overnight"
+is on in Settings (src-tauri/src/overnight.rs): `overnight/deklonk.md` for every such project, and
+`overnight/security.md` on Fable for a Production project. The security item relies on `worker-cleanup.md`, which only
+Fable workers get, to add one queue item per finding.
