@@ -68,12 +68,12 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
   const available = !isRemote && !phone && !!engine();
   const [listening, setListening] = useState(false);
   const session = useRef<Recognition | null>(null);
-  const silence = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const silenceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ text, setText, onError });
   latest.current = { text, setText, onError };
 
   const cancel = () => {
-    clearTimeout(silence.current);
+    clearTimeout(silenceTimer.current);
     const r = session.current;
     if (!r) return;
     session.current = null;
@@ -96,12 +96,12 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
     // Red only once the recogniser has started; WebKit can return from start() and never listen.
     r.onstart = r.onaudiostart = () => setListening(true);
     r.onresult = (e) => {
-      clearTimeout(silence.current);
+      clearTimeout(silenceTimer.current);
       latest.current.setText(splice(before, heard(e.results), after));
     };
     r.onerror = (e) => e.error !== "aborted" && latest.current.onError(dictationError(e.error));
     r.onend = () => {
-      clearTimeout(silence.current);
+      clearTimeout(silenceTimer.current);
       session.current = null;
       setListening(false);
     };
@@ -109,7 +109,7 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
     try {
       r.start();
       session.current = r;
-      silence.current = setTimeout(() => {
+      silenceTimer.current = setTimeout(() => {
         latest.current.onError(HEARD_NOTHING);
         cancel();
       }, SILENCE_MS);
