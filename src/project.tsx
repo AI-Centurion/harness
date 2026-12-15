@@ -2088,7 +2088,6 @@ function ProjectRow({
   onRemoveFile,
   onAddRepo,
   onConnect,
-  onAddCloud,
   onSettings,
   onMetrics,
   worktreePrsOnly,
@@ -2138,7 +2137,6 @@ function ProjectRow({
   onRemoveFile: (path: string) => Promise<string | null>;
   onAddRepo: () => void;
   onConnect: () => void;
-  onAddCloud: () => void;
   onSettings: () => void;
   onMetrics: () => void;
   worktreePrsOnly: boolean;
@@ -2178,7 +2176,6 @@ function ProjectRow({
         onConnect();
       },
     ],
-    ["Add Claude cloud session…", onAddCloud],
     ["Metrics…", onMetrics],
     ["Project settings…", onSettings],
     ["Archive", () => void showActionError(onArchive())],

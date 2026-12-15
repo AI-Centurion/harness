@@ -166,7 +166,6 @@ function panel(o: Opts = {}) {
         onRemoveFile={cb.onRemoveFile}
         onAddRepo={() => {}}
         onConnect={() => {}}
-        onAddCloud={() => {}}
         onSettings={() => {}}
         onMetrics={() => {}}
         worktreePrsOnly={o.worktreePrsOnly ?? false}
