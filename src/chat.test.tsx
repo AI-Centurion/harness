@@ -278,6 +278,9 @@ test("a collapsed chat shows only its Collaborate heading, with no chips and no 
   expect(document.querySelectorAll(".chat-chip")).toHaveLength(0);
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   expect(button("Collaborate").getAttribute("aria-expanded")).toBe("false");
+  expect(document.getElementById("chat")!.getAttribute("data-open")).toBe("false");
+  expect(document.getElementById("chat")!.style.height).toBe("");
+  expect(document.querySelector(".resize-handle.bottom")).toBeNull();
 });
 
 test("a guest's chat names the host, has no Invite, and says the owner can send Claude's answer", () => {

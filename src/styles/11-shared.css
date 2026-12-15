@@ -148,9 +148,19 @@ body.resizing:has(.resize-handle.bottom:active) {
   font-weight: 700;
 }
 
+/* Folded, the chat is its heading alone, as tall as a queue section heading with the label centred. */
 .chat[data-open="false"] {
   height: auto;
   min-height: 0;
+}
+
+.chat[data-open="false"] .chat-head {
+  align-items: center;
+  padding: 4px 12px;
+}
+
+.chat[data-open="false"] .chat-head h2 {
+  margin: 0;
 }
 
 .chat .queue-fold {
