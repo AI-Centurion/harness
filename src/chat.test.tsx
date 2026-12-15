@@ -67,7 +67,7 @@ const INVITES = [
   { login: "daniel@adeptmind.ai", name: "Daniel", added_at: "2026-12-01 09:00:00" },
   { login: "priya@adeptmind.ai", name: "Priya", added_at: "2026-12-01 09:00:00" },
 ];
-const [QUEUE_JUMP, BILLING, SITE] = CHATS.map((c) => c.info);
+const [QUEUE_JUMP, BILLING, SITE, WEEKLY] = CHATS.map((c) => c.info);
 const FULL: Chat = { chat: QUEUE_JUMP, messages: CHATS[0].messages, invites: INVITES, votes: CHATS[0].votes };
 const LIST: ChatList = { chats: [QUEUE_JUMP, BILLING, SITE], sharing: true };
 const PROJECTS = [
@@ -279,7 +279,7 @@ test("the chats are listed and the first one's messages read at once; picking a 
   expect(result.current.current).toBeNull();
   expect(result.current.chat).toBeNull();
   await waitFor(() => expect(result.current.chat?.chat.id).toBe(1));
-  expect(result.current.list.chats.map((c) => c.title)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
+  expect(result.current.list.chats.map((c) => c.title)).toEqual(["Queue jump", "Billing launch", "Site copy", "Weekly review"]);
   act(() => result.current.pick(2));
   expect(localStorage.getItem("chatTab")).toBe("2");
   expect(result.current.current?.id).toBe(2);
@@ -410,23 +410,35 @@ test("under the queue, the chat is open until minimised, which is kept; while op
 
 test("with sharing switched off, the owner has no chats and nothing in focus", async () => {
   const { result } = sharedHook(true, OWNER_ME, false);
-  await waitFor(() => expect(result.current.list.chats).toHaveLength(3));
+  await waitFor(() => expect(result.current.list.chats).toHaveLength(4));
   expect(result.current.on).toBe(false);
   expect(result.current.focus).toBeNull();
 });
 
-test("the owner's chat has a tab for each chat, New chat, its projects, the people, Invite, End chat and every message", () => {
+test("an open All chat is never the focus, as it has every project", async () => {
+  localStorage.setItem("chatTab", String(WEEKLY.id));
+  const { result } = sharedHook(true, OWNER_ME);
+  await waitFor(() => expect(result.current.current?.id).toBe(WEEKLY.id));
+  expect(result.current.fold.open).toBe(true);
+  expect(result.current.focus).toBeNull();
+});
+
+test("the owner's chat has New chat in its header, a tab for each chat, then the people, its context, Invite and End chat in a row, and every message", () => {
   chat(stub());
+  expect(within(document.querySelector(".chat-head")!).getByRole("button", { name: "New chat" })).toBeTruthy();
+  expect(within(document.querySelector(".chat-tabs")!).queryByRole("button", { name: "New chat" })).toBeNull();
   const tabs = screen.getAllByRole("tab");
   expect(tabs.map((t) => t.textContent)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
   expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
-  expect(button("New chat")).toBeTruthy();
-  expect(document.querySelector(".chat-context")!.textContent).toBe("Projects:HarnessEdit projects");
-  expect(button("Choose the projects in Queue jump").textContent).toBe("Edit projects");
-  const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
+  expect(tabs.every((t) => t.querySelector("svg.icon"))).toBe(true);
+  expect(document.querySelector(".chat-context")!.textContent).toBe("Chat ContextHarness");
+  expect(button("Choose the projects in Queue jump").title).toBe("Edit projects");
+  const row = document.querySelector(".chat-bar")!;
+  expect([...row.children].map((c) => c.className)).toEqual(["chat-people", "chat-context", "chat-invite", "chat-end"]);
+  const chips = [...row.querySelectorAll(".chat-chip")].map((c) => c.textContent);
   expect(chips).toEqual(["Daniel", "Priya", "Claude"]);
-  expect(button("Invite")).toBeTruthy();
-  expect(button("End chat")).toBeTruthy();
+  expect(within(row as HTMLElement).getByRole("button", { name: "Invite" })).toBeTruthy();
+  expect(within(row as HTMLElement).getByRole("button", { name: "End chat" })).toBeTruthy();
   expect(document.querySelectorAll(".chat-line")).toHaveLength(7);
   expect(screen.getByRole("link", { name: "T103" }).getAttribute("href")).toBe(`${QUEUE_LINK}103`);
   expect(button("Send to Claude in Queue jump with Daniel")).toBeTruthy();
@@ -453,9 +465,19 @@ test("a guest's chat names the host, and has no New chat, no project chooser, no
 
 test("a chat with no projects cannot be shared yet, and says so", () => {
   chat(empty({ ...SITE, projects: [] }));
-  expect(document.querySelector(".chat-context")!.textContent).toBe("Projects:none yetAdd projects");
+  expect(document.querySelector(".chat-context")!.textContent).toBe("Chat Contextnone yet");
+  expect(button("Choose the projects in Site copy").title).toBe("Add projects");
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   expect(screen.getByText("Add a project to the chat to invite people to it. They read only the projects in it.")).toBeTruthy();
+});
+
+test("an All chat shows one All badge, takes invites, and asks for no project", () => {
+  chat(empty(WEEKLY));
+  expect(document.querySelector(".chat-context")!.textContent).toBe("Chat ContextAll");
+  expect(document.querySelector(".chat-all")!.tagName).toBe("SPAN");
+  expect(button("Choose the projects in Weekly review").title).toBe("Edit projects");
+  expect(button("Invite")).toBeTruthy();
+  expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.")).toBeTruthy();
 });
 
 test("with no chats, the owner is told to start one and a guest that they are in none; neither can send", () => {
@@ -464,7 +486,8 @@ test("with no chats, the owner is told to start one and a guest that they are in
   expect(screen.getByText("No chats yet. Start one with New chat, about the projects you pick.")).toBeTruthy();
   expect(document.querySelector(".chat-context")).toBeNull();
   expect(document.querySelector(".chat-send")).toBeNull();
-  expect(document.querySelector(".chat-people")).toBeNull();
+  expect(document.querySelector(".chat-bar")).toBeNull();
+  expect(button("New chat")).toBeTruthy();
   owner.unmount();
   chat(stub(none), GUEST_ME);
   expect(screen.getByText("You are not in any chat.")).toBeTruthy();
@@ -578,34 +601,48 @@ test("Invite opens the Invite dialog for the open chat, and closing it reloads t
 const contextDialog = () => document.querySelector("dialog[aria-labelledby='chat-context-title']") as HTMLDialogElement | null;
 const box = (name: string) => within(contextDialog()!).getByRole("checkbox", { name }) as HTMLInputElement;
 
-test("New chat starts with the shown project picked, and starting it opens its tab", async () => {
-  const started = { ...SITE, id: 4, title: "Launch", projects: ["harness", "site"] };
+const ALL = "All projects, including ones added later";
+
+test("New chat starts with All ticked and the shown project under it; starting it opens its tab, and the header does not fold", async () => {
+  const started = { ...SITE, id: 5, title: "Launch", projects: ["harness", "site"] };
   backend({ new_chat: () => started });
   const shared = stub();
   chat(shared, OWNER_ME, { selected: "harness" });
   fireEvent.click(button("New chat"));
+  expect(shared.fold.toggle).not.toHaveBeenCalled();
   const dialog = contextDialog()!;
   expect(within(dialog).getByRole("heading").textContent).toBe("New chat");
+  expect(box(ALL).checked).toBe(true);
+  fireEvent.click(box(ALL));
   expect(box("Harness").checked).toBe(true);
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Launch" } });
   fireEvent.click(box("Site"));
   fireEvent.click(within(dialog).getByRole("button", { name: "Start chat" }));
   await waitFor(() => expect(contextDialog()).toBeNull());
-  expect(calls("new_chat")).toEqual([{ title: "Launch", projects: ["harness", "site"] }]);
-  expect(shared.pick).toHaveBeenCalledWith(4);
+  expect(calls("new_chat")).toEqual([{ title: "Launch", all: false, projects: ["harness", "site"] }]);
+  expect(shared.pick).toHaveBeenCalledWith(5);
   expect(shared.reload).toHaveBeenCalled();
 });
 
-test("with no project shown, a new chat starts with none picked", () => {
+test("with no project shown, a new chat starts with All and no project under it", () => {
   chat(stub());
   fireEvent.click(button("New chat"));
+  expect(box(ALL).checked).toBe(true);
+  fireEvent.click(box(ALL));
   expect(PROJECTS.map((p) => box(p.name).checked)).toEqual([false, false, false]);
+});
+
+test("editing an All chat opens with All ticked", () => {
+  chat(empty(WEEKLY));
+  fireEvent.click(button("Choose the projects in Weekly review"));
+  expect(box(ALL).checked).toBe(true);
 });
 
 test("Edit projects opens the open chat's projects, and Cancel changes nothing", () => {
   chat(stub({ current: BILLING, chat: { chat: BILLING, messages: [], invites: [], votes: [] } }));
   fireEvent.click(button("Choose the projects in Billing launch"));
   expect(within(contextDialog()!).getByRole("heading").textContent).toBe("Projects in Billing launch");
+  expect(box(ALL).checked).toBe(false);
   expect(PROJECTS.map((p) => box(p.name).checked)).toEqual([true, true, false]);
   fireEvent.click(within(contextDialog()!).getByRole("button", { name: "Cancel" }));
   expect(contextDialog()).toBeNull();
@@ -621,17 +658,15 @@ test("Edit projects saves the projects ticked in the open chat, then reloads", a
   fireEvent.click(box("Site"));
   fireEvent.click(within(contextDialog()!).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(contextDialog()).toBeNull());
-  expect(calls("set_chat_context")).toEqual([{ chat: BILLING.id, projects: ["harness", "site"] }]);
+  expect(calls("set_chat_context")).toEqual([{ chat: BILLING.id, all: false, projects: ["harness", "site"] }]);
   expect(shared.pick).toHaveBeenCalledWith(BILLING.id);
   expect(shared.reload).toHaveBeenCalled();
 });
 
-test("a minimised chat shows only its Collaborate heading, which opens it again", () => {
+test("a minimised chat shows only its Collaborate heading, with no New chat, and a click opens it again", () => {
   const shared = stub({ fold: { open: false, toggle: vi.fn() } });
   chat(shared);
-  expect(document.querySelectorAll(".chat-chip")).toHaveLength(0);
-  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
   expect(document.getElementById("chat")!.getAttribute("data-open")).toBe("false");
   expect(document.getElementById("chat-body")!.hasAttribute("inert")).toBe(true);
   expect(document.querySelector(".resize-handle.bottom")).toBeNull();
@@ -675,6 +710,108 @@ test("dragging the top edge sets the chat's height, and ending the drag keeps it
   expect(document.getElementById("chat")!.style.height).toBe("300px");
   fireEvent.lostPointerCapture(handle, { pointerId: 1 });
   expect(localStorage.getItem("chatHeight")).toBe("300");
+});
+
+// The header under the queue, with the chat `from` pixels high, and a mock pointer capture.
+function header(shared: SharedChatState, from = 300) {
+  chat(shared);
+  Object.defineProperty(document.getElementById("chat")!, "offsetHeight", { value: from, configurable: true });
+  const head = document.querySelector(".chat-head") as HTMLElement;
+  Object.assign(head, { setPointerCapture: vi.fn() });
+  return head;
+}
+
+test("a click anywhere on the header folds the chat, and a press that moves less than 4 pixels is still a click", () => {
+  const shared = stub();
+  const head = header(shared);
+  fireEvent.click(head);
+  expect(shared.fold.toggle).toHaveBeenCalledTimes(1);
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 497 });
+  fireEvent.pointerUp(head);
+  fireEvent.click(head);
+  expect(shared.fold.toggle).toHaveBeenCalledTimes(2);
+  expect(document.getElementById("chat")!.style.height).toBe("");
+  expect(localStorage.getItem("chatHeight")).toBeNull();
+});
+
+test("dragging the header captures the pointer from the press, resizes the chat and keeps the height, without folding it", () => {
+  const shared = stub();
+  const head = header(shared);
+  fireEvent.pointerDown(head, { button: 0, clientY: 500, pointerId: 1 });
+  expect(head.setPointerCapture).toHaveBeenCalledWith(1);
+  fireEvent.pointerMove(head, { clientY: 400, pointerId: 1 });
+  expect(document.body.classList.contains("resizing")).toBe(true);
+  expect(document.getElementById("chat")!.style.height).toBe("400px");
+  fireEvent.pointerMove(head, { clientY: 650, pointerId: 1 });
+  expect(document.getElementById("chat")!.style.height).toBe("150px");
+  fireEvent.pointerUp(head, { pointerId: 1 });
+  fireEvent.click(head);
+  expect(shared.fold.toggle).not.toHaveBeenCalled();
+  expect(document.body.classList.contains("resizing")).toBe(false);
+  expect(localStorage.getItem("chatHeight")).toBe("150");
+  fireEvent.click(head);
+  expect(shared.fold.toggle).toHaveBeenCalledTimes(1);
+});
+
+test("a dragged height stays between 120 pixels and the window less 120", () => {
+  const head = header(stub());
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 500 + 1000 });
+  expect(document.getElementById("chat")!.style.height).toBe("120px");
+  fireEvent.pointerMove(head, { clientY: -5000 });
+  expect(document.getElementById("chat")!.style.height).toBe(`${innerHeight - 120}px`);
+  fireEvent.pointerCancel(head);
+  expect(document.body.classList.contains("resizing")).toBe(false);
+});
+
+test("dragging the folded header up opens the chat at the dragged height; dragging it down does nothing", () => {
+  const shared = stub({ fold: { open: false, toggle: vi.fn() } });
+  const head = header(shared, 24);
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 520 });
+  fireEvent.pointerUp(head);
+  expect(shared.fold.toggle).not.toHaveBeenCalled();
+  expect(localStorage.getItem("chatHeight")).toBeNull();
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 200 });
+  expect(shared.fold.toggle).toHaveBeenCalledTimes(1);
+  fireEvent.pointerUp(head);
+  expect(localStorage.getItem("chatHeight")).toBe("324");
+});
+
+test("a drag that ends with no click lets the next click fold the chat", () => {
+  const shared = stub();
+  const head = header(shared);
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 400 });
+  fireEvent.pointerUp(head);
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerUp(head);
+  fireEvent.click(head);
+  expect(shared.fold.toggle).toHaveBeenCalledTimes(1);
+});
+
+test("the header does not drag from a right press, from New chat, or with no press", () => {
+  const head = header(stub());
+  fireEvent.pointerMove(head, { clientY: 100 });
+  fireEvent.pointerDown(head, { button: 2, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 100 });
+  fireEvent.pointerDown(button("New chat"), { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 100 });
+  expect(document.getElementById("chat")!.style.height).toBe("");
+  expect(head.setPointerCapture).not.toHaveBeenCalled();
+});
+
+test("the drawer's header neither folds nor drags", () => {
+  const shared = stub();
+  chat(shared, OWNER_ME, { drawer: true });
+  const head = document.querySelector(".chat-head") as HTMLElement;
+  fireEvent.pointerDown(head, { button: 0, clientY: 500 });
+  fireEvent.pointerMove(head, { clientY: 100 });
+  fireEvent.click(head);
+  expect(shared.fold.toggle).not.toHaveBeenCalled();
+  expect(document.getElementById("chat")!.style.height).toBe("");
 });
 
 test("the drawer's heading is plain text, its body always open, with no handle and no kept height; on a desktop it keeps Invite", () => {
