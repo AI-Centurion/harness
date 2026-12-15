@@ -104,8 +104,8 @@ test("each author has a tone: the owner's, Claude's, one of four for the people 
 });
 
 test("the people are the host, then the people invited, with notes for the reader", () => {
-  expect(chatPeople(OWNER_ME, INVITES).map((p) => `${p.name} ${p.note} ${p.tone}`)).toEqual(["Will you owner", "Daniel read access guest-0", "Priya read access guest-1"]);
-  expect(chatPeople(GUEST_ME, INVITES).map((p) => `${p.name} ${p.note}`)).toEqual(["Will host", "Daniel you · read access", "Priya read access"]);
+  expect(chatPeople(OWNER_ME, INVITES).map((p) => `${p.name} ${p.note} ${p.tone}`)).toEqual(["Will host owner", "Daniel  guest-0", "Priya  guest-1"]);
+  expect(chatPeople(GUEST_ME, INVITES).map((p) => `${p.name} ${p.note}`)).toEqual(["Will host", "Daniel ", "Priya "]);
 });
 
 test("the host is named from whoami, else the owner's own name, else Owner", () => {
@@ -265,7 +265,7 @@ test("the chat button shows the unread count, and none at zero", () => {
 test("the owner's chat has the chips, Invite, the delivery, Claude's holding and every message", () => {
   view(<SharedChat chat={FULL} reload={() => {}} />);
   const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
-  expect(chips).toEqual(["Will you", "Daniel read access", "Priya read access", "Claude"]);
+  expect(chips).toEqual(["Daniel", "Priya", "Claude"]);
   expect(button("Invite")).toBeTruthy();
   expect(button("Deliver pane contents to Claude").disabled).toBe(false);
   expect(screen.getByText("Claude has:")).toBeTruthy();
@@ -290,7 +290,7 @@ test("a collapsed chat shows only its Collaborate heading, with no chips and no 
 
 test("a guest's chat names the host, has no Invite, and says the owner can send Claude's answer", () => {
   view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
-  expect(document.querySelector(".chat-chip")!.textContent).toBe("Will host");
+  expect([...document.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Will host", "Priya", "Claude"]);
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Send to Claude/ })).toBeNull();
   expect(screen.getByText("Will can send this to Claude")).toBeTruthy();
@@ -877,4 +877,102 @@ test("a result everyone voted in says so and names nobody missing; a result line
   expect(done.querySelector(".vote-missed")).toBeNull();
   expect(bare.querySelector(".vote-question")).toBeNull();
   expect(bare.querySelector(".chat-meta")!.textContent).toContain("vote result · everyone voted");
+});
+
+// Images in the chat: saved on the Mac as they are added, sent as their paths after the text, and shown in the message.
+const SAVED = "/Users/me/Library/Application Support/dev.harness.desktop/attachments/cat.png";
+const png = () => new File([new Uint8Array([1, 2, 3])], "cat.png", { type: "image/png" });
+const pasteImage = (files: File[]) => fireEvent.paste(screen.getByRole("textbox", { name: "Message" }), { clipboardData: { files } });
+function withObjectUrls() {
+  URL.createObjectURL = vi.fn(() => "blob:1");
+  URL.revokeObjectURL = vi.fn();
+}
+
+test("a pasted image is saved, blocks Send while it uploads, and is sent as its path, with no text needed", async () => {
+  withObjectUrls();
+  let save!: (path: string) => void;
+  backend({ save_attachment: () => new Promise((r) => (save = r)) });
+  view(<SharedChat chat={FULL} reload={() => {}} />);
+  pasteImage([png()]);
+  await waitFor(() => expect(calls("save_attachment")).toEqual([new Uint8Array([1, 2, 3])]));
+  expect(button("Uploading…").disabled).toBe(true);
+  await act(async () => save(SAVED));
+  expect(screen.getByText("Ready")).toBeTruthy();
+  fireEvent.click(button("Send"));
+  await waitFor(() => expect(calls("post_chat")).toEqual([{ text: SAVED }]));
+  await waitFor(() => expect(screen.queryByText("Ready")).toBeNull());
+});
+
+test("a guest pastes an image and sends it after their text", async () => {
+  withObjectUrls();
+  backend({ save_attachment: () => SAVED });
+  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "look" } });
+  pasteImage([png()]);
+  await screen.findByText("Ready");
+  fireEvent.click(button("Send"));
+  await waitFor(() => expect(calls("post_chat")).toEqual([{ text: `look\n\n${SAVED}` }]));
+});
+
+test("an image the Mac refuses says why and is not sent", async () => {
+  withObjectUrls();
+  backend({ save_attachment: () => Promise.reject("This image is larger than 10 MB.") });
+  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
+  pasteImage([png()]);
+  expect((await screen.findByRole("alert")).textContent).toBe("Not added: This image is larger than 10 MB.");
+  expect(button("Send").disabled).toBe(true);
+});
+
+test("pasting text leaves it to the field, and nothing is saved", () => {
+  view(<SharedChat chat={FULL} reload={() => {}} />);
+  pasteImage([new File(["hi"], "notes.txt", { type: "text/plain" })]);
+  expect(calls("save_attachment")).toEqual([]);
+});
+
+test("an image dropped on the message box is added; any other file dropped is left to the browser", async () => {
+  withObjectUrls();
+  backend({ save_attachment: () => SAVED });
+  view(<SharedChat chat={FULL} reload={() => {}} />);
+  const form = screen.getByRole("textbox", { name: "Message" }).closest("form")!;
+  expect(fireEvent.dragOver(form)).toBe(false);
+  expect(fireEvent.drop(form, { dataTransfer: { files: [new File(["hi"], "notes.txt", { type: "text/plain" })] } })).toBe(true);
+  expect(calls("save_attachment")).toEqual([]);
+  expect(fireEvent.drop(form, { dataTransfer: { files: [png()] } })).toBe(false);
+  await screen.findByText("Ready");
+  fireEvent.click(button("Remove image 1"));
+  expect(screen.queryByText("Ready")).toBeNull();
+});
+
+test("a message's images show under its text, read from the Mac, for the owner and for a guest", async () => {
+  for (const me of [OWNER_ME, GUEST_ME]) {
+    backend({ read_attachment: ({ name }: { name: string }) => `data:image/png;base64,${name}` });
+    const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: `T12 broke\n\n${SAVED}`, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null, vote: null }] };
+    const { unmount } = view(<SharedChat chat={chat} reload={() => {}} />, me);
+    const image = (await screen.findByRole("img", { name: "Sent image" })) as HTMLImageElement;
+    expect(image.src).toBe("data:image/png;base64,cat.png");
+    expect(screen.getByRole("link", { name: "T12" })).toBeTruthy();
+    expect(screen.queryByText(SAVED)).toBeNull();
+    unmount();
+  }
+});
+
+test("a message of images alone has no text block", async () => {
+  backend({ read_attachment: () => "data:image/png;base64,x" });
+  const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: SAVED, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null, vote: null }] };
+  view(<SharedChat chat={chat} reload={() => {}} />);
+  await screen.findByRole("img", { name: "Sent image" });
+  expect(document.querySelector(".chat-text .md")).toBeNull();
+});
+
+test("the list scrolls to the bottom again once a message's image has loaded", async () => {
+  backend({ read_attachment: () => "data:image/png;base64,x" });
+  const scrollTo = vi.fn();
+  HTMLElement.prototype.scrollTo = scrollTo;
+  const chat: Chat = { ...FULL, messages: [{ id: 1, author: "owner", name: "Will", text: SAVED, at: "2026-12-01T09:00:00Z", kind: "message", delivery: null, vote: null }] };
+  view(<SharedChat chat={chat} reload={() => {}} />);
+  const image = await screen.findByRole("img", { name: "Sent image" });
+  scrollTo.mockClear();
+  fireEvent.load(image);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
 });

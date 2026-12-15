@@ -6,7 +6,8 @@ import { ResizeHandle } from "./app/ResizeHandle";
 import { InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
 import { TalkIcon, VoteIcon } from "./icons";
-import { Markdown } from "./markdown";
+import { AddImageButton, ImageField, useImages, withImages } from "./images";
+import { AttachmentImage, Markdown, splitImages } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
@@ -114,8 +115,8 @@ export type ChatPerson = { login: string; name: string; note: string; tone: stri
 
 // Everyone in the chat but Claude: the owner, then the people invited.
 export function chatPeople(me: Whoami, invites: Invite[]): ChatPerson[] {
-  const host = { login: "owner", name: ownerName(me), note: isReadOnly(me) ? "host" : "you", tone: "owner" };
-  const guests = invites.map((i) => ({ login: i.login, name: i.name, note: i.login === me.login ? "you · read access" : "read access", tone: tone(i.login, invites) }));
+  const host = { login: "owner", name: ownerName(me), note: "host", tone: "owner" };
+  const guests = invites.map((i) => ({ login: i.login, name: i.name, note: "", tone: tone(i.login, invites) }));
   return [host, ...guests];
 }
 
@@ -224,8 +225,11 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const dictation = useDictation(field, text, setText, setError);
+  // Not kept with the project, as the text is not: a guest would read the owner's.
+  const pictures = useImages(field);
   const count = chat.messages.length;
-  useEffect(() => void list.current?.scrollTo?.(0, list.current.scrollHeight), [count]);
+  const toBottom = () => void list.current?.scrollTo?.(0, list.current.scrollHeight);
+  useEffect(toBottom, [count]);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -248,7 +252,10 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
   async function send(e: FormEvent) {
     e.preventDefault();
     dictation.cancel();
-    if (await run(() => invoke("post_chat", { text }))) setText("");
+    if (await run(() => invoke("post_chat", { text: withImages(text, pictures.images) }))) {
+      setText("");
+      pictures.clear();
+    }
   }
   function leave(e: MouseEvent) {
     const a = (e.target as Element).closest("a");
@@ -264,9 +271,10 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
         {open && (
           <>
             <ul className="chat-people">
-              {people.map((p) => (
+              {people.filter((p) => p.login !== me.login).map((p) => (
                 <li key={p.login} className={`chat-chip tone-${p.tone}`}>
-                  {p.name} <span>{p.note}</span>
+                  {p.name}
+                  {p.note && <span> {p.note}</span>}
                 </li>
               ))}
               <li className="chat-chip tone-claude">Claude</li>
@@ -312,7 +320,8 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
             {phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read Harness and chat here."}
           </p>
         )}
-        <ol className="chat-messages" ref={list} onClickCapture={leave}>
+        {/* Again once a message's image has loaded, as it makes the list taller. */}
+        <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
           {chat.messages.map((m) => (
             <ChatLine
               key={m.id}
@@ -329,10 +338,12 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
             />
           ))}
         </ol>
-        <form className="chat-send" onSubmit={send}>
+        <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
+          <ImageField state={pictures} disabled={busy} />
+          <AddImageButton state={pictures} disabled={busy} />
           <MicButton dictation={dictation} disabled={busy} />
-          <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} />
-          <button disabled={busy || !text.trim()}>Send</button>
+          <input ref={field} aria-label="Message" placeholder={placeholder(me, people)} value={text} onChange={(e) => (dictation.cancel(), setText(e.target.value))} onPaste={pictures.onPaste} />
+          <button disabled={busy || (!text.trim() && !pictures.ready) || pictures.uploading}>{pictures.uploading ? "Uploading…" : "Send"}</button>
         </form>
       </Fold>
       {inviting && <InviteDialog onClose={() => (setInviting(false), reload())} />}
@@ -572,9 +583,7 @@ function ChatLine({ m, tone, owner, ownerName, shown, busy, vote, login, onForwa
       <div className="chat-meta">
         {name} <time dateTime={m.at}>{hhmm(m.at)}</time> <LineVote m={m} vote={vote} login={login} onStart={onStartVote} />
       </div>
-      <div className="chat-text">
-        <Markdown text={withQueueLinks(m.text)} />
-      </div>
+      <ChatText text={m.text} />
       {m.kind === "claude" &&
         (owner ? (
           shown?.pane && (
@@ -586,6 +595,23 @@ function ChatLine({ m, tone, owner, ownerName, shown, busy, vote, login, onForwa
           <p className="chat-forward muted">{ownerName} can send this to Claude</p>
         ))}
     </li>
+  );
+}
+
+// A message's text, and the images sent with it (their paths, one per line after the text, as withImages joins them).
+function ChatText({ text }: { text: string }) {
+  const { text: words, images } = splitImages(text);
+  return (
+    <div className="chat-text">
+      {words && <Markdown text={withQueueLinks(words)} />}
+      {images.length > 0 && (
+        <div className="log-images">
+          {images.map((i) => (
+            <AttachmentImage key={i} source={i} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
