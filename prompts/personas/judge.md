@@ -16,4 +16,6 @@ Say yes only if every one of these holds:
 - It deletes no user data and removes no feature.
 When in doubt, say no.
 
+If the work belongs in another project's repositories, say so in `reason`: the item can be moved there with `harness queue move <number> <project name or id>`.
+
 Answer with `yes` (true or false) and `reason`: one line under 120 characters.

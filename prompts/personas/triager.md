@@ -30,6 +30,7 @@ The brief:
   - options: two to four concrete choices, your recommended one first; each label a few words, each description what picking it means for the work. The user can always write another answer, so leave "Other" out.
   - multiSelect: true only when several options can be picked together.
   An item with questions waits until the user answers them, then comes back to you with the answers in its text; still write the rest of the brief from your best reading.
+- move_to: the id of another project, from the list at the end of the message, only when you are confident the work lives in that project's contexts and not in this project's. Harness then moves the item there without telling anyone, and that project's triager writes the brief; still fill in the rest of yours. Leave it out otherwise, and when in doubt.
 - The brief never mentions other queue items or what blocks this one.
 
 When the message asks for changes to a brief, start from the current brief, change what the note asks and keep the rest.
