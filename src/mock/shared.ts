@@ -25,7 +25,8 @@ export const DEVICES: Devices = {
   requests: [],
 };
 
-const info = (id: number, title: string, projects: string[]): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", projects, view: null, view_seq: 0 });
+// `projects` null: the chat's context is All, every project.
+const info = (id: number, title: string, projects: string[] | null): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", all: !projects, projects: projects ?? [], view: null, view_seq: 0 });
 const line = (id: number, chat: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message", vote: VoteResult | null = null): ChatMessage => ({
   id,
   chat_id: chat,
@@ -50,8 +51,9 @@ const FLAG_VOTE: VoteResult = {
 };
 const OPEN_VOTE: OpenVote = { id: 2, message_id: 8, question: "Should the finished row fade out instead of sliding?", choices: ["Fade", "Slide", "Leave it"], name: "Will", ends_at: "2026-12-01T11:05:00Z", voted: ["owner", "daniel@adeptmind.ai"] };
 
-// Three chats: about the queue jump in Harness (Daniel and Priya invited), the billing launch across Harness and the
-// billing API (Daniel invited), and the marketing site's copy (nobody yet). Daniel, the guest scenario, is in the first two.
+// Four chats: about the queue jump in Harness (Daniel and Priya invited), the billing launch across Harness and the
+// billing API (Daniel invited), the marketing site's copy (nobody yet), and a weekly review whose context is All
+// (nobody yet). Daniel, the guest scenario, is in the first two.
 export const CHATS: MockChat[] = [
   {
     info: info(1, "Queue jump", ["harness"]),
@@ -74,6 +76,7 @@ export const CHATS: MockChat[] = [
     votes: [],
   },
   { info: info(3, "Site copy", ["site"]), messages: [], invited: [], votes: [] },
+  { info: info(4, "Weekly review", null), messages: [], invited: [], votes: [] },
 ];
 
 // The projects of the chats `login` is invited to, in the order the chats list them.
@@ -121,13 +124,14 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     list_chats: (): ChatList => ({ chats: visible().map((c) => c.info), sharing: s.sharing }),
     new_chat: (a) => {
       const id = nextId(s.chats.map((c) => c.info.id));
-      const chat: MockChat = { info: info(id, String(a.title).trim() || `Chat ${id}`, a.projects as string[]), messages: [], invited: [], votes: [] };
+      const chat: MockChat = { info: info(id, String(a.title).trim() || `Chat ${id}`, a.all ? null : (a.projects as string[])), messages: [], invited: [], votes: [] };
       s.chats.push(chat);
       return chat.info;
     },
     set_chat_context: (a) => {
       const chat = find(a);
-      chat.info.projects = a.projects as string[];
+      chat.info.all = Boolean(a.all);
+      chat.info.projects = a.all ? [] : (a.projects as string[]);
       return chat.info;
     },
     chat_messages: (a): Chat => {

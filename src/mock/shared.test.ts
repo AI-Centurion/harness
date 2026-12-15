@@ -45,19 +45,20 @@ test("answers to devices and their removal change the owner's devices", () => {
 
 test("the owner lists every chat, a guest only theirs", () => {
   const ids = (me: typeof OWNER_ME) => (sharedAnswers(makeShared(me, PEOPLE, undefined, CHATS)).list_chats({}) as ChatList).chats.map((c) => c.id);
-  expect(ids(OWNER_ME)).toEqual([1, 2, 3]);
+  expect(ids(OWNER_ME)).toEqual([1, 2, 3, 4]);
   expect(ids(GUEST_ME)).toEqual([1, 2]);
   expect((sharedAnswers(makeShared(OWNER_ME)).list_chats({}) as ChatList).sharing).toBe(true);
 });
 
-test("a new chat takes the title given, or Chat and its number, and the projects picked; its context can change", () => {
+test("a new chat takes the title given, or Chat and its number, and the projects picked or All; its context can change", () => {
   const s = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
   const answer = sharedAnswers(s);
-  expect(answer.new_chat({ title: " Pricing ", projects: ["api"] })).toMatchObject({ id: 4, title: "Pricing", projects: ["api"] });
-  expect(answer.new_chat({ title: "", projects: [] })).toMatchObject({ id: 5, title: "Chat 5" });
-  expect(sharedAnswers(makeShared(OWNER_ME)).new_chat({ title: "", projects: [] })).toMatchObject({ id: 1, title: "Chat 1" });
-  expect((answer.set_chat_context({ chat: 5, projects: ["site", "api"] }) as ChatInfo).projects).toEqual(["site", "api"]);
-  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.title)).toEqual(["Queue jump", "Billing launch", "Site copy", "Pricing", "Chat 5"]);
+  expect(answer.new_chat({ title: " Pricing ", all: false, projects: ["api"] })).toMatchObject({ id: 5, title: "Pricing", all: false, projects: ["api"] });
+  expect(answer.new_chat({ title: "", all: true, projects: ["api"] })).toMatchObject({ id: 6, title: "Chat 6", all: true, projects: [] });
+  expect(sharedAnswers(makeShared(OWNER_ME)).new_chat({ title: "", all: false, projects: [] })).toMatchObject({ id: 1, title: "Chat 1" });
+  expect(answer.set_chat_context({ chat: 6, all: false, projects: ["site", "api"] })).toMatchObject({ all: false, projects: ["site", "api"] });
+  expect(answer.set_chat_context({ chat: 5, all: true, projects: ["api"] })).toMatchObject({ all: true, projects: [] });
+  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.title)).toEqual(["Queue jump", "Billing launch", "Site copy", "Weekly review", "Pricing", "Chat 6"]);
 });
 
 test("each chat has its own messages and invites, and a post goes to the chat named", () => {
@@ -77,9 +78,9 @@ test("ending a chat removes it and leaves the others", () => {
   const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS);
   const answer = sharedAnswers(s);
   expect(answer.end_chat({ chat: 1 })).toBeUndefined();
-  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.id)).toEqual([2, 3]);
+  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.id)).toEqual([2, 3, 4]);
   expect(() => answer.chat_messages({ chat: 1 })).toThrow("No chat 1");
-  expect(CHATS).toHaveLength(3);
+  expect(CHATS).toHaveLength(4);
 });
 
 test("a vote started in a chat asks for ballots and posts its result in that chat once the owner and everyone invited to it has voted", () => {
