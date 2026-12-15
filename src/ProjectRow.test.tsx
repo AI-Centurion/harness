@@ -88,7 +88,6 @@ function row(over: Partial<Props> = {}) {
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async (): Promise<string | null> => null),
     onConnect: vi.fn(),
-    onAddCloud: vi.fn(),
     onSettings: vi.fn(),
     onMetrics: vi.fn(),
     onToggleAutomatic: vi.fn(),
@@ -280,7 +279,6 @@ test("the actions button opens the menu at the sidebar's right edge, level with 
   expect(document.activeElement).toBe(item("Add Remote Control session…"));
   expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
     "Add Remote Control session…",
-    "Add Claude cloud session…",
     "Metrics…",
     "Project settings…",
     "Archive",
@@ -376,6 +374,12 @@ test("other keys in the menu pass through to the row", () => {
   expect(menu()).toBeTruthy();
 });
 
+test("the menu has no cloud session item", () => {
+  row();
+  fireEvent.click(trigger());
+  expect(menu()!.textContent).not.toContain("Add Claude cloud session");
+});
+
 test("each menu item closes the menu and does its action", async () => {
   const r = row();
   const pick = (name: string) => {
@@ -386,8 +390,6 @@ test("each menu item closes the menu and does its action", async () => {
   pick("Add Remote Control session…");
   expect(r.onSelect).toHaveBeenCalledTimes(1);
   expect(r.onConnect).toHaveBeenCalledTimes(1);
-  pick("Add Claude cloud session…");
-  expect(r.onAddCloud).toHaveBeenCalledTimes(1);
   pick("Metrics…");
   expect(r.onMetrics).toHaveBeenCalledTimes(1);
   pick("Project settings…");
