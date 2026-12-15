@@ -421,8 +421,8 @@ test("the owner's chat has a tab for each chat, New chat, its projects, the peop
   expect(tabs.map((t) => t.textContent)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
   expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
   expect(button("New chat")).toBeTruthy();
-  expect(document.querySelector(".chat-context")!.textContent).toBe("Projects:HarnessChange");
-  expect(button("Choose the projects in Queue jump").textContent).toBe("Change");
+  expect(document.querySelector(".chat-context")!.textContent).toBe("Projects:HarnessEdit projects");
+  expect(button("Choose the projects in Queue jump").textContent).toBe("Edit projects");
   const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
   expect(chips).toEqual(["Daniel", "Priya", "Claude"]);
   expect(button("Invite")).toBeTruthy();
@@ -602,7 +602,7 @@ test("with no project shown, a new chat starts with none picked", () => {
   expect(PROJECTS.map((p) => box(p.name).checked)).toEqual([false, false, false]);
 });
 
-test("Change opens the open chat's projects, and Cancel changes nothing", () => {
+test("Edit projects opens the open chat's projects, and Cancel changes nothing", () => {
   chat(stub({ current: BILLING, chat: { chat: BILLING, messages: [], invites: [], votes: [] } }));
   fireEvent.click(button("Choose the projects in Billing launch"));
   expect(within(contextDialog()!).getByRole("heading").textContent).toBe("Projects in Billing launch");
@@ -610,6 +610,20 @@ test("Change opens the open chat's projects, and Cancel changes nothing", () => 
   fireEvent.click(within(contextDialog()!).getByRole("button", { name: "Cancel" }));
   expect(contextDialog()).toBeNull();
   expect(calls("set_chat_context")).toEqual([]);
+});
+
+test("Edit projects saves the projects ticked in the open chat, then reloads", async () => {
+  backend({ set_chat_context: () => ({ ...BILLING, projects: ["harness", "site"] }) });
+  const shared = stub({ current: BILLING, chat: { chat: BILLING, messages: [], invites: [], votes: [] } });
+  chat(shared);
+  fireEvent.click(button("Choose the projects in Billing launch"));
+  fireEvent.click(box("Billing API"));
+  fireEvent.click(box("Site"));
+  fireEvent.click(within(contextDialog()!).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(contextDialog()).toBeNull());
+  expect(calls("set_chat_context")).toEqual([{ chat: BILLING.id, projects: ["harness", "site"] }]);
+  expect(shared.pick).toHaveBeenCalledWith(BILLING.id);
+  expect(shared.reload).toHaveBeenCalled();
 });
 
 test("a minimised chat shows only its Collaborate heading, which opens it again", () => {

@@ -437,7 +437,7 @@ function ChatTabs({ chats, current, onPick, onNew }: { chats: ChatInfo[]; curren
   );
 }
 
-// The projects in the open chat, each opening in the main pane, and for the owner the button that changes them.
+// The projects in the open chat, each opening in the main pane, and for the owner the button that edits them.
 function ChatContext({ chat, named, onProject, onEdit }: { chat: ChatInfo; named: ChatProject[]; onProject: (id: string) => void; onEdit?: () => void }) {
   return (
     <div className="chat-context">
@@ -450,7 +450,7 @@ function ChatContext({ chat, named, onProject, onEdit }: { chat: ChatInfo; named
       {!named.length && <span className="muted">none yet</span>}
       {onEdit && (
         <button className="chat-context-edit" aria-label={`Choose the projects in ${chat.title}`} onClick={onEdit}>
-          {named.length ? "Change" : "Add projects"}
+          {named.length ? "Edit projects" : "Add projects"}
         </button>
       )}
     </div>

@@ -291,7 +291,7 @@ body.resizing:has(.resize-handle.bottom:active) {
   padding: 2px 10px;
 }
 
-/* The open chat's projects: each opens the project; Change picks them. */
+/* The open chat's projects: each opens the project; Edit projects picks them. */
 .chat-context {
   display: flex;
   flex-wrap: wrap;
@@ -304,6 +304,13 @@ body.resizing:has(.resize-handle.bottom:active) {
 .chat-project,
 .chat-context-edit {
   padding: 1px 8px;
+}
+
+/* Outlined and in the accent colour, so it reads as a control and not as one more project. */
+.chat-context-edit {
+  margin-left: 4px;
+  border-color: var(--border);
+  color: var(--accent);
 }
 
 .chat-context-list {
@@ -320,6 +327,13 @@ body.resizing:has(.resize-handle.bottom:active) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* The global input rule makes inputs fill their box, which pushed each project's name to the far edge. */
+.chat-context-list input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 0;
 }
 
 /* The sidebar's note while it shows only the open chat's projects. */

@@ -182,6 +182,16 @@ test.describe("desktop", () => {
     await expect(page.getByText(/back end is not answering/).first()).toBeInViewport();
   });
 
+  test("busy-queue's chat projects open from Edit projects, ticked as they are", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#chat").getByRole("button", { name: "Choose the projects in Queue jump" }).click();
+    const dialog = page.getByRole("dialog", { name: "Projects in Queue jump" });
+    await expect(dialog).toBeInViewport();
+    await expect(dialog.getByRole("checkbox", { name: "Harness" })).toBeChecked();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-chat-projects.png");
+  });
+
   test("busy-queue's chat ends after a confirmation, and its tab goes", async ({ page }) => {
     await open(page, "busy-queue");
     const chat = page.locator("#chat");
