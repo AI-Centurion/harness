@@ -880,6 +880,19 @@ pub fn set_paused(c: &rusqlite::Connection, project: &str, on: bool) -> Result<(
     db::set_setting(c, QUEUE_PAUSED, &serde_json::to_string(&list).map_err(|e| e.to_string())?)
 }
 
+/// The ids of the projects below the agent work line (`db::AGENT_LINE_BELOW`): none of their items start.
+pub fn below_line(c: &rusqlite::Connection) -> Result<Vec<String>, String> {
+    let saved = db::get_setting(c, db::AGENT_LINE_BELOW)?;
+    Ok(saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()?.unwrap_or_default())
+}
+
+/// The ids of the projects in `projects` (in the order of the left-hand list) that get agents: those above the agent
+/// work line whose queue is not paused.
+pub fn agent_projects(c: &rusqlite::Connection, projects: &[db::Project]) -> Result<Vec<String>, String> {
+    let (stopped, below) = (paused(c)?, below_line(c)?);
+    Ok(projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p) && !below.contains(p)).collect())
+}
+
 /// The setting that, before each project had its own Work in Progress Limit, capped how many queue items of all
 /// projects were worked on at a time; a project with no saved limit still starts from it.
 const WORKING_LIMIT: &str = "queue_working_limit";
@@ -917,16 +930,17 @@ fn night() -> bool {
     !unsafe { libc::localtime_r(&t, &mut tm) }.is_null() && (NIGHT_START..NIGHT_END).contains(&tm.tm_hour)
 }
 
-/// Which queued items start now, given every item (each project's in queue order), the projects in the order of the
-/// left-hand list, and the limits on workers. Only the first project with an item that `holds` and the project directly
-/// below it in `projects` (whether or not it has items) start any, until every such item of the first has left its
-/// queue: spare places do not pass to a project lower than those two. An item starts only while fewer than `total`
-/// items of all projects work and fewer than `limit` of its project's own (its Work in Progress Limit) do. The first project's items take free places
-/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is not paused and
-/// changes no part of a file that a running item or one started in this pass does; one that cannot is passed over. A
-/// draft (`triaging`) or held (`hold`) item stops every item below it; others, paused ones included, do not. An overnight item takes no place
-/// in the order until it runs: when `night` is true and no project has an item that holds, the first overnight queued
-/// item (project order, then queue order) starts instead. Also returns that first project and its count of items that hold.
+/// Which queued items start now, given every item (each project's in queue order), the projects that get agents (above
+/// the agent work line and not paused, `agent_projects`) in the order of the left-hand list, and the limits on workers.
+/// The projects take free places in that order: the first project's items first, and the places it cannot use pass to
+/// the next, and so on down the list. An item starts only while fewer than `total` items of all projects work and fewer
+/// than `limit` of its project's own (its Work in Progress Limit) do. Within each project, the items are walked in the
+/// user's order and every free place is used: a queued item starts when it is not paused and changes no part of a file
+/// that a running item or one started in this pass does; one that cannot is passed over. A draft (`triaging`) or held
+/// (`hold`) item stops every item of its project below it; others, paused ones included, do not. An overnight item takes
+/// no place in the order until it runs: when `night` is true and no project has an item that holds, the first overnight
+/// queued item (project order, then queue order) starts instead. Also returns the first project with an item that
+/// holds, and its count of such items.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
 /// count them if memory runs short. `files` gives the file lines of an item's brief (`same_part`).
 pub fn to_start(
@@ -939,16 +953,19 @@ pub fn to_start(
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
     let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files);
-    let Some(first) = projects.iter().find(|p| items.iter().any(|i| &i.project_id == *p && holds(i))) else {
+    let Some(first) = projects.iter().find(|p| holding_count(items, p) > 0) else {
         return (pick_overnight_item(projects, items, night, &can_start), None);
     };
-    let count = items.iter().filter(|i| &i.project_id == first && holds(i)).count();
-    let at = projects.iter().position(|p| p == first).unwrap_or(0);
     let mut picked: Vec<&QueueItem> = Vec::new();
-    for project in projects.iter().skip(at).take(2) {
+    for project in projects {
         pick_project_items(items.iter().filter(|i| &i.project_id == project), &mut picked, &can_start);
     }
-    (picked.iter().map(|i| i.id).collect(), Some((first.clone(), count)))
+    (picked.iter().map(|i| i.id).collect(), Some((first.clone(), holding_count(items, first))))
+}
+
+/// How many of project `project`'s items `holds`.
+fn holding_count(items: &[QueueItem], project: &str) -> usize {
+    items.iter().filter(|i| i.project_id == project && holds(i)).count()
 }
 
 /// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items: fewer than `total` of them
@@ -989,22 +1006,43 @@ fn pick_project_items<'a>(items: impl Iterator<Item = &'a QueueItem>, picked: &m
     }
 }
 
-/// For project `project`'s column: the project ahead of it whose queue must empty first, with its count of items left
-/// in that queue, when nothing of this project runs and it has items waiting to start.
-pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<(String, usize)>, String> {
-    with_db(&app.state::<Db>(), |c| project_ahead(c, project))
+/// Why project `project`'s queued items do not start, for its column.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ahead {
+    /// The project above it whose queue takes the agents first, and that project's count of items left in its queue.
+    Waits(String, usize),
+    /// It is below the agent work line: none of its items start.
+    BelowLine,
 }
 
-/// `ahead`, read from the database `c`.
-pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str) -> Result<Option<(String, usize)>, String> {
-    let projects = db::list_projects(c, false)?;
-    let items = db::all_queue_items(c)?;
-    let stopped = paused(c)?;
-    if stopped.iter().any(|p| p == project) || !waits_to_start(&items, project) {
+/// For project `project`'s column: why its queued items do not start, if a project ahead of it or the agent work line
+/// is the reason (`project_ahead`).
+pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<Ahead>, String> {
+    with_db(&app.state::<Db>(), |c| project_ahead(c, project, &|id| files(app, id)))
+}
+
+/// `ahead`, read from the database `c`: `BelowLine` for a project below the agent work line; for one above it that has
+/// items queued, none running and none that `to_start` would start now, the first project above it with items.
+/// Nothing for a paused project, whose column says so. `files` gives the file lines of an item's brief.
+pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str, files: &dyn Fn(i64) -> Vec<String>) -> Result<Option<Ahead>, String> {
+    if paused(c)?.iter().any(|p| p == project) {
         return Ok(None);
     }
-    let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
-    Ok(holding_project(&ids, &items, project).and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| (p.name, n))))
+    if below_line(c)?.iter().any(|p| p == project) {
+        return Ok(Some(Ahead::BelowLine));
+    }
+    let projects = db::list_projects(c, false)?;
+    let items = db::all_queue_items(c)?;
+    if !waits_to_start(&items, project) {
+        return Ok(None);
+    }
+    let ids = agent_projects(c, &projects)?;
+    let total = agents_at_once(c)?;
+    let limits: HashMap<&str, usize> = ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, total)?))).collect::<Result<_, String>>()?;
+    let limit = |p: &str| limits.get(p).copied().unwrap_or(total);
+    let holder = holding_project(&ids, &items, project, &limit, total, files);
+    Ok(holder.and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| Ahead::Waits(p.name, n))))
 }
 
 /// Whether project `project` has items queued in `items` and none working.
@@ -1013,13 +1051,16 @@ fn waits_to_start(items: &[QueueItem], project: &str) -> bool {
     !items.iter().filter(mine).any(|i| i.state == "working") && items.iter().filter(mine).any(|i| i.state == "queued")
 }
 
-/// The id of the project in `ids` (the unpaused projects, in order) whose queue must empty before project `project`'s
-/// starts, with its count of items left (`to_start`): the first one with items, unless that is `project` itself.
-fn holding_project(ids: &[String], items: &[QueueItem], project: &str) -> Option<(String, usize)> {
-    let (first, n) = to_start(ids, items, &|_| usize::MAX, usize::MAX, false, &|_| Vec::new()).1?;
-    // The project directly below the first one with items is not waiting for it: the two share the workers.
-    let below = ids.iter().position(|p| *p == first).and_then(|at| ids.get(at + 1));
-    (first != project && !below.is_some_and(|p| p == project)).then_some((first, n))
+/// The id of the project in `ids` (the projects that get agents, in order) that project `project` waits for, with its
+/// count of items left: when `to_start` with these limits would start none of `project`'s items, the first project
+/// above it that has items that hold. Nothing when one of its items would start, or no project above it has items.
+fn holding_project(ids: &[String], items: &[QueueItem], project: &str, limit: &dyn Fn(&str) -> usize, total: usize, files: &dyn Fn(i64) -> Vec<String>) -> Option<(String, usize)> {
+    let picked = to_start(ids, items, limit, total, false, files).0;
+    if items.iter().any(|i| i.project_id == project && picked.contains(&i.id)) {
+        return None;
+    }
+    let above = &ids[..ids.iter().position(|p| p == project)?];
+    above.iter().find(|p| holding_count(items, p) > 0).map(|p| (p.clone(), holding_count(items, p)))
 }
 
 /// Wakes `watch` at once rather than at its next tick.
@@ -1090,9 +1131,9 @@ fn step(app: &AppHandle) -> Result<(), String> {
     if let Err(e) = deliver_messages(app, &live) {
         eprintln!("queue: could not post the messages left for conversations: {e}");
     }
-    // Paused projects neither start items nor hold lower ones back; their running workers still count toward the limit.
-    let stopped = with_db(&db, paused)?;
-    let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
+    // Paused projects and those below the agent work line neither start items nor hold lower ones back; their running
+    // workers still count toward the limit.
+    let ids = with_db(&db, |c| agent_projects(c, &projects))?;
     let items = with_db(&db, db::all_queue_items)?;
     let total = with_db(&db, agents_at_once)?;
     let limits: HashMap<&str, usize> = with_db(&db, |c| ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, total)?))).collect())?;
