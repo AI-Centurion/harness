@@ -1231,10 +1231,10 @@ test("the owner's window has no banner and is not marked read-only", async () =>
   expect(container.querySelector(".read-only-chip")).toBeNull();
 });
 
-// The mock's three chats, about `contexts`: Queue jump (Daniel and Priya invited), Billing launch (Daniel invited) and
-// Site copy (nobody), as `me` sees them.
+// The mock's four chats, about `contexts`: Queue jump (Daniel and Priya invited), Billing launch (Daniel invited),
+// Site copy (nobody) and Weekly review, whose context is All (nobody), as `me` sees them.
 function chatsFor(me: Whoami, contexts = [["p1"], ["p1", "p2"], ["p3"]], sharing = true) {
-  const s = makeShared(me, PEOPLE, undefined, CHATS.map((c, i) => ({ ...c, info: { ...c.info, projects: contexts[i] } })));
+  const s = makeShared(me, PEOPLE, undefined, CHATS.map((c, i) => ({ ...c, info: { ...c.info, projects: contexts[i] ?? [] } })));
   s.sharing = sharing;
   return s;
 }
@@ -1247,7 +1247,7 @@ test("the owner has the chats under the queue, a tab each", async () => {
   serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
   render(<App />);
   await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Queue jump", "Billing launch", "Site copy"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Queue jump", "Billing launch", "Site copy", "Weekly review"]);
 });
 
 test("with sharing switched off the owner has no chat and no Collaborate button", async () => {
@@ -1290,6 +1290,33 @@ test("projects cannot be dragged into a new order while the sidebar lists only a
   fireEvent.pointerMove(list, { buttons: 1, clientY: 50, pointerType: "mouse" });
   expect(list.querySelector("li.row[data-id='p1']")!.className).toContain("dragging");
   fireEvent.pointerCancel(list);
+});
+
+test("while an All chat is open the sidebar lists every project and they can be dragged into a new order", async () => {
+  select("p1");
+  localStorage.setItem("chatTab", "4");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector("#chat .chat-all")).not.toBeNull());
+  expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, true, true]);
+  expect(document.querySelector(".chat-focus")).toBeNull();
+  const list = screen.getByRole("list", { name: "Projects" });
+  list.setPointerCapture = vi.fn();
+  fireEvent.pointerDown(list.querySelector("li.row[data-id='p1'] .row-main .name")!, { button: 0, clientY: 0, pointerType: "mouse" });
+  fireEvent.pointerMove(list, { buttons: 1, clientY: 50, pointerType: "mouse" });
+  expect(list.querySelector("li.row[data-id='p1']")!.className).toContain("dragging");
+  fireEvent.pointerCancel(list);
+});
+
+test("a guest in an All chat reads any project the server gives, and keeps the one shown", async () => {
+  select("p3");
+  localStorage.setItem("chatTab", "4");
+  const s = chatsFor(GUEST_ME);
+  s.chats[3].invited = [GUEST_ME.login];
+  serve({ projects: THREE, me: GUEST_ME, shared: s });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector("#chat .chat-all")).not.toBeNull());
+  expect(stored()).toEqual({ project: "p3", view: null });
 });
 
 test("a project named in the chat opens in the main pane", async () => {

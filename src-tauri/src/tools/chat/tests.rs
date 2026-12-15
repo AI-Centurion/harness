@@ -17,7 +17,7 @@ fn world() -> World {
     let b = db::create_project(&c, "B").unwrap().id;
     db::add_project_context(&c, &a, "/code/a").unwrap();
     db::add_project_context(&c, &b, "/code/b").unwrap();
-    let chat = shared::new_chat(&c, "About A", std::slice::from_ref(&a)).unwrap().id;
+    let chat = shared::new_chat(&c, "About A", false, std::slice::from_ref(&a)).unwrap().id;
     World { c, a, b, chat }
 }
 
@@ -58,10 +58,26 @@ fn a_pane_outside_the_chats_projects_is_refused() {
 fn a_project_taken_out_of_the_chat_is_out_of_reach_at_once() {
     let w = world();
     assert_eq!(in_chat(&w.c, w.chat, "metrics", &w.a, &same), Ok(()));
-    shared::set_chat_projects(&w.c, w.chat, std::slice::from_ref(&w.b)).unwrap();
+    shared::set_chat_context(&w.c, w.chat, false, std::slice::from_ref(&w.b)).unwrap();
     assert_eq!(in_chat(&w.c, w.chat, "metrics", &w.a, &same).unwrap_err(), REFUSED);
     shared::end_chat(&w.c, w.chat).unwrap();
-    assert_eq!(in_chat(&w.c, w.chat, "metrics", &w.b, &same).unwrap_err(), REFUSED);
+    assert!(in_chat(&w.c, w.chat, "metrics", &w.b, &same).unwrap_err().contains("ended"));
+}
+
+#[test]
+fn an_all_chat_reads_every_project_including_one_added_later_until_all_is_turned_off() {
+    let w = world();
+    shared::set_chat_context(&w.c, w.chat, true, &[]).unwrap();
+    assert_eq!(in_chat(&w.c, w.chat, "metrics", &w.b, &same), Ok(()));
+    let later = db::create_project(&w.c, "Later").unwrap().id;
+    let task = item(&w, &later, "new work");
+    assert_eq!(in_chat(&w.c, w.chat, "brief", &task.to_string(), &same), Ok(()));
+    assert_eq!(in_chat(&w.c, w.chat, "pr", "/code/b#4", &same), Ok(()));
+    assert!(list_chat_projects(&w.c, w.chat).unwrap().contains(&format!("Later ({later})")));
+    assert_eq!(search_tickets(&w.c, w.chat, "new work", &|_| String::new()).unwrap(), format!("#{task} in {later}, triaging: new work"));
+    shared::set_chat_context(&w.c, w.chat, false, std::slice::from_ref(&w.a)).unwrap();
+    assert_eq!(in_chat(&w.c, w.chat, "metrics", &later, &same).unwrap_err(), REFUSED);
+    assert_eq!(in_chat(&w.c, w.chat, "metrics", &w.a, &same), Ok(()));
 }
 
 #[test]
@@ -69,9 +85,9 @@ fn the_chat_lists_only_its_own_projects() {
     let w = world();
     assert_eq!(list_chat_projects(&w.c, w.chat).unwrap(), format!("A ({}): /code/a", w.a));
     let c = db::create_project(&w.c, "C").unwrap().id;
-    shared::set_chat_projects(&w.c, w.chat, &[c.clone()]).unwrap();
+    shared::set_chat_context(&w.c, w.chat, false, &[c.clone()]).unwrap();
     assert_eq!(list_chat_projects(&w.c, w.chat).unwrap(), format!("C ({c}): no folders"));
-    shared::set_chat_projects(&w.c, w.chat, &[]).unwrap();
+    shared::set_chat_context(&w.c, w.chat, false, &[]).unwrap();
     assert_eq!(list_chat_projects(&w.c, w.chat).unwrap(), "This chat has no projects.");
 }
 
