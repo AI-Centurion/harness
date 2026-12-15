@@ -115,6 +115,10 @@ type Settings = {
   keep_awake: boolean;
   // Play a chime when something new needs the user (app/useChimes.ts). On unless switched off here.
   chimes: boolean;
+  // At 3 am, give each idle project improvement work (overnight.rs), unless its Claude account has used this percent
+  // of its weekly limit.
+  overnight_enabled: boolean;
+  overnight_threshold: number;
   // Whether the people invited on the tailnet can read Harness and chat (remote.rs). On unless switched off here.
   tailnet_sharing: boolean;
   // How many queue workers run at the same time, across all projects.
@@ -283,6 +287,48 @@ function WorkingTrees({ settings, setSettings }: { settings: Settings | null; se
   );
 }
 
+// The switch for improvement work on idle projects at 3 am, and the weekly usage from which a project's account is
+// too busy for it; the slider waits while the switch is off.
+function OvernightSetting({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+  const on = settings?.overnight_enabled ?? false;
+  const threshold = settings?.overnight_threshold ?? 70;
+  return (
+    <>
+      <div className="settings-row overnight-row">
+        <label>
+          <input
+            type="checkbox"
+            disabled={!settings}
+            checked={on}
+            onChange={(e) => settings && setSettings({ ...settings, overnight_enabled: e.target.checked })}
+          />{" "}
+          Improve idle projects overnight
+        </label>
+        <label className="overnight-threshold">
+          Below{" "}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            aria-label="Weekly usage limit for overnight work"
+            aria-valuetext={`${threshold}% of the weekly limit`}
+            disabled={!settings || !on}
+            value={threshold}
+            onChange={(e) => settings && setSettings({ ...settings, overnight_threshold: Number(e.target.value) })}
+          />{" "}
+          {threshold}% weekly usage
+        </label>
+      </div>
+      <p className="muted">
+        At 3 am, while Harness is open, each project with no open pull requests and an empty queue gets one pull request
+        that cleans up its worst code, and a Production project also gets a security review. A project is skipped when
+        the Claude account its work would run on has used that share of its weekly limit or more. These pull requests
+        never merge by themselves.
+      </p>
+    </>
+  );
+}
+
 // `onSaved` gets the values once they are stored, so the app applies them without a restart.
 function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
   const [tab, setTab] = useState<SettingsTab>("General");
@@ -303,6 +349,8 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
           autoUpdate: s.auto_update,
           keepAwake: s.keep_awake,
           chimes: s.chimes,
+          overnightEnabled: s.overnight_enabled,
+          overnightThreshold: s.overnight_threshold,
           tailnetSharing: s.tailnet_sharing,
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
@@ -421,6 +469,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
               </label>
             </div>
             <p className="muted">So the phone can reach it and agents keep working. Closing the lid still puts it to sleep.</p>
+            <OvernightSetting settings={settings} setSettings={setSettings} />
             <div className="settings-row">
               <label>
                 <input

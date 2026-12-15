@@ -1,0 +1,6 @@
+<!-- The item Harness adds at 3 am to each idle Production project when "Improve idle projects overnight" is on (overnight.rs). It runs on Fable, which has `harness queue cleanup`. -->
+Do a quick security review of this project, overnight, while the user sleeps. Open no pull request.
+
+First check whether the project is live: look for deploy workflows in `.github/workflows`, Dockerfiles, hosting configuration (`fly.toml`, `vercel.json`, `netlify.toml`, `render.yaml`, `app.yaml`, `Procfile`, Terraform and the like), and a domain it is served on. If you find none, change nothing and report `done`, saying the project is not live and what you looked for, with no `#` number anywhere in the report.
+
+If it is live, review it for security issues: secrets in the code or its history, injection, missing authentication or authorization, unsafe input handling, dependencies with known advisories, and exposed configuration. For each finding, add one queue item with `harness queue cleanup`, as your instructions under "Adding items to the queue" say, so that each is fixed in its own pull request. Each item names the file and line, what is wrong, how it could be exploited, and the fix. Report `done` listing the items you added, or saying you found nothing, with no `#` number anywhere in the report.

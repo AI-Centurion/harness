@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::db::{self, instructions_key, state_key};
 use crate::{Db, with_db, home};
 use crate::commands::projects::folders_location;
-use crate::{accounts, awake, notify, personas, plugins, push, queue, remote, sessions, tmux, update, usage, workspace};
+use crate::{accounts, awake, notify, overnight, personas, plugins, push, queue, remote, sessions, tmux, update, usage, workspace};
 
 /// The personas as JSON for Claude Code's `--agents`, in the app's data folder; written at app start and on each
 /// Settings save, and read by each queue worker's and conversation's start.
@@ -36,6 +36,10 @@ pub(crate) struct Settings {
     keep_awake: bool,
     /// Whether the app plays a chime when something new needs the user (useChimes.ts).
     chimes: bool,
+    /// Whether idle projects get improvement tickets at 3 am (overnight.rs), and the weekly usage in percent at or
+    /// above which a project's account is too busy for them.
+    overnight_enabled: bool,
+    overnight_threshold: u8,
     /// Whether the people the owner invites on the tailnet can read Harness and chat (remote.rs `SHARING`).
     tailnet_sharing: bool,
     /// How many queue workers run at the same time (queue.rs).
@@ -90,6 +94,8 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         auto_update,
         keep_awake: awake::enabled(c)?,
         chimes: read_bool_setting(c, CHIMES, true)?,
+        overnight_enabled: overnight::enabled(c)?,
+        overnight_threshold: overnight::threshold(c)?,
         tailnet_sharing: remote::sharing_on(c)?,
         agents_at_once,
         working_trees_total,
@@ -178,6 +184,8 @@ pub(crate) fn save_settings(
     auto_update: bool,
     keep_awake: bool,
     chimes: bool,
+    overnight_enabled: bool,
+    overnight_threshold: u8,
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
@@ -200,6 +208,8 @@ pub(crate) fn save_settings(
         auto_update,
         keep_awake,
         chimes,
+        overnight_enabled,
+        overnight_threshold,
         tailnet_sharing,
         agents_at_once,
         working_trees_total,
@@ -229,6 +239,8 @@ fn save_settings_in(
     auto_update: bool,
     keep_awake: bool,
     chimes: bool,
+    overnight_enabled: bool,
+    overnight_threshold: u8,
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
@@ -246,6 +258,7 @@ fn save_settings_in(
     personas::validate(&personas, tmux::MODELS)?;
     refuse_bad_pool_sizes(agents_at_once, working_trees_total, worker_trees)?;
     refuse_unknown_modes(&permission_mode, &agent_mode)?;
+    overnight::refuse_bad_threshold(overnight_threshold)?;
     write_agent_files(&data_dir?, &personas, &rules)?;
     let home = home?;
     let values = [
@@ -257,6 +270,8 @@ fn save_settings_in(
         (update::AUTO, auto_update.to_string()),
         (awake::KEY, keep_awake.to_string()),
         (CHIMES, chimes.to_string()),
+        (overnight::ENABLED, overnight_enabled.to_string()),
+        (overnight::THRESHOLD, overnight_threshold.to_string()),
         (remote::SHARING, tailnet_sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),
