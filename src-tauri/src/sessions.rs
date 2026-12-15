@@ -627,9 +627,19 @@ pub struct Entry {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Kind {
     /// The agent's task: the first message it was given, shown even when outside the tail.
-    Task { text: String },
+    Task {
+        text: String,
+        /// Harness wrote it (it started with `tmux::HORSE`, left out of `text`), not the user.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        auto: bool,
+    },
     /// A prompt.
-    Message { text: String },
+    Message {
+        text: String,
+        /// As on `Task`.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        auto: bool,
+    },
     /// The agent's own text, in markdown.
     Text { text: String },
     /// `diff`: an Edit's or Write's change, as hunks of lines starting `+`, `-` or a space.
@@ -657,7 +667,7 @@ impl Entry {
     /// and argument. None for the markers (gap, interrupted, compacted).
     fn plain(&self) -> Option<String> {
         match &self.kind {
-            Kind::Task { text } | Kind::Message { text } => Some(format!("User: {text}")),
+            Kind::Task { text, auto } | Kind::Message { text, auto } => Some(format!("{}: {text}", if *auto { "Harness" } else { "User" })),
             Kind::Text { text } => Some(format!("Claude: {text}")),
             Kind::Tool { name, arg, .. } => Some(format!("Tool: {name} {arg}")),
             Kind::Answered { questions } => {
@@ -728,8 +738,8 @@ fn restore_lost_task(path: &Path, lines: &[Value], ours: &dyn Fn(&Value) -> bool
     let task = read_head(path).and_then(|mut h| h.find(|v| v["type"] == "user" && ours(v) && !log_lines(v, &none).is_empty()));
     if let Some(task) = task.filter(|t| !lines.iter().any(|v| v["uuid"] == t["uuid"])) {
         out.extend(log_lines(&task, &none).into_iter().map(|mut e| {
-            if let Kind::Message { text } = e.kind {
-                e.kind = Kind::Task { text };
+            if let Kind::Message { text, auto } = e.kind {
+                e.kind = Kind::Task { text, auto };
             }
             e
         }));
@@ -1073,12 +1083,19 @@ fn diff(call: &Value, result: Option<&Value>) -> Option<Value> {
     })
 }
 
-/// A prompt; None for system reminders, slash-command records and other text in angle brackets.
+/// A prompt, marked `auto` when Harness wrote it; None for system reminders, slash-command records and other text in
+/// angle brackets.
 fn message(text: &str) -> Option<Kind> {
     if text.starts_with("[Request interrupted") {
         return Some(Kind::Interrupted);
     }
-    (!text.starts_with('<')).then(|| Kind::Message { text: unwrap_pastes(text).trim().to_string() })
+    if text.starts_with('<') {
+        return None;
+    }
+    let text = unwrap_pastes(text);
+    let text = text.trim();
+    let (auto, text) = text.strip_prefix(crate::tmux::HORSE).map_or((false, text), |rest| (true, rest));
+    Some(Kind::Message { text: text.trim().to_string(), auto })
 }
 
 /// `text` without the `<pasted_content id="X">` … `</pasted_content id="X">` wrapper Claude Code puts

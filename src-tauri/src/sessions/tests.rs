@@ -465,6 +465,24 @@ fn transcript_log_shows_a_task_still_in_the_tail_once() {
 }
 
 #[test]
+fn a_message_harness_wrote_is_marked_auto_without_its_horse() {
+    let records = [prompt("a", false, "🐴 Do the task\n"), prompt("b", false, "Typed 🐴 here")];
+    let got = log_of("log-auto", LOG_ID, &records, None);
+    assert_eq!(got, serde_json::json!([
+        {"key": "a:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Do the task", "auto": true},
+        {"key": "b:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": "Typed 🐴 here"},
+    ]));
+}
+
+#[test]
+fn a_lost_task_harness_wrote_stays_auto() {
+    let filler = |uuid: &str| serde_json::json!({"type": "user", "uuid": uuid, "message": {"content": [{"type": "tool_result", "content": "x".repeat(60 * 1024)}]}});
+    let records = [prompt("task", false, "🐴 Do the task"), filler("f1"), filler("f2"), filler("f3"), filler("f4"), filler("f5")];
+    let got = log_of("log-auto-task", LOG_ID, &records, None);
+    assert_eq!(got[0], serde_json::json!({"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task", "auto": true}));
+}
+
+#[test]
 fn an_interrupt_is_its_own_entry_not_a_message() {
     let records = [prompt("p", false, "Do it"), prompt("i", false, "[Request interrupted by user]\n")];
     let got = log_of("log-interrupt", LOG_ID, &records, None);
@@ -1326,8 +1344,10 @@ fn a_plain_log_has_who_said_what_and_leaves_out_markers_and_untimed_entries() {
     let entry = |time: Option<String>, kind| Entry { key: String::new(), time, kind };
     let answered = Answered { header: "H".into(), question: "Which?".into(), answer: "This".into() };
     let log = [
-        entry(at(0), Kind::Task { text: "fix it".into() }),
-        entry(at(1), Kind::Message { text: "and test it".into() }),
+        entry(at(0), Kind::Task { text: "fix it".into(), auto: false }),
+        entry(at(1), Kind::Message { text: "and test it".into(), auto: false }),
+        entry(at(1), Kind::Task { text: "work here".into(), auto: true }),
+        entry(at(1), Kind::Message { text: "checks failed".into(), auto: true }),
         entry(at(2), Kind::Text { text: "Done.".into() }),
         entry(at(3), Kind::Tool { name: "Bash".into(), arg: "ls".into(), diff: None, result: None }),
         entry(at(4), Kind::Answered { questions: vec![answered] }),
@@ -1337,8 +1357,8 @@ fn a_plain_log_has_who_said_what_and_leaves_out_markers_and_untimed_entries() {
         entry(None, Kind::Text { text: "raw".into() }),
     ];
     let texts: Vec<String> = plain_log(&log).into_iter().map(|(_, t)| t).collect();
-    assert_eq!(texts, ["User: fix it", "User: and test it", "Claude: Done.", "Tool: Bash ls", "Asked: Which?\nAnswer: This"]);
-    assert_eq!(plain_log(&log)[4].0, "2026-12-14T10:04:00Z");
+    assert_eq!(texts, ["User: fix it", "User: and test it", "Harness: work here", "Harness: checks failed", "Claude: Done.", "Tool: Bash ls", "Asked: Which?\nAnswer: This"]);
+    assert_eq!(plain_log(&log)[6].0, "2026-12-14T10:04:00Z");
 }
 
 const LATER: &str = "2026-01-01T00:10:00.000Z";

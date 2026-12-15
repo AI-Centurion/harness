@@ -477,7 +477,7 @@ pub(crate) fn clarify_talk(app: &AppHandle, id: i64, asked: bool) -> Result<db::
         if asked && !item.clarify.is_empty() {
             let pane = open.worker_pane.as_deref().ok_or("Its conversation is not running. End it, then open the item again.")?;
             let text = crate::prompts::fill(CLARIFY_AGAIN, &[("task", &task), ("text", &item.text), ("questions", &questions)]);
-            tmux::send(pane, &[], &text)?;
+            tmux::send_auto(pane, &[], &text)?;
             with_db(&db, |c| db::add_event(c, open.id, "action", Some("message")))?;
             with_db(&db, |c| db::add_event(c, id, "action", Some("clarify")))?;
         }
