@@ -70,16 +70,23 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
     const followed = chat.view && chatViewProject(chat.view, allQueue);
     if (chat.view && followed && canShow(followed)) followView(chat.view);
     else if (first) openChatProject(first);
-    else (setSelectedId(null), setView(null));
+    else showNone();
+  };
+  const showNone = () => {
+    setSelectedId(null);
+    setView(null);
+  };
+  // A guest's pane never shows a project outside the open chat.
+  const keepGuestInChat = () => {
+    if (!guest || scope.includes(selectedId ?? "") || first === selectedId) return;
+    setSelectedId(first);
+    setView(null);
   };
   useEffect(() => {
     const from = shownChat.current;
     shownChat.current = chatId;
     if (!chat) return;
     if (from !== null && from !== chatId) switchTo(chat);
-    else if (guest && !scope.includes(selectedId ?? "") && first !== selectedId) {
-      setSelectedId(first);
-      setView(null);
-    }
+    else keepGuestInChat();
   }, [chatId, scope.join("\n"), first]);
 }
