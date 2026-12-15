@@ -120,6 +120,15 @@ test.describe("desktop", () => {
     expect(await prHeadingLines(page)).toHaveLength(1);
   });
 
+  test("busy-queue's folded chat is as tall as a queue section heading", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#chat .chat-head h2 button").click();
+    await expect(page.locator("#chat")).toHaveAttribute("data-open", "false");
+    const heading = (await page.locator("#queue .queue-section h3").first().boundingBox())!;
+    // Polled while the body finishes folding; the chat's top border is one more pixel.
+    await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBeCloseTo(heading.height, 0);
+  });
+
   test("empty says no project is selected", async ({ page }) => {
     await open(page, "empty");
     await expect(page.getByText("No project selected.")).toBeInViewport();
