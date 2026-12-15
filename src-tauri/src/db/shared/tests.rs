@@ -15,8 +15,8 @@ fn projects(names: &[&str]) -> Vec<String> {
 #[test]
 fn invites_are_added_renamed_listed_and_removed_per_chat() {
     let c = memory_db();
-    let one = new_chat(&c, "One", &[]).unwrap().id;
-    let two = new_chat(&c, "Two", &[]).unwrap().id;
+    let one = new_chat(&c, "One", false, &[]).unwrap().id;
+    let two = new_chat(&c, "Two", false, &[]).unwrap().id;
     assert!(!is_invited(&c, "daniel@example.com").unwrap());
     invite(&c, one, "daniel@example.com", "Daniel").unwrap();
     invite(&c, one, "priya@example.com", "Priya").unwrap();
@@ -38,7 +38,7 @@ fn invites_are_added_renamed_listed_and_removed_per_chat() {
 fn nobody_is_invited_to_a_chat_that_ended_or_never_started() {
     let c = memory_db();
     assert!(invite(&c, 7, "daniel@example.com", "Daniel").unwrap_err().contains("No chat 7"));
-    let id = new_chat(&c, "One", &[]).unwrap().id;
+    let id = new_chat(&c, "One", false, &[]).unwrap().id;
     end_chat(&c, id).unwrap();
     assert!(invite(&c, id, "daniel@example.com", "Daniel").unwrap_err().contains("ended"));
 }
@@ -46,27 +46,27 @@ fn nobody_is_invited_to_a_chat_that_ended_or_never_started() {
 #[test]
 fn a_chat_is_started_with_its_context_and_listed_until_it_ends() {
     let c = memory_db();
-    let one = new_chat(&c, "Dark mode", &projects(&["p1", "p2", "p1"])).unwrap();
+    let one = new_chat(&c, "Dark mode", false, &projects(&["p1", "p2", "p1"])).unwrap();
     assert_eq!((one.title.as_str(), one.projects.clone()), ("Dark mode", projects(&["p1", "p2"])));
-    let two = new_chat(&c, "Billing", &[]).unwrap();
+    let two = new_chat(&c, "Billing", false, &[]).unwrap();
     assert!(two.id > one.id);
     assert_eq!(chats(&c).unwrap(), [one.clone(), two.clone()]);
-    set_chat_projects(&c, two.id, &projects(&["p3"])).unwrap();
+    set_chat_context(&c, two.id, false, &projects(&["p3"])).unwrap();
     assert_eq!(chat_projects(&c, two.id).unwrap(), projects(&["p3"]));
     end_chat(&c, one.id).unwrap();
     assert_eq!(chats(&c).unwrap().iter().map(|ch| ch.id).collect::<Vec<_>>(), [two.id]);
     assert!(open_chat(&c, one.id).is_err());
     assert!(chat_projects(&c, one.id).unwrap().is_empty());
     // An ended chat's id is never given again.
-    assert!(new_chat(&c, "Three", &[]).unwrap().id > two.id);
+    assert!(new_chat(&c, "Three", false, &[]).unwrap().id > two.id);
 }
 
 #[test]
 fn a_guest_reaches_only_the_projects_of_their_open_chats() {
     let c = memory_db();
-    let one = new_chat(&c, "One", &projects(&["p1", "p2"])).unwrap().id;
-    let two = new_chat(&c, "Two", &projects(&["p2", "p3"])).unwrap().id;
-    let other = new_chat(&c, "Other", &projects(&["p4"])).unwrap().id;
+    let one = new_chat(&c, "One", false, &projects(&["p1", "p2"])).unwrap().id;
+    let two = new_chat(&c, "Two", false, &projects(&["p2", "p3"])).unwrap().id;
+    let other = new_chat(&c, "Other", false, &projects(&["p4"])).unwrap().id;
     invite(&c, one, "dan", "Dan").unwrap();
     invite(&c, two, "dan", "Dan").unwrap();
     invite(&c, other, "priya", "Priya").unwrap();
@@ -78,11 +78,39 @@ fn a_guest_reaches_only_the_projects_of_their_open_chats() {
     assert!(!guest_may_reach(&c, "dan", one, "p3").unwrap());
     assert!(!guest_may_reach(&c, "dan", other, "p4").unwrap());
     // A project taken out of the context, and a chat that ended, are out of reach at once.
-    set_chat_projects(&c, one, &projects(&["p2"])).unwrap();
+    set_chat_context(&c, one, false, &projects(&["p2"])).unwrap();
     assert!(!guest_may_reach(&c, "dan", one, "p1").unwrap());
     end_chat(&c, two).unwrap();
     assert_eq!(guest_projects(&c, "dan").unwrap(), projects(&["p2"]));
     assert!(!is_guest_of(&c, "dan", two).unwrap());
+}
+
+#[test]
+fn an_all_chat_covers_every_project_including_ones_added_later_and_stores_none() {
+    let c = memory_db();
+    let early = crate::db::create_project(&c, "Early").unwrap().id;
+    let chat = new_chat(&c, "Everything", true, &projects(&["ignored"])).unwrap();
+    assert!(chat.all);
+    assert!(chat.projects.is_empty());
+    assert!(chat_projects(&c, chat.id).unwrap().is_empty());
+    assert_eq!(chat_scope(&c, chat.id).unwrap(), [early.clone()]);
+    invite(&c, chat.id, "dan", "Dan").unwrap();
+    let later = crate::db::create_project(&c, "Later").unwrap().id;
+    let archived = crate::db::create_project(&c, "Old").unwrap().id;
+    c.execute("UPDATE projects SET archived = 1 WHERE id = ?1", [&archived]).unwrap();
+    for p in [&early, &later, &archived] {
+        assert!(guest_may_reach(&c, "dan", chat.id, p).unwrap(), "{p}");
+        assert!(guest_projects(&c, "dan").unwrap().contains(p), "{p}");
+    }
+    assert!(!guest_may_reach(&c, "priya", chat.id, &early).unwrap());
+    // Turning All off goes back to the stored list.
+    set_chat_context(&c, chat.id, false, std::slice::from_ref(&early)).unwrap();
+    assert!(!open_chat(&c, chat.id).unwrap().all);
+    assert_eq!(chat_scope(&c, chat.id).unwrap(), [early.clone()]);
+    assert!(!guest_may_reach(&c, "dan", chat.id, &later).unwrap());
+    assert_eq!(guest_projects(&c, "dan").unwrap(), [early]);
+    end_chat(&c, chat.id).unwrap();
+    assert!(chat_scope(&c, chat.id).unwrap_err().contains("ended"));
 }
 
 #[test]
@@ -128,8 +156,8 @@ fn only_read_or_refused_answers_a_device_that_asked() {
 #[test]
 fn a_chat_keeps_its_newest_messages_oldest_first() {
     let c = memory_db();
-    let id = new_chat(&c, "One", &[]).unwrap().id;
-    let other = new_chat(&c, "Two", &[]).unwrap().id;
+    let id = new_chat(&c, "One", false, &[]).unwrap().id;
+    let other = new_chat(&c, "Two", false, &[]).unwrap().id;
     let first = post(&c, id, "will@example.com", "Will", "hello", "message").unwrap();
     assert_eq!((first.chat_id, first.author.as_str(), first.text.as_str(), first.kind.as_str()), (id, "will@example.com", "hello", "message"));
     post(&c, other, OWNER, "Will", "elsewhere", "message").unwrap();
@@ -148,7 +176,7 @@ fn a_chat_keeps_its_newest_messages_oldest_first() {
 #[test]
 fn nothing_is_posted_to_a_chat_that_ended() {
     let c = memory_db();
-    let id = new_chat(&c, "One", &[]).unwrap().id;
+    let id = new_chat(&c, "One", false, &[]).unwrap().id;
     end_chat(&c, id).unwrap();
     assert!(post(&c, id, OWNER, "Will", "late", "message").unwrap_err().contains("No chat"));
 }
@@ -156,8 +184,8 @@ fn nothing_is_posted_to_a_chat_that_ended() {
 #[test]
 fn ending_a_chat_deletes_its_messages_invites_and_context_but_keeps_other_chats_and_devices() {
     let c = memory_db();
-    let id = new_chat(&c, "One", &projects(&["p1"])).unwrap().id;
-    let other = new_chat(&c, "Two", &projects(&["p2"])).unwrap().id;
+    let id = new_chat(&c, "One", false, &projects(&["p1"])).unwrap().id;
+    let other = new_chat(&c, "Two", false, &projects(&["p2"])).unwrap().id;
     post(&c, id, OWNER, "Will", "hello", "message").unwrap();
     post(&c, other, OWNER, "Will", "stays", "message").unwrap();
     invite(&c, id, "daniel@example.com", "Daniel").unwrap();
@@ -182,7 +210,7 @@ fn ending_a_chat_deletes_its_messages_invites_and_context_but_keeps_other_chats_
 #[test]
 fn a_view_is_set_on_an_open_chat_and_counted_and_cleared_when_it_ends() {
     let c = memory_db();
-    let chat = new_chat(&c, "Chat", &[]).unwrap().id;
+    let chat = new_chat(&c, "Chat", false, &[]).unwrap().id;
     assert_eq!((open_chat(&c, chat).unwrap().view, open_chat(&c, chat).unwrap().view_seq), (None, 0));
     let view = serde_json::json!({ "kind": "brief", "key": "7" });
     set_chat_view(&c, chat, &view).unwrap();
@@ -202,7 +230,7 @@ fn choices(list: &[&str]) -> Vec<String> {
 
 /// A chat with Daniel invited, and his question in it put to a vote of Yes or No by the owner.
 fn question(c: &Connection) -> (i64, ChatMessage, OpenVote) {
-    let chat = new_chat(c, "Release", &[]).unwrap().id;
+    let chat = new_chat(c, "Release", false, &[]).unwrap().id;
     invite(c, chat, "daniel@example.com", "Daniel").unwrap();
     let q = post(c, chat, "daniel@example.com", "Daniel", "Ship it today?", "message").unwrap();
     let vote = start_vote(c, chat, q.id, &choices(&["Yes", "No"]), 5, OWNER, "Will", "Will").unwrap();
@@ -242,7 +270,7 @@ fn a_line_has_one_open_vote_and_only_messages_are_put_to_one() {
 fn a_vote_is_on_a_line_of_its_own_chat_and_the_chat_has_not_ended() {
     let c = memory_db();
     let (chat, q, _) = question(&c);
-    let other = new_chat(&c, "Other", &[]).unwrap().id;
+    let other = new_chat(&c, "Other", false, &[]).unwrap().id;
     let start = |chat| start_vote(&c, chat, q.id, &choices(&["A", "B"]), 5, OWNER, "Will", "Will");
     assert!(start(other).unwrap_err().contains("No chat message"));
     assert!(start(99).unwrap_err().contains("No chat 99"));
@@ -253,7 +281,7 @@ fn a_vote_is_on_a_line_of_its_own_chat_and_the_chat_has_not_ended() {
 #[test]
 fn a_vote_needs_two_to_ten_distinct_choices_and_a_time_limit_of_up_to_a_day() {
     let c = memory_db();
-    let chat = new_chat(&c, "Release", &[]).unwrap().id;
+    let chat = new_chat(&c, "Release", false, &[]).unwrap().id;
     let q = post(&c, chat, OWNER, "Will", "Which?", "message").unwrap();
     let start = |list: &[&str], minutes| start_vote(&c, chat, q.id, &choices(list), minutes, OWNER, "Will", "Will");
     assert!(start(&["Yes"], 5).unwrap_err().contains("2 to 10"));
@@ -280,7 +308,7 @@ fn each_person_votes_once_for_one_of_the_choices() {
 fn a_ballot_is_cast_only_in_the_votes_own_chat() {
     let c = memory_db();
     let (chat, _, vote) = question(&c);
-    let other = new_chat(&c, "Other", &[]).unwrap().id;
+    let other = new_chat(&c, "Other", false, &[]).unwrap().id;
     assert!(open_votes(&c, other).unwrap().is_empty());
     assert!(cast_ballot(&c, other, vote.id, OWNER, "Will", "Yes").unwrap_err().contains("ended"));
     assert!(open_votes(&c, chat).unwrap()[0].voted.is_empty());
@@ -314,7 +342,7 @@ fn the_time_limit_closes_the_vote_naming_who_in_its_chat_did_not_vote() {
     let c = memory_db();
     let (chat, _, vote) = question(&c);
     invite(&c, chat, "priya@example.com", "Priya").unwrap();
-    let other = new_chat(&c, "Other", &[]).unwrap().id;
+    let other = new_chat(&c, "Other", false, &[]).unwrap().id;
     invite(&c, other, "sam@example.com", "Sam").unwrap();
     cast_ballot(&c, chat, vote.id, "daniel@example.com", "Daniel", "Yes").unwrap();
     close_due_votes(&c, chat).unwrap();

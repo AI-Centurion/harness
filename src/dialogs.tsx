@@ -984,10 +984,17 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
   return (
     <dialog ref={dialog} className="connect invite" aria-labelledby="invite-title" onClose={onClose}>
       <h2 id="invite-title">Invite people to {chat.title}</h2>
-      <p>
-        People on your Tailscale network. Everyone you invite joins this chat and can read the projects in it, and
-        nothing else in Harness. They can ask the chat's Claude; only you can message the Claude sessions in a project.
-      </p>
+      {chat.all ? (
+        <p className="invite-all-warning" role="note">
+          This chat's context is All: everyone you invite can read every project in Harness, including projects you
+          add later. They can ask the chat's Claude; only you can message the Claude sessions in a project.
+        </p>
+      ) : (
+        <p>
+          People on your Tailscale network. Everyone you invite joins this chat and can read the projects in it, and
+          nothing else in Harness. They can ask the chat's Claude; only you can message the Claude sessions in a project.
+        </p>
+      )}
       <h3>Invited · read access</h3>
       {invited.length ? (
         <ul className="list">
@@ -1029,10 +1036,12 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
 }
 
 // Picks the projects a chat is about: for `chat`, changing its projects; with no chat, starting one with a title.
-// `start`: the projects ticked on opening. The chat's Claude, and the people invited to it, read only these projects.
-export function ChatContextDialog({ chat, projects, start, onDone, onClose }: { chat: ChatInfo | null; projects: ChatProject[]; start: string[]; onDone: (chat: ChatInfo) => void; onClose: () => void }) {
+// `start`: the projects ticked on opening, and `startAll` whether All is: every project in Harness, including ones
+// added later. The chat's Claude, and the people invited to it, read only these projects.
+export function ChatContextDialog({ chat, projects, start, startAll, onDone, onClose }: { chat: ChatInfo | null; projects: ChatProject[]; start: string[]; startAll: boolean; onDone: (chat: ChatInfo) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState("");
+  const [all, setAll] = useState(startAll);
   const [picked, setPicked] = useState(start);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1043,7 +1052,7 @@ export function ChatContextDialog({ chat, projects, start, onDone, onClose }: { 
     e.preventDefault();
     setBusy(true);
     try {
-      const done = await (chat ? invoke<ChatInfo>("set_chat_context", { chat: chat.id, projects: picked }) : invoke<ChatInfo>("new_chat", { title, projects: picked }));
+      const done = await (chat ? invoke<ChatInfo>("set_chat_context", { chat: chat.id, all, projects: picked }) : invoke<ChatInfo>("new_chat", { title, all, projects: picked }));
       onDone(done);
       dialog.current?.close();
     } catch (e) {
@@ -1061,11 +1070,14 @@ export function ChatContextDialog({ chat, projects, start, onDone, onClose }: { 
             <input aria-label="Title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
         )}
+        <label className="chat-context-all">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> All projects, including ones added later
+        </label>
         <ul className="list chat-context-list">
           {projects.map((p) => (
             <li key={p.id}>
               <label>
-                <input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} /> {p.name}
+                <input type="checkbox" disabled={all} checked={all || picked.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} /> {p.name}
               </label>
             </li>
           ))}

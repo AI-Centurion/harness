@@ -135,7 +135,7 @@ fn guest_world() -> (Connection, String, String, i64) {
     let c = memory_db();
     let a = db::create_project(&c, "A").unwrap().id;
     let b = db::create_project(&c, "B").unwrap().id;
-    let chat = shared::new_chat(&c, "About A", std::slice::from_ref(&a)).unwrap().id;
+    let chat = shared::new_chat(&c, "About A", false, std::slice::from_ref(&a)).unwrap().id;
     shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
     (c, a, b, chat)
 }
@@ -159,12 +159,12 @@ fn a_guest_call_outside_their_chats_is_refused() {
     // A project outside the chat's context.
     assert_eq!(refused(prepare(&c, Access::Guest, "list_queue", serde_json::json!({ "project": b }))), "That is not in any of your chats.");
     // Another chat's id.
-    let other = shared::new_chat(&c, "About B", std::slice::from_ref(&b)).unwrap().id;
+    let other = shared::new_chat(&c, "About B", false, std::slice::from_ref(&b)).unwrap().id;
     assert_eq!(refused(prepare(&c, Access::Guest, "chat_messages", serde_json::json!({ "chat": other }))), "That is not in any of your chats.");
     // A Private command.
     assert!(refused(prepare(&c, Access::Guest, "get_settings", serde_json::json!({}))).contains("not open to people invited to a chat"));
     // A project removed mid-session.
-    shared::set_chat_projects(&c, chat, &[]).unwrap();
+    shared::set_chat_context(&c, chat, false, &[]).unwrap();
     assert_eq!(refused(prepare(&c, Access::Guest, "list_queue", serde_json::json!({ "project": a }))), "That is not in any of your chats.");
 }
 
