@@ -795,9 +795,9 @@ const WORKING_LIMIT_MIN_WIDTH = 300;
 function useNarrow(el: RefObject<HTMLElement | null>, min: number) {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
-    if (typeof ResizeObserver === "undefined" || !el.current) return;
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < min));
-    observer.observe(el.current);
+    observer.observe(el.current!);
     return () => observer.disconnect();
   }, [min]);
   return narrow;
