@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
+import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, PICKED_FOLDER, REPO_SUGGESTIONS, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
 import { scenarioFrom } from "./scenarios";
 
 const busy = scenarioFrom("?scenario=busy-queue");
@@ -117,4 +117,23 @@ test("keeps an added image and reads it back by its file name, and refuses one i
   expect(await images("save_attachment", new Uint8Array([1, 2, 3]) as never)).toBe(`${ATTACHMENTS}/mock-1.png`);
   expect(await images("read_attachment", { name: "mock-1.png" })).toBe("blob:1");
   await expect(images("read_attachment", { name: "mock-2.png" })).rejects.toBe("No image mock-2.png.");
+});
+
+test("answers the Add project context dialog: suggestions, ranking, folders, the picker and a clone", async () => {
+  expect(await send("repo_suggestions")).toBe(REPO_SUGGESTIONS);
+  expect(await send("rank_repos", { query: "acme/g", repos: REPO_SUGGESTIONS })).toEqual(["acme/gadgets"]);
+  const options = (await send("folder_options")) as { location: string; folders: { name: string; path: string }[] };
+  expect(options.location).toBe("/Users/me/workspace");
+  expect(options.folders[0]).toEqual({ name: "harness", path: "/Users/me/workspace/harness" });
+  expect(await send("pick_folder")).toBe(PICKED_FOLDER);
+  expect(await send("clone_repo", { id: "harness", repo: "acme/widgets" })).toBe("/Users/me/workspace/widgets");
+});
+
+test("adds a folder to a project's context once, and refuses a project that is not there", async () => {
+  const s = scenarioFrom("?scenario=busy-queue");
+  const add = mockBackEnd(s);
+  expect(await add("add_project_context", { id: "harness", path: "/Users/me/workspace/notes" })).toBe(true);
+  expect(await add("add_project_context", { id: "harness", path: "/Users/me/workspace/notes" })).toBe(false);
+  expect(s.projects[0].project_contexts.map((c) => c.path)).toEqual([HARNESS, "/Users/me/workspace/notes"]);
+  await expect(add("add_project_context", { id: "nope", path: "/x" })).rejects.toBe("no project nope");
 });

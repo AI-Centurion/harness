@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -1102,16 +1102,28 @@ fn conversation_rules_give_the_message_command_with_the_conversations_number() {
 fn a_message_goes_to_a_running_conversation_whose_agent_is_live() {
     let live: HashSet<String> = ["%3".to_string()].into();
     let talk = QueueItem { worker_pane: Some("%3".into()), ..item(1, "p", "talking") };
-    assert_eq!(delivery(Some(&talk), &live, false), Delivery::Post("%3"));
+    assert_eq!(delivery(Some(&talk), &live, false, false), Delivery::Post("%3"));
+    assert_eq!(delivery(Some(&talk), &live, false, true), Delivery::Post("%3"));
 }
 
 #[test]
-fn a_message_waits_while_the_conversation_starts_switches_or_has_no_live_agent() {
+fn a_harness_message_goes_to_a_running_worker_whose_agent_is_live() {
     let live: HashSet<String> = ["%3".to_string()].into();
-    let on = |pane: Option<&str>| QueueItem { worker_pane: pane.map(Into::into), ..item(1, "p", "talking") };
-    assert_eq!(delivery(Some(&on(Some("%3"))), &live, true), Delivery::Wait);
-    assert_eq!(delivery(Some(&on(Some("json:queue-talk-1"))), &live, false), Delivery::Wait);
-    assert_eq!(delivery(Some(&on(None)), &live, false), Delivery::Wait);
+    for state in ["working", "checks"] {
+        let worker = QueueItem { worker_pane: Some("%3".into()), ..item(1, "p", state) };
+        assert_eq!(delivery(Some(&worker), &live, false, true), Delivery::Post("%3"), "{state}");
+    }
+}
+
+#[test]
+fn a_message_waits_while_the_agent_starts_switches_or_is_not_live() {
+    let live: HashSet<String> = ["%3".to_string()].into();
+    let on = |state: &str, pane: Option<&str>| QueueItem { worker_pane: pane.map(Into::into), ..item(1, "p", state) };
+    assert_eq!(delivery(Some(&on("talking", Some("%3"))), &live, true, false), Delivery::Wait);
+    assert_eq!(delivery(Some(&on("talking", Some("json:queue-talk-1"))), &live, false, false), Delivery::Wait);
+    assert_eq!(delivery(Some(&on("talking", None)), &live, false, false), Delivery::Wait);
+    assert_eq!(delivery(Some(&on("working", Some("%3"))), &live, true, true), Delivery::Wait);
+    assert_eq!(delivery(Some(&on("working", Some("%9"))), &live, false, true), Delivery::Wait);
 }
 
 #[test]
@@ -1119,9 +1131,100 @@ fn a_message_for_a_missing_ended_or_other_item_is_dropped() {
     let live: HashSet<String> = ["%3".to_string()].into();
     let ended = QueueItem { worker_pane: Some("%3".into()), archived_at: Some("now".into()), ..item(1, "p", "talking") };
     let worker = QueueItem { worker_pane: Some("%3".into()), ..item(2, "p", "working") };
-    assert_eq!(delivery(None, &live, false), Delivery::Drop);
-    assert_eq!(delivery(Some(&ended), &live, false), Delivery::Drop);
-    assert_eq!(delivery(Some(&worker), &live, false), Delivery::Drop);
+    let review = QueueItem { worker_pane: Some("%3".into()), ..item(3, "p", "review") };
+    assert_eq!(delivery(None, &live, false, true), Delivery::Drop);
+    assert_eq!(delivery(Some(&ended), &live, false, true), Delivery::Drop);
+    assert_eq!(delivery(Some(&review), &live, false, true), Delivery::Drop);
+    // `harness message` is for conversations alone.
+    assert_eq!(delivery(Some(&worker), &live, false, false), Delivery::Drop);
+    // A worker whose pane is gone has ended.
+    assert_eq!(delivery(Some(&QueueItem { worker_pane: None, ..worker }), &live, false, true), Delivery::Drop);
+}
+
+#[test]
+fn conversations_and_unended_workers_run_agents() {
+    for (state, runs) in [("talking", true), ("working", true), ("checks", true), ("review", false), ("queued", false), ("done", false)] {
+        assert_eq!(runs_agent(&item(1, "p", state)), runs, "{state}");
+    }
+    assert!(!runs_agent(&QueueItem { archived_at: Some("now".into()), ..item(1, "p", "talking") }));
+}
+
+/// A database with a project and, in order: a conversation and two workers (one waiting on checks) whose agents run, a
+/// conversation with no pane yet, a queued item, and an ended conversation. Returns it and the running items' ids.
+fn announce_db() -> (rusqlite::Connection, Vec<i64>) {
+    let (c, projects) = projects_db(&["p"]);
+    let p = &projects[0];
+    let add = |state: &str, pane: Option<&str>| {
+        let id = db::add_conversation(&c, p, "text", &[], "").unwrap().id;
+        c.execute("UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1", rusqlite::params![id, state, pane]).unwrap();
+        id
+    };
+    let running = vec![add("talking", Some("%1")), add("working", Some("%2")), add("checks", Some("json:queue-3"))];
+    add("talking", None);
+    add("queued", None);
+    let ended = add("talking", Some("%4"));
+    db::archive_queue_item(&c, ended, false).unwrap();
+    (c, running)
+}
+
+/// The names `HARNESS_COMMANDS` gives, but for `left_out`.
+fn names_but(left_out: &str) -> Vec<&'static str> {
+    crate::HARNESS_COMMANDS.iter().map(|c| c.name).filter(|n| *n != left_out).collect()
+}
+
+fn all_names() -> Vec<String> {
+    crate::HARNESS_COMMANDS.iter().map(|c| c.name.to_string()).collect()
+}
+
+#[test]
+fn a_new_command_is_announced_once_to_every_running_agent() {
+    let (c, running) = announce_db();
+    crate::update::set_announced_commands(&c, &names_but("item tick")).unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    let messages = db::pending_messages(&c).unwrap();
+    assert_eq!(messages.iter().map(|m| m.item_id).collect::<Vec<_>>(), running);
+    for m in &messages {
+        assert!(m.harness);
+        assert!(m.text.contains("- `harness item tick <number> \"<box text>\"`: Tick the one box"), "{}", m.text);
+        assert!(!m.text.contains("queue add"), "{}", m.text);
+        assert!(!m.text.contains("{{"), "{}", m.text);
+    }
+    assert_eq!(crate::update::announced_commands(&c).unwrap(), Some(all_names()));
+}
+
+#[test]
+fn a_second_run_announces_nothing() {
+    let (c, _) = announce_db();
+    crate::update::set_announced_commands(&c, &names_but("item tick")).unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    let first = db::pending_messages(&c).unwrap().len();
+    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    assert_eq!(db::pending_messages(&c).unwrap().len(), first);
+}
+
+#[test]
+fn a_first_run_only_records_the_commands() {
+    let (c, _) = announce_db();
+    assert_eq!(crate::update::announced_commands(&c).unwrap(), None);
+    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    assert_eq!(db::pending_messages(&c).unwrap(), []);
+    assert_eq!(crate::update::announced_commands(&c).unwrap(), Some(all_names()));
+}
+
+#[test]
+fn a_command_a_downgrade_took_away_is_dropped_from_the_record_and_announced_again() {
+    let (c, running) = announce_db();
+    // The downgraded version had no `item tick`, but had a command this one has not.
+    crate::update::set_announced_commands(&c, &[names_but("item tick"), vec!["gone"]].concat()).unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    assert_eq!(db::pending_messages(&c).unwrap().len(), running.len());
+    assert_eq!(crate::update::announced_commands(&c).unwrap(), Some(all_names()));
+}
+
+#[test]
+fn announcing_reports_a_database_it_cannot_read() {
+    let c = rusqlite::Connection::open_in_memory().unwrap();
+    assert!(announce_commands(&c, crate::HARNESS_COMMANDS, "harness").is_err());
 }
 
 /// An in-memory database with projects named `names`, in that order in the sidebar; returns it and their ids.
