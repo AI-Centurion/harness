@@ -11,7 +11,7 @@ import { Setup } from "../settings";
 import { PhoneWelcome } from "../phone";
 import { ArchivedItemView, MetricsPane } from "../metrics";
 import { BriefView, TALK_HINT } from "../queue";
-import { ArchiveDialog, CloudDialog, ConnectDialog, DeleteDialog, FileDialog, FolderDialog, ProjectSettingsDialog, RepoDialog } from "../dialogs";
+import { AddContextsDialog, ArchiveDialog, CloudDialog, ConnectDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../dialogs";
 import { ArtifactView, FileView } from "../files";
 import { isReadOnly, useMe } from "../sharing";
 import { ReadOnlyChip } from "../readonly";
@@ -248,7 +248,7 @@ function AskMenu({ production, busy, onToggleProduction }: Pick<AskProps, "produ
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addContexts, startCloud, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
   chatButton?: ReactNode;
   // An invited guest's way to the chat, where they pick a project, when no project is shown.
@@ -289,13 +289,10 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
   sessions: Session[];
   mutate: Mutate;
   load: S["load"];
-  addRepo: (p: Project, repo: string) => Promise<string | null>;
-  addPath: (p: Project, path: string) => Promise<string | null>;
+  addContexts: (p: Project, items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
   startCloud: (p: Project, path: string, text: string) => Promise<string | null>;
   deleteProject: (id: string) => Promise<string | null>;
   adds: Adds;
-  addError: { id: string; message: string } | null;
-  setAddError: Setter<{ id: string; message: string } | null>;
   assistant: string | null;
   assistantShown: boolean;
   assistantError: string | null;
@@ -384,24 +381,15 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
     // Nothing in it: no folder and no session running.
     if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);
-      const id = selected.id;
       return (
         <div className="start">
           <p className="muted">This project is empty. Add something to start:</p>
           <div>
-            <button
-              onClick={async () => {
-                const message = await a.onAddProjectContext();
-                setAddError(message ? { id, message } : null);
-              }}
-            >
-              Add project context…
-            </button>
-            <button onClick={a.onAddRepo}>Add repository…</button>
+            <button onClick={() => a.onAddContexts("folder")}>Add project context…</button>
+            <button onClick={() => a.onAddContexts("repo")}>Add repository…</button>
             <button onClick={a.onConnect}>Add Remote Control session…</button>
             <button onClick={a.onAddCloud}>Add Claude cloud session…</button>
           </div>
-          {addError?.id === id && <p className="error">{addError.message}</p>}
         </div>
       );
     }
@@ -517,19 +505,11 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
         <ColdDialog />
         <SecretDialog />
         {isRemote && <PhoneWelcome />}
-        {dialog?.kind === "repo" && dialogProject && (
-          <RepoDialog onAdd={(repo) => addRepo(dialogProject, repo)} onClose={closeDialog} />
-        )}
-        {dialog?.kind === "folder" && dialogProject && (
-          <FolderDialog
+        {dialog?.kind === "contexts" && dialogProject && (
+          <AddContextsDialog
             projectContexts={dialogProject.project_contexts}
-            onAdd={async (path) => {
-              try {
-                return await addPath(dialogProject, path);
-              } catch (e) {
-                return String(e);
-              }
-            }}
+            tab={dialog.tab}
+            onAdd={(items, onProgress) => addContexts(dialogProject, items, onProgress)}
             onClose={closeDialog}
           />
         )}

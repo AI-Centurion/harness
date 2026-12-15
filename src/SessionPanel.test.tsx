@@ -138,6 +138,7 @@ function panel(o: Opts = {}) {
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async () => null),
     onRemoveProjectContext: vi.fn(async () => null),
+    onAddContexts: vi.fn(),
     onSelect: vi.fn(),
   };
   const cwds = o.cwds ?? [folder("r")];
@@ -158,11 +159,10 @@ function panel(o: Opts = {}) {
         onRename={async () => null}
         onArchive={async () => null}
         onDelete={() => {}}
-        onAddProjectContext={async () => null}
+        onAddContexts={cb.onAddContexts}
         onRemoveProjectContext={cb.onRemoveProjectContext}
         onAddFile={cb.onAddFile}
         onRemoveFile={cb.onRemoveFile}
-        onAddRepo={() => {}}
         onConnect={() => {}}
         onAddCloud={() => {}}
         onSettings={() => {}}
@@ -1087,6 +1087,7 @@ test("Project context names each folder by its origin, and removes one", async (
   expect(remove.title).toBe("Remove org/one from this project's context (the folder stays on disk)");
   fireEvent.click(remove);
   expect(r.onRemoveProjectContext).toHaveBeenCalledWith("/ctx/one");
+  expect(r.onAddContexts).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Show the files in two" }));
   expect(await screen.findByText("Nothing to show in this folder.")).toBeTruthy();
 });
@@ -1106,6 +1107,17 @@ test("Project context keeps folder names when origins cannot be read, and asks n
   await settle();
   expect(calls("folder_repos")).toEqual([]);
   expect(heading("Project context")).toBeTruthy();
+});
+
+test("Project context's + opens the Add project context dialog, with no tab named", () => {
+  const r = panel();
+  const add = screen.getByRole("button", { name: "Add project context" });
+  expect(add.title).toBe("Add project context");
+  expect(add.className).toBe("add");
+  expect(add.closest("h3")!.textContent).toContain("Project context");
+  fireEvent.click(add);
+  expect(r.onAddContexts).toHaveBeenCalledTimes(1);
+  expect(r.onAddContexts).toHaveBeenCalledWith();
 });
 
 test("Important files lists the folders' files, then added ones, each opening in the main area", async () => {
@@ -1191,6 +1203,7 @@ test("a session row's panel shows its idle note and its artifacts, with no + for
   expect(screen.getByText("Plan").closest("button")!.getAttribute("aria-current")).toBe("true");
   expect(screen.queryByRole("button", { name: "Add an important file" })).toBeNull();
   expect(screen.queryByText("Project context")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add project context" })).toBeNull();
   fireEvent.click(heading("Artifacts"));
   expect((await screen.findByRole("button", { name: /^Artifacts/, expanded: false })).getAttribute("aria-label")).toBe("Artifacts, 1 hidden");
 });

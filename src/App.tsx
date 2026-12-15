@@ -3,7 +3,7 @@ import { invoke, isRemote, shown } from "./transport";
 import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
-import { AUTO, DevicePrompt } from "./dialogs";
+import { AUTO, type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
 import { isReadOnly, MeContext, useWhoami } from "./sharing";
 import { ChatButton, ChatDrawer, SharedChat, type ShownPane, ShownPaneContext, useSharedChat } from "./chat";
 import { ReadOnlyBanner } from "./readonly";
@@ -220,7 +220,6 @@ export default function App() {
   const [projectError, setProjectError] = useState<string | null>(null);
   const collapsedFailed = useSyncExternalStore(subscribeCollapsed, () => collapsedError);
   const [unarchiveError, setUnarchiveError] = useState<{ id: string; message: string } | null>(null);
-  const [addError, setAddError] = useState<{ id: string; message: string } | null>(null);
   // What the app is doing for a cloud session the user added, or why it stopped, under the project's row.
   const [cloudNote, setCloudNote] = useState<{ id: string; message: string; error?: true } | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -229,7 +228,7 @@ export default function App() {
   const [sessionsDone, setSessionsDone] = useState(0);
   const sessionsBusy = sessionsDone < sessionsFetches;
   const [tmuxSessions, setTmuxSessions] = useState<string[]>([]);
-  // The project whose "Add repository…", Remote Control, cloud session, project settings or delete dialog is open.
+  // The project whose Add project context, Remote Control, cloud session, project settings or delete dialog is open.
   const [dialog, setDialog] = useState<Open["dialog"]>(wasOpen.dialog);
   const [settingsOpen, setSettingsOpen] = useState(wasOpen.settings);
   // 0 while the find bar is closed; otherwise counts Cmd/Ctrl+F presses.
@@ -494,23 +493,21 @@ export default function App() {
     }
   }
 
-  async function addProjectContext(p: Project): Promise<string | null> {
-    // The folder picker would open on the Mac's screen, so the phone lists the folders location instead.
-    if (isRemote) return setDialog({ kind: "folder", id: p.id }), null;
+  // Adds one context to the project without loading the projects again: a repository is cloned first. The error, or null.
+  async function addContext(p: Project, item: ContextToAdd): Promise<string | null> {
     try {
-      const path = await invoke<string | null>("pick_folder");
-      return path ? await addPath(p, path) : null;
+      const path = item.kind === "repo" ? await invoke<string>("clone_repo", { id: p.id, repo: item.value }) : item.value;
+      await invoke<boolean>("add_project_context", { id: p.id, path });
+      return null;
     } catch (e) {
       return String(e);
     }
   }
 
-  async function addRepo(p: Project, repo: string): Promise<string | null> {
-    try {
-      return await addPath(p, await invoke<string>("clone_repo", { id: p.id, repo }));
-    } catch (e) {
-      return String(e);
-    }
+  // Adds the Add project context dialog's list in order, reporting each item, then loads the projects once.
+  async function addContexts(p: Project, items: ContextToAdd[], onProgress: ContextProgress) {
+    for (const [i, item] of items.entries()) onProgress(i, await addContext(p, item));
+    await load();
   }
 
   // Adds the folder to the project; a folder already there is left alone. Workers started from then on get it.
@@ -665,8 +662,7 @@ export default function App() {
   // The project menu's Add items, shared with the buttons shown for an empty project.
   function adds(p: Project) {
     return {
-      onAddProjectContext: () => addProjectContext(p),
-      onAddRepo: () => setDialog({ kind: "repo", id: p.id }),
+      onAddContexts: (tab: ContextTab = "repo") => setDialog({ kind: "contexts", id: p.id, tab }),
       onConnect: () => {
         loadSessions();
         setDialog({ kind: "connect", id: p.id });
@@ -699,7 +695,7 @@ export default function App() {
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
       {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, renameWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
-      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addRepo, addPath, startCloud, deleteProject, adds, addError, setAddError, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
+      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addContexts, startCloud, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (

@@ -1139,9 +1139,37 @@ function AgentsGroup({ project, running, fetches, busy, unread, openWorker, onWo
   );
 }
 
-function ProjectContextGroup({ project, contexts, folderRepos, trees, onRemove }: { project: string; contexts: string[]; folderRepos: Record<string, string>; trees: FileTrees; onRemove?: (path: string) => void }) {
+function ProjectContextGroup({
+  project,
+  contexts,
+  folderRepos,
+  trees,
+  onAdd,
+  onRemove,
+}: {
+  project: string;
+  contexts: string[];
+  folderRepos: Record<string, string>;
+  trees: FileTrees;
+  onAdd?: () => void;
+  onRemove?: (path: string) => void;
+}) {
   return (
-    <Group project={project} text="Project context" icon={<ContextIcon />} fetches={0} busy={false} count={contexts.length}>
+    <Group
+      project={project}
+      text="Project context"
+      icon={<ContextIcon />}
+      fetches={0}
+      busy={false}
+      count={contexts.length}
+      action={
+        onAdd && (
+          <button className="add" aria-label="Add project context" title="Add project context" onClick={onAdd}>
+            +
+          </button>
+        )
+      }
+    >
       <ul>
         {contexts.flatMap((f) => {
           const name = folderRepos[f] ?? baseName(f);
@@ -1353,6 +1381,7 @@ type SessionPanelProps = {
   rowKey: string;
   // The project's project contexts, listed for the project row.
   projectContexts?: string[];
+  onAddContexts?: () => void;
   onRemoveProjectContext?: (path: string) => void;
   // The files added under Important files, listed after the ones found in the folders.
   addedFiles?: string[];
@@ -1438,7 +1467,7 @@ function SessionPanel(props: SessionPanelProps) {
           holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
           trees={trees}
         />
-        {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onRemove={props.onRemoveProjectContext} />}
+        {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}
         <ImportantFilesGroup
           project={project}
           fetches={filesFetches}
@@ -1946,6 +1975,7 @@ function ProjectSessions({
   onRenameWorker,
   onAddFile,
   onRemoveFile,
+  onAddContexts,
   onRemoveProjectContext,
   hidden,
   onHide,
@@ -1964,6 +1994,7 @@ function ProjectSessions({
   onRenameWorker?: RenameWorker;
   onAddFile: () => void;
   onRemoveFile: (path: string) => void;
+  onAddContexts: () => void;
   onRemoveProjectContext: (path: string) => void;
 }) {
   const { project, view } = shared;
@@ -1979,6 +2010,7 @@ function ProjectSessions({
                 dependabotPrs={(cwd) => showsDependabot(project, cwd)}
                 rowKey={r.key}
                 projectContexts={project.project_contexts.map((f) => f.path)}
+                onAddContexts={onAddContexts}
                 onRemoveProjectContext={onRemoveProjectContext}
                 addedFiles={project.files}
                 onAddFile={onAddFile}
@@ -2078,11 +2110,10 @@ function ProjectRow({
   onRename,
   onArchive,
   onDelete,
-  onAddProjectContext,
+  onAddContexts,
   onRemoveProjectContext,
   onAddFile,
   onRemoveFile,
-  onAddRepo,
   onConnect,
   onAddCloud,
   onSettings,
@@ -2128,11 +2159,11 @@ function ProjectRow({
   onRename: Submit;
   onArchive: () => Promise<string | null>;
   onDelete: () => void;
-  onAddProjectContext: () => Promise<string | null>;
+  // Opens the Add project context dialog, from the Project context +.
+  onAddContexts: () => void;
   onRemoveProjectContext: (path: string) => Promise<string | null>;
   onAddFile: () => void;
   onRemoveFile: (path: string) => Promise<string | null>;
-  onAddRepo: () => void;
   onConnect: () => void;
   onAddCloud: () => void;
   onSettings: () => void;
@@ -2165,8 +2196,6 @@ function ProjectRow({
   }
 
   const actions: [string, () => void][] = [
-    ["Add project context…", () => void showActionError(onAddProjectContext())],
-    ["Add repository…", onAddRepo],
     [
       "Add Remote Control session…",
       () => {
@@ -2256,6 +2285,7 @@ function ProjectRow({
           onRenameWorker={onRenameWorker}
           onAddFile={onAddFile}
           onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
+          onAddContexts={() => onAddContexts()}
           onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}
         />
       )}
