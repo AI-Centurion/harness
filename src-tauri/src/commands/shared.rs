@@ -149,13 +149,14 @@ pub(crate) fn remove_device(db: State<Db>, id: String) -> Result<(), String> {
     })
 }
 
-/// The chat, what Claude has been given of each conversation, the people invited, who are in the chat, and whether
-/// sharing is on (remote.rs), which shows the chat to the owner.
+/// The chat, what Claude has been given of each conversation, the people invited, who are in the chat, the votes
+/// still open, and whether sharing is on (remote.rs), which shows the chat to the owner.
 #[derive(Debug, Serialize)]
 pub(crate) struct Chat {
     messages: Vec<ChatMessage>,
     holdings: Vec<Holding>,
     invites: Vec<shared::Invite>,
+    votes: Vec<shared::OpenVote>,
     sharing: bool,
 }
 
@@ -164,8 +165,16 @@ pub(crate) fn chat_messages(db: State<Db>) -> Result<Chat, String> {
     with_db(&db, chat_in)
 }
 
+/// Closes the votes whose time is up first, so everyone polling sees their results; no timer is needed.
 fn chat_in(c: &Connection) -> Result<Chat, String> {
-    Ok(Chat { messages: shared::chat(c)?, holdings: shared::holdings(c)?, invites: shared::invites(c)?, sharing: crate::remote::sharing_on(c)? })
+    shared::close_due_votes(c)?;
+    Ok(Chat {
+        messages: shared::chat(c)?,
+        holdings: shared::holdings(c)?,
+        invites: shared::invites(c)?,
+        votes: shared::open_votes(c)?,
+        sharing: crate::remote::sharing_on(c)?,
+    })
 }
 
 /// The owner's name in the chat, when phone access is off and Tailscale does not say.
@@ -213,6 +222,30 @@ pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<
         });
     }
     Ok(posted)
+}
+
+/// Puts the question on chat line `message_id` to a vote among `choices`, closing after `minutes`; every person in the
+/// chat is asked to vote (chat.tsx `VotePopup`).
+#[tauri::command]
+pub(crate) async fn start_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, message_id: i64, choices: Vec<String>, minutes: i64) -> Result<shared::OpenVote, String> {
+    let owner = crate::remote::owner(&app).await;
+    let by = author_for(caller, owner.clone());
+    with_db(&db, |c| shared::start_vote(c, message_id, &choices, minutes, &by.login, &by.name, &owner_name(owner)))
+}
+
+/// Casts the caller's vote for `choice`, and closes the vote once everyone in the chat has voted.
+#[tauri::command]
+pub(crate) async fn cast_vote(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, vote_id: i64, choice: String) -> Result<(), String> {
+    let by = author_for(caller, crate::remote::owner(&app).await);
+    with_db(&db, |c| vote(c, &by, vote_id, &choice))
+}
+
+fn vote(c: &Connection, by: &Caller, id: i64, choice: &str) -> Result<(), String> {
+    shared::cast_ballot(c, id, &by.login, &by.name, choice)?;
+    if shared::everyone_voted(c, id)? {
+        shared::close_vote(c, id, false)?;
+    }
+    Ok(())
 }
 
 /// Gives the chat's Claude what pane `kind` `key` shows, under the label `name`, and posts a line saying so. A log
@@ -313,7 +346,7 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
     super::terminals::send_to_pane(app, pane, text).await
 }
 
-/// Ends the chat: stops its Claude, then deletes every message, delivery and invite (db/shared.rs `end_chat`). The
+/// Ends the chat: stops its Claude, then deletes every message, delivery, vote and invite (db/shared.rs `end_chat`). The
 /// owner's only (access.rs: Write). Claude stops first, so an answer it was writing is not posted into the empty chat.
 #[tauri::command]
 pub(crate) async fn end_chat(db: State<'_, Db>) -> Result<(), String> {

@@ -373,6 +373,16 @@ const MIGRATIONS: &[&str] = &[
     CREATE TRIGGER queue_items_group AFTER INSERT ON queue_items WHEN NEW.group_id IS NULL BEGIN
         UPDATE queue_items SET group_id = NEW.id WHERE id = NEW.id;
     END;",
+    // A chat question put to a vote (db/shared.rs `start_vote`): `message_id` is the question's line, `choices` a JSON
+    // array, `started_by` the login of who started it and `name` theirs, `owner_name` the owner's name at the start,
+    // for naming the owner among those who did not vote. Each person in the chat casts one ballot. When the vote
+    // closes, `result` holds its JSON (`VoteResult`) and a chat line of kind `vote` with `vote_id` shows it.
+    "CREATE TABLE chat_votes (id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL, question TEXT NOT NULL,
+        choices TEXT NOT NULL, started_by TEXT NOT NULL, name TEXT NOT NULL, owner_name TEXT NOT NULL,
+        ends_at TEXT NOT NULL, closed_at TEXT, result TEXT);
+    CREATE TABLE chat_ballots (vote_id INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, choice TEXT NOT NULL,
+        UNIQUE (vote_id, login));
+    ALTER TABLE chat_messages ADD COLUMN vote_id INTEGER;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";

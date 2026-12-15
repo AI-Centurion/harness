@@ -1205,7 +1205,7 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     select("p1");
     serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, chat: CHAT });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 4 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 6 unread" }));
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();

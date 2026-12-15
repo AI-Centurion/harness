@@ -250,10 +250,12 @@ pub const LABELS: &[(&str, Label)] = &[
     ("save_project_state", Own),
     ("save_seen", Own),
     ("set_pr_pins", Own),
-    // The chat: everyone in it may read, post, deliver and withdraw.
+    // The chat: everyone in it may read, post, deliver, withdraw, and start and cast votes.
+    ("cast_vote", Chat),
     ("chat_messages", Chat),
     ("deliver_to_claude", Chat),
     ("post_chat", Chat),
+    ("start_vote", Chat),
     ("withdraw_delivery", Chat),
     // Changes.
     ("add_finishing_item", Write),

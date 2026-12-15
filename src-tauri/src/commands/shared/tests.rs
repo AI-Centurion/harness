@@ -161,3 +161,30 @@ fn the_chat_says_whether_sharing_is_on() {
     crate::db::set_setting(&c, crate::remote::SHARING, "false").unwrap();
     assert!(!chat_in(&c).unwrap().sharing);
 }
+
+#[test]
+fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
+    let c = crate::db::open(":memory:").unwrap();
+    shared::invite(&c, "daniel@x.com", "Daniel").unwrap();
+    let q = shared::post(&c, shared::OWNER, "Will", "Ship it?", "message", None).unwrap();
+    let opened = shared::start_vote(&c, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    let will = author_for(None, Some(will()));
+    vote(&c, &will, opened.id, "Yes").unwrap();
+    assert_eq!(chat_in(&c).unwrap().votes.len(), 1);
+    vote(&c, &daniel(), opened.id, "No").unwrap();
+    let chat = chat_in(&c).unwrap();
+    assert!(chat.votes.is_empty());
+    assert_eq!(chat.messages.last().unwrap().kind, "vote");
+    assert!(vote(&c, &daniel(), opened.id, "No").unwrap_err().contains("ended"));
+}
+
+#[test]
+fn the_chat_closes_votes_whose_time_is_up() {
+    let c = crate::db::open(":memory:").unwrap();
+    let q = shared::post(&c, shared::OWNER, "Will", "Ship it?", "message", None).unwrap();
+    shared::start_vote(&c, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
+    c.execute("UPDATE chat_votes SET ends_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
+    let chat = chat_in(&c).unwrap();
+    assert!(chat.votes.is_empty());
+    assert_eq!(chat.messages.last().unwrap().vote.as_ref().unwrap().missed, ["Will"]);
+}
