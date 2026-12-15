@@ -174,6 +174,19 @@ test.describe("phone", () => {
     await expect(page).toHaveScreenshot("busy-queue-queue.png", { fullPage: true });
   });
 
+  test("busy-queue's chat drawer has End chat in view, and its dialog fits", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.getByRole("button", { name: /^Collaborate/ }).click();
+    const chat = page.locator("#chat");
+    await withinWidth(page, chat.getByRole("button", { name: "End chat" }));
+    await checkLayout(page);
+    await chat.getByRole("button", { name: "End chat" }).click();
+    const dialog = page.getByRole("dialog", { name: "End the chat?" });
+    await withinWidth(page, dialog.getByRole("button"));
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
+  });
+
   test("guest's chat drawer opens from the top bar, and a link out of it leaves Back to chat", async ({ page }) => {
     await open(page, "guest");
     await page.getByRole("button", { name: /^Collaborate, \d+ unread$/ }).click();

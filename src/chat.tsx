@@ -319,7 +319,7 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
 
 // Confirms ending the chat, saying everything it deletes first. Cancel comes first, so Enter on opening does not end it.
 // `onEnd` answers whether it ended; when it did not, the chat shows the error and the dialog stays.
-export function EndChatDialog({ onEnd, onClose }: { onEnd: () => Promise<boolean>; onClose: () => void }) {
+function EndChatDialog({ onEnd, onClose }: { onEnd: () => Promise<boolean>; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [ending, setEnding] = useState(false);
   useEffect(() => dialog.current?.showModal(), []);
