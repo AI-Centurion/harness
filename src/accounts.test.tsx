@@ -56,3 +56,45 @@ test("choosing DeepSeek asks for an API key, says what the account is for, and s
   await waitFor(() => expect(calls("add_claude_account")).toEqual([{ name: "ds2", kind: "deepseek", token: "sk-key" }]));
   await waitFor(() => expect(key.value).toBe(""));
 });
+
+test("Automatic turns on and off from its box", async () => {
+  render(<ClaudeAccounts />);
+  const box = (await screen.findByRole("checkbox", { name: "Automatic" })) as HTMLInputElement;
+  await waitFor(() => expect(box.disabled).toBe(false));
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(false));
+  expect(calls("set_automatic")).toEqual([{ on: false }]);
+});
+
+test("Remove deletes the account, and the pause button pauses or resumes a Claude account", async () => {
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+    if (cmd === "list_claude_accounts") return [...ACCOUNTS, { name: "home", kind: "claude" }];
+    if (cmd === "list_paused_claude_accounts") return ["work"];
+    if (cmd === "get_settings") return { automatic: true };
+    return null;
+  }) as typeof invoke);
+  render(<ClaudeAccounts />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pause home" }));
+  await waitFor(() => expect(calls("set_claude_account_paused")).toEqual([{ name: "home", paused: true }]));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Resume work" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Resume work" }));
+  await waitFor(() => expect(calls("set_claude_account_paused")).toHaveLength(2));
+  expect(calls("set_claude_account_paused")[1]).toEqual({ name: "work", paused: false });
+  fireEvent.click(screen.getByRole("button", { name: "Remove deepseek" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(calls("remove_claude_account")).toEqual([{ name: "deepseek" }]));
+});
+
+test("a refused add and a list that cannot be read show their errors", async () => {
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+    if (cmd === "list_claude_accounts") throw "The list could not be read.";
+    if (cmd === "add_claude_account") throw "Paste the API key.";
+    if (cmd === "get_settings") throw "No settings.";
+    return [];
+  }) as typeof invoke);
+  render(<ClaudeAccounts />);
+  expect(await screen.findByText(/The list could not be read\.|No settings\./)).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Account name" }), { target: { value: "ds" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add account" }));
+  expect(await screen.findByText("Paste the API key.")).toBeTruthy();
+});
