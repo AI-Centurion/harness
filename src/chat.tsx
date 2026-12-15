@@ -245,15 +245,16 @@ function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: boolean; 
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function onPointerMove(e: PointerEvent) {
-    const d = drag.current;
-    const up = d ? d.y - e.clientY : 0;
-    if (!d || (!d.moving && Math.abs(up) < DRAG_PX)) return;
-    if (!d.moving) {
-      d.moving = true;
+    const press = drag.current;
+    if (!press) return;
+    const up = press.y - e.clientY;
+    if (!press.moving && Math.abs(up) < DRAG_PX) return;
+    if (!press.moving) {
+      press.moving = true;
       document.body.classList.add("resizing");
     }
     if (!fold.open && up > 0) fold.toggle();
-    if (fold.open || up > 0) setHeight(clamp(d.from + up));
+    if (fold.open || up > 0) setHeight(clamp(press.from + up));
   }
   function onPointerUp() {
     if (drag.current?.moving) {

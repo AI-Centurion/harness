@@ -202,7 +202,7 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(chat.getByRole("tab")).toHaveText(["Billing launch", "Site copy"]);
+    await expect(chat.getByRole("tab")).toHaveText(["Billing launch", "Site copy", "Weekly review"]);
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });
