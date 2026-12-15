@@ -122,15 +122,15 @@ body.resizing:has(.resize-handle.bottom:active) {
   cursor: row-resize;
 }
 
-/* The bar is the orange of the chat bubble icon (svg.icon.chat-icon), with dark text and light chips for contrast. The
-   heading is a button that folds the chat's body, like Archive's. */
+/* The bar is the orange of the chat bubble icon (svg.icon.chat-icon) as text on a band of that orange at 20%, like the
+   queue section headings. The heading is a button that folds the chat's body, like Archive's. */
 .chat-head {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   padding: 8px 12px 4px;
-  background: var(--warn);
-  color: #1f1300;
+  color: var(--warn);
+  background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 .chat-head h2 {
@@ -180,7 +180,8 @@ body.resizing:has(.resize-handle.bottom:active) {
   padding: 1px 8px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.7);
+  background: var(--bg);
+  color: var(--fg);
   white-space: nowrap;
 }
 
@@ -193,7 +194,7 @@ body.resizing:has(.resize-handle.bottom:active) {
 }
 
 .chat-chip span {
-  color: #5c4a1f;
+  color: var(--muted);
 }
 
 .chat-chip.tone-claude {
