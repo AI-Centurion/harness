@@ -148,16 +148,6 @@ export function useChatUnread(chat: Chat, me: Whoami, open: boolean) {
   return open ? 0 : chat.messages.filter((m) => m.id > seen && m.author !== me.login).length;
 }
 
-// The sidebar's Collaborate button, beside Settings, with the number of unread messages.
-export function ChatSidebarButton({ unread, onOpen }: { unread: number; onOpen: () => void }) {
-  return (
-    <button className="chat-sidebar-open" aria-label={unread ? `Collaborate, ${unread} unread` : "Collaborate"} aria-controls="chat" onClick={onOpen}>
-      <TalkIcon /> Collaborate
-      {unread > 0 && <span className="chat-unread">{unread}</span>}
-    </button>
-  );
-}
-
 // The phone's top-bar button that opens the chat drawer, with the number of unread messages.
 export function ChatButton({ unread, open, onOpen }: { unread: number; open: boolean; onOpen: () => void }) {
   return (

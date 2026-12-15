@@ -9,7 +9,6 @@ import {
   CONVERSATION_LINK_EVENT,
   ChatButton,
   ChatDrawer,
-  ChatSidebarButton,
   NO_CHAT,
   SharedChat,
   ShownPaneContext,
@@ -477,16 +476,6 @@ test("the empty-chat hint is gone once someone is invited, once there are messag
   b.unmount();
   view(<SharedChat chat={NO_CHAT} reload={() => {}} />, GUEST_ME);
   expect(hint()).toBeNull();
-});
-
-test("the sidebar's Chat button names the unread count and opens the chat", () => {
-  const onOpen = vi.fn();
-  const { rerender } = render(<ChatSidebarButton unread={0} onOpen={onOpen} />);
-  expect(screen.getByRole("button", { name: "Collaborate" }).querySelector(".chat-unread")).toBeNull();
-  rerender(<ChatSidebarButton unread={3} onOpen={onOpen} />);
-  fireEvent.click(screen.getByRole("button", { name: "Collaborate, 3 unread" }));
-  expect(onOpen).toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Collaborate, 3 unread" }).querySelector(".chat-unread")!.textContent).toBe("3");
 });
 
 test("the chat's height follows its handle and is kept", () => {

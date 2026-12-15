@@ -356,28 +356,6 @@ button.chat-forward {
   display: none;
 }
 
-/* The sidebar's Collaborate button, beside Settings: in the text colour, not muted like its neighbours, so it is easy to find. */
-.chat-sidebar-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  color: var(--fg);
-  font-weight: 600;
-}
-
-.chat-sidebar-open .chat-unread {
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  box-sizing: border-box;
-  border-radius: 8px;
-  background: var(--unread);
-  color: #fff;
-  font-size: 11px;
-  line-height: 16px;
-}
-
 .chat-empty {
   margin: 0;
   padding: 8px 12px;
