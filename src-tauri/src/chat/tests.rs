@@ -11,65 +11,6 @@ fn only_an_at_claude_not_run_on_into_a_longer_word_asks_claude() {
     assert!(!mentions_claude("@claude_bot"));
 }
 
-fn delivery(kind: &str, name: &str, text: &str) -> Delivery {
-    Delivery {
-        id: 1,
-        kind: kind.into(),
-        key: "s".into(),
-        name: name.into(),
-        link: None,
-        by_name: "Daniel".into(),
-        entries: 1,
-        last_time: "2026-12-14T10:48:00Z".into(),
-        text: text.into(),
-        at: String::new(),
-    }
-}
-
-#[test]
-fn claude_reads_each_delivery_under_its_name_and_kind() {
-    let text = delivered_text(&[delivery("log", "Queue jump", "User: hi"), delivery("brief", "Dark mode", "# Dark mode")]);
-    assert_eq!(
-        text,
-        "## Queue jump (a conversation, delivered by Daniel, up to 2026-12-14T10:48:00Z)\n\nUser: hi\n\n\
-         ## Dark mode (a queue item, delivered by Daniel, as it was at 2026-12-14T10:48:00Z)\n\n# Dark mode"
-    );
-    assert!(delivered_text(&[]).starts_with("Nothing has been delivered"));
-}
-
-#[test]
-fn every_kind_of_pane_is_named_in_words() {
-    let names: Vec<&str> = ["log", "assistant", "brief", "archived", "pr", "branch-diff", "file", "artifact", "metrics", "other"].map(kind_name).to_vec();
-    assert_eq!(
-        names,
-        [
-            "a conversation",
-            "the assistant's conversation",
-            "a queue item",
-            "an archived queue item",
-            "a pull request",
-            "a file a branch changed",
-            "a file",
-            "an artifact",
-            "a project's metrics",
-            "a part of Harness"
-        ]
-    );
-}
-
-fn line(time: &str, text: &str) -> (String, String) {
-    (time.into(), text.into())
-}
-
-#[test]
-fn a_delivery_holds_the_lines_after_the_last_delivered() {
-    let log = [line("10:00", "User: a"), line("10:01", "Claude: b"), line("10:02", "User: c")];
-    assert_eq!(fresh(&log, None), Some(Fresh { text: "User: a\n\nClaude: b\n\nUser: c".into(), entries: 3, last_time: "10:02".into() }));
-    assert_eq!(fresh(&log, Some("10:01")), Some(Fresh { text: "User: c".into(), entries: 1, last_time: "10:02".into() }));
-    assert_eq!(fresh(&log, Some("10:02")), None);
-    assert_eq!(fresh(&[], None), None);
-}
-
 #[test]
 fn each_whole_result_line_is_an_answer() {
     let out = concat!(
@@ -100,13 +41,14 @@ fn each_whole_result_line_is_an_answer() {
 }
 
 #[test]
-fn claude_starts_with_no_settings_and_one_tool() {
+fn claude_starts_with_no_settings_and_only_the_chat_tools() {
     let p = prompt("Will");
     assert!(p.contains("between Will and the people Will invited"));
-    assert!(p.contains("read_delivered"));
-    let c = command_line("/data/chat-mcp.json", "Will");
-    assert!(c.starts_with("claude --setting-sources '' --strict-mcp-config --mcp-config '/data/chat-mcp.json' --tools '' "));
-    assert!(c.contains("--allowedTools 'mcp__harness_chat__read_delivered' --permission-mode dontAsk --disable-slash-commands"));
+    assert!(p.contains("list_chat_projects"));
+    let c = command_line("/data/chat-mcp-3.json", "Will");
+    assert!(c.starts_with("claude --setting-sources '' --strict-mcp-config --mcp-config '/data/chat-mcp-3.json' --tools '' "));
+    assert!(c.contains("--allowedTools 'mcp__harness_chat__list_chat_projects,mcp__harness_chat__search_tickets,"));
+    assert!(c.contains("mcp__harness_chat__set_view' --permission-mode dontAsk --disable-slash-commands"));
     assert!(c.contains("--append-system-prompt 'You are Claude in a chat between Will"));
 }
 
@@ -122,7 +64,14 @@ fn claude_restarts_when_not_running_or_when_another_account_has_usage_left() {
 
 #[test]
 fn stopping_claude_when_none_runs_leaves_it_to_start_afresh() {
-    *STARTED.lock().unwrap() = true;
-    stop().unwrap();
-    assert!(!*STARTED.lock().unwrap());
+    STARTED.lock().unwrap().extend([7, 8]);
+    stop_agent(7).unwrap();
+    assert!(!STARTED.lock().unwrap().contains(&7));
+    assert!(STARTED.lock().unwrap().contains(&8));
+}
+
+#[test]
+fn each_chat_has_its_own_agent() {
+    assert_eq!(name(4), "harness-chat-4");
+    assert_eq!(handle(4), "json:harness-chat-4");
 }

@@ -2,19 +2,13 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn a_log_key_names_its_session_and_transcript() {
-    assert_eq!(log_key("s1"), ("s1", "s1"));
-    assert_eq!(log_key("s1/sub"), ("s1", "sub"));
-}
-
-#[test]
 fn a_long_snapshot_is_cut_on_a_character_and_says_so() {
     assert_eq!(capped("short".into()), "short");
     // A 3-byte character straddles the limit, so the cut falls before it.
     let long = "a".repeat(MAX_SNAPSHOT - 1) + "€€";
     let cut = capped(long);
     assert!(cut.starts_with(&"a".repeat(MAX_SNAPSHOT - 1)));
-    assert!(cut.ends_with("\n\n[Cut here: the rest is longer than Harness delivers.]"));
+    assert!(cut.ends_with("\n\n[Cut here: the rest is longer than Harness gives.]"));
     assert!(!cut.contains('€'));
 }
 
@@ -83,68 +77,6 @@ fn each_file_of_a_diff_says_how_it_changed() {
     let long = json!([{ "path": "a", "status": "", "lines": [], "left": 4 }]);
     assert_eq!(files_text(&long), "### a\n\n```diff\n\n```\n\n4 more lines not shown.");
     assert_eq!(files_text(&Value::Null), "No changes.");
-}
-
-#[test]
-fn a_branch_diff_key_is_four_lines() {
-    assert_eq!(branch_diff_key("/repo\ndark\n\nsrc/a.rs"), Ok(("/repo", "dark", None, "src/a.rs")));
-    assert_eq!(branch_diff_key("/repo\ndark\nsrc/old.rs\nsrc/a.rs"), Ok(("/repo", "dark", Some("src/old.rs"), "src/a.rs")));
-    assert!(branch_diff_key("/repo\ndark").unwrap_err().contains("not a file a branch changed"));
-}
-
-#[test]
-fn a_branch_diff_refuses_a_path_outside_the_repository() {
-    assert!(branch_diff_snapshot("/repo\ndark\n\n../secret").unwrap_err().contains("Not a file in this repository"));
-    assert!(branch_diff_snapshot("nonsense").is_err());
-}
-
-#[test]
-fn a_branch_diff_names_the_branch_and_its_base() {
-    let diff = json!({ "base": "main", "head": "abc", "file": diff_file("") });
-    assert!(branch_diff_text("dark", &diff).starts_with("Changes dark made since it left main:\n\n### src/a.rs\n"));
-    let none = json!({ "base": "main", "file": null });
-    assert_eq!(branch_diff_text("dark", &none), "Changes dark made since it left main: none to this file.");
-}
-
-#[test]
-fn a_file_key_says_how_the_pane_reads_it() {
-    assert_eq!(file_key("tree\np1\n/repo/a.md"), Ok(("tree", "p1", "/repo/a.md")));
-    assert_eq!(file_key("md\n/repo\n/repo/a.md"), Ok(("md", "/repo", "/repo/a.md")));
-    assert!(file_key("any\n/\n/etc/passwd").unwrap_err().contains("not a file Harness shows"));
-    assert!(file_key("tree\np1").is_err());
-}
-
-/// A new empty folder for one test.
-fn folder(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("harness-panes-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-#[test]
-fn a_file_is_read_only_where_its_pane_may_read_it() {
-    let dir = folder("files");
-    let (home, outside) = (folder("home"), folder("outside"));
-    std::fs::write(dir.join("notes.md"), "hello").unwrap();
-    std::fs::write(outside.join("secret.md"), "no").unwrap();
-    let (notes, secret) = (dir.join("notes.md").to_string_lossy().into_owned(), outside.join("secret.md").to_string_lossy().into_owned());
-    let d = dir.to_string_lossy().into_owned();
-    let folders = |project: &str| if project == "p1" { Ok(vec![d.clone()]) } else { Err(format!("No project with id {project}.")) };
-    let snap = file_snapshot(&format!("tree\np1\n{notes}"), &folders, &home, &[]).unwrap();
-    assert_eq!(snap, Snapshot { text: format!("# {notes}\n\nhello"), link: None });
-    assert!(file_snapshot(&format!("tree\np1\n{secret}"), &folders, &home, &[]).is_err());
-    assert!(file_snapshot(&format!("tree\np9\n{notes}"), &folders, &home, &[]).unwrap_err().contains("No project"));
-    assert_eq!(file_snapshot(&format!("md\n{d}\n{notes}"), &folders, &home, &[]).unwrap().text, format!("# {notes}\n\nhello"));
-    assert!(file_snapshot(&format!("md\n{d}\n{secret}"), &folders, &home, &[]).unwrap_err().contains("not one of the session's important files"));
-    assert!(file_snapshot(&format!("md\n{d}\n{secret}"), &folders, &home, std::slice::from_ref(&secret)).is_ok());
-    assert!(file_snapshot("nonsense", &folders, &home, &[]).is_err());
-}
-
-#[test]
-fn an_artifact_gives_only_its_claude_ai_address() {
-    assert!(artifact_snapshot("https://claude.ai/artifact/x").unwrap().text.contains("at https://claude.ai/artifact/x"));
-    assert!(artifact_snapshot("file:///etc/passwd").unwrap_err().contains("not a claude.ai artifact"));
 }
 
 #[test]

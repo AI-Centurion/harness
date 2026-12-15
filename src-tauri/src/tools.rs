@@ -6,16 +6,19 @@
 //! Any process on this Mac can reach the port, so the token is what keeps them out; the Host and Origin checks stop
 //! web pages (DNS rebinding, other sites).
 //!
-//! `/chat` serves the shared chat's Claude (chat.rs) one tool, `read_delivered`, with a token of its own, so that
-//! session can reach nothing else.
+//! `/chat` serves each chat's Claude (chat.rs) the read-only tools in tools/chat.rs, with a token of its own for each
+//! chat. The token says which chat is calling, so the tools reach only that chat's projects and the model never names
+//! the chat.
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
-use axum::extract::{Request, State};
+use axum::extract::{Extension, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
@@ -33,11 +36,17 @@ pub struct Tools {
     /// Made at each app start and kept in the assistant's tmux session, so a session started before the app last
     /// started, which holds an old port and token, is found and restarted. Not secret.
     pub start: String,
+    port: u16,
+    chats: ChatTokens,
 }
+
+/// The token each chat's Claude calls `/chat` with, and the chat it stands for. Made when that Claude starts, so every
+/// token is gone after an app restart, as every chat's Claude starts again.
+type ChatTokens = Arc<Mutex<HashMap<String, i64>>>;
 
 /// The MCP server's name in the config file, so tool names are `mcp__harness__<tool>`.
 const SERVER: &str = "harness";
-/// The chat Claude's server name, so its one tool is `mcp__harness_chat__read_delivered`.
+/// The chat Claude's server name, so its tools are `mcp__harness_chat__<tool>`.
 const CHAT_SERVER: &str = "harness_chat";
 /// Where `request_feature` files issues; never taken from the model.
 const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
@@ -82,22 +91,36 @@ const TOOLS: &[Tool] = &[
     Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
 ];
 
-/// The one tool of the chat's Claude: the parts of Harness people delivered to it.
-const CHAT_TOOLS: &[Tool] = &[Tool {
-    name: "read_delivered",
-    ask: false,
-    description: "Gives the parts of Harness people in the chat delivered to you (conversations, briefs, pull requests, files and more), each headed by its name, what kind of part it is, who delivered it, and the time of a conversation's last entry or of when anything else was delivered. This is everything you may know about Harness.",
-    args: &[],
-}];
-
-/// The chat Claude's `--allowedTools` value.
+/// The chat Claude's `--allowedTools` value: every tool of its.
 pub fn chat_allowed() -> String {
-    CHAT_TOOLS.iter().map(|t| format!("mcp__{CHAT_SERVER}__{}", t.name)).collect::<Vec<_>>().join(",")
+    chat::TOOLS.iter().map(|t| format!("mcp__{CHAT_SERVER}__{}", t.name)).collect::<Vec<_>>().join(",")
 }
 
-/// The config file the chat's Claude reads with `--mcp-config`: the `/chat` route and its token.
-pub fn chat_config_file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(crate::commands::settings::data_dir(app)?.join("chat-mcp.json"))
+/// Makes chat `chat`'s Claude a new token, in place of any it had, and writes the config file it reads with
+/// `--mcp-config`: the `/chat` route and that token. Returns the file's path.
+pub fn chat_config(app: &AppHandle, chat: i64) -> Result<PathBuf, String> {
+    let tools = app.try_state::<Tools>().ok_or("Claude's tools did not start with Harness. Quit Harness and open it again.")?;
+    let token = remote::new_token()?;
+    let path = chat_config_file(app, chat)?;
+    write_private(&path, &config(tools.port, CHAT_SERVER, "chat", &token))?;
+    let mut chats = tools.chats.lock().unwrap_or_else(|e| e.into_inner());
+    chats.retain(|_, c| *c != chat);
+    chats.insert(token, chat);
+    Ok(path)
+}
+
+/// Takes back chat `chat`'s token and deletes its config file: its Claude, if still running, reaches nothing.
+pub fn forget_chat(app: &AppHandle, chat: i64) {
+    if let Some(tools) = app.try_state::<Tools>() {
+        tools.chats.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, c| *c != chat);
+    }
+    if let Ok(path) = chat_config_file(app, chat) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+fn chat_config_file(app: &AppHandle, chat: i64) -> Result<PathBuf, String> {
+    Ok(crate::commands::settings::data_dir(app)?.join(format!("chat-mcp-{chat}.json")))
 }
 
 /// The `--allowedTools` value: every tool that does not ask first.
@@ -141,21 +164,21 @@ pub fn start(app: &AppHandle) -> Result<Tools, String> {
         Some((_, token)) => token,
         None => remote::new_token()?,
     };
-    let config = |name: &str, route: &str, token: &str| {
-        json!({ "mcpServers": { (name): {
-            "type": "http",
-            "url": format!("http://127.0.0.1:{port}/{route}"),
-            "headers": { "Authorization": format!("Bearer {token}") },
-        }}})
-        .to_string()
-    };
-    write_private(&config_file(app)?, &config(SERVER, "mcp", &token))?;
-    // Made afresh at each start: the chat's Claude is started again with the app (chat.rs).
-    let chat_token = remote::new_token()?;
-    write_private(&chat_config_file(app)?, &config(CHAT_SERVER, "chat", &chat_token))?;
-    let server = Server { app: app.clone(), hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")], token, chat_token };
+    write_private(&config_file(app)?, &config(port, SERVER, "mcp", &token))?;
+    let chats = ChatTokens::default();
+    let server = Server { app: app.clone(), hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")], token, chats: chats.clone() };
     tauri::async_runtime::spawn(serve(server, listener));
-    Ok(Tools { start: uuid::Uuid::new_v4().to_string() })
+    Ok(Tools { start: uuid::Uuid::new_v4().to_string(), port, chats })
+}
+
+/// An `--mcp-config` file's text: server `name` at `route` on `port`, called with `token`.
+fn config(port: u16, name: &str, route: &str, token: &str) -> String {
+    json!({ "mcpServers": { (name): {
+        "type": "http",
+        "url": format!("http://127.0.0.1:{port}/{route}"),
+        "headers": { "Authorization": format!("Bearer {token}") },
+    }}})
+    .to_string()
 }
 
 /// The port and token in a config file `start` wrote.
@@ -179,9 +202,13 @@ struct Server {
     app: AppHandle,
     hosts: [String; 2],
     token: String,
-    /// The token `/chat` takes, and the only one it takes.
-    chat_token: String,
+    /// The tokens `/chat` takes, and the only ones it takes.
+    chats: ChatTokens,
 }
+
+/// The chat whose Claude is calling `/chat`, from its token.
+#[derive(Clone, Copy)]
+struct ChatId(i64);
 
 async fn serve(server: Server, listener: std::net::TcpListener) {
     let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
@@ -193,35 +220,44 @@ async fn serve(server: Server, listener: std::net::TcpListener) {
     let _ = axum::serve(listener, router).await;
 }
 
-async fn guard(State(s): State<Server>, req: Request, next: Next) -> Response {
-    {
-        let headers = req.headers();
-        let host = headers.get(HOST).and_then(|v| v.to_str().ok());
-        if !host.is_some_and(|h| s.hosts.iter().any(|a| a == h)) || headers.contains_key(ORIGIN) {
-            return StatusCode::FORBIDDEN.into_response();
-        }
-        let sent = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
-        let token = if req.uri().path() == "/chat" { &s.chat_token } else { &s.token };
-        if !sent.is_some_and(|t| remote::same(t.as_bytes(), token.as_bytes())) {
+async fn guard(State(s): State<Server>, mut req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    let host = headers.get(HOST).and_then(|v| v.to_str().ok());
+    if !host.is_some_and(|h| s.hosts.iter().any(|a| a == h)) || headers.contains_key(ORIGIN) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let sent = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or_default();
+    if req.uri().path() != "/chat" {
+        if !remote::same(sent.as_bytes(), s.token.as_bytes()) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
+        return next.run(req).await;
     }
+    let Some(chat) = chat_for(&s.chats.lock().unwrap_or_else(|e| e.into_inner()), sent) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    req.extensions_mut().insert(ChatId(chat));
     next.run(req).await
 }
 
-/// Which tools a route serves: the owner's, or the chat Claude's one.
+/// The chat `sent` is the token of, compared in constant time with each.
+fn chat_for(chats: &HashMap<String, i64>, sent: &str) -> Option<i64> {
+    chats.iter().filter(|(token, _)| !sent.is_empty() && remote::same(sent.as_bytes(), token.as_bytes())).map(|(_, c)| *c).next()
+}
+
+/// Which tools a route serves: the owner's, or those of one chat's Claude.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Scope {
     Owner,
-    Chat,
+    Chat(i64),
 }
 
 async fn mcp(State(s): State<Server>, body: Bytes) -> Response {
     rpc(&s, Scope::Owner, &body).await
 }
 
-async fn chat_mcp(State(s): State<Server>, body: Bytes) -> Response {
-    rpc(&s, Scope::Chat, &body).await
+async fn chat_mcp(State(s): State<Server>, Extension(ChatId(chat)): Extension<ChatId>, body: Bytes) -> Response {
+    rpc(&s, Scope::Chat(chat), &body).await
 }
 
 /// One JSON-RPC message. Notifications get 202 and no body; no event stream is offered.
@@ -244,7 +280,7 @@ async fn rpc(s: &Server, scope: Scope, body: &[u8]) -> Response {
             let tool = params["name"].as_str().unwrap_or_default();
             let ran = match scope {
                 Scope::Owner => run(&s.app, tool, &params["arguments"]).await,
-                Scope::Chat => with_db(&s.app.state::<Db>(), |c| run_chat(c, tool)),
+                Scope::Chat(chat) => chat::run(&s.app, chat, tool, &params["arguments"]).await,
             };
             let (text, error) = match ran {
                 Ok(t) => (t, false),
@@ -261,15 +297,7 @@ async fn rpc(s: &Server, scope: Scope, body: &[u8]) -> Response {
 fn served(scope: Scope) -> (&'static str, &'static [Tool]) {
     match scope {
         Scope::Owner => (SERVER, TOOLS),
-        Scope::Chat => (CHAT_SERVER, CHAT_TOOLS),
-    }
-}
-
-/// The chat Claude's tool call: only `read_delivered`.
-fn run_chat(c: &rusqlite::Connection, name: &str) -> Result<String, String> {
-    match name {
-        "read_delivered" => Ok(crate::chat::delivered_text(&crate::db::shared::deliveries(c)?)),
-        _ => Err(no_such_tool(name)),
+        Scope::Chat(_) => (CHAT_SERVER, chat::TOOLS),
     }
 }
 
@@ -665,6 +693,8 @@ fn gh(cwd: &Path, args: &[&str]) -> Result<String, String> {
     let err = String::from_utf8_lossy(&out.stderr);
     Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("gh failed.").trim().to_string())
 }
+
+mod chat;
 
 #[cfg(test)]
 mod tests;

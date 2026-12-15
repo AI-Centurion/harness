@@ -558,7 +558,7 @@ async fn guard(State(s): State<Server>, mut req: Request, next: Next) -> Respons
 /// refused, and nobody is asked about.
 fn unshared(decision: Decision, sharing: bool) -> Decision {
     match decision {
-        Decision::Grant(Access::Read) | Decision::Ask if !sharing => Decision::Refuse,
+        Decision::Grant(Access::Read | Access::Guest) | Decision::Ask if !sharing => Decision::Refuse,
         d => d,
     }
 }
@@ -625,23 +625,26 @@ fn pairable(who: &Who) -> Result<&Peer, &'static str> {
         .ok_or("Only devices signed in to Tailscale as the Mac's owner can pair. Ask the owner to invite you to read.")
 }
 
-/// Runs a command for the phone, if its access label (access.rs `LABELS`) allows it for this caller. For Read access
-/// the command is given `caller`, who is calling; for full access it gets none, meaning the owner.
+/// Runs a command for the phone, if its access label (access.rs `LABELS`) allows it for this caller and, for a guest,
+/// it is about one of their chats or the projects in them (guest.rs). For Read and Guest access the command is given
+/// `caller`, who is calling; for full access it gets none, meaning the owner.
 async fn call(State(s): State<Server>, Extension(who): Extension<Who>, Path(cmd): Path<String>, body: Bytes) -> Response {
-    match access::verdict(&cmd, who.access) {
-        Verdict::Run => {}
-        Verdict::Skip => return ([(CONTENT_TYPE, "application/json")], "null").into_response(),
-        Verdict::Refuse(e) => return reply(StatusCode::FORBIDDEN, &e),
-    }
-    let mut args: serde_json::Value = match serde_json::from_slice(&body) {
-        Ok(v) => v,
-        Err(e) => return reply(StatusCode::BAD_REQUEST, &e.to_string()),
+    let db = s.app.state::<Db>();
+    let prepared = with_db(&db, |c| Ok(prepare_call(c, &who, &cmd, &body, crate::commands::files::with_worktrees)));
+    let args = match prepared {
+        Ok(Ok(Prepared::Run(args))) => args,
+        Ok(Ok(Prepared::Skip)) => return ([(CONTENT_TYPE, "application/json")], "null").into_response(),
+        Ok(Err((status, e))) => return reply(status, &e),
+        Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
-    if let Err(e) = name_caller(&mut args, &who) {
-        return reply(StatusCode::BAD_REQUEST, &e);
-    }
-    match invoke(&s.app, cmd, args).await {
-        Ok(InvokeResponse::Ok(InvokeResponseBody::Json(json))) => ([(CONTENT_TYPE, "application/json")], json).into_response(),
+    match invoke(&s.app, cmd.clone(), args).await {
+        Ok(InvokeResponse::Ok(InvokeResponseBody::Json(json))) => {
+            let json = match with_db(&db, |c| guest_answer(c, &who, &cmd, json)) {
+                Ok(json) => json,
+                Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            };
+            ([(CONTENT_TYPE, "application/json")], json).into_response()
+        }
         Ok(InvokeResponse::Ok(InvokeResponseBody::Raw(bytes))) => bytes.into_response(),
         Ok(InvokeResponse::Err(e)) => {
             (StatusCode::BAD_REQUEST, [(CONTENT_TYPE, "application/json")], e.0.to_string()).into_response()
@@ -650,14 +653,51 @@ async fn call(State(s): State<Server>, Extension(who): Extension<Who>, Path(cmd)
     }
 }
 
-/// `save_attachment` for the phone: the body is the image's bytes, read only up to `attachments::MAX`, so an
-/// oversized upload is cut off at that size and never held whole in memory or written to disk.
-/// Sets `caller` in a command's arguments to who is calling with Read access, and takes it out for full access, so
-/// nobody can name a caller themselves.
+/// What `call` does with a command before running it.
+#[derive(Debug, PartialEq)]
+enum Prepared {
+    /// Run it with these arguments.
+    Run(serde_json::Value),
+    /// Answer null without running it.
+    Skip,
+}
+
+/// Decides whether `cmd` may run for `who` with the arguments in `body`, from the database as it is now, and gives
+/// the arguments it runs with. `worktrees`: folders with their repositories' working trees added.
+fn prepare_call(c: &Connection, who: &Who, cmd: &str, body: &[u8], worktrees: impl Fn(Vec<String>) -> Vec<String>) -> Result<Prepared, (StatusCode, String)> {
+    match access::verdict(cmd, who.access) {
+        Verdict::Run => {}
+        Verdict::Skip => return Ok(Prepared::Skip),
+        Verdict::Refuse(e) => return Err((StatusCode::FORBIDDEN, e)),
+    }
+    let mut args: serde_json::Value = serde_json::from_slice(body).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    name_caller(&mut args, who).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    if who.access == Access::Guest {
+        crate::guest::check(c, &guest_login(who), cmd, &args, worktrees).map_err(|e| (StatusCode::FORBIDDEN, e))?;
+    }
+    Ok(Prepared::Run(args))
+}
+
+fn guest_login(who: &Who) -> String {
+    who.peer.as_ref().map(|p| p.device.login.clone()).unwrap_or_default()
+}
+
+/// A command's answer as `who` gets it: for a guest a list keeps only what they may read (guest.rs `filter`).
+fn guest_answer(c: &Connection, who: &Who, cmd: &str, json: String) -> Result<String, String> {
+    if who.access != Access::Guest || crate::guest::scope(cmd) != crate::guest::Scope::List {
+        return Ok(json);
+    }
+    let mut answer: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    crate::guest::filter(c, &guest_login(who), cmd, &mut answer)?;
+    Ok(answer.to_string())
+}
+
+/// Sets `caller` in a command's arguments to who is calling with Read or Guest access, and takes it out for full
+/// access, so nobody can name a caller themselves.
 fn name_caller(args: &mut serde_json::Value, who: &Who) -> Result<(), String> {
     let Some(map) = args.as_object_mut() else { return Err("The arguments must be a JSON object.".into()) };
     map.remove("caller");
-    if who.access == Access::Read {
+    if matches!(who.access, Access::Read | Access::Guest) {
         let peer = who.peer.clone().unwrap_or_default();
         let caller = Caller { login: peer.device.login, name: peer.name };
         map.insert("caller".into(), serde_json::to_value(caller).map_err(|e| e.to_string())?);
@@ -665,6 +705,8 @@ fn name_caller(args: &mut serde_json::Value, who: &Who) -> Result<(), String> {
     Ok(())
 }
 
+/// `save_attachment` for the phone: the body is the image's bytes, read only up to `attachments::MAX`, so an
+/// oversized upload is cut off at that size and never held whole in memory or written to disk.
 async fn attach(State(s): State<Server>, Extension(who): Extension<Who>, body: Result<Bytes, BytesRejection>) -> Response {
     if who.access != Access::Full {
         return reply(StatusCode::FORBIDDEN, "Read only: attaching images needs the owner's own device.");
@@ -737,9 +779,18 @@ fn allowed(input: Input, access: Access) -> Input {
     }
 }
 
+/// Terminals show anything on the Mac, so only the owner's own devices may watch them.
+fn may_watch_terminals(access: Access) -> Result<(), &'static str> {
+    match access {
+        Access::None => Err("This device has no access."),
+        Access::Guest => Err("Terminals are not open to people invited to a chat."),
+        Access::Read | Access::Full => Ok(()),
+    }
+}
+
 async fn terminal(State(s): State<Server>, Extension(who): Extension<Who>, Query(open): Query<Open>, ws: WebSocketUpgrade) -> Response {
-    if who.access == Access::None {
-        return reply(StatusCode::FORBIDDEN, "This device has no access.");
+    if let Err(e) = may_watch_terminals(who.access) {
+        return reply(StatusCode::FORBIDDEN, e);
     }
     ws.on_upgrade(move |socket| run_terminal(s.app, who.access, open, socket))
 }

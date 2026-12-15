@@ -110,7 +110,7 @@ pub(super) fn project_contexts(db: &Db, id: &str) -> Result<Vec<String>, String>
 
 /// `folders` and the working trees of their repositories, which can sit outside them: where the file trees in the
 /// left-hand navigation may list and read.
-pub(super) fn with_worktrees(mut folders: Vec<String>) -> Vec<String> {
+pub(crate) fn with_worktrees(mut folders: Vec<String>) -> Vec<String> {
     let trees: Vec<String> =
         folders.iter().filter_map(|f| git::repo(Path::new(f)).ok()).flat_map(|r| r.worktrees.into_iter().map(|w| w.path)).collect();
     folders.extend(trees);

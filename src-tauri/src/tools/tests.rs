@@ -121,19 +121,34 @@ fn previous_reads_back_the_port_and_token_start_wrote() {
 }
 
 #[test]
-fn the_chat_route_serves_only_read_delivered() {
-    let (name, tools) = served(Scope::Chat);
-    assert_eq!((name, tools.iter().map(|t| t.name).collect::<Vec<_>>()), ("harness_chat", vec!["read_delivered"]));
+fn the_chat_route_serves_only_the_chat_tools() {
+    let (name, tools) = served(Scope::Chat(1));
+    let names: Vec<&str> = tools.iter().map(|t| t.name).collect();
+    assert_eq!(
+        (name, names),
+        (
+            "harness_chat",
+            vec!["list_chat_projects", "search_tickets", "read_transcript", "list_pull_requests", "read_pull_request", "summarise_pane", "search_pane", "set_view"]
+        )
+    );
     assert_eq!(served(Scope::Owner).0, "harness");
-    assert_eq!(chat_allowed(), "mcp__harness_chat__read_delivered");
+    assert!(chat_allowed().starts_with("mcp__harness_chat__list_chat_projects,mcp__harness_chat__search_tickets,"));
+    assert!(!chat_allowed().contains("add_task"));
 }
 
 #[test]
-fn the_chat_claude_reads_only_what_was_delivered() {
-    let c = db::open(":memory:").unwrap();
-    assert!(run_chat(&c, "read_delivered").unwrap().starts_with("Nothing has been delivered"));
-    let d = db::shared::NewDelivery { kind: "log", key: "s", name: "Queue jump", link: None, by_name: "Daniel", entries: 1, last_time: "10:48", text: "User: hi" };
-    db::shared::add_delivery(&c, &d).unwrap();
-    assert!(run_chat(&c, "read_delivered").unwrap().ends_with("User: hi"));
-    assert_eq!(run_chat(&c, "list_projects"), Err(no_such_tool("list_projects")));
+fn a_chat_token_stands_for_its_own_chat_only() {
+    let chats = HashMap::from([("a1".to_string(), 1), ("b2".to_string(), 2)]);
+    assert_eq!(chat_for(&chats, "a1"), Some(1));
+    assert_eq!(chat_for(&chats, "b2"), Some(2));
+    assert_eq!(chat_for(&chats, "a2"), None);
+    assert_eq!(chat_for(&chats, ""), None);
+    assert_eq!(chat_for(&HashMap::from([(String::new(), 3)]), ""), None);
+}
+
+#[test]
+fn a_config_names_its_route_and_token() {
+    let c: Value = serde_json::from_str(&config(5, "harness_chat", "chat", "t")).unwrap();
+    assert_eq!(c["mcpServers"]["harness_chat"]["url"], "http://127.0.0.1:5/chat");
+    assert_eq!(c["mcpServers"]["harness_chat"]["headers"]["Authorization"], "Bearer t");
 }

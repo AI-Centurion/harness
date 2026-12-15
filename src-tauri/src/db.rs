@@ -294,6 +294,25 @@ const MIGRATIONS: &[&str] = &[
             conversation, by_name, entries, last_time, text, at, revoked_at FROM chat_deliveries;
     DROP TABLE chat_deliveries;
     ALTER TABLE chat_deliveries_new RENAME TO chat_deliveries;",
+    // Several chats at once (db/shared.rs `Chat`), each with the projects its guests and its Claude may read
+    // (`chat_projects`); an invite and a message belong to one chat. An ended chat keeps its row, with `ended_at`, so
+    // its id is never given to another. The one chat there was becomes chat 1, if anything was in it.
+    "CREATE TABLE chats (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at TEXT NOT NULL, ended_at TEXT, view TEXT, view_seq INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE chat_projects (chat_id INTEGER NOT NULL, project TEXT NOT NULL, PRIMARY KEY (chat_id, project));
+    INSERT INTO chats (id, title, created_at)
+        SELECT 1, 'Chat', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE EXISTS (SELECT 1 FROM chat_messages) OR EXISTS (SELECT 1 FROM invites);
+    CREATE TABLE invites_new (chat_id INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, added_at TEXT NOT NULL,
+        PRIMARY KEY (chat_id, login));
+    INSERT INTO invites_new (chat_id, login, name, added_at) SELECT 1, login, name, added_at FROM invites;
+    DROP TABLE invites;
+    ALTER TABLE invites_new RENAME TO invites;
+    ALTER TABLE chat_messages ADD COLUMN chat_id INTEGER NOT NULL DEFAULT 1;",
+    // Nothing is delivered to Claude any more: each chat's Claude reads its projects with tools (tools.rs). The lines
+    // that told of deliveries and withdrawals go with them.
+    "DELETE FROM chat_messages WHERE kind IN ('delivery', 'withdrawn');
+    ALTER TABLE chat_messages DROP COLUMN delivery_id;
+    DROP TABLE chat_deliveries;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -2549,7 +2568,7 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
     })
 }
 
-fn err(e: rusqlite::Error) -> String {
+pub(crate) fn err(e: rusqlite::Error) -> String {
     format!("Database error: {e}")
 }
 
