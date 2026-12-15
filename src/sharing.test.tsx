@@ -1,11 +1,13 @@
-// Sharing Harness with people on the tailnet: the helpers in sharing.ts and the Invite and new-device dialogs
+// Sharing Harness with people on the tailnet: the helpers in sharing.ts and the Invite, chat context and new-device dialogs
 // (dialogs.tsx), rendered with Tauri's back end mocked.
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { DevicePrompt, InviteDialog, NewDeviceDialog } from "./dialogs";
+import { ChatContextDialog, DevicePrompt, InviteDialog, NewDeviceDialog } from "./dialogs";
 import { OWNER, type DeviceRequest, type Devices, type Person, asking, isReadOnly, lastSeen, matching, useDevices, useWhoami } from "./sharing";
-import { DEVICES, GUEST_ME, OWNER_ME, PEOPLE } from "./mock/shared";
+import { CHATS, DEVICES, GUEST_ME, OWNER_ME, PEOPLE } from "./mock/shared";
+
+const QUEUE_JUMP = CHATS[0].info;
 
 type Handler = (args: any) => unknown;
 let handlers: Record<string, Handler> = {};
@@ -108,20 +110,23 @@ test("useDevices asks nothing while off, then every 5 seconds and on reload, kee
 // ---------------------------------------------------------------------------------------------------------------------
 // InviteDialog
 
-function inviteDialog(people: Person[] = PEOPLE.map((p) => ({ ...p }))) {
+// Daniel and Priya are invited to Queue jump.
+function inviteDialog(people: Person[] = PEOPLE.map((p) => ({ ...p, invited: CHATS[0].invited.includes(p.login) }))) {
   backend({
     tailnet_people: () => people,
     invite_people: (a: { people: { login: string }[] }) => a.people.forEach((x) => people.forEach((p) => p.login === x.login && (p.invited = true))),
     remove_invite: (a: { login: string }) => people.forEach((p) => p.login === a.login && (p.invited = false)),
   });
   const onClose = vi.fn();
-  render(<InviteDialog onClose={onClose} />);
+  render(<InviteDialog chat={QUEUE_JUMP} onClose={onClose} />);
   return onClose;
 }
 
-test("the Invite dialog lists the invited with Remove and everyone else with Invite", async () => {
+test("the Invite dialog names its chat, and lists the invited with Remove and everyone else with Invite", async () => {
   inviteDialog();
   expect(dialog().open).toBe(true);
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Invite people to Queue jump");
+  expect(calls("tailnet_people")).toEqual([{ chat: 1 }]);
   await screen.findByRole("button", { name: "Remove Daniel" });
   expect(button("Remove Priya Shah")).toBeTruthy();
   expect(button("Invite Sam Reid")).toBeTruthy();
@@ -134,10 +139,10 @@ test("Invite invites one person and Remove takes the invite back, each reloading
   inviteDialog();
   fireEvent.click(await screen.findByRole("button", { name: "Invite Sam Reid" }));
   await screen.findByRole("button", { name: "Remove Sam Reid" });
-  expect(calls("invite_people")).toEqual([{ people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
+  expect(calls("invite_people")).toEqual([{ chat: 1, people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
   fireEvent.click(button("Remove Daniel"));
   await screen.findByRole("button", { name: "Invite Daniel" });
-  expect(calls("remove_invite")).toEqual([{ login: "daniel@adeptmind.ai" }]);
+  expect(calls("remove_invite")).toEqual([{ chat: 1, login: "daniel@adeptmind.ai" }]);
 });
 
 test("a search narrows the list and Invite all invites everyone it found", async () => {
@@ -153,7 +158,7 @@ test("a search narrows the list and Invite all invites everyone it found", async
   expect(screen.getByText("Nobody on the network matches “adeptmind”.")).toBeTruthy();
   fireEvent.change(search, { target: { value: "" } });
   expect(screen.getByText("Everyone on the network is invited.")).toBeTruthy();
-  expect(calls("invite_people")).toEqual([{ people: [{ login: "danielle@adeptmind.ai", name: "Danielle Okafor" }, { login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
+  expect(calls("invite_people")).toEqual([{ chat: 1, people: [{ login: "danielle@adeptmind.ai", name: "Danielle Okafor" }, { login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
 });
 
 test("a search that finds nobody says so", async () => {
@@ -171,7 +176,7 @@ test("the Invite dialog says when nobody is invited yet, and while Tailscale has
 
 test("a Tailscale failure shows, with nobody listed", async () => {
   backend({ tailnet_people: fail("Tailscale is not running") });
-  render(<InviteDialog onClose={() => {}} />);
+  render(<InviteDialog chat={QUEUE_JUMP} onClose={() => {}} />);
   await screen.findByText("Tailscale is not running");
   expect(screen.getByText("Nobody yet.")).toBeTruthy();
 });
@@ -188,6 +193,69 @@ test("Done closes the Invite dialog", async () => {
   const onClose = inviteDialog();
   fireEvent.click(button("Done"));
   expect(onClose).toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ChatContextDialog
+
+const PROJECTS = [
+  { id: "harness", name: "Harness" },
+  { id: "api", name: "Billing API" },
+];
+const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+
+function contextDialog(chat: typeof QUEUE_JUMP | null, start: string[], projects = PROJECTS) {
+  const onDone = vi.fn();
+  const onClose = vi.fn();
+  render(<ChatContextDialog chat={chat} projects={projects} start={start} onDone={onDone} onClose={onClose} />);
+  return { onDone, onClose };
+}
+
+test("a new chat takes a title and the projects ticked, kept in the order they are listed", async () => {
+  const started = { ...QUEUE_JUMP, id: 4, title: "Launch", projects: ["harness", "api"] };
+  backend({ new_chat: () => started });
+  const { onDone, onClose } = contextDialog(null, ["api"]);
+  expect(dialog().open).toBe(true);
+  expect(screen.getByRole("heading").textContent).toBe("New chat");
+  expect(box("Billing API").checked).toBe(true);
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Launch" } });
+  fireEvent.click(box("Harness"));
+  fireEvent.click(box("Billing API"));
+  fireEvent.click(box("Billing API"));
+  fireEvent.click(button("Start chat"));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(calls("new_chat")).toEqual([{ title: "Launch", projects: ["harness", "api"] }]);
+  expect(onDone).toHaveBeenCalledWith(started);
+});
+
+test("a chat's projects are changed in place, with no title to give", async () => {
+  backend({ set_chat_context: () => ({ ...QUEUE_JUMP, projects: [] }) });
+  const { onDone } = contextDialog(QUEUE_JUMP, ["harness"]);
+  expect(screen.getByRole("heading").textContent).toBe("Projects in Queue jump");
+  expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
+  fireEvent.click(box("Harness"));
+  fireEvent.click(button("Save"));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(calls("set_chat_context")).toEqual([{ chat: 1, projects: [] }]);
+});
+
+test("a failed save shows why, keeps the dialog open and the buttons on", async () => {
+  backend({ set_chat_context: fail("Unknown project gone.") });
+  const { onDone, onClose } = contextDialog(QUEUE_JUMP, ["harness"]);
+  fireEvent.click(button("Save"));
+  await screen.findByText("Unknown project gone.");
+  expect(dialog().open).toBe(true);
+  expect(button("Save").disabled).toBe(false);
+  expect(onDone).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("with no projects the dialog says so, and Cancel closes it", () => {
+  const { onClose } = contextDialog(null, [], []);
+  expect(screen.getByText("No projects yet.")).toBeTruthy();
+  fireEvent.click(button("Cancel"));
+  expect(onClose).toHaveBeenCalled();
+  expect(calls("new_chat")).toEqual([]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

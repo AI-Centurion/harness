@@ -5,10 +5,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { SharedChat } from "./chat";
+import { SharedChat, type SharedChatState } from "./chat";
 import { dictationError, HEARD_NOTHING, MicButton, SILENCE_MS, splice, useDictation } from "./dictation";
 import { LogView } from "./log";
-import { CHAT, OWNER_ME } from "./mock/shared";
+import { CHATS, OWNER_ME } from "./mock/shared";
 import { MeContext } from "./sharing";
 import { phoneLayout } from "./util";
 
@@ -320,10 +320,13 @@ test("with no field to read a caret from, the words go after the draft", () => {
   expect(screen.getByRole("status").textContent).toBe("note this down");
 });
 
+// The Queue jump chat, open under the queue.
 function chat() {
+  const info = CHATS[0].info;
+  const shared = { list: { chats: [info], sharing: true }, current: info, chat: { chat: info, messages: CHATS[0].messages, invites: [] }, fold: { open: true, toggle: () => {} }, reload: () => {} } as unknown as SharedChatState;
   return render(
     <MeContext.Provider value={OWNER_ME}>
-      <SharedChat chat={CHAT} reload={() => {}} />
+      <SharedChat shared={shared} projects={[]} onProject={() => {}} />
     </MeContext.Provider>,
   );
 }
@@ -339,7 +342,7 @@ test("the words land in the chat's draft, and only Send posts them", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await settle();
   expect(r.aborted).toBe(true);
-  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "post_chat").map(([, a]) => a)).toEqual([{ text: "ship it" }]);
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "post_chat").map(([, a]) => a)).toEqual([{ chat: 1, text: "ship it" }]);
 });
 
 test("typing in the chat stops dictation, and its errors show in the chat's error line", async () => {

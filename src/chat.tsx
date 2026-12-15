@@ -66,7 +66,7 @@ export function useChats() {
   const [tick, setTick] = useState(0);
   const list = usePolled<ChatList>("list_chats", {}, tick) ?? NO_CHATS;
   const [picked, setPicked] = useState(() => Number(localStorage.getItem(TAB_KEY)) || 0);
-  const current = list.chats.find((c) => c.id === picked) ?? list.chats[0] ?? null;
+  const current = list.chats.find((c) => c.id === picked) ?? list.chats.at(0) ?? null;
   const read = usePolled<Chat>("chat_messages", current && { chat: current.id }, tick);
   const pick = (id: number) => {
     localStorage.setItem(TAB_KEY, String(id));
