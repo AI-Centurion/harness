@@ -83,5 +83,10 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
       return post("", "withdrawn", { id: 0, entries: 0, link: null, ...held });
     },
     send_chat_to_claude: () => undefined,
+    end_chat: () => {
+      s.chat.messages = [];
+      s.chat.holdings = [];
+      s.people.forEach((p) => (p.invited = false));
+    },
   };
 }

@@ -1,6 +1,6 @@
 // The shared chat (chat.tsx): its helpers, its polling, the desktop and phone views for the owner and for a guest,
 // and every call it makes, with Tauri's back end mocked.
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -612,4 +612,78 @@ test("after a link out of the drawer, Back to chat reopens it", () => {
 test("a closed drawer with no link followed shows nothing", () => {
   const { container } = render(<ChatDrawer shared={{ chat: FULL, reload: vi.fn(), on: true, open: false, setOpen: vi.fn(), back: false, unread: 0, leave: vi.fn(), reopen: vi.fn() }} />);
   expect(container.innerHTML).toBe("");
+});
+
+const endDialog = () => document.querySelector("dialog[aria-labelledby='end-chat-title']") as HTMLDialogElement | null;
+
+test("only the owner's open chat has End chat", () => {
+  const { unmount } = view(<SharedChat chat={FULL} reload={() => {}} />);
+  expect(button("End chat")).toBeTruthy();
+  unmount();
+  view(<SharedChat chat={FULL} reload={() => {}} />, GUEST_ME);
+  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
+});
+
+test("a collapsed chat has no End chat", () => {
+  localStorage.setItem("queueChat:p", "0");
+  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
+  expect(screen.queryByRole("button", { name: "End chat" })).toBeNull();
+});
+
+test("End chat asks first, naming all it deletes, and Cancel ends nothing", () => {
+  const reload = vi.fn();
+  view(<SharedChat chat={FULL} reload={reload} />);
+  const end = button("End chat");
+  fireEvent.click(end);
+  const dialog = endDialog()!;
+  expect(dialog.open).toBe(true);
+  const effects = [...dialog.querySelectorAll("li")].map((l) => l.textContent);
+  expect(effects).toEqual([
+    "deletes every message in the chat",
+    "withdraws everything delivered to Claude",
+    "stops the chat's Claude, so the next @Claude starts a new one that knows nothing of this chat",
+    "removes every invite, so the people you invited can no longer read Harness until you invite them again",
+  ]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(endDialog()).toBeNull();
+  expect(calls("end_chat")).toEqual([]);
+  expect(reload).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(end);
+});
+
+test("confirming ends the chat, reloads it and closes the dialog; Escape cannot close it while it ends", async () => {
+  let finish = () => {};
+  backend({ end_chat: () => new Promise<void>((r) => (finish = r)) });
+  const reload = vi.fn();
+  view(<SharedChat chat={FULL} reload={reload} />);
+  fireEvent.click(button("End chat"));
+  const dialog = endDialog()!;
+  const cancel = new Event("cancel", { cancelable: true });
+  dialog.dispatchEvent(cancel);
+  expect(cancel.defaultPrevented).toBe(false);
+  fireEvent.click(within(dialog).getByRole("button", { name: "End chat" }));
+  expect(within(dialog).getByRole("button", { name: "Ending…" })).toBeTruthy();
+  expect((within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+  const during = new Event("cancel", { cancelable: true });
+  dialog.dispatchEvent(during);
+  expect(during.defaultPrevented).toBe(true);
+  await act(async () => finish());
+  expect(calls("end_chat")).toEqual([undefined]);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(endDialog()).toBeNull();
+});
+
+test("when ending fails, the dialog stays open and the chat shows why", async () => {
+  backend({
+    end_chat: () => {
+      throw "database is locked";
+    },
+  });
+  view(<SharedChat chat={FULL} reload={() => {}} />);
+  fireEvent.click(button("End chat"));
+  const dialog = endDialog()!;
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "End chat" })));
+  expect(endDialog()!.open).toBe(true);
+  expect((within(dialog).getByRole("button", { name: "End chat" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole("alert").textContent).toBe("database is locked");
 });

@@ -50,3 +50,12 @@ test("the chat lists the people invited, and posts, deliveries and withdrawals c
   expect(answer.send_chat_to_claude({ id: 3, pane: "%3" })).toBeUndefined();
   expect(CHAT.messages).toHaveLength(5);
 });
+
+test("ending the chat empties it and takes back every invite", () => {
+  const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHAT);
+  const answer = sharedAnswers(s);
+  expect(answer.end_chat({})).toBeUndefined();
+  expect(answer.chat_messages({})).toEqual({ messages: [], holdings: [], invites: [], sharing: true });
+  expect(s.devices.paired).toHaveLength(1);
+  expect(CHAT.messages).toHaveLength(5);
+});

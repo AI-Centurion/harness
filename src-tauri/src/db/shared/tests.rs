@@ -126,3 +126,34 @@ fn a_delivery_line_carries_its_delivery() {
     revoke(&c, "log", "s1").unwrap();
     assert_eq!(chat(&c).unwrap()[0].delivery, Some(want));
 }
+
+#[test]
+fn ending_the_chat_deletes_messages_deliveries_and_invites_but_keeps_devices() {
+    let c = memory_db();
+    let id = deliver(&c, "s1", "Queue jump", 4, "10:48");
+    post(&c, "daniel@example.com", "Daniel", "", "delivery", Some(id)).unwrap();
+    post(&c, OWNER, "Will", "hello", "message", None).unwrap();
+    invite(&c, "daniel@example.com", "Daniel").unwrap();
+    pin_device(&c, &phone()).unwrap();
+    ask_access(&c, &Device { id: "nPAD".into(), ..phone() }, "100.88.14.3").unwrap();
+    set_device_access(&c, "nPAD", "read").unwrap();
+
+    end_chat(&c).unwrap();
+
+    assert!(chat(&c).unwrap().is_empty());
+    assert!(deliveries(&c).unwrap().is_empty());
+    assert!(holdings(&c).unwrap().is_empty());
+    assert!(invites(&c).unwrap().is_empty());
+    assert!(!is_invited(&c, "daniel@example.com").unwrap());
+    assert!(is_pinned(&c, "nPHONE").unwrap());
+    assert_eq!(device_access(&c, "nPAD").unwrap().as_deref(), Some("read"));
+    // The chat starts again from nothing.
+    assert_eq!(post(&c, OWNER, "Will", "again", "message", None).unwrap().text, "again");
+}
+
+#[test]
+fn ending_an_empty_chat_does_nothing() {
+    let c = memory_db();
+    end_chat(&c).unwrap();
+    assert!(chat(&c).unwrap().is_empty());
+}

@@ -119,3 +119,10 @@ fn claude_restarts_when_not_running_or_when_another_account_has_usage_left() {
     assert!(!restarts(true, "@main", "Nick", limited));
     assert!(!restarts(true, "will-home", "will-home", limited));
 }
+
+#[test]
+fn stopping_claude_when_none_runs_leaves_it_to_start_afresh() {
+    *STARTED.lock().unwrap() = true;
+    stop().unwrap();
+    assert!(!*STARTED.lock().unwrap());
+}
