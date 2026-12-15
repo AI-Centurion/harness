@@ -2285,7 +2285,7 @@ fn deliver_messages(app: &AppHandle, live: &HashSet<String>) -> Result<(), Strin
                     continue;
                 }
             }
-            Delivery::Drop => eprintln!("queue: conversation {} has ended; dropped the message left for it.", message.item_id),
+            Delivery::Drop => eprintln!("queue: item {} is not a running conversation; dropped the message left for it.", message.item_id),
         }
         with_db(&db, |c| db::remove_pending_message(c, message.id))?;
     }
