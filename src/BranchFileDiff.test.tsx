@@ -22,6 +22,13 @@ test("draws the file open under the branch and the base it is compared with", as
   expect(container.querySelector(".diff-body")!.textContent).toBe("1+hello");
 });
 
+test("a file drawn in part says how many lines it leaves out, with no button to load them", async () => {
+  answer(() => ({ base: "main", head: "abc", file: { ...file, left: 7 } }));
+  render(<BranchFileDiff cwd="/r" branch="feat" path="new.txt" from="old.txt" />);
+  expect(await screen.findByText("7 more lines not shown.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /more line/ })).toBeNull();
+});
+
 test("says when the branch no longer changes the file, and sends no old path for a file not renamed", async () => {
   answer(() => ({ base: "main", head: "abc", file: null }));
   render(<BranchFileDiff cwd="/r" branch="feat" path="a.txt" />);

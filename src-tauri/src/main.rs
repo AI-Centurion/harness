@@ -333,6 +333,7 @@ fn main() {
             commands::prs::commented_pull_requests,
             commands::prs::pull_request_diff,
             commands::prs::saved_pull_request_diff,
+            commands::prs::pull_request_file_diff,
             commands::prs::pull_request_tokens,
             commands::prs::pull_request_image,
             commands::prs::pull_request_text,
