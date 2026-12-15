@@ -464,7 +464,7 @@ function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s
               </label>
             </div>
             <p id="folders-location-help" className="muted">
-              Add project context on your phone lists the folders inside this one.
+              Add project context lists the folders inside this one.
             </p>
             <div className="settings-row count-row">
               <label>

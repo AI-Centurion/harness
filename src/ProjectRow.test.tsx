@@ -83,11 +83,10 @@ function row(over: Partial<Props> = {}) {
     onRename: vi.fn(async (): Promise<string | null> => null),
     onArchive: vi.fn(async (): Promise<string | null> => null),
     onDelete: vi.fn(),
-    onAddProjectContext: vi.fn(async (): Promise<string | null> => null),
+    onAddContexts: vi.fn(),
     onRemoveProjectContext: vi.fn(async (): Promise<string | null> => null),
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async (): Promise<string | null> => null),
-    onAddRepo: vi.fn(),
     onConnect: vi.fn(),
     onSettings: vi.fn(),
     onMetrics: vi.fn(),
@@ -277,10 +276,8 @@ test("the actions button opens the menu at the sidebar's right edge, level with 
   expect(menu()!.getAttribute("aria-label")).toBe("Actions for Proj");
   expect(menu()!.style.left).toBe("240px");
   expect(menu()!.style.top).toBe("100px");
-  expect(document.activeElement).toBe(item("Add project context…"));
+  expect(document.activeElement).toBe(item("Add Remote Control session…"));
   expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
-    "Add project context…",
-    "Add repository…",
     "Add Remote Control session…",
     "Metrics…",
     "Project settings…",
@@ -390,8 +387,6 @@ test("each menu item closes the menu and does its action", async () => {
     fireEvent.click(item(name));
     expect(menu()).toBeNull();
   };
-  pick("Add repository…");
-  expect(r.onAddRepo).toHaveBeenCalledTimes(1);
   pick("Add Remote Control session…");
   expect(r.onSelect).toHaveBeenCalledTimes(1);
   expect(r.onConnect).toHaveBeenCalledTimes(1);
@@ -404,9 +399,6 @@ test("each menu item closes the menu and does its action", async () => {
   pick("Archive");
   await settle();
   expect(r.onArchive).toHaveBeenCalledTimes(1);
-  pick("Add project context…");
-  await settle();
-  expect(r.onAddProjectContext).toHaveBeenCalledTimes(1);
   expect(document.querySelector(".error")).toBeNull();
 });
 
@@ -420,11 +412,11 @@ test("an action's error shows under the row and describes the name", async () =>
   expect(error.id).toBe(`row-${id}-error`);
   expect(error.className).toBe("error");
   expect(nameButton().getAttribute("aria-describedby")).toBe(`row-${id}-error`);
-  r.onAddProjectContext.mockResolvedValue("No such file");
+  r.onArchive.mockResolvedValue("Archive failed again");
   fireEvent.click(trigger());
-  fireEvent.click(item("Add project context…"));
+  fireEvent.click(item("Archive"));
   await settle();
-  expect(screen.getByText("No such file").id).toBe(`row-${id}-error`);
+  expect(screen.getByText("Archive failed again").id).toBe(`row-${id}-error`);
   expect(screen.queryByText("Could not archive")).toBeNull();
 });
 
@@ -465,7 +457,7 @@ test("while a command runs on the project, the row is busy and its menu items do
   expect(document.activeElement).toBe(toggle);
   // The arrow keys still move through the items.
   fireEvent.keyDown(toggle, { key: "Home" });
-  expect(document.activeElement).toBe(item("Add project context…"));
+  expect(document.activeElement).toBe(item("Add Remote Control session…"));
 });
 
 test("the backdrop swallows a press and closes the menu on a click or right click, focusing the actions button", () => {
@@ -493,12 +485,12 @@ test("a press in the menu keeps focus; focus leaving the menu closes it, moving 
   row();
   fireEvent.click(trigger());
   expect(fireEvent.mouseDown(item("Metrics…"))).toBe(false);
-  fireEvent.blur(item("Add project context…"), { relatedTarget: item("Metrics…") });
+  fireEvent.blur(item("Add Remote Control session…"), { relatedTarget: item("Metrics…") });
   expect(menu()).toBeTruthy();
   fireEvent.blur(item("Metrics…"), { relatedTarget: nameButton() });
   expect(menu()).toBeNull();
   fireEvent.click(trigger());
-  fireEvent.blur(item("Add project context…"), { relatedTarget: null });
+  fireEvent.blur(item("Add Remote Control session…"), { relatedTarget: null });
   expect(menu()).toBeNull();
 });
 

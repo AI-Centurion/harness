@@ -1396,3 +1396,88 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }
 });
+
+describe("Add project context", () => {
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+  });
+
+  // An empty project, whose page offers the two Add buttons; cloning acme/bad fails, and adding /src/locked fails.
+  function emptyProject() {
+    const contexts: { path: string; tmux_session: null }[] = [];
+    serve({
+      projects: [project("p1", "Alpha", { project_contexts: contexts })],
+      more: {
+        repo_suggestions: () => [],
+        folder_options: () => ({ location: "/src", folders: [{ name: "a", path: "/src/a" }, { name: "locked", path: "/src/locked" }] }),
+        clone_repo: ({ repo }) => {
+          if (repo === "acme/bad") throw "clone failed";
+          return `/src/${String(repo).split("/")[1]}`;
+        },
+        add_project_context: ({ path }) => {
+          if (path === "/src/locked") throw "not allowed";
+          contexts.push({ path: path as string, tmux_session: null });
+          return true;
+        },
+      },
+    });
+    select("p1");
+    render(<App />);
+  }
+  const lists = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_projects").length;
+  const tab = (name: string) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
+
+  test("an empty project's Add project context… opens the dialog on Folder, and Add repository… on Repo", async () => {
+    emptyProject();
+    fireEvent.click(await screen.findByRole("button", { name: "Add project context…" }));
+    expect(tab("Folder")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("tab")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add repository…" }));
+    expect(tab("Repo")).toBe("true");
+  });
+
+  test("the + on a project's Project context heading opens the dialog on Repo", async () => {
+    serve({ projects: [project("p1", "Alpha")], more: { repo_suggestions: () => [], folder_options: () => ({ location: "/src", folders: [] }) } });
+    select("p1");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add project context" }));
+    expect(tab("Repo")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Add project context" })).toBeTruthy();
+  });
+
+  test("Add to project clones each repository, adds each item in order, and loads the projects once at the end", async () => {
+    emptyProject();
+    fireEvent.click(await screen.findByRole("button", { name: "Add repository…" }));
+    const field = screen.getByRole("combobox", { name: "Repository" });
+    for (const repo of ["acme/good", "acme/bad"]) {
+      fireEvent.change(field, { target: { value: repo } });
+      fireEvent.click(screen.getByRole("button", { name: "Add to list" }));
+    }
+    fireEvent.click(screen.getByRole("tab", { name: "Folder" }));
+    fireEvent.click(await screen.findByRole("option", { name: "a" }));
+    fireEvent.click(screen.getByRole("option", { name: "locked" }));
+    const before = lists();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add to project" })));
+    await waitFor(() => expect(lists()).toBe(before + 1));
+    const order = vi.mocked(invoke).mock.calls.filter(([c]) => c === "clone_repo" || c === "add_project_context").map(([c, a]) => [c, a]);
+    expect(order).toEqual([
+      ["clone_repo", { id: "p1", repo: "acme/good" }],
+      ["add_project_context", { id: "p1", path: "/src/good" }],
+      ["clone_repo", { id: "p1", repo: "acme/bad" }],
+      ["add_project_context", { id: "p1", path: "/src/a" }],
+      ["add_project_context", { id: "p1", path: "/src/locked" }],
+    ]);
+    // The two that failed stay on the list with their errors, and the dialog stays open.
+    expect(screen.getByText("clone failed")).toBeTruthy();
+    expect(screen.getByText("not allowed")).toBeTruthy();
+    expect(Array.from(document.querySelectorAll(".staged-name")).map((n) => n.textContent)).toEqual(["acme/bad", "locked"]);
+    expect(screen.getAllByText("good").length).toBeGreaterThan(0);
+  });
+});

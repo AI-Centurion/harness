@@ -40,6 +40,8 @@ const LAST_RUN: &str = "last_run_version";
 const PREVIOUS: &str = "previous_version";
 /// The version running when the About dialog was last opened.
 const ABOUT_SEEN: &str = "about_seen_version";
+/// The names of the `harness` commands running agents have been told about (main.rs `HARNESS_COMMANDS`), one a line.
+const ANNOUNCED: &str = "announced_commands";
 const FIRST_CHECK: Duration = Duration::from_secs(5);
 const RECHECK: Duration = Duration::from_secs(10);
 /// Fetching the notes again for a version already shown picks up an older release published after it.
@@ -430,6 +432,16 @@ pub fn record_version(conn: &rusqlite::Connection, current: &str) -> Result<(), 
         crate::db::set_setting(conn, PREVIOUS, &last)?;
     }
     crate::db::set_setting(conn, LAST_RUN, current)
+}
+
+/// The names of the `harness` commands agents have been told about; None before the first run that recorded them.
+pub fn announced_commands(conn: &rusqlite::Connection) -> Result<Option<Vec<String>>, String> {
+    Ok(crate::db::get_setting(conn, ANNOUNCED)?.map(|s| s.lines().map(String::from).collect()))
+}
+
+/// Saves `names` as the `harness` commands agents have been told about.
+pub fn set_announced_commands(conn: &rusqlite::Connection, names: &[&str]) -> Result<(), String> {
+    crate::db::set_setting(conn, ANNOUNCED, &names.join("\n"))
 }
 
 /// The version that ran before this one, if any.
