@@ -29,16 +29,40 @@ pub fn mentions_claude(text: &str) -> bool {
     lower.match_indices("@claude").any(|(i, m)| !lower[i + m.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
-/// What `read_delivered` gives: every delivery not withdrawn, each under its conversation's name.
+/// What `read_delivered` gives: every delivery not withdrawn, each under its pane's name and what kind of part of
+/// Harness it is. A conversation's log is delivered up to the time of its last entry; anything else as it was when
+/// delivered.
 pub fn delivered_text(deliveries: &[Delivery]) -> String {
     if deliveries.is_empty() {
-        return "Nothing has been delivered to you. Ask someone in the chat to deliver a conversation.".into();
+        return "Nothing has been delivered to you. Ask someone in the chat to deliver a part of Harness: a conversation, a \
+                brief, a pull request or a file."
+            .into();
     }
-    deliveries
-        .iter()
-        .map(|d| format!("## {} (delivered by {}, up to {})\n\n{}", d.conversation, d.by_name, d.last_time, d.text))
-        .collect::<Vec<_>>()
-        .join("\n\n")
+    deliveries.iter().map(delivery_text).collect::<Vec<_>>().join("\n\n")
+}
+
+fn delivery_text(d: &Delivery) -> String {
+    let when = match d.kind.as_str() {
+        "log" | "assistant" => format!("up to {}", d.last_time),
+        _ => format!("as it was at {}", d.last_time),
+    };
+    format!("## {} ({}, delivered by {}, {when})\n\n{}", d.name, kind_name(&d.kind), d.by_name, d.text)
+}
+
+/// What a delivery of pane `kind` is, in words.
+fn kind_name(kind: &str) -> &str {
+    match kind {
+        "log" => "a conversation",
+        "assistant" => "the assistant's conversation",
+        "brief" => "a queue item",
+        "archived" => "an archived queue item",
+        "pr" => "a pull request",
+        "branch-diff" => "a file a branch changed",
+        "file" => "a file",
+        "artifact" => "an artifact",
+        "metrics" => "a project's metrics",
+        _ => "a part of Harness",
+    }
 }
 
 /// What a new delivery holds: the lines of a conversation's log after the last delivered.
@@ -94,7 +118,8 @@ fn prompt(owner: &str) -> String {
          Claude Code conversations and a queue of work. Each message reaches you as \"<name>: <text>\", and only when it \
          mentions @Claude. Answer the last message, briefly, in plain words. All you know about Harness is what people \
          delivered to you: call read_delivered each time you are asked, as deliveries are added and withdrawn. When it \
-         does not hold the answer, say so and ask for the conversation to be delivered. You cannot change anything."
+         does not hold the answer, say so and ask for that part of Harness (a conversation, a brief, a pull request, a file) \
+         to be delivered. You cannot change anything."
     )
 }
 

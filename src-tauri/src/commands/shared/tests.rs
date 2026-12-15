@@ -94,19 +94,57 @@ fn a_message_is_trimmed_and_neither_empty_nor_too_long() {
     assert!(message_text(&"x".repeat(crate::tools::MAX_TEXT + 1)).unwrap_err().contains("too long"));
 }
 
+fn pane<'a>(kind: &'a str, key: &'a str, name: &'a str) -> Pane<'a> {
+    Pane { kind, key, name }
+}
+
+fn line(time: &str, text: &str) -> (String, String) {
+    (time.into(), text.into())
+}
+
 #[test]
-fn withdrawing_takes_back_every_delivery_of_a_conversation_and_says_so() {
+fn withdrawing_takes_back_every_delivery_of_a_pane_and_says_so() {
     let c = crate::db::open(":memory:").unwrap();
-    assert!(withdraw(&c, &daniel(), "s1", "s1").unwrap_err().contains("nothing of that conversation"));
-    let add = |time: &str| {
-        let d = shared::NewDelivery { session_id: "s1", transcript: "s1", conversation: "Queue jump", by_name: "Will", entries: 1, last_time: time, text: "t" };
-        shared::add_delivery(&c, &d).unwrap()
-    };
-    add("10:00");
-    let last = add("10:48");
-    let line = withdraw(&c, &daniel(), "s1", "s1").unwrap();
-    assert_eq!((line.kind.as_str(), line.name.as_str(), line.delivery.map(|d| d.id)), ("withdrawn", "Daniel", Some(last)));
+    assert!(withdraw(&c, &daniel(), "log", "s1").unwrap_err().contains("nothing of that pane"));
+    let log = pane("log", "s1", "Queue jump");
+    deliver_log(&c, &daniel(), &log, &[line("10:00", "a")]).unwrap();
+    let last = deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:48", "b")]).unwrap().delivery.unwrap().id;
+    let withdrawn = withdraw(&c, &daniel(), "log", "s1").unwrap();
+    assert_eq!((withdrawn.kind.as_str(), withdrawn.name.as_str(), withdrawn.delivery.map(|d| d.id)), ("withdrawn", "Daniel", Some(last)));
     assert!(shared::holdings(&c).unwrap().is_empty());
+}
+
+#[test]
+fn a_log_delivery_gives_only_the_entries_added_since_the_last() {
+    let c = crate::db::open(":memory:").unwrap();
+    let log = pane("assistant", "meta", "Meta");
+    let first = deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:01", "b")]).unwrap();
+    assert_eq!(first.delivery.as_ref().map(|d| (d.kind.as_str(), d.entries, d.last_time.as_str())), Some(("assistant", 2, "10:01")));
+    assert!(deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:01", "b")]).unwrap_err().contains("Claude has all of Meta already"));
+    deliver_log(&c, &daniel(), &log, &[line("10:00", "a"), line("10:01", "b"), line("10:02", "c")]).unwrap();
+    let texts: Vec<String> = shared::deliveries(&c).unwrap().into_iter().map(|d| d.text).collect();
+    assert_eq!(texts, ["a\n\nb", "c"]);
+}
+
+fn snap(text: &str) -> panes::Snapshot {
+    panes::Snapshot { text: text.into(), link: Some("https://harness.invalid/queue/7".into()) }
+}
+
+#[test]
+fn a_snapshot_replaces_the_last_of_its_pane_unless_it_is_the_same() {
+    let c = crate::db::open(":memory:").unwrap();
+    let brief = pane("brief", "7", "Dark mode");
+    let first = deliver_snapshot(&c, &daniel(), &brief, &snap("v1")).unwrap().delivery.unwrap();
+    assert_eq!((first.entries, first.link.as_deref()), (0, Some("https://harness.invalid/queue/7")));
+    assert!(!first.last_time.is_empty());
+    assert!(deliver_snapshot(&c, &daniel(), &brief, &snap("v1")).unwrap_err().contains("Claude has Dark mode as it is already"));
+    deliver_snapshot(&c, &daniel(), &pane("brief", "8", "Other"), &snap("other")).unwrap();
+    deliver_snapshot(&c, &daniel(), &brief, &snap("v2")).unwrap();
+    let held: Vec<(String, String)> = shared::deliveries(&c).unwrap().into_iter().map(|d| (d.key, d.text)).collect();
+    assert_eq!(held, [("8".into(), "other".into()), ("7".into(), "v2".into())]);
+    // Withdrawn, the same text can be delivered again.
+    withdraw(&c, &daniel(), "brief", "7").unwrap();
+    assert!(deliver_snapshot(&c, &daniel(), &brief, &snap("v2")).is_ok());
 }
 
 #[test]

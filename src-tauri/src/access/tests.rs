@@ -151,3 +151,26 @@ fn every_label_is_given_once() {
     names.dedup();
     assert_eq!(names.len(), before);
 }
+
+/// A delivery reads a pane's text on the back end (commands/shared/panes.rs) through what these commands read, so a
+/// guest delivers only what they could open themselves.
+#[test]
+fn a_guest_delivers_only_what_a_guest_may_read() {
+    assert_eq!((label("deliver_to_claude"), label("withdraw_delivery")), (Some(Chat), Some(Chat)));
+    let reads = [
+        "transcript_log",
+        "list_queue",
+        "queue_brief",
+        "list_archived_queue",
+        "saved_pull_request_diff",
+        "pull_request_diff",
+        "branch_file_diff",
+        "read_file",
+        "read_markdown",
+        "session_artifacts",
+        "project_metrics",
+    ];
+    for cmd in reads {
+        assert_eq!(label(cmd), Some(Read), "{cmd}");
+    }
+}

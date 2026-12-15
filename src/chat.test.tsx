@@ -12,7 +12,7 @@ import {
   ChatSidebarButton,
   NO_CHAT,
   SharedChat,
-  ShownLogContext,
+  ShownPaneContext,
   chatPeople,
   chatShown,
   hhmm,
@@ -22,16 +22,32 @@ import {
   useChat,
   useChatUnread,
   useSharedChat,
-  useShowLog,
-  useShownLog,
+  logKey,
+  useShowPane,
+  useShownPane,
   withQueueLinks,
   type Chat,
   type ChatLeave,
-  type ShownLog,
+  type DeliveryLine,
+  type ShownPane,
 } from "./chat";
 import { CHAT, GUEST_ME, OWNER_ME } from "./mock/shared";
+import { makeItem, makePr, makePrDiff, makeProject } from "./mock/fixtures";
+import { BriefView } from "./queue";
+import { ArchivedItemView, MetricsPane } from "./metrics";
+import { BranchFileDiff, DiffView } from "./diff";
+import { ArtifactView, FileView } from "./files";
+import { LogView } from "./log";
+import { itemTitle, type ArchivedItem } from "./util";
 import { MeContext, type Whoami } from "./sharing";
-import { phoneLayout, QUEUE_LINK, usePhone } from "./util";
+import { phoneLayout, PR_LINK_EVENT, QUEUE_LINK, usePhone } from "./util";
+
+// jsdom has no ResizeObserver, which the artifact, log and pull request panes watch their size with.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
 
 type Handler = (args: any) => unknown;
 function backend(handlers: Record<string, Handler> = {}) {
@@ -45,7 +61,7 @@ const INVITES = [
   { login: "priya@adeptmind.ai", name: "Priya", added_at: "2026-12-01 09:00:00" },
 ];
 const FULL: Chat = { ...CHAT, invites: INVITES };
-const SHOWN: ShownLog = { sessionId: "sid-x", transcript: "tx", name: "Queue jump with Daniel", pane: "%3" };
+const SHOWN: ShownPane = { kind: "log", key: "sid-x/tx", name: "Queue jump with Daniel", pane: "%3" };
 
 beforeEach(() => {
   backend();
@@ -60,10 +76,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-function view(ui: ReactNode, me: Whoami = OWNER_ME, shown: ShownLog | null = SHOWN) {
+function view(ui: ReactNode, me: Whoami = OWNER_ME, shown: ShownPane | null = SHOWN) {
   return render(
     <MeContext.Provider value={me}>
-      <ShownLogContext.Provider value={[shown, () => {}]}>{ui}</ShownLogContext.Provider>
+      <ShownPaneContext.Provider value={[shown, () => {}]}>{ui}</ShownPaneContext.Provider>
     </MeContext.Provider>,
   );
 }
@@ -143,10 +159,10 @@ test("a read that answers after the chat is gone changes nothing", async () => {
   expect(result.current.chat).toBe(NO_CHAT);
 });
 
-test("a shown log is told to the chat until it is not shown", () => {
+test("a shown pane is told to the chat until it is not shown", () => {
   const set = vi.fn();
-  const wrapper = ({ children }: { children: ReactNode }) => <ShownLogContext.Provider value={[null, set]}>{children}</ShownLogContext.Provider>;
-  const { rerender, unmount } = renderHook(({ log }: { log: ShownLog | null }) => useShowLog(log), { wrapper, initialProps: { log: SHOWN as ShownLog | null } });
+  const wrapper = ({ children }: { children: ReactNode }) => <ShownPaneContext.Provider value={[null, set]}>{children}</ShownPaneContext.Provider>;
+  const { rerender, unmount } = renderHook(({ log }: { log: ShownPane | null }) => useShowPane(log), { wrapper, initialProps: { log: SHOWN as ShownPane | null } });
   expect(set).toHaveBeenLastCalledWith(SHOWN);
   rerender({ log: { ...SHOWN } });
   expect(set).toHaveBeenCalledTimes(1);
@@ -157,9 +173,59 @@ test("a shown log is told to the chat until it is not shown", () => {
   expect(set).toHaveBeenCalledTimes(2);
 });
 
-test("with no provider there is no shown log and showing one does nothing", () => {
-  expect(renderHook(() => useShownLog()).result.current).toBeNull();
-  expect(() => renderHook(() => useShowLog(SHOWN)).unmount()).not.toThrow();
+test("with no provider there is no shown pane and showing one does nothing", () => {
+  expect(renderHook(() => useShownPane()).result.current).toBeNull();
+  expect(() => renderHook(() => useShowPane(SHOWN)).unmount()).not.toThrow();
+});
+
+// The pane each view tells the chat it shows, with the back end answering nothing.
+function shownBy(ui: ReactNode) {
+  backend(Object.fromEntries(["queue_brief", "project_metrics", "pull_request_diff", "saved_pull_request_diff", "branch_file_diff", "read_file", "read_markdown", "open_artifact"].map((c) => [c, () => new Promise(() => {})])));
+  const set = vi.fn();
+  render(
+    <MeContext.Provider value={OWNER_ME}>
+      <ShownPaneContext.Provider value={[null, set]}>{ui}</ShownPaneContext.Provider>
+    </MeContext.Provider>,
+  );
+  return set.mock.calls[0]?.[0];
+}
+
+test("each kind of pane tells the chat what it shows", () => {
+  const item = makeItem({ id: 7, description: "Fix the queue jump" });
+  const archived: ArchivedItem = { ...item, times: {} as ArchivedItem["times"], spawned: {}, usage: { models: [], input: 0, output: 0, cache_read: 0, cache_write: 0, agent_secs: 0, sessions: 0 }, times_line: "", usage_line: "" } as ArchivedItem;
+  const starter = { error: null, onOpen: () => {}, onStart: async () => true };
+  const none = () => {};
+  const pane = (kind: ShownPane["kind"], key: string, name: string, tmux: string | null = null) => ({ kind, key, name, pane: tmux });
+  expect(shownBy(<BriefView item={item} error={null} personas={null} projects={[]} call={async () => true} running={undefined} chat={starter} onDelete={none} onArchive={none} onMoved={none} onPr={none} />)).toEqual(pane("brief", "7", itemTitle(item)));
+  expect(shownBy(<ArchivedItemView item={archived} group={1} />)).toEqual(pane("archived", "7", itemTitle(item)));
+  expect(shownBy(<MetricsPane project={makeProject("p1", "Widgets")} onClose={none} />)).toEqual(pane("metrics", "p1", "Widgets"));
+  expect(shownBy(<DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} production={false} multi={false} chat={starter} onMerged={none} onOpenPr={none} onSent={none} onWorker={none} />)).toEqual(pane("pr", "/r#5", "#5"));
+  expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="src/a.ts" from="src/b.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\nsrc/b.ts\nsrc/a.ts", "a.ts on feat"));
+  expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="a.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\n\na.ts", "a.ts on feat"));
+  expect(shownBy(<FileView cwd="/r" path="src/a.ts" name="a.ts" project="p1" tree onSent={none} />)).toEqual(pane("file", "tree\np1\nsrc/a.ts", "a.ts"));
+  expect(shownBy(<FileView cwd="/r" path="README.md" name="README.md" project="p1" onSent={none} />)).toEqual(pane("file", "md\n/r\nREADME.md", "README.md"));
+  expect(shownBy(<ArtifactView url="https://claude.ai/a/1" name="Plan" />)).toEqual(pane("artifact", "https://claude.ai/a/1", "Plan"));
+  expect(shownBy(<LogView sessionId="s1" transcript="t1" agent={{ name: "Fix it", working: false, pane: "%7" }} />)).toEqual(pane("log", "s1/t1", "Fix it", "%7"));
+  expect(shownBy(<LogView sessionId="m1" transcript="m1" agent={{ name: "Meta", working: false, pane: "%9" }} assistant={{ intro: "", notice: null, bar: null }} />)).toEqual(pane("assistant", "m1", "Meta", "%9"));
+  expect(shownBy(<LogView sessionId="" transcript="" agent={{ name: "Meta", working: false, pane: null }} assistant={{ intro: "", notice: null, bar: null }} />)).toBeUndefined();
+});
+
+test("a pull request's pane is named by its title once it has loaded", async () => {
+  backend({ pull_request_diff: () => makePrDiff(makePr(5, { title: "Fix it" })), saved_pull_request_diff: () => null, pending_merge: () => null });
+  const set = vi.fn();
+  render(
+    <MeContext.Provider value={OWNER_ME}>
+      <ShownPaneContext.Provider value={[null, set]}>
+        <DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} production={false} multi={false} chat={{ error: null, onOpen: () => {}, onStart: async () => true }} onMerged={() => {}} onOpenPr={() => {}} onSent={() => {}} onWorker={() => {}} />
+      </ShownPaneContext.Provider>
+    </MeContext.Provider>,
+  );
+  await waitFor(() => expect(set).toHaveBeenLastCalledWith({ kind: "pr", key: "/r#5", name: "Fix it (#5)", pane: null }));
+});
+
+test("a log's key is its session, with its transcript when that differs", () => {
+  expect(logKey("s1", "s1")).toBe("s1");
+  expect(logKey("s1", "t1")).toBe("s1/t1");
 });
 
 test("opening a conversation sends its session to the app", () => {
@@ -200,7 +266,7 @@ test("the owner's chat has the chips, Invite, the delivery, Claude's holding and
   expect(button("Deliver pane contents to Claude").disabled).toBe(false);
   expect(screen.getByText("Claude has:")).toBeTruthy();
   expect(document.querySelector(".chat-holding")!.textContent).toBe(`dark-mode-toggle to ${hhmm(CHAT.holdings[0].last_time)}×`);
-  expect(document.querySelector(".chat-delivery")!.textContent).toBe(`Will delivered dark-mode-toggle to Claude · ${hhmm(CHAT.messages[0].at)}`);
+  expect(document.querySelector(".chat-delivery")!.textContent).toBe(`Will delivered the conversation dark-mode-toggle to Claude · ${hhmm(CHAT.messages[0].at)}`);
   expect(screen.getByRole("link", { name: "T103" }).getAttribute("href")).toBe(`${QUEUE_LINK}103`);
   expect(button("Send to Claude in Queue jump with Daniel")).toBeTruthy();
   expect((screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement).placeholder).toBe("Message Daniel and Priya · @Claude to ask Claude");
@@ -232,10 +298,10 @@ test("Deliver, withdraw and Send to Claude call the back end and reload", async 
   view(<SharedChat chat={FULL} reload={reload} />);
   fireEvent.click(button("Deliver pane contents to Claude"));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-  expect(calls("deliver_to_claude")).toEqual([{ sessionId: "sid-x", transcript: "tx", conversation: "Queue jump with Daniel" }]);
+  expect(calls("deliver_to_claude")).toEqual([{ kind: "log", key: "sid-x/tx", name: "Queue jump with Daniel" }]);
   fireEvent.click(button("Withdraw dark-mode-toggle from Claude"));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
-  expect(calls("withdraw_delivery")).toEqual([{ sessionId: "sid-dark-mode-toggle", transcript: "sid-dark-mode-toggle" }]);
+  expect(calls("withdraw_delivery")).toEqual([{ kind: "log", key: "sid-dark-mode-toggle" }]);
   fireEvent.click(button("Send to Claude in Queue jump with Daniel"));
   await waitFor(() => expect(reload).toHaveBeenCalledTimes(3));
   expect(calls("send_chat_to_claude")).toEqual([{ id: 3, pane: "%3" }]);
@@ -283,8 +349,55 @@ test("withdrawn lines, and lines whose conversation is gone, read as such", () =
   const gone = { ...CHAT.messages[0], id: 10, delivery: null };
   view(<SharedChat chat={{ ...FULL, messages: [withdrawn, gone] }} reload={() => {}} />);
   const lines = [...document.querySelectorAll(".chat-delivery")].map((l) => l.textContent);
-  expect(lines[0]).toMatch(/^Will withdrew dark-mode-toggle from Claude · /);
-  expect(lines[1]).toMatch(/^Will delivered a conversation to Claude · /);
+  expect(lines[0]).toMatch(/^Will withdrew the conversation dark-mode-toggle from Claude · /);
+  expect(lines[1]).toMatch(/^Will delivered a pane to Claude · /);
+});
+
+const delivered = (d: Partial<DeliveryLine>) => ({ ...CHAT.messages[0], delivery: { ...CHAT.messages[0].delivery!, ...d } });
+
+test("a delivery line names the kind of pane, and a snapshot Claude holds is as it was at a time", () => {
+  const kinds: [DeliveryLine["kind"], string][] = [
+    ["assistant", "the conversation"],
+    ["brief", "the item"],
+    ["archived", "the archived item"],
+    ["pr", "the pull request"],
+    ["branch-diff", "the branch's changes to"],
+    ["file", "the file"],
+    ["artifact", "the artifact"],
+    ["metrics", "the metrics of"],
+  ];
+  const messages = kinds.map(([kind], i) => ({ ...delivered({ kind, name: "X" }), id: 20 + i }));
+  view(<SharedChat chat={{ ...FULL, messages, holdings: [{ kind: "brief", key: "103", name: "Fix it", last_time: CHAT.holdings[0].last_time }] }} reload={() => {}} />);
+  const lines = [...document.querySelectorAll(".chat-delivery")].map((l) => l.textContent);
+  kinds.forEach(([, words], i) => expect(lines[i]).toMatch(new RegExp(`^Will delivered ${words} X to Claude · `)));
+  expect(document.querySelector(".chat-holding")!.textContent).toBe(`Fix it at ${hhmm(CHAT.holdings[0].last_time)}×`);
+});
+
+test("a delivery of an item or pull request links to it, and one with no link only names it", () => {
+  const onLeave = vi.fn<(to: ChatLeave) => void>();
+  const pr = vi.fn();
+  addEventListener(PR_LINK_EVENT, pr);
+  const messages = [
+    { ...delivered({ kind: "brief", key: "103", name: "Fix it", link: `${QUEUE_LINK}103` }), id: 20 },
+    { ...delivered({ kind: "pr", key: "/r#7", name: "Fix it (#7)", link: "https://github.com/o/r/pull/7" }), id: 21 },
+    { ...delivered({ kind: "file", key: "md\n/r\nREADME.md", name: "README.md", link: null }), id: 22 },
+    { ...delivered({ kind: "log", key: "sid-a/tx", name: "Side chat", link: null }), id: 23 },
+  ];
+  view(<SharedChat chat={{ ...FULL, messages }} reload={() => {}} onLeave={onLeave} />);
+  const item = screen.getByRole("link", { name: "Fix it" });
+  item.addEventListener("click", (e) => e.preventDefault());
+  fireEvent.click(item);
+  expect(onLeave).toHaveBeenLastCalledWith("queue");
+  fireEvent.click(screen.getByRole("link", { name: "Fix it (#7)" }));
+  expect(onLeave).toHaveBeenLastCalledWith("pane");
+  expect(pr).toHaveBeenCalledTimes(1);
+  removeEventListener(PR_LINK_EVENT, pr);
+  expect(screen.queryByRole("link", { name: "README.md" })).toBeNull();
+  expect(screen.getByText(/README\.md/)).toBeTruthy();
+  const heard = vi.fn();
+  addEventListener(CONVERSATION_LINK_EVENT, (e) => heard((e as CustomEvent).detail), { once: true });
+  fireEvent.click(screen.getByRole("link", { name: "Side chat" }));
+  expect(heard).toHaveBeenCalledWith("sid-a");
 });
 
 test("following a conversation or an item out of the chat says where it went; other clicks do not", () => {
@@ -293,8 +406,8 @@ test("following a conversation or an item out of the chat says where it went; ot
   addEventListener(CONVERSATION_LINK_EVENT, heard);
   view(<SharedChat chat={FULL} reload={() => {}} onLeave={onLeave} />);
   fireEvent.click(screen.getByRole("link", { name: "dark-mode-toggle" }));
-  expect(onLeave).toHaveBeenLastCalledWith("conversation");
-  expect(heard).toHaveBeenCalledTimes(1);
+  expect(onLeave).toHaveBeenLastCalledWith("pane");
+  expect(heard.mock.calls.map(([e]) => (e as CustomEvent).detail)).toEqual(["sid-dark-mode-toggle"]);
   removeEventListener(CONVERSATION_LINK_EVENT, heard);
   const queueLink = screen.getByRole("link", { name: "T103" });
   queueLink.addEventListener("click", (e) => e.preventDefault());
@@ -322,7 +435,7 @@ function asPhone(run: () => void) {
 test("the phone chat has its own Deliver label and no Invite", () =>
   asPhone(() => {
     view(<SharedChat chat={FULL} reload={() => {}} />);
-    expect(button("Deliver this conversation to Claude")).toBeTruthy();
+    expect(button("Deliver this to Claude")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   }));
 
@@ -470,11 +583,11 @@ test("in a drawer, leaving for an item opens the queue and leaves Back to chat, 
   expect(result.current.back).toBe(false);
 });
 
-test("leaving for a conversation does not open the queue, and a chat under the queue has nothing unread", async () => {
+test("leaving for a pane does not open the queue, and a chat under the queue has nothing unread", async () => {
   const { result, openQueue } = sharedHook(true, OWNER_ME);
   await waitFor(() => expect(result.current.chat).toEqual(FULL));
   expect(result.current.unread).toBe(0);
-  act(() => result.current.leave("conversation"));
+  act(() => result.current.leave("pane"));
   expect(openQueue).not.toHaveBeenCalled();
   expect(result.current.back).toBe(true);
 });

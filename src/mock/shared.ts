@@ -1,6 +1,6 @@
 // The mock back end's answers about sharing Harness (src/sharing.ts): who the window is, the people on the tailnet,
 // and the owner's devices. Invites and answers to devices change the scenario's copy, so the dialogs can be tried.
-import type { Chat, ChatMessage } from "../chat";
+import type { Chat, ChatMessage, DeliveryLine, Holding, PaneKind } from "../chat";
 import type { Devices, Person, Whoami } from "../sharing";
 
 export type Shared = { me: Whoami; people: Person[]; devices: Devices; chat: Chat };
@@ -23,7 +23,7 @@ export const DEVICES: Devices = {
 };
 
 // The chat about the dark mode worker (T100), with the conversation delivered to Claude and Claude's answer.
-const DELIVERY = { id: 1, session_id: "sid-dark-mode-toggle", transcript: "sid-dark-mode-toggle", conversation: "dark-mode-toggle", entries: 12, last_time: "2026-12-01T10:48:00Z" };
+const DELIVERY: DeliveryLine = { id: 1, kind: "log", key: "sid-dark-mode-toggle", name: "dark-mode-toggle", link: null, entries: 12, last_time: "2026-12-01T10:48:00Z" };
 const line = (id: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message"): ChatMessage =>
   ({ id, author, name, text, at: `2026-12-01T${at}:00Z`, kind, delivery: kind === "delivery" || kind === "withdrawn" ? DELIVERY : null });
 
@@ -35,7 +35,7 @@ export const CHAT: Chat = {
     line(4, "priya@adeptmind.ai", "Priya", "10:50", "Two finishing at once happens every morning when the overnight items land. I'd like that test too."),
     line(5, "owner", "Will", "10:51", "Good, I'll ask for that test."),
   ],
-  holdings: [{ session_id: DELIVERY.session_id, transcript: DELIVERY.transcript, conversation: DELIVERY.conversation, last_time: DELIVERY.last_time }],
+  holdings: [{ kind: DELIVERY.kind, key: DELIVERY.key, name: DELIVERY.name, last_time: DELIVERY.last_time }],
   invites: [],
   sharing: true,
 };
@@ -67,17 +67,20 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     },
     chat_messages: () => ({ ...s.chat, invites: s.people.filter((p) => p.invited).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" })) }),
     post_chat: (a) => post(String(a.text), "message"),
+    // A conversation is delivered again with one more line; anything else Claude has already counts as unchanged, as the
+    // mock has no text to compare.
     deliver_to_claude: (a) => {
-      const last_time = new Date().toISOString();
-      const held = { session_id: String(a.sessionId), transcript: String(a.transcript), conversation: String(a.conversation), last_time };
-      s.chat.holdings = [...s.chat.holdings.filter((h) => h.session_id !== held.session_id), held];
-      return post("", "delivery", { id: s.chat.messages.length + 1, entries: 1, ...held });
+      const held: Holding = { kind: a.kind as PaneKind, key: String(a.key), name: String(a.name), last_time: new Date().toISOString() };
+      const same = (h: Holding) => h.kind === held.kind && h.key === held.key;
+      if (held.kind !== "log" && held.kind !== "assistant" && s.chat.holdings.some(same)) throw `Claude has ${held.name} as it is already.`;
+      s.chat.holdings = [...s.chat.holdings.filter((h) => !same(h)), held];
+      return post("", "delivery", { id: s.chat.messages.length + 1, entries: 1, link: null, ...held });
     },
     withdraw_delivery: (a) => {
-      const held = s.chat.holdings.find((h) => h.session_id === a.sessionId);
-      if (!held) throw "Claude has nothing of that conversation.";
+      const held = s.chat.holdings.find((h) => h.kind === a.kind && h.key === a.key);
+      if (!held) throw "Claude has nothing of that pane.";
       s.chat.holdings = s.chat.holdings.filter((h) => h !== held);
-      return post("", "withdrawn", { id: 0, entries: 0, ...held });
+      return post("", "withdrawn", { id: 0, entries: 0, link: null, ...held });
     },
     send_chat_to_claude: () => undefined,
   };

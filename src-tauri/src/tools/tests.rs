@@ -132,7 +132,7 @@ fn the_chat_route_serves_only_read_delivered() {
 fn the_chat_claude_reads_only_what_was_delivered() {
     let c = db::open(":memory:").unwrap();
     assert!(run_chat(&c, "read_delivered").unwrap().starts_with("Nothing has been delivered"));
-    let d = db::shared::NewDelivery { session_id: "s", transcript: "s", conversation: "Queue jump", by_name: "Daniel", entries: 1, last_time: "10:48", text: "User: hi" };
+    let d = db::shared::NewDelivery { kind: "log", key: "s", name: "Queue jump", link: None, by_name: "Daniel", entries: 1, last_time: "10:48", text: "User: hi" };
     db::shared::add_delivery(&c, &d).unwrap();
     assert!(run_chat(&c, "read_delivered").unwrap().ends_with("User: hi"));
     assert_eq!(run_chat(&c, "list_projects"), Err(no_such_tool("list_projects")));

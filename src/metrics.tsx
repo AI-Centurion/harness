@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { invoke } from "./transport";
 import { type ArchivedItem, itemTitle, plural, type Project, type ToolCount } from "./util";
 import { Markdown } from "./markdown";
+import { useShowPane } from "./chat";
 
 // When an ISO time was, as a short local date and time.
 const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -167,6 +168,7 @@ function MetricsPane({ project, onClose }: { project: Project; onClose: () => vo
   const [figure, setFigure] = useState<string | null>(null);
   const [list, setList] = useState<ArchivedItem[] | null>(null);
   const args = { project: project.id, filters: Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v || null])) };
+  useShowPane({ kind: "metrics", key: project.id, name: project.name, pane: null });
 
   useEffect(() => {
     let live = true;
@@ -408,6 +410,7 @@ type OpenArchived = { item: ArchivedItem; group: number };
 // one, and its report.
 function ArchivedItemView({ item: i, group }: OpenArchived) {
   const spawned = i.spawned ?? {};
+  useShowPane({ kind: "archived", key: String(i.id), name: itemTitle(i), pane: null });
   return (
     <div className="brief archived-item">
       <h2>{itemTitle(i)}</h2>
