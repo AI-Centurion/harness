@@ -1,5 +1,5 @@
 use super::{
-    adds_nothing, branch_changes, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, pop_stash, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+    adds_nothing, branch_changes, leave_out_merged, note_merged, pull_requests_with_merged, pull_requests_within, slot, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, pop_stash, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,43 @@ fn merged_into_open_keeps_those_into_an_open_branch() {
     ];
     let kept: Vec<_> = merged_into_open(&open, merged).iter().map(|p| p["number"].as_u64()).collect();
     assert_eq!(kept, [Some(2)]);
+}
+
+#[test]
+fn leave_out_merged_drops_the_merged_until_github_stops_listing_them() {
+    let mut merged = std::collections::HashSet::from([5, 7]);
+    let list = serde_json::json!([{ "number": 5, "state": "OPEN" }, { "number": 6, "state": "OPEN" }, { "number": 7, "state": "MERGED" }]);
+    let kept = leave_out_merged(&mut merged, list);
+    assert_eq!(kept, serde_json::json!([{ "number": 6, "state": "OPEN" }, { "number": 7, "state": "MERGED" }]));
+    // GitHub still lists 5 as open, so it stays recorded; 7 has no open entry, so it is done.
+    assert_eq!(merged, std::collections::HashSet::from([5]));
+    let kept = leave_out_merged(&mut merged, serde_json::json!([{ "number": 6, "state": "OPEN" }]));
+    assert_eq!(kept, serde_json::json!([{ "number": 6, "state": "OPEN" }]));
+    assert!(merged.is_empty());
+}
+
+#[test]
+fn leave_out_merged_passes_an_answer_that_is_not_a_list() {
+    let mut merged = std::collections::HashSet::from([5]);
+    assert_eq!(leave_out_merged(&mut merged, Value::Null), Value::Null);
+    assert_eq!(merged, std::collections::HashSet::from([5]));
+}
+
+#[test]
+fn a_merge_drops_the_pull_request_from_the_cached_list() {
+    let dir = repo("merged-here");
+    let open = serde_json::json!([{ "number": 1, "state": "OPEN" }, { "number": 2, "state": "OPEN" }]);
+    *slot(&dir, "prs").lock().unwrap() = Some((std::time::Instant::now(), Ok(open.clone())));
+    assert_eq!(pull_requests_with_merged(&dir).unwrap(), open);
+    note_merged(&dir, 1);
+    let left = serde_json::json!([{ "number": 2, "state": "OPEN" }]);
+    assert_eq!(pull_requests_with_merged(&dir).unwrap(), left);
+    assert_eq!(pull_requests_within(&dir, Duration::from_secs(300)).unwrap(), left);
+    // Once GitHub's answer leaves it out too, the record goes: a pull request reopened under that number shows again.
+    *slot(&dir, "prs").lock().unwrap() = Some((std::time::Instant::now(), Ok(left.clone())));
+    assert_eq!(pull_requests_with_merged(&dir).unwrap(), left);
+    *slot(&dir, "prs").lock().unwrap() = Some((std::time::Instant::now(), Ok(open.clone())));
+    assert_eq!(pull_requests_with_merged(&dir).unwrap(), open);
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {

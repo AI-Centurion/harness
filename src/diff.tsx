@@ -1,6 +1,6 @@
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "./transport";
-import { baseName, type Conflict, deklonkOn, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDialogButton, useDraft, usePoll, useRefocus, workOn } from "./util";
+import { baseName, type Conflict, deklonkOn, forgetMergedPr, openLink, plural, type PullRequest, QUEUE_LINK, queueConflicts, type QueueItem, useDialogButton, useDraft, usePoll, useRefocus, workOn } from "./util";
 import { AgentIcon, CodeIcon, DocumentIcon, ExternalIcon, GitHubIcon, Icon, PullIcon } from "./icons";
 import { NewItemDialog } from "./queue";
 import { useShowPane } from "./chat";
@@ -168,7 +168,9 @@ function useMergeFlow(cwd: string, number: number, onMerged: () => void) {
     mergeFocus.arm();
     setMerge("idle");
   };
+  // Every way a merge from this view ends merged comes through here.
   const finish = (note: string) => {
+    forgetMergedPr(cwd, number);
     setMergeNote(note);
     setMerge("merged");
   };

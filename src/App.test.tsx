@@ -11,7 +11,7 @@ import { followView } from "./chat";
 import type { Whoami } from "./sharing";
 import { phoneLayout } from "./util";
 import { playChime, setChimesOn } from "./app/useChimes";
-import { prCache, setWorktrees, type QueueItem } from "./util";
+import { cachePrs, prCache, prCacheAt, setWorktrees, type QueueItem } from "./util";
 
 const project = makeProject;
 const session = makeSession;
@@ -43,6 +43,8 @@ type Backend = {
   shared?: Shared;
   // What get_settings returns. Unset, the call fails, and the app keeps its defaults.
   settings?: unknown;
+  // Answers to other commands, by name.
+  more?: Record<string, (args: Record<string, unknown>) => unknown>;
 };
 
 // Commands not listed here fail, as a call the Mac cannot answer.
@@ -96,7 +98,7 @@ const serve = (b: Backend) =>
         if (!b.state) throw new Error("not mocked: get_project_state");
         return b.state;
       default: {
-        const answer = b.shared && sharedAnswers(b.shared)[cmd];
+        const answer = b.more?.[cmd] ?? (b.shared && sharedAnswers(b.shared)[cmd]);
         if (!answer) throw new Error(`not mocked: ${cmd}`);
         return answer(args as Record<string, unknown>);
       }
@@ -110,10 +112,12 @@ const stored = () => JSON.parse(localStorage.getItem("selection") ?? "null");
 beforeEach(() => {
   localStorage.clear();
   prCache.clear();
+  prCacheAt.clear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   prCache.clear();
+  prCacheAt.clear();
 });
 
 // The project's name button in the sidebar; the open project's name shows in other places too.
@@ -319,6 +323,71 @@ test("the open project counts its page's pull requests; another project counts t
   render(<App />);
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
   expect(countOf("Alpha")?.text).toBe("2");
+});
+
+test("a pull request merged in the open project leaves its count before the next poll or sweep answers", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  let merged = false;
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta")],
+    swept: { "/p1": [pr(1)], "/p2": [] },
+    more: {
+      // GitHub's list still has the pull request until the merge; after it, no poll answers.
+      pull_requests: () => (merged ? new Promise(() => {}) : [pr(1)]),
+      pull_request_diff: () => ({
+        ...pr(1),
+        headRefOid: "aaa",
+        baseRefName: "main",
+        state: "OPEN",
+        isDraft: false,
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+        autoMergeRequest: null,
+        autoMergeAllowed: false,
+        reviewRequested: false,
+        mine: true,
+        createdAt: "2026-03-04T12:00:00Z",
+        author: null,
+        reviewers: null,
+        body: "",
+        files: [],
+        commits: null,
+      }),
+      saved_pull_request_diff: () => null,
+      pending_merge: () => null,
+      merge_pull_request: () => {
+        merged = true;
+        return { reviewer: "", note: "", conflicts: [] };
+      },
+    },
+  });
+  select("p1", { session: "project", pr: 1, cwd: "/p1" });
+  render(<App />);
+  await settle("Alpha", () => expect(countOf("Alpha")?.text).toBe("1"));
+  fireEvent.click(await screen.findByRole("button", { name: "Merge" }));
+  fireEvent.click(screen.getByRole("button", { name: "Squash and merge into main" }));
+  await screen.findByText(/This pull request was merged\./);
+  click("Beta");
+  await waitFor(() => expect(stored()?.project).toBe("p2"));
+  expect(countOf("Alpha")).toBeNull();
+  // The sweep asked once per folder, at start: no answer of it came after the merge.
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "swept_pull_requests")).toHaveLength(2);
+});
+
+test("another project counts the page's list once it is newer than the sweep's", async () => {
+  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], swept: { "/p2": [pr(1), pr(2)] } });
+  select("p1");
+  const { rerender } = render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.text).toBe("2"));
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+  try {
+    // Stored with no sweep answer after it; the next render counts it.
+    cachePrs("/p2", [pr(1)]);
+    rerender(<App />);
+    await waitFor(() => expect(countOf("Beta")?.text).toBe("1"));
+  } finally {
+    vi.mocked(Date.now).mockRestore();
+  }
 });
 
 test("a project the sweep has not reached counts the page's last pull requests", async () => {
