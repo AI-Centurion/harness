@@ -710,6 +710,22 @@ test("Agents lists running workers with their state, marks and end buttons", asy
   expect(onEndWorker.mock.calls.map(([w]) => w.id)).toEqual([1, 2]);
 });
 
+test("an agent row shows a button for each preview it left running, which opens it without selecting the row", async () => {
+  const { onWorker } = panel({
+    workers: [worker(1, { state: "talking", agent_previews: ["http://127.0.0.1:8767", "http://localhost:5173/"] }), worker(2)],
+  });
+  await settle();
+  const previews = [...document.querySelectorAll<HTMLButtonElement>(".agent-row .preview")];
+  expect(previews.map((b) => [b.getAttribute("aria-label"), b.title])).toEqual([
+    ["Open http://127.0.0.1:8767", "Left running for you to look at: http://127.0.0.1:8767"],
+    ["Open http://localhost:5173/", "Left running for you to look at: http://localhost:5173/"],
+  ]);
+  expect(previews.every((b) => b.closest("li")!.textContent!.includes("Worker 1"))).toBe(true);
+  fireEvent.click(previews[0]);
+  expect(calls("open_url")).toEqual([{ url: "http://127.0.0.1:8767" }]);
+  expect(onWorker).not.toHaveBeenCalled();
+});
+
 // A running item of the test's project in every project's queue.
 const queued = (wid: number, over: Partial<QueueItem> = {}) => makeItem({ id: wid, project_id: id, state: "working", description: `item ${wid}`, worker_pane: `%${wid}`, ...over });
 const endButton = (label: string) => screen.queryByRole("button", { name: `End the worker on ${label}` });

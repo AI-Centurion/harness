@@ -175,6 +175,14 @@ const ExternalIcon = () => (
   </Icon>
 );
 
+// A screen on a stand: something an agent left running for you to look at, such as a preview website.
+const MonitorIcon = () => (
+  <Icon>
+    <rect x="1.5" y="2" width="9" height="6" rx="1" />
+    <path d="M6 8v2M4 10.2h4" />
+  </Icon>
+);
+
 const MicIcon = () => (
   <Icon>
     <rect x="4.25" y="1" width="3.5" height="6" rx="1.75" />
@@ -239,4 +247,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon };

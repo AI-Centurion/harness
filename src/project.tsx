@@ -4,7 +4,7 @@ import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
 import { baseName, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, PR_CACHE_KEY, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
-import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
+import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
 import { BranchFileTree, type ChangedFile, FileTree, toggled } from "./files";
@@ -108,6 +108,17 @@ function AgentLine({
       {icon}
     </button>
   );
+}
+
+// A button for each address an agent left running in the background for you to look at (sessions.rs
+// `BackgroundTasks`), after its row's name; each opens its address in the browser. Beside the row's button, not in it,
+// so a click opens the address without selecting the row.
+function PreviewButtons({ urls = [] }: { urls?: string[] }) {
+  return urls.map((url) => (
+    <button key={url} className="preview" aria-label={`Open ${url}`} title={`Left running for you to look at: ${url}`} onClick={() => openLink(url, true)}>
+      <MonitorIcon />
+    </button>
+  ));
 }
 
 // A working tree row's view-transition-name, the same in its group and under its agent.
@@ -1052,6 +1063,7 @@ function WorkerRow({ w, unread, selected, onWorker, onEndWorker }: { w: Worker; 
         selected={selected}
         onSelect={() => onWorker?.(w.id)}
       />
+      <PreviewButtons urls={w.agent_previews} />
       {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );
@@ -1868,6 +1880,7 @@ function SessionLine({
         expanded={session ? open : undefined}
         onSelect={onSelect}
       />
+      <PreviewButtons urls={session?.previews} />
       {row.old && <CopyAddressButton path={row.old.path} />}
     </div>
   );
