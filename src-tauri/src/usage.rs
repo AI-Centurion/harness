@@ -200,10 +200,14 @@ pub fn windows(dir: &Path, account: &str) -> Vec<(f64, u64, &'static str)> {
         .collect()
 }
 
-/// When the account's usage comes back, if it is at a limit now: the reset of a used-up window, or the time the hook
-/// wrote at a refusal.
-pub fn limited_until(dir: &Path, account: &str, now: u64) -> Option<u64> {
-    let full = windows(dir, account).into_iter().filter(|w| w.0 >= 100.0 && w.1 > now).map(|w| w.1).max();
+/// The percent of a window at which Claude stops answering.
+pub const HARD_LIMIT: f64 = 100.0;
+
+/// When the account's usage comes back, if it is at `threshold` now: the reset of a window used to `threshold` percent
+/// or more (`HARD_LIMIT` for the limit itself, an account's switch threshold for Automatic), or the time the hook wrote
+/// at a refusal.
+pub fn limited_until(dir: &Path, account: &str, now: u64, threshold: f64) -> Option<u64> {
+    let full = windows(dir, account).into_iter().filter(|w| w.0 >= threshold && w.1 > now).map(|w| w.1).max();
     let hit = std::fs::read_to_string(file(dir, account, "hit")).ok().and_then(|t| t.trim().parse::<u64>().ok()).filter(|&t| t > now);
     full.max(hit)
 }
@@ -588,6 +592,20 @@ mod tests {
     }
 
     #[test]
+    fn limited_until_counts_a_window_at_or_over_the_threshold_it_is_given() {
+        let dir = case("threshold").join("usage");
+        let later = now() + 1000;
+        super::record(&dir, "work", Some(json!({"used_percentage": 96.0, "resets_at": later})), Some(json!({"used_percentage": 40.0, "resets_at": later + 500})));
+        assert_eq!(limited_until(&dir, "work", now(), HARD_LIMIT), None);
+        assert_eq!(limited_until(&dir, "work", now(), 96.0), Some(later));
+        assert_eq!(limited_until(&dir, "work", now(), 95.0), Some(later));
+        assert_eq!(limited_until(&dir, "work", now(), 30.0), Some(later + 500));
+        // A window that has reset already does not count.
+        assert_eq!(limited_until(&dir, "work", later, 30.0), Some(later + 500));
+        assert_eq!(limited_until(&dir, "work", later + 500, 1.0), None);
+    }
+
+    #[test]
     fn turn_end_writes_the_time_the_sessions_turn_ended_apart_from_its_failures() {
         let folder = case("turn-end");
         let usage = folder.join("usage");
@@ -644,7 +662,7 @@ mod tests {
         assert_eq!(harness_as(&folder, "statusline", Some("ds"), Some("deepseek"), limits.as_bytes()), 0);
         assert_eq!(harness_as(&folder, "limit-hit", Some("ds"), Some("deepseek"), b""), 0);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        assert_eq!(limited_until(&dir, "ds", now()), None);
+        assert_eq!(limited_until(&dir, "ds", now(), HARD_LIMIT), None);
         // Any other kind is a Claude session's.
         assert_eq!(harness_as(&folder, "limit-hit", Some("ds"), Some("claude"), b""), 0);
         assert!(dir.join("ds.hit").exists());

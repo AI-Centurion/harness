@@ -1803,7 +1803,7 @@ function ProjectMenu({
           aria-checked={automatic}
           aria-disabled={busy || undefined}
           tabIndex={-1}
-          title="Move to the next Claude account when one reaches its usage limit"
+          title="Move to the next Claude account when one reaches its switch threshold"
           onClick={(e) => {
             if (!busy) onToggleAutomatic();
             e.currentTarget.focus();

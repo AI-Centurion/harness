@@ -92,7 +92,7 @@ fn command_line(mcp_config: &str, owner: &str) -> String {
 static STARTED: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 
 /// Whether a chat's Claude starts afresh: it is not `running` (or was started before this app start), or the account
-/// it runs on (`current`) is at its usage limit and `next`, the one Automatic picks, is not.
+/// it runs on (`current`) is at its switch threshold and `next`, the one Automatic picks, is not.
 fn restarts(running: bool, current: &str, next: &str, limited: impl Fn(&str) -> bool) -> bool {
     !running || crate::queue::moves_off_limit(true, limited(current), limited(next))
 }
@@ -106,12 +106,12 @@ pub fn ask(app: &AppHandle, chat: i64, owner: &str, name: &str, text: &str) -> R
     with_db(&app.state::<Db>(), |c| shared::open_chat(c, chat))?;
     let h = handle(chat);
     let usage = crate::commands::settings::usage_dir(app)?;
-    let next = with_db(&app.state::<Db>(), |c| accounts::pick(c, Some(accounts::AUTO), &usage))?;
+    let (next, thresholds) = with_db(&app.state::<Db>(), |c| Ok((accounts::pick(c, Some(accounts::AUTO), &usage)?, accounts::thresholds(c)?)))?;
     let current = crate::agent::account(&h).unwrap_or_else(|| accounts::MAIN.into());
     let now = crate::usage::now();
-    let limited = |a: &str| crate::usage::limited_until(&usage, a, now).is_some();
+    let at_threshold = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
     let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
-    if restarts(started.contains(&chat) && crate::agent::alive(&h), &current, &next, limited) {
+    if restarts(started.contains(&chat) && crate::agent::alive(&h), &current, &next, at_threshold) {
         crate::agent::stop(&h)?;
         // An empty folder of its own, so it starts in no project.
         let folder = crate::commands::settings::data_dir(app)?.join("chat-claude").join(chat.to_string());

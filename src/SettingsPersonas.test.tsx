@@ -43,6 +43,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
       };
     if (cmd === "get_plugins") return { org, yours, allowed };
     if (cmd === "list_claude_accounts" || cmd === "list_paused_claude_accounts") return [];
+    if (cmd === "list_claude_account_thresholds") return {};
     return undefined;
   });
 }
