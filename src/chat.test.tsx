@@ -261,7 +261,7 @@ test("the chat button shows the unread count, and none at zero", () => {
 test("the owner's chat has the chips, Invite, the delivery, Claude's holding and every message", () => {
   view(<SharedChat chat={FULL} reload={() => {}} />);
   const chips = [...document.querySelectorAll(".chat-chip")].map((c) => c.textContent);
-  expect(chips).toEqual(["Will you", "Daniel read access", "Priya read access", "Claude reads what you deliver"]);
+  expect(chips).toEqual(["Will you", "Daniel read access", "Priya read access", "Claude"]);
   expect(button("Invite")).toBeTruthy();
   expect(button("Deliver pane contents to Claude").disabled).toBe(false);
   expect(screen.getByText("Claude has:")).toBeTruthy();
@@ -271,6 +271,14 @@ test("the owner's chat has the chips, Invite, the delivery, Claude's holding and
   expect(button("Send to Claude in Queue jump with Daniel")).toBeTruthy();
   expect((screen.getByRole("textbox", { name: "Message" }) as HTMLInputElement).placeholder).toBe("Message Daniel and Priya · @Claude to ask Claude");
   expect(document.querySelector(".resize-handle.bottom")).toBeTruthy();
+});
+
+test("a collapsed chat shows only its Chat heading, with no chips and no Invite", () => {
+  localStorage.setItem("queueChat:p", "0");
+  view(<SharedChat project="p" chat={FULL} reload={() => {}} />);
+  expect(document.querySelectorAll(".chat-chip")).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  expect(button("Chat").getAttribute("aria-expanded")).toBe("false");
 });
 
 test("a guest's chat names the host, has no Invite, and says the owner can send Claude's answer", () => {

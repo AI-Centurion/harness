@@ -247,20 +247,22 @@ export function SharedChat({ chat, reload, project = "", drawer = false, onLeave
       {!drawer && open && <ResizeHandle label="Chat height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head">
         <h2>{drawer ? "Chat" : <button aria-expanded={open} aria-controls="chat-body" onClick={fold.toggle}>Chat</button>}</h2>
-        <ul className="chat-people">
-          {people.map((p) => (
-            <li key={p.login} className={`chat-chip tone-${p.tone}`}>
-              {p.name} <span>{p.note}</span>
-            </li>
-          ))}
-          <li className="chat-chip tone-claude">
-            Claude <span>reads what you deliver</span>
-          </li>
-        </ul>
-        {owner && !phone && (
-          <button className="chat-invite" onClick={() => setInviting(true)}>
-            Invite
-          </button>
+        {open && (
+          <>
+            <ul className="chat-people">
+              {people.map((p) => (
+                <li key={p.login} className={`chat-chip tone-${p.tone}`}>
+                  {p.name} <span>{p.note}</span>
+                </li>
+              ))}
+              <li className="chat-chip tone-claude">Claude</li>
+            </ul>
+            {owner && !phone && (
+              <button className="chat-invite" onClick={() => setInviting(true)}>
+                Invite
+              </button>
+            )}
+          </>
         )}
       </header>
       <Fold open={open} id="chat-body">
