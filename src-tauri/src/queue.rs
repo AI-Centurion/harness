@@ -2316,8 +2316,7 @@ pub fn announce_commands(conn: &rusqlite::Connection, commands: &[crate::Harness
     };
     let new: Vec<&crate::HarnessCommand> = commands.iter().filter(|c| !told.iter().any(|t| t == c.name)).collect();
     if !new.is_empty() {
-        let lines: Vec<String> = new.iter().map(|c| format!("- `{harness} {}`: {}", c.usage, c.about)).collect();
-        let text = prompts::fill(NEW_COMMANDS, &[("commands", &lines.join("\n"))]);
+        let text = new_commands_message(&new, harness);
         for item in db::all_queue_items(conn)?.iter().filter(|i| runs_agent(i) && i.worker_pane.is_some()) {
             db::add_pending_message(conn, item.id, &text, true)?;
         }
@@ -2327,6 +2326,12 @@ pub fn announce_commands(conn: &rusqlite::Connection, commands: &[crate::Harness
         crate::update::set_announced_commands(conn, &names)?;
     }
     Ok(())
+}
+
+/// The message telling an agent about commands `new`: each one's usage, after `harness`, and what it does.
+fn new_commands_message(new: &[&crate::HarnessCommand], harness: &str) -> String {
+    let lines: Vec<String> = new.iter().map(|c| format!("- `{harness} {}`: {}", c.usage, c.about)).collect();
+    prompts::fill(NEW_COMMANDS, &[("commands", &lines.join("\n"))])
 }
 
 /// Whether the disk had less than `LOW_DISK` free at the last `watch_disk`, and when it last cleaned the free slots.

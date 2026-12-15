@@ -563,4 +563,11 @@ mod tests {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
     }
+
+    #[test]
+    fn secret_done_refuses_a_file_outside_harnesss_secrets_folder() {
+        let done = HARNESS_COMMANDS.iter().find(|c| c.name == "secret done").unwrap().run;
+        assert_eq!(done(&strings(&["/etc/hosts"])), 1);
+        assert!(std::path::Path::new("/etc/hosts").exists());
+    }
 }
