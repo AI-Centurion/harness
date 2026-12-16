@@ -81,6 +81,11 @@
   color: var(--unread);
 }
 
+/* The heading's panda (queue.tsx `DropSection`) follows its label. */
+.queue-section h3 > .sad-panda {
+  margin: 0 0 0 6px;
+}
+
 /* A heading that is a button (Archive, and the others while Archive is open) still reads as a heading. */
 .queue-section h3 button {
   padding: 0;
