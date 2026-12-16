@@ -259,6 +259,7 @@ test("opens and closes each file, showing what kind of change it is", async () =
           file({ path: "cut.txt", left: 9 }),
         ],
       }),
+    pull_request_file_diff: () => new Promise(() => {}),
   });
   const { container } = view();
   await screen.findByText(/Add things/);
@@ -280,8 +281,11 @@ test("opens and closes each file, showing what kind of change it is", async () =
   fireEvent.click(button(/empty\.txt/));
   expect(screen.getByText("No changes to the text.")).toBeTruthy();
   expect(button(/empty\.txt/).querySelector(".status")).toBeNull();
+  expect(calls("pull_request_file_diff")).toEqual([]);
   fireEvent.click(button(/cut\.txt/));
-  expect(button("Load diff")).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading diff" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Load diff" })).toBeNull();
+  expect(calls("pull_request_file_diff")).toEqual([{ cwd: "/src/widgets", number: 5, path: "cut.txt" }]);
   expect(container.querySelectorAll(".diff-body")).toHaveLength(0);
 });
 
@@ -309,11 +313,10 @@ test("a file with no lines drawn says when its diff cannot be loaded, and can tr
   const { container } = view();
   await screen.findByText(/Add things/);
   fireEvent.click(button(/big\.ts/));
-  fireEvent.click(button("Load diff"));
   expect(await screen.findByText("Could not load the diff: HTTP 502")).toBeTruthy();
   expect(container.querySelector(".diff-body")).toBeNull();
   handlers.pull_request_file_diff = () => ({ file: null });
-  fireEvent.click(button("Load diff"));
+  fireEvent.click(button("Try again"));
   expect(await screen.findByText("The pull request no longer changes this file.")).toBeTruthy();
 });
 
