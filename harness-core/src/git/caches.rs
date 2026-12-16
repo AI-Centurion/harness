@@ -14,6 +14,12 @@ fn caches_folder(root: &Path) -> PathBuf {
     root.parent().unwrap_or(root).join("caches")
 }
 
+/// The folder holding every slot's build caches, workers' and conversations' alike, under `home`: the folder a slot's
+/// `target` link leads to.
+pub fn caches_root(home: &Path) -> PathBuf {
+    caches_folder(&super::worker_pool(home))
+}
+
 /// The build cache of the slot `slot` of pool `root` for the repository whose main checkout is `main`, as
 /// `caches/wt-1/Users-will-workspace-harness`. None for a folder that is no slot, or a slot of the old pools of one
 /// repository each (`agent-<n>`).

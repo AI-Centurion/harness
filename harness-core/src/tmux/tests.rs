@@ -72,11 +72,17 @@ const STARTED: &str = "show-options -qv -t =harness-dev-assistant: @harness-assi
 const MARK: &str = "set-option -t =harness-dev-assistant: @harness-assistant-start start-2";
 const PANES: &str = "list-panes -s -t =harness-dev-assistant -F #{pane_id}";
 
+/// The line that gives session `session` the PATH of this test process, as `set_account` sends.
+fn path_line(session: &str) -> String {
+    format!("set-environment -t '={session}' PATH '{}'\n", std::env::var("PATH").unwrap())
+}
+
 /// The commands `set_account` sends for the assistant: the main login, no token.
 fn main_account() -> String {
     let set = "set-environment -t '=harness-dev-assistant'";
     format!(
-        "source-file - {set} HARNESS_ACCOUNT '@main'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\nset-environment -r -t '=harness-dev-assistant' CLAUDE_CODE_OAUTH_TOKEN\n{}",
+        "source-file - {set} HARNESS_ACCOUNT '@main'\n{}{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\nset-environment -r -t '=harness-dev-assistant' CLAUDE_CODE_OAUTH_TOKEN\n{}",
+        path_line("harness-dev-assistant"),
         no_deepseek("harness-dev-assistant")
     )
 }
