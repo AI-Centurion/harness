@@ -99,6 +99,7 @@ export const project = (over: Partial<Project> = {}): Project => ({
   dependabot_overrides: {},
   usage: null,
   queue: 0,
+  servers: [],
   ...over,
 });
 
@@ -170,6 +171,7 @@ export function panel(o: Opts = {}) {
         onRemoveProjectContext={cb.onRemoveProjectContext}
         onAddFile={cb.onAddFile}
         onRemoveFile={cb.onRemoveFile}
+        onStopServer={async () => null}
         onSettings={() => {}}
         onMetrics={() => {}}
         worktreePrsOnly={o.worktreePrsOnly ?? false}

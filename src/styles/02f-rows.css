@@ -31,18 +31,6 @@
   padding: 0;
 }
 
-/* A button that opens what an agent left running for you to look at, right after the row's name. */
-.preview {
-  flex: none;
-  padding: 0 4px;
-  line-height: 0;
-  color: var(--artifact);
-}
-
-.preview .icon {
-  padding: 0;
-}
-
 /* An agent row: its line, then the button that ends an agent right after the name, as in an artifact row.
    The row, not the line, carries the selected band, so it runs to the panel's edge. */
 .agent-row {

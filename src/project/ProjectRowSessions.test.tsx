@@ -63,21 +63,6 @@ test("a session row shows its state, its asking and unread dots, and whether it 
   expect(b.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("a session row shows a button for each preview it left running, which opens it without showing the row", async () => {
-  const rows: Row[] = [
-    { key: "a", session: session({ previews: ["http://127.0.0.1:8767"] }), tmux: null, cwds: [`/t${n}/r`] },
-    { key: "b", session: session({ name: "Other" }), tmux: null, cwds: [`/t${n}/r`] },
-    { key: "c", old: { path: `/t${n}/c`, tmux_session: null }, tmux: null, cwds: [] },
-  ];
-  const r = row({ selected: true, rows });
-  await settle();
-  const previews = [...document.querySelectorAll<HTMLButtonElement>(".row-line .preview")];
-  expect(previews.map((b) => b.title)).toEqual(["Left running for you to look at: http://127.0.0.1:8767"]);
-  fireEvent.click(screen.getByRole("button", { name: "Open http://127.0.0.1:8767" }));
-  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_url").map(([, a]) => a)).toEqual([{ url: "http://127.0.0.1:8767" }]);
-  expect(r.onView).not.toHaveBeenCalled();
-});
-
 test("a session row is not the one shown while the view is on one of its pull requests, files or artifacts", async () => {
   const rows: Row[] = [{ key: "a", session: session(), tmux: null, cwds: [`/t${n}/r`] }];
   const r = row({ selected: true, rows, view: { session: "a", pr: 1, cwd: `/t${n}/r` } });

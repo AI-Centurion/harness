@@ -2,7 +2,7 @@
 // address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to two of its chats.
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
-import { ACCOUNTS, compactedLog, makeItem, makePr, makeProject, makeSession } from "./fixtures";
+import { ACCOUNTS, compactedLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
@@ -39,7 +39,14 @@ const SITE = "/Users/me/workspace/marketing-site-with-a-very-long-folder-name";
 const API = "/Users/me/workspace/billing-api";
 
 const projects: Project[] = [
-  makeProject("harness", "Harness", { project_contexts: [{ path: HARNESS, tmux_session: null }], automatic: true, production: true, queue: 4, usage: [12, 30] }),
+  makeProject("harness", "Harness", {
+    project_contexts: [{ path: HARNESS, tmux_session: null }],
+    automatic: true,
+    production: true,
+    queue: 4,
+    usage: [12, 30],
+    servers: [makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767"), makeServer(2, "harness", "docs", "http://localhost:4321/", { running: false })],
+  }),
   makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {
     project_contexts: [{ path: SITE, tmux_session: null }],
     queue: 1,
@@ -91,7 +98,7 @@ const items: QueueItem[] = [
   item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
   item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
   item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
-  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal", agent_previews: ["http://127.0.0.1:8767"] }),
+  item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal" }),
   item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6" }),
   // On the DeepSeek account, so its message box turns images off.
   item({ project_id: "api", state: "talking", name: "invoice-rounding", description: "Talking about invoice rounding", agent_working: false, agent_name: "quiet-wren", worker_pane: "%7", worker_session_id: "sid-invoice-rounding", agent_kind: "terminal" }),
@@ -134,7 +141,7 @@ const trees: Record<string, Repo["worktrees"]> = {
 };
 
 const sessions: Session[] = [
-  makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api", previews: ["http://localhost:5173/"] }),
+  makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
 ];
 
 const logs = { "sid-dark-mode-toggle": compactedLog };

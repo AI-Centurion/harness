@@ -227,11 +227,12 @@ const ExternalIcon = () => (
   </Icon>
 );
 
-// A screen on a stand: something an agent left running for you to look at, such as a preview website.
-const MonitorIcon = () => (
+// Two stacked server units, each with its light: the servers agents left running for the user to look at.
+const ServerIcon = () => (
   <Icon>
-    <rect x="1.5" y="2" width="9" height="6" rx="1" />
-    <path d="M6 8v2M4 10.2h4" />
+    <rect x="1.5" y="1.5" width="9" height="4" rx="1" />
+    <rect x="1.5" y="6.5" width="9" height="4" rx="1" />
+    <path d="M3.5 3.5h.01M3.5 8.5h.01" />
   </Icon>
 );
 
@@ -315,4 +316,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };

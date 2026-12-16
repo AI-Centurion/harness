@@ -59,6 +59,7 @@ export const project = (over: Partial<Project> = {}): Project => ({
   dependabot_overrides: {},
   usage: null,
   queue: 0,
+  servers: [],
   ...over,
 });
 
@@ -73,7 +74,6 @@ export const session = (over: Partial<Session> = {}): Session => ({
   tmuxSession: null,
   tmuxPane: null,
   fable: false,
-  previews: [],
   ...over,
 });
 
@@ -89,6 +89,7 @@ export function row(over: Partial<Props> = {}) {
     onRemoveProjectContext: vi.fn(async (): Promise<string | null> => null),
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async (): Promise<string | null> => null),
+    onStopServer: vi.fn(async (): Promise<string | null> => null),
     onSettings: vi.fn(),
     onMetrics: vi.fn(),
     onToggleAutomatic: vi.fn(),

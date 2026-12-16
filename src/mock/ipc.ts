@@ -148,6 +148,7 @@ function answers(s: Scenario): Record<string, Answer> {
     queue_paused: (a) => !!s.projects.find((p) => p.id === a.project)?.paused,
     set_queue_paused: (a) => void (s.projects = s.projects.map((p) => (p.id === a.project ? { ...p, paused: a.on as boolean } : p))),
     reorder_projects: (a) => reorderProjects(s, a),
+    stop_server: (a) => void (s.projects = s.projects.map((p) => ({ ...p, servers: p.servers.filter((v) => v.id !== a.id) }))),
     queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
     queue_full_limits: (a) => fullLimits(s, a.project),
     swept_pull_requests: (a) => s.prs[a.cwd as string] ?? [],

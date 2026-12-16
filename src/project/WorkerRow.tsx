@@ -3,7 +3,6 @@ import { useRefocus, type Worker } from "../util";
 import { AgentIcon, ConversationIcon } from "../icons";
 import { AgentDot, Dot } from "../queue";
 import { AgentLine } from "./AgentLine";
-import { PreviewButtons } from "./PreviewButtons";
 import { EndWorkerButton } from "./EndWorkerButton";
 import { NameField } from "./NameField";
 
@@ -64,7 +63,6 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
         onDoubleClick={w.state === "talking" && onRenameWorker ? () => setRenaming(true) : undefined}
         lineRef={renameFocus.ref}
       />
-      <PreviewButtons urls={w.agent_previews} />
       {w.worker_pane && <EndWorkerButton w={w} onEnd={onEndWorker} />}
     </li>
   );

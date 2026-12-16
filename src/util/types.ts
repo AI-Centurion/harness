@@ -30,7 +30,13 @@ export type Project = {
   paused: boolean;
   // It is below the agent work line in the sidebar: none of its items start.
   below_line: boolean;
+  // The servers its agents started with `harness server`, each on its own copy of a working tree.
+  servers: Server[];
 };
+
+// A server an agent left running for the user to look at (servers.rs). `running` is false once its process has ended;
+// its folder stays until the user deletes it.
+export type Server = { id: number; project_id: string; name: string; url: string; pid: number; folder: string; started_at: string; running: boolean };
 
 // A saved account signs in to Claude with a token, or to DeepSeek with an API key.
 export type AccountKind = "claude" | "deepseek";
@@ -62,8 +68,6 @@ export type Session = {
   tmuxPane: string | null;
   fable: boolean;
   cold?: Cold | null;
-  // The addresses of what it left running in the background for you to look at (sessions.rs `BackgroundTasks`).
-  previews: string[];
 };
 
 // Set when a session has been idle longer than its prompt cache lasts (an hour) with more than 100,000 tokens of

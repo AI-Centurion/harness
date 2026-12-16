@@ -1,7 +1,6 @@
 import { baseName, type Row } from "../util";
 import { CopyAddressButton } from "./CopyAddressButton";
 import { AgentLine } from "./AgentLine";
-import { PreviewButtons } from "./PreviewButtons";
 import { SessionDots } from "./SessionDots";
 
 // A session row's name: its session's own, else its folder's, else its cloud session's.
@@ -44,7 +43,6 @@ export function SessionLine({
         expanded={session ? open : undefined}
         onSelect={onSelect}
       />
-      <PreviewButtons urls={session?.previews} />
       {row.old && <CopyAddressButton path={row.old.path} />}
     </div>
   );
