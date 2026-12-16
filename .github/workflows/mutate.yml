@@ -1,0 +1,193 @@
+name: Mutate
+
+# Runs mutator (github.com/unclebob/mutator) on the branch picked with --ref, for the deklonk skill. For example:
+#   gh workflow run mutate.yml --ref my-branch -f files=src/logPage.ts -f test-command="npx vitest run src/logPage.test.ts"
+# The reports and mutator's .metrics/ come back as the artifact mutator-results.
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Files to mutate, space-separated, as paths from the repository root
+        required: true
+        type: string
+      test-command:
+        description: Test command each mutant runs; empty runs the full suite
+        required: false
+        type: string
+        default: ""
+      lines:
+        description: Only mutate these lines, as 12,40 (a survivor check on one file)
+        required: false
+        type: string
+        default: ""
+      mutate-all:
+        description: Test again the mutants earlier runs on this branch killed
+        required: false
+        type: boolean
+        default: false
+      workers:
+        # Each worker builds its own copy of the project. On a Rust crate one per core ran out of memory on a laptop
+        # (#493), and the 16 GB runner has room for two such builds. Empty means one per core (nproc).
+        description: Mutants run at the same time; empty means one per core
+        required: false
+        type: string
+        default: "2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # mutator runs on the runner, so it is pinned to a commit, never a branch. It reads function names from crapper,
+  # which it expects cloned next to it.
+  MUTATOR_SHA: 264dc965fa79b60942018143e7e323b517635a69
+  CRAPPER_SHA: fdd0c01387e4211c74b23c2cdd11c06d90883838
+
+jobs:
+  mutate:
+    name: Mutate ${{ inputs.files }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      LINUX_PACKAGES: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # The same packages and apt cache as check.yml's rust job. This workflow only reads the cache.
+      - name: Name the apt cache
+        id: apt
+        run: echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$ImageOS-$ImageVersion-$(echo "$LINUX_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore the apt cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/apt-cache
+          key: ${{ steps.apt.outputs.key }}
+      - name: Install the Linux packages for Tauri and tmux
+        run: |
+          echo 'set man-db/auto-update false' | sudo debconf-communicate
+          sudo dpkg-reconfigure man-db
+          mkdir -p "$HOME/apt-cache"
+          sudo apt-get update
+          # shellcheck disable=SC2086 # one word per package
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-cache" $LINUX_PACKAGES
+      - run: npm ci
+      # Tauri reads ../dist while the Rust code compiles.
+      - run: npm run build
+      - name: Read the Rust version
+        id: rust
+        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # check.yml's cache, restored and never saved, so a mutation run does not change main's cache.
+      - name: Restore the Rust build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+      # mutator measures Rust coverage with cargo llvm-cov, and would otherwise build it from source.
+      - name: Install cargo-llvm-cov
+        if: contains(inputs.files, '.rs')
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-llvm-cov
+      - name: Install mutator
+        run: |
+          tools="$RUNNER_TEMP/mutation-tools"
+          for tool in mutator:"$MUTATOR_SHA" crapper:"$CRAPPER_SHA"; do
+            name="${tool%%:*}" sha="${tool#*:}"
+            git init -q "$tools/$name"
+            git -C "$tools/$name" fetch -q --depth 1 "https://github.com/unclebob/$name" "$sha"
+            git -C "$tools/$name" checkout -q FETCH_HEAD
+          done
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nexec "%s/mutator/mutator" "$@"\n' "$tools" > "$HOME/.local/bin/mutator"
+          chmod +x "$HOME/.local/bin/mutator"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # mutator's own first run would install the newest tree-sitter packages, and a newer language pack dropped
+          # the download() crapper calls. These are the versions mutator runs with on the machine.
+          python3 -m venv "$tools/mutator/.venv"
+          "$tools/mutator/.venv/bin/pip" install -q tree-sitter==0.27.0 tree-sitter-language-pack==1.25.2 -e "$tools/mutator"
+          "$HOME/.local/bin/mutator" --help > /dev/null
+      # mutator's record of killed mutants, from earlier runs on this branch. With it, a run without mutate-all tests
+      # only the survivors and the functions whose text changed. A cache entry cannot be overwritten, so each run saves
+      # a new one and the next run restores the newest.
+      - name: Restore mutator's record of earlier runs
+        uses: actions/cache/restore@v6
+        with:
+          path: .metrics
+          key: mutator-metrics-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: mutator-metrics-${{ github.ref_name }}-
+      # mutator runs from the repository root and runs each file's tests from the folder of its nearest package.json or
+      # Cargo.toml. Started in src-tauri, it would put its workers in src-tauri/target, inside the root's Cargo
+      # workspace, and cargo refuses to build them.
+      - name: Run mutator
+        id: mutate
+        env:
+          FILES: ${{ inputs.files }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          LINES: ${{ inputs.lines }}
+          MUTATE_ALL: ${{ inputs.mutate-all }}
+          WORKERS: ${{ inputs.workers }}
+        run: |
+          args=(--max-workers "${WORKERS:-$(nproc)}")
+          [ "$MUTATE_ALL" = true ] && args+=(--mutate-all)
+          [ -n "$LINES" ] && args+=(--lines "$LINES")
+          [ -n "$TEST_COMMAND" ] && args+=(--test-command "$TEST_COMMAND")
+          reports="$GITHUB_WORKSPACE/mutator-report"
+          mkdir -p "$reports"
+          {
+            echo "## mutator"
+            echo
+            echo "| File | Result | Killed | Survived | Uncovered |"
+            echo "| --- | --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          broken=0
+          for file in $FILES; do
+            report="$reports/$file.txt"
+            mkdir -p "$(dirname "$report")"
+            set +e
+            mutator "${args[@]}" "$file" 2>&1 | tee "$report"
+            code=${PIPESTATUS[0]}
+            set -e
+            # The report ends on a Total row: killed, survived, uncovered and sites.
+            read -r killed survived uncovered sites < <(awk '$1 == "Total" { print $2, $3, $4, $5 }' "$report") || true
+            # mutator exits 0 when every mutant was killed, 3 when one survived, 2 when the tests fail without a mutant.
+            # When the coverage run fails, mutator counts every line uncovered, runs nothing and still exits 0.
+            case $code in
+              0) result="every mutant killed" ;;
+              3) result="mutants survived" ;;
+              2) result="the tests fail without a mutant"; broken=1 ;;
+              *) result="mutator exited $code"; broken=1 ;;
+            esac
+            if [ "$code" = 0 ] && [ "${sites:-0}" != 0 ] && [ "$uncovered" = "$sites" ]; then
+              result="every line uncovered: the coverage run failed, or no test reaches the file"; broken=1
+            fi
+            echo "| \`$file\` | $result | ${killed:--} | ${survived:--} | ${uncovered:--} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          # Survivors are a result, read from the report; the run fails only when mutator could not test a file.
+          exit $broken
+      - name: Save mutator's record of this run
+        if: always() && steps.mutate.outcome != 'skipped'
+        uses: actions/cache/save@v6
+        with:
+          path: .metrics
+          key: mutator-metrics-${{ github.ref_name }}-${{ github.run_id }}
+      - name: Upload the reports
+        if: always() && steps.mutate.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutator-results
+          path: |
+            mutator-report/
+            .metrics/
+          include-hidden-files: true
+          if-no-files-found: error
