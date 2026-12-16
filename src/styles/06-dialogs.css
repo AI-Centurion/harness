@@ -740,6 +740,10 @@ dialog .image-empty {
   color: var(--error);
 }
 
+.update-waiting {
+  color: var(--muted);
+}
+
 .settings-open kbd {
   font: inherit;
 }

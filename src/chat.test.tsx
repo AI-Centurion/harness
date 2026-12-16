@@ -56,8 +56,12 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// `transcript_log`'s answer for a transcript with no lines.
+const EMPTY_LOG = { entries: [], start: 0, end: 0 };
 type Handler = (args: any) => unknown;
-function backend(handlers: Record<string, Handler> = {}) {
+// Each command answers from `handlers`, and a transcript with no lines by default. Unlisted commands resolve to undefined.
+function backend(over: Record<string, Handler> = {}) {
+  const handlers: Record<string, Handler> = { transcript_log: () => EMPTY_LOG, ...over };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => handlers[cmd]?.(args)) as typeof invoke);
 }
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
