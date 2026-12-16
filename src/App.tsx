@@ -18,6 +18,7 @@ import { type Swept, usePrSweep } from "./app/usePrSweep";
 import { useChatSwitch } from "./app/useChatSwitch";
 import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
+import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { isMac, Sidebar } from "./app/Sidebar";
 import { MainPane } from "./app/MainPane";
 import { QueuePane } from "./app/QueuePane";
@@ -115,6 +116,9 @@ export default function App() {
     if (selectedId) setAssistantShown(false);
   }, [selectedId]);
   const newFocus = useRefocus();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  // Read by the shortcut's listener, which is set up once.
+  const guestRef = useRef(false);
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
   const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall: callQueue, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, savedBrief: saved.brief, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
@@ -141,6 +145,11 @@ export default function App() {
         e.preventDefault();
         e.stopPropagation();
         setFindFocus((n) => n + 1);
+      }
+      if (e.key.toLowerCase() === "t" && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!setupLockedRef.current && !guestRef.current) setSwitcherOpen(true);
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -391,6 +400,7 @@ export default function App() {
   // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
   // chat (useChatSwitch).
   const guest = me.access === "guest";
+  guestRef.current = guest;
   const chatProjects = active.map((p) => ({ id: p.id, name: p.name }));
   const openChatProject = (id: string) => {
     setSelectedId(id);
@@ -511,6 +521,17 @@ export default function App() {
             return ok;
           }}
           onClose={() => setArchiveItem(null)}
+        />
+      )}
+      {switcherOpen && (
+        <ProjectSwitcher
+          projects={active}
+          currentId={selectedId}
+          onPick={(id) => {
+            openChatProject(id);
+            if (phone) closeNav();
+          }}
+          onClose={() => setSwitcherOpen(false)}
         />
       )}
       {findFocus > 0 && <FindBar focus={findFocus} onClose={() => setFindFocus(0)} />}
