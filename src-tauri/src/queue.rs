@@ -1228,12 +1228,18 @@ fn step(app: &AppHandle) -> Result<(), String> {
 const MEMORY_SHORT: &str = "Memory is short";
 
 /// macOS's memory pressure level (`sysctl kern.memorystatus_vm_pressure_level`): 1 normal, 2 warning, 4 critical. 1 when
-/// it cannot be read.
+/// it cannot be read, and on any other system.
+#[cfg(target_os = "macos")]
 fn memory_pressure() -> u32 {
     let mut level: u32 = 0;
     let mut size = std::mem::size_of::<u32>();
     let read = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut u32).cast(), &mut size, std::ptr::null_mut(), 0) };
     if read == 0 { level } else { 1 }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn memory_pressure() -> u32 {
+    1
 }
 
 /// Whether memory pressure `level` is at warning or critical, when no new worker starts.
