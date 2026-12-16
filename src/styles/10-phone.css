@@ -355,13 +355,6 @@ dialog.zoom.full img {
   color: #fff;
 }
 
-/* An item waiting for a working tree (util.tsx `SadPanda`). */
-.sad-panda {
-  flex: none;
-  vertical-align: -3px;
-  margin-right: 4px;
-}
-
 .waiting-tree {
   display: flex;
   align-items: center;

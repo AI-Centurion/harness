@@ -37,6 +37,13 @@ test("answers one project's queue and how many items are working", async () => {
   expect(await send("queue_working_limit")).toEqual([working, 4]);
 });
 
+test("fills every limit for a project with an item that could start, and none for one without", async () => {
+  expect(await send("queue_full_limits", { project: "harness" })).toEqual({ agents: [4, 4], wip: [1, 1], trees: [4, 4] });
+  // site's only item is working; empty has none.
+  expect(await send("queue_full_limits", { project: "site" })).toEqual({ agents: null, wip: null, trees: null });
+  expect(await mockBackEnd(scenarioFrom("?scenario=empty"))("queue_full_limits", { project: "harness" })).toEqual({ agents: null, wip: null, trees: null });
+});
+
 test("answers a folder's pull requests and working trees, and none for a folder without", async () => {
   expect(await send("pull_requests", { cwd: HARNESS })).toBe(busy.prs[HARNESS]);
   expect(await send("swept_pull_requests", { cwd: HARNESS })).toBe(busy.prs[HARNESS]);

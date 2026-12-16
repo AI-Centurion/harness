@@ -219,6 +219,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("queue_paused", Read),
     ("queue_tool_counts", Read),
     ("queue_working_limit", Read),
+    ("queue_full_limits", Read),
     ("raw_prompt", Read),
     ("read_attachment", Read),
     // Saves an image someone adds to a message, chat messages included, so guests may too; remote.rs `attach` runs it

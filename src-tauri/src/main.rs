@@ -454,6 +454,7 @@ fn main() {
             commands::queue::queue_paused,
             commands::queue::set_queue_paused,
             commands::queue::queue_working_limit,
+            commands::queue::queue_full_limits,
             commands::queue::set_queue_working_limit,
             commands::queue::add_queue_item,
             commands::queue::confirm_queue_item,

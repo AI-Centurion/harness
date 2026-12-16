@@ -88,6 +88,13 @@ function thresholds(s: Scenario, set: Map<string, number>) {
   return Object.fromEntries(names.map((n) => [n, set.get(n) ?? 95]));
 }
 
+// The limits that are full for project `project` (queue.rs `full_limits`): every one, while it has a queued item that
+// could start, so the Next heading shows each sad panda; none otherwise.
+function fullLimits(s: Scenario, project: unknown) {
+  const waits = s.items.some((i) => i.project_id === project && i.state === "queued" && !i.paused && !i.overnight);
+  return waits ? { agents: [4, 4], wip: [1, 1], trees: [4, 4] } : { agents: null, wip: null, trees: null };
+}
+
 function answers(s: Scenario): Record<string, Answer> {
   const nothing = () => null;
   const none = () => [];
@@ -103,6 +110,7 @@ function answers(s: Scenario): Record<string, Answer> {
     queue_ahead: nothing,
     queue_paused: () => false,
     queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
+    queue_full_limits: (a) => fullLimits(s, a.project),
     swept_pull_requests: (a) => s.prs[a.cwd as string] ?? [],
     pull_requests: (a) => s.prs[a.cwd as string] ?? [],
     git_repo: (a) => ({ worktrees: s.trees[a.cwd as string] ?? [{ path: a.cwd, branch: "main" }], branches: [{ name: "main" }] }),

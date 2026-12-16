@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke } from "./transport";
 import { DictatedTextarea } from "./dictation";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type FullLimits, hasWorker, itemTitle, MODELS, type PandaMark, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { PauseIcon, PlayIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
@@ -274,11 +274,6 @@ function QueuePrLink({ item, onPr }: { item: QueueItem; onPr: (number: number, c
 // An item that asks the user something: its agent asks, or the triager has questions.
 const asksUser = (item: QueueItem) => item.agent_asking || item.state === "clarify";
 
-// The mark before a row's or tile's text: a panda where it waits for a working tree.
-function ItemDots({ item }: { item: QueueItem }) {
-  return <>{item.waiting && <SadPanda reason={item.waiting} />}</>;
-}
-
 // The orbs left of a card's border: red where it waits on the user, blue where it is unread. A card with neither has no
 // gutter, so it sits further left.
 function ItemOrbs({ item, unread }: { item: QueueItem; unread: Set<string> }) {
@@ -301,7 +296,6 @@ function ItemStateLine({ item }: { item: QueueItem }) {
   const triaging = item.state === "triaging";
   return (
     <div className="queue-state">
-      <ItemDots item={item} />
       T{item.id}{" "}
       {(triaging || item.starting) && <span className="spinner" aria-hidden="true" />}
       {stateLabel(item)}
@@ -565,7 +559,6 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
         <ItemOrbs item={item} unread={env.unread} />
-        <ItemDots item={item} />
         <span className="muted">T{item.id}</span>{" "}
         {itemTitle(item)}
       </li>
@@ -731,10 +724,31 @@ export function Fold({ open, id, children }: { open: boolean; id?: string; child
   );
 }
 
-// A section's heading, coloured by its class; while Archive is open, the only thing the section shows, and a button
-// that closes Archive.
-function SectionHeading({ label, dot, archive, onClose }: { label: string; dot: "clarify" | "working" | "review" | "unread"; archive: boolean; onClose: () => void }) {
-  return <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={onClose}>{label}</button> : label}</h3>;
+// A section's heading, coloured by its class, with `marks` after its label; while Archive is open, the only thing the
+// section shows, and a button that closes Archive.
+function SectionHeading({ label, dot, archive, onClose, marks }: { label: string; dot: "clarify" | "working" | "review" | "unread"; archive: boolean; onClose: () => void; marks?: ReactNode }) {
+  return (
+    <h3 className={`queue-heading-${dot}`}>
+      {archive ? <button onClick={onClose}>{label}</button> : label}
+      {marks}
+    </h3>
+  );
+}
+
+// Each limit's sad panda: its mark, and its hover text from the number allowed.
+const LIMIT_PANDAS: [keyof FullLimits, PandaMark, (n: number) => string][] = [
+  ["agents", "robot", (n) => `All ${n} workers busy`],
+  ["wip", "wip", (n) => `All ${n} of this project's workers busy`],
+  ["trees", "folder", (n) => `All ${n} working trees in use`],
+];
+
+// One sad panda for each limit that is full while an item in Next waits to start.
+function LimitPandas({ full }: { full: FullLimits | null }) {
+  const pandas = LIMIT_PANDAS.flatMap(([key, mark, title]) => {
+    const limit = full?.[key];
+    return limit ? [<SadPanda key={key} mark={mark} title={title(limit[1])} />] : [];
+  });
+  return pandas.length > 0 ? <span className="queue-pandas">{pandas}</span> : null;
 }
 
 function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: string; archive: boolean; env: RowContext }) {
@@ -749,12 +763,12 @@ function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: st
   );
 }
 
-// A section that takes a drop, Next or Overnight, and its rows.
-function DropSection({ to, label, section, drag, archive, onClose, env }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
+// A section that takes a drop, Next or Overnight, and its rows; `marks` go after its heading's label.
+function DropSection({ to, label, section, drag, archive, onClose, env, marks }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext; marks?: ReactNode }) {
   const drop = drag?.to === to && drag.before === null;
   return (
     <section className={drop ? "queue-section drop" : "queue-section"} data-to={to}>
-      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} />
+      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} marks={marks} />
       {section.length > 0 && <ItemList section={section} to={to} archive={archive} env={env} />}
     </section>
   );
@@ -903,6 +917,7 @@ function QueueColumn({
   ahead,
   paused,
   limit,
+  full,
   call,
   busy,
   added,
@@ -939,6 +954,8 @@ function QueueColumn({
   paused: boolean;
   // How many items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
   limit: [number, number] | null;
+  // The limits that keep this project's queued items from starting, each shown as a sad panda on Next's heading.
+  full: FullLimits | null;
   call: QueueCall;
   // The commands running on the items and the project, whose buttons are disabled meanwhile.
   busy: QueueBusy;
@@ -980,7 +997,7 @@ function QueueColumn({
       <QueueNotices paused={paused} ahead={ahead} error={error} />
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
       <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
-      <DropSection to="next" label="Next" section={next} drag={drag} {...sectionProps} />
+      <DropSection to="next" label="Next" section={next} drag={drag} marks={<LimitPandas full={full} />} {...sectionProps} />
       <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
       <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...sectionProps} />
       <section className="queue-section queue-archive">

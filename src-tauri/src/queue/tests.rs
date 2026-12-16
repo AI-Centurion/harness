@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks, full_limits, worker_trees_in_use, Allowed, FullLimits};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -1442,4 +1442,92 @@ fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own
         let new = QueueItem { kind: kind.map(str::to_string), ..Default::default() };
         assert!(matches!(worker_checkout(&new, "b"), crate::git::Checkout::Branch("b")), "{kind:?}");
     }
+}
+
+/// A queued item of project `project`, changed by `set`.
+fn queued_with(id: i64, project: &str, set: impl FnOnce(&mut QueueItem)) -> QueueItem {
+    let mut i = item(id, project, "queued");
+    set(&mut i);
+    i
+}
+
+const ROOMY: Allowed = Allowed { agents: 4, wip: 2, trees: 4 };
+
+#[test]
+fn no_limit_is_full_while_there_is_room() {
+    let items = vec![item(1, "a", "working"), item(2, "a", "queued")];
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Ok(3)), Ok(FullLimits::default()));
+}
+
+#[test]
+fn every_worker_busy_fills_the_agents_limit() {
+    let items = vec![item(1, "a", "working"), item(2, "b", "working"), item(3, "b", "checks"), item(4, "a", "queued")];
+    let two = Allowed { agents: 2, ..ROOMY };
+    // Workers waiting on their checks take no place.
+    assert_eq!(full_limits(&items, "a", false, &two, &|| Ok(0)), Ok(FullLimits { agents: Some((2, 2)), ..Default::default() }));
+}
+
+#[test]
+fn this_project_s_workers_fill_its_work_in_progress_limit() {
+    let items = vec![item(1, "a", "working"), item(2, "a", "working"), item(3, "b", "working"), item(4, "a", "queued")];
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Ok(0)), Ok(FullLimits { wip: Some((2, 2)), ..Default::default() }));
+    // Another project's workers do not count toward it.
+    let b = vec![item(1, "a", "working"), item(2, "a", "working"), item(4, "b", "queued")];
+    assert_eq!(full_limits(&b, "b", false, &ROOMY, &|| Ok(0)), Ok(FullLimits::default()));
+}
+
+#[test]
+fn every_queue_working_tree_in_use_fills_the_trees_limit() {
+    let items = vec![item(1, "a", "queued")];
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Ok(4)), Ok(FullLimits { trees: Some((4, 4)), ..Default::default() }));
+    // A pool that cannot be read is an error.
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Err("no lsof".into())), Err("no lsof".into()));
+}
+
+#[test]
+fn no_limit_shows_full_unless_an_item_could_start() {
+    let none = Allowed { agents: 0, wip: 0, trees: 0 };
+    let full = FullLimits { agents: Some((0, 0)), wip: Some((0, 0)), trees: Some((0, 0)) };
+    assert_eq!(full_limits(&[item(1, "a", "queued")], "a", false, &none, &|| Ok(0)), Ok(full));
+    let not_waiting = [
+        item(1, "a", "triaging"),
+        item(2, "b", "queued"),
+        queued_with(3, "a", |i| i.paused = true),
+        queued_with(4, "a", |i| i.overnight = true),
+        queued_with(5, "a", |i| i.kind = Some("merged".into())),
+    ];
+    for i in not_waiting {
+        assert_eq!(full_limits(&[i.clone()], "a", false, &none, &|| panic!("the pool is read only when an item waits")), Ok(FullLimits::default()), "{}", i.id);
+    }
+    // A paused queue starts nothing, so nothing waits on a limit.
+    assert_eq!(full_limits(&[item(1, "a", "queued")], "a", true, &none, &|| Ok(0)), Ok(FullLimits::default()));
+}
+
+#[test]
+fn only_the_queue_workers_pool_counts_toward_the_trees_in_use() {
+    let home = std::env::temp_dir().join(format!("harness-queue-test-{}-trees-in-use", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let (workers, conversations) = (crate::git::worker_pool(&home), crate::git::conversation_pool(&home));
+    let repo = home.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    queue_git(&repo, &["init", "-q"]);
+    queue_git(&repo, &["commit", "-q", "--allow-empty", "-m", "a"]);
+    let slot = |root: &Path, name: &str, branch: &str| {
+        let path = root.join(name);
+        queue_git(&repo, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
+        path.to_string_lossy().into_owned()
+    };
+    let holding = |id: i64, state: &str, tree: String| QueueItem { worktree: Some(tree), ..item(id, "a", state) };
+    let items = vec![
+        holding(1, "working", slot(&workers, "wt-1-odd-yak", "one")),
+        holding(2, "review", slot(&workers, "wt-2-shy-owl", "two")),
+        holding(3, "talking", slot(&conversations, "wtc-1-dopey-cat", "three")),
+    ];
+    // A free slot, clean and on a branch, is not in use.
+    slot(&workers, "wt-3", "free");
+    assert_eq!(worker_trees_in_use(&home, &items), Ok(2));
+    // Uncommitted files keep a slot in use, as they do for a take.
+    std::fs::write(workers.join("wt-3").join("draft.txt"), "x").unwrap();
+    assert_eq!(worker_trees_in_use(&home, &items), Ok(3));
+    let _ = std::fs::remove_dir_all(&home);
 }

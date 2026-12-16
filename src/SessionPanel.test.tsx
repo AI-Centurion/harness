@@ -24,6 +24,7 @@ function backend(handlers: Record<string, Handler> = {}) {
     queue_ahead: () => null,
     queue_paused: () => false,
     queue_working_limit: () => [1, 4],
+    queue_full_limits: () => ({ agents: null, wip: null, trees: null }),
     ...handlers,
   };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => all[cmd]?.(args)) as typeof invoke);
@@ -316,7 +317,7 @@ test("a count of pull requests alone stays steady red", async () => {
   expect(document.querySelector(".waiting")!.className).toBe("waiting");
 });
 
-test("agents on a pull request's branch show their step under the row, and an idle agent shows a waiting mark", async () => {
+test("agents on a pull request's branch show their step under the row, an idle agent shows a waiting mark, and a wait for a working tree shows none", async () => {
   backend({
     pull_requests: () => [
       pr(1, { checks: { state: "passed", failing: [] } }),
@@ -345,7 +346,7 @@ test("agents on a pull request's branch show their step under the row, and an id
   expect(status("#3 b3")).toBeNull();
   expect(marks("#4 b4")).toEqual([]);
   expect(status("#4 b4")).toBe("Working…");
-  expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42", "Waiting for a working tree"]);
+  expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42"]);
   expect(status("#5 b5")).toBe("Working…");
 });
 
@@ -698,7 +699,7 @@ test("Agents lists running workers with their state, marks and end buttons", asy
   expect(screen.getByText("Editing files")).toBeTruthy();
   expect(lineMarks("Worker 2")).toEqual(["Chat", "Waiting for your reply"]);
   expect(lineMarks("Worker 3")).toEqual(["Worker", "Waiting for checks"]);
-  expect(lineMarks("Worker 4")).toEqual(["Waiting for you", "Worker", "Waiting for a working tree"]);
+  expect(lineMarks("Worker 4")).toEqual(["Waiting for you", "Worker", "Waiting for your reply"]);
   expect(lineMarks("Worker 5")).toEqual(["Unread", "Worker", "Waiting"]);
   expect(line("Worker 3").getAttribute("aria-current")).toBe("true");
   expect(line("Worker 1").getAttribute("aria-current")).toBeNull();

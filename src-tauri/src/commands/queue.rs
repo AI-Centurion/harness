@@ -95,6 +95,12 @@ pub(crate) fn queue_working_limit(db: State<Db>, project: String) -> Result<(usi
     })
 }
 
+/// The limits that keep project `project`'s waiting items from starting (see queue::full_limits).
+#[tauri::command]
+pub(crate) async fn queue_full_limits(app: AppHandle, project: String) -> Result<queue::FullLimits, String> {
+    tauri::async_runtime::spawn_blocking(move || queue::queue_full_limits(&app, &project)).await.map_err(|e| e.to_string())?
+}
+
 /// Caps how many of project `project`'s queue items are worked on at a time; lowering it stops new starts, running
 /// workers carry on.
 #[tauri::command(async)]

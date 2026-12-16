@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isRemote, poll } from "../transport";
-import { type Cold, coldAsk, coldListeners, coldNote, itemTitle, type Persona, phoneLayout, type Project, type Row, SadPanda, type Session, type SetupCheck, SIDEBAR_BREAKS, type View } from "../util";
+import { type Cold, coldAsk, coldListeners, coldNote, itemTitle, type Persona, phoneLayout, type Project, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, type View } from "../util";
 import { isMac } from "./Sidebar";
 import { PlusIcon, QueueIcon, SidebarIcon, TalkIcon } from "../icons";
 import { SessionTerminal } from "../terminal";
@@ -327,7 +327,7 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
         <>
           {openWorker.waiting && (
             <p className="waiting-tree">
-              <SadPanda reason={openWorker.waiting} /> Waiting for a working tree: {openWorker.waiting}
+              Waiting for a working tree: {openWorker.waiting}
             </p>
           )}
           <LogView

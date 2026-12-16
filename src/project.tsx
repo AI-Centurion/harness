@@ -3,7 +3,7 @@ import { invoke, isRemote, shown, UNREACHABLE } from "./transport";
 import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
-import { baseName, cachePrs, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, SadPanda, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
+import { baseName, cachePrs, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
 import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
@@ -734,19 +734,15 @@ function PrMark({ p, agents, gap }: { p: FolderPr; agents: AgentWork[]; gap: boo
 }
 
 const findYesVerdict = (verdicts: Verdicts, p: FolderPr) => verdicts.find((v) => v.yes && v.folder === p.cwd && v.number === p.number && v.head === p.headRefOid);
-// Its item's wait: a checks item brought back while every working tree was held.
-const findItemWait = (workers: Worker[], p: FolderPr) => workers.find((w) => w.branch === p.headRefName && w.waiting)?.waiting;
 
 // The marks after a pull request's title.
 function PrBadges({ p, workers, verdicts, commented }: { p: FolderPr; workers: Worker[]; verdicts: Verdicts; commented: boolean }) {
   const verdict = findYesVerdict(verdicts, p);
   const deklonk = deklonkOn(workers, p.headRefName);
-  const waiting = findItemWait(workers, p);
   return (
     <>
       {verdict && <RobotHead title={`Would merge by itself: ${verdict.reason}`} />}
       {deklonk && <DeklonkMark item={deklonk} />}
-      {waiting && <SadPanda reason={waiting} />}
       {p.reviewer && <ReviewIcon />}
       {commented && <CommentIcon />}
     </>
@@ -1093,7 +1089,6 @@ function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker 
         intent={w.step ?? undefined}
         working={w.agent_working}
         kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
-        mark={w.waiting ? <SadPanda reason={w.waiting} /> : undefined}
         waiting={!w.agent_working}
         waitingLabel={describeWorkerWait(w)}
         dot={<><AgentDot asking={w.agent_asking} blocked={w.agent_blocked} />{unread && <Dot kind="unread" />}</>}

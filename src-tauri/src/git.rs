@@ -1677,6 +1677,11 @@ fn pool_holders(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Result<(
     Ok((slots, holders))
 }
 
+/// How many slots of pool `root` are not free, by the same test a take uses (`busy`).
+pub fn slots_in_use(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Result<usize, String> {
+    Ok(pool_holders(root, held)?.1.iter().flatten().count())
+}
+
 /// Why a take waits when every slot is held, naming who or what holds each (`holders`, from `busy`).
 fn all_in_use(holders: &[Option<String>]) -> String {
     let names: Vec<&str> = holders.iter().flatten().map(String::as_str).collect();
