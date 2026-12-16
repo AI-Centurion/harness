@@ -26,9 +26,12 @@ pub(super) fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry
     blocks.enumerate().filter_map(|(i, b)| show_block(v, i, b, results)).collect()
 }
 
-/// The messages in `content` of user or queued_command record `v`, one entry each.
+/// The messages in `content` of user or queued_command record `v`, one entry each. Of the text Claude Code writes
+/// itself (`isMeta`: skill bodies, image notes) only a pasted picture's path is kept, for the log to show the picture.
 pub(super) fn list_prompts(v: &Value, content: &Value) -> Vec<Entry> {
-    read_texts(content).filter_map(message).enumerate().map(|(i, kind)| make_entry(v, make_key(v, i), kind)).collect()
+    let typed = |text: &&str| v["isMeta"] != true || text.starts_with(PASTED_IMAGE);
+    let kinds = read_texts(content).filter(typed).filter_map(message);
+    kinds.enumerate().map(|(i, kind)| make_entry(v, make_key(v, i), kind)).collect()
 }
 
 /// Content block `b`, the `i`th of assistant record `v`, as an entry: its text, or its tool call with the call's
