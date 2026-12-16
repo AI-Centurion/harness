@@ -2,6 +2,7 @@
 //! app with only /usr/bin:/bin:/usr/sbin:/sbin, so `tmux`, `gh`, `claude`, `cargo` or `node` would not be found, and
 //! the agents' shells, which take their PATH from the app, could not run them either. No Tauri.
 
+use harness_core::search_path::with_dir;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -29,13 +30,8 @@ pub fn fix() {
 /// Node, say) come first. A tool's folder is added even when the shell succeeded: rustup's installer adds
 /// `~/.cargo/bin` only to profiles the user may have replaced since.
 fn resolve(current: String, login: Option<String>, home: &Path) -> String {
-    let mut path = login.unwrap_or(current);
-    for dir in install_dirs().into_iter().chain(tool_dirs(home)) {
-        if !path.split(':').any(|d| d == dir) && Path::new(&dir).is_dir() {
-            path = if path.is_empty() { dir } else { format!("{path}:{dir}") };
-        }
-    }
-    path
+    let dirs = install_dirs().into_iter().chain(tool_dirs(home));
+    dirs.filter(|d| Path::new(d).is_dir()).fold(login.unwrap_or(current), |path, dir| with_dir(&path, &dir))
 }
 
 /// Where Homebrew (Apple Silicon, then Intel) and Claude Code's own installer put their programs.
