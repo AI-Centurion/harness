@@ -276,6 +276,11 @@ dialog .image-empty {
   margin-top: 12px;
 }
 
+/* The build caches' sizes, apart from the working trees' description above them. */
+.build-caches {
+  margin-top: 6px;
+}
+
 /* Each section under the rows above it: a rule, then its heading. */
 .accounts {
   margin-top: 16px;
