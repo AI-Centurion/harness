@@ -1,11 +1,9 @@
 name: Mutate
 
 # Runs mutator (github.com/unclebob/mutator) on the branch picked with --ref, for the deklonk skill. For example:
-#   gh workflow run mutate.yml --ref my-branch -f files=src/waiting.ts -f test-command='npx vitest run src/waiting.test.ts'
+#   gh workflow run mutate.yml --ref my-branch -f files=src/logPage.ts -f test-command="npx vitest run src/logPage.test.ts"
 # The reports and mutator's .metrics/ come back as the artifact mutator-results.
 on:
-  push:
-    branches: [mutation-testing-on-actions]
   workflow_dispatch:
     inputs:
       files:
@@ -50,7 +48,7 @@ env:
 
 jobs:
   mutate:
-    name: Mutate ${{ (inputs.files || 'src-tauri/src/shell_path.rs') }}
+    name: Mutate ${{ inputs.files }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -77,6 +75,7 @@ jobs:
           sudo dpkg-reconfigure man-db
           mkdir -p "$HOME/apt-cache"
           sudo apt-get update
+          # shellcheck disable=SC2086 # one word per package
           sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-cache" $LINUX_PACKAGES
       - run: npm ci
       # Tauri reads ../dist while the Rust code compiles.
@@ -96,7 +95,7 @@ jobs:
           restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
       # mutator measures Rust coverage with cargo llvm-cov, and would otherwise build it from source.
       - name: Install cargo-llvm-cov
-        if: contains((inputs.files || 'src-tauri/src/shell_path.rs'), '.rs')
+        if: contains(inputs.files, '.rs')
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
@@ -133,11 +132,11 @@ jobs:
       - name: Run mutator
         id: mutate
         env:
-          FILES: ${{ (inputs.files || 'src-tauri/src/shell_path.rs') }}
-          TEST_COMMAND: ${{ (inputs.test-command || 'cargo test shell_path::') }}
-          LINES: ${{ (inputs.lines || '') }}
-          MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
-          WORKERS: ${{ (inputs.workers || '2') }}
+          FILES: ${{ inputs.files }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          LINES: ${{ inputs.lines }}
+          MUTATE_ALL: ${{ inputs.mutate-all }}
+          WORKERS: ${{ inputs.workers }}
         run: |
           args=(--max-workers "${WORKERS:-$(nproc)}")
           [ "$MUTATE_ALL" = true ] && args+=(--mutate-all)
