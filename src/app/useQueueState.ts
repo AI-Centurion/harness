@@ -11,7 +11,7 @@ import type { Ahead } from "../queue";
 // shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
 const OPEN_KEY = "openDialogs";
 // tab: the Add project context dialog's open tab.
-export type Open = { dialog: { kind: "contexts" | "file" | "connect" | "cloud" | "settings" | "delete" | "archive"; id: string; tab?: ContextTab } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
+export type Open = { dialog: { kind: "contexts" | "file" | "settings" | "delete" | "archive"; id: string; tab?: ContextTab } | null; settings: boolean; pair: boolean; newItem: "item" | "talk" | null; archived: boolean; queue: boolean };
 export function readOpen(): Open {
   const none: Open = { dialog: null, settings: false, pair: false, newItem: null, archived: false, queue: false };
   try {

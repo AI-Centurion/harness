@@ -2095,8 +2095,8 @@ function SessionRow({ row, open, onHide, ...shared }: SharedRowProps & { row: Ro
   );
 }
 
-// What shows under a project's row: the error of its last action, then a note.
-function RowNotes({ errorId, error, note }: { errorId: string; error: string | null; note: { message: string; error?: true } | null }) {
+// What shows under a project's row: the error of its last action.
+function RowNotes({ errorId, error }: { errorId: string; error: string | null }) {
   return (
     <>
       {error && (
@@ -2104,7 +2104,6 @@ function RowNotes({ errorId, error, note }: { errorId: string; error: string | n
           {error}
         </p>
       )}
-      {note && <p className={note.error ? "error" : "muted"}>{note.message}</p>}
     </>
   );
 }
@@ -2123,7 +2122,6 @@ function ProjectRow({
   onRemoveProjectContext,
   onAddFile,
   onRemoveFile,
-  onConnect,
   onSettings,
   onMetrics,
   worktreePrsOnly,
@@ -2137,7 +2135,6 @@ function ProjectRow({
   onView,
   onPrs,
   prHere,
-  note,
   workers,
   agentCount = 0,
   openWorker,
@@ -2160,7 +2157,6 @@ function ProjectRow({
   onRenameWorker?: RenameWorker;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   prHere: SharedRowProps["prHere"];
-  note: { message: string; error?: true } | null;
   project: Project;
   selected: boolean;
   rows: Row[];
@@ -2177,7 +2173,6 @@ function ProjectRow({
   onRemoveProjectContext: (path: string) => Promise<string | null>;
   onAddFile: () => void;
   onRemoveFile: (path: string) => Promise<string | null>;
-  onConnect: () => void;
   onSettings: () => void;
   onMetrics: () => void;
   worktreePrsOnly: boolean;
@@ -2208,13 +2203,6 @@ function ProjectRow({
   }
 
   const actions: [string, () => void][] = [
-    [
-      "Add Remote Control session…",
-      () => {
-        onSelect();
-        onConnect();
-      },
-    ],
     ["Metrics…", onMetrics],
     ["Project settings…", onSettings],
     ["Archive", () => void showActionError(onArchive())],
@@ -2302,7 +2290,7 @@ function ProjectRow({
           onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}
         />
       )}
-      <RowNotes errorId={errorId} error={error} note={note} />
+      <RowNotes errorId={errorId} error={error} />
     </li>
   );
 }
