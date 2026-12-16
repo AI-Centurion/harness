@@ -143,6 +143,27 @@
   white-space: pre-wrap;
 }
 
+.brief-ticket.editable {
+  cursor: text;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.brief-ticket.editable:hover,
+.brief-ticket.editable:focus-visible {
+  background: var(--hover);
+}
+
+.brief-ticket-edit textarea {
+  min-height: 240px;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.brief-ticket-edit .brief-actions {
+  margin: 4px 0 0;
+}
+
 .brief-history {
   margin-top: 16px;
 }

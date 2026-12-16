@@ -279,3 +279,110 @@ fn move_item_reports_a_database_it_cannot_read_or_write() {
     with_db(&db, |c| c.execute_batch("CREATE TRIGGER refuse BEFORE UPDATE ON queue_items BEGIN SELECT RAISE(ABORT, 'refused'); END;").map_err(|e| e.to_string())).unwrap();
     assert_eq!(with_db(&db, |c| queue::move_item(c, id, &other, None)), Err("Database error: refused".into()));
 }
+
+// record_brief_edit: the user's own brief, saved before its triager starts.
+
+/// A brief file path in a folder of its own that does not exist yet; removed with the folder when the test ends.
+struct BriefFile(std::path::PathBuf);
+
+impl BriefFile {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("harness-brief-{name}-{}", uuid::Uuid::new_v4()));
+        BriefFile(dir.join("7.md"))
+    }
+    fn read(&self) -> String {
+        std::fs::read_to_string(&self.0).unwrap()
+    }
+}
+
+impl Drop for BriefFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
+    }
+}
+
+/// A queued item whose brief file at `file` holds `old`; its id.
+fn queued_with_brief(db: &Db, project: &str, file: &BriefFile, old: &str) -> i64 {
+    let (id, _) = record_add(db, project, "Fix it", &[], false).unwrap();
+    set_state(db, id, "queued");
+    std::fs::create_dir_all(file.0.parent().unwrap()).unwrap();
+    std::fs::write(&file.0, old).unwrap();
+    id
+}
+
+#[test]
+fn a_brief_edit_saves_the_text_and_sends_the_item_to_triage_marked_edited() {
+    let (db, project) = memory_db();
+    let file = BriefFile::new("edit");
+    let id = queued_with_brief(&db, &project, &file, "## Approach\nOld plan\n");
+    let session = record_brief_edit(&db, &file.0, id, "  ## Approach\nNew plan \n").unwrap();
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.triager_session_id.as_deref(), it.brief_edited), ("triaging", Some(session.as_str()), true));
+    assert_eq!(file.read(), "## Approach\nNew plan\n");
+    assert_eq!(events(&db, id, "note"), ["Brief before it was edited:\n\n## Approach\nOld plan"]);
+    assert_eq!(events(&db, id, "action"), ["add", "edited brief"]);
+}
+
+#[test]
+fn a_brief_edit_makes_the_folder_of_a_first_brief() {
+    let (db, project) = memory_db();
+    let file = BriefFile::new("first");
+    let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
+    set_state(&db, id, "failed");
+    record_brief_edit(&db, &file.0, id, "Plan").unwrap();
+    assert_eq!(file.read(), "Plan\n");
+    assert_eq!(events(&db, id, "note"), ["Brief before it was edited:\n\n"]);
+}
+
+#[test]
+fn an_empty_brief_edit_writes_nothing() {
+    let (db, project) = memory_db();
+    let file = BriefFile::new("empty");
+    let id = queued_with_brief(&db, &project, &file, "Old plan");
+    assert_eq!(record_brief_edit(&db, &file.0, id, " \n").unwrap_err(), "Write the ticket.");
+    assert_eq!((item(&db, id).state.as_str(), file.read().as_str()), ("queued", "Old plan"));
+    assert_eq!(events(&db, id, "action"), ["add"]);
+}
+
+#[test]
+fn a_brief_edit_refuses_an_item_a_worker_has_taken() {
+    let (db, project) = memory_db();
+    let file = BriefFile::new("taken");
+    let id = queued_with_brief(&db, &project, &file, "Old plan");
+    set_state(&db, id, "working");
+    let refused = record_brief_edit(&db, &file.0, id, "New plan").unwrap_err();
+    assert_eq!(refused, format!("Task {id} has been taken by a worker, so its ticket can't change. Add a note instead."));
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.brief_edited, file.read().as_str()), ("working", false, "Old plan"));
+    assert_eq!(events(&db, id, "note"), Vec::<String>::new());
+}
+
+#[test]
+fn a_brief_that_cannot_be_saved_leaves_the_item_as_it_was() {
+    let (db, project) = memory_db();
+    let file = BriefFile::new("unsaved");
+    let id = queued_with_brief(&db, &project, &file, "Old plan");
+    // A folder where the file should be: the write fails.
+    std::fs::remove_file(&file.0).unwrap();
+    std::fs::create_dir(&file.0).unwrap();
+    assert!(record_brief_edit(&db, &file.0, id, "New plan").unwrap_err().starts_with("Could not save the ticket: "));
+    let it = item(&db, id);
+    assert_eq!((it.state.as_str(), it.brief_edited), ("queued", false));
+}
+
+#[test]
+fn a_brief_edit_reports_a_database_that_cannot_be_written() {
+    let file = BriefFile::new("broken");
+    assert!(record_brief_edit(&broken_db(), &file.0, 1, "Plan").unwrap_err().contains("no such table: queue_items"));
+}
+
+#[test]
+fn a_brief_edit_reports_a_note_or_event_that_cannot_be_written() {
+    for kind in ["note", "action"] {
+        let (db, project) = memory_db();
+        let file = BriefFile::new(kind);
+        let id = queued_with_brief(&db, &project, &file, "Old plan");
+        refuse_event(&db, kind);
+        assert!(record_brief_edit(&db, &file.0, id, "New plan").unwrap_err().contains("event refused"), "{kind}");
+    }
+}

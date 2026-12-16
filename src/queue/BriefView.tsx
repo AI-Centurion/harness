@@ -14,6 +14,7 @@ import { BriefNotices } from "./BriefNotices";
 import { AskedFor } from "./AskedFor";
 import { ItemReports } from "./ItemReports";
 import { BriefText } from "./BriefText";
+import { inNextOrOvernight } from "./queueSections";
 
 // An item in the middle pane: Request changes, Archive and Delete, then what the user wrote, then the brief.
 export function BriefView({
@@ -58,7 +59,7 @@ export function BriefView({
       <AskedFor item={item} />
       <ItemReports item={item} />
       <h3>Ticket</h3>
-      <BriefText item={item} brief={brief} />
+      <BriefText key={item.id} item={item} brief={brief} call={call} running={running} editable={canEditBrief(item)} />
       {error && (
         <p className="error" role="alert">
           {error}
@@ -67,3 +68,6 @@ export function BriefView({
     </div>
   );
 }
+
+// Whether the user may edit the item's brief: it waits under Next or Overnight, and has been added to the queue.
+const canEditBrief = (item: QueueItem) => inNextOrOvernight(item) && item.state !== "proposed";

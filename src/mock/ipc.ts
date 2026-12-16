@@ -133,6 +133,8 @@ function answers(s: Scenario): Record<string, Answer> {
   const switchAt = new Map<string, number>();
   // Images added to messages, by file name, as object URLs of their bytes.
   const attachments = new Map<string, string>();
+  // Briefs the user edited, by item id; any other item's brief is its text.
+  const briefs = new Map<unknown, string>();
   return {
     list_projects: () => s.projects,
     list_remote_sessions: () => s.sessions,
@@ -184,7 +186,12 @@ function answers(s: Scenario): Record<string, Answer> {
     write_terminal: nothing,
     resize_terminal: nothing,
     close_terminal: nothing,
-    queue_brief: (a) => s.items.find((i) => i.id === a.id)?.text ?? "",
+    queue_brief: (a) => briefs.get(a.id) ?? s.items.find((i) => i.id === a.id)?.text ?? "",
+    // Kept, and the item marked changed so its brief is read again; it stays in its state, as no triager runs here.
+    edit_queue_brief: (a) => {
+      briefs.set(a.id, a.brief as string);
+      s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
+    },
     queue_history: none,
     list_archived_queue: none,
     get_project_settings: () => ({ instructions: "" }),

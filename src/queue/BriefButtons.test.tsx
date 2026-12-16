@@ -1,10 +1,10 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { item, project, btn, brief } from "./queue.helpers";
+import { item, project, btn, brief, buttons } from "./queue.helpers";
 
 test("a queued item's buttons, in order", async () => {
   await brief();
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Request changes", "Overnight", "Pause", "Do it now", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Request changes", "Overnight", "Pause", "Do it now", "Archive", "Delete"]);
   expect(btn("Request changes").className).toBe("primary");
   expect(btn("Delete").className).toBe("close");
 });
@@ -18,7 +18,7 @@ test("Request changes holds a queued item", async () => {
 
 test("an item waiting on its checks is marked done or failed, or sent back to the queue", async () => {
   const { p } = await brief({ item: item({ state: "checks" }) });
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Mark done", "Mark failed", "Back to queue", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Mark done", "Mark failed", "Back to queue", "Archive", "Delete"]);
   for (const [name, to] of [["Mark done", "done"], ["Mark failed", "failed"], ["Back to queue", "queued"]]) {
     fireEvent.click(btn(name));
     expect(p.call).toHaveBeenLastCalledWith("leave_checks", { id: 7, to });
@@ -60,7 +60,7 @@ test("Do it now stays Starting… and disabled while the back end starts the ite
 
 test("while any command runs on a queued item, its buttons and menus are disabled and Do it now keeps its name", async () => {
   await brief({ running: "hold_queue_item", projects: [project("p", "This one"), project("q", "Other")] });
-  expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([
+  expect(buttons().map((b) => [b.textContent, b.disabled])).toEqual([
     ["Request changes", true],
     ["Overnight", true],
     ["Pause", true],
@@ -76,11 +76,11 @@ test("while a command runs on an item in any other state, its buttons are disabl
   expect(btn("Cancel").disabled).toBe(true);
   for (const state of ["proposed", "checks", "failed", "work_failed"] as const) {
     await rerender({ running: "x", item: item({ state }) });
-    expect(screen.getAllByRole<HTMLButtonElement>("button").filter((b) => !b.disabled).map((b) => [state, b.textContent])).toEqual([]);
+    expect(buttons().filter((b) => !b.disabled).map((b) => [state, b.textContent])).toEqual([]);
   }
   // Done, the held item's buttons work again; Send to triage waits for a note.
   await rerender({ running: undefined });
-  expect(screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled])).toEqual([
+  expect(buttons().map((b) => [b.textContent, b.disabled])).toEqual([
     ["Cancel", false],
     ["Send to triage", true],
     ["Do it now", false],

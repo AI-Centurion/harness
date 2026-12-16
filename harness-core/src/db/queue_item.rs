@@ -75,6 +75,9 @@ pub struct QueueItem {
     /// `automerge_reason` says why. Shown as a 🔥; nothing merges on it yet.
     pub automerge: bool,
     pub automerge_reason: Option<String>,
+    /// The user edited its brief by hand (`edit_queue_brief`), and no triager has saved a brief since: the next one
+    /// keeps their text and fills in only the fields it still needs.
+    pub brief_edited: bool,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
