@@ -1907,6 +1907,7 @@ dependencies = [
  "axum",
  "claude-codes",
  "ct-codecs",
+ "harness-core",
  "libc",
  "openssl",
  "portable-pty",
@@ -1921,6 +1922,26 @@ dependencies = [
  "tokio",
  "uuid",
  "web-push",
+]
+
+[[package]]
+name = "harness-command"
+version = "0.1.0"
+dependencies = [
+ "harness-core",
+]
+
+[[package]]
+name = "harness-core"
+version = "0.1.0"
+dependencies = [
+ "claude-codes",
+ "ct-codecs",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
