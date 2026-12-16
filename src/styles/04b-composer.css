@@ -101,3 +101,10 @@
 .ask .add-image-row > .add-image {
   margin-top: 0;
 }
+
+/* The keyboard shortcut that opens the dialog, in gray after its title. */
+.shortcut-hint {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: normal;
+}

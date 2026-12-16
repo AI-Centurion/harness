@@ -19,7 +19,6 @@ pub(crate) fn save_settings(
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    worker_trees: usize,
     permission_mode: String,
     agent_mode: String,
     personas: Vec<personas::Persona>,
@@ -43,7 +42,6 @@ pub(crate) fn save_settings(
         tailnet_sharing,
         agents_at_once,
         working_trees_total,
-        worker_trees,
         permission_mode,
         agent_mode,
         personas,
@@ -74,7 +72,6 @@ pub(super) fn save_settings_in(
     tailnet_sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    worker_trees: usize,
     permission_mode: String,
     agent_mode: String,
     personas: Vec<personas::Persona>,
@@ -86,7 +83,7 @@ pub(super) fn save_settings_in(
 ) -> Result<(), String> {
     refuse_unknown_model(&model)?;
     personas::validate(&personas, tmux::MODELS)?;
-    refuse_bad_pool_sizes(agents_at_once, working_trees_total, worker_trees)?;
+    refuse_bad_pool_sizes(agents_at_once, working_trees_total)?;
     refuse_unknown_modes(&permission_mode, &agent_mode)?;
     overnight::refuse_bad_threshold(overnight_threshold)?;
     write_agent_files(&data_dir?, &personas, &rules)?;
@@ -105,7 +102,6 @@ pub(super) fn save_settings_in(
         (remote::SHARING, tailnet_sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),
-        (queue::WORKER_TREES, worker_trees.to_string()),
         (PERMISSION_MODE, permission_mode),
         (AGENT_MODE, agent_mode),
     ];

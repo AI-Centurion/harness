@@ -31,7 +31,6 @@ function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}
         tailnet_sharing: true,
         agents_at_once: 1,
         working_trees_total: 8,
-        worker_trees: 4,
         ram_gb: 16,
         free_disk_gb: 120,
         recommended_agents: 4,
@@ -80,7 +79,7 @@ async function saved() {
   const dialogSave = screen.getAllByRole("button", { hidden: true, name: "Save" }).at(-1)!;
   await act(async () => void fireEvent.click(dialogSave));
   const call = vi.mocked(invoke).mock.calls.find(([c]) => c === "save_settings");
-  return call?.[1] as { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]>; workingTreesTotal: number; workerTrees: number };
+  return call?.[1] as { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]>; workingTreesTotal: number };
 }
 
 test("lists each persona with its badge, description and newer note, and no Delete for Harness's own", async () => {
@@ -243,33 +242,41 @@ test("Keep mine drops the newer default and keeps the user's copy", async () => 
   expect(sent.newerPending).toEqual([]);
 });
 
-test("General shows the recommendations, and lowering the working trees clamps the split", async () => {
+test("General shows the recommendations, and the field and the slider both set the working trees' total", async () => {
   await open({ personas: [persona()] });
   expect(screen.getByText("recommended: RAM 16 GB / 4 = 4")).toBeTruthy();
   expect(screen.getByText("free disk space 120 GB / 4 GB = 30 working trees")).toBeTruthy();
   const total = screen.getByRole("spinbutton", { hidden: true, name: "Working trees" }) as HTMLInputElement;
-  const split = screen.getByLabelText("Working trees for queue workers") as HTMLInputElement;
-  fireEvent.change(split, { target: { value: "6" } });
+  const slider = screen.getByRole("slider", { hidden: true, name: "Working trees in total" }) as HTMLInputElement;
+  expect([slider.min, slider.max, slider.value]).toEqual(["4", "16", "8"]);
+  expect(slider.style.getPropertyValue("--fill")).toBe("33.33333333333333%");
+  fireEvent.change(slider, { target: { value: "12" } });
+  expect(total.value).toBe("12");
   fireEvent.change(total, { target: { value: "5" } });
-  expect(split.value).toBe("5");
-  expect(split.max).toBe("5");
-  // Below 4 only while typing: leaving the field makes it 4.
-  fireEvent.change(total, { target: { value: "1" } });
+  expect(slider.value).toBe("5");
+  expect(slider.getAttribute("aria-valuetext")).toBe("5 working trees");
+  // Typing in the field caps it at 16 and reads what is not a number as 1.
+  fireEvent.change(total, { target: { value: "40" } });
+  expect(total.value).toBe("16");
+  fireEvent.change(total, { target: { value: "x" } });
+  expect(total.value).toBe("1");
+  // Below 4 only while typing: the slider shows 4 meanwhile, and leaving the field makes it 4.
+  expect(slider.value).toBe("4");
   fireEvent.blur(total);
   expect(total.value).toBe("4");
   const sent = await saved();
-  expect([sent.workingTreesTotal, sent.workerTrees]).toEqual([4, 4]);
+  expect(sent.workingTreesTotal).toBe(4);
 });
 
 test("General shows the build caches' total and each tree's, and nothing when there are none", async () => {
   const caches = [
     { slot: "wt-1", bytes: 2_500_000_000 },
-    { slot: "wtc-2", bytes: 1_250_000_000 },
+    { slot: "wt-2-odd-yak", bytes: 1_250_000_000 },
   ];
   const text = /^Build caches take/;
   await open({ personas: [], caches });
   expect(screen.getByText(text).textContent).toBe(
-    "Build caches take 3.8 GB (wt-1 2.5 GB, wtc-2 1.3 GB). The caches of free working trees are cleared when free disk space falls below 10 GB.",
+    "Build caches take 3.8 GB (wt-1 2.5 GB, wt-2-odd-yak 1.3 GB). The caches of free working trees are cleared when free disk space falls below 10 GB.",
   );
   for (const none of [[], null]) {
     document.body.innerHTML = "";

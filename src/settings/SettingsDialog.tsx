@@ -37,7 +37,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           tailnetSharing: s.tailnet_sharing,
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
-          workerTrees: Math.min(s.worker_trees, clampTrees(s.working_trees_total)),
           permissionMode: s.permission_mode,
           agentMode: s.agent_mode,
           personas: s.personas.personas,

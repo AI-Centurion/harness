@@ -379,4 +379,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // tree, so a server never holds a working tree of the pools.
     "CREATE TABLE servers (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, name TEXT NOT NULL,
         url TEXT NOT NULL, pid INTEGER NOT NULL, folder TEXT NOT NULL, started_at TEXT NOT NULL, UNIQUE (project_id, name));",
+    // Queue workers and conversations share one pool of working trees, sized by `working_trees_total` alone: the
+    // workers' share of it goes.
+    "DELETE FROM settings WHERE key = 'worker_trees';",
 ];

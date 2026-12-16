@@ -9,35 +9,7 @@
   width: 5em;
 }
 
-/* Robot head, count, slider, count, chat bubble: the split of the working trees between the two pools. */
-.working-trees .split {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 140px;
-}
-
-.working-trees .split .icon {
-  margin: 0;
-  padding: 0;
-}
-
-.working-trees .split-count {
-  min-width: 1.2em;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.working-trees .agent-count {
-  color: var(--ok);
-}
-
-.working-trees .chat-count {
-  color: var(--warn);
-}
-
-/* Filled green up to the thumb (queue workers) and orange after it (conversations); --split is the thumb's place. */
+/* Filled green up to the thumb; --fill is the thumb's place. */
 .working-trees input[type="range"] {
   flex: 1;
   min-width: 60px;
@@ -47,7 +19,7 @@
   border: 0;
   border-radius: 3px;
   appearance: none;
-  background: linear-gradient(to right, var(--ok) var(--split), var(--warn) var(--split));
+  background: linear-gradient(to right, var(--ok) var(--fill), var(--border) var(--fill));
   cursor: pointer;
 }
 

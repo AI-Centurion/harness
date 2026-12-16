@@ -25,7 +25,6 @@ fn save_settings_saves_every_setting() {
         (overnight::THRESHOLD, "65"),
         (queue::AGENTS_AT_ONCE, "3"),
         (queue::WORKING_TREES_TOTAL, "10"),
-        (queue::WORKER_TREES, "6"),
         (PERMISSION_MODE, "auto"),
         (AGENT_MODE, "terminal"),
     ] {
@@ -52,7 +51,6 @@ fn save_settings_saves_the_other_choices() {
         tailnet_sharing: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
-        worker_trees: queue::TREES_MIN,
         permission_mode: "".into(),
         agent_mode: "json".into(),
         ..Form::new()
@@ -76,7 +74,6 @@ fn save_settings_saves_the_other_choices() {
         (remote::SHARING, "false"),
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),
-        (queue::WORKER_TREES, "4"),
         (PERMISSION_MODE, ""),
         (AGENT_MODE, "json"),
     ] {
@@ -87,7 +84,7 @@ fn save_settings_saves_the_other_choices() {
 #[test]
 fn save_settings_takes_the_largest_tree_count() {
     let db = Mutex::new(memory_db());
-    let (result, _) = Form { working_trees_total: queue::TREES_MAX, worker_trees: 0, ..Form::new() }.save(&db);
+    let (result, _) = Form { working_trees_total: queue::TREES_MAX, ..Form::new() }.save(&db);
     assert_eq!(result, Ok(()));
     assert_eq!(setting(&db.lock().unwrap(), queue::WORKING_TREES_TOTAL).as_deref(), Some("16"));
 }

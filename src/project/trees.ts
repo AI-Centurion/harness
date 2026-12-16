@@ -2,8 +2,8 @@ import { baseName, type QueueItem, type Repo } from "../util";
 
 // A working tree row's view-transition-name, the same in its group and under its agent.
 export const moveName = (path: string) => `tree-${path.replace(/[^\w-]/g, "_")}`;
-// Whether a working tree is a slot of a pool: `wt-<n>` or `wtc-<n>`, either followed by `-<agent name>`, or
-// `agent-<n>` as in the old pools (git.rs `is_slot`).
+// Whether a working tree is a slot of a pool: `wt-<n>`, or `wtc-<n>` and `agent-<n>` as in the old pools, each
+// followed by `-<agent name>` while an agent holds it (git.rs `is_slot`).
 export const isSlot = (path: string) => /^(wtc?-\d+(-.+)?|agent-\d+(-.+)?)$/.test(baseName(path));
 // Whether a working tree is the copy of `main` triagers read (git.rs `triage_copy`), which Harness keeps for itself.
 export const isTriageCopy = (path: string) => path.includes("/harness-harness/triage/");

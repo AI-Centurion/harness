@@ -72,31 +72,31 @@ fn no_limit_shows_full_unless_an_item_could_start() {
 }
 
 #[test]
-fn only_the_queue_workers_pool_counts_toward_the_trees_in_use() {
+fn queue_workers_and_conversations_both_count_toward_the_trees_in_use() {
     let home = std::env::temp_dir().join(format!("harness-queue-test-{}-trees-in-use", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
-    let (workers, conversations) = (crate::git::worker_pool(&home), crate::git::conversation_pool(&home));
+    let pool = crate::git::pool(&home);
     let repo = home.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     queue_git(&repo, &["init", "-q"]);
     queue_git(&repo, &["commit", "-q", "--allow-empty", "-m", "a"]);
-    let slot = |root: &Path, name: &str, branch: &str| {
-        let path = root.join(name);
+    let slot = |name: &str, branch: &str| {
+        let path = pool.join(name);
         queue_git(&repo, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
         path.to_string_lossy().into_owned()
     };
     let holding = |id: i64, state: &str, tree: String| QueueItem { worktree: Some(tree), ..item(id, "a", state) };
     let items = vec![
-        holding(1, "working", slot(&workers, "wt-1-odd-yak", "one")),
-        holding(2, "review", slot(&workers, "wt-2-shy-owl", "two")),
-        holding(3, "talking", slot(&conversations, "wtc-1-dopey-cat", "three")),
+        holding(1, "working", slot("wt-1-odd-yak", "one")),
+        holding(2, "review", slot("wt-2-shy-owl", "two")),
+        holding(3, "talking", slot("wt-3-dopey-cat", "three")),
     ];
     // A free slot, clean and on a branch, is not in use.
-    slot(&workers, "wt-3", "free");
-    assert_eq!(worker_trees_in_use(&home, &items), Ok(2));
+    slot("wt-4", "free");
+    assert_eq!(pool_trees_in_use(&home, &items), Ok(3));
     // Uncommitted files keep a slot in use, as they do for a take.
-    std::fs::write(workers.join("wt-3").join("draft.txt"), "x").unwrap();
-    assert_eq!(worker_trees_in_use(&home, &items), Ok(3));
+    std::fs::write(pool.join("wt-4").join("draft.txt"), "x").unwrap();
+    assert_eq!(pool_trees_in_use(&home, &items), Ok(4));
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -109,7 +109,7 @@ fn full_limits_read_a_paused_project_or_one_below_the_agent_work_line_as_stopped
     let (items, stopped, allowed) = super::full_limits_inputs(&c, &p[0]).unwrap();
     assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![item]);
     assert!(!stopped);
-    assert_eq!((allowed.agents, allowed.wip, allowed.trees), (agents, 1, super::worker_pool_size(&c).unwrap()));
+    assert_eq!((allowed.agents, allowed.wip, allowed.trees), (agents, 1, super::pool_size(&c).unwrap()));
     super::set_paused(&c, &p[1], true).unwrap();
     db::set_setting(&c, db::AGENT_LINE_BELOW, &serde_json::to_string(&[&p[2]]).unwrap()).unwrap();
     assert!(!super::full_limits_inputs(&c, &p[0]).unwrap().1);
