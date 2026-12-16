@@ -41,7 +41,7 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
   viewLoading: MutableRefObject<string | null>;
   briefNext: MutableRefObject<number | null>;
   navNow: MutableRefObject<boolean>;
-  restoreView: (id: string, over?: boolean) => void;
+  restoreView: (id: string) => void;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
   setView: Dispatch<SetStateAction<View | null>>;
   setBriefId: Dispatch<SetStateAction<number | null>>;
