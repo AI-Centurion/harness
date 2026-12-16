@@ -43,8 +43,10 @@ const projects: Project[] = [
   makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {
     project_contexts: [{ path: SITE, tmux_session: null }],
     queue: 1,
+    paused: true,
   }),
   makeProject("api", "Billing API", {
+    below_line: true,
     project_contexts: [{ path: API, tmux_session: "api-main" }],
     dependabot_prs: true,
     account: "deepseek",
