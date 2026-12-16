@@ -246,9 +246,9 @@ function useUserScroll() {
   };
 }
 
+const DEEPSEEK_IMAGES = "This conversation runs on DeepSeek, whose model can't read images.";
 // Why the agent in `pane` cannot be sent images: it runs on DeepSeek (asked when the pane changes and each minute, as
 // Automatic can move it to another account); null on Claude or with no pane.
-const DEEPSEEK_IMAGES = "This conversation runs on DeepSeek, whose model can't read images.";
 function useImagesBlocked(pane: string | null | undefined) {
   const [kind, setKind] = useState<AccountKind>("claude");
   useEffect(() => {
