@@ -62,9 +62,10 @@ pub(crate) async fn start_conversation(app: AppHandle, project: String, text: St
     .map_err(|e| e.to_string())?
 }
 
-/// The project whose queue must empty before this one's starts, and its count of waiting items (see queue::ahead).
+/// Why this project's queued items do not start: the project above it they wait for, or the agent work line (see
+/// queue::ahead).
 #[tauri::command]
-pub(crate) async fn queue_ahead(app: AppHandle, project: String) -> Result<Option<(String, usize)>, String> {
+pub(crate) async fn queue_ahead(app: AppHandle, project: String) -> Result<Option<queue::Ahead>, String> {
     tauri::async_runtime::spawn_blocking(move || queue::ahead(&app, &project)).await.map_err(|e| e.to_string())?
 }
 

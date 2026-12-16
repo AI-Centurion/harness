@@ -38,6 +38,10 @@ pub struct Project {
     pub usage: Option<[f64; 2]>,
     /// Its queue items in every section (working and Next): the rows `queue_items` returns.
     pub queue: usize,
+    /// Its queue is paused (`queue::paused`); set by the `list_projects` command only.
+    pub paused: bool,
+    /// It is below the agent work line (`queue::below_line`); set by the `list_projects` command only.
+    pub below_line: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -501,12 +505,21 @@ pub fn rename_project(conn: &Connection, id: &str, name: &str) -> Result<Project
     update(conn, id, "name = ?2", params![id, name])
 }
 
-/// Saves the sidebar order: each id's position is its index in `ids`. Ids left out keep their positions.
-pub fn reorder_projects(conn: &Connection, ids: &[String]) -> Result<(), String> {
+/// The setting that holds the ids of the projects below the agent work line in the left-hand list, as a JSON list:
+/// none of their items start (`queue::below_line`). With none saved, the line sits at the bottom. Ids rather than a
+/// place in the list, so a new project, which goes first, does not move the line.
+pub const AGENT_LINE_BELOW: &str = "agent_line_below";
+
+/// Saves the sidebar order and the agent work line together: the projects in `below` go below the line, and each id's
+/// position is its index in `ids` once those below the line are moved after the rest, so the line is one boundary in
+/// the order. Ids left out keep their positions.
+pub fn reorder_projects(conn: &Connection, ids: &[String], below: &[String]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for (i, id) in ids.iter().enumerate() {
+    let (under, over): (Vec<&String>, Vec<&String>) = ids.iter().partition(|id| below.contains(id));
+    for (i, id) in over.into_iter().chain(under).enumerate() {
         tx.execute("UPDATE projects SET position = ?1 WHERE id = ?2", params![i as i64, id]).map_err(err)?;
     }
+    set_setting(&tx, AGENT_LINE_BELOW, &serde_json::to_string(below).map_err(|e| e.to_string())?)?;
     tx.commit().map_err(err)
 }
 
@@ -2743,6 +2756,8 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
         dependabot_overrides: HashMap::new(),
         usage: None,
         queue: 0,
+        paused: false,
+        below_line: false,
     })
 }
 
