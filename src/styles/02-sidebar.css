@@ -44,18 +44,18 @@
   overflow-y: auto;
 }
 
-/* A project being dragged in the sidebar, and a line where it will land. */
-.list > .row.dragging {
+/* A project, or the agent work line, being dragged in the sidebar, and a line where it will land. */
+.list > :is(.row, .agent-line).dragging {
   opacity: 0.5;
   touch-action: none;
 }
 
-.list > .row:is(.drop-before, .drop-after) {
+.list > :is(.row, .agent-line):is(.drop-before, .drop-after) {
   position: relative;
 }
 
 /* Drawn above the row, so the selected row's band does not cover it. */
-.list > .row:is(.drop-before, .drop-after)::before {
+.list > :is(.row, .agent-line):is(.drop-before, .drop-after)::before {
   content: "";
   position: absolute;
   left: 0;
@@ -65,12 +65,45 @@
   z-index: 1;
 }
 
-.list > .row.drop-before::before {
+.list > :is(.row, .agent-line).drop-before::before {
   top: 0;
 }
 
-.list > .row.drop-after::before {
+.list > :is(.row, .agent-line).drop-after::before {
   bottom: 0;
+}
+
+/* The agent work line: a dotted rule with its name in the middle; only the projects above it get agents. It drags like
+   a project's name. */
+.agent-line {
+  padding: 6px 16px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.agent-line-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.agent-line-label::before,
+.agent-line-label::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dotted var(--muted);
+}
+
+/* Before a paused project's name. */
+.name > svg.icon.paused-icon {
+  margin: 0 4px 0 0;
+  padding: 0;
+  vertical-align: -1px;
 }
 
 .row-main {
