@@ -56,7 +56,7 @@ env:
 
 jobs:
   mutate:
-    name: Mutate ${{ (inputs.files || 'src/logPage.ts') }}
+    name: Mutate ${{ (inputs.files || 'src-tauri/src/shell_path.rs') }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -102,7 +102,7 @@ jobs:
           restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
       # mutator measures Rust coverage with cargo llvm-cov, and would otherwise build it from source.
       - name: Install cargo-llvm-cov
-        if: contains((inputs.files || 'src/logPage.ts'), '.rs')
+        if: contains((inputs.files || 'src-tauri/src/shell_path.rs'), '.rs')
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
@@ -130,18 +130,18 @@ jobs:
       - name: Restore mutator's record of earlier runs
         uses: actions/cache/restore@v6
         with:
-          path: ${{ (inputs.directory || '.') }}/.metrics
-          key: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || '.') }}-${{ github.run_id }}
-          restore-keys: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || '.') }}-
+          path: ${{ (inputs.directory || 'src-tauri') }}/.metrics
+          key: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || 'src-tauri') }}-${{ github.run_id }}
+          restore-keys: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || 'src-tauri') }}-
       - name: Run mutator
         id: mutate
         env:
-          FILES: ${{ (inputs.files || 'src/logPage.ts') }}
-          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/logPage.test.ts') }}
+          FILES: ${{ (inputs.files || 'src-tauri/src/shell_path.rs') }}
+          TEST_COMMAND: ${{ (inputs.test-command || 'cargo test shell_path::') }}
           LINES: ${{ (inputs.lines || '') }}
-          MUTATE_ALL: ${{ (inputs.mutate-all || false) }}
+          MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
           WORKERS: ${{ (inputs.workers || '2') }}
-          DIRECTORY: ${{ (inputs.directory || '.') }}
+          DIRECTORY: ${{ (inputs.directory || 'src-tauri') }}
         run: |
           args=(--max-workers "${WORKERS:-$(nproc)}")
           [ "$MUTATE_ALL" = true ] && args+=(--mutate-all)
@@ -187,8 +187,8 @@ jobs:
         if: always() && steps.mutate.outcome != 'skipped'
         uses: actions/cache/save@v6
         with:
-          path: ${{ (inputs.directory || '.') }}/.metrics
-          key: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || '.') }}-${{ github.run_id }}
+          path: ${{ (inputs.directory || 'src-tauri') }}/.metrics
+          key: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || 'src-tauri') }}-${{ github.run_id }}
       - name: Upload the reports
         if: always() && steps.mutate.outcome != 'skipped'
         uses: actions/upload-artifact@v7
@@ -196,6 +196,6 @@ jobs:
           name: mutator-results
           path: |
             mutator-report/
-            ${{ (inputs.directory || '.') }}/.metrics/
+            ${{ (inputs.directory || 'src-tauri') }}/.metrics/
           include-hidden-files: true
           if-no-files-found: error
