@@ -3,17 +3,17 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { Updates } from "../about";
 import { invoke, poll } from "../transport";
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
 // Each command answers from `handlers`, for invoke and poll alike; a handler that throws rejects. Unlisted commands
 // never answer.
-export let handlers: Record<string, Handler> = {};
+let handlers: Record<string, Handler> = {};
 
 export function backend(over: Record<string, Handler>) {
   handlers = over;
 }
 
-export const answer = async (cmd: string, args?: unknown) => (cmd in handlers ? handlers[cmd](args) : new Promise(() => {}));
+const answer = async (cmd: string, args?: unknown) => (cmd in handlers ? handlers[cmd](args) : new Promise(() => {}));
 
 export const calls = (cmd: string) => [...vi.mocked(invoke).mock.calls, ...vi.mocked(poll).mock.calls].filter(([c]) => c === cmd);
 

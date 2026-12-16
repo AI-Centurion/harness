@@ -4,10 +4,10 @@ import { beforeEach, expect, vi } from "vitest";
 import { AddContextsDialog, type ContextProgress, type ContextTab, type ContextToAdd } from "../dialogs";
 import type { Project } from "../util";
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
-export let handlers: Record<string, Handler> = {};
+let handlers: Record<string, Handler> = {};
 
 export function backend(over: Record<string, Handler> = {}) {
   handlers = over;
@@ -59,17 +59,17 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------------------------------------------------
 // AddContextsDialog
 
-export const ALL_REPOS = ["acme/widgets", "acme/gadgets", "acme/wonders", "other/thing"];
+const ALL_REPOS = ["acme/widgets", "acme/gadgets", "acme/wonders", "other/thing"];
 
 export const LOCATION = "/Users/me/src";
 
 export const folder = (name: string) => ({ name, path: `${LOCATION}/${name}` });
 
-export const FOLDERS = [folder("widgets"), folder("gadgets"), folder("wonders"), folder("harness")];
+const FOLDERS = [folder("widgets"), folder("gadgets"), folder("wonders"), folder("harness")];
 
 export const context = (path: string) => ({ path, tmux: null }) as unknown as Project["project_contexts"][number];
 
-export type OnAdd = (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
+type OnAdd = (items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
 
 // Adds every item without an error.
 export const addAll: OnAdd = async (items, onProgress) => items.forEach((_, i) => onProgress(i, null));

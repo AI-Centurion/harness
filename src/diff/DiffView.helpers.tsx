@@ -4,9 +4,9 @@ import { afterEach, beforeEach, type Mock, vi } from "vitest";
 import { DiffView } from "../diff";
 import { type QueueItem } from "../util";
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
-export type Props = Partial<Parameters<typeof DiffView>[0]>;
+type Props = Partial<Parameters<typeof DiffView>[0]>;
 
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
 export let handlers: Record<string, Handler> = {};

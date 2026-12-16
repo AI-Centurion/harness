@@ -5,7 +5,7 @@ import { makeItem } from "../mock/fixtures";
 import { QueueColumn } from "../queue";
 import type { ArchivedItem, QueueItem } from "../util";
 
-export let nextId = 1;
+let nextId = 1;
 
 export const item = (over: Partial<QueueItem> = {}) => makeItem({ id: nextId++, ...over });
 

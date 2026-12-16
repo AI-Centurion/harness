@@ -7,7 +7,7 @@ import { makeItem } from "../mock/fixtures";
 import { ProjectRow } from "../project";
 import { prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
 export function backend(handlers: Record<string, Handler> = {}) {
@@ -102,7 +102,7 @@ export const project = (over: Partial<Project> = {}): Project => ({
   ...over,
 });
 
-export type Opts = {
+type Opts = {
   // Leave out onRenameWorker, as a sidebar that cannot rename does.
   noRename?: boolean;
   cwds?: string[];
@@ -120,10 +120,10 @@ export type Opts = {
   prHere?: (cwd: string, pr: PullRequest) => boolean;
 };
 
-export type QueueState = ReturnType<typeof useQueueState>;
+type QueueState = ReturnType<typeof useQueueState>;
 
 // The queue's state for the test's project, as App holds it, and the queue's error line.
-export function WithQueue({ children }: { children: (q: QueueState) => ReactNode }) {
+function WithQueue({ children }: { children: (q: QueueState) => ReactNode }) {
   const q = useQueueState({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: true, view: null, selectedId: id, contextId: id });
   return (
     <>

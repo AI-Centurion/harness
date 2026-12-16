@@ -17,7 +17,7 @@ globalThis.ResizeObserver ??= class {
 export const transcriptLog = (entries: () => unknown[]) => (a: { before?: number; after?: number }) => logPage(entries() as Entry[], a.before, a.after);
 
 // Each command answers from `handlers`, and a transcript with no lines by default; a handler that throws rejects. Unlisted commands resolve to undefined.
-export let handlers: Record<string, Handler> = {};
+let handlers: Record<string, Handler> = {};
 
 export function backend(over: Record<string, Handler> = {}) {
   handlers = { transcript_log: transcriptLog(() => []), ...over };
@@ -46,7 +46,7 @@ beforeEach(() => {
   backend();
 });
 
-export type Hunk = { oldStart?: number; oldLines?: number; newStart?: number; newLines?: number; lines: string[] };
+type Hunk = { oldStart?: number; oldLines?: number; newStart?: number; newLines?: number; lines: string[] };
 
 export const edit = (key: string, diff?: Hunk[]) => ({ key, time: null, kind: "tool", name: "Edit", arg: "notes.md", diff });
 

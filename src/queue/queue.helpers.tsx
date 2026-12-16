@@ -8,10 +8,10 @@ export const item = makeItem;
 
 export const project = (id: string, name: string, archived = false) => makeProject(id, name, { archived });
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
 // Each command answers from `handlers`; a handler that throws rejects. Unlisted commands resolve to undefined.
-export let handlers: Record<string, Handler> = {};
+let handlers: Record<string, Handler> = {};
 
 export function backend(over: Record<string, Handler> = {}) {
   handlers = { queue_history: () => [], queue_brief: () => "", ...over };
@@ -53,9 +53,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 // --- BriefView ---
 
-export type BriefProps = Parameters<typeof BriefView>[0];
+type BriefProps = Parameters<typeof BriefView>[0];
 
-export const briefProps = (over: Partial<BriefProps> = {}): BriefProps => ({
+const briefProps = (over: Partial<BriefProps> = {}): BriefProps => ({
   item: item(),
   error: null,
   personas: null,

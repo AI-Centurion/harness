@@ -4,7 +4,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { ProjectRow } from "../project";
 import { phoneLayout, prCache, type Project, type Session } from "../util";
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
 export function backend(handlers: Record<string, Handler> = {}) {
   const all: Record<string, Handler> = {
@@ -77,7 +77,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
   ...over,
 });
 
-export type Props = Parameters<typeof ProjectRow>[0];
+type Props = Parameters<typeof ProjectRow>[0];
 
 export function row(over: Partial<Props> = {}) {
   const cb = {

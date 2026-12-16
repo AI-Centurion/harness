@@ -15,9 +15,9 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 // `transcript_log`'s answer for a transcript with no lines.
-export const EMPTY_LOG = { entries: [], start: 0, end: 0 };
+const EMPTY_LOG = { entries: [], start: 0, end: 0 };
 
-export type Handler = (args: any) => unknown;
+type Handler = (args: any) => unknown;
 
 // Each command answers from `handlers`, and a transcript with no lines by default. Unlisted commands resolve to undefined.
 export function backend(over: Record<string, Handler> = {}) {

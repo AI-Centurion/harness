@@ -42,9 +42,9 @@ export function pushApi(opts: { permission?: NotificationPermission; answer?: ()
 // ---------------------------------------------------------------------------------------------------------------------
 // The back end
 
-export let handlers: Record<string, Handler> = {};
+let handlers: Record<string, Handler> = {};
 
-export let core: typeof import("@tauri-apps/api/core");
+let core: typeof import("@tauri-apps/api/core");
 
 export function backend(over: Record<string, Handler> = {}) {
   handlers = over;

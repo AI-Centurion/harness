@@ -3,11 +3,11 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 export const T0 = Date.UTC(2026, 0, 1, 12);
 
 // A reply the fake server gives to one request: a status and body, a thrown error, or one the test answers later.
-export type Reply = { status: number; body?: string } | { error: unknown } | Held;
+type Reply = { status: number; body?: string } | { error: unknown } | Held;
 
-export type Held = { held: true; answer: (status: number, body?: string) => void; fail: (e: unknown) => void };
+type Held = { held: true; answer: (status: number, body?: string) => void; fail: (e: unknown) => void };
 
-export let queues: Map<string, Reply[]>;
+let queues: Map<string, Reply[]>;
 
 export const fetchMock = vi.fn((url: string, init: RequestInit = {}) => {
   const signal = init.signal;
