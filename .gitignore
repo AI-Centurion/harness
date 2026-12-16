@@ -1,6 +1,9 @@
 node_modules
 dist
+/target
 src-tauri/target
+# harness-command, built by src-tauri/build.rs for the bundle
+src-tauri/binaries
 src-tauri/gen
 coverage
 .metrics

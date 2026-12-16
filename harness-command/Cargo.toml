@@ -1,0 +1,8 @@
+[package]
+name = "harness-command"
+version = "0.1.0"
+edition = "2021"
+
+# `harness <command>` and the Claude Code hooks without the app: a small binary bundled next to it.
+[dependencies]
+harness-core = { path = "../harness-core" }

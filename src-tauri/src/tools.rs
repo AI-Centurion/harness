@@ -50,8 +50,7 @@ const SERVER: &str = "harness";
 const CHAT_SERVER: &str = "harness_chat";
 /// Where `request_feature` files issues; never taken from the model.
 const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
-/// The most bytes of free text a tool takes.
-pub const MAX_TEXT: usize = 20_000;
+pub use harness_core::cli::MAX_TEXT;
 const MAX_TITLE: usize = 200;
 
 struct Tool {
