@@ -645,7 +645,7 @@ fn spawned_items_join_their_parents_group() {
     let early = add_queue_item(&conn, &p.id, "b", &[], "s", false).unwrap().id;
     set_spawn(&conn, early, root, "proposed").unwrap();
     conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [root]).unwrap();
-    let n = |number| NewFinishing { project: &p.id, position: 0, kind: "checks", text: "t", model: "m", branch: None, worktree: None, number, folder: "/f", triager: None, merged: None };
+    let n = |number| NewFinishing { project: &p.id, position: 0, kind: "checks", text: "t", description: "t", model: "m", branch: None, worktree: None, number, folder: "/f", triager: None, merged: None };
     let late = add_finishing_item(&conn, &n(7)).unwrap();
     let orphan = add_finishing_item(&conn, &n(8)).unwrap();
     let get = |id| conn.query_row("SELECT group_id, parent_id, spawn_type, spawn_kind FROM queue_items WHERE id = ?1", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?))).unwrap();
@@ -663,12 +663,27 @@ fn deklonk_of_finds_the_tickets_deklonk_item_even_after_it_has_its_own_pull_requ
     let ticket = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
     conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [ticket]).unwrap();
     assert_eq!(deklonk_of(&conn, ticket).unwrap(), None);
-    let n = NewFinishing { project: &p.id, position: 0, kind: "deklonk", text: "t", model: "m", branch: Some("b"), worktree: None, number: 7, folder: "/f", triager: None, merged: None };
+    let n = NewFinishing { project: &p.id, position: 0, kind: "deklonk", text: "t", description: "t", model: "m", branch: Some("b"), worktree: None, number: 7, folder: "/f", triager: None, merged: None };
     let d = add_finishing_item(&conn, &n).unwrap();
     conn.execute("UPDATE queue_items SET pr_number = 8 WHERE id = ?1", [d]).unwrap();
     assert_eq!((deklonk_of(&conn, ticket).unwrap(), deklonk_of(&conn, d).unwrap()), (Some(d), None));
     archive_queue_item(&conn, d, false).unwrap();
     assert_eq!(deklonk_of(&conn, ticket).unwrap(), Some(d));
+}
+
+#[test]
+fn a_conflict_item_keeps_its_title_and_gets_its_description_updated_until_it_starts() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let n = NewFinishing { project: &p.id, position: 0, kind: "conflict", text: "Resolve conflicts", description: "Pull request #1: A", model: "m", branch: Some("b"), worktree: None, number: 1, folder: "/f", triager: None, merged: None };
+    let id = add_finishing_item(&conn, &n).unwrap();
+    let item = read_item(&conn, id).unwrap();
+    assert_eq!((item.text.as_str(), item.description.as_deref()), ("Resolve conflicts", Some("Pull request #1: A")));
+    assert!(update_merged_item(&conn, id, "Resolve conflicts", "Pull requests #1, #2: A; B", &[]).unwrap());
+    let item = read_item(&conn, id).unwrap();
+    assert_eq!((item.text.as_str(), item.description.as_deref()), ("Resolve conflicts", Some("Pull requests #1, #2: A; B")));
+    conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
+    assert!(!update_merged_item(&conn, id, "x", "y", &[]).unwrap());
 }
 
 /// Reads item `id` through `to_queue_item`, archived or not.
