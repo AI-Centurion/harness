@@ -14,6 +14,7 @@ pub mod git;
 pub mod names;
 pub mod prompts;
 pub mod queue;
+pub mod search_path;
 pub mod secrets;
 pub mod sessions;
 pub mod tmux;
