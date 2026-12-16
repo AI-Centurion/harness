@@ -231,6 +231,11 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               onEndWorker={endWorker}
               onRenameWorker={renameWorker}
               onWorker={(id) => {
+                // Closing an open PR, file or artifact resets the brief unless it is the next one.
+                if (view) {
+                  briefNext.current = id;
+                  setView(null);
+                }
                 setBriefId(id);
                 setShowBrief(false);
                 closeNav();
