@@ -63,13 +63,13 @@ pub(super) fn unwrap_pastes(text: &str) -> String {
 }
 
 /// Model of the last assistant turn, whether the session is mid-task or waiting on a background task it started, whether it is asking, the question's text
-/// (see `Session::question`), its unanswered AskUserQuestion (`Asked`), whether it is `Cold`, the tokens its context holds and the addresses of the
-/// previews it left running (see `BackgroundTasks`), from the transcript. The session record's own `status` goes stale, so it is not used.
+/// (see `Session::question`), its unanswered AskUserQuestion (`Asked`), whether it is `Cold` and the tokens its context holds,
+/// from the transcript. The session record's own `status` goes stale, so it is not used.
 #[allow(clippy::type_complexity)]
 pub(super) fn read_transcript(
     dir: &Path,
     id: &str,
-) -> Option<(Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>, Vec<String>)> {
+) -> Option<(Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>)> {
     let path = dir.join(format!("{id}.jsonl"));
     let recent = is_recent(&path, STALE);
     let idle = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
@@ -77,14 +77,13 @@ pub(super) fn read_transcript(
     lines.reverse();
     let model = find_newest_model(&lines);
     let last_turn = lines.iter().find(|v| is_turn(v));
-    // A session waiting on its own background task is at work however long the task stays quiet; a preview it left
-    // running for the user is not work.
-    let (waiting_on_task, previews) = read_background_tasks(&path);
+    // A session waiting on its own background task is at work however long the task stays quiet.
+    let waiting_on_task = read_background_tasks(&path);
     let working = (recent && last_turn.is_some_and(is_mid_turn)) || waiting_on_task;
     let asking = last_turn.is_some_and(|v| is_asking(v, working));
     let question = last_turn.filter(|_| asking).and_then(find_question);
     let asked = last_turn.filter(|_| asking).and_then(asked_in);
     let context = count_context_tokens(&lines);
     let cold = find_cold_cache(idle, context);
-    Some((model, working, asking, question, asked, cold, context, previews))
+    Some((model, working, asking, question, asked, cold, context))
 }

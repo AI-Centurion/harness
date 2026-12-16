@@ -12,8 +12,8 @@
 - Once your pull request is open and you are idle, Harness keeps your folder until another item needs one; then it stashes your uncommitted files and gives the folder to that item. After being idle, and whenever your folder is gone, run `harness worktree` before you change any file: it prints the folder to work in. Commit and push what you want to keep: files git ignores (build output, `node_modules`) may be gone.
 - Never remove a main checkout, and never use `--force` to remove a working tree with uncommitted changes.
 
-## Background tasks
-- When you leave something running in the background for the user to look at, such as a preview website, run `harness preview <task-id> <url>` right after starting it.
+## Servers
+- To leave a server running for the user to look at, such as a preview website, start it with `harness server <name> <url> "<command>"` in the folder the command runs in, not as a background task. It runs on a copy of your working tree, so it never holds your folder, keeps running after you end, and shows on the project's row until the user deletes it there. Give it a port no other server uses, and the same name again to replace it.
 
 ## Reporting
 - Say what was changed, what was checked and how, and what was not checked.

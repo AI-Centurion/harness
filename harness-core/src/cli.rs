@@ -179,7 +179,7 @@ fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result
 }
 
 /// The app's database, opened from outside the app.
-fn app_db() -> Result<Connection, String> {
+pub(crate) fn app_db() -> Result<Connection, String> {
     app_db_in(&std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?)
 }
 
@@ -301,7 +301,7 @@ fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) 
 }
 
 /// The tmux pane, or the `json:` handle of the agent without a terminal (agent.rs `start`), this command runs in.
-fn caller_pane() -> Option<String> {
+pub(crate) fn caller_pane() -> Option<String> {
     std::env::var("HARNESS_PANE").or_else(|_| std::env::var("TMUX_PANE")).ok().filter(|p| !p.is_empty())
 }
 

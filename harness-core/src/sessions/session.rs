@@ -38,9 +38,6 @@ pub struct Session {
     pub(super) fable: bool,
     #[serde(skip_deserializing)]
     pub(super) cold: Option<Cold>,
-    /// The addresses of what it left running in the background for the user to look at (`harness preview`).
-    #[serde(skip_deserializing)]
-    pub previews: Vec<String>,
 }
 
 /// An unanswered AskUserQuestion: its record's `timestamp` and its questions, for the page to show and answer.

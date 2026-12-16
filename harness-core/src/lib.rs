@@ -16,6 +16,7 @@ pub mod prompts;
 pub mod queue;
 pub mod search_path;
 pub mod secrets;
+pub mod servers;
 pub mod sessions;
 pub mod tmux;
 pub mod usage;
@@ -100,10 +101,10 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: |a| print(cli::message_cli(a)),
     },
     HarnessCommand {
-        name: "preview",
-        usage: "preview <task-id> <url>",
-        about: "Show <url> on this agent's row while background task <task-id> runs, for something left running for the user to look at.",
-        run: |a| print(sessions::preview_cli(a)),
+        name: "server",
+        usage: "server <name> <url> \"<command>\"",
+        about: "Copy this working tree and run <command> on the copy as a server for the user to look at at <url>, listed on the project's row until the user deletes it.",
+        run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {
         name: "worktree",
@@ -269,7 +270,7 @@ mod tests {
         let fails = |name: &str, args: &[&str]| (HARNESS_COMMANDS.iter().find(|c| c.name == name).unwrap().run)(&strings(args));
         assert_eq!(fails("secret request", &["only-a-name"]), 2);
         assert_eq!(fails("secret done", &[]), 2);
-        for name in ["queue add", "queue cleanup", "item tick", "message", "preview"] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
     }
@@ -277,7 +278,7 @@ mod tests {
     #[test]
     fn dispatch_runs_a_command_and_gives_none_for_words_that_name_nothing() {
         assert_eq!(dispatch(&strings(&["secret", "done"])), Some(2));
-        assert_eq!(dispatch(&strings(&["preview"])), Some(1));
+        assert_eq!(dispatch(&strings(&["server"])), Some(1));
         // A hook takes exactly one folder; with any other count it is no command.
         for a in [&[][..], &["bogus"], &["statusline"], &["statusline", "/tmp", "extra"], &["bogus", "/tmp"]] {
             assert_eq!(dispatch(&strings(a)), None, "{a:?}");

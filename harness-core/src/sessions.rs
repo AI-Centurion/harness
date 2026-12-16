@@ -29,7 +29,6 @@ mod artifacts;
 mod log_lines;
 mod message_text;
 mod background;
-mod previews;
 mod panes;
 pub use session::*;
 pub use list::*;
@@ -45,7 +44,6 @@ pub use artifacts::*;
 use log_lines::*;
 use message_text::*;
 use background::*;
-pub use previews::*;
 pub use panes::*;
 
 #[cfg(test)]

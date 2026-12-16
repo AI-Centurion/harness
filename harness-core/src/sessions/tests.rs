@@ -9,7 +9,6 @@ mod log_lines;
 mod artifacts;
 mod token_usage;
 mod background;
-mod previews;
 mod line_scan;
 
 /// A transcript at a fresh path under the temporary folder, written from `records`.
@@ -209,7 +208,7 @@ fn ask(time: &str, content: Value) -> Value {
     serde_json::json!({"type": "user", "timestamp": time, "message": {"content": content}})
 }
 
-type Transcript = (Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>, Vec<String>);
+type Transcript = (Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>);
 
 /// `read_transcript` of a transcript of `records` last written `age` ago.
 fn transcript_state(name: &str, records: &[Value], age: Duration) -> Transcript {
@@ -266,7 +265,7 @@ fn task_ended(id: &str) -> Value {
     serde_json::json!({"type": "user", "timestamp": "2026-01-01T00:30:00.000Z", "origin": {"kind": "task-notification"}, "message": {"role": "user", "content": notification(id)}})
 }
 
-/// The background tasks `records` start, declare and end.
+/// The background tasks `records` start and end.
 fn tasks_of(records: &[Value]) -> BackgroundTasks {
     let mut tasks = BackgroundTasks::default();
     records.iter().for_each(|v| tasks.note_record(v));
@@ -278,22 +277,4 @@ fn open_at(records: &[Value], now: &str) -> bool {
     tasks_of(records).any_working(unix_secs(now).unwrap())
 }
 
-/// The addresses of the previews `records` leave open at `now`.
-fn previews_at(records: &[Value], now: &str) -> Vec<String> {
-    tasks_of(records).previews(unix_secs(now).unwrap())
-}
-
-/// An answer whose Bash calls run each of `commands`.
-fn runs(commands: &[&str]) -> Value {
-    let calls: Vec<Value> = commands.iter().enumerate().map(|(i, c)| serde_json::json!({"type": "tool_use", "id": format!("p{i}"), "name": "Bash", "input": {"command": c}})).collect();
-    serde_json::json!({"type": "assistant", "timestamp": "T", "message": {"model": "m", "stop_reason": "tool_use", "content": calls}})
-}
-
-/// An answer declaring background task `id` a preview at `url`.
-fn declare(id: &str, url: &str) -> Value {
-    runs(&[&format!("harness preview {id} {url}")])
-}
-
 const STARTED: &str = "2026-01-01T00:00:00.000Z";
-
-const LATER: &str = "2026-01-01T00:10:00.000Z";

@@ -375,4 +375,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The user edited the item's brief by hand (`edit_queue_brief`): its triager keeps their text and fills in only the
     // fields it still needs. Cleared once a triager's brief is saved (`finish_triage`).
     "ALTER TABLE queue_items ADD COLUMN brief_edited INTEGER NOT NULL DEFAULT 0;",
+    // The servers agents leave running for the user (db/servers.rs, servers.rs), each from its own copy of a working
+    // tree, so a server never holds a working tree of the pools.
+    "CREATE TABLE servers (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, name TEXT NOT NULL,
+        url TEXT NOT NULL, pid INTEGER NOT NULL, folder TEXT NOT NULL, started_at TEXT NOT NULL, UNIQUE (project_id, name));",
 ];

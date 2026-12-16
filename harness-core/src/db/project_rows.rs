@@ -87,5 +87,6 @@ pub(super) fn to_project(row: &Row) -> rusqlite::Result<Project> {
         queue: 0,
         paused: false,
         below_line: false,
+        servers: Vec::new(),
     })
 }

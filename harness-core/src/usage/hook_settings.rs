@@ -34,7 +34,8 @@ pub fn settings(dir: &Path) -> Result<String, String> {
 }
 
 /// Where a sandboxed command may write besides its working folder, under `home`: cargo's registry and git checkouts in
-/// `~/.cargo`, and the build caches a slot's `target` links to (git `caches_root`), outside the slot.
-pub(super) fn writable_paths(home: &Path) -> [String; 2] {
-    [home.join(".cargo"), crate::git::caches_root(home)].map(|p| p.to_string_lossy().into_owned())
+/// `~/.cargo`, the build caches a slot's `target` links to (git `caches_root`), outside the slot, and the servers'
+/// copies of working trees (`servers::servers_root`), which `harness server` makes and its server writes in.
+pub(super) fn writable_paths(home: &Path) -> [String; 3] {
+    [home.join(".cargo"), crate::git::caches_root(home), crate::servers::servers_root(home)].map(|p| p.to_string_lossy().into_owned())
 }

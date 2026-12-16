@@ -3,12 +3,9 @@
 use super::*;
 
 /// Whether the session `id` in `dir` is mid-turn, whether its last turn asks the user something, its unanswered
-/// AskUserQuestion, the tokens its context holds and the addresses of its previews (see `BackgroundTasks`); false,
-/// false, None, None and none with no transcript.
-pub fn turn(dir: &Path, id: &str) -> (bool, bool, Option<Asked>, Option<u64>, Vec<String>) {
-    read_transcript(dir, id).map_or((false, false, None, None, Vec::new()), |(_, working, asking, _, asked, _, tokens, previews)| {
-        (working, asking, asked, tokens, previews)
-    })
+/// AskUserQuestion and the tokens its context holds; false, false, None and None with no transcript.
+pub fn turn(dir: &Path, id: &str) -> (bool, bool, Option<Asked>, Option<u64>) {
+    read_transcript(dir, id).map_or((false, false, None, None), |(_, working, asking, _, asked, _, tokens)| (working, asking, asked, tokens))
 }
 
 /// Whether the session `id` in `dir` is mid-turn, as `turn` says; true when its transcript cannot be read.

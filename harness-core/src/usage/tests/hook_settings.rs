@@ -17,6 +17,6 @@ fn settings_make_one_binary_the_status_line_and_every_hook_of_the_folder() {
 }
 
 #[test]
-fn sandboxed_commands_may_write_cargos_folder_and_the_build_caches() {
-    assert_eq!(writable_paths(Path::new("/Users/u")), ["/Users/u/.cargo", "/Users/u/harness-harness/caches"]);
+fn sandboxed_commands_may_write_cargos_folder_the_build_caches_and_the_servers() {
+    assert_eq!(writable_paths(Path::new("/Users/u")), ["/Users/u/.cargo", "/Users/u/harness-harness/caches", "/Users/u/harness-harness/servers"]);
 }
