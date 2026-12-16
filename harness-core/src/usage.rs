@@ -53,8 +53,8 @@ pub fn settings(dir: &Path) -> Result<String, String> {
 /// The binary Claude Code runs as the status line and hooks: `harness-command` next to the running binary `exe`, which
 /// starts without loading the app's window libraries; `exe` itself when it is missing, as in a build without it.
 fn hook_binary(exe: PathBuf) -> PathBuf {
-    let small = exe.with_file_name("harness-command");
-    if small.is_file() { small } else { exe }
+    let command = exe.with_file_name("harness-command");
+    if command.is_file() { command } else { exe }
 }
 
 /// The session's account if it is a name the app gave (see `accounts`): no path separators can come from it. None for
