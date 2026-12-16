@@ -134,6 +134,9 @@ type Settings = {
   free_disk_gb: number | null;
   recommended_agents: number | null;
   recommended_trees: number | null;
+  // The size of each working tree's build cache (git/caches.rs), by tree name, workers' trees first; null before
+  // get_settings measures them.
+  build_caches: { slot: string; bytes: number }[] | null;
   // The --permission-mode workers and conversations start with; empty for Claude's default.
   permission_mode: string;
   // How new workers and conversations run: "terminal" (in tmux) or "json" (claude -p, without a terminal).
@@ -284,7 +287,22 @@ function WorkingTrees({ settings, setSettings }: { settings: Settings | null; se
         Each queue item and each conversation that changes files works in a working tree of its own, a separate checkout
         of the repository. The slider splits them between queue workers (left) and conversations (right).
       </p>
+      <BuildCaches caches={settings?.build_caches ?? null} />
     </>
+  );
+}
+
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+
+// How much disk the working trees' build caches take, in all and per tree; nothing when there are none.
+function BuildCaches({ caches }: { caches: { slot: string; bytes: number }[] | null }) {
+  if (!caches?.length) return null;
+  const total = caches.reduce((sum, c) => sum + c.bytes, 0);
+  return (
+    <p className="muted build-caches">
+      Build caches take {gb(total)} ({caches.map((c) => `${c.slot} ${gb(c.bytes)}`).join(", ")}). The caches of free
+      working trees are cleared when free disk space falls below 10 GB.
+    </p>
   );
 }
 

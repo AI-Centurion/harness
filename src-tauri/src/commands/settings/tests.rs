@@ -76,6 +76,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert_eq!(s.working_trees_total, 8);
     assert_eq!(s.worker_trees, 4);
     assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
+    assert_eq!(s.build_caches, None, "measured by get_settings only");
     assert_eq!(s.permission_mode, "");
     assert_eq!(s.agent_mode, "json");
     assert!(s.automatic);

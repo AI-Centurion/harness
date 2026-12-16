@@ -1374,6 +1374,57 @@ test("while a chat is open the sidebar lists only its projects, and minimising t
   expect(screen.queryByText(/^Projects in Billing launch/)).toBeNull();
 });
 
+test("a saved selection outside the open chat moves to the chat's first project, in the main pane and the queue", async () => {
+  select("p3");
+  localStorage.setItem("chatTab", "2");
+  serve({ projects: THREE, queue: [queued(8, "p1"), queued(9, "p3")], listed: true, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null, brief: null }));
+  expect(screen.getAllByRole("button", { name: "Queue of Alpha" }).length).toBeGreaterThan(0);
+  await screen.findByText("item 8");
+  expect(screen.queryByText("item 9")).toBeNull();
+});
+
+test("minimised, any project can be picked; opening the chat again moves back to the project it showed", async () => {
+  select("p2");
+  localStorage.setItem("chatTab", "2");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate" }));
+  fireEvent.click(screen.getAllByText("Gamma").find((e) => e.matches("button.name"))!);
+  await waitFor(() => expect(stored()).toEqual({ project: "p3", view: null, brief: null }));
+  await act(async () => {});
+  expect(stored()).toEqual({ project: "p3", view: null, brief: null });
+  fireEvent.click(screen.getByRole("button", { name: /^Collaborate/ }));
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null, brief: null }));
+});
+
+test("opening a chat again with nothing saved for it moves a project outside it to the chat's first project", async () => {
+  select("p3");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null, brief: null }));
+  localStorage.removeItem("chatShown");
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate" }));
+  fireEvent.click(screen.getAllByText("Gamma").find((e) => e.matches("button.name"))!);
+  await waitFor(() => expect(stored()).toEqual({ project: "p3", view: null, brief: null }));
+  fireEvent.click(screen.getByRole("button", { name: /^Collaborate/ }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null, brief: null }));
+});
+
+test("an owner whose open chat has no projects keeps the project shown", async () => {
+  select("p2");
+  serve({ projects: THREE, shared: chatsFor(OWNER_ME, [[]]) });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
+  await act(async () => {});
+  expect(stored()).toEqual({ project: "p2", view: null, brief: null });
+});
+
 test("projects cannot be dragged into a new order while the sidebar lists only a chat's projects", async () => {
   select("p1");
   localStorage.setItem("chatTab", "2");

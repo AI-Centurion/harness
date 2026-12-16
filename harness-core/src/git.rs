@@ -1465,11 +1465,17 @@ pub fn is_slot(path: &Path) -> bool {
 
 /// The `<n>` of a slot's name (`is_slot`).
 fn slot_number(path: &Path) -> Option<usize> {
+    slot_parts(path).map(|(_, n)| n)
+}
+
+/// The kind and the `<n>` of a slot's name (`is_slot`): `("wt", 2)` for `wt-2-odd-yak`, `("wtc", 1)` for `wtc-1`.
+fn slot_parts(path: &Path) -> Option<(&'static str, usize)> {
     let name = path.file_name()?.to_str()?;
-    ["wt-", "wtc-", "agent-"].iter().filter_map(|p| name.strip_prefix(p)).find_map(|rest| {
+    ["wt", "wtc", "agent"].into_iter().find_map(|kind| {
+        let rest = name.strip_prefix(kind)?.strip_prefix('-')?;
         let (n, agent) = rest.split_once('-').map_or((rest, None), |(n, a)| (n, Some(a)));
         let numbered = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
-        (numbered && agent != Some("")).then(|| n.parse().ok()).flatten()
+        (numbered && agent != Some("")).then(|| Some((kind, n.parse().ok()?))).flatten()
     })
 }
 
@@ -1513,7 +1519,13 @@ pub fn conversation_pool(home: &Path) -> PathBuf {
 
 /// Where triagers read repository `main`: a detached working tree of it under `home`, named for its path.
 pub fn triage_copy(home: &Path, main: &Path) -> PathBuf {
-    home.join("harness-harness/triage").join(main.to_string_lossy().trim_start_matches('/').replace('/', "-"))
+    home.join("harness-harness/triage").join(folder_key(main))
+}
+
+/// A folder name for the repository whose main checkout is `main`: its path with `/` as `-`, as
+/// `Users-will-workspace-harness` for `/Users/will/workspace/harness`.
+fn folder_key(main: &Path) -> String {
+    main.to_string_lossy().trim_start_matches('/').replace('/', "-")
 }
 
 /// Puts the triage copy of repository `main` (`triage_copy`) at GitHub's default branch, making it first. Locked, so
@@ -1537,8 +1549,13 @@ pub fn update_triage_copy(home: &Path, main: &Path) -> Result<(), String> {
 /// The name of the slot numbered `n` in pool `root` for the agent called `agent` (names.rs), as `wt-2-plucky-otter`;
 /// `wt-2` for none.
 fn slot_name(root: &Path, n: usize, agent: Option<&str>) -> PathBuf {
-    let prefix = if root.ends_with("conversation-worktrees") { "wtc" } else { "wt" };
+    let prefix = pool_kind(root);
     root.join(agent.map_or_else(|| format!("{prefix}-{n}"), |a| format!("{prefix}-{n}-{a}")))
+}
+
+/// The start of the names of pool `root`'s slots: `wtc` for the conversations' pool, `wt` for any other.
+fn pool_kind(root: &Path) -> &'static str {
+    if root.ends_with("conversation-worktrees") { "wtc" } else { "wt" }
 }
 
 /// Renames the slot at `slot` for its new holder, the agent called `agent` (`slot_name`), with `git worktree move`, and
@@ -1632,7 +1649,11 @@ pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: 
     let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
         return Ok(Take::Wait(explain_wait(need, &holders)));
     };
-    check_out_and_hold(slot, checkout, &format!("origin/{default}"), held, hold)
+    let take = check_out_and_hold(slot, checkout, &format!("origin/{default}"), held, hold)?;
+    if let Take::Got(slot) = &take {
+        caches::link_cargo_target(root, slot);
+    }
+    Ok(take)
 }
 
 /// Why a take that found no slot waits: the disk is too full for a growing take (`need.grow`), else who or what holds
@@ -1808,17 +1829,20 @@ fn remove_slot(parent: &Path, slot: &Path) -> Result<(), String> {
     remove_worktree(Path::new(&repo), &slot.to_string_lossy())
 }
 
-/// Runs `git clean -fdX` (ignored files only: build folders) in every free slot of the pools `roots`. Returns the
-/// disk's free bytes before and after.
+/// Runs `git clean -fdX` (ignored files only: build folders) in every free slot of the pools `roots`, and removes the
+/// build caches no held slot works with (`caches::clear`). Returns the disk's free bytes before and after.
 pub fn clean_pools(roots: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
     let disk = roots.first().and_then(|r| r.ancestors().find(|a| a.exists())).map(Path::to_path_buf).unwrap_or_default();
     let before = free_space(&disk);
     let folders = process_folders().unwrap_or_default();
     for root in roots {
         let Ok(_pool) = lock_pool(root) else { continue };
-        for slot in pool_slots(root).iter().filter(|s| busy(s, &folders, held).is_none()) {
+        let slots = pool_slots(root);
+        let (kept, free): (Vec<&PathBuf>, Vec<&PathBuf>) = slots.iter().partition(|s| busy(s, &folders, held).is_some());
+        for slot in free {
             let _ = run("git", slot, &["clean", "-fdXq"]);
         }
+        caches::clear(root, &kept);
     }
     (before, free_space(&disk))
 }
@@ -2182,6 +2206,9 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
     let err = String::from_utf8_lossy(&out.stderr);
     Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("Cloning failed.").trim().to_string())
 }
+
+mod caches;
+pub use caches::{cache_sizes, CacheSize};
 
 #[cfg(test)]
 mod tests;

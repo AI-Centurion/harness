@@ -65,6 +65,11 @@ const settings = {
   free_disk_gb: 120,
   recommended_agents: 8,
   recommended_trees: 16,
+  build_caches: [
+    { slot: "wt-1", bytes: 3_400_000_000 },
+    { slot: "wt-2", bytes: 2_900_000_000 },
+    { slot: "wtc-1", bytes: 1_200_000_000 },
+  ],
   permission_mode: "",
   agent_mode: "terminal",
   automatic: true,
