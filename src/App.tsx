@@ -625,7 +625,8 @@ export default function App() {
     setView(null);
     restoreView(id);
   };
-  useChatSwitch({ chat: shared.on ? shared.current : null, chats: shared.list.chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
+  // The owner's pane keeps to the chat only while it shows; a guest reads only the chat's projects, minimised or not.
+  useChatSwitch({ chat: shared.on && (guest || shared.showing) ? shared.current : null, chats: shared.list.chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
   // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
   const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });
