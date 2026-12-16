@@ -999,6 +999,19 @@ function PersonRow({ person, busy, onClick }: { person: Person; busy: boolean; o
   );
 }
 
+// One invited group as a badge with just its name; the × takes the invite back.
+function InvitedBadge({ person, busy, onRemove }: { person: Person; busy: boolean; onRemove: () => void }) {
+  const detail = [person.login, lastSeen(person)].filter(Boolean).join(" · ");
+  return (
+    <li className="invite-badge" title={detail}>
+      <span>{person.name}</span>
+      <button type="button" disabled={busy} aria-label={`Remove ${person.name}`} onClick={onRemove}>
+        ×
+      </button>
+    </li>
+  );
+}
+
 // The chat's address with a button that copies it, or why there is none. `url` is undefined until Harness answers.
 function ShareLink({ url }: { url: string | null | undefined }) {
   const [done, setDone] = useState(false);
@@ -1083,9 +1096,9 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
       <ShareLink url={link} />
       <h3>Invited · read access</h3>
       {invited.length ? (
-        <ul className="list">
+        <ul className="invite-badges">
           {invited.map((p) => (
-            <PersonRow key={nameKey(p.name)} person={p} busy={busy} onClick={() => remove(p)} />
+            <InvitedBadge key={nameKey(p.name)} person={p} busy={busy} onRemove={() => remove(p)} />
           ))}
         </ul>
       ) : (
