@@ -453,6 +453,24 @@ fn release_stashes_uncommitted_files_and_keeps_build_folders() {
 }
 
 #[test]
+fn a_taken_rust_slot_builds_into_its_cache_which_cleaning_the_free_slots_removes() {
+    let (dir, root) = slot_setup("slot-cache");
+    commit(&dir, ".gitignore", "/target\n");
+    commit(&dir, "Cargo.toml", "[workspace]\n");
+    git(&dir, &["update-ref", "refs/remotes/origin/main", "main"]);
+    let slot = take(&dir, &root, Checkout::Branch("cached"), NONE_HELD);
+    let cache = super::slot_cache(&root, &slot, &super::real(&dir)).unwrap().join("cargo-target");
+    assert_eq!(std::fs::read_link(slot.join("target")).unwrap(), cache);
+    std::fs::write(cache.join("build"), "x").unwrap();
+    // Held, its cache stays.
+    clean_pools(std::slice::from_ref(&root), &|_| Some("T1".into()));
+    assert!(cache.join("build").exists());
+    clean_pools(std::slice::from_ref(&root), NONE_HELD);
+    assert!(!slot.join("target").exists());
+    assert!(!cache.exists());
+}
+
+#[test]
 fn files_stashed_when_a_tree_was_taken_come_back_in_the_next_one() {
     let (dir, root) = slot_setup("slot-pop");
     let holds = Holds(Default::default());
