@@ -11,6 +11,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// `transcript_log`'s answer for a transcript with no lines.
+const EMPTY_LOG = { entries: [], start: 0, end: 0 };
 // Lets the invokes settle and React re-render.
 const settle = () => act(async () => {});
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd);
@@ -84,6 +86,7 @@ test("Raw prompt, while the agent is in a terminal, moves it back too", async ()
 test("a failed move back keeps the terminal and shows the error", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "back_to_json") throw "The agent did not stop.";
+    if (cmd === "transcript_log") return EMPTY_LOG;
   });
   const { onTranscript } = view({ terminal: true });
   fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
@@ -103,7 +106,7 @@ test("Transcript only switches tabs for an agent in the background", async () =>
 });
 
 test("Terminal moves a background agent into a terminal", async () => {
-  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "open_in_terminal" ? "%9" : undefined));
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "open_in_terminal" ? "%9" : cmd === "transcript_log" ? EMPTY_LOG : undefined));
   const { onTerminal } = view({ pane: "json:fix-it", kind: "json" });
   fireEvent.click(screen.getByRole("tab", { name: "Terminal" }));
   await settle();

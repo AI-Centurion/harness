@@ -56,8 +56,12 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// `transcript_log`'s answer for a transcript with no lines.
+const EMPTY_LOG = { entries: [], start: 0, end: 0 };
 type Handler = (args: any) => unknown;
-function backend(handlers: Record<string, Handler> = {}) {
+// Each command answers from `handlers`, and a transcript with no lines by default. Unlisted commands resolve to undefined.
+function backend(over: Record<string, Handler> = {}) {
+  const handlers: Record<string, Handler> = { transcript_log: () => EMPTY_LOG, ...over };
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: unknown) => handlers[cmd]?.(args)) as typeof invoke);
 }
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
@@ -105,6 +109,7 @@ function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     current: QUEUE_JUMP,
     chat: FULL,
     pick: vi.fn(),
+    rename: vi.fn(async () => null),
     reload: vi.fn(),
     fold: { open: true, toggle: vi.fn() },
     on: true,
@@ -452,6 +457,78 @@ test("a tab opens its chat", () => {
   chat(shared);
   fireEvent.click(screen.getByRole("tab", { name: "Billing launch" }));
   expect(shared.pick).toHaveBeenCalledWith(2);
+});
+
+const tab = (name: string) => screen.getByRole("tab", { name }) as HTMLButtonElement;
+const nameField = () => screen.getByRole("textbox", { name: "Chat name" }) as HTMLInputElement;
+
+test("the owner's double click on a tab opens a field with its name; Enter renames the chat and gives the tab back its focus", async () => {
+  const shared = stub();
+  chat(shared);
+  fireEvent.doubleClick(tab("Billing launch"));
+  expect(screen.queryByRole("tab", { name: "Billing launch" })).toBeNull();
+  expect(nameField().value).toBe("Billing launch");
+  expect(document.activeElement).toBe(nameField());
+  fireEvent.change(nameField(), { target: { value: "Billing v2" } });
+  fireEvent.keyDown(nameField(), { key: "Enter" });
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Chat name" })).toBeNull());
+  expect(shared.rename).toHaveBeenCalledWith(2, "Billing v2");
+  expect(document.activeElement).toBe(tab("Billing launch"));
+});
+
+test("F2 on the owner's tab opens the field, and Escape closes it without renaming", () => {
+  const shared = stub();
+  chat(shared);
+  fireEvent.keyDown(tab("Site copy"), { key: "F2" });
+  fireEvent.change(nameField(), { target: { value: "Never saved" } });
+  fireEvent.keyDown(nameField(), { key: "Escape" });
+  expect(screen.queryByRole("textbox", { name: "Chat name" })).toBeNull();
+  expect(shared.rename).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(tab("Site copy"));
+  // Other keys on a tab do nothing.
+  fireEvent.keyDown(tab("Site copy"), { key: "Enter" });
+  expect(screen.queryByRole("textbox", { name: "Chat name" })).toBeNull();
+});
+
+test("a rename that fails keeps the field open with the error", async () => {
+  const shared = stub({ rename: vi.fn(async () => "A chat needs a name.") });
+  chat(shared);
+  fireEvent.doubleClick(tab("Queue jump"));
+  fireEvent.change(nameField(), { target: { value: "  " } });
+  fireEvent.keyDown(nameField(), { key: "Enter" });
+  await waitFor(() => expect(screen.getByText("A chat needs a name.")).toBeTruthy());
+  expect(nameField().getAttribute("aria-invalid")).toBe("true");
+  expect(shared.rename).toHaveBeenCalledWith(1, "  ");
+});
+
+test("a guest's double click or F2 on a tab does not open the field", () => {
+  const shared = stub();
+  chat(shared, GUEST_ME);
+  fireEvent.doubleClick(tab("Billing launch"));
+  fireEvent.keyDown(tab("Billing launch"), { key: "F2" });
+  expect(screen.queryByRole("textbox", { name: "Chat name" })).toBeNull();
+  expect(shared.rename).not.toHaveBeenCalled();
+});
+
+test("renaming a chat calls rename_chat and shows the new name at once; a refusal answers its error and keeps the name", async () => {
+  live();
+  const { result } = renderHook(() => useChats());
+  await waitFor(() => expect(result.current.list.chats).toHaveLength(4));
+  let answer: string | null = "";
+  await act(async () => void (answer = await result.current.rename(2, " Billing v2 ")));
+  expect(answer).toBeNull();
+  expect(calls("rename_chat")).toEqual([{ chat: 2, title: " Billing v2 " }]);
+  expect(result.current.list.chats.map((c) => c.title)).toEqual(["Queue jump", "Billing v2", "Site copy", "Weekly review"]);
+  await act(async () => void (answer = await result.current.rename(2, " ")));
+  expect(answer).toBe("A chat needs a name.");
+  expect(result.current.list.chats[1].title).toBe("Billing v2");
+});
+
+test("a rename answered before the chats are first read changes nothing", async () => {
+  backend({ rename_chat: () => QUEUE_JUMP, list_chats: () => new Promise(() => {}) });
+  const { result } = renderHook(() => useChats());
+  await act(async () => void (await result.current.rename(1, "Queue jump")));
+  expect(result.current.list).toBe(NO_CHATS);
 });
 
 test("a guest's chat names the host, and has no New chat, no project chooser, no Invite and no End chat", () => {

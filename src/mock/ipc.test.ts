@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, PICKED_FOLDER, REPO_SUGGESTIONS, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
 import { scenarioFrom } from "./scenarios";
+import type { LogPage } from "../logPage";
 
 const busy = scenarioFrom("?scenario=busy-queue");
 const HARNESS = busy.projects[0].project_contexts[0].path;
@@ -93,15 +94,25 @@ test("answers the settings and the app's state", async () => {
   expect(await send("pane_prompting")).toBe(false);
   for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "health", "account_usage", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
-  for (const cmd of ["list_paused_claude_accounts", "pending_plugins", "transcript_log", "session_artifacts"])
+  for (const cmd of ["list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "assistant_state", "pane_dialog"])
     expect(await send(cmd)).toBeNull();
 });
 
-test("answers a worker's log from the scenario, and none for a session without one", async () => {
-  expect(await send("transcript_log", { sessionId: "sid-dark-mode-toggle", transcript: "sid-dark-mode-toggle" })).toBe(busy.logs["sid-dark-mode-toggle"]);
-  expect(busy.logs["sid-dark-mode-toggle"].map((e) => e.kind)).toContain("compacted");
+test("answers a worker's log from the scenario a page at a time, and none for a session without one", async () => {
+  const log = busy.logs["sid-dark-mode-toggle"];
+  const at = (args: object) => send("transcript_log", { sessionId: "sid-dark-mode-toggle", transcript: "sid-dark-mode-toggle", ...args });
+  expect(log.map((e) => e.kind)).toContain("compacted");
+  // Opened: its last 30 messages, starting at the oldest of them; then the page before reaches its start.
+  const opened = (await at({})) as LogPage;
+  expect(opened.entries.filter((e) => e.kind !== "tool" && e.kind !== "compacted")).toHaveLength(30);
+  expect(opened).toMatchObject({ start: log.indexOf(opened.entries[0]), end: log.length, running: null, unknown: [] });
+  expect(await at({ before: opened.start })).toEqual({ entries: log.slice(0, opened.start), start: 0, end: opened.start });
+  // A refresh gives what came after; one past the end opens the log again.
+  expect(await at({ after: log.length - 1 })).toEqual({ entries: log.slice(-1), start: log.length - 1, end: log.length, running: null, unknown: [] });
+  expect(await at({ after: log.length + 5 })).toEqual(opened);
+  expect(await send("transcript_log", { sessionId: "none", transcript: "none" })).toEqual({ entries: [], start: 0, end: 0, running: null, unknown: [] });
 });
 
 test("answers an item's brief and history, and the archive", async () => {

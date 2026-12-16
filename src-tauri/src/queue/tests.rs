@@ -1,4 +1,4 @@
-use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks, full_limits, worker_trees_in_use, Allowed, FullLimits};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks, full_limits, worker_trees_in_use, Allowed, FullLimits};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -1645,4 +1645,12 @@ fn full_limits_read_a_paused_project_or_one_below_the_agent_work_line_as_stopped
 fn full_limits_report_a_database_they_cannot_read() {
     let c = rusqlite::Connection::open_in_memory().unwrap();
     assert!(super::full_limits_inputs(&c, "a").is_err());
+
+#[test]
+fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_question() {
+    assert!(json_asking(true, false, false), "a text reply ending in a question");
+    assert!(json_asking(false, false, true), "an open request");
+    assert!(json_asking(true, true, true), "an open request beside an AskUserQuestion");
+    assert!(!json_asking(true, true, false), "an AskUserQuestion with no open request");
+    assert!(!json_asking(false, false, false), "nothing to answer");
 }
