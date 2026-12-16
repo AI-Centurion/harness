@@ -161,8 +161,8 @@ span.name {
   color: var(--muted);
 }
 
-/* The running agents' robot heads, right before the menu button: they keep their size while the name shrinks. */
-.row-main > .agent-heads {
+/* The running agents' speech bubbles, right before the menu button: they keep their size while the name shrinks. */
+.row-main > .agent-bubbles {
   flex: none;
 }
 
@@ -1002,8 +1002,8 @@ svg.icon.agent-icon {
   text-align: center;
 }
 
-/* One robot head per running agent, side by side; like the numbered row, it takes the place of an icon. */
-.agent-heads {
+/* One speech bubble per running agent, side by side; like the numbered row, it takes the place of an icon. */
+.agent-bubbles {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -1011,7 +1011,7 @@ svg.icon.agent-icon {
   vertical-align: middle;
 }
 
-.agent-heads > svg.icon {
+.agent-bubbles > svg.icon {
   margin: 0;
   padding: 0;
 }

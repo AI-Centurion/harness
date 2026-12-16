@@ -670,7 +670,7 @@ test("running agents and conversations show one robot head each just before the 
   row({ agentCount: 3 });
   const head = screen.getByRole("img", { name: "3 agents and conversations running" });
   expect(head.textContent).toBe("");
-  expect(head.querySelectorAll("svg.agent-icon")).toHaveLength(3);
+  expect(head.querySelectorAll("svg.chat-icon")).toHaveLength(3);
   expect(head.getAttribute("title")).toBe("3 agents and conversations running");
   expect(head.nextElementSibling).toBe(trigger());
 });
@@ -680,9 +680,9 @@ test("one running agent reads in the singular", () => {
   expect(screen.getByRole("img", { name: "1 agent or conversation running" })).toBeTruthy();
 });
 
-test("no running agents show no robot head", () => {
+test("no running agents show no speech bubbles", () => {
   const r = row();
-  expect(document.querySelector(".agent-heads")).toBeNull();
+  expect(document.querySelector(".agent-bubbles")).toBeNull();
   r.rerender({ agentCount: 0 });
-  expect(document.querySelector(".agent-heads")).toBeNull();
+  expect(document.querySelector(".agent-bubbles")).toBeNull();
 });

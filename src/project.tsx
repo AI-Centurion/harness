@@ -4,7 +4,7 @@ import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
 import { baseName, cachePrs, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
-import { AgentHeads, AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PauseIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
+import { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PauseIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
 import { BranchFileTree, type ChangedFile, FileTree, toggled } from "./files";
@@ -2237,7 +2237,7 @@ function ProjectRow({
           {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}
           <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
         </ProjectName>
-        {agentCount > 0 && <AgentHeads count={agentCount} summary={`${plural(agentCount, "agent or conversation", "agents and conversations")} running`} />}
+        {agentCount > 0 && <AgentBubbles count={agentCount} summary={`${plural(agentCount, "agent or conversation", "agents and conversations")} running`} />}
         <button
           ref={trigger}
           id={`actions-${project.id}`}
