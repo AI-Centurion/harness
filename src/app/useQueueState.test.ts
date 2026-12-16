@@ -64,11 +64,11 @@ test("the queue's pause and working limit change in place", () => {
   expect(after("set_queue_working_limit", { project: "p", n: 3 }, { ...data(), limit: null }).limit).toBeNull();
 });
 
-test("Retry on a failed triage and Send to triage put the item back in triage without its error, as the back end does", () => {
+test("Retry on a failed triage, Send to triage and saving an edited ticket put the item back in triage without its error, as the back end does", () => {
   const failed = { ...data(), queue: [makeItem({ id: 2, state: "failed", error: "no answer" })] };
   const held = { ...data(), queue: [makeItem({ id: 2, state: "hold" })] };
-  for (const [cmd, from] of [["retry_queue_item", failed], ["revise_queue_item", held]] as const)
-    expect(after(cmd, { id: 2, note: "x" }, from).queue[0]).toMatchObject({ state: "triaging", error: null });
+  for (const [cmd, from] of [["retry_queue_item", failed], ["revise_queue_item", held], ["edit_queue_brief", failed]] as const)
+    expect(after(cmd, { id: 2, note: "x", brief: "y" }, from).queue[0]).toMatchObject({ state: "triaging", error: null });
 });
 
 test("Do it now puts a queued or held item under Working as starting, as the back end marks it before it returns", () => {

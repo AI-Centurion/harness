@@ -6,7 +6,7 @@ pub(super) fn brief_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("queue-briefs"))
 }
 
-pub(super) fn brief_path(app: &AppHandle, id: i64) -> Result<PathBuf, String> {
+pub(crate) fn brief_path(app: &AppHandle, id: i64) -> Result<PathBuf, String> {
     Ok(brief_dir(app)?.join(format!("{id}.md")))
 }
 

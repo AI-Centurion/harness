@@ -2,11 +2,12 @@
 
 use super::*;
 
-/// What a triager's message adds after the item: a worker's report on the current brief, the user's note on it, or
-/// that Harness wrote it for follow-up work on an open pull request.
+/// What a triager's message adds after the item: a worker's report on the current brief, the user's note on it, that
+/// the user edited it by hand, or that Harness wrote it for follow-up work on an open pull request.
 pub(super) const TRIAGE_REPORT: &str = prompts::text(include_str!("../../../prompts/messages/triage-report.md"));
 pub(super) const TRIAGE_NOTE: &str = prompts::text(include_str!("../../../prompts/messages/triage-note.md"));
 pub(super) const TRIAGE_FOLLOW_UP: &str = prompts::text(include_str!("../../../prompts/messages/triage-follow-up.md"));
+pub(super) const TRIAGE_EDITED: &str = prompts::text(include_str!("../../../prompts/messages/triage-edited.md"));
 pub(super) const TRIAGE_AGENT_WRITTEN: &str = prompts::text(include_str!("../../../prompts/messages/triage-agent-written.md"));
 
 /// What varies from run to run, after the fixed opening: the item, its images, and on a revision the note and the
@@ -17,30 +18,7 @@ pub(super) fn message(app: &AppHandle, item: &QueueItem) -> String {
         m.push_str("\nImages that come with it; Read each one:\n");
         item.images.iter().for_each(|i| m.push_str(&format!("- {i}\n")));
     }
-    let current = || {
-        format!(
-            "The current brief:\n\nDescription: {}\nPersona: {}\nModel: {} ({})\nSize: {}\nCategory: {}\nAuto-merge: {} ({})\n\n{}\n",
-            item.description.as_deref().unwrap_or_default(),
-            item.persona.as_deref().filter(|p| !p.is_empty()).unwrap_or("none"),
-            item.model.as_deref().unwrap_or_default(),
-            item.model_reason.as_deref().unwrap_or_default(),
-            item.size.as_deref().unwrap_or_default(),
-            item.category.as_deref().unwrap_or_default(),
-            if item.automerge { "yes" } else { "no" },
-            item.automerge_reason.as_deref().unwrap_or_default(),
-            brief(app, item.id).trim(),
-        )
-    };
-    if let Some(report) = &item.worker_report {
-        m.push('\n');
-        m.push_str(&prompts::fill(TRIAGE_REPORT, &[("report", report.trim()), ("current", &current())]));
-    } else if let Some(note) = &item.note {
-        m.push('\n');
-        m.push_str(&prompts::fill(TRIAGE_NOTE, &[("note", note.trim()), ("current", &current())]));
-    } else if item.kind.is_some() {
-        m.push('\n');
-        m.push_str(&prompts::fill(TRIAGE_FOLLOW_UP, &[("current", &current())]));
-    }
+    m.push_str(&latest_change(item, &current_brief(item, &brief(app, item.id))));
     if item.agent_written {
         m.push('\n');
         m.push_str(TRIAGE_AGENT_WRITTEN);
@@ -48,6 +26,40 @@ pub(super) fn message(app: &AppHandle, item: &QueueItem) -> String {
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).unwrap_or_default();
     m.push_str(&other_projects_section(&other_projects(projects, &item.project_id)));
     m
+}
+
+/// The current brief as the triager reads it: the item's fields, then `brief`, the text of its brief file.
+pub(super) fn current_brief(item: &QueueItem, brief: &str) -> String {
+    format!(
+        "The current brief:\n\nDescription: {}\nPersona: {}\nModel: {} ({})\nSize: {}\nCategory: {}\nAuto-merge: {} ({})\n\n{}\n",
+        item.description.as_deref().unwrap_or_default(),
+        item.persona.as_deref().filter(|p| !p.is_empty()).unwrap_or("none"),
+        item.model.as_deref().unwrap_or_default(),
+        item.model_reason.as_deref().unwrap_or_default(),
+        item.size.as_deref().unwrap_or_default(),
+        item.category.as_deref().unwrap_or_default(),
+        if item.automerge { "yes" } else { "no" },
+        item.automerge_reason.as_deref().unwrap_or_default(),
+        brief.trim(),
+    )
+}
+
+/// What the message says about the item's latest change, with the `current` brief (`current_brief`): the user's own
+/// edit to the brief comes first, as it is the newest, then a worker's report, the user's note, or follow-up work
+/// Harness added; empty for an item triaged for the first time.
+pub(super) fn latest_change(item: &QueueItem, current: &str) -> String {
+    let fill = |message: &str, more: &[(&str, &str)]| format!("\n{}", prompts::fill(message, &[more, &[("current", current)]].concat()));
+    if item.brief_edited {
+        fill(TRIAGE_EDITED, &[])
+    } else if let Some(report) = &item.worker_report {
+        fill(TRIAGE_REPORT, &[("report", report.trim())])
+    } else if let Some(note) = &item.note {
+        fill(TRIAGE_NOTE, &[("note", note.trim())])
+    } else if item.kind.is_some() {
+        fill(TRIAGE_FOLLOW_UP, &[])
+    } else {
+        String::new()
+    }
 }
 
 /// The projects among `projects` that are not archived and not `own`: those a triager's `move_to` may name.

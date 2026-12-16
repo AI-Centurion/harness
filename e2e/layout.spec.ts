@@ -283,4 +283,17 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: "‹ Back to chat" }).click();
     await expect(page.locator("#chat")).toBeVisible();
   });
+
+  test("the project switcher's input stays put while the list of matches shrinks to none", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.keyboard.press("Control+t");
+    await page.keyboard.press("Meta+t");
+    const input = page.locator("dialog.switcher input");
+    await expect(input).toBeVisible();
+    const top = (await input.boundingBox())!.y;
+    await input.fill("zzzz-no-such-project");
+    await expect(page.locator("dialog.switcher li.empty")).toBeVisible();
+    expect((await input.boundingBox())!.y).toBe(top);
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+  });
 });
