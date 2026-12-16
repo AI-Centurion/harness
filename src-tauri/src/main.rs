@@ -124,7 +124,7 @@ fn main() {
             if let Err(e) = update::record_version(&conn, &app.package_info().version.to_string()) {
                 eprintln!("Could not record the running version: {e}");
             }
-            if let Err(e) = queue::announce_commands(&conn, HARNESS_COMMANDS, &prompts::harness()) {
+            if let Err(e) = queue::announce_commands(&conn, HARNESS_COMMANDS) {
                 eprintln!("Could not tell the running agents about new harness commands: {e}");
             }
             app.manage::<Db>(Mutex::new(conn));

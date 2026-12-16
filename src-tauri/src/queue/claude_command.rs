@@ -53,16 +53,14 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
 /// (`harness message`, main.rs `message_cli`). With `tools`, how to operate Harness for project `project` through the
 /// Harness tools (tools.rs).
 pub(super) fn conversation_rules(id: i64, fable: bool, tools: bool, project: &str) -> String {
-    let harness = prompts::harness();
-    let vars = [("harness", harness.as_str()), ("exe", &prompts::exe()), ("id", &id.to_string())];
-    let mut rules = prompts::fill(prompts::text(include_str!("../../../prompts/conversation.md")), &vars);
+    let mut rules = prompts::fill(prompts::text(include_str!("../../../prompts/conversation.md")), &[("exe", &prompts::exe()), ("id", &id.to_string())]);
     if tools {
         rules += "\n\n";
         rules += &prompts::fill(prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", project)]);
     }
     if fable {
         rules += "\n\n";
-        rules += &prompts::fill(prompts::text(include_str!("../../../prompts/conversation-cleanup.md")), &[("harness", &harness)]);
+        rules += prompts::text(include_str!("../../../prompts/conversation-cleanup.md"));
     }
     rules
 }

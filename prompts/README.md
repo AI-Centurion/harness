@@ -7,8 +7,9 @@ The text Harness gives its agents. Each file is compiled into the app with `incl
   ends with a blank line.
 - A comment at the very top of a file (from `<!--` on line one to the first line that ends with `-->`) is for the
   reader and never reaches the agent.
-- `{{name}}` is a placeholder the code fills when it sends the text, for example `{{harness}}` (the path of
-  `harness-command`, which runs the `harness` commands), `{{number}}` (a pull request's number) or `{{branch}}`.
+- `{{name}}` is a placeholder the code fills when it sends the text, for example `{{id}}` (a conversation's
+  number), `{{number}}` (a pull request's number) or `{{branch}}`. Agents run Harness's commands as `harness-command`,
+  which is on the PATH they start with.
 
 ## What makes up each agent's prompt
 

@@ -2,7 +2,6 @@
 //! app: `queue add`, `queue cleanup`, `item tick`, `message` and `worktree`.
 
 use std::path::Path;
-use std::time::Duration;
 
 use rusqlite::Connection;
 
@@ -48,7 +47,7 @@ fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
         return Ok(());
     }
     Err("Only a conversation or queue worker running on Fable may add a cleanup item without the user. Propose it instead with \
-`harness queue add <file>`: it waits in the queue until the user adds or discards it."
+`harness-command queue add <file>`: it waits in the queue until the user adds or discards it."
         .into())
 }
 
@@ -191,8 +190,12 @@ fn app_db_in(home: &str) -> Result<Connection, String> {
 }
 
 /// `harness worktree`, run by a queue worker or by a conversation and its agents, found from `caller_pane`: a worker's
-/// answer comes from `worker_worktree`; a conversation's from `conversation_worktree`.
+/// answer comes from `worker_worktree`; a conversation's from `conversation_worktree`. Its options come first
+/// (`worktree_options`), so `--help` takes no tree.
 pub fn worktree_cli(args: &[String]) -> Result<String, String> {
+    if let Some(help) = worktree_options(args)? {
+        return Ok(help);
+    }
     let pane = caller_pane().ok_or("Not run by Harness: only a Harness worker or conversation can take a working tree.")?;
     let conn = app_db()?;
     let item = db::pane_item(&conn, &pane)?.map(|id| db::queue_item(&conn, id)).transpose()?;
@@ -204,9 +207,23 @@ pub fn worktree_cli(args: &[String]) -> Result<String, String> {
     conversation_worktree(&conn, &item, branch)
 }
 
+/// The help `worktree` prints for `--help` or `-h` among `args`; an error for any other word starting with `-`, which
+/// would otherwise be taken for a branch; None when there is neither.
+fn worktree_options(args: &[String]) -> Result<Option<String>, String> {
+    let usage = crate::usage("worktree");
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        let about = crate::HARNESS_COMMANDS.iter().find(|c| c.name == "worktree").map_or("", |c| c.about);
+        return Ok(Some(format!("{usage}\n\n{about}")));
+    }
+    match args.iter().find(|a| a.starts_with('-')) {
+        Some(flag) => Err(format!("Unknown option {flag}\n{usage}")),
+        None => Ok(None),
+    }
+}
+
 /// `harness worktree` for a queue worker: the working tree it holds (`kept_tree`); else a slot of the workers' pool
 /// (queue.rs `take_slot_for`) with its branch checked out (queue.rs `worker_checkout`) and the uncommitted files
-/// stashed when its last tree was taken put back (git.rs `pop_stash`), waiting for one as `wait_for_tree` does.
+/// stashed when its last tree was taken put back (git.rs `pop_stash`), or why there is none, as `try_for_tree` says.
 fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, String> {
     if let Some(tree) = kept_tree(item) {
         return Ok(format!("{tree}, yours throughout."));
@@ -215,7 +232,7 @@ fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, St
     let cwd = std::env::current_dir().unwrap_or_default();
     let folder = item.pr_folder.clone().or_else(|| git::main_checkout(&cwd)).ok_or("Run it in the repository's folder: Harness cannot tell which repository this is.")?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    let slot = wait_for_tree(conn, item, "harness worktree", &|| {
+    let slot = try_for_tree(conn, item, &|| {
         let size = queue::worker_pool_size(conn)?;
         let hooks = queue::SlotHooks {
             items: &|| db::all_queue_items(conn),
@@ -232,27 +249,22 @@ fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, St
     Ok(new_tree_answer(&slot, branch, restored))
 }
 
-/// Tries `take` every 5 seconds until it gets a working tree, recording on `item` why it waits, for 9 minutes: under
-/// the 10 a Bash call may run; the caller runs `again` to keep its place in the line.
-fn wait_for_tree(conn: &Connection, item: &db::QueueItem, again: &str, take: &dyn Fn() -> Result<git::Take, String>) -> Result<std::path::PathBuf, String> {
-    wait_for_tree_every(conn, item, again, take, Duration::from_secs(9 * 60), Duration::from_secs(5))
-}
+/// What `worktree` says when every working tree is in use. The agent tries again; the item keeps its place in the line.
+const ALL_IN_USE: &str = "All working trees are in use. Wait 30 seconds and try again.";
 
-/// `wait_for_tree`, trying every `pause` for `limit`.
-fn wait_for_tree_every(conn: &Connection, item: &db::QueueItem, again: &str, take: &dyn Fn() -> Result<git::Take, String>, limit: Duration, pause: Duration) -> Result<std::path::PathBuf, String> {
-    let until = std::time::Instant::now() + limit;
-    loop {
-        let reason = match take()? {
-            git::Take::Got(slot) => return Ok(slot),
-            git::Take::Wait(reason) => reason,
-        };
-        db::set_waiting(conn, item.id, Some(&reason))?;
-        if std::time::Instant::now() >= until {
-            db::pause_waiting(conn, item.id)?;
-            return Err(format!("Still waiting for a working tree ({reason}). Run `{again}` again to keep waiting."));
-        }
-        std::thread::sleep(pause);
-    }
+/// Tries `take` once for a working tree. When it gets none, records on `item` why it waits (which keeps its place in
+/// the line) and returns at once with `ALL_IN_USE`, or with what to do when the disk is too full.
+fn try_for_tree(conn: &Connection, item: &db::QueueItem, take: &dyn Fn() -> Result<git::Take, String>) -> Result<std::path::PathBuf, String> {
+    let reason = match take()? {
+        git::Take::Got(slot) => return Ok(slot),
+        git::Take::Wait(reason) => reason,
+    };
+    db::set_waiting(conn, item.id, Some(&reason))?;
+    Err(if reason.starts_with(git::DISK_TOO_FULL) {
+        format!("No working tree: {reason}. Free some disk space, then try again.")
+    } else {
+        ALL_IN_USE.to_string()
+    })
 }
 
 /// The working tree a worker's `item` still holds: the one recorded on it, while its folder is there.
@@ -275,7 +287,7 @@ fn new_tree_answer(slot: &Path, branch: &str, restored: bool) -> String {
 /// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
 /// conversations' pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
 /// branch if it does not exist, records it on the conversation `item`, and returns its path. While none is free, or the
-/// disk is too full, or an older conversation waits, it waits as `wait_for_tree` does.
+/// disk is too full, or an older conversation waits, it says so at once, as `try_for_tree` does.
 // shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
 // be taken while its agent still works there. Store several per item if conversations run parallel agents.
 fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) -> Result<String, String> {
@@ -283,7 +295,7 @@ fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) 
     // The main checkout, also when run inside a linked working tree, so the pool is the repository's.
     let folder = git::main_checkout(&cwd).ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    let slot = wait_for_tree(conn, item, &format!("harness worktree {branch}"), &|| {
+    let slot = try_for_tree(conn, item, &|| {
         let items = db::all_queue_items(conn)?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         if !queue::conversations_turn(&items, item.id, now) {

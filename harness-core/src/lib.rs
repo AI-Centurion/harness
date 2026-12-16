@@ -138,10 +138,10 @@ fn find_command(args: &[String]) -> Option<(&'static HarnessCommand, &[String])>
     })
 }
 
-/// The usage error of command `name`: `Usage: harness <its usage line>`.
+/// The usage error of command `name`: `Usage: harness-command <its usage line>`.
 pub fn usage(name: &str) -> String {
     let line = HARNESS_COMMANDS.iter().find(|c| c.name == name).map_or(name, |c| c.usage);
-    format!("Usage: harness {line}")
+    format!("Usage: harness-command {line}")
 }
 
 /// What `--help` prints: every command in `HARNESS_COMMANDS` with what it does. `opens_app` says whether the binary
@@ -218,9 +218,9 @@ mod tests {
 
     #[test]
     fn a_usage_error_gives_the_commands_usage_line() {
-        assert_eq!(usage("item tick"), "Usage: harness item tick <number> \"<box text>\"");
-        assert_eq!(usage("worktree"), "Usage: harness worktree <branch>");
-        assert_eq!(usage("bogus"), "Usage: harness bogus");
+        assert_eq!(usage("item tick"), "Usage: harness-command item tick <number> \"<box text>\"");
+        assert_eq!(usage("worktree"), "Usage: harness-command worktree <branch>");
+        assert_eq!(usage("bogus"), "Usage: harness-command bogus");
     }
 
     #[test]

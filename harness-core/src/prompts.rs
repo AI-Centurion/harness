@@ -56,11 +56,9 @@ pub fn fill(text: &str, vars: &[(&str, &str)]) -> String {
     out
 }
 
-/// The path of the binary that runs the `harness` commands (`crate::command_binary`), quoted for a shell, for the
-/// `{{harness}}` placeholder.
-pub fn harness() -> String {
-    crate::tmux::shell_quote(&exe())
-}
+/// How agents run Harness's commands: the bundled `harness-command`, whose folder is first on the PATH they start with
+/// (search_path.rs `for_agents`).
+pub const COMMAND: &str = "harness-command";
 
 /// The path of the binary that runs the `harness` commands as it is, for a launchd plist's `ProgramArguments` (the
 /// `{{exe}}` placeholder).
@@ -112,10 +110,9 @@ mod tests {
     }
 
     #[test]
-    fn the_placeholders_name_the_binary_that_runs_the_commands() {
+    fn the_exe_placeholder_names_the_binary_that_runs_the_commands() {
         let binary = crate::command_binary(std::env::current_exe().unwrap()).to_string_lossy().into_owned();
         assert_eq!(exe(), binary);
-        assert_eq!(harness(), crate::tmux::shell_quote(&binary));
     }
 
     #[test]

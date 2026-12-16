@@ -272,6 +272,6 @@ fn the_tickets_ask_for_one_deklonk_pull_request_and_a_review_that_stops_when_not
     assert!(DEKLONK.contains("CRAP"));
     assert!(DEKLONK.contains("Open one pull request"));
     assert!(SECURITY.contains("whether the project is live"));
-    assert!(SECURITY.contains("harness queue cleanup"));
+    assert!(SECURITY.contains("harness-command queue cleanup"));
     assert!(SECURITY.contains("Open no pull request"));
 }
