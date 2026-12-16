@@ -6,15 +6,17 @@ use tauri::{AppHandle, Manager, State};
 use crate::db::{self, Project};
 use crate::{Db, with_db, home};
 use crate::commands::settings::usage_dir;
-use crate::{accounts, git, tmux, usage, workspace};
+use crate::{accounts, git, queue, tmux, usage, workspace};
 
 #[tauri::command]
 pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, include_archived))?;
+        let (mut projects, paused, below) = with_db(&app.state::<Db>(), |c| Ok((db::list_projects(c, include_archived)?, queue::paused(c)?, queue::below_line(c)?)))?;
         let shares = usage::SHARES.lock().map_err(|e| e.to_string())?;
         for p in &mut projects {
             p.usage = shares.iter().find(|s| s.0 == p.id && s.1.iter().any(|&u| u > 0.0)).map(|s| s.1);
+            p.paused = paused.contains(&p.id);
+            p.below_line = below.contains(&p.id);
         }
         Ok(projects)
     })
@@ -37,10 +39,12 @@ pub(crate) fn rename_project(db: State<Db>, id: String, name: String) -> Result<
     with_db(&db, |c| db::rename_project(c, &id, &name))
 }
 
-/// Saves the sidebar order of projects, as dragged.
+/// Saves the sidebar order of projects and which of them are below the agent work line, as dragged, in one write.
 #[tauri::command(async)]
-pub(crate) fn reorder_projects(db: State<Db>, ids: Vec<String>) -> Result<(), String> {
-    with_db(&db, |c| db::reorder_projects(c, &ids))
+pub(crate) fn reorder_projects(db: State<Db>, ids: Vec<String>, below: Vec<String>) -> Result<(), String> {
+    with_db(&db, |c| db::reorder_projects(c, &ids, &below))?;
+    crate::queue::nudge();
+    Ok(())
 }
 
 /// Archives the project, then closes its queue workers' and conversations' panes and ends its cloud sessions. A
