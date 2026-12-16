@@ -124,9 +124,6 @@ pub struct QueueItem {
     pub agent_tokens: Option<u64>,
     /// The size of its context window in tokens, as Claude Code last reported it (`usage::context_window`).
     pub agent_context_window: Option<u64>,
-    /// The addresses of what its agent left running in the background for the user to look at (`sessions::turn`,
-    /// `list_all_queue`).
-    pub agent_previews: Vec<String>,
     /// The live deklonk item this item's pull request waits for before it may merge (`list_all_queue`).
     pub deklonk: Option<i64>,
     /// The triager's questions while the item is in `clarify`; empty otherwise.

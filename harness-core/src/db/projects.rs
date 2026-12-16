@@ -37,6 +37,8 @@ pub struct Project {
     pub paused: bool,
     /// It is below the agent work line (`queue::below_line`); set by the `list_projects` command only.
     pub below_line: bool,
+    /// The servers its agents left running (servers.rs), oldest first; set by the `list_projects` command only.
+    pub servers: Vec<Server>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

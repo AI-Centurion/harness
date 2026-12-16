@@ -13,10 +13,10 @@ fn run(args: &[String]) -> i32 {
         return code;
     }
     if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
-        print!("{}", harness_core::help());
+        print!("{}", harness_core::help(false));
         return 0;
     }
-    eprint!("{}", harness_core::help());
+    eprint!("{}", harness_core::help(false));
     2
 }
 

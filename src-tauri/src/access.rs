@@ -233,6 +233,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("repo_folder", Read),
     ("saved_pull_request_diff", Read),
     ("session_artifacts", Read),
+    ("stop_server", Write),
     ("swept_pull_requests", Read),
     ("teleport_repo", Read),
     ("tmux_sessions", Read),

@@ -81,6 +81,14 @@ test("saves the project order and which projects sit below the agent work line, 
   busy.projects = before;
 });
 
+test("stopping a server takes it off its project's list", async () => {
+  const before = busy.projects;
+  await send("stop_server", { id: 1 });
+  const after = (await send("list_projects")) as typeof before;
+  expect(after.flatMap((p) => p.servers.map((v) => v.name))).toEqual(["docs"]);
+  busy.projects = before;
+});
+
 test("answers a folder's pull requests and working trees, and none for a folder without", async () => {
   expect(await send("pull_requests", { cwd: HARNESS })).toBe(busy.prs[HARNESS]);
   expect(await send("swept_pull_requests", { cwd: HARNESS })).toBe(busy.prs[HARNESS]);

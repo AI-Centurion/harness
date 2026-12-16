@@ -1,0 +1,248 @@
+//! Starting, listing and stopping servers, on temporary folders and an in-memory database.
+
+use super::*;
+use std::os::unix::fs::symlink;
+
+/// A fresh folder for test `name`, standing in for the home folder.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("harness-servers-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.canonicalize().unwrap()
+}
+
+fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
+    Launch { name, url, command }
+}
+
+fn strings(a: &[&str]) -> Vec<String> {
+    a.iter().map(|s| s.to_string()).collect()
+}
+
+/// A git repository at `dir` with a committed `web/index.html`.
+fn repo(dir: &Path) {
+    std::fs::create_dir_all(dir.join("web")).unwrap();
+    std::fs::write(dir.join("web/index.html"), "hello").unwrap();
+    for args in [&["init", "-q"][..], &["add", "."], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]] {
+        crate::git::run("git", dir, args).unwrap();
+    }
+}
+
+#[test]
+fn a_launch_needs_a_plain_name_a_web_address_and_a_command() {
+    assert!(check_launch(&launch("site_1.dev-x", "http://localhost:4321/a?b#c", "npm run dev")).is_ok());
+    assert!(check_launch(&launch("s", "https://example.com", "x")).is_ok());
+    let long = "a".repeat(MAX_NAME_CHARS + 1);
+    for name in ["", ".hidden", "a/b", "a b", "..", long.as_str()] {
+        let e = check_launch(&launch(name, "http://localhost", "x")).unwrap_err();
+        assert!(e.contains("is no server name"), "{name}: {e}");
+    }
+    assert!(check_launch(&launch(&"a".repeat(MAX_NAME_CHARS), "http://localhost", "x")).is_ok());
+    for url in ["localhost:3000", "ftp://x", "http://", "https:///path", "http://a b"] {
+        assert_eq!(check_launch(&launch("s", url, "x")).unwrap_err(), format!("{url} is not an http or https address."));
+    }
+    assert_eq!(check_launch(&launch("s", "http://localhost", "  ")).unwrap_err(), "The command is empty.");
+}
+
+#[test]
+fn the_command_needs_three_arguments() {
+    assert_eq!(server_cli(&strings(&["a", "http://localhost"])).unwrap_err(), crate::usage("server"));
+    assert!(server_cli(&strings(&["a/b", "http://localhost", "x"])).unwrap_err().contains("is no server name"));
+}
+
+#[test]
+fn the_caller_is_found_by_its_pane() {
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let item = db::add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap();
+    conn.execute("UPDATE queue_items SET worker_pane = '%7' WHERE id = ?1", [item.id]).unwrap();
+    assert_eq!(caller_project(&conn, Some("%7".into())).unwrap(), p.id);
+    assert!(caller_project(&conn, Some("%8".into())).unwrap_err().starts_with("This pane is not a Harness worker"));
+    assert!(caller_project(&conn, None).unwrap_err().starts_with("Not run by Harness"));
+}
+
+#[test]
+fn the_tree_is_the_git_working_tree_with_the_folder_inside_it() {
+    let home = scratch("tree-of");
+    let top = home.join("repo");
+    repo(&top);
+    assert_eq!(tree_of(&top.join("web")), (top.clone(), PathBuf::from("web")));
+    assert_eq!(tree_of(&top), (top.clone(), PathBuf::new()));
+    let plain = home.join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    assert_eq!(tree_of(&plain), (plain.clone(), PathBuf::new()));
+    let gone = home.join("gone");
+    assert_eq!(tree_of(&gone), (gone, PathBuf::new()));
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_copy_drops_git_and_owns_what_its_links_into_the_tree_and_the_caches_lead_to() {
+    let home = scratch("copy");
+    let (source, cache, elsewhere) = (home.join("src"), home.join("caches/wt-1/target"), home.join("elsewhere"));
+    for d in [&source.join("deep"), &cache.join("debug"), &elsewhere] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    std::fs::write(source.join(".git"), "gitdir: /nowhere").unwrap();
+    std::fs::write(source.join("deep/a.txt"), "a").unwrap();
+    std::fs::write(cache.join("debug/app"), "binary").unwrap();
+    std::fs::write(elsewhere.join("e.txt"), "e").unwrap();
+    // A link in the cache back into the cache, found once the cache is copied.
+    symlink(cache.join("debug"), cache.join("latest")).unwrap();
+    symlink(&cache, source.join("target")).unwrap();
+    symlink(source.join("deep/a.txt"), source.join("deep/abs.txt")).unwrap();
+    symlink("a.txt", source.join("deep/rel.txt")).unwrap();
+    symlink(&elsewhere, source.join("outside")).unwrap();
+    symlink(home.join("missing"), source.join("broken")).unwrap();
+    let dest = home.join("server/tree");
+    std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+
+    copy_tree(&source, &dest, &[source.clone(), home.join("caches")]).unwrap();
+
+    assert!(!dest.join(".git").exists());
+    let is_link = |p: &str| std::fs::symlink_metadata(dest.join(p)).unwrap().is_symlink();
+    assert!(!is_link("target") && !is_link("target/latest") && !is_link("deep/abs.txt"));
+    assert_eq!(std::fs::read_to_string(dest.join("target/latest/app")).unwrap(), "binary");
+    assert_eq!(std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(), "a");
+    assert!(is_link("deep/rel.txt") && is_link("outside") && is_link("broken"));
+    std::fs::remove_dir_all(&cache).unwrap();
+    std::fs::remove_dir_all(&source).unwrap();
+    assert_eq!(std::fs::read_to_string(dest.join("target/debug/app")).unwrap(), "binary");
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_copy_of_a_main_checkout_drops_its_git_folder() {
+    let home = scratch("copy-main");
+    repo(&home.join("repo"));
+    copy_tree(&home.join("repo"), &home.join("copy"), &[]).unwrap();
+    assert!(!home.join("copy/.git").exists());
+    assert_eq!(std::fs::read_to_string(home.join("copy/web/index.html")).unwrap(), "hello");
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_copy_of_a_folder_that_is_not_there_fails() {
+    let home = scratch("copy-missing");
+    assert!(copy_tree(&home.join("nothing"), &home.join("copy"), &[]).unwrap_err().starts_with("Could not copy"));
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replaces_it() {
+    let home = scratch("start");
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let top = home.join("repo");
+    repo(&top);
+
+    let first = start(&conn, &home, &p.id, &launch("site", "http://localhost:1", "pwd; cat index.html; exec sleep 30"), &top.join("web")).unwrap();
+    let folder = servers_root(&home).join(&p.id).join("site");
+    assert_eq!((first.name.as_str(), first.url.as_str(), first.folder.as_str()), ("site", "http://localhost:1", folder.to_str().unwrap()));
+    assert!(is_running(first.pid));
+    assert!(!folder.join("tree/.git").exists());
+    // The working tree can go; the server's copy stays.
+    std::fs::remove_dir_all(&top).unwrap();
+    let log = folder.join("server.log");
+    let until = Instant::now() + Duration::from_secs(5);
+    while !std::fs::read_to_string(&log).unwrap().contains("hello") && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), format!("{}\nhello", folder.join("tree/web").display()));
+    assert_eq!(listed(&conn).unwrap().iter().map(|s| (s.id, s.running)).collect::<Vec<_>>(), [(first.id, true)]);
+
+    let plain = home.join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let second = start(&conn, &home, &p.id, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap();
+    assert!(!is_running(first.pid));
+    assert!(is_running(second.pid));
+    assert_eq!(db::all_servers(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [second.id]);
+
+    stop(&conn, &home, &second).unwrap();
+    assert!(!is_running(second.pid));
+    assert!(!folder.exists());
+    assert!(db::all_servers(&conn).unwrap().is_empty());
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder() {
+    let home = scratch("ended");
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let tree = home.join("tree");
+    std::fs::create_dir_all(&tree).unwrap();
+    let server = start(&conn, &home, &p.id, &launch("quick", "http://localhost:3", "true"), &tree).unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while is_running(server.pid) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!listed(&conn).unwrap()[0].running);
+    stop(&conn, &home, &server).unwrap();
+    assert!(!Path::new(&server.folder).exists());
+    assert!(db::all_servers(&conn).unwrap().is_empty());
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_server_that_cannot_start_leaves_no_folder_and_no_row() {
+    let home = scratch("no-start");
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let e = start(&conn, &home, &p.id, &launch("s", "http://localhost", "true"), &home.join("missing")).unwrap_err();
+    assert!(e.starts_with("Could not copy"), "{e}");
+    assert!(!servers_root(&home).join(&p.id).join("s").exists());
+    assert!(db::all_servers(&conn).unwrap().is_empty());
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_folder_left_without_a_row_is_replaced() {
+    let home = scratch("leftover");
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let folder = servers_root(&home).join(&p.id).join("s");
+    std::fs::create_dir_all(folder.join("tree/old")).unwrap();
+    let plain = home.join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let server = start(&conn, &home, &p.id, &launch("s", "http://localhost", "true"), &plain).unwrap();
+    assert!(!folder.join("tree/old").exists());
+    stop(&conn, &home, &server).unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn only_a_folder_under_the_servers_root_is_deleted() {
+    let home = scratch("remove");
+    let outside = home.join("keep");
+    std::fs::create_dir_all(&outside).unwrap();
+    for folder in [outside.clone(), servers_root(&home)] {
+        assert!(remove_folder(&home, &folder).unwrap_err().contains("is not a server's folder"));
+    }
+    assert!(outside.exists());
+    assert!(remove_folder(&home, &servers_root(&home).join("p/none")).is_ok());
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_process_that_is_no_group_leader_or_no_process_is_not_running() {
+    let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+    assert!(!is_running(child.id()));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(!is_running(u32::MAX));
+    assert!(!is_running(0));
+}
+
+#[test]
+fn checking_a_process_that_is_no_server_leaves_it_for_its_own_wait() {
+    let mut child = Command::new("true").spawn().unwrap();
+    let pid = libc::pid_t::try_from(child.id()).unwrap();
+    // SAFETY: WNOWAIT leaves the ended child to be reaped by `child.wait`.
+    unsafe {
+        let mut info: libc::siginfo_t = std::mem::zeroed();
+        libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT);
+    }
+    assert!(!is_running(child.id()));
+    assert!(child.wait().unwrap().success());
+}

@@ -28,7 +28,7 @@ mod workspace;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub(crate) use harness_core::{accounts, agent, db, git, names, prompts, sessions, tmux, usage};
+pub(crate) use harness_core::{accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage};
 pub(crate) use harness_core::{with_db, Db, HarnessCommand, HARNESS_COMMANDS};
 
 #[cfg(target_os = "macos")]
@@ -72,9 +72,9 @@ fn main() {
     }
     match launch(&args[1..]) {
         Launch::Open => {}
-        Launch::Help => return print!("{}", harness_core::help()),
+        Launch::Help => return print!("{}", harness_core::help(true)),
         Launch::Unknown => {
-            eprint!("{}", harness_core::help());
+            eprint!("{}", harness_core::help(true));
             std::process::exit(2);
         }
     }
@@ -175,6 +175,7 @@ fn main() {
             commands::projects::rename_project,
             commands::projects::reorder_projects,
             commands::projects::archive_project,
+            commands::projects::stop_server,
             commands::projects::unarchive_project,
             commands::projects::delete_project,
             commands::projects::set_project_session,

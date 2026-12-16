@@ -119,6 +119,17 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
   chatFocus?: { title: string; projects: string[] } | null;
 }) {
+  // Runs a command that changes a project, then loads the projects again; resolves to its error message, or null.
+  async function callAndLoad(cmd: string, args: Record<string, unknown>) {
+    try {
+      await invoke(cmd, args);
+      await load();
+      return null;
+    } catch (e) {
+      return String(e);
+    }
+  }
+
   return (
     <>
       <aside
@@ -275,15 +286,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
                 {...adds(p)}
                 onRemoveProjectContext={(path) => removePath(p, path)}
                 onAddFile={() => setDialog({ kind: "file", id: p.id })}
-                onRemoveFile={async (path) => {
-                  try {
-                    await invoke("remove_important_file", { id: p.id, path });
-                    await load();
-                    return null;
-                  } catch (e) {
-                    return String(e);
-                  }
-                }}
+                onRemoveFile={(path) => callAndLoad("remove_important_file", { id: p.id, path })}
+                onStopServer={(id) => callAndLoad("stop_server", { id })}
                 onSettings={() => setDialog({ kind: "settings", id: p.id })}
                 onMetrics={() => {
                   if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };

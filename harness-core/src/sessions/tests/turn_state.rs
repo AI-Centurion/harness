@@ -217,7 +217,7 @@ fn read_transcript_gives_an_unanswered_question_call_with_its_time() {
 #[test]
 fn read_transcript_counts_the_context_the_next_message_resends() {
     let state = |records: &[Value], age: Duration| {
-        let (.., cold, tokens, _) = transcript_state("transcript-context", records, age);
+        let (.., cold, tokens) = transcript_state("transcript-context", records, age);
         (cold.map(|c| (c.minutes, c.tokens)), tokens)
     };
     let used = |model: &str, usage: Value| {

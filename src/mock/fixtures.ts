@@ -3,7 +3,7 @@
 // vitest tests build their data from these; each takes the fields that differ from the defaults.
 import type { PullRequestDiff } from "../diff";
 import type { Entry } from "../log";
-import type { Account, Project, PullRequest, QueueItem, Session } from "../util";
+import type { Account, Project, PullRequest, QueueItem, Server, Session } from "../util";
 
 export const makeProject = (id: string, name: string, over: Partial<Project> = {}): Project => ({
   id,
@@ -25,6 +25,20 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   dependabot_overrides: {},
   usage: null,
   queue: 0,
+  servers: [],
+  ...over,
+});
+
+// A server of project `project` an agent left running, in its folder under ~/harness-harness/servers (servers.rs).
+export const makeServer = (id: number, project: string, name: string, url: string, over: Partial<Server> = {}): Server => ({
+  id,
+  project_id: project,
+  name,
+  url,
+  pid: 1000 + id,
+  folder: `/Users/me/harness-harness/servers/${project}/${name}`,
+  started_at: "2026-12-01T11:00:00Z",
+  running: true,
   ...over,
 });
 
@@ -46,7 +60,6 @@ export const makeSession = (bridge: string, over: Partial<Session> = {}): Sessio
   tmuxSession: null,
   tmuxPane: null,
   fable: false,
-  previews: [],
   ...over,
 });
 
@@ -77,7 +90,6 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   agent_asked: null,
   agent_tokens: null,
   agent_context_window: null,
-  agent_previews: [],
   worker_pane: null,
   agent_kind: null,
   agent_folder: null,

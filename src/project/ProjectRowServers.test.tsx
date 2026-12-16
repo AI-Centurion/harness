@@ -1,0 +1,89 @@
+import { act, fireEvent, screen } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { expect, test, vi } from "vitest";
+import { makeServer } from "../mock/fixtures";
+import { project, row } from "./ProjectRow.helpers";
+
+const SERVERS = [makeServer(1, "p", "site", "http://127.0.0.1:8767"), makeServer(2, "p", "docs", "http://localhost:4321/", { running: false })];
+const button = () => screen.queryByRole("button", { name: /servers? of Proj$/ });
+const list = () => screen.queryByRole("dialog", { name: "Servers of Proj" });
+const open = (servers = SERVERS, over = {}) => {
+  const r = row({ project: project({ servers }), ...over });
+  fireEvent.click(button()!);
+  return r;
+};
+
+test("a project with no servers shows no server button", () => {
+  row();
+  expect(button()).toBeNull();
+});
+
+test("the server button counts the project's servers and opens their list, the first focused", () => {
+  row({ project: project({ servers: SERVERS }) });
+  const b = button()!;
+  expect([b.getAttribute("aria-label"), b.title, b.textContent]).toEqual(["2 servers of Proj", "2 servers left running", "2"]);
+  expect(b.getAttribute("aria-haspopup")).toBe("dialog");
+  expect(b.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(b);
+  expect(b.getAttribute("aria-expanded")).toBe("true");
+  const rows = [...list()!.querySelectorAll("li")].map((li) => [li.querySelector(".server-name")!.textContent, li.querySelector(".server-url")!.textContent]);
+  expect(rows).toEqual([
+    ["site", "http://127.0.0.1:8767"],
+    ["docs", "stopped"],
+  ]);
+  expect(document.activeElement).toBe(list()!.querySelector("button.server"));
+});
+
+test("one server is counted as one", () => {
+  row({ project: project({ servers: SERVERS.slice(0, 1) }) });
+  expect(button()!.title).toBe("1 server left running");
+});
+
+test("a running server opens in the browser; a stopped one cannot be opened", () => {
+  open();
+  const [site, docs] = list()!.querySelectorAll<HTMLButtonElement>("button.server");
+  expect([site.title, site.disabled]).toEqual(["Open http://127.0.0.1:8767", false]);
+  expect([docs.title, docs.disabled]).toEqual(["Its process has ended", true]);
+  fireEvent.click(site);
+  expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_url").map(([, a]) => a)).toEqual([{ url: "http://127.0.0.1:8767" }]);
+});
+
+test("a server's delete button stops it, and the row shows the error when that fails", async () => {
+  const r = open();
+  r.onStopServer.mockResolvedValueOnce("no such process");
+  const del = screen.getByRole("button", { name: "Delete docs" });
+  expect(del.title).toBe("Stop this server and delete its folder");
+  await act(async () => fireEvent.click(del));
+  expect(r.onStopServer).toHaveBeenCalledWith(2);
+  expect(screen.getByText("no such process")).toBeTruthy();
+});
+
+test("Escape and a click outside close the list and put focus back on the server button", () => {
+  open();
+  fireEvent.keyDown(list()!, { key: "ArrowDown" });
+  expect(list()).not.toBeNull();
+  fireEvent.keyDown(list()!, { key: "Escape" });
+  expect(list()).toBeNull();
+  expect(document.activeElement).toBe(button());
+  fireEvent.click(button()!);
+  fireEvent.click(document.querySelector(".menu-backdrop")!);
+  expect(list()).toBeNull();
+  expect(document.activeElement).toBe(button());
+});
+
+test("focus moving out of the list closes it; focus going nowhere, as when a deleted server's button leaves, does not", () => {
+  open();
+  const first = list()!.querySelector("button.server")!;
+  fireEvent.blur(first, { relatedTarget: null });
+  expect(list()).not.toBeNull();
+  fireEvent.blur(first, { relatedTarget: list()!.querySelector("button.remove") });
+  expect(list()).not.toBeNull();
+  fireEvent.blur(first, { relatedTarget: document.body });
+  expect(list()).toBeNull();
+});
+
+test("scrolling the sidebar closes the list", () => {
+  open();
+  fireEvent.scroll(document.querySelector(".sidebar")!);
+  expect(list()).toBeNull();
+});

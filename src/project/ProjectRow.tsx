@@ -9,6 +9,7 @@ import { ProjectMenu } from "./ProjectMenu";
 import { ProjectName } from "./ProjectName";
 import { ProjectSessions, type SharedRowProps } from "./ProjectSessions";
 import { RowNotes } from "./RowNotes";
+import { ServersButton } from "./ServersButton";
 
 // A project row's class: "row", with its drag class while a project is dragged.
 const rowClass = (dragClass?: string) => (dragClass ? `row ${dragClass}` : "row");
@@ -36,6 +37,7 @@ export function ProjectRow({
   onRemoveProjectContext,
   onAddFile,
   onRemoveFile,
+  onStopServer,
   onSettings,
   onMetrics,
   worktreePrsOnly,
@@ -87,6 +89,8 @@ export function ProjectRow({
   onRemoveProjectContext: (path: string) => Promise<string | null>;
   onAddFile: () => void;
   onRemoveFile: (path: string) => Promise<string | null>;
+  // Stops a server of the project and deletes its folder; resolves to an error message, or null.
+  onStopServer: (id: number) => Promise<string | null>;
   onSettings: () => void;
   onMetrics: () => void;
   worktreePrsOnly: boolean;
@@ -152,6 +156,7 @@ export function ProjectRow({
           <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
         </ProjectName>
         {agents.workers + agents.conversations > 0 && <AgentBubbles {...agents} summary={runningSummary(agents)} />}
+        {project.servers.length > 0 && <ServersButton project={project.name} servers={project.servers} onStop={(id) => void showActionError(onStopServer(id))} />}
         <button
           ref={trigger}
           id={`actions-${project.id}`}

@@ -6,17 +6,20 @@ use tauri::{AppHandle, Manager, State};
 use crate::db::{self, Project};
 use crate::{Db, with_db, home};
 use crate::commands::settings::usage_dir;
-use crate::{accounts, git, queue, tmux, usage, workspace};
+use crate::{accounts, git, queue, servers, tmux, usage, workspace};
 
 #[tauri::command]
 pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (mut projects, paused, below) = with_db(&app.state::<Db>(), |c| Ok((db::list_projects(c, include_archived)?, queue::paused(c)?, queue::below_line(c)?)))?;
+        let (mut projects, paused, below, servers) = with_db(&app.state::<Db>(), |c| {
+            Ok((db::list_projects(c, include_archived)?, queue::paused(c)?, queue::below_line(c)?, servers::listed(c)?))
+        })?;
         let shares = usage::SHARES.lock().map_err(|e| e.to_string())?;
         for p in &mut projects {
             p.usage = shares.iter().find(|s| s.0 == p.id && s.1.iter().any(|&u| u > 0.0)).map(|s| s.1);
             p.paused = paused.contains(&p.id);
             p.below_line = below.contains(&p.id);
+            p.servers = servers.iter().filter(|s| s.project_id == p.id).cloned().collect();
         }
         Ok(projects)
     })
@@ -56,6 +59,21 @@ pub(crate) fn archive_project(db: State<Db>, id: String) -> Result<Project, Stri
     items.iter().filter(|i| i.project_id == id).filter_map(|i| i.worker_pane.as_deref()).for_each(|p| drop(tmux::kill_pane(p)));
     project.cloud_sessions.iter().filter_map(|f| f.tmux_session.as_ref()).for_each(|t| tmux::kill(t));
     Ok(project)
+}
+
+/// Stops server `id` and deletes its copy of the working tree, then its row; nothing when it is already gone. The
+/// database is not held while the server ends, which may take seconds.
+#[tauri::command]
+pub(crate) async fn stop_server(app: AppHandle, id: i64) -> Result<(), String> {
+    let home = home(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let Some(server) = with_db(&db, |c| db::server(c, id))? else { return Ok(()) };
+        servers::end(&home, &server)?;
+        with_db(&db, |c| db::delete_server(c, id))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]

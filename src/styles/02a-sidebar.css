@@ -166,6 +166,21 @@ span.name {
   flex: none;
 }
 
+/* The server icon and its count, after the agents' bubbles: as they do, it keeps its size while the name shrinks. */
+.row-main > .servers {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 0 4px;
+  font-size: 11px;
+  color: var(--artifact);
+}
+
+.servers .icon {
+  padding: 0;
+}
+
 /* Centred on the text line, without the panel icons' left padding. */
 .more .icon {
   padding: 0;

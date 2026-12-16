@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useRef, type KeyboardEvent, type RefObject } from "react";
 import { MenuBackdrop } from "./MenuBackdrop";
 import { MenuAction } from "./MenuAction";
+import { useSidebarPopup } from "./useSidebarPopup";
 
 // Arrow keys, Home and End move focus through the menu's items, wrapping at the ends; Escape calls `onEscape`. Other
 // keys pass through.
@@ -20,10 +21,9 @@ function moveMenuFocus(e: KeyboardEvent, menu: HTMLDivElement, onEscape: () => v
   e.stopPropagation();
 }
 
-// A project's actions menu, fixed to the right of the sidebar at the row's top: the sidebar's list scrolls and so
-// clips. It is placed once on opening; scrolling the sidebar or resizing the window closes it. A backdrop takes every
-// click outside it, the menu button's included, and only closes the menu. While `busy`, a command runs on the project:
-// the items are aria-disabled, not disabled, so the focused item keeps focus and the arrow keys still move through them.
+// A project's actions menu, placed by `useSidebarPopup`. A backdrop takes every click outside it, the menu button's
+// included, and only closes the menu. While `busy`, a command runs on the project: the items are aria-disabled, not
+// disabled, so the focused item keeps focus and the arrow keys still move through them.
 export function ProjectMenu({
   name,
   automatic,
@@ -50,21 +50,7 @@ export function ProjectMenu({
     trigger.current?.focus();
   }
 
-  useLayoutEffect(() => {
-    const m = menu.current!;
-    const sidebar = trigger.current!.closest(".sidebar")!;
-    const top = trigger.current!.parentElement!.getBoundingClientRect().top;
-    m.style.left = `${sidebar.getBoundingClientRect().right}px`;
-    m.style.top = `${Math.max(0, Math.min(top, window.innerHeight - m.offsetHeight))}px`;
-    m.querySelector("button")?.focus();
-    sidebar.addEventListener("scroll", onClose, true);
-    window.addEventListener("resize", onClose);
-    return () => {
-      sidebar.removeEventListener("scroll", onClose, true);
-      window.removeEventListener("resize", onClose);
-    };
-    // Placed once, on opening.
-  }, []);
+  useSidebarPopup(menu, trigger, onClose);
 
   return (
     <>

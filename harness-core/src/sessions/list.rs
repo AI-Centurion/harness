@@ -36,10 +36,9 @@ pub(super) fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
     s.tmux_pane = s.tmux.as_deref().and_then(|t| t.rsplit('.').next()).filter(|p| p.starts_with('%')).map(String::from);
     if let Some(id) = &s.session_id {
         let dir = project_dir(claude, id);
-        let (model, working, asking, question, asked, cold, _, previews) =
+        let (model, working, asking, question, asked, cold, _) =
             dir.as_deref().and_then(|d| read_transcript(d, id)).unwrap_or_default();
         s.cold = cold;
-        s.previews = previews;
         s.working = working;
         s.asking = asking;
         s.question = question;
