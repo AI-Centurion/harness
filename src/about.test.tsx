@@ -470,7 +470,7 @@ test("the status dialog closes and gives focus back", async () => {
 test("health is polled every 30 seconds, not while hidden, and not after unmount", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const { unmount } = await versionLine({ state: "up_to_date" });
-  expect(calls("health")).toHaveLength(1);
+  await waitFor(() => expect(calls("health")).toHaveLength(1));
   await act(async () => vi.advanceTimersByTime(29_999));
   expect(calls("health")).toHaveLength(1);
   await act(async () => vi.advanceTimersByTime(1));
