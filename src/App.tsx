@@ -174,12 +174,13 @@ const SELECTION_KEY = "selection";
 const readView = (v: any): View | null =>
   typeof v?.session === "string" && ((v.pr === undefined && v.file === undefined) || typeof v.cwd === "string") ? v : null;
 
-function readSelection(): { project: string | null; view: View | null } {
+// The project, view and queue item (`brief`, its brief or worker) open when the app last ran.
+function readSelection(): { project: string | null; view: View | null; brief: number | null } {
   try {
     const s = JSON.parse(localStorage.getItem(SELECTION_KEY) ?? "null");
-    return { project: typeof s?.project === "string" ? s.project : null, view: readView(s?.view) };
+    return { project: typeof s?.project === "string" ? s.project : null, view: readView(s?.view), brief: Number.isSafeInteger(s?.brief) ? s.brief : null };
   } catch {
-    return { project: null, view: null };
+    return { project: null, view: null, brief: null };
   }
 }
 
@@ -286,7 +287,7 @@ export default function App() {
   const newFocus = useRefocus();
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
-  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, queueCall: callQueue, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
+  const { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall: callQueue, queueBusy, endWorker, renameWorker } = useQueueState({ wasOpen, savedBrief: saved.brief, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId });
 
   // Capture phase on the window, so the shortcut works inside a terminal and never reaches xterm.
   useEffect(() => {
@@ -317,19 +318,24 @@ export default function App() {
   }, []);
   useEffect(() => blockDefaultContextMenu(), []);
 
+  // At start the view and queue item this window last showed open again, whatever another device saved for the project
+  // since; the project's view on the back end fills in only when this window saved neither.
+  const restoreAtStart = saved.view === null && saved.brief === null ? saved.project : null;
   // The project whose saved view is being read; its view is not saved meanwhile, so an empty one does not overwrite it.
-  const viewLoading = useRef<string | null>(saved.project);
+  const viewLoading = useRef<string | null>(restoreAtStart);
   const selectedNow = useRef(selectedId);
   selectedNow.current = selectedId;
   useEffect(() => {
     try {
-      localStorage.setItem(SELECTION_KEY, JSON.stringify({ project: selectedId, view }));
+      localStorage.setItem(SELECTION_KEY, JSON.stringify({ project: selectedId, view, brief: briefId }));
     } catch {}
+  }, [selectedId, view, briefId]);
+  useEffect(() => {
     if (selectedId && viewLoading.current !== selectedId) invoke("save_project_state", { id: selectedId, state: { view } }).catch(() => {});
   }, [selectedId, view]);
-  // Shows the view last open in project `id`, on any device. `over`: it replaces the current view, as at start-up;
-  // otherwise it fills only an empty one, so a view the user opened while it loaded stays.
-  const restoreView = (id: string, over = false) => {
+  // Shows the view last open in project `id`, on any device, when none is open; a view the user opened while it loaded
+  // stays.
+  const restoreView = (id: string) => {
     viewLoading.current = id;
     invoke<Record<string, unknown>>("get_project_state", { id })
       .then((s) => readView(s.view), () => null)
@@ -338,11 +344,11 @@ export default function App() {
         if (viewLoading.current !== id) return;
         viewLoading.current = null;
         if (selectedNow.current !== id) return;
-        if (v) setView((cur) => (over ? v : cur ?? v));
+        if (v) setView((cur) => cur ?? v);
       });
   };
   useEffect(() => {
-    if (selectedId) restoreView(selectedId, true);
+    if (restoreAtStart) restoreView(restoreAtStart);
   }, []);
 
   useEffect(() => {
@@ -605,7 +611,7 @@ export default function App() {
       );
     return [own, ...old, ...cloud, ...linked];
   }
-  const { waitingTargets, waiting, unread, seenError } = useWaiting({ projectRows, selectedId, swept, allQueue, workers, active, briefId, view });
+  const { waitingTargets, waiting, unread, seenError, prHere } = useWaiting({ projects, projectRows, selectedId, swept, allQueue, workers, active, briefId, view });
   const { projectsLoaded } = usePrSweep({ projects, active, allQueue, selectedId, projectRows, setSwept });
   const phone = usePhone();
   // The queue column, and on a desktop the chat under it.
@@ -701,7 +707,7 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, renameWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
+      {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addContexts, startCloud, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}

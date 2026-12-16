@@ -283,6 +283,19 @@ test("Dependabot's pull requests count where the project or folder shows them", 
   expect(countOf("Gamma")).toBeNull();
 });
 
+test("a pull request in a folder several projects share counts only where a queue item is on it", async () => {
+  const shared = { project_contexts: [{ path: "/shared", tmux_session: null }] };
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta", shared), project("p3", "Gamma", shared)],
+    swept: { "/shared": [pr(1, { headRefName: "ticket" }), pr(2)] },
+    queue: [item(5, "p3", { branch: "ticket" })],
+  });
+  select("p1");
+  render(<App />);
+  await settle("Gamma", () => expect(countOf("Gamma")?.text).toBe("2"));
+  expect(countOf("Beta")?.text).toBe("1");
+});
+
 test("a pull request on a branch with a working tree in the folder counts", async () => {
   serve({
     projects: [project("p1", "Alpha"), project("p2", "Beta")],
@@ -483,7 +496,7 @@ test("a click on a project with one question opens the session that asks", async
   render(<App />);
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
   click("Beta");
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "b1" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "b1" }, brief: null }));
   expect(restored("p2")).toBe(false);
 });
 
@@ -493,7 +506,7 @@ test("a click on a project with one pull request ready opens that pull request",
   render(<App />);
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
   click("Beta");
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 5, cwd: "/p2" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 5, cwd: "/p2" }, brief: null }));
   expect(restored("p2")).toBe(false);
 });
 
@@ -503,7 +516,7 @@ test("a click on a project with one item with questions opens its brief", async 
   render(<App />);
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
   click("Beta");
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null, brief: 5 }));
   expect(restored("p2")).toBe(false);
 });
 
@@ -542,7 +555,7 @@ test("a click on a project with two things waiting restores its last view", asyn
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("2"));
   click("Beta");
   await waitFor(() => expect(restored("p2")).toBe(true));
-  expect(stored()).toEqual({ project: "p2", view: null });
+  expect(stored()).toEqual({ project: "p2", view: null, brief: null });
 });
 
 test("a click on a project with nothing waiting restores its last view", async () => {
@@ -566,7 +579,7 @@ test("a click on a project with one changed session and nothing red opens that s
   await screen.findAllByText("Beta");
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
   click("Beta");
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "b1" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "b1" }, brief: null }));
   expect(restored("p2")).toBe(false);
 });
 
@@ -583,7 +596,7 @@ test("a click on a project with one changed queue worker and nothing red opens i
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
   click("Beta");
   await waitFor(() => expect(stored()?.project).toBe("p2"));
-  expect(stored()).toEqual({ project: "p2", view: null });
+  expect(stored()).toEqual({ project: "p2", view: null, brief: 12 });
   expect(restored("p2")).toBe(false);
 });
 
@@ -630,7 +643,7 @@ test("a click on a project with one thing red and one blue opens the red one", a
   await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
   click("Beta");
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 5, cwd: "/p2" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 5, cwd: "/p2" }, brief: null }));
   expect(restored("p2")).toBe(false);
 });
 
@@ -647,7 +660,7 @@ test("a click on a project with two things red and one blue restores its last vi
   await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
   click("Beta");
   await waitFor(() => expect(restored("p2")).toBe(true));
-  expect(stored()).toEqual({ project: "p2", view: null });
+  expect(stored()).toEqual({ project: "p2", view: null, brief: null });
 });
 
 test("a click on a project with two changed sessions restores its last view", async () => {
@@ -675,7 +688,7 @@ test("a Markdown link to a pull request of a repository with a folder here opens
   );
   await screen.findAllByText("Alpha");
   fireEvent.click(screen.getByText("the pull request"));
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 7, cwd: "/p2" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 7, cwd: "/p2" }, brief: null }));
   expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "open_url")).toBe(false);
 });
 
@@ -695,15 +708,17 @@ test("a Markdown link to a pull request of a repository with no folder here open
 
 // The selection saved by the last run, as App reads it at start and writes it back at once.
 test.each([
-  ["nothing saved", null, { project: null, view: null }],
-  ["unreadable JSON", "{", { project: null, view: null }],
-  ["a project id that is not text", JSON.stringify({ project: 7, view: null }), { project: null, view: null }],
-  ["a session view", JSON.stringify({ project: "p1", view: { session: "b1" } }), { project: "p1", view: { session: "b1" } }],
-  ["a session id that is not text", JSON.stringify({ project: "p1", view: { session: 3 } }), { project: "p1", view: null }],
-  ["a pull request with its folder", JSON.stringify({ project: "p1", view: { session: "project", pr: 5, cwd: "/p1" } }), { project: "p1", view: { session: "project", pr: 5, cwd: "/p1" } }],
-  ["a pull request without its folder", JSON.stringify({ project: "p1", view: { session: "project", pr: 5 } }), { project: "p1", view: null }],
-  ["a file without its folder", JSON.stringify({ project: "p1", view: { session: "project", file: "a.md" } }), { project: "p1", view: null }],
-  ["a file with a folder that is not text", JSON.stringify({ project: "p1", view: { session: "project", file: "a.md", cwd: 1 } }), { project: "p1", view: null }],
+  ["nothing saved", null, { project: null, view: null, brief: null }],
+  ["unreadable JSON", "{", { project: null, view: null, brief: null }],
+  ["a project id that is not text", JSON.stringify({ project: 7, view: null }), { project: null, view: null, brief: null }],
+  ["a session view", JSON.stringify({ project: "p1", view: { session: "b1" } }), { project: "p1", view: { session: "b1" }, brief: null }],
+  ["a session id that is not text", JSON.stringify({ project: "p1", view: { session: 3 } }), { project: "p1", view: null, brief: null }],
+  ["a pull request with its folder", JSON.stringify({ project: "p1", view: { session: "project", pr: 5, cwd: "/p1" } }), { project: "p1", view: { session: "project", pr: 5, cwd: "/p1" }, brief: null }],
+  ["a pull request without its folder", JSON.stringify({ project: "p1", view: { session: "project", pr: 5 } }), { project: "p1", view: null, brief: null }],
+  ["a file without its folder", JSON.stringify({ project: "p1", view: { session: "project", file: "a.md" } }), { project: "p1", view: null, brief: null }],
+  ["a file with a folder that is not text", JSON.stringify({ project: "p1", view: { session: "project", file: "a.md", cwd: 1 } }), { project: "p1", view: null, brief: null }],
+  ["an open queue item", JSON.stringify({ project: "p1", view: null, brief: 12 }), { project: "p1", view: null, brief: 12 }],
+  ["a queue item id that is not a whole number", JSON.stringify({ project: "p1", view: null, brief: "12" }), { project: "p1", view: null, brief: null }],
 ])("a saved selection with %s starts as read", async (_, saved, expected) => {
   serve({ projects: [project("p1", "Alpha")] });
   if (saved !== null) localStorage.setItem("selection", saved);
@@ -716,7 +731,7 @@ test("a project's saved view on the back end opens at start when it is valid", a
   serve({ projects: [project("p1", "Alpha")], state: { view: { session: "b9" } } });
   select("p1");
   render(<App />);
-  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: { session: "b9" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: { session: "b9" }, brief: null }));
 });
 
 test("a project's saved view on the back end without its folder is dropped", async () => {
@@ -725,7 +740,61 @@ test("a project's saved view on the back end without its folder is dropped", asy
   render(<App />);
   await waitFor(() => expect(restored("p1")).toBe(true));
   await act(async () => {});
-  expect(stored()).toEqual({ project: "p1", view: null });
+  expect(stored()).toEqual({ project: "p1", view: null, brief: null });
+});
+
+// After a restart the project and view this window last showed open again, whatever another device saved on the back
+// end since (a phone opens the unread item a tapped notification names) and whatever is unread.
+test("a saved view opens at start over the back end's view of another device and an unread session", async () => {
+  serve({
+    projects: [project("p1", "Alpha", { session_ids: ["b1", "b9"] })],
+    sessions: [session("b1"), session("b9")],
+    seen: { "s\nb9": 0 },
+    state: { view: { session: "b9" } },
+  });
+  select("p1", { session: "b1" });
+  render(<App />);
+  await screen.findAllByText("Alpha");
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
+  await act(async () => {});
+  expect(stored()).toEqual({ project: "p1", view: { session: "b1" }, brief: null });
+});
+
+test("a queue item open before a restart opens again at start", async () => {
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta")],
+    queue: [item(12, "p1", { state: "queued", agent_working: false, description: "The saved item" }), item(5, "p2", { state: "clarify", agent_working: false })],
+    listed: true,
+    seen: { "q\n5": 1 },
+    state: { view: { session: "b9" } },
+  });
+  localStorage.setItem("selection", JSON.stringify({ project: "p1", view: null, brief: 12 }));
+  render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.text).toBe("1"));
+  await screen.findByRole("heading", { level: 2, name: "The saved item" });
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === "get_seen")).toBe(true));
+  await act(async () => {});
+  expect(stored()).toEqual({ project: "p1", view: null, brief: 12 });
+});
+
+test("a project's view on the back end that loads after another project opened is dropped", async () => {
+  let load = (_: unknown) => {};
+  serve({ projects: [project("p1", "Alpha"), project("p2", "Beta")], state: new Promise((r) => (load = r)) as never });
+  select("p1");
+  render(<App />);
+  await waitFor(() => expect(restored("p1")).toBe(true));
+  act(() => followView({ kind: "project", key: "p2" }));
+  await act(async () => load({ view: { session: "b9" } }));
+  expect(stored()).toEqual({ project: "p2", view: null, brief: null });
+});
+
+test("opening a queue item saves it with the selection", async () => {
+  serve({ projects: [project("p1", "Alpha")], queue: [item(12, "p1", { state: "queued", agent_working: false })], listed: true });
+  select("p1");
+  render(<App />);
+  await screen.findAllByText("Alpha");
+  fireEvent.click(await screen.findByText("item 12"));
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null, brief: 12 }));
 });
 
 // The find bar, Cmd/Ctrl+F. jsdom has no CSS Custom Highlight API, no checkVisibility and no scrollIntoView; these
@@ -1328,7 +1397,7 @@ test("while an All chat is open the sidebar lists every project and they can be 
   localStorage.setItem("chatTab", "4");
   serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
   render(<App />);
-  await waitFor(() => expect(document.querySelector("#chat .chat-all")).not.toBeNull());
+  await screen.findByRole("button", { name: "Chat context: All projects" });
   expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, true, true]);
   expect(document.querySelector(".chat-focus")).toBeNull();
   const list = screen.getByRole("list", { name: "Projects" });
@@ -1475,18 +1544,18 @@ test("a guest in an All chat reads any project the server gives, and keeps the o
   s.chats[3].invited = [GUEST_ME.login];
   serve({ projects: THREE, me: GUEST_ME, shared: s });
   render(<App />);
-  await waitFor(() => expect(document.querySelector("#chat .chat-all")).not.toBeNull());
-  expect(stored()).toEqual({ project: "p3", view: null });
+  await screen.findByRole("button", { name: "Chat context: All projects" });
+  expect(stored()).toEqual({ project: "p3", view: null, brief: null });
 });
 
-test("a project named in the chat opens in the main pane", async () => {
+test("a project a guest picks from the chat's context opens in the main pane", async () => {
   select("p1");
   localStorage.setItem("chatTab", "2");
-  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  serve({ projects: THREE, me: GUEST_ME, shared: chatsFor(GUEST_ME) });
   render(<App />);
-  await waitFor(() => expect(document.querySelector("#chat .chat-project")).not.toBeNull());
-  fireEvent.click(within(document.getElementById("chat")!).getByRole("button", { name: "Beta" }));
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
+  fireEvent.click(await screen.findByRole("button", { name: "Chat context: Alpha, Beta" }));
+  fireEvent.click(within(document.querySelector("dialog[aria-labelledby='chat-projects-title']")!).getByRole("button", { name: "Beta" }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null, brief: null }));
 });
 
 test("a view the chat's Claude shows opens: a project, its metrics, a pull request in the project with its folder or in the one shown, and an item", async () => {
@@ -1496,16 +1565,16 @@ test("a view the chat's Claude shows opens: a project, its metrics, a pull reque
   render(<App />);
   await waitFor(() => expect(called("list_all_queue")).toBe(true));
   act(() => followView({ kind: "project", key: "p2" }));
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null, brief: null }));
   act(() => followView({ kind: "project", key: "gone" }));
   act(() => followView({ kind: "metrics", key: "p1" }));
-  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: { session: "project", metrics: true } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: { session: "project", metrics: true }, brief: null }));
   act(() => followView({ kind: "pr", key: "/p2/sub#7" }));
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 7, cwd: "/p2/sub" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 7, cwd: "/p2/sub" }, brief: null }));
   act(() => followView({ kind: "pr", key: "/elsewhere#8" }));
-  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 8, cwd: "/elsewhere" } }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p2", view: { session: "project", pr: 8, cwd: "/elsewhere" }, brief: null }));
   act(() => followView({ kind: "brief", key: "8" }));
-  await waitFor(() => expect(stored()).toEqual({ project: "p3", view: null }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p3", view: null, brief: 8 }));
 });
 
 test("a pull request the chat's Claude shows opens nothing when no project has its folder and none is shown", async () => {
@@ -1513,7 +1582,7 @@ test("a pull request the chat's Claude shows opens nothing when no project has i
   render(<App />);
   await screen.findAllByText("Alpha");
   act(() => followView({ kind: "pr", key: "/elsewhere#8" }));
-  expect(stored()).toEqual({ project: null, view: null });
+  expect(stored()).toEqual({ project: null, view: null, brief: null });
 });
 
 test("a guest has no sidebar and reads only the open chat's projects; when the project leaves the chat its pane closes", async () => {
@@ -1521,14 +1590,14 @@ test("a guest has no sidebar and reads only the open chat's projects; when the p
   const s = chatsFor(GUEST_ME);
   serve({ projects: THREE, me: GUEST_ME, shared: s });
   const { container } = render(<App />);
-  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null }));
+  await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null, brief: null }));
   expect(container.querySelector(".app")!.classList.contains("guest")).toBe(true);
   expect(container.querySelector(".sidebar")).toBeNull();
   await waitFor(() => expect(document.querySelector("#queue > #chat")).not.toBeNull());
   s.chats[0].info.projects = [];
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "hi" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(stored()).toEqual({ project: null, view: null }));
+  await waitFor(() => expect(stored()).toEqual({ project: null, view: null, brief: null }));
   expect(screen.getByText("Pick a project in the chat.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Open the chat" }));
   expect(document.getElementById("chat")!.className).toBe("chat drawer");
@@ -1541,7 +1610,7 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     select("p1");
     serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, shared: chatsFor(GUEST_ME) });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 5 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 8 unread" }));
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();
@@ -1551,7 +1620,8 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     expect(document.getElementById("chat")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to chat" }));
     expect(document.getElementById("chat")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Collaborate" })).toBeTruthy();
+    // Queue jump is open and read; Billing launch's three lines are still unread.
+    expect(screen.getByRole("button", { name: "Collaborate, 3 unread" })).toBeTruthy();
   } finally {
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }

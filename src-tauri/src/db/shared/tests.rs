@@ -62,6 +62,19 @@ fn a_chat_is_started_with_its_context_and_listed_until_it_ends() {
 }
 
 #[test]
+fn a_chat_is_renamed_to_its_trimmed_title_while_open() {
+    let c = memory_db();
+    let id = new_chat(&c, "One", false, &[]).unwrap().id;
+    assert_eq!(rename_chat(&c, id, "  Dark mode ").unwrap().title, "Dark mode");
+    assert_eq!(open_chat(&c, id).unwrap().title, "Dark mode");
+    assert!(rename_chat(&c, id, " \t ").unwrap_err().contains("needs a name"));
+    assert_eq!(open_chat(&c, id).unwrap().title, "Dark mode");
+    assert!(rename_chat(&c, 99, "Gone").unwrap_err().contains("No chat 99"));
+    end_chat(&c, id).unwrap();
+    assert!(rename_chat(&c, id, "Late").unwrap_err().contains("ended"));
+}
+
+#[test]
 fn a_guest_reaches_only_the_projects_of_their_open_chats() {
     let c = memory_db();
     let one = new_chat(&c, "One", false, &projects(&["p1", "p2"])).unwrap().id;
@@ -171,6 +184,27 @@ fn a_chat_keeps_its_newest_messages_oldest_first() {
     assert_eq!(chat(&c, other).unwrap().iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["elsewhere"]);
     assert_eq!(message(&c, first.id).unwrap(), first);
     assert!(message(&c, 99999).unwrap_err().contains("No chat message"));
+}
+
+#[test]
+fn a_listed_chat_carries_its_newest_lines_by_id_and_author() {
+    let c = memory_db();
+    let id = new_chat(&c, "One", false, &[]).unwrap().id;
+    let other = new_chat(&c, "Two", false, &[]).unwrap().id;
+    assert!(open_chat(&c, id).unwrap().recent.is_empty());
+    let first = post(&c, id, "daniel@example.com", "Daniel", "hi", "message").unwrap();
+    post(&c, other, OWNER, "Will", "elsewhere", "message").unwrap();
+    let answer = post(&c, id, CLAUDE, "Claude", "hello", "claude").unwrap();
+    let listed = chats(&c).unwrap();
+    assert_eq!(listed[0].recent, [Recent { id: first.id, author: "daniel@example.com".into() }, Recent { id: answer.id, author: CLAUDE.into() }]);
+    assert_eq!(listed[1].recent.iter().map(|r| r.author.as_str()).collect::<Vec<_>>(), [OWNER]);
+    for i in 0..RECENT_LIMIT {
+        post(&c, id, OWNER, "Will", &format!("line {i}"), "message").unwrap();
+    }
+    let recent = open_chat(&c, id).unwrap().recent;
+    assert_eq!(recent.len(), RECENT_LIMIT as usize);
+    assert!(recent.windows(2).all(|w| w[0].id < w[1].id));
+    assert!(recent.iter().all(|r| r.author == OWNER));
 }
 
 #[test]

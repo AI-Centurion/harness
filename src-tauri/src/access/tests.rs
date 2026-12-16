@@ -141,7 +141,7 @@ fn verdicts_follow_the_label_and_access() {
     }
     assert!(refused(verdict("deliver_to_claude", Access::Read)));
     assert!(refused(verdict("send_chat_to_claude", Access::Read)));
-    for cmd in ["new_chat", "set_chat_context", "invite_people"] {
+    for cmd in ["new_chat", "set_chat_context", "rename_chat", "invite_people"] {
         assert!(refused(verdict(cmd, Access::Read)), "{cmd}");
         assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
         assert_eq!(verdict(cmd, Access::Full), Run, "{cmd}");

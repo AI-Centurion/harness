@@ -106,7 +106,7 @@ fn a_moved_item_is_triaged_again_at_the_bottom_and_a_working_one_stays() {
     assert_eq!((item.project_id.as_str(), item.state.as_str(), item.triager_session_id.as_deref()), (b.id.as_str(), "triaging", Some("s1")));
     let max: i64 = conn.query_row("SELECT MAX(position) FROM queue_items WHERE project_id = ?1", [&b.id], |r| r.get(0)).unwrap();
     assert_eq!(conn.query_row("SELECT position FROM queue_items WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap(), max);
-    let brief = Brief { name: "", description: "d", persona: "", model: "", model_reason: "", size: "", category: "", clarify: &[] };
+    let brief = Brief { name: "", description: "d", persona: "", model: "", model_reason: "", size: "", category: "", automerge: false, automerge_reason: "", clarify: &[] };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     assert_eq!(queue_item(&conn, id).unwrap().state, "queued");
     conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
@@ -259,7 +259,7 @@ fn a_brief_with_questions_waits_in_clarify_until_answered() {
     confirm_proposed(&conn, id, "s0").unwrap();
     let choice = |label: &str| crate::sessions::Choice { label: label.into(), description: String::new() };
     let questions = [crate::sessions::Ask { question: "Which list?".into(), header: "List".into(), options: vec![choice("Archive"), choice("Queue")], multi_select: false }];
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &questions };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &questions };
     assert!(finish_triage(&conn, id, "s0", &brief).unwrap());
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.state.as_str(), item.clarify), ("clarify", questions.to_vec()));
@@ -325,7 +325,7 @@ fn a_held_task_edited_goes_back_on_hold_once_triaged_even_after_questions() {
     let id = item_in(&conn, "hold");
     assert!(edit_queue_text(&conn, id, "New text", "s1").unwrap());
     let questions = [crate::sessions::Ask { question: "Which list?".into(), header: String::new(), options: vec![], multi_select: false }];
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &questions };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &questions };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     assert_eq!(queue_item(&conn, id).unwrap().state, "clarify");
     assert!(hold_after_triage(&conn, id));
@@ -367,7 +367,7 @@ fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
     start_triage(&conn, id, "s1", None).unwrap();
     assert!(untriaged(&conn).unwrap().is_empty());
     // The triager cannot make it anything but a chore; the user's items keep the triager's category.
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &[] };
     assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
     assert!(finish_triage(&conn, mine, "s0", &brief).unwrap());
     assert_eq!(queue_item(&conn, id).unwrap().category.as_deref(), Some("chore"));
@@ -388,10 +388,26 @@ fn a_cleanup_item_waits_for_a_triager_and_stays_a_chore() {
 }
 
 #[test]
+fn finish_triage_saves_whether_the_item_may_merge_by_itself_and_why() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s1", false).unwrap().id;
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: true, automerge_reason: "A pure function with tests.", clarify: &[] };
+    assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.automerge, item.automerge_reason.as_deref()), (true, Some("A pure function with tests.")));
+    // A rewrite can take the flag away, and an empty reason is saved as none.
+    start_triage(&conn, id, "s2", Some("Touch the UI too")).unwrap();
+    assert!(finish_triage(&conn, id, "s2", &Brief { automerge: false, automerge_reason: "", ..brief }).unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.automerge, item.automerge_reason), (false, None));
+}
+
+#[test]
 fn a_requested_change_goes_to_the_triager_and_its_new_brief_goes_to_the_bottom() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &[] };
     let first = add_queue_item(&conn, &p.id, "First", &[], "s1", false).unwrap().id;
     let second = add_queue_item(&conn, &p.id, "Second", &[], "s2", false).unwrap().id;
     assert!(finish_triage(&conn, first, "s1", &brief).unwrap());
@@ -645,7 +661,7 @@ fn spawned_items_join_their_parents_group() {
     let early = add_queue_item(&conn, &p.id, "b", &[], "s", false).unwrap().id;
     set_spawn(&conn, early, root, "proposed").unwrap();
     conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [root]).unwrap();
-    let n = |number| NewFinishing { project: &p.id, position: 0, kind: "checks", text: "t", model: "m", branch: None, worktree: None, number, folder: "/f", triager: None, merged: None };
+    let n = |number| NewFinishing { project: &p.id, position: 0, kind: "checks", text: "t", description: "t", model: "m", branch: None, worktree: None, number, folder: "/f", triager: None, merged: None };
     let late = add_finishing_item(&conn, &n(7)).unwrap();
     let orphan = add_finishing_item(&conn, &n(8)).unwrap();
     let get = |id| conn.query_row("SELECT group_id, parent_id, spawn_type, spawn_kind FROM queue_items WHERE id = ?1", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?))).unwrap();
@@ -663,12 +679,27 @@ fn deklonk_of_finds_the_tickets_deklonk_item_even_after_it_has_its_own_pull_requ
     let ticket = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
     conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [ticket]).unwrap();
     assert_eq!(deklonk_of(&conn, ticket).unwrap(), None);
-    let n = NewFinishing { project: &p.id, position: 0, kind: "deklonk", text: "t", model: "m", branch: Some("b"), worktree: None, number: 7, folder: "/f", triager: None, merged: None };
+    let n = NewFinishing { project: &p.id, position: 0, kind: "deklonk", text: "t", description: "t", model: "m", branch: Some("b"), worktree: None, number: 7, folder: "/f", triager: None, merged: None };
     let d = add_finishing_item(&conn, &n).unwrap();
     conn.execute("UPDATE queue_items SET pr_number = 8 WHERE id = ?1", [d]).unwrap();
     assert_eq!((deklonk_of(&conn, ticket).unwrap(), deklonk_of(&conn, d).unwrap()), (Some(d), None));
     archive_queue_item(&conn, d, false).unwrap();
     assert_eq!(deklonk_of(&conn, ticket).unwrap(), Some(d));
+}
+
+#[test]
+fn a_conflict_item_keeps_its_title_and_gets_its_description_updated_until_it_starts() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let n = NewFinishing { project: &p.id, position: 0, kind: "conflict", text: "Resolve conflicts", description: "Pull request #1: A", model: "m", branch: Some("b"), worktree: None, number: 1, folder: "/f", triager: None, merged: None };
+    let id = add_finishing_item(&conn, &n).unwrap();
+    let item = read_item(&conn, id).unwrap();
+    assert_eq!((item.text.as_str(), item.description.as_deref()), ("Resolve conflicts", Some("Pull request #1: A")));
+    assert!(update_merged_item(&conn, id, "Resolve conflicts", "Pull requests #1, #2: A; B", &[]).unwrap());
+    let item = read_item(&conn, id).unwrap();
+    assert_eq!((item.text.as_str(), item.description.as_deref()), ("Resolve conflicts", Some("Pull requests #1, #2: A; B")));
+    conn.execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
+    assert!(!update_merged_item(&conn, id, "x", "y", &[]).unwrap());
 }
 
 /// Reads item `id` through `to_queue_item`, archived or not.
@@ -693,7 +724,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
             spawn_kind = 'proposed', agent_kind = 'json', agent_folder = 'af', name = 'do the thing', agent_written = 1,
             waiting = 'all 4 are in use', waiting_since = 1700,
             clarify = '[\"Which?\", {\"question\":\"How?\",\"header\":\"H\",\"options\":[{\"label\":\"A\",\"description\":\"D\"}],\"multiSelect\":true}, \" \"]',
-            paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak'
+            paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak', automerge = 1, automerge_reason = 'Tests cover it'
          WHERE id = ?1",
         [id],
     )
@@ -737,7 +768,9 @@ fn a_queue_row_maps_every_column_to_its_field() {
         agent_name: Some("odd-yak".into()),
         no_automerge: false,
         fixed_model: None,
-        merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()) }],
+        automerge: true,
+        automerge_reason: Some("Tests cover it".into()),
+        merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()), waits_for_user: false }],
         archived_at: Some("a-at".into()),
         deleted: true,
         mode: Some("production".into()),
@@ -1075,7 +1108,7 @@ fn a_harness_item_waits_for_a_triager_keeps_its_model_and_waits_for_the_user() {
     let added: i64 = conn.query_row("SELECT COUNT(*) FROM queue_events WHERE item_id = ?1 AND kind = 'action' AND detail = 'add'", [fixed], |r| r.get(0)).unwrap();
     assert_eq!(added, 1);
     // The triager's model goes only to the item added without one.
-    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "Small change.", size: "small", category: "chore", clarify: &[] };
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "Small change.", size: "small", category: "chore", automerge: false, automerge_reason: "", clarify: &[] };
     for (id, session) in [(fixed, "s1"), (free, "s2")] {
         start_triage(&conn, id, session, None).unwrap();
         assert!(finish_triage(&conn, id, session, &brief).unwrap());
@@ -1099,4 +1132,41 @@ fn a_pull_request_waits_for_the_user_when_its_first_item_does() {
     assert!(!pr_waits_for_user(&conn, "/r", 2).unwrap());
     assert!(!pr_waits_for_user(&conn, "/r", 3).unwrap());
     assert!(!pr_waits_for_user(&conn, "/other", 1).unwrap());
+}
+
+/// A conflict item for pull request #1 in state `state` with worker pane `pane`; returns the database and its id.
+fn conflict_item(state: &str, pane: Option<&str>) -> (Connection, i64) {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let first = MergedPr { number: 1, title: "T1".into(), branch: "b1".into(), note: "main".into(), into_branch: None, worktree: None, waits_for_user: false };
+    let n = NewFinishing { project: &p.id, position: 0, kind: "conflict", text: "t", description: "t", model: "m", branch: Some("b1"), worktree: None, number: 1, folder: "/f", triager: None, merged: Some(&first) };
+    let id = add_finishing_item(&conn, &n).unwrap();
+    conn.execute("UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1", params![id, state, pane]).unwrap();
+    (conn, id)
+}
+
+#[test]
+fn a_started_conflict_item_takes_more_pull_requests_and_one_that_reported_done_goes_back_to_work() {
+    let two = [MergedPr { number: 1, title: "T1".into(), branch: "b1".into(), note: "main".into(), into_branch: None, worktree: None, waits_for_user: false }, MergedPr { number: 2, title: "T2".into(), branch: "b2".into(), note: "main".into(), into_branch: None, worktree: Some("/w2".into()), waits_for_user: false }];
+    for (state, after) in [("working", "working"), ("talking", "talking"), ("checks", "working"), ("review", "working")] {
+        let (conn, id) = conflict_item(state, Some("%1"));
+        assert!(update_started_merged_item(&conn, id, "both", "#1, #2", &two).unwrap(), "{state}");
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.text.as_str(), item.description.as_deref(), item.merged_prs.as_slice()), (after, "both", Some("#1, #2"), two.as_slice()), "{state}");
+        // The queued-only update leaves a started item alone.
+        assert!(!update_merged_item(&conn, id, "other", "other", &two[..1]).unwrap(), "{state}");
+    }
+    // No worker, or one not yet started: the started update refuses it, and only a queued one takes the queued update.
+    for (state, pane) in [("checks", None), ("queued", None), ("queued", Some("%1")), ("stopped", Some("%1"))] {
+        let (conn, id) = conflict_item(state, pane);
+        assert!(!update_started_merged_item(&conn, id, "both", "both", &two).unwrap(), "{state} {pane:?}");
+        assert_eq!(update_merged_item(&conn, id, "both", "both", &two).unwrap(), state == "queued" && pane.is_none(), "{state} {pane:?}");
+    }
+}
+
+#[test]
+fn merged_item_updates_report_a_database_without_their_table() {
+    let conn = Connection::open_in_memory().unwrap();
+    assert!(update_started_merged_item(&conn, 1, "t", "t", &[]).unwrap_err().contains("queue_items"));
+    assert!(update_merged_item(&conn, 1, "t", "t", &[]).unwrap_err().contains("queue_items"));
 }

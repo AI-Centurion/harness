@@ -232,6 +232,8 @@ type PullRequest = {
   dependabot?: boolean;
   // Whether a review is asked of me or I have reviewed it; missing like `involved`, then no icon shows.
   reviewer?: boolean;
+  // Whether a review is asked of someone but me and not given yet; missing from older lists.
+  awaitingReview?: boolean;
   // Both missing from lists stored by an older version of the app. mergeable: MERGEABLE, CONFLICTING or UNKNOWN.
   isDraft?: boolean;
   mergeable?: string;
@@ -496,6 +498,10 @@ type QueueItem = {
   persona: string | null;
   model: string | null;
   model_reason: string | null;
+  // The triager judged its pull request safe to merge without a person reading it once deklonked and green, and why.
+  // Shown as a 🔥; nothing merges on it yet.
+  automerge: boolean;
+  automerge_reason: string | null;
   size: string | null;
   // For a queued item: the running items whose briefs change the same part of a file (queue.rs `fill_overlaps`).
   overlaps: number[];
