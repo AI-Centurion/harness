@@ -1,6 +1,6 @@
 //! The PATH agents start with. rustup puts `cargo` in ~/.cargo/bin, and a login shell's PATH on macOS often lacks it,
-//! so agents add the folder when it exists. Used by the app at start (`shell_path::fix`) and by tmux sessions
-//! (`tmux::set_account`), whose server may have started with an older PATH. No Tauri.
+//! so agents get the folder added when it exists. Used by the app at start (`shell_path::fix`) and for every tmux
+//! command (`tmux::tmux`), as tmux starts a pane with the PATH of the command that asked for it. No Tauri.
 
 use std::path::Path;
 
