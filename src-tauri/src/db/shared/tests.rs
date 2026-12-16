@@ -187,6 +187,27 @@ fn a_chat_keeps_its_newest_messages_oldest_first() {
 }
 
 #[test]
+fn a_listed_chat_carries_its_newest_lines_by_id_and_author() {
+    let c = memory_db();
+    let id = new_chat(&c, "One", false, &[]).unwrap().id;
+    let other = new_chat(&c, "Two", false, &[]).unwrap().id;
+    assert!(open_chat(&c, id).unwrap().recent.is_empty());
+    let first = post(&c, id, "daniel@example.com", "Daniel", "hi", "message").unwrap();
+    post(&c, other, OWNER, "Will", "elsewhere", "message").unwrap();
+    let answer = post(&c, id, CLAUDE, "Claude", "hello", "claude").unwrap();
+    let listed = chats(&c).unwrap();
+    assert_eq!(listed[0].recent, [Recent { id: first.id, author: "daniel@example.com".into() }, Recent { id: answer.id, author: CLAUDE.into() }]);
+    assert_eq!(listed[1].recent.iter().map(|r| r.author.as_str()).collect::<Vec<_>>(), [OWNER]);
+    for i in 0..RECENT_LIMIT {
+        post(&c, id, OWNER, "Will", &format!("line {i}"), "message").unwrap();
+    }
+    let recent = open_chat(&c, id).unwrap().recent;
+    assert_eq!(recent.len(), RECENT_LIMIT as usize);
+    assert!(recent.windows(2).all(|w| w[0].id < w[1].id));
+    assert!(recent.iter().all(|r| r.author == OWNER));
+}
+
+#[test]
 fn nothing_is_posted_to_a_chat_that_ended() {
     let c = memory_db();
     let id = new_chat(&c, "One", false, &[]).unwrap().id;
