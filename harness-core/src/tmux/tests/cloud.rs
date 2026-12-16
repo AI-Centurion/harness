@@ -14,12 +14,13 @@ fn start_worker_on_deepseek_sets_deepseeks_variables_and_removes_claudes() {
     assert_eq!(
         calls[2],
         format!(
-            "source-file - {set} HARNESS_ACCOUNT 'ds'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n\
+            "source-file - {set} HARNESS_ACCOUNT 'ds'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{path}\
              {set} ANTHROPIC_BASE_URL 'https://api.deepseek.com/anthropic'\n{set} ANTHROPIC_AUTH_TOKEN 'key-1'\n\
              {set} ANTHROPIC_DEFAULT_FABLE_MODEL 'deepseek-v4-pro'\n{set} ANTHROPIC_DEFAULT_OPUS_MODEL 'deepseek-v4-pro'\n\
              {set} ANTHROPIC_DEFAULT_SONNET_MODEL 'deepseek-flash'\n{set} ANTHROPIC_DEFAULT_HAIKU_MODEL 'deepseek-flash'\n\
              {set} CLAUDE_CODE_SUBAGENT_MODEL 'deepseek-flash'\n{set} HARNESS_ACCOUNT_KIND 'deepseek'\n\
-             {unset} CLAUDE_CODE_OAUTH_TOKEN\n{unset} ANTHROPIC_API_KEY\n{unset} ANTHROPIC_MODEL\n"
+             {unset} CLAUDE_CODE_OAUTH_TOKEN\n{unset} ANTHROPIC_API_KEY\n{unset} ANTHROPIC_MODEL\n",
+            path = agent_path(session)
         )
     );
     // The key is only on tmux's stdin, never on a command line.
@@ -50,7 +51,8 @@ fn start_cloud_starts_a_new_cloud_session_on_a_task() {
             format!("new-session -d -s harness-dev-cloud-my-proj-1 -c {path}"),
             SHELL.to_string(),
             format!(
-                "source-file - {set} HARNESS_ACCOUNT 'work'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{set} CLAUDE_CODE_OAUTH_TOKEN 'tok'\n{}",
+                "source-file - {set} HARNESS_ACCOUNT 'work'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{}{set} CLAUDE_CODE_OAUTH_TOKEN 'tok'\n{}",
+                agent_path("harness-dev-cloud-my-proj-1"),
                 no_deepseek("harness-dev-cloud-my-proj-1")
             ),
             "respawn-pane -k -t =harness-dev-cloud-my-proj-1: /bin/zsh -l -i -c claude --cloud 'fix it'\\''s bug'; exec '/bin/zsh' -l".to_string(),

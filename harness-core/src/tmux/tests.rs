@@ -62,6 +62,11 @@ fn cloud_tmux(mut new: impl FnMut() -> Result<Output, String> + 'static) -> Rc<R
     })
 }
 
+/// The line that gives session `session` the PATH agents start with, as `set_account` sends it on this machine.
+fn agent_path(session: &str) -> String {
+    path_command(session, &crate::search_path::for_agents())
+}
+
 /// The lines that mark DeepSeek's variables for removal from session `session`'s next pane, as a Claude login sends.
 fn no_deepseek(session: &str) -> String {
     let vars = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "HARNESS_ACCOUNT_KIND"];
@@ -76,7 +81,8 @@ const PANES: &str = "list-panes -s -t =harness-dev-assistant -F #{pane_id}";
 fn main_account() -> String {
     let set = "set-environment -t '=harness-dev-assistant'";
     format!(
-        "source-file - {set} HARNESS_ACCOUNT '@main'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\nset-environment -r -t '=harness-dev-assistant' CLAUDE_CODE_OAUTH_TOKEN\n{}",
+        "source-file - {set} HARNESS_ACCOUNT '@main'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{}set-environment -r -t '=harness-dev-assistant' CLAUDE_CODE_OAUTH_TOKEN\n{}",
+        agent_path("harness-dev-assistant"),
         no_deepseek("harness-dev-assistant")
     )
 }
@@ -92,4 +98,22 @@ fn assistant_tmux(sessions: &'static str, started: &'static str, fail: &'static 
         SHELL => printed("/bin/zsh"),
         _ => printed(""),
     })
+}
+
+// path_command
+
+#[test]
+fn path_command_sets_the_sessions_path() {
+    assert_eq!(path_command("s", "/usr/bin:/h/.cargo/bin"), "set-environment -t '=s' PATH '/usr/bin:/h/.cargo/bin'\n");
+}
+
+#[test]
+fn path_command_leaves_out_folders_that_cannot_go_in_quotes_and_empty_ones() {
+    assert_eq!(path_command("s", "/usr/bin::/it's/bin:/a\nb:/bin"), "set-environment -t '=s' PATH '/usr/bin:/bin'\n");
+}
+
+#[test]
+fn path_command_is_empty_when_no_folder_is_left() {
+    assert_eq!(path_command("s", ""), "");
+    assert_eq!(path_command("s", "/it's"), "");
 }

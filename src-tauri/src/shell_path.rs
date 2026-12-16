@@ -1,8 +1,9 @@
 //! Gives an app opened from Finder or the Dock the PATH of the user's login shell. macOS starts such an
 //! app with only /usr/bin:/bin:/usr/sbin:/sbin, so `tmux`, `gh` and `claude` from Homebrew or
 //! ~/.local/bin would not be found, and a tmux server the app starts would hand that PATH on to its
-//! sessions. No Tauri.
+//! sessions. It also adds ~/.cargo/bin, wherever the app was started from, so agents find `cargo`. No Tauri.
 
+use harness_core::search_path::{contains, with_cargo, with_dir};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -10,22 +11,28 @@ use std::time::{Duration, Instant};
 const START: &str = "__HARNESS_PATH_START__";
 const END: &str = "__HARNESS_PATH_END__";
 
-/// Sets PATH when it lacks both /opt/homebrew/bin and /usr/local/bin, as it does for an app opened
-/// from Finder; a start from a terminal keeps its PATH. Call before any other thread starts:
-/// it changes the process environment.
+/// Sets PATH to the login shell's, with the install folders added, when it lacks both /opt/homebrew/bin and
+/// /usr/local/bin, as it does for an app opened from Finder; a start from a terminal keeps its PATH. Either way adds
+/// ~/.cargo/bin when it exists, which a login shell's PATH often lacks. Call before any other thread starts: it changes
+/// the process environment.
 pub fn fix() {
     let current = std::env::var("PATH").unwrap_or_default();
-    let has = |path: &str, dir: &str| path.split(':').any(|d| d == dir);
-    if has(&current, "/opt/homebrew/bin") || has(&current, "/usr/local/bin") {
-        return;
-    }
-    let mut path = login_shell_path().unwrap_or(current);
-    for dir in install_dirs() {
-        if !has(&path, &dir) && Path::new(&dir).is_dir() {
-            path = if path.is_empty() { dir } else { format!("{path}:{dir}") };
-        }
-    }
-    std::env::set_var("PATH", path);
+    let path = if contains(&current, "/opt/homebrew/bin") || contains(&current, "/usr/local/bin") {
+        current
+    } else {
+        with_install_dirs(login_shell_path().unwrap_or(current), &install_dirs(), is_dir)
+    };
+    let home = std::env::var("HOME").unwrap_or_default();
+    std::env::set_var("PATH", with_cargo(&path, &home, is_dir));
+}
+
+/// `path` with each of `dirs` that `is_dir` says exists added at the end, unless it is on `path` already.
+fn with_install_dirs(path: String, dirs: &[String], is_dir: impl Fn(&str) -> bool) -> String {
+    dirs.iter().filter(|d| is_dir(d)).fold(path, |path, dir| with_dir(&path, dir))
+}
+
+fn is_dir(dir: &str) -> bool {
+    Path::new(dir).is_dir()
 }
 
 /// Where Homebrew (Apple Silicon, then Intel) and Claude Code's own installer put their programs.
@@ -89,6 +96,13 @@ mod tests {
         }
         let _ = std::fs::remove_file(&script);
         path
+    }
+
+    #[test]
+    fn with_install_dirs_appends_only_the_folders_that_exist_and_are_missing() {
+        let dirs = ["/a".to_string(), "/b".to_string(), "/c".to_string()];
+        assert_eq!(with_install_dirs("/b".into(), &dirs, |d| d != "/c"), "/b:/a");
+        assert_eq!(with_install_dirs(String::new(), &dirs, |d| d == "/c"), "/c");
     }
 
     #[test]
