@@ -133,7 +133,8 @@ test("the Invite dialog names its chat, and lists the invited with Remove and ev
   expect(button("Invite Sam Reid")).toBeTruthy();
   expect(screen.getByText(/^danielle@adeptmind.ai · last seen \d+ days ago$/)).toBeTruthy();
   expect(screen.getByText("sam@adeptmind.ai · sams-mbp")).toBeTruthy();
-  expect(screen.getAllByText("Offline")).toHaveLength(1);
+  expect(screen.queryByText("Offline")).toBeNull();
+  expect(screen.getAllByText("Online")).toHaveLength(4);
 });
 
 test("the Invite dialog shows the chat's address, and Copy link copies it", async () => {
@@ -187,6 +188,25 @@ test("a search narrows the list and Invite all invites everyone it found", async
   fireEvent.change(search, { target: { value: "" } });
   expect(screen.getByText("Everyone on the network is invited.")).toBeTruthy();
   expect(calls("invite_people")).toEqual([{ chat: 1, people: [{ login: "danielle@adeptmind.ai", name: "Danielle Okafor" }, { login: "sam@adeptmind.ai", name: "Sam Reid" }] }]);
+});
+
+test("the Online switch is off at first, and when on lists only people who are online, together with the search", async () => {
+  inviteDialog();
+  await screen.findByRole("button", { name: "Invite Sam Reid" });
+  const online = screen.getByRole("switch", { name: "Online only" }) as HTMLInputElement;
+  expect(online.checked).toBe(false);
+  expect(button("Invite Danielle Okafor")).toBeTruthy();
+  fireEvent.click(online);
+  expect(screen.queryByRole("button", { name: "Invite Danielle Okafor" })).toBeNull();
+  expect(button("Invite Sam Reid")).toBeTruthy();
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "danielle" } });
+  expect(screen.getByText("Nobody online matches “danielle”.")).toBeTruthy();
+  fireEvent.change(search, { target: { value: "" } });
+  fireEvent.click(button("Invite Sam Reid"));
+  await screen.findByText("Nobody else is online.");
+  fireEvent.click(online);
+  expect(button("Invite Danielle Okafor")).toBeTruthy();
 });
 
 test("a search that finds nobody says so", async () => {
