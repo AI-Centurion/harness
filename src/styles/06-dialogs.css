@@ -1034,3 +1034,34 @@ dialog .image-empty {
   margin-right: auto;
 }
 
+
+/* The photo the Take a break dialog shows after a skipped break (settings.tsx BreakAlert); it flashes up on opening. */
+.break-photo {
+  margin: 0 0 12px;
+  text-align: center;
+  animation: break-photo-in 0.35s ease-out;
+}
+
+.break-photo img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.break-photo figcaption {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+@keyframes break-photo-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .break-photo {
+    animation: none;
+  }
+}
