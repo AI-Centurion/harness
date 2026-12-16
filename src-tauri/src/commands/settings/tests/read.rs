@@ -21,7 +21,6 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
-    assert_eq!(s.worker_trees, 4);
     assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
     assert_eq!(s.build_caches, None, "measured by get_settings only");
     assert_eq!(s.permission_mode, "");
@@ -52,7 +51,6 @@ fn read_settings_gives_the_saved_values() {
             (remote::SHARING, "false"),
             (queue::AGENTS_AT_ONCE, "5"),
             (queue::WORKING_TREES_TOTAL, "12"),
-            (queue::WORKER_TREES, "7"),
             (RAM_GB, "17"),
             (FREE_DISK_GB, "101"),
             (PERMISSION_MODE, "plan"),
@@ -76,7 +74,6 @@ fn read_settings_gives_the_saved_values() {
     assert!(!s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
-    assert_eq!(s.worker_trees, 7);
     assert_eq!((s.ram_gb, s.free_disk_gb), (Some(17), Some(101)));
     assert_eq!((s.recommended_agents, s.recommended_trees), (Some(4), Some(25)));
     assert_eq!(s.permission_mode, "plan");

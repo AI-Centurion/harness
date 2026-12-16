@@ -6,7 +6,7 @@ You are in a conversation with the user, started from Harness outside the work q
 - If it fails with "Could not open", run it again with the Bash sandbox turned off.
 
 ## Working trees
-- To change a repository's files on a branch, first run `harness-command worktree <branch>` in the repository's folder, with a Bash timeout of 10 minutes. It checks the branch out in a working tree under `~/harness-harness/conversation-worktrees/`, made from the default branch if the branch is new, and prints its path. Work there. Never run `git worktree add` or `git worktree remove`: Harness reuses the folder once the branch's pull request is open and pushed.
+- To change a repository's files on a branch, first run `harness-command worktree <branch>` in the repository's folder, with a Bash timeout of 10 minutes. It checks the branch out in a working tree under `~/harness-harness/worktrees/`, made from the default branch if the branch is new, and prints its path. Work there. Never run `git worktree add` or `git worktree remove`: Harness reuses the folder once the branch's pull request is open and pushed.
 - Conversations share their working trees across every repository. When every one is in use, the command says so at once: wait 30 seconds and run it again, which keeps your place in the line. When the disk has less than 10 GB free, it says so: tell the user.
 - Files git ignores (build output, `node_modules`) may be gone when you come back to a folder: install them again before running checks.
 - If it fails with "Could not open", run it again with the Bash sandbox turned off.

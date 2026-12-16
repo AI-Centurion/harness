@@ -23,10 +23,8 @@ pub(crate) struct Settings {
     pub(super) tailnet_sharing: bool,
     /// How many queue workers run at the same time (queue.rs).
     pub(super) agents_at_once: usize,
-    /// How many working trees the two pools keep together, and how many of them are the queue workers' (queue.rs
-    /// `worker_pool_size`); the conversations' pool has the rest.
+    /// How many working trees queue workers and conversations share (queue.rs `pool_size`).
     pub(super) working_trees_total: usize,
-    pub(super) worker_trees: usize,
     /// The installed memory and the free disk space in GB, as last read (`get_settings`), with what they recommend
     /// (queue.rs `recommended_agents`, `recommended_trees`). None until first read.
     pub(super) ram_gb: Option<u64>,

@@ -53,14 +53,14 @@ pub(super) fn start_session(app: &AppHandle, json: bool, name: &str, folder: &st
     crate::agent::start(name, folder, login, command, Some(prompt))
 }
 
-/// Takes a slot of the workers' pool for item `item` (`take_slot_for`) and checks `branch` out there: detached at
+/// Takes a slot of the pool for item `item` (`take_slot_for`) and checks `branch` out there: detached at
 /// GitHub's tip for a pull request's follow-up, which may find the branch checked out elsewhere. Records the slot on the
 /// item before the pool lets go, or why it waits for one. `now`: a "do it now" start, which may grow the pool. Call it
 /// holding `STARTING`.
 pub(super) fn take_slot(app: &AppHandle, folder: &str, item: &QueueItem, branch: &str, now: bool) -> Result<crate::git::Take, String> {
     let db = app.state::<Db>();
     let checkout = worker_checkout(item, branch);
-    let size = with_db(&db, worker_pool_size)?;
+    let size = with_db(&db, pool_size)?;
     let hooks = SlotHooks {
         items: &|| with_db(&db, db::all_queue_items),
         hold: &|slot| with_db(&db, |c| db::set_worktree(c, item.id, Some(slot))),

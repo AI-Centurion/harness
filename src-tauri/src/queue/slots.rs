@@ -2,8 +2,9 @@
 
 use super::*;
 
-/// Removes the slots that are not to stay in both pools, and the old pools of one repository each (git.rs
-/// `sweep_pools`); a slot is held as in `take_slot_for`. Items that are done and still point at a removed slot hold
+/// Removes the slots that are not to stay in the pool, and the old pools of one repository each (git.rs
+/// `sweep_pools`), and empties the conversations' old pool, which goes once its last tree comes free (git.rs
+/// `retire_pool`); a slot is held as in `take_slot_for`. Items that are done and still point at a removed slot hold
 /// none after. Run at start-up and every half hour.
 pub fn sweep_pools(app: &AppHandle) {
     let db = app.state::<Db>();
@@ -12,10 +13,10 @@ pub fn sweep_pools(app: &AppHandle) {
         Ok(items) => holder(&items, -1, p),
         Err(e) => Some(e),
     };
-    let Ok((workers, conversations)) = with_db(&db, |c| Ok((worker_pool_size(c)?, conversation_pool_size(c)?))) else { return };
-    for (root, size) in [(crate::git::worker_pool(&home), workers), (crate::git::conversation_pool(&home), conversations)] {
-        crate::git::sweep_pools(&root, size, &held).iter().for_each(|l| eprintln!("{l}"));
-    }
+    let Ok(size) = with_db(&db, pool_size) else { return };
+    let mut removed = crate::git::sweep_pools(&crate::git::pool(&home), size, &held);
+    removed.extend(crate::git::retire_pool(&crate::git::old_conversation_pool(&home), &held));
+    removed.iter().for_each(|l| eprintln!("{l}"));
     forget_removed_slots(&db);
 }
 
@@ -47,8 +48,8 @@ pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
 pub(super) fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Result<(), String> {
     let db = app.state::<Db>();
     let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
-    let root = crate::git::worker_pool(&home(app)?);
-    let size = with_db(&db, worker_pool_size)?;
+    let root = crate::git::pool(&home(app)?);
+    let size = with_db(&db, pool_size)?;
     match crate::git::release_slot(&root, size, Path::new(slot), in_use) {
         Ok(()) => {
             with_db(&db, |c| db::set_worktree(c, item.id, None))?;

@@ -19,10 +19,8 @@ export type Settings = {
   tailnet_sharing: boolean;
   // How many queue workers run at the same time, across all projects.
   agents_at_once: number;
-  // How many working trees the two pools keep together (4 to 16), and how many of them are the queue workers'; the
-  // conversations' pool has the rest.
+  // How many working trees queue workers and conversations share (4 to 16).
   working_trees_total: number;
-  worker_trees: number;
   // The installed memory and the free disk space in GB, read again each time Settings opens, and what they recommend:
   // one agent per 4 GB of memory, one working tree per 4 GB of free disk space. Null when they could not be read.
   ram_gb: number | null;
