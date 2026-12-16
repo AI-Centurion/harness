@@ -115,6 +115,7 @@ function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     reload: vi.fn(),
     fold: { open: true, toggle: vi.fn() },
     on: true,
+    showing: true,
     open: false,
     setOpen: vi.fn(),
     back: false,
