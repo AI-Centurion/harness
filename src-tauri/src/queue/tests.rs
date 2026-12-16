@@ -1645,6 +1645,7 @@ fn full_limits_read_a_paused_project_or_one_below_the_agent_work_line_as_stopped
 fn full_limits_report_a_database_they_cannot_read() {
     let c = rusqlite::Connection::open_in_memory().unwrap();
     assert!(super::full_limits_inputs(&c, "a").is_err());
+}
 
 #[test]
 fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_question() {
