@@ -24,6 +24,7 @@
 
 .diff-body td {
   padding: 0 8px;
+  vertical-align: top;
   white-space: pre;
 }
 
@@ -35,8 +36,13 @@
   -webkit-user-select: none;
 }
 
+/* Diffs wrap instead of scrolling sideways; a wrapped line continues one character in, past its +/- marker. */
 .diff-body .code {
   width: 100%;
+  padding-left: calc(8px + 1ch);
+  text-indent: -1ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-body .hunk td {
