@@ -1821,14 +1821,11 @@ describe("Add project context", () => {
   const lists = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_projects").length;
   const tab = (name: string) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
 
-  test("an empty project's Add project context… opens the dialog on Folder, and Add repository… on Repo", async () => {
+  test("an empty project's Add a repository or local folder… opens the dialog on Repo, as the + does", async () => {
     emptyProject();
-    fireEvent.click(await screen.findByRole("button", { name: "Add project context…" }));
-    expect(tab("Folder")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("tab")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Add repository…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a repository or local folder…" }));
     expect(tab("Repo")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Add project context" })).toBeTruthy();
   });
 
   test("the + on a project's Project context heading opens the dialog on Repo", async () => {
@@ -1842,7 +1839,7 @@ describe("Add project context", () => {
 
   test("Add to project clones each repository, adds each item in order, and loads the projects once at the end", async () => {
     emptyProject();
-    fireEvent.click(await screen.findByRole("button", { name: "Add repository…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a repository or local folder…" }));
     const field = screen.getByRole("combobox", { name: "Repository" });
     for (const repo of ["acme/good", "acme/bad"]) {
       fireEvent.change(field, { target: { value: repo } });
