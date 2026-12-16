@@ -1116,7 +1116,7 @@ function PersonRow({ person, busy, onClick }: { person: Person; busy: boolean; o
         <span>{person.name}</span>
         <span className="muted">{detail}</span>
       </span>
-      <span className={person.online ? "presence online" : "presence muted"}>{person.online ? "Online" : "Offline"}</span>
+      <span className="presence online">{person.online ? "Online" : ""}</span>
       <button type="button" className="close" disabled={busy} aria-label={`${person.invited ? "Remove" : "Invite"} ${person.name}`} onClick={onClick}>
         {person.invited ? "Remove" : "Invite"}
       </button>
@@ -1149,11 +1149,18 @@ function ShareLink({ url }: { url: string | null | undefined }) {
   );
 }
 
+// What the list of people to invite says when it is empty.
+function emptyMessage(query: string, onlineOnly: boolean) {
+  if (onlineOnly) return query ? `Nobody online matches “${query}”.` : "Nobody else is online.";
+  return query ? `Nobody on the network matches “${query}”.` : "Everyone on the network is invited.";
+}
+
 // Lets the owner invite people on the tailnet to `chat`, and take the invite back. Each change applies at once.
 export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [query, setQuery] = useState("");
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Undefined until Harness answers; null when phone access is off or the answer fails.
@@ -1181,7 +1188,7 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
   const remove = (p: Person) => change(invoke("remove_invite", { chat: chat.id, login: p.login }));
 
   const invited = (people ?? []).filter((p) => p.invited);
-  const others = matching((people ?? []).filter((p) => !p.invited), query);
+  const others = matching((people ?? []).filter((p) => !p.invited && (!onlineOnly || p.online)), query);
   return (
     <dialog ref={dialog} className="connect invite" aria-labelledby="invite-title" onClose={onClose}>
       <h2 id="invite-title">Invite people to {chat.title}</h2>
@@ -1209,6 +1216,10 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
       )}
       <div className="settings-row invite-search">
         <input type="search" aria-label="Add someone" placeholder="Add someone: name or email" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <label>
+          <input type="checkbox" role="switch" className="switch" aria-label="Online only" checked={onlineOnly} onChange={(e) => setOnlineOnly(e.target.checked)} />
+          <span>Online</span>
+        </label>
         {others.length > 1 && query.trim() && (
           <button type="button" className="close" disabled={busy} onClick={() => invite(others)}>
             Invite all {others.length}
@@ -1216,11 +1227,11 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
         )}
       </div>
       {people && (
-        <ul className="list">
+        <ul className="list invite-people">
           {others.map((p) => (
             <PersonRow key={p.login} person={p} busy={busy} onClick={() => invite([p])} />
           ))}
-          {!others.length && <li className="muted">{query.trim() ? `Nobody on the network matches “${query.trim()}”.` : "Everyone on the network is invited."}</li>}
+          {!others.length && <li className="muted">{emptyMessage(query.trim(), onlineOnly)}</li>}
         </ul>
       )}
       {error && <p className="error">{error}</p>}
