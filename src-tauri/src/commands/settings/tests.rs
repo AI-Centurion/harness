@@ -22,10 +22,12 @@ fn collapsed_groups_have_no_count_limit() {
 
 #[test]
 fn seen_rejects_empty_keys_and_unknown_ranks() {
-    let one = |k: &str, r: u8| std::collections::BTreeMap::from([(k.to_string(), r)]);
+    let one = |k: &str, r: i8| std::collections::BTreeMap::from([(k.to_string(), r)]);
     assert_eq!(check_seen(&one("q\n1", 3)), Ok(()));
+    assert_eq!(check_seen(&one("q\n1", -1)), Ok(()));
     assert!(check_seen(&one("", 1)).is_err());
     assert!(check_seen(&one("q\n1", 4)).is_err());
+    assert!(check_seen(&one("q\n1", -2)).is_err());
 }
 
 fn memory_db() -> Connection {
