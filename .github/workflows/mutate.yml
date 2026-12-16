@@ -56,7 +56,7 @@ env:
 
 jobs:
   mutate:
-    name: Mutate ${{ (inputs.files || 'src/waiting.ts') }}
+    name: Mutate ${{ (inputs.files || 'src/logPage.ts') }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -102,7 +102,7 @@ jobs:
           restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
       # mutator measures Rust coverage with cargo llvm-cov, and would otherwise build it from source.
       - name: Install cargo-llvm-cov
-        if: contains((inputs.files || 'src/waiting.ts'), '.rs')
+        if: contains((inputs.files || 'src/logPage.ts'), '.rs')
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
@@ -136,8 +136,8 @@ jobs:
       - name: Run mutator
         id: mutate
         env:
-          FILES: ${{ (inputs.files || 'src/waiting.ts') }}
-          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/ProjectRow.test.tsx src/SessionPanel.test.tsx src/about.test.tsx') }}
+          FILES: ${{ (inputs.files || 'src/logPage.ts') }}
+          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/logPage.test.ts') }}
           LINES: ${{ (inputs.lines || '') }}
           MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
           WORKERS: ${{ (inputs.workers || '2') }}
