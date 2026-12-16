@@ -674,10 +674,11 @@ test("a session row's pull requests follow the project's Dependabot switch for i
   expect(screen.queryByText("#2 b2")).toBeNull();
 });
 
-test("running agents and conversations show a robot head with their count just before the actions button", () => {
+test("running agents and conversations show one robot head each just before the actions button", () => {
   row({ agentCount: 3 });
   const head = screen.getByRole("img", { name: "3 agents and conversations running" });
-  expect(head.textContent).toBe("3");
+  expect(head.textContent).toBe("");
+  expect(head.querySelectorAll("svg.agent-icon")).toHaveLength(3);
   expect(head.getAttribute("title")).toBe("3 agents and conversations running");
   expect(head.nextElementSibling).toBe(trigger());
 });
@@ -689,7 +690,7 @@ test("one running agent reads in the singular", () => {
 
 test("no running agents show no robot head", () => {
   const r = row();
-  expect(document.querySelector(".agent-icon-numbered")).toBeNull();
+  expect(document.querySelector(".agent-heads")).toBeNull();
   r.rerender({ agentCount: 0 });
-  expect(document.querySelector(".agent-icon-numbered")).toBeNull();
+  expect(document.querySelector(".agent-heads")).toBeNull();
 });

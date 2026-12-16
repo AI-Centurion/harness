@@ -8,6 +8,7 @@ import { SessionTerminal } from "./terminal";
 import { ClaudeAccounts } from "./accounts";
 import { PhoneNotifications } from "./phone";
 import { setChimesOn } from "./app/useChimes";
+import breakPhoto from "./assets/break-bike-1.jpg";
 
 // The method Anthropic's install page marks Recommended for macOS, and that page.
 const CLAUDE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash";
@@ -971,6 +972,7 @@ function PluginMatrix({ settings, setSettings }: { settings: Settings; setSettin
 const HANDS_ON_KEY = "handsOnMinutes";
 const BREAK_KEY = "breakTaken";
 const BREAK_MINUTES_KEY = "breakMinutes"; // minutes in which "I took a break" was answered, kept 24 hours
+const BREAK_SKIPS_KEY = "breakSkips"; // "I'm in the zone" answers in a row since the last "I took a break"
 const BREAK_GAP = 5;
 const BREAK_AFTER = 120;
 const handsOn = (() => {
@@ -978,6 +980,7 @@ const handsOn = (() => {
   let minutes: number[] = JSON.parse(localStorage.getItem(HANDS_ON_KEY) || "[]");
   let breakTaken = Number(localStorage.getItem(BREAK_KEY)) || 0;
   let breaks: number[] = JSON.parse(localStorage.getItem(BREAK_MINUTES_KEY) || "[]");
+  let skips = Number(localStorage.getItem(BREAK_SKIPS_KEY)) || 0;
   const listeners = new Set<() => void>();
   return {
     subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
@@ -1001,7 +1004,10 @@ const handsOn = (() => {
       localStorage.setItem(BREAK_KEY, String(breakTaken));
     },
     breaks: () => breaks,
+    skips: () => skips,
     answer(took: boolean) {
+      skips = took ? 0 : skips + 1;
+      localStorage.setItem(BREAK_SKIPS_KEY, String(skips));
       if (!took) return;
       breaks = [...breaks.filter((b) => b > minute() - 1440), minute()];
       localStorage.setItem(BREAK_MINUTES_KEY, JSON.stringify(breaks));
@@ -1049,18 +1055,28 @@ function HandsOnTime() {
   );
 }
 
-// Opens once the current run of use reaches BREAK_AFTER minutes; closing it starts the run again.
+// Opens once the current run of use reaches BREAK_AFTER minutes; closing it starts the run again. After a skipped
+// break, the next one shows a photo of a cyclist and sassier buttons.
 function BreakAlert() {
   useSyncExternalStore(handsOn.subscribe, handsOn.get);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [pushy, setPushy] = useState(false);
   const due = handsOn.run() >= BREAK_AFTER;
   useEffect(() => {
-    if (due && !dialog.current?.open) dialog.current?.showModal();
+    if (!due || dialog.current?.open) return;
+    setPushy(handsOn.skips() >= 1);
+    dialog.current?.showModal();
   }, [due]);
   return (
     <dialog ref={dialog} className="connect" aria-labelledby="break-title" onClose={handsOn.takeBreak}>
       <h2 id="break-title">Take a break</h2>
       <p>You have been using Harness for {BREAK_AFTER / 60} hours without a pause of more than {BREAK_GAP} minutes.</p>
+      {pushy && (
+        <figure className="break-photo">
+          <img src={breakPhoto} alt="A smiling cyclist in a helmet and sunglasses, standing with a bike on a sunny desert trail" />
+          <figcaption>Look at this person. Outside. Healthy. Could be you...</figcaption>
+        </figure>
+      )}
       <div className="settings-row settings-actions">
         <button
           type="button"
@@ -1070,7 +1086,7 @@ function BreakAlert() {
             dialog.current?.close();
           }}
         >
-          Not now, I'm in the zone!
+          {pushy ? "Don't sass me, robot!" : "Not now, I'm in the zone!"}
         </button>
         <button
           type="button"
@@ -1081,7 +1097,7 @@ function BreakAlert() {
             dialog.current?.close();
           }}
         >
-          I took a break, thank you!
+          {pushy ? "Fine! I'm going!" : "I took a break, thank you!"}
         </button>
       </div>
     </dialog>

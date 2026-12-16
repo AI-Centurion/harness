@@ -59,19 +59,15 @@ const CommentIcon = () => (
 
 // Always green (styles.css .agent-icon). With a running agent's `number`, the digit sits to the left of the head, and the
 // label is "Agent N", followed by the agent's `name` when it has one.
-// `summary` replaces the numbered head's "Agent 2, name" label, for a head that counts agents instead of naming one.
-function AgentIcon({ label, number, name: agent, summary }: { label?: string; number?: number; name?: string | null; summary?: string }) {
+function AgentIcon({ label, number, name: agent }: { label?: string; number?: number; name?: string | null }) {
   if (number === undefined) {
     return (
       <Icon label={label} className="agent-icon">
-        <rect x="2" y="4" width="8" height="6" rx="1.5" />
-        <path d="M6 4V2" />
-        <circle cx="4.5" cy="7" r="0.5" />
-        <circle cx="7.5" cy="7" r="0.5" />
+        <AgentHeadShapes />
       </Icon>
     );
   }
-  const name = summary ?? (agent ? `Agent ${number}, ${agent}` : `Agent ${number}`);
+  const name = agent ? `Agent ${number}, ${agent}` : `Agent ${number}`;
   return (
     <span className="icon agent-icon-numbered" role="img" aria-label={name} title={name}>
       <span className="agent-number" aria-hidden="true">
@@ -89,11 +85,44 @@ function AgentIcon({ label, number, name: agent, summary }: { label?: string; nu
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <rect x="2" y="4" width="8" height="6" rx="1.5" />
-        <path d="M6 4V2" />
-        <circle cx="4.5" cy="7" r="0.5" />
-        <circle cx="7.5" cy="7" r="0.5" />
+        <AgentHeadShapes />
       </svg>
+    </span>
+  );
+}
+
+function AgentHeadShapes() {
+  return (
+    <>
+      <rect x="2" y="4" width="8" height="6" rx="1.5" />
+      <path d="M6 4V2" />
+      <circle cx="4.5" cy="7" r="0.5" />
+      <circle cx="7.5" cy="7" r="0.5" />
+    </>
+  );
+}
+
+// One robot head per running agent, in a row, under one label (`summary`) that says how many there are.
+function AgentHeads({ count, summary }: { count: number; summary: string }) {
+  return (
+    <span className="icon agent-heads" role="img" aria-label={summary} title={summary}>
+      {Array.from({ length: count }, (_, i) => (
+        <svg
+          key={i}
+          className="icon agent-icon"
+          viewBox="0 0 12 12"
+          width="12"
+          height="12"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <AgentHeadShapes />
+        </svg>
+      ))}
     </span>
   );
 }
@@ -277,4 +306,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentHeads, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
