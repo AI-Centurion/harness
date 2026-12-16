@@ -106,24 +106,29 @@ function BubbleShape() {
   return <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />;
 }
 
-// One speech bubble per running agent or conversation, in a row, under one label (`summary`) that says how many there are.
-function AgentBubbles({ count, summary }: { count: number; summary: string }) {
+// One green robot head per running worker, then one amber speech bubble per conversation, in a row, under one label
+// (`summary`) that says how many there are.
+function AgentBubbles({ workers, conversations, summary }: { workers: number; conversations: number; summary: string }) {
+  const svg = {
+    viewBox: "0 0 12 12",
+    width: "12",
+    height: "12",
+    "aria-hidden": true,
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "1.2",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  } as const;
   return (
     <span className="icon agent-bubbles" role="img" aria-label={summary} title={summary}>
-      {Array.from({ length: count }, (_, i) => (
-        <svg
-          key={i}
-          className="icon chat-icon"
-          viewBox="0 0 12 12"
-          width="12"
-          height="12"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
+      {Array.from({ length: workers }, (_, i) => (
+        <svg key={`w${i}`} className="icon agent-icon" {...svg}>
+          <AgentHeadShapes />
+        </svg>
+      ))}
+      {Array.from({ length: conversations }, (_, i) => (
+        <svg key={`c${i}`} className="icon chat-icon" {...svg}>
           <BubbleShape />
         </svg>
       ))}
