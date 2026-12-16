@@ -587,6 +587,37 @@ test("a click on a project with one changed queue worker and nothing red opens i
   expect(restored("p2")).toBe(false);
 });
 
+// A queue worker that replied and then started working again, before anyone opened it.
+test("a worker's blue dot stays when it starts working again, and goes when the worker is opened", async () => {
+  const backend: Backend = {
+    projects: [project("p1", "Alpha")],
+    queue: [item(12, "p1", { agent_working: false, worker_pane: "%3", state: "working" })],
+    listed: true,
+    seen: { "w\n12": 0, "q\n12": 0 },
+    more: { save_seen: () => null, save_collapsed_groups: () => null },
+  };
+  serve(backend);
+  select("p1");
+  render(<App />);
+  // The group's heading; its dot shows only while the group is shut.
+  const agents = () => screen.getByRole("button", { name: /^Agents/ });
+  const row = () => document.querySelector(".agent-row")!;
+  await waitFor(() => expect(row()?.querySelector(".dot.unread")).toBeTruthy());
+  backend.queue = [item(12, "p1", { agent_working: true, worker_pane: "%3", state: "working" })];
+  await waitFor(() => expect(row().querySelector(".spinner")).toBeTruthy(), { timeout: 4000 });
+  expect(row().querySelector(".dot.unread")).toBeTruthy();
+  fireEvent.click(agents());
+  await waitFor(() => expect(agents().getAttribute("aria-label")).toBe("Agents, 1 hidden, something here changed"));
+  fireEvent.click(agents());
+  await waitFor(() => expect(row()).toBeTruthy());
+  fireEvent.click(within(row() as HTMLElement).getByText("item 12"));
+  await waitFor(() => expect(row().querySelector(".dot.unread")).toBeNull());
+  fireEvent.click(agents());
+  await waitFor(() => expect(agents().getAttribute("aria-label")).toBe("Agents, 1 hidden"));
+  fireEvent.click(agents());
+  await waitFor(() => expect(row()).toBeTruthy());
+});
+
 test("a click on a project with one thing red and one blue opens the red one", async () => {
   serve({
     projects: [project("p1", "Alpha"), project("p2", "Beta", { session_ids: ["b1"] })],
