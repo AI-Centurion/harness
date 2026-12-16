@@ -72,7 +72,7 @@ on this machine as written. A remote run takes the same choices as `-f` inputs:
 | Local | Remote run |
 | --- | --- |
 | `<file>` | `-f files='<paths from the repository root>'`, several in one run |
-| run from the folder holding the build file | `-f directory=<that folder, from the root>` |
+| run from the folder holding the build file | nothing: the workflow runs from the repository root, and mutator runs each file's tests from that folder |
 | `--test-command '<test command>'` | `-f test-command='<test command>'` |
 | `--mutate-all` | `-f mutate-all=true` |
 | `--lines <n>[,<n>...]` | `-f lines=<n>[,<n>...]` |
@@ -80,7 +80,7 @@ on this machine as written. A remote run takes the same choices as `-f` inputs:
 
 A remote run tests the pushed branch, so commit and push the tests first. Then:
 
-1. `gh workflow run mutate.yml --ref <branch> -f files='…' -f directory=… [other inputs]`
+1. `gh workflow run mutate.yml --ref <branch> -f files='…' [other inputs]`
 2. `gh run list --workflow mutate.yml --branch <branch> --limit 1 --json databaseId,createdAt`
    gives the run's id; repeat until it lists a run created after step 1.
 3. `gh run watch <id> --exit-status`, in the background: a run takes minutes to hours. It

@@ -34,12 +34,6 @@ on:
         required: false
         type: string
         default: "2"
-      directory:
-        description: Folder holding the build file mutator runs from (. or src-tauri)
-        required: false
-        type: choice
-        options: [".", src-tauri]
-        default: "."
 
 permissions:
   contents: read
@@ -130,9 +124,12 @@ jobs:
       - name: Restore mutator's record of earlier runs
         uses: actions/cache/restore@v6
         with:
-          path: ${{ (inputs.directory || 'src-tauri') }}/.metrics
-          key: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || 'src-tauri') }}-${{ github.run_id }}
-          restore-keys: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || 'src-tauri') }}-
+          path: .metrics
+          key: mutator-metrics-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: mutator-metrics-${{ github.ref_name }}-
+      # mutator runs from the repository root and runs each file's tests from the folder of its nearest package.json or
+      # Cargo.toml. Started in src-tauri, it would put its workers in src-tauri/target, inside the root's Cargo
+      # workspace, and cargo refuses to build them.
       - name: Run mutator
         id: mutate
         env:
@@ -141,7 +138,6 @@ jobs:
           LINES: ${{ (inputs.lines || '') }}
           MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
           WORKERS: ${{ (inputs.workers || '2') }}
-          DIRECTORY: ${{ (inputs.directory || 'src-tauri') }}
         run: |
           args=(--max-workers "${WORKERS:-$(nproc)}")
           [ "$MUTATE_ALL" = true ] && args+=(--mutate-all)
@@ -159,11 +155,8 @@ jobs:
           for file in $FILES; do
             report="$reports/$file.txt"
             mkdir -p "$(dirname "$report")"
-            # mutator takes the file's path from the folder it runs in.
-            relative="$file"
-            [ "$DIRECTORY" != . ] && relative="${file#"$DIRECTORY"/}"
             set +e
-            (cd "$DIRECTORY" && mutator "${args[@]}" "$relative") 2>&1 | tee "$report"
+            mutator "${args[@]}" "$file" 2>&1 | tee "$report"
             code=${PIPESTATUS[0]}
             set -e
             # The report ends on a Total row: killed, survived, uncovered and sites.
@@ -187,8 +180,8 @@ jobs:
         if: always() && steps.mutate.outcome != 'skipped'
         uses: actions/cache/save@v6
         with:
-          path: ${{ (inputs.directory || 'src-tauri') }}/.metrics
-          key: mutator-metrics-${{ github.ref_name }}-${{ (inputs.directory || 'src-tauri') }}-${{ github.run_id }}
+          path: .metrics
+          key: mutator-metrics-${{ github.ref_name }}-${{ github.run_id }}
       - name: Upload the reports
         if: always() && steps.mutate.outcome != 'skipped'
         uses: actions/upload-artifact@v7
@@ -196,6 +189,6 @@ jobs:
           name: mutator-results
           path: |
             mutator-report/
-            ${{ (inputs.directory || 'src-tauri') }}/.metrics/
+            .metrics/
           include-hidden-files: true
           if-no-files-found: error
