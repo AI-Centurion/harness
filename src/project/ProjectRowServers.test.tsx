@@ -87,3 +87,10 @@ test("scrolling the sidebar closes the list", () => {
   fireEvent.scroll(document.querySelector(".sidebar")!);
   expect(list()).toBeNull();
 });
+
+test("a press on a server or its delete button keeps focus where it is, so the list stays open for the click", () => {
+  open();
+  // WebKit does not focus a pressed button: it moves focus to the sidebar, which would close the list.
+  for (const b of list()!.querySelectorAll("button")) expect(fireEvent.mouseDown(b)).toBe(false);
+  expect(list()).not.toBeNull();
+});
