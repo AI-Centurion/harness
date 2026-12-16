@@ -442,12 +442,13 @@ pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'
 }
 
 /// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
-/// none), not a draft, no conflict with the default branch, and its branch not in `busy` (`busy_branches`).
+/// none), not a draft, no conflict with the default branch, no review still asked of someone but the `gh` user (`awaitingReview`), and its branch not in `busy` (`busy_branches`).
 pub(crate) fn ready_to_merge(pr: &Value, busy: &[&str]) -> bool {
     pr["state"] != "MERGED"
         && matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
         && pr["isDraft"] != true
         && pr["mergeable"] != "CONFLICTING"
+        && pr["awaitingReview"] != true
         && !pr["headRefName"].as_str().is_some_and(|b| busy.contains(&b))
 }
 
