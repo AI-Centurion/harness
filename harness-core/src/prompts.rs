@@ -56,14 +56,16 @@ pub fn fill(text: &str, vars: &[(&str, &str)]) -> String {
     out
 }
 
-/// The path of this app's executable, quoted for a shell, for the `{{harness}}` placeholder.
+/// The path of the binary that runs the `harness` commands (`crate::command_binary`), quoted for a shell, for the
+/// `{{harness}}` placeholder.
 pub fn harness() -> String {
-    std::env::current_exe().map(|e| crate::tmux::shell_quote(&e.to_string_lossy())).unwrap_or_else(|_| "harness".into())
+    crate::tmux::shell_quote(&exe())
 }
 
-/// The path of this app's executable as it is, for a launchd plist's `ProgramArguments` (the `{{exe}}` placeholder).
+/// The path of the binary that runs the `harness` commands as it is, for a launchd plist's `ProgramArguments` (the
+/// `{{exe}}` placeholder).
 pub fn exe() -> String {
-    std::env::current_exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|_| "harness".into())
+    std::env::current_exe().map(|e| crate::command_binary(e).to_string_lossy().into_owned()).unwrap_or_else(|_| "harness".into())
 }
 
 #[cfg(test)]
@@ -107,6 +109,13 @@ mod tests {
     #[should_panic(expected = "A prompt's header comment has no end.")]
     fn text_fails_on_a_bare_header_start() {
         text("<!--");
+    }
+
+    #[test]
+    fn the_placeholders_name_the_binary_that_runs_the_commands() {
+        let binary = crate::command_binary(std::env::current_exe().unwrap()).to_string_lossy().into_owned();
+        assert_eq!(exe(), binary);
+        assert_eq!(harness(), crate::tmux::shell_quote(&binary));
     }
 
     #[test]

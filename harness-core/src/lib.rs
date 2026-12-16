@@ -20,7 +20,7 @@ pub mod sessions;
 pub mod tmux;
 pub mod usage;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use rusqlite::Connection;
@@ -37,6 +37,12 @@ pub fn identifier() -> &'static str {
     if cfg!(debug_assertions) { "dev.harness.desktop.dev" } else { "dev.harness.desktop" }
 }
 
+/// The binary that runs the `harness` commands and hooks: `harness-command` next to the running binary `exe`, which
+/// starts without loading the app's window libraries; `exe` itself when it is missing, as in a build without it.
+pub fn command_binary(exe: PathBuf) -> PathBuf {
+    let command = exe.with_file_name("harness-command");
+    if command.is_file() { command } else { exe }
+}
 
 /// A `harness` command an agent runs: its words (`name`), its usage line, what it does, and what runs it, which prints
 /// its output and returns the exit code. The CLI's dispatch, its usage text and usage errors (`usage`), and the message
@@ -137,15 +143,17 @@ pub fn usage(name: &str) -> String {
     format!("Usage: harness {line}")
 }
 
-/// What `harness --help` prints: every command in `HARNESS_COMMANDS` with what it does.
-pub fn help() -> String {
+/// What `--help` prints: every command in `HARNESS_COMMANDS` with what it does. `opens_app` says whether the binary
+/// opens the Harness app when given no command, as the app does and `harness-command` does not.
+pub fn help(opens_app: bool) -> String {
     let commands: Vec<(String, &str)> =
         HARNESS_COMMANDS.iter().map(|c| (c.usage.to_string(), c.about)).chain([("-h, --help".to_string(), "Show this text.")]).collect();
     let hooks: Vec<(String, &str)> = HOOK_COMMANDS.iter().map(|(name, about)| (format!("{name} <dir>"), *about)).collect();
     let width = commands.iter().chain(&hooks).map(|(u, _)| u.chars().count()).max().unwrap_or(0) + 3;
     let lines = |rows: &[(String, &str)]| -> String { rows.iter().map(|(u, a)| format!("  {u:<width$}{a}\n")).collect() };
     format!(
-        "Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n{}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{}",
+        "Usage: harness [command]\n\n{}Commands:\n{}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{}",
+        if opens_app { "With no command, opens the Harness app. " } else { "" },
         lines(&commands),
         lines(&hooks)
     )
@@ -216,8 +224,8 @@ mod tests {
 
     #[test]
     fn help_lists_every_command_with_what_it_does_in_one_column() {
-        let text = help();
-        assert!(text.starts_with("Usage: harness [command]\n"));
+        let text = help(false);
+        assert!(text.starts_with("Usage: harness [command]\n\nCommands:\n"));
         let column = text.lines().find_map(|l| l.find("Show this text.")).unwrap();
         for c in HARNESS_COMMANDS {
             let line = text.lines().find(|l| l.starts_with(&format!("  {} ", c.usage))).unwrap_or_else(|| panic!("{}", c.usage));
@@ -229,6 +237,24 @@ mod tests {
             let line = hooks.lines().find(|l| l.starts_with(&format!("  {name} <dir> "))).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(line.find(about), Some(column), "{line}");
         }
+    }
+
+    #[test]
+    fn only_the_apps_help_says_it_opens_the_app_with_no_command() {
+        assert!(help(true).starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
+        assert!(!help(false).contains("opens the Harness app"));
+    }
+
+    #[test]
+    fn harness_command_next_to_the_app_runs_the_commands_and_the_app_itself_without_it() {
+        let folder = std::env::temp_dir().join(format!("harness-command-binary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let app = folder.join("harness");
+        assert_eq!(command_binary(app.clone()), app);
+        std::fs::write(folder.join("harness-command"), "").unwrap();
+        assert_eq!(command_binary(app), folder.join("harness-command"));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

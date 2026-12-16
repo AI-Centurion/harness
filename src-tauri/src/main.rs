@@ -72,9 +72,9 @@ fn main() {
     }
     match launch(&args[1..]) {
         Launch::Open => {}
-        Launch::Help => return print!("{}", harness_core::help()),
+        Launch::Help => return print!("{}", harness_core::help(true)),
         Launch::Unknown => {
-            eprint!("{}", harness_core::help());
+            eprint!("{}", harness_core::help(true));
             std::process::exit(2);
         }
     }
