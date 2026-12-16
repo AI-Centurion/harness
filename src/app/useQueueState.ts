@@ -5,6 +5,7 @@ import { queueLayout } from "./usePhoneDrawers";
 import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
 import type { ContextTab } from "../dialogs";
+import type { Ahead } from "../queue";
 
 // The dialogs, the Archived list and the queue drawer open when the page was last left, so a reload opens them again.
 // shortcut: same localStorage store as the selection; unsaved text in a dialog is not kept.
@@ -100,7 +101,7 @@ function useSaveOpen({ dialog, settings, pair, newItem, archived, queue }: Open)
 
 // What one load of project `project`'s queue returns: its items, the project ahead of it, every project's items, its
 // pause, its working limit and the limits that are full.
-type QueueLoad = [QueueItem[], [string, number] | null, QueueItem[], boolean, [number, number], FullLimits];
+type QueueLoad = [QueueItem[], Ahead | null, QueueItem[], boolean, [number, number], FullLimits];
 
 // Loads project `project`'s queue while the window shows, then every 2 seconds, and again from the start when `reload`
 // changes. `started` numbers each load as it starts; `landed` gets its data and number, `failed` the error's message,
@@ -116,7 +117,7 @@ function usePollQueue(project: string | null, reload: number, on: { started: () 
         const loadNumber = on.started();
         const data = await Promise.all([
           poll<QueueItem[]>("list_queue", { project }),
-          poll<[string, number] | null>("queue_ahead", { project }),
+          poll<Ahead | null>("queue_ahead", { project }),
           poll<QueueItem[]>("list_all_queue"),
           poll<boolean>("queue_paused", { project }),
           poll<[number, number]>("queue_working_limit", { project }),
@@ -189,7 +190,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   // Every project's queue items; those being worked on (`workers`) are listed in the Agents panel.
   const [loadedAll, setAllQueue] = useState<QueueItem[]>([]);
   // The project higher in the list whose queue must empty before this one's starts, and its item count.
-  const [queueAhead, setQueueAhead] = useState<[string, number] | null>(null);
+  const [queueAhead, setQueueAhead] = useState<Ahead | null>(null);
   const [loadedPaused, setLoadedPaused] = useState(false);
   const [loadedLimit, setLoadedLimit] = useState<[number, number] | null>(null);
   // The limits that keep this project's queued items from starting, for the sad pandas on Next's heading.

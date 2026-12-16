@@ -30,6 +30,10 @@ type Project = {
   usage: [number, number] | null;
   // Items waiting in its queue: triaging or queued.
   queue: number;
+  // Its queue is paused: no new item starts. The sidebar shows a pause icon before its name.
+  paused: boolean;
+  // It is below the agent work line in the sidebar: none of its items start.
+  below_line: boolean;
 };
 
 // A saved account signs in to Claude with a token, or to DeepSeek with an API key.

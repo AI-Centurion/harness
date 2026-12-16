@@ -4,7 +4,7 @@ import { copyText } from "./clipboard";
 import { CopyIcon } from "./CopyIcon";
 import { Fragment } from "react/jsx-runtime";
 import { baseName, cachePrs, coldNote, collapsed, type Conflict, deklonkOn, focusMessageBox, openLink, phoneLayout, plural, prCache, type Project, type PullRequest, QUEUE_LINK, queueConflicts, queueFix, type QueueItem, type Repo, type Row, type Session, setWorktrees, showsDependabot, subscribeCollapsed, toggleCollapsed, unreadKey, usePoll, useRefocus, useVerdicts, type View, type Worker, workOn } from "./util";
-import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
+import { AgentIcon, ArtifactIcon, BranchIcon, CommentIcon, ContextIcon, ConversationIcon, ExternalIcon, FileIcon, Icon, MonitorIcon, PauseIcon, PullIcon, ReviewIcon, TrashIcon, TreeIcon } from "./icons";
 import { ChecksMark, MergedMark } from "./diff";
 import { AgentDot, Dot, RobotHead } from "./queue";
 import { BranchFileTree, type ChangedFile, FileTree, toggled } from "./files";
@@ -1899,6 +1899,7 @@ function ProjectName({
         }
       }}
     >
+      {project.paused && <PauseIcon label="Queue paused: no new item starts" className="paused-icon" />}
       {project.name}
       {children}
     </button>

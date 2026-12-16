@@ -138,7 +138,7 @@ test("a proposed item in the unread set shows the blue dot, a queued one without
 });
 
 test("resumes a paused queue and says nothing new starts, not who it waits for", () => {
-  const { p } = show({ paused: true, ahead: ["Other", 2] });
+  const { p } = show({ paused: true, ahead: { waits: ["Other", 2] } });
   const b = btn("Resume the queue");
   expect(b.title).toBe("Resume the queue");
   expect(b.getAttribute("aria-pressed")).toBe("true");
@@ -149,12 +149,20 @@ test("resumes a paused queue and says nothing new starts, not who it waits for",
 });
 
 test("says which project it waits for and how many items are ahead", () => {
-  const { rerender } = show({ ahead: ["Other", 2] });
+  const { rerender } = show({ ahead: { waits: ["Other", 2] } });
   expect(screen.getByText("Waiting for Other: 2 items ahead").className).toBe("muted queue-ahead");
-  rerender({ ahead: ["Other", 1] });
+  rerender({ ahead: { waits: ["Other", 1] } });
   expect(screen.getByText("Waiting for Other: 1 item ahead")).toBeTruthy();
   rerender({ ahead: null });
   expect(screen.queryByText(/Waiting for/)).toBeNull();
+});
+
+test("says a project below the agent work line starts no item, unless it is paused", () => {
+  const { rerender } = show({ ahead: "below_line" });
+  expect(screen.getByText("Below the agent work line: no new item starts.").className).toBe("muted queue-ahead");
+  expect(screen.queryByText(/Waiting for/)).toBeNull();
+  rerender({ ahead: "below_line", paused: true });
+  expect(screen.queryByText(/agent work line/)).toBeNull();
 });
 
 test("shows the error as an alert", () => {
