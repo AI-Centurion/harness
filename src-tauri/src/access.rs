@@ -309,6 +309,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("remove_important_file", Write),
     ("remove_invite", Write),
     ("remove_project_context", Write),
+    ("rename_chat", Write),
     ("rename_project", Write),
     ("rename_queue_item", Write),
     ("reorder_projects", Write),

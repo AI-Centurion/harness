@@ -351,6 +351,17 @@ body.resizing:has(.resize-handle.bottom:active) {
   vertical-align: 1px;
 }
 
+/* A chat's name field, in place of its tab while the owner renames it: as wide as the name, so the row keeps its shape. */
+.chat-tabs > .field {
+  margin-bottom: 3px;
+}
+
+.chat-tabs > .field input {
+  field-sizing: content;
+  min-width: 6em;
+  max-width: 16em;
+}
+
 /* New chat, at the header's right end while the chat is open. */
 .chat-new {
   display: inline-flex;

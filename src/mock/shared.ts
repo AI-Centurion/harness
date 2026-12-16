@@ -145,6 +145,13 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
       chat.info.projects = a.all ? [] : (a.projects as string[]);
       return listed(chat);
     },
+    rename_chat: (a) => {
+      const chat = find(a);
+      const title = String(a.title).trim();
+      if (!title) throw "A chat needs a name.";
+      chat.info.title = title;
+      return chat.info;
+    },
     chat_messages: (a): Chat => {
       const chat = find(a);
       const invites = s.people.filter((p) => chat.invited.includes(p.login)).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" }));

@@ -82,6 +82,14 @@ test("each chat has its own messages and invites, and a post goes to the chat na
   expect(CHATS[1].messages).toHaveLength(4);
 });
 
+test("renaming a chat trims its title, and refuses a blank one", () => {
+  const answer = sharedAnswers(makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS));
+  expect(answer.rename_chat({ chat: 2, title: " Billing v2 " })).toMatchObject({ id: 2, title: "Billing v2" });
+  expect(() => answer.rename_chat({ chat: 2, title: "  " })).toThrow("A chat needs a name.");
+  expect((answer.list_chats({}) as ChatList).chats.map((c) => c.title)).toEqual(["Queue jump", "Billing v2", "Site copy", "Weekly review"]);
+  expect(CHATS[1].info.title).toBe("Billing launch");
+});
+
 test("ending a chat removes it and leaves the others", () => {
   const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS);
   const answer = sharedAnswers(s);

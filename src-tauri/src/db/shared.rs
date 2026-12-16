@@ -213,6 +213,18 @@ fn recent(c: &Connection, chat: i64) -> Result<Vec<Recent>, String> {
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
+/// Renames chat `id` to `title`, trimmed, and answers the chat as renamed. An error when the title is blank or the
+/// chat has ended; guests see the new name at their next poll.
+pub fn rename_chat(c: &Connection, id: i64, title: &str) -> Result<Chat, String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("A chat needs a name.".into());
+    }
+    open_chat(c, id)?;
+    c.execute("UPDATE chats SET title = ?2 WHERE id = ?1", params![id, title]).map_err(err)?;
+    open_chat(c, id)
+}
+
 /// Shows `view` to everyone in chat `chat`: the owner's windows and the guests' follow it at their next poll.
 pub fn set_chat_view(c: &Connection, chat: i64, view: &Value) -> Result<(), String> {
     open_chat(c, chat)?;
