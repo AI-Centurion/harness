@@ -11,9 +11,10 @@ export function chatViewProject(view: ChatView, allQueue: QueueItem[]): string |
 
 // Keeps the queue and the main pane on the open chat's projects (`chat`: null when no chat shows). A switch to another
 // chat shows what that chat last showed while it was open, else the project of the view its Claude last showed, else
-// its first project; an owner whose new chat has no projects keeps the one shown. Only a switch moves the owner, so a
-// project picked by hand stays. A guest reads only the open chat's projects: at the first chat read, and whenever the
-// one shown leaves the chat, the pane shows the chat's first project, and nothing when it has none.
+// its first project; an owner whose new chat has no projects keeps the one shown. At the first chat read, when a
+// minimised chat opens again, and whenever the one shown leaves the chat, a project outside the chat moves to what the
+// chat last showed, else its first project; a project in the chat picked by hand stays. A guest reads only the open
+// chat's projects, and nothing when the chat has none.
 export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject }: {
   chat: ChatInfo | null;
   chats: ChatInfo[];
@@ -42,7 +43,8 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
   const shownChat = useRef<number | null>(null);
   useEffect(() => {
     const switching = shownChat.current !== null && shownChat.current !== chatId;
-    if (chatId === null || switching || !selectedId) return;
+    // A project outside the chat is about to move into it (keepInChat), so it is not what the chat shows.
+    if (chatId === null || switching || !selectedId || !canShow(selectedId)) return;
     rememberChatShown(chatId, { project: selectedId, view, brief: briefId, showBrief }, chats);
   }, [chatId, selectedId, view, briefId, showBrief]);
 
@@ -78,17 +80,26 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
     setSelectedId(null);
     setView(null);
   };
-  // A guest's pane never shows a project outside the open chat.
-  const keepGuestInChat = () => {
-    if (!guest || scope.includes(selectedId ?? "") || first === selectedId) return;
-    setSelectedId(first);
-    setView(null);
+  // The pane never shows a project outside the open chat: it shows what the chat last showed, else its first project.
+  // A guest whose chat has no projects sees none; an owner keeps the one shown.
+  const keepInChat = (chat: ChatInfo) => {
+    if (scope.includes(selectedId ?? "") || first === selectedId) return;
+    if (guest) {
+      setSelectedId(first);
+      setView(null);
+      return;
+    }
+    const shown = chatShownIn(chat.id);
+    if (shown && canShow(shown.project)) return showAgain(shown);
+    if (!first) return;
+    closeShown();
+    openChatProject(first);
   };
   useEffect(() => {
     const from = shownChat.current;
     shownChat.current = chatId;
     if (!chat) return;
     if (from !== null && from !== chatId) switchTo(chat);
-    else keepGuestInChat();
+    else keepInChat(chat);
   }, [chatId, scope.join("\n"), first]);
 }
