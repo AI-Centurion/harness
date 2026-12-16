@@ -8,8 +8,9 @@ type UpdateReport = {
   status:
     | { state: "unchecked" | "up_to_date" | "dev" }
     // Not downloaded yet. notes: what is new in each version after the running one, newest first; empty when the
-    // releases say nothing. failed: why the last click could not finish.
-    | { state: "available"; version: string; notes: ReleaseNotes[]; failed: string | null }
+    // releases say nothing. failed: why the last click could not finish. waiting: why it could not start yet (the
+    // download is not uploaded); another click, or the automatic update, tries again.
+    | { state: "available"; version: string; notes: ReleaseNotes[]; failed: string | null; waiting: string | null }
     // After a click on the upgrade button. downloaded of size bytes; size is null when GitHub does not list it.
     | { state: "updating"; version: string; downloaded: number; size: number | null }
     | { state: "restarting"; version: string };
@@ -549,12 +550,14 @@ function measureDownload(s: UpdateStatus) {
   return s.state === "updating" && s.size ? Math.min(s.downloaded / s.size, 1) : null;
 }
 
-// The update's state for screen readers alone, or a failed upgrade's reason, which shows.
+// The update's state for screen readers alone, or a failed upgrade's reason or why it waits, which show.
 function UpdateStatusLine({ status }: { status: UpdateStatus }) {
   const failure = status.state === "available" && status.failed ? `Could not update: ${status.failed}` : null;
+  const waiting = status.state === "available" ? status.waiting : null;
+  const className = failure ? "update-failed" : waiting ? "update-waiting" : "sr-only";
   return (
-    <span role="status" className={failure ? "update-failed" : "sr-only"}>
-      {failure ?? describeUpdate(status)}
+    <span role="status" className={className}>
+      {failure ?? waiting ?? describeUpdate(status)}
     </span>
   );
 }
