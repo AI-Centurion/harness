@@ -168,7 +168,20 @@ pub struct Chat {
     pub view: Option<Value>,
     /// How many views it has shown, so a window follows each new one once.
     pub view_seq: i64,
+    /// Its newest `RECENT_LIMIT` lines, oldest first, by id and author: enough for a window to count the lines others
+    /// posted since it last showed the chat, without reading the chat.
+    pub recent: Vec<Recent>,
 }
+
+/// A chat line by its id and author, for counting the unread ones.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Recent {
+    pub id: i64,
+    pub author: String,
+}
+
+/// The most lines a chat's `recent` holds, so the most unread lines a window counts in it.
+pub const RECENT_LIMIT: i64 = 100;
 
 /// Starts a chat about every project when `all`, or about `projects`.
 pub fn new_chat(c: &Connection, title: &str, all: bool, projects: &[String]) -> Result<Chat, String> {
@@ -188,7 +201,16 @@ pub fn open_chat(c: &Connection, id: i64) -> Result<Chat, String> {
         .map_err(err)?
         .ok_or_else(|| format!("No chat {id}: it ended, or was never started."))?;
     let view = view.and_then(|v| serde_json::from_str(&v).ok());
-    Ok(Chat { id, title, created_at, all, projects: chat_projects(c, id)?, view, view_seq })
+    Ok(Chat { id, title, created_at, all, projects: chat_projects(c, id)?, view, view_seq, recent: recent(c, id)? })
+}
+
+/// Chat `chat`'s newest `RECENT_LIMIT` lines, oldest first, by id and author.
+fn recent(c: &Connection, chat: i64) -> Result<Vec<Recent>, String> {
+    let mut stmt = c
+        .prepare("SELECT * FROM (SELECT id, author FROM chat_messages WHERE chat_id = ?1 ORDER BY id DESC LIMIT ?2) ORDER BY 1")
+        .map_err(err)?;
+    let rows = stmt.query_map(params![chat, RECENT_LIMIT], |r| Ok(Recent { id: r.get(0)?, author: r.get(1)? })).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
 }
 
 /// Renames chat `id` to `title`, trimmed, and answers the chat as renamed. An error when the title is blank or the
