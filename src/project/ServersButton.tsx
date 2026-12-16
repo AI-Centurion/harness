@@ -65,6 +65,9 @@ function ServerList({
           e.stopPropagation();
           closeAndRefocus();
         }}
+        // A press would move focus to the sidebar (WebKit does not focus a pressed button) and close the list before the
+        // click, so keep focus where it is.
+        onMouseDown={(e) => e.preventDefault()}
         // A deleted server's button leaves without moving focus anywhere, so only focus that lands elsewhere closes it.
         onBlur={(e) => {
           if (e.relatedTarget && !list.current?.contains(e.relatedTarget as Node)) onClose();
