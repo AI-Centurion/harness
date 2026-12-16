@@ -7,6 +7,7 @@ use std::fs::File;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -18,6 +19,10 @@ const MAX_NAME_CHARS: usize = 64;
 
 /// How long a server has to end after SIGTERM before its processes are killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
+
+/// The server shells this process started (`spawn`) and has not reaped yet. Only these are reaped (`is_running`): a
+/// pid reaped once can go to another child of this process, whose own wait would then fail.
+static UNREAPED: Mutex<Vec<libc::pid_t>> = Mutex::new(Vec::new());
 
 /// The folder under `home` holding every server's folder: `<project id>/<name>`, with the copy of the working tree in
 /// `tree` and the server's output in `server.log`.
@@ -182,20 +187,35 @@ fn leads_into(target: &Path, roots: &[PathBuf]) -> bool {
 fn spawn(command: &str, dir: &Path, log: File) -> Result<u32, String> {
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let child = Command::new("/bin/sh").arg("-c").arg(command).current_dir(dir).stdin(Stdio::null()).stdout(log).stderr(err).process_group(0).spawn();
-    child.map(|c| c.id()).map_err(|e| format!("Could not start the server in {}: {e}", dir.display()))
+    let pid = child.map(|c| c.id()).map_err(|e| format!("Could not start the server in {}: {e}", dir.display()))?;
+    unreaped().extend(libc::pid_t::try_from(pid));
+    Ok(pid)
+}
+
+/// `UNREAPED`, locked; a panic while it was held leaves a list that is still whole.
+fn unreaped() -> std::sync::MutexGuard<'static, Vec<libc::pid_t>> {
+    UNREAPED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Reaps `pid` if this process started it as a server (`UNREAPED`) and it has ended.
+fn reap(pid: libc::pid_t) {
+    let mut unreaped = unreaped();
+    let Some(i) = unreaped.iter().position(|&p| p == pid) else { return };
+    // SAFETY: waitpid with WNOHANG only reads and clears the state of a child of ours.
+    if unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) } == pid {
+        unreaped.swap_remove(i);
+    }
 }
 
 /// Whether process `pid` runs as the leader of its own process group, as a server's shell does (`spawn`). Reaps it
-/// first if this process started it, so a server that ended is not seen running as a zombie.
+/// first if this process started it (`reap`), so a server that ended is not seen running as a zombie.
 // shortcut: a pid the system gave to another group leader after the server ended reads as the server. Record the
 // process's start time with the row and compare it if that ever matters.
 pub fn is_running(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else { return false };
-    // SAFETY: waitpid with WNOHANG and getpgid only read process state; neither touches memory of ours.
-    unsafe {
-        libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG);
-        pid > 0 && libc::getpgid(pid) == pid
-    }
+    reap(pid);
+    // SAFETY: getpgid only reads process state.
+    pid > 0 && unsafe { libc::getpgid(pid) } == pid
 }
 
 /// Stops `server` and deletes its folder (`end`), then its row.

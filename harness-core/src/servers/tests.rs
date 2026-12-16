@@ -233,3 +233,16 @@ fn a_process_that_is_no_group_leader_or_no_process_is_not_running() {
     assert!(!is_running(u32::MAX));
     assert!(!is_running(0));
 }
+
+#[test]
+fn checking_a_process_that_is_no_server_leaves_it_for_its_own_wait() {
+    let mut child = Command::new("true").spawn().unwrap();
+    let pid = libc::pid_t::try_from(child.id()).unwrap();
+    // SAFETY: WNOWAIT leaves the ended child to be reaped by `child.wait`.
+    unsafe {
+        let mut info: libc::siginfo_t = std::mem::zeroed();
+        libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT);
+    }
+    assert!(!is_running(child.id()));
+    assert!(child.wait().unwrap().success());
+}
