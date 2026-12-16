@@ -104,7 +104,8 @@ jobs:
       # The key holds the toolchain version, so a new stable never reuses objects built by the old one. A Cargo.lock change
       # restores the closest older cache and saves a new one; an unchanged key is never overwritten.
       # GitHub deletes caches unused for 7 days or past 10 GB per repository; the next run then builds from scratch.
-      # Only a push to main saves (the step at the end of the job); a tag's run reads main's caches.
+      # Only a push to main saves (the last steps of the job, run whenever the build succeeded); a tag's run reads main's
+      # caches.
       # shortcut: objects of dependencies dropped from Cargo.lock carry over into each new cache; if the cache nears a few GB,
       # add a cargo-sweep step or bump the key prefix to start over.
       - name: Rust build cache
@@ -147,6 +148,7 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
 
       - name: Build the app and .dmg
+        id: build
         if: steps.version.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -192,15 +194,18 @@ jobs:
       # The workspace's own objects are rebuilt every run (the release profile compiles them whole, and the version changes
       # each release), and the bundle folder is deleted after every restore: keep only the dependencies' objects. The app's
       # build script builds harness-command in a target folder of its own (src-tauri/build.rs).
+      # These two steps run whenever the build succeeded, even when the check or upload above failed: otherwise one failing
+      # check leaves the cache unsaved and every later run compiles all dependencies again. A failed build saves nothing,
+      # since a cache key is never overwritten and a half-built cache would be restored until Cargo.lock changes.
       - name: Drop the workspace's own files from the Rust build cache
-        if: github.ref == 'refs/heads/main' && steps.version.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
+        if: "!cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"
         working-directory: target
         run: |
           for dir in aarch64-apple-darwin/release harness-command/aarch64-apple-darwin/release; do
             (cd "$dir" && rm -rf bundle incremental harness harness.d harness-command harness-command.d deps/harness-* deps/harness_core-* deps/libharness* .fingerprint/harness-* build/harness-*)
           done
       - name: Save the Rust build cache
-        if: github.ref == 'refs/heads/main' && steps.version.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
+        if: "!cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"
         uses: actions/cache/save@v6
         with:
           path: |
