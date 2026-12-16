@@ -1229,12 +1229,61 @@ fn step(app: &AppHandle) -> Result<(), String> {
         f.iter().copied().collect()
     };
     let picked = to_start(&ids, &items, &|p| limits.get(p).copied().unwrap_or(total), total, night(), &|id| files(app, id)).0;
-    for id in oldest_first(&picked, &forced, &items) {
+    let gate = memory_gate(&oldest_first(&picked, &forced, &items), &items, memory_short(memory_pressure()));
+    for id in gate.mark {
+        with_db(&db, |c| db::set_waiting(c, id, Some(MEMORY_SHORT)))?;
+    }
+    for id in gate.clear {
+        with_db(&db, |c| db::pause_waiting(c, id))?;
+    }
+    for id in gate.start {
         if let Err(e) = start_worker(app, &projects, id, forced.contains(&id)) {
             fail_start(app, id, &e)?;
         }
     }
     Ok(())
+}
+
+/// Why an item that would start now waits while macOS memory pressure is high (`memory_short`); the front end's
+/// `MEMORY_SHORT` matches it.
+const MEMORY_SHORT: &str = "Memory is short";
+
+/// macOS's memory pressure level (`sysctl kern.memorystatus_vm_pressure_level`): 1 normal, 2 warning, 4 critical. 1 when
+/// it cannot be read.
+fn memory_pressure() -> u32 {
+    let mut level: u32 = 0;
+    let mut size = std::mem::size_of::<u32>();
+    let read = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut u32).cast(), &mut size, std::ptr::null_mut(), 0) };
+    if read == 0 { level } else { 1 }
+}
+
+/// Whether memory pressure `level` is at warning or critical, when no new worker starts.
+fn memory_short(level: u32) -> bool {
+    level >= 2
+}
+
+/// What a start pass does with the items it would start (`starts`) when memory is `short` or not (`memory_gate`).
+#[derive(Debug, PartialEq)]
+struct MemoryGate {
+    /// The items to start: all of `starts`, or none while memory is short.
+    start: Vec<i64>,
+    /// The items of `starts` to mark as waiting on memory, while it is short.
+    mark: Vec<i64>,
+    /// The items marked as waiting on memory that no longer do: all of them once memory is back, else those no longer
+    /// in `starts`.
+    clear: Vec<i64>,
+}
+
+/// Holds back every start, "Start now" ones too, while memory is `short`, marking the items held so their panda says
+/// why; running workers, checks and conversations carry on. Once it is not, the items start and the marks go.
+fn memory_gate(starts: &[i64], items: &[QueueItem], short: bool) -> MemoryGate {
+    let held = if short { starts.to_vec() } else { Vec::new() };
+    let marked = |i: &&QueueItem| i.waiting.as_deref() == Some(MEMORY_SHORT);
+    MemoryGate {
+        start: if short { Vec::new() } else { starts.to_vec() },
+        mark: held.iter().copied().filter(|id| !items.iter().filter(marked).any(|i| i.id == *id)).collect(),
+        clear: items.iter().filter(marked).map(|i| i.id).filter(|id| !held.contains(id)).collect(),
+    }
 }
 
 /// Records when a running worker or conversation starts and stops waiting on a question to the user.
