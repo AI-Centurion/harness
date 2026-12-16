@@ -232,6 +232,8 @@ type PullRequest = {
   dependabot?: boolean;
   // Whether a review is asked of me or I have reviewed it; missing like `involved`, then no icon shows.
   reviewer?: boolean;
+  // Whether a review is asked of someone but me and not given yet; missing from older lists.
+  awaitingReview?: boolean;
   // Both missing from lists stored by an older version of the app. mergeable: MERGEABLE, CONFLICTING or UNKNOWN.
   isDraft?: boolean;
   mergeable?: string;
