@@ -8,7 +8,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
 }
 
 fn merged(number: i64, branch: &str) -> db::MergedPr {
-    db::MergedPr { number, title: String::new(), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None }
+    db::MergedPr { number, title: String::new(), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None, waits_for_user: false }
 }
 
 #[test]
