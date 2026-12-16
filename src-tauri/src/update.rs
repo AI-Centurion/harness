@@ -258,7 +258,7 @@ fn running(app: &AppHandle) -> [u64; 3] {
 fn update(app: &AppHandle, shown: &str) -> Result<(), Stop> {
     let installed = bundle()?;
     let release = fetch_release(shown)?;
-    let version = shown_release(&release, shown, running(app))?;
+    let version = shown_version(&release, shown, running(app))?;
     let parent = writable_parent(&installed)?;
     let (url, size, digest) = dmg_asset(&release, version)?;
     let mut scratch = Scratch::new()?;
@@ -286,7 +286,7 @@ fn release_url(version: &str) -> String {
 }
 
 /// The release's version, without its "v", when it is `shown` and newer than `running`.
-fn shown_release<'a>(release: &'a serde_json::Value, shown: &str, running: [u64; 3]) -> Result<&'a str, String> {
+fn shown_version<'a>(release: &'a serde_json::Value, shown: &str, running: [u64; 3]) -> Result<&'a str, String> {
     let tag = release["tag_name"].as_str().unwrap_or_default();
     let version = tag.strip_prefix('v').unwrap_or(tag);
     if version != shown {
@@ -673,22 +673,22 @@ mod tests {
         // GitHub's /releases/latest can still name 0.262.0 for a minute after 0.263.0 is published; the tag's own
         // address names the release the button shows.
         assert_eq!(release_url("0.263.0"), "https://api.github.com/repos/codeallthethingz/harness-harness/releases/tags/v0.263.0");
-        assert_eq!(shown_release(&release("v0.263.0", json!([])), "0.263.0", [0, 262, 0]), Ok("0.263.0"));
+        assert_eq!(shown_version(&release("v0.263.0", json!([])), "0.263.0", [0, 262, 0]), Ok("0.263.0"));
     }
 
     #[test]
     fn a_release_tagged_without_the_v_is_the_same_version() {
-        assert_eq!(shown_release(&release("2.0.0", json!([])), "2.0.0", [1, 9, 9]), Ok("2.0.0"));
+        assert_eq!(shown_version(&release("2.0.0", json!([])), "2.0.0", [1, 9, 9]), Ok("2.0.0"));
     }
 
     #[test]
     fn a_release_of_another_version_is_refused() {
         assert_eq!(
-            shown_release(&release("v0.262.0", json!([])), "0.263.0", [0, 261, 0]),
+            shown_version(&release("v0.262.0", json!([])), "0.263.0", [0, 261, 0]),
             Err("GitHub answered with release \"v0.262.0\" when asked for version 0.263.0.".into())
         );
         assert_eq!(
-            shown_release(&json!({}), "0.263.0", [0, 261, 0]),
+            shown_version(&json!({}), "0.263.0", [0, 261, 0]),
             Err("GitHub answered with release \"\" when asked for version 0.263.0.".into())
         );
     }
@@ -697,7 +697,7 @@ mod tests {
     fn the_same_or_an_older_release_is_not_newer() {
         for running in [[1, 3, 0], [1, 3, 1], [2, 0, 0]] {
             assert_eq!(
-                shown_release(&release("v1.3.0", json!([])), "1.3.0", running),
+                shown_version(&release("v1.3.0", json!([])), "1.3.0", running),
                 Err("Version 1.3.0 is not newer than the running one.".into())
             );
         }
@@ -706,7 +706,7 @@ mod tests {
     #[test]
     fn a_tag_that_is_not_a_version_is_refused() {
         assert_eq!(
-            shown_release(&release("v1.3", json!([])), "1.3", [0, 0, 1]),
+            shown_version(&release("v1.3", json!([])), "1.3", [0, 0, 1]),
             Err("The release \"v1.3\" is not named as a version.".into())
         );
     }
