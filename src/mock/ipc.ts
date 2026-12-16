@@ -164,6 +164,8 @@ function answers(s: Scenario): Record<string, Answer> {
     account_usage: none,
     secret_requests: none,
     assistant_state: nothing,
+    // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.
+    agent_account_kind: (a) => s.projects.find((p) => p.id === s.items.find((i) => i.worker_pane === a.pane)?.project_id)?.account_kind ?? "claude",
     list_claude_accounts: () => s.accounts,
     list_paused_claude_accounts: none,
     list_claude_account_thresholds: () => thresholds(s, switchAt),

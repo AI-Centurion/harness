@@ -21,6 +21,11 @@ test("answers the lists from the scenario", async () => {
   expect(await mockBackEnd(scenarioFrom("?scenario=empty"))("list_claude_account_thresholds")).toEqual({ "@main": 95 });
 });
 
+test("answers the account kind of the project a pane's item is on, Claude for a pane no item holds", async () => {
+  expect(await send("agent_account_kind", { pane: "%7" })).toBe("deepseek");
+  expect(await send("agent_account_kind", { pane: "%999" })).toBe("claude");
+});
+
 test("keeps a switch threshold it is given, within 1 to 100", async () => {
   const back = mockBackEnd(scenarioFrom("?scenario=busy-queue"));
   await back("set_claude_account_threshold", { name: "work", percent: 80 });

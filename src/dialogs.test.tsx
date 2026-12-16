@@ -599,9 +599,9 @@ async function settingsDialog(busy: boolean) {
   return [screen.getByRole("combobox", { name: /^Account/ }), screen.getByRole("checkbox", { name: /Show Dependabot/ }), screen.getByRole("combobox", { name: /^a/ }), screen.getByRole("combobox", { name: /^b/ })] as HTMLInputElement[];
 }
 
-test("project settings: a DeepSeek account is offered as one for queue workers only", async () => {
+test("project settings: a DeepSeek account is offered marked DeepSeek", async () => {
   await settingsDialog(false);
-  expect(screen.getByRole("option", { name: "ds (DeepSeek: queue workers only)" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "ds (DeepSeek)" })).toBeTruthy();
 });
 
 test("project settings: the account and Dependabot controls are enabled once loaded", async () => {
