@@ -387,10 +387,10 @@ pub(crate) async fn move_queue_item_to_project(app: AppHandle, id: i64, project:
     write_then_triage(app, move |app| record_move(&app.state::<Db>(), id, &project).map(|session| (id, session)), spawn_triager).await
 }
 
-/// Moves item `id` to `project` and back to Triaging; returns its triager's session.
+/// Moves item `id` to `project` and back to Triaging (`move_item`); returns its triager's session.
 fn record_move(db: &Db, id: i64, project: &str) -> Result<String, String> {
     let session = uuid::Uuid::new_v4().to_string();
-    with_db(db, |c| db::move_queue_item_to_project(c, id, project, &session))?;
+    with_db(db, |c| queue::move_item(c, id, project, Some(&session)))?;
     Ok(session)
 }
 

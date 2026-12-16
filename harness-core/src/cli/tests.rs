@@ -278,3 +278,89 @@ fn message_reports_a_database_that_cannot_take_the_message() {
     conn.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON pending_messages BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
     assert_eq!(message_in(home.to_str(), &args(&[&talking.to_string(), "hi"])), Err("Database error: refused".into()));
 }
+
+/// A home folder with the app's database: projects "Alpha" (with a project context), "Beta", "beta" and an archived
+/// "Old", and a queued item in Alpha; the home, the four projects' ids and the item's id.
+fn move_home(label: &str) -> (std::path::PathBuf, [String; 4], i64) {
+    let home = std::env::temp_dir().join(format!("harness-move-home-{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    std::fs::create_dir_all(&data).unwrap();
+    let conn = db::open(data.join("harness.db").to_str().unwrap()).unwrap();
+    let ids = ["Alpha", "Beta", "beta", "Old"].map(|n| db::create_project(&conn, n).unwrap().id);
+    db::add_project_context(&conn, &ids[0], "/code/alpha").unwrap();
+    db::archive_project(&conn, &ids[3]).unwrap();
+    let id = db::add_queue_item(&conn, &ids[0], "Fix it", &[], "s", false).unwrap().id;
+    conn.execute("UPDATE queue_items SET state = 'queued' WHERE id = ?1", [id]).unwrap();
+    (home, ids, id)
+}
+
+fn conn_in(home: &Path) -> Connection {
+    db::open_existing(home.join(format!("Library/Application Support/{}/harness.db", identifier()))).unwrap()
+}
+
+#[test]
+fn queue_move_takes_a_project_by_its_name_ignoring_case() {
+    let (home, [_, _, _, _], id) = move_home("name");
+    let conn = conn_in(&home);
+    let gamma = db::create_project(&conn, "Gamma").unwrap().id;
+    let said = queue_move_in(home.to_str(), &args(&[&format!("T{id}"), "GAMMA"])).unwrap();
+    assert_eq!(said, format!("Moved item {id} to the bottom of Gamma's queue; it is triaged again there."));
+    let it = db::queue_item(&conn, id).unwrap();
+    // With no triager session, the app's queue loop starts one.
+    assert_eq!((it.project_id.as_str(), it.state.as_str(), it.triager_session_id), (gamma.as_str(), "triaging", None));
+    assert_eq!(db::untriaged(&conn), Ok(vec![id]));
+}
+
+#[test]
+fn queue_move_takes_a_project_by_its_id() {
+    let (home, [_, beta, ..], id) = move_home("id");
+    assert_eq!(queue_move_in(home.to_str(), &args(&[&id.to_string(), &beta])), Ok(format!("Moved item {id} to the bottom of Beta's queue; it is triaged again there.")));
+    assert_eq!(db::queue_item(&conn_in(&home), id).unwrap().project_id, beta);
+}
+
+#[test]
+fn queue_move_refuses_an_item_a_worker_has() {
+    let (home, [_, beta, ..], id) = move_home("working");
+    conn_in(&home).execute("UPDATE queue_items SET state = 'working' WHERE id = ?1", [id]).unwrap();
+    assert_eq!(queue_move_in(home.to_str(), &args(&[&id.to_string(), &beta])), Err(format!("Item {id} is working: only a queued or held item can be moved.")));
+}
+
+#[test]
+fn queue_move_refuses_an_unknown_or_shared_name_and_lists_the_projects() {
+    let (home, [alpha, beta, beta2, _], id) = move_home("names");
+    let list = format!("{beta2}  beta\n{beta}  Beta\n{alpha}  Alpha  /code/alpha");
+    let n = id.to_string();
+    assert_eq!(queue_move_in(home.to_str(), &args(&[&n, "Old"])), Err(format!("No project is named Old. The projects:\n{list}")));
+    assert_eq!(queue_move_in(home.to_str(), &args(&[&n, "BETA"])), Err(format!("More than one project is named BETA; name it by its id. The projects:\n{list}")));
+    assert_eq!(queue_projects_in(home.to_str(), &[]), Ok(list));
+}
+
+#[test]
+fn queue_move_refuses_a_missing_item_and_its_own_project() {
+    let (home, [alpha, ..], id) = move_home("missing");
+    assert_eq!(queue_move_in(home.to_str(), &args(&["999", "Alpha"])), Err("There is no queue item 999.".into()));
+    assert_eq!(queue_move_in(home.to_str(), &args(&[&id.to_string(), &alpha])), Err(format!("Item {id} is already in Alpha.")));
+}
+
+#[test]
+fn queue_move_and_projects_say_how_to_use_them_and_need_home() {
+    assert_eq!(queue_move(&args(&["1"])), Err("Usage: harness queue move <number> <project name or id>".into()));
+    assert_eq!(queue_projects(&args(&["x"])), Err("Usage: harness queue projects".into()));
+    assert_eq!(queue_move_in(Some("/h"), &args(&["x1", "a"])), Err("x1 is not a queue item number.".into()));
+    assert_eq!(queue_move_in(None, &args(&["1", "a"])), Err("HOME is not set.".into()));
+    assert_eq!(queue_projects_in(None, &[]), Err("HOME is not set.".into()));
+}
+
+#[test]
+fn queue_move_and_projects_report_a_database_they_cannot_open_or_read() {
+    let home = std::env::temp_dir().join(format!("harness-move-home-nodb-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    assert!(queue_move_in(home.to_str(), &args(&["1", "a"])).unwrap_err().starts_with("Could not open"));
+    assert!(queue_projects_in(home.to_str(), &[]).unwrap_err().starts_with("Could not open"));
+    let data = home.join(format!("Library/Application Support/{}", identifier()));
+    std::fs::create_dir_all(&data).unwrap();
+    Connection::open(data.join("harness.db")).unwrap().execute_batch("CREATE TABLE projects (x)").unwrap();
+    assert!(queue_move_in(home.to_str(), &args(&["1", "a"])).unwrap_err().contains("projects"));
+    assert!(queue_projects_in(home.to_str(), &[]).unwrap_err().contains("projects"));
+}

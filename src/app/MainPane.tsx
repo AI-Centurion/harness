@@ -383,10 +383,11 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
       const a = adds(selected);
       return (
         <div className="start">
-          <p className="muted">This project is empty. Add something to start:</p>
+          <p className="muted">This project is empty.</p>
           <div>
-            <button onClick={() => a.onAddContexts("folder")}>Add project context…</button>
-            <button onClick={() => a.onAddContexts("repo")}>Add repository…</button>
+            <button onClick={() => a.onAddContexts()}>Add a repository or local folder…</button>
+          </div>
+          <div>
             <button onClick={a.onConnect}>Add Remote Control session…</button>
             <button onClick={a.onAddCloud}>Add Claude cloud session…</button>
           </div>

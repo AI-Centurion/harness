@@ -25,21 +25,6 @@ fn an_unknown_tool_is_named_in_the_error() {
 }
 
 #[test]
-fn refuse_move_keeps_a_task_out_of_its_own_project_and_away_from_workers() {
-    let to = db::create_project(&db::open(":memory:").unwrap(), "Beta").unwrap();
-    assert_eq!(refuse_move(7, "queued", &to.id, &to), Err("Task 7 is already in Beta.".into()));
-    assert_eq!(refuse_move(7, "working", &to.id, &to), Err("Task 7 is already in Beta.".into()));
-    assert_eq!(refuse_move(7, "queued", "other", &to), Ok(()));
-    assert_eq!(refuse_move(7, "hold", "other", &to), Ok(()));
-    for state in ["triaging", "working", "checks", "failed", "proposed"] {
-        assert_eq!(
-            refuse_move(7, state, "other", &to),
-            Err(format!("Task 7 is {state}: only a queued or held task can be moved.")),
-        );
-    }
-}
-
-#[test]
 fn refuse_edit_lets_through_only_a_task_no_worker_has_taken() {
     for state in ["proposed", "queued", "hold", "clarify"] {
         assert_eq!(refuse_edit(12, state), Ok(()), "{state}");
