@@ -113,7 +113,9 @@ dialog .image-empty {
 }
 
 /* The project switcher (Cmd/Ctrl+T): a box above a list whose highlighted row is the one Enter opens. */
-.switcher {
+/* The top edge is pinned (not centred) so the input stays put while the list shrinks. */
+dialog.connect.switcher {
+  margin: 15vh auto auto;
   padding: 8px;
 }
 

@@ -238,6 +238,10 @@
     overflow-y: auto;
   }
 
+  dialog.connect.switcher {
+    margin-top: 8px;
+  }
+
   .settings textarea {
     height: 40dvh;
   }
