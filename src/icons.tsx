@@ -25,6 +25,12 @@ function Icon({ children, label, className }: { children: ReactNode; label?: str
   );
 }
 
+const MenuIcon = () => (
+  <Icon>
+    <path d="M2 3.5h8M2 6h8M2 8.5h8" />
+  </Icon>
+);
+
 // With a `label`, it stands for a paused queue, as before a paused project's name.
 const PauseIcon = ({ label, className }: { label?: string; className?: string }) => (
   <Icon label={label} className={className}>
@@ -53,7 +59,8 @@ const CommentIcon = () => (
 
 // Always green (styles.css .agent-icon). With a running agent's `number`, the digit sits to the left of the head, and the
 // label is "Agent N", followed by the agent's `name` when it has one.
-function AgentIcon({ label, number, name: agent }: { label?: string; number?: number; name?: string | null }) {
+// `summary` replaces the numbered head's "Agent 2, name" label, for a head that counts agents instead of naming one.
+function AgentIcon({ label, number, name: agent, summary }: { label?: string; number?: number; name?: string | null; summary?: string }) {
   if (number === undefined) {
     return (
       <Icon label={label} className="agent-icon">
@@ -64,7 +71,7 @@ function AgentIcon({ label, number, name: agent }: { label?: string; number?: nu
       </Icon>
     );
   }
-  const name = agent ? `Agent ${number}, ${agent}` : `Agent ${number}`;
+  const name = summary ?? (agent ? `Agent ${number}, ${agent}` : `Agent ${number}`);
   return (
     <span className="icon agent-icon-numbered" role="img" aria-label={name} title={name}>
       <span className="agent-number" aria-hidden="true">
@@ -270,4 +277,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };

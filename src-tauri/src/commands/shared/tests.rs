@@ -137,6 +137,52 @@ fn a_blank_title_is_named_for_the_chat() {
 }
 
 #[test]
+fn a_blank_title_is_named_for_the_first_project() {
+    let c = crate::db::open(":memory:").unwrap();
+    let a = crate::db::create_project(&c, "harness").unwrap().id;
+    let b = crate::db::create_project(&c, "other").unwrap().id;
+    assert_eq!(start_chat(&c, "", false, &[a.clone(), b]).unwrap().title, "harn… 💬");
+    assert_eq!(start_chat(&c, "Mine", false, &[a]).unwrap().title, "Mine");
+    assert_eq!(start_chat(&c, "", true, &[]).unwrap().title, "All 💬");
+}
+
+#[test]
+fn short_and_multi_byte_names_are_cut_safely() {
+    let c = crate::db::open(":memory:").unwrap();
+    let title = |name: &str| {
+        let p = crate::db::create_project(&c, name).unwrap().id;
+        context_title(&c, false, &[p]).unwrap().unwrap()
+    };
+    assert_eq!(title("abcde"), "abcde 💬");
+    assert_eq!(title("abcdef"), "abcd… 💬");
+    assert_eq!(title("héllo wörld"), "héll… 💬");
+    assert_eq!(title("日本語日本語"), "日本語日… 💬");
+    assert_eq!(context_title(&c, false, &[]).unwrap(), None);
+    assert_eq!(context_title(&c, false, &["nope".into()]).unwrap(), None);
+}
+
+#[test]
+fn a_blank_chat_is_renamed_when_it_gets_its_first_context() {
+    let c = crate::db::open(":memory:").unwrap();
+    let a = crate::db::create_project(&c, "harness").unwrap().id;
+    let b = crate::db::create_project(&c, "other").unwrap().id;
+    let chat = start_chat(&c, "", false, &[]).unwrap();
+    assert_eq!(change_context(&c, chat.id, false, &[]).unwrap().title, format!("Chat {}", chat.id));
+    assert_eq!(change_context(&c, chat.id, false, &[a.clone()]).unwrap().title, "harn… 💬");
+    assert_eq!(change_context(&c, chat.id, false, &[b]).unwrap().title, "harn… 💬");
+    let all = start_chat(&c, "", false, &[]).unwrap();
+    assert_eq!(change_context(&c, all.id, true, &[]).unwrap().title, "All 💬");
+}
+
+#[test]
+fn a_chat_the_user_renamed_keeps_its_name_when_it_gets_a_context() {
+    let c = crate::db::open(":memory:").unwrap();
+    let a = crate::db::create_project(&c, "harness").unwrap().id;
+    let chat = start_chat(&c, "Release", false, &[]).unwrap();
+    assert_eq!(change_context(&c, chat.id, false, &[a]).unwrap().title, "Release");
+}
+
+#[test]
 fn a_chat_is_about_known_projects_only() {
     let c = crate::db::open(":memory:").unwrap();
     let p = crate::db::create_project(&c, "Harness").unwrap().id;

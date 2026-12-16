@@ -143,11 +143,11 @@ pub fn interrupt(pane: &str) -> Result<(), String> {
 /// number of its "Type something." line with `text`.
 #[derive(serde::Deserialize)]
 pub struct Answer {
-    pub(crate) picks: Vec<u8>,
+    pub picks: Vec<u8>,
     #[serde(default)]
-    pub(crate) text: Option<String>,
+    pub text: Option<String>,
     #[serde(default)]
-    pub(crate) multi: bool,
+    pub multi: bool,
     /// For a dialog read from the screen (`sessions::Asked::screen`): the pick is reached with Down or Up and pressed with Enter.
     #[serde(default)]
     screen: bool,
@@ -494,11 +494,11 @@ pub fn slug(name: &str) -> String {
 
 /// Claude Code compacts a conversation once its context reaches this many tokens (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
 /// which beats the user's settings and `--autocompact`).
-pub(crate) const AUTO_COMPACT_WINDOW: &str = "150000";
+pub const AUTO_COMPACT_WINDOW: &str = "150000";
 /// Above this many tokens Claude Code compacts a conversation left idle for about an hour, before its prompt cache
 /// expires, so the next message does not re-send the whole context (`CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`; 100000 is
 /// the lowest it takes).
-pub(crate) const IDLE_COMPACT_MIN_TOKENS: &str = "100000";
+pub const IDLE_COMPACT_MIN_TOKENS: &str = "100000";
 
 /// Sets the session's own environment (never the global one, so other sessions do not get it): `HARNESS_ACCOUNT`, the
 /// compaction thresholds above, and the variables that sign in to `login`'s account. A variable the login unsets is

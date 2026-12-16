@@ -1,4 +1,4 @@
-use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_description, CONFLICT_TITLE, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, turn_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks, full_limits, worker_trees_in_use, Allowed, FullLimits};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, removed_slot_holders, oldest_first, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_description, CONFLICT_TITLE, open_conflict, join_conflict, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, turn_stopped, json_asking, sends_back_done, mark_starting, full_limits, worker_trees_in_use, Allowed, FullLimits};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -312,25 +312,6 @@ fn with_every_agent_busy_no_project_starts_an_item() {
 }
 
 #[test]
-fn the_working_trees_split_into_a_worker_pool_and_a_conversation_pool() {
-    let c = db::open(":memory:").unwrap();
-    // Until set: 4 and 4.
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (4, 4));
-    db::set_setting(&c, WORKING_TREES_TOTAL, "8").unwrap();
-    db::set_setting(&c, WORKER_TREES, "6").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (6, 2));
-    db::set_setting(&c, WORKER_TREES, "0").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (0, 8));
-    // A split above the total gives the workers all of it; a total out of range is clamped to 4 to 16.
-    db::set_setting(&c, WORKER_TREES, "12").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (8, 0));
-    db::set_setting(&c, WORKING_TREES_TOTAL, "40").unwrap();
-    assert_eq!(working_trees_total(&c).unwrap(), 16);
-    db::set_setting(&c, WORKING_TREES_TOTAL, "2").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (4, 0));
-}
-
-#[test]
 fn recommendations_give_one_agent_and_one_working_tree_per_4_gb() {
     assert_eq!(recommended_agents(36), 9);
     assert_eq!(recommended_agents(2), 1);
@@ -451,62 +432,12 @@ fn a_project_left_out_of_to_start_neither_starts_nor_holds_lower_projects() {
 }
 
 #[test]
-fn a_slot_is_held_by_another_live_item_only() {
-    let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), name: Some(format!("item {id}")), ..item(id, "p", state) };
-    let slot = Path::new("/nowhere/wt-1");
-    let items = [at(1, "talking", "/nowhere/wt-1"), at(2, "done", "/nowhere/wt-2"), at(3, "checks", "/nowhere/wt-3")];
-    assert_eq!(holder(&items, 9, slot).as_deref(), Some("T1 item 1"));
-    // An item's own slot does not stop it from taking that slot again.
-    assert_eq!(holder(&items, 1, slot), None);
-    // A finished item holds nothing.
-    assert_eq!(holder(&items, 9, Path::new("/nowhere/wt-2")), None);
-    assert!(holder(&items, 9, Path::new("/nowhere/wt-3")).is_some());
-    // A slot is held under its old name and its name for an agent alike, but not another pool's of that number.
-    assert!(holder(&items, 9, Path::new("/nowhere/wt-1-odd-yak")).is_some());
-    let named = [at(6, "working", "/nowhere/wt-5-plucky-otter")];
-    assert!(holder(&named, 9, Path::new("/nowhere/wt-5")).is_some());
-    assert_eq!(holder(&named, 9, Path::new("/elsewhere/wt-5-plucky-otter")), None);
-    assert_eq!(holder(&named, 9, Path::new("/nowhere/wt-6-plucky-otter")), None);
-    // A conflict item holds each pull request's own working tree it resolves in.
-    let own = db::MergedPr { worktree: Some("/nowhere/wt-4".into()), ..merged(5, "b") };
-    let conflict = [QueueItem { merged_prs: vec![own], ..item(4, "p", "working") }];
-    assert!(holder(&conflict, 9, Path::new("/nowhere/wt-4")).is_some());
-    assert_eq!(holder(&conflict, 4, Path::new("/nowhere/wt-4")), None);
-}
-
-#[test]
-fn stale_records_of_a_slot_hold_nothing() {
-    let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), ..item(id, "p", state) };
-    // An archived item's worker is closed, whatever state it was archived in.
-    let archived = [QueueItem { archived_at: Some("2026-12-14T03:39:50Z".into()), ..at(1, "checks", "/nowhere/wt-6-windy-calf") }];
-    assert_eq!(holder(&archived, 9, Path::new("/nowhere/wt-6-windy-calf")), None);
-    // A record under another agent's name of the slot: the slot changed hands since, renamed for its new holder.
-    let renamed = [at(2, "review", "/nowhere/wt-6-cushy-gecko")];
-    assert_eq!(holder(&renamed, 9, Path::new("/nowhere/wt-6-noble-sole")), None);
-    assert!(holder(&renamed, 9, Path::new("/nowhere/wt-6-cushy-gecko")).is_some());
-}
-
-#[test]
 fn waiters_are_served_oldest_first() {
     let waits = |id, since| QueueItem { waiting: Some("all 4 are in use".into()), waiting_since: Some(since), ..item(id, "p", "queued") };
     let items = [item(1, "p", "queued"), waits(2, 200), waits(3, 100), waits(4, 300)];
     // `to_start` picked 1, 2 and 3 in queue order; "do it now" item 4 waits too.
     assert_eq!(oldest_first(&[1, 2, 3], &[4], &items), vec![3, 2, 4, 1]);
     assert_eq!(oldest_first(&[1, 3], &[3], &items), vec![3, 1]);
-}
-
-#[test]
-fn a_conversation_takes_a_slot_only_when_no_other_has_waited_longer() {
-    let waits = |id, state: &str, since| QueueItem { waiting_since: Some(since), ..item(id, "p", state) };
-    let now = 10_000;
-    let items = [waits(1, "talking", now - 60), waits(2, "talking", now - 30), item(3, "p", "talking"), waits(4, "queued", now - 600)];
-    assert!(conversations_turn(&items, 1, now));
-    assert!(!conversations_turn(&items, 2, now));
-    // One that has not waited yet goes behind both; a worker's wait is another pool's.
-    assert!(!conversations_turn(&items, 3, now));
-    assert!(conversations_turn(&[item(3, "p", "talking"), waits(4, "queued", now - 600)], 3, now));
-    // A wait older than half an hour was given up.
-    assert!(conversations_turn(&[waits(1, "talking", now - 3600), item(3, "p", "talking")], 3, now));
 }
 
 #[test]
@@ -609,7 +540,7 @@ fn finishing_items_go_below_the_front_run_and_above_the_rest() {
 }
 
 fn merged(number: i64, branch: &str) -> db::MergedPr {
-    db::MergedPr { number, title: format!("Title {number}"), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None }
+    db::MergedPr { number, title: format!("Title {number}"), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None, waits_for_user: false }
 }
 
 fn conflicting(number: i64, branch: &str) -> db::MergedPr {
@@ -617,8 +548,8 @@ fn conflicting(number: i64, branch: &str) -> db::MergedPr {
 }
 
 #[test]
-fn one_conflict_item_waits_per_repository() {
-    let waiting_item = |id, kind: &str, state, folder: &str, pane: Option<&str>| QueueItem {
+fn one_conflict_item_takes_new_conflicts_per_repository() {
+    let conflict_item = |id, kind: &str, state, folder: &str, pane: Option<&str>| QueueItem {
         kind: Some(kind.into()),
         pr_folder: Some(folder.into()),
         worker_pane: pane.map(Into::into),
@@ -626,16 +557,108 @@ fn one_conflict_item_waits_per_repository() {
         ..item(id, "a", state)
     };
     let items = vec![
-        waiting_item(1, "conflict", "working", "/r", Some("%1")),
-        waiting_item(2, "merged", "queued", "/r", None),
-        waiting_item(3, "conflict", "queued", "/other", None),
-        waiting_item(4, "conflict", "queued", "/r", None),
+        conflict_item(1, "conflict", "queued", "/r", None),
+        conflict_item(2, "merged", "working", "/r", Some("%2")),
+        conflict_item(3, "conflict", "working", "/other", Some("%3")),
+        conflict_item(4, "conflict", "checks", "/r", None),
+        conflict_item(5, "conflict", "working", "/r", Some("%5")),
     ];
-    assert_eq!(waiting(&items, "conflict", "/r").map(|i| i.id), Some(4));
-    // Once its worker started, a new conflict gets an item of its own; old merged items and checks are never joined.
-    assert_eq!(waiting(&items, "merged", "/r").map(|i| i.id), None);
-    assert_eq!(waiting(&items[..3], "conflict", "/r").map(|i| i.id), None);
-    assert_eq!(waiting(&items, "checks", "/r").map(|i| i.id), None);
+    // The running one first, else the queued one; old merged items and items with no worker that finished never.
+    assert_eq!(open_conflict(&items, "/r").map(|i| i.id), Some(5));
+    assert_eq!(open_conflict(&items[..4], "/r").map(|i| i.id), Some(1));
+    assert_eq!(open_conflict(&items[1..4], "/r").map(|i| i.id), None);
+    // A queued item with a worker pane is one whose worker is starting: neither path takes it.
+    assert_eq!(open_conflict(&[conflict_item(6, "conflict", "queued", "/r", Some("%6"))], "/r").map(|i| i.id), None);
+    // One with no pull requests is not a repository's conflict item.
+    assert_eq!(open_conflict(&[QueueItem { merged_prs: Vec::new(), ..conflict_item(7, "conflict", "working", "/r", Some("%7")) }], "/r").map(|i| i.id), None);
+}
+
+/// An in-memory database with a conflict item for pull request #1 (branch `b1`) in `/r`, in state `state`, with
+/// worker pane `pane`; returns it, the item's id and the project's items.
+fn conflict_db(state: &str, pane: Option<&str>) -> (rusqlite::Connection, i64, Vec<QueueItem>) {
+    let (c, p) = projects_db(&["A"]);
+    let first = conflicting(1, "b1");
+    let description = prs_description(std::slice::from_ref(&first));
+    let n = db::NewFinishing { project: &p[0], position: 1, kind: "conflict", text: CONFLICT_TITLE, description: &description, model: "opus", branch: Some("b1"), worktree: None, number: 1, folder: "/r", triager: None, merged: Some(&first) };
+    let id = db::add_finishing_item(&c, &n).unwrap();
+    c.execute("UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1", rusqlite::params![id, state, pane]).unwrap();
+    let items = db::queue_items(&c, &p[0]).unwrap();
+    (c, id, items)
+}
+
+#[test]
+fn a_new_conflict_joins_the_item_whose_agent_is_running_and_the_agent_is_told() {
+    let (c, id, items) = conflict_db("working", Some("%1"));
+    let joining = db::MergedPr { worktree: Some("/w2".into()), ..conflicting(2, "b2") };
+    let (joined, brief) = join_conflict(&c, &items, "/r", &joining).unwrap().expect("joins the running item");
+    assert_eq!(joined, id);
+    let item = db::queue_item(&c, id).unwrap();
+    assert_eq!(item.merged_prs.iter().map(|p| p.number).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!((item.text.as_str(), item.description.as_deref()), (CONFLICT_TITLE, Some("Pull requests #1, #2: Title 1; Title 2")));
+    assert_eq!(item.state, "working");
+    assert!(brief.contains("- #1 (Title 1)") && brief.contains("- #2 (Title 2): branch `b2`, base branch `main`, in its own working tree `/w2`"), "{brief}");
+    let told = db::pending_messages(&c).unwrap();
+    assert_eq!(told.len(), 1);
+    assert_eq!((told[0].item_id, told[0].harness), (id, true));
+    for part in ["#2", "Title 2", "`b2`", "`main`", "`/w2`"] {
+        assert!(told[0].text.contains(part), "{part} missing from {}", told[0].text);
+    }
+}
+
+#[test]
+fn a_conflict_item_whose_worker_reported_done_goes_back_to_work_when_a_pull_request_joins() {
+    for state in ["checks", "review"] {
+        let (c, id, items) = conflict_db(state, Some("%1"));
+        assert!(join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap().is_some(), "{state}");
+        assert_eq!(db::queue_item(&c, id).unwrap().state, "working", "{state}");
+        // With no tree of its own, the agent checks its branch out in its own working tree.
+        assert!(db::pending_messages(&c).unwrap()[0].text.contains("git checkout --detach origin/b2"), "{state}");
+    }
+}
+
+#[test]
+fn the_joined_message_leaves_out_a_base_branch_it_does_not_know_and_names_the_item_s_pull_request() {
+    let (c, _, items) = conflict_db("working", Some("%1"));
+    join_conflict(&c, &items, "/r", &db::MergedPr { note: String::new(), ..conflicting(2, "b2") }).unwrap();
+    let text = &db::pending_messages(&c).unwrap()[0].text;
+    assert!(!text.contains("base branch `") && text.contains("branch `b2`, with no working tree") && text.contains("`done` and #1"), "{text}");
+}
+
+#[test]
+fn a_conflict_joins_the_running_item_before_a_queued_one() {
+    let (c, running, _) = conflict_db("working", Some("%1"));
+    let p = db::queue_item(&c, running).unwrap().project_id;
+    let queued = db::NewFinishing { project: &p, position: 1, kind: "conflict", text: "t", description: "t", model: "opus", branch: Some("b3"), worktree: None, number: 3, folder: "/r", triager: None, merged: Some(&conflicting(3, "b3")) };
+    let queued = db::add_finishing_item(&c, &queued).unwrap();
+    let items = db::queue_items(&c, &p).unwrap();
+    assert_eq!(join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap().map(|j| j.0), Some(running));
+    assert_eq!(db::queue_item(&c, queued).unwrap().merged_prs.len(), 1);
+}
+
+#[test]
+fn a_conflict_joins_a_queued_item_without_telling_anyone() {
+    let (c, id, items) = conflict_db("queued", None);
+    assert_eq!(join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap().map(|j| j.0), Some(id));
+    assert_eq!(db::queue_item(&c, id).unwrap().merged_prs.len(), 2);
+    assert!(db::pending_messages(&c).unwrap().is_empty());
+}
+
+#[test]
+fn a_conflict_gets_its_own_item_when_the_repository_s_item_cannot_act() {
+    // Finished, waiting on its checks with its worker closed, or stopped: a new item is added.
+    for (state, pane) in [("checks", None), ("review", None), ("archived", None), ("stopped", None), ("triaging", Some("%1"))] {
+        let (c, id, items) = conflict_db(state, pane);
+        assert_eq!(join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap(), None, "{state}");
+        assert_eq!(db::queue_item(&c, id).unwrap().merged_prs.len(), 1, "{state}");
+    }
+}
+
+#[test]
+fn a_conflict_gets_its_own_item_when_the_running_worker_closed_in_between() {
+    let (c, id, items) = conflict_db("working", Some("%1"));
+    c.execute("UPDATE queue_items SET worker_pane = NULL, state = 'review' WHERE id = ?1", [id]).unwrap();
+    assert_eq!(join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap(), None);
+    assert!(db::pending_messages(&c).unwrap().is_empty());
 }
 
 #[test]
@@ -694,7 +717,8 @@ fn only_a_conflict_item_for_the_pull_request_takes_a_conflict() {
     assert_eq!(super::taken_by(&both, "conflict", "/repo", 7, "feat-a").map(|i| i.id), Some(2));
     assert!(super::taken_by(&both, "conflict", "/repo", 8, "feat-b").is_none());
     assert!(super::taken_by(&both, "change", "/repo", 7, "feat-a").is_none());
-    assert!(super::conflict_brief(&[conflicting(7, "feat-a")]).trim_end().ends_with("## Approach\nResolve the conflicts in pull request #7."));
+    let brief = super::conflict_brief(&[conflicting(7, "feat-a")]);
+    assert!(brief.contains("## Approach\nResolve the conflicts in pull request #7.\n\nAfter you push") && brief.trim_end().ends_with("Then go on to the next."), "{brief}");
 }
 
 #[test]
@@ -725,22 +749,6 @@ fn a_conflict_item_takes_a_new_conflict_only_while_it_can_still_act_on_it() {
     }
     // Once a new item is added beside the idle one, the new one owns the conflict.
     assert_eq!(taken(&[conflict(657, "checks", None), conflict(700, "queued", None)]), Some(700));
-}
-
-#[test]
-fn ticks_the_one_box_that_matches_and_nothing_else() {
-    let brief = "## Approach\n### Phase 1: base\n- [ ] Add the command\n- [ ] Add the command's tests\n  - [x] Done before\nText - [ ] not a box\n- [ x] not a box\n";
-    assert_eq!(
-        super::tick(brief, "Add the command").unwrap(),
-        "## Approach\n### Phase 1: base\n- [x] Add the command\n- [ ] Add the command's tests\n  - [x] Done before\nText - [ ] not a box\n- [ x] not a box\n"
-    );
-    assert_eq!(super::tick(brief, " tests ").unwrap(), brief.replacen("- [ ] Add the command's", "- [x] Add the command's", 1));
-    assert!(super::tick(brief, "Add the").unwrap_err().starts_with("2 unticked boxes match"));
-    assert_eq!(super::tick(brief, "Missing").unwrap_err(), "No unticked box matches \"Missing\".");
-    assert_eq!(super::tick(brief, "Done before").unwrap_err(), "The box \"Done before\" is ticked already.");
-    assert!(super::tick(brief, "").is_err());
-    // A file without a final newline keeps it that way.
-    assert_eq!(super::tick("- [ ] one", "one").unwrap(), "- [x] one");
 }
 
 #[test]
@@ -1422,64 +1430,6 @@ fn saving_the_order_puts_the_projects_below_the_line_last() {
 }
 
 #[test]
-fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first() {
-    let root = Path::new("/home/harness-harness/worktrees");
-    let slot = |n: i64| format!("/home/harness-harness/worktrees/wt-{n}");
-    let mut idle = item(1, "p", "checks");
-    idle.worktree = Some(slot(1));
-    idle.updated_at = "2026-12-13T10:00:00.000Z".into();
-    // Nothing waits, or only items at work: no tree to take.
-    assert_eq!(idle_longest(&[idle.clone()], 1, root, &|_| false), None);
-    let mut working = item(2, "p", "working");
-    working.worktree = Some(slot(2));
-    assert_eq!(idle_longest(&[working.clone()], 9, root, &|_| false), None);
-    let mut review = item(3, "p", "review");
-    review.worktree = Some(slot(3));
-    review.updated_at = "2026-12-13T09:00:00.000Z".into();
-    let mut no_tree = item(4, "p", "checks");
-    no_tree.updated_at = "2026-12-13T08:00:00.000Z".into();
-    let mut other_pool = item(5, "p", "checks");
-    other_pool.worktree = Some("/home/harness-harness/conversation-worktrees/wtc-1".into());
-    other_pool.updated_at = "2026-12-13T07:00:00.000Z".into();
-    let mut not_slot = item(6, "p", "review");
-    not_slot.worktree = Some("/home/harness-harness/worktrees/branch-tree".into());
-    not_slot.updated_at = "2026-12-13T06:00:00.000Z".into();
-    let items = [idle.clone(), working, review, no_tree, other_pool, not_slot];
-    assert_eq!(idle_longest(&items, 9, root, &|_| false), Some((3, slot(3).as_str())));
-    assert_eq!(idle_longest(&items, 3, root, &|_| false), Some((1, slot(1).as_str())));
-}
-
-#[test]
-fn a_worker_without_a_session_or_a_tree_counts_as_mid_turn() {
-    let claude = Path::new("/nowhere/.claude");
-    let mut worker = item(1, "p", "checks");
-    worker.worktree = Some("/home/harness-harness/worktrees/wt-1".into());
-    assert!(worker_in_turn(claude, &worker));
-    worker.worker_session_id = Some("s".into());
-    // A session whose transcript cannot be read.
-    assert!(worker_in_turn(claude, &worker));
-    worker.worktree = None;
-    assert!(worker_in_turn(claude, &worker));
-}
-
-#[test]
-fn a_tree_is_not_taken_from_a_worker_whose_session_is_mid_turn() {
-    let root = Path::new("/home/harness-harness/worktrees");
-    let checks = |id: i64, at: &str| {
-        let mut i = item(id, "p", "checks");
-        i.worktree = Some(format!("/home/harness-harness/worktrees/wt-{id}"));
-        i.updated_at = at.into();
-        i
-    };
-    let items = [checks(1, "2026-12-13T09:00:00.000Z"), checks(2, "2026-12-13T10:00:00.000Z")];
-    // The older worker is still in a turn (running a step between two commands): the newer idle one gives its tree.
-    let older_busy: &dyn Fn(&QueueItem) -> bool = &|i| i.id == 1;
-    assert_eq!(idle_longest(&items, 9, root, older_busy), Some((2, "/home/harness-harness/worktrees/wt-2")));
-    assert_eq!(idle_longest(&items, 9, root, &|_| false), Some((1, "/home/harness-harness/worktrees/wt-1")));
-    assert_eq!(idle_longest(&items, 9, root, &|_| true), None);
-}
-
-#[test]
 fn a_done_report_goes_back_only_from_a_live_worker_whose_tree_has_uncommitted_files() {
     let dir = std::env::temp_dir();
     let tree = Some(dir.to_str().unwrap());
@@ -1500,70 +1450,6 @@ fn queue_git(d: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-}
-
-#[test]
-fn an_idle_workers_tree_goes_to_the_waiting_item_unless_it_cannot_be_released() {
-    let base = std::env::temp_dir().join(format!("harness-queue-test-{}-idle-tree", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    let (dir, root) = (base.join("repo"), base.join("worktrees"));
-    std::fs::create_dir_all(&dir).unwrap();
-    queue_git(&dir, &["init", "-q"]);
-    queue_git(&dir, &["commit", "-q", "--allow-empty", "-m", "a"]);
-    let slot = root.join("wt-1-odd-yak");
-    queue_git(&dir, &["worktree", "add", "-q", "-b", "idle", slot.to_str().unwrap()]);
-    let claude = base.join("claude");
-    let mut idle = item(1, "p", "checks");
-    idle.worktree = Some(slot.to_string_lossy().into_owned());
-    idle.worker_session_id = Some("s".into());
-    let transcript = crate::sessions::records_dir(&claude, &slot.to_string_lossy()).join("s.jsonl");
-    std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
-    let turn = |stop: &str| json!({"type": "assistant", "message": {"stop_reason": stop, "content": [{"type": "text", "text": "x"}]}});
-    std::fs::write(&transcript, format!("{}\n", turn("tool_use"))).unwrap();
-    let took = std::cell::RefCell::new(Vec::new());
-    let items = std::cell::RefCell::new(vec![idle]);
-    let hooks = SlotHooks {
-        items: &|| Ok(items.borrow().clone()),
-        hold: &|_| Ok(()),
-        took: &|id, slot| Ok(took.borrow_mut().push((id, slot.to_string()))),
-    };
-    // A worker mid-turn keeps its tree, with nothing to add to the reason.
-    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err(String::new())));
-    assert!(took.borrow().is_empty());
-    std::fs::write(&transcript, format!("{}\n", turn("end_turn"))).unwrap();
-    // Commits on no branch: the tree stays with its worker.
-    queue_git(&slot, &["checkout", "-q", "--detach"]);
-    queue_git(&slot, &["commit", "-q", "--allow-empty", "-m", "loose"]);
-    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err("; T1 is idle but keeps its tree: its commits are on no branch".into())));
-    assert!(took.borrow().is_empty());
-    // Back on its branch, it is released and recorded as taken from item 1.
-    queue_git(&slot, &["checkout", "-q", "-B", "idle"]);
-    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Ok(())));
-    assert_eq!(*took.borrow(), vec![(1, slot.to_string_lossy().into_owned())]);
-    // No idle worker: nothing to add to the reason.
-    items.borrow_mut().clear();
-    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &hooks), Ok(Err(String::new())));
-    // A queue that cannot be read, or a record that fails, is an error.
-    let broken = SlotHooks { items: &|| Err("no queue".into()), ..hooks };
-    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &broken), Err("no queue".into()));
-    let mut idle = item(1, "p", "review");
-    idle.worktree = Some(slot.to_string_lossy().into_owned());
-    idle.worker_session_id = Some("s".into());
-    let idle = vec![idle];
-    let unrecorded = SlotHooks { items: &|| Ok(idle.clone()), hold: &|_| Ok(()), took: &|_, _| Err("locked".into()) };
-    assert_eq!(take_idle_tree(&root, &claude, 4, 2, &unrecorded), Err("locked".into()));
-}
-
-#[test]
-fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own_branch() {
-    for kind in ["checks", "conflict", "change", "deklonk"] {
-        let follow_up = QueueItem { kind: Some(kind.into()), ..Default::default() };
-        assert!(matches!(worker_checkout(&follow_up, "b"), crate::git::Checkout::Detached("b")), "{kind}");
-    }
-    for kind in [Some("review"), None] {
-        let new = QueueItem { kind: kind.map(str::to_string), ..Default::default() };
-        assert!(matches!(worker_checkout(&new, "b"), crate::git::Checkout::Branch("b")), "{kind:?}");
-    }
 }
 
 /// A queued item of project `project`, changed by `set`.
@@ -1663,7 +1549,7 @@ fn full_limits_read_a_paused_project_or_one_below_the_agent_work_line_as_stopped
     let (items, stopped, allowed) = super::full_limits_inputs(&c, &p[0]).unwrap();
     assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![item]);
     assert!(!stopped);
-    assert_eq!((allowed.agents, allowed.wip, allowed.trees), (agents, 1, worker_pool_size(&c).unwrap()));
+    assert_eq!((allowed.agents, allowed.wip, allowed.trees), (agents, 1, super::worker_pool_size(&c).unwrap()));
     super::set_paused(&c, &p[1], true).unwrap();
     db::set_setting(&c, db::AGENT_LINE_BELOW, &serde_json::to_string(&[&p[2]]).unwrap()).unwrap();
     assert!(!super::full_limits_inputs(&c, &p[0]).unwrap().1);
@@ -1684,4 +1570,41 @@ fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_
     assert!(json_asking(true, true, true), "an open request beside an AskUserQuestion");
     assert!(!json_asking(true, true, false), "an AskUserQuestion with no open request");
     assert!(!json_asking(false, false, false), "nothing to answer");
+}
+
+#[test]
+fn a_conflict_brief_merges_each_pull_request_once_its_checks_pass_before_the_next() {
+    let prs = [conflicting(1, "b1"), db::MergedPr { waits_for_user: true, ..conflicting(2, "b2") }];
+    let brief = conflict_brief(&prs);
+    assert!(brief.contains("gh pr checks <number> --watch") && brief.contains("gh pr merge <number> --squash --match-head-commit"), "{brief}");
+    assert!(brief.contains("before you go on to the next"), "{brief}");
+    // One whose item waits for the user is left open for them.
+    assert!(brief.contains("- #1 (Title 1): branch `b1`, base branch `main`, in your working tree\n"), "{brief}");
+    assert!(brief.contains("- #2 (Title 2): branch `b2`, base branch `main`, in your working tree; it waits for the user: do not merge it\n"), "{brief}");
+    // A brief for one pull request says the same.
+    let one = conflict_brief(&prs[..1]);
+    assert!(one.contains("Resolve the conflicts in pull request #1.\n") && one.contains("gh pr merge <number>"), "{one}");
+    assert!(conflict_brief(&prs[1..]).contains("pull request #2; it waits for the user: do not merge it."));
+}
+
+#[test]
+fn the_joined_message_says_to_merge_it_unless_it_waits_for_the_user() {
+    let (c, _, items) = conflict_db("working", Some("%1"));
+    join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap();
+    let text = &db::pending_messages(&c).unwrap()[0].text;
+    assert!(text.contains("merge it once its checks pass") && !text.contains("waits for the user"), "{text}");
+    let (c, _, items) = conflict_db("working", Some("%1"));
+    join_conflict(&c, &items, "/r", &db::MergedPr { waits_for_user: true, ..conflicting(2, "b2") }).unwrap();
+    let text = &db::pending_messages(&c).unwrap()[0].text;
+    assert!(text.contains("it waits for the user: do not merge it"), "{text}");
+}
+
+#[test]
+fn a_saved_pull_request_that_does_not_wait_for_the_user_saves_no_flag() {
+    let json = serde_json::to_string(&conflicting(1, "b1")).unwrap();
+    assert!(!json.contains("waits_for_user"), "{json}");
+    let back: db::MergedPr = serde_json::from_str(&json).unwrap();
+    assert!(!back.waits_for_user);
+    let waits = serde_json::to_string(&db::MergedPr { waits_for_user: true, ..conflicting(1, "b1") }).unwrap();
+    assert!(serde_json::from_str::<db::MergedPr>(&waits).unwrap().waits_for_user);
 }

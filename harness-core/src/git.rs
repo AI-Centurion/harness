@@ -191,7 +191,7 @@ const NOT_YET_REPORTED: Duration = Duration::from_secs(120);
 /// state is pending, passed, failed or none (no checks, and the commit was first read over `NOT_YET_REPORTED` ago),
 /// failing the names of up to three failed checks, running the names of all checks still running. A failure wins over checks still running in
 /// `state`: the build is already broken, so it is worth looking at now.
-pub(crate) fn checks(rollup: &[Value], head: &Value) -> Value {
+pub fn checks(rollup: &[Value], head: &Value) -> Value {
     let (mut running, mut failing) = (Vec::new(), Vec::new());
     for c in rollup {
         match run_state(c) {
@@ -246,7 +246,7 @@ fn run_state(c: &Value) -> &'static str {
 /// One `{name, state, result, step}` per check run and commit status: state is running, passed or failed; result,
 /// for display, also tells skipped (skipped, neutral or stale) and cancelled apart; and step the step a running
 /// GitHub Actions job is on, which `step` reads from the job id in its `detailsUrl`; else the name.
-pub(crate) fn runs(rollup: &[Value], step: impl Fn(&str) -> Option<String>) -> Value {
+pub fn runs(rollup: &[Value], step: impl Fn(&str) -> Option<String>) -> Value {
     rollup
         .iter()
         .map(|c| {
@@ -371,7 +371,7 @@ fn limit_reset(cwd: &Path) -> Option<u64> {
     (header("x-ratelimit-remaining:")? == 0).then(|| header("x-ratelimit-reset:")).flatten()
 }
 
-pub(crate) fn run(program: &str, cwd: &Path, args: &[&str]) -> Result<String, String> {
+pub fn run(program: &str, cwd: &Path, args: &[&str]) -> Result<String, String> {
     run_bytes(program, cwd, args).map(|out| String::from_utf8_lossy(&out).into_owned())
 }
 
@@ -464,7 +464,7 @@ fn pull_request_diff_text(cwd: &Path, n: &str) -> Result<String, String> {
 }
 
 /// Whether `err` is GitHub refusing a pull request's diff for its size (over 300 files or 20,000 lines).
-pub(crate) fn diff_too_large(err: &str) -> bool {
+pub fn diff_too_large(err: &str) -> bool {
     err.contains("HTTP 406") || err.contains("exceeded the maximum")
 }
 
@@ -479,7 +479,7 @@ fn changed_files(cwd: &Path, n: &str) -> Result<Vec<Value>, String> {
 /// The files GitHub lists in `entries` (`changed_files`), parsed as `parse_diff` parses a diff within `caps`. A file
 /// whose patch GitHub left out has no lines; its added and removed lines all count as `left` unless none changed,
 /// which marks it binary (or a rename and no more).
-pub(crate) fn listed_files(entries: &[Value], caps: Caps) -> Vec<DiffFile> {
+pub fn listed_files(entries: &[Value], caps: Caps) -> Vec<DiffFile> {
     let text: String = entries.iter().map(patch_text).collect();
     let mut files = parse_diff_within(&text, caps);
     for (f, e) in files.iter_mut().zip(entries).filter(|(_, e)| !e["patch"].is_string()) {
@@ -741,7 +741,7 @@ fn pull_request_base(cwd: &Path, branch: &str) -> Option<String> {
 
 /// `pr_base`, else the default branch (`main`, then `master`, when `origin/HEAD` is not set): the first of them that
 /// is here. Each is read from `origin/<name>` before the local branch, which may be behind it.
-pub(crate) fn choose_base(cwd: &Path, pr_base: Option<String>) -> Result<Base, String> {
+pub fn choose_base(cwd: &Path, pr_base: Option<String>) -> Result<Base, String> {
     let defaults = default_branch(cwd).map_or_else(|| vec!["main".to_string(), "master".to_string()], |d| vec![d]);
     pr_base
         .into_iter()
@@ -782,7 +782,7 @@ pub struct ChangedFile {
 }
 
 /// The files of `git diff --name-status -z` output: a status, then one path, or two for a rename or copy.
-pub(crate) fn name_status(out: &str) -> Vec<ChangedFile> {
+pub fn name_status(out: &str) -> Vec<ChangedFile> {
     let mut parts = out.split('\0');
     let mut files = Vec::new();
     while let (Some(code), Some(first)) = (parts.next(), parts.next()) {
@@ -941,7 +941,7 @@ pub fn data_url(bytes: &[u8]) -> Result<String, String> {
     Ok(format!("data:{mime};base64,{}", base64(bytes)))
 }
 
-pub(crate) fn base64(bytes: &[u8]) -> String {
+pub fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {

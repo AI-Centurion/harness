@@ -1,0 +1,17 @@
+[package]
+name = "harness-core"
+version = "0.1.0"
+edition = "2021"
+
+# What `harness <command>` and the Claude Code hooks run, shared by the app and harness-command. No Tauri here: anything
+# this package depends on is linked into harness-command.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+libc = "0.2"
+# Base64 for images an agent is sent (agent.rs); already a dependency of web-push in the app.
+ct-codecs = "1"
+# Typed Claude Code stream-json messages for agents run with `claude -p` (agent.rs); types only, no client.
+claude-codes = { version = "=2.1.346", default-features = false, features = ["types"] }

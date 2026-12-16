@@ -184,7 +184,7 @@ fn chat_list(c: &Connection) -> Result<ChatList, String> {
     Ok(ChatList { chats: shared::chats(c)?, sharing: crate::remote::sharing_on(c)? })
 }
 
-/// Starts a chat about every project when `all`, or about `projects`, titled `title` (or "Chat <id>" when blank). The
+/// Starts a chat about every project when `all`, or about `projects`, titled `title` (or, when blank, named for its context, else "Chat <id>"). The
 /// owner's only (access.rs: Write).
 #[tauri::command(async)]
 pub(crate) fn new_chat(db: State<Db>, title: String, all: bool, projects: Vec<String>) -> Result<shared::Chat, String> {
@@ -197,8 +197,27 @@ fn start_chat(c: &Connection, title: &str, all: bool, projects: &[String]) -> Re
     if !chat.title.is_empty() {
         return Ok(chat);
     }
-    c.execute("UPDATE chats SET title = ?2 WHERE id = ?1", rusqlite::params![chat.id, format!("Chat {}", chat.id)]).map_err(|e| e.to_string())?;
+    let title = context_title(c, all, &projects)?.unwrap_or_else(|| default_title(chat.id));
+    c.execute("UPDATE chats SET title = ?2 WHERE id = ?1", rusqlite::params![chat.id, title]).map_err(|e| e.to_string())?;
     shared::open_chat(c, chat.id)
+}
+
+fn default_title(chat: i64) -> String {
+    format!("Chat {chat}")
+}
+
+/// A short title for a chat about `projects` (or every project when `all`): "All 💬", or the first project's name cut
+/// to 4 characters and "…" unless it has 5 or fewer, then " 💬". None when the chat has no context.
+fn context_title(c: &Connection, all: bool, projects: &[String]) -> Result<Option<String>, String> {
+    if all {
+        return Ok(Some("All 💬".into()));
+    }
+    let Some(first) = projects.first() else { return Ok(None) };
+    let name = crate::db::list_projects(c, true)?.into_iter().find(|p| &p.id == first).map(|p| p.name);
+    Ok(name.map(|name| {
+        let short = if name.chars().count() <= 5 { name } else { name.chars().take(4).chain(['…']).collect() };
+        format!("{short} 💬")
+    }))
 }
 
 /// Makes every project when `all`, or `projects`, chat `chat`'s whole context. Guests lose a project taken out at
@@ -209,8 +228,14 @@ pub(crate) fn set_chat_context(db: State<Db>, chat: i64, all: bool, projects: Ve
 }
 
 fn change_context(c: &Connection, chat: i64, all: bool, projects: &[String]) -> Result<shared::Chat, String> {
-    shared::open_chat(c, chat)?;
+    let before = shared::open_chat(c, chat)?;
     shared::set_chat_context(c, chat, all, &known_projects(c, projects)?)?;
+    let had_context = before.all || !before.projects.is_empty();
+    if !had_context && before.title == default_title(chat) {
+        if let Some(title) = context_title(c, all, projects)? {
+            return shared::rename_chat(c, chat, &title);
+        }
+    }
     shared::open_chat(c, chat)
 }
 
