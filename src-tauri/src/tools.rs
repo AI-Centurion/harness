@@ -50,8 +50,7 @@ const SERVER: &str = "harness";
 const CHAT_SERVER: &str = "harness_chat";
 /// Where `request_feature` files issues; never taken from the model.
 const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
-/// The most bytes of free text a tool takes.
-pub const MAX_TEXT: usize = 20_000;
+pub use harness_core::cli::MAX_TEXT;
 const MAX_TITLE: usize = 200;
 
 struct Tool {
@@ -454,7 +453,7 @@ fn list_tasks(app: &AppHandle, args: &Value) -> Result<String, String> {
 async fn move_task(app: &AppHandle, args: &Value) -> Result<String, String> {
     let item = task(app, args)?;
     let p = project(app, args)?;
-    // The Move menu's command, which refuses a bad move (commands::queue::move_item).
+    // The Move menu's command, which refuses a bad move (queue.rs `move_item`).
     command(app, "move_queue_item_to_project", json!({ "id": item.id, "project": p.id })).await?;
     Ok(format!("Moved task {} to the bottom of {}'s queue; it is being triaged again there.", item.id, p.name))
 }

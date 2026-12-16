@@ -1,0 +1,315 @@
+//! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
+//! app: `queue add`, `queue cleanup`, `item tick`, `message` and `worktree`.
+
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::Connection;
+
+use crate::{db, git, identifier, queue};
+
+/// The most bytes of free text a tool takes.
+pub const MAX_TEXT: usize = 20_000;
+
+/// `harness queue add <file>`, run by a conversation: proposes the file's text as an item of the conversation's
+/// project, found from `caller_pane`, and prints its number. Writes to the database without the app.
+pub fn queue_add(args: &[String]) -> Result<i64, String> {
+    let (conn, text) = queue_cli(args, "add")?;
+    let (project, ..) = conversation(&conn)?;
+    let id = db::add_proposed_queue_item(&conn, &project, &text)?;
+    spawned_by_pane(&conn, id, "proposed")?;
+    Ok(id)
+}
+
+/// Marks item `id` as spawned by the conversation or worker in this tmux pane (`caller_pane`), as `kind`.
+fn spawned_by_pane(conn: &Connection, id: i64, kind: &str) -> Result<(), String> {
+    let pane = caller_pane().unwrap_or_default();
+    db::pane_item(conn, &pane)?.map_or(Ok(()), |parent| db::set_spawn(conn, id, parent, kind))
+}
+
+/// `harness queue cleanup <file>`, run by a conversation or a queue worker on Fable: adds the file's text to the
+/// caller's project as a chore, without the user, marked as added by that caller, found from `caller_pane`. The app's
+/// queue loop starts its triager.
+pub fn queue_cleanup(args: &[String]) -> Result<i64, String> {
+    let (conn, text) = queue_cli(args, "cleanup")?;
+    let pane = caller_pane().ok_or("Not run by Harness: only a Harness conversation or queue worker can add a cleanup item.")?;
+    let (project, model, first_line) = db::cleanup_caller(&conn, &pane)?
+        .ok_or("This pane is not a Harness conversation or a queue worker at work: only those can add a cleanup item.")?;
+    cleanup_allowed(model.as_deref())?;
+    let id = db::add_cleanup_item(&conn, &project, &text, &first_line)?;
+    spawned_by_pane(&conn, id, "cleanup")?;
+    Ok(id)
+}
+
+/// Only a conversation or a queue worker Harness started on Fable may queue without the user; the model is the one Harness recorded at
+/// its start, never one the caller names.
+fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
+    if model == Some("fable") {
+        return Ok(());
+    }
+    Err("Only a conversation or queue worker running on Fable may add a cleanup item without the user. Propose it instead with \
+`harness queue add <file>`: it waits in the queue until the user adds or discards it."
+        .into())
+}
+
+/// The database and the trimmed text of `<file>`, for `harness queue <verb> <file>`.
+fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String> {
+    let [file] = args else { return Err(crate::usage(&format!("queue {verb}"))) };
+    let text = std::fs::read_to_string(file).map_err(|e| format!("Could not read {file}: {e}"))?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(format!("{file} is empty: write the item's text in it."));
+    }
+    if text.chars().count() > MAX_TEXT {
+        return Err(format!("{file} is longer than {} characters.", MAX_TEXT));
+    }
+    Ok((app_db()?, text.to_string()))
+}
+
+/// `harness item tick <number> "<box text>"`: ticks the one matching box in queue item `<number>`'s brief file
+/// (`tick_brief`). Works on the file and the database, without the app.
+pub fn item_tick(args: &[String]) -> Result<(), String> {
+    item_tick_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `item_tick` with the home folder `home`, None when HOME is not set.
+fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
+    let [number, text] = args else { return Err(crate::usage("item tick")) };
+    let number = item_number(number)?;
+    let home = home.ok_or("HOME is not set.")?;
+    // queue.rs `brief_path`, under `data_dir` on macOS.
+    let path = Path::new(home).join(format!("Library/Application Support/{}/queue-briefs/{number}.md", identifier()));
+    tick_brief(&app_db_in(home)?, &path, number, text)
+}
+
+/// A queue item's number written as `12`, `#12` or `T12`.
+fn item_number(word: &str) -> Result<i64, String> {
+    word.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{word} is not a queue item number."))
+}
+
+/// `harness message <number> "<text>"`, run from outside the app (a launchd or cron job, a script): leaves `<text>` for
+/// conversation `<number>`, and the app's queue loop posts it there as if the user had typed it (queue.rs
+/// `deliver_messages`). Works on the database, without the app.
+pub fn message_cli(args: &[String]) -> Result<String, String> {
+    message_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `message_cli` with the home folder `home`, None when HOME is not set.
+fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    let [number, text] = args else { return Err(crate::usage("message")) };
+    let number = item_number(number)?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("The message is empty.".into());
+    }
+    if text.chars().count() > MAX_TEXT {
+        return Err(format!("The message is longer than {} characters.", MAX_TEXT));
+    }
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
+    let Ok(item) = db::queue_item(&conn, number) else {
+        // Ending a conversation archives it and keeps its state, so only the archive tells an ended one apart.
+        let ended = db::archived_item(&conn, number).is_ok_and(|i| i.state == "talking");
+        return Err(if ended { format!("Conversation {number} has ended.") } else { format!("There is no queue item {number}.") });
+    };
+    if item.state != "talking" {
+        return Err(format!("Item {number} is not a conversation."));
+    }
+    db::add_pending_message(&conn, number, text, false)?;
+    Ok(format!("Left the message for conversation {number}; Harness posts it there within a few seconds while it runs."))
+}
+
+/// `harness queue move <number> <project name or id>`: moves queue item `<number>` to the bottom of that project's
+/// queue, to be triaged again there (`move_item`). Works on the database, without the app; its queue loop starts the
+/// triager.
+pub fn queue_move(args: &[String]) -> Result<String, String> {
+    queue_move_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `queue_move` with the home folder `home`, None when HOME is not set.
+fn queue_move_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    let [number, project] = args else { return Err(crate::usage("queue move")) };
+    let number = item_number(number)?;
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
+    let target = find_project(&db::list_projects(&conn, false)?, project)?.id.clone();
+    let to = queue::move_item(&conn, number, &target, None)?;
+    Ok(format!("Moved item {number} to the bottom of {}'s queue; it is triaged again there.", to.name))
+}
+
+/// `harness queue projects`: the projects that are not archived, one a line (`project_lines`).
+pub fn queue_projects(args: &[String]) -> Result<String, String> {
+    queue_projects_in(std::env::var("HOME").ok().as_deref(), args)
+}
+
+/// `queue_projects` with the home folder `home`, None when HOME is not set.
+fn queue_projects_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
+    if !args.is_empty() {
+        return Err(crate::usage("queue projects"));
+    }
+    let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
+    Ok(project_lines(&db::list_projects(&conn, false)?))
+}
+
+/// The project among `projects` whose id is `word`, or else the one whose name is `word`, ignoring case; an error
+/// listing them all when none is, or more than one.
+fn find_project<'a>(projects: &'a [db::Project], word: &str) -> Result<&'a db::Project, String> {
+    if let Some(p) = projects.iter().find(|p| p.id == word) {
+        return Ok(p);
+    }
+    let named: Vec<&db::Project> = projects.iter().filter(|p| p.name.to_lowercase() == word.to_lowercase()).collect();
+    match named[..] {
+        [p] => Ok(p),
+        [] => Err(format!("No project is named {word}. The projects:\n{}", project_lines(projects))),
+        _ => Err(format!("More than one project is named {word}; name it by its id. The projects:\n{}", project_lines(projects))),
+    }
+}
+
+/// `projects` one a line: id, name, and the paths of its project contexts.
+fn project_lines(projects: &[db::Project]) -> String {
+    let line = |p: &db::Project| format!("{}  {}  {}", p.id, p.name, p.context_paths().join(", ")).trim_end().to_string();
+    projects.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
+/// it, then moves the item's `updated_at`, so the brief open in the app shows the tick on its next poll.
+fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
+    let brief = std::fs::read_to_string(path).map_err(|e| format!("Could not read the ticket of item {number} at {}: {e}", path.display()))?;
+    let ticked = queue::tick(&brief, text)?;
+    std::fs::write(path, ticked).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+    db::touch_queue_item(conn, number)
+}
+
+/// The app's database, opened from outside the app.
+fn app_db() -> Result<Connection, String> {
+    app_db_in(&std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?)
+}
+
+/// The app's database under home folder `home`.
+fn app_db_in(home: &str) -> Result<Connection, String> {
+    // `data_dir` on macOS.
+    let path = Path::new(home).join(format!("Library/Application Support/{}/harness.db", identifier()));
+    db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
+}
+
+/// `harness worktree`, run by a queue worker or by a conversation and its agents, found from `caller_pane`: a worker's
+/// answer comes from `worker_worktree`; a conversation's from `conversation_worktree`.
+pub fn worktree_cli(args: &[String]) -> Result<String, String> {
+    let pane = caller_pane().ok_or("Not run by Harness: only a Harness worker or conversation can take a working tree.")?;
+    let conn = app_db()?;
+    let item = db::pane_item(&conn, &pane)?.map(|id| db::queue_item(&conn, id)).transpose()?;
+    let item = item.ok_or("This pane is not a Harness worker or conversation: only those can take a working tree.")?;
+    if item.state != "talking" {
+        return worker_worktree(&conn, &item);
+    }
+    let [branch] = args else { return Err(crate::usage("worktree")) };
+    conversation_worktree(&conn, &item, branch)
+}
+
+/// `harness worktree` for a queue worker: the working tree it holds (`kept_tree`); else a slot of the workers' pool
+/// (queue.rs `take_slot_for`) with its branch checked out (queue.rs `worker_checkout`) and the uncommitted files
+/// stashed when its last tree was taken put back (git.rs `pop_stash`), waiting for one as `wait_for_tree` does.
+fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, String> {
+    if let Some(tree) = kept_tree(item) {
+        return Ok(format!("{tree}, yours throughout."));
+    }
+    let branch = item.branch.as_deref().ok_or("This queue item has no branch yet, so there is nothing to check out.")?;
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let folder = item.pr_folder.clone().or_else(|| git::main_checkout(&cwd)).ok_or("Run it in the repository's folder: Harness cannot tell which repository this is.")?;
+    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
+    let slot = wait_for_tree(conn, item, "harness worktree", &|| {
+        let size = queue::worker_pool_size(conn)?;
+        let hooks = queue::SlotHooks {
+            items: &|| db::all_queue_items(conn),
+            hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
+            took: &|id, slot| db::take_tree(conn, id, slot),
+        };
+        queue::take_slot_for(Path::new(&home), &folder, item, queue::worker_checkout(item, branch), size, false, false, &hooks)
+    })?;
+    let restored = match item.taken_tree.as_deref() {
+        Some(taken) => git::pop_stash(&slot, &left_in(taken))?,
+        None => false,
+    };
+    db::forget_taken_tree(conn, item.id)?;
+    Ok(new_tree_answer(&slot, branch, restored))
+}
+
+/// Tries `take` every 5 seconds until it gets a working tree, recording on `item` why it waits, for 9 minutes: under
+/// the 10 a Bash call may run; the caller runs `again` to keep its place in the line.
+fn wait_for_tree(conn: &Connection, item: &db::QueueItem, again: &str, take: &dyn Fn() -> Result<git::Take, String>) -> Result<std::path::PathBuf, String> {
+    wait_for_tree_every(conn, item, again, take, Duration::from_secs(9 * 60), Duration::from_secs(5))
+}
+
+/// `wait_for_tree`, trying every `pause` for `limit`.
+fn wait_for_tree_every(conn: &Connection, item: &db::QueueItem, again: &str, take: &dyn Fn() -> Result<git::Take, String>, limit: Duration, pause: Duration) -> Result<std::path::PathBuf, String> {
+    let until = std::time::Instant::now() + limit;
+    loop {
+        let reason = match take()? {
+            git::Take::Got(slot) => return Ok(slot),
+            git::Take::Wait(reason) => reason,
+        };
+        db::set_waiting(conn, item.id, Some(&reason))?;
+        if std::time::Instant::now() >= until {
+            db::pause_waiting(conn, item.id)?;
+            return Err(format!("Still waiting for a working tree ({reason}). Run `{again}` again to keep waiting."));
+        }
+        std::thread::sleep(pause);
+    }
+}
+
+/// The working tree a worker's `item` still holds: the one recorded on it, while its folder is there.
+fn kept_tree(item: &db::QueueItem) -> Option<&str> {
+    item.worktree.as_deref().filter(|w| Path::new(w).is_dir())
+}
+
+/// The words git.rs `clear_slot` puts in the message of a stash it made in the working tree `tree`.
+fn left_in(tree: &str) -> String {
+    format!("harness: left in {tree} on ")
+}
+
+/// What `harness worktree` tells a worker that got the new working tree `slot` with `branch` checked out; `restored`:
+/// its uncommitted files were put back.
+fn new_tree_answer(slot: &Path, branch: &str, restored: bool) -> String {
+    let restored = if restored { "; your uncommitted files were restored" } else { "" };
+    format!("{}, with {branch} checked out{restored}. Work only there.", slot.display())
+}
+
+/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
+/// conversations' pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
+/// branch if it does not exist, records it on the conversation `item`, and returns its path. While none is free, or the
+/// disk is too full, or an older conversation waits, it waits as `wait_for_tree` does.
+// shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
+// be taken while its agent still works there. Store several per item if conversations run parallel agents.
+fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) -> Result<String, String> {
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    // The main checkout, also when run inside a linked working tree, so the pool is the repository's.
+    let folder = git::main_checkout(&cwd).ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
+    let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
+    let slot = wait_for_tree(conn, item, &format!("harness worktree {branch}"), &|| {
+        let items = db::all_queue_items(conn)?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        if !queue::conversations_turn(&items, item.id, now) {
+            return Ok(git::Take::Wait("another conversation has waited longer".to_string()));
+        }
+        let size = queue::conversation_pool_size(conn)?;
+        let hooks = queue::SlotHooks {
+            items: &|| db::all_queue_items(conn),
+            hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
+            took: &|id, slot| db::take_tree(conn, id, slot),
+        };
+        queue::take_slot_for(Path::new(&home), &folder, item, git::Checkout::Branch(branch), size, true, false, &hooks)
+    })?;
+    Ok(slot.display().to_string())
+}
+
+/// The tmux pane, or the `json:` handle of the agent without a terminal (agent.rs `start`), this command runs in.
+fn caller_pane() -> Option<String> {
+    std::env::var("HARNESS_PANE").or_else(|_| std::env::var("TMUX_PANE")).ok().filter(|p| !p.is_empty())
+}
+
+/// The conversation in this tmux pane (`caller_pane`): its project, model and first line.
+fn conversation(conn: &Connection) -> Result<(String, Option<String>, String), String> {
+    let pane = caller_pane().ok_or("Not run by Harness: only a Harness conversation can add a queue item.")?;
+    db::talking_conversation(conn, &pane)?.ok_or_else(|| "This pane is not a Harness conversation: only a conversation can add a queue item.".into())
+}
+
+#[cfg(test)]
+mod tests;
