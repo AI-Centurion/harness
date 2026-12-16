@@ -18,7 +18,7 @@ test("a scenario's sharing starts as copies, so changing one leaves the fixtures
 
 test("a guest reaches the projects of the chats they are invited to, each once", () => {
   expect(guestProjects(CHATS, GUEST_ME.login)).toEqual(["harness", "api"]);
-  expect(guestProjects(CHATS, "sam@adeptmind.ai")).toEqual([]);
+  expect(guestProjects(CHATS, "danielle@adeptmind.ai")).toEqual([]);
 });
 
 test("invites are per chat: the people list marks those invited to the chat asked about", () => {
@@ -29,7 +29,7 @@ test("invites are per chat: the people list marks those invited to the chat aske
   answer.invite_people({ chat: 1, people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }, { login: "daniel@adeptmind.ai", name: "Daniel" }] });
   answer.remove_invite({ chat: 1, login: "priya@adeptmind.ai" });
   expect(invited(1)).toEqual(["Daniel", "Sam Reid"]);
-  expect(invited(2)).toEqual(["Daniel"]);
+  expect(invited(2)).toEqual(["Daniel", "Priya Shah", "Sam Reid"]);
   expect(() => answer.tailnet_people({ chat: 9 })).toThrow("No chat 9: it ended, or was never started.");
 });
 
@@ -47,6 +47,13 @@ test("the owner lists every chat, a guest only theirs", () => {
   const ids = (me: typeof OWNER_ME) => (sharedAnswers(makeShared(me, PEOPLE, undefined, CHATS)).list_chats({}) as ChatList).chats.map((c) => c.id);
   expect(ids(OWNER_ME)).toEqual([1, 2, 3, 4]);
   expect(ids(GUEST_ME)).toEqual([1, 2]);
+  const billing = (sharedAnswers(makeShared(OWNER_ME, PEOPLE, undefined, CHATS)).list_chats({}) as ChatList).chats[1];
+  expect(billing.recent).toEqual([
+    { id: 5, author: "owner" },
+    { id: 9, author: "priya@adeptmind.ai" },
+    { id: 10, author: "sam@adeptmind.ai" },
+    { id: 11, author: "daniel@adeptmind.ai" },
+  ]);
   expect((sharedAnswers(makeShared(OWNER_ME)).list_chats({}) as ChatList).sharing).toBe(true);
 });
 
@@ -66,12 +73,13 @@ test("each chat has its own messages and invites, and a post goes to the chat na
   const answer = sharedAnswers(s);
   const chat = (id: number) => answer.chat_messages({ chat: id }) as Chat;
   expect(chat(1).invites.map((i) => [i.login, i.name])).toEqual([["daniel@adeptmind.ai", "Daniel"], ["priya@adeptmind.ai", "Priya"]]);
-  expect(chat(2).messages).toHaveLength(1);
-  expect(answer.post_chat({ chat: 2, text: "hello" })).toMatchObject({ id: 9, chat_id: 2, author: "daniel@adeptmind.ai", name: "Daniel", text: "hello", kind: "message" });
-  expect(chat(2).messages.map((m: ChatMessage) => m.text)).toEqual(["@Claude which pull requests in the billing API are still open?", "hello"]);
+  expect(chat(2).messages).toHaveLength(4);
+  expect(answer.post_chat({ chat: 2, text: "hello" })).toMatchObject({ id: 12, chat_id: 2, author: "daniel@adeptmind.ai", name: "Daniel", text: "hello", kind: "message" });
+  expect(chat(2).messages.map((m: ChatMessage) => m.text).slice(-2)).toEqual(["Can we launch before the API docs are done?", "hello"]);
+  expect(chat(2).chat.recent.at(-1)).toEqual({ id: 12, author: "daniel@adeptmind.ai" });
   expect(chat(1).messages).toHaveLength(7);
   expect(answer.send_chat_to_claude({ id: 2, pane: "%3" })).toBeUndefined();
-  expect(CHATS[1].messages).toHaveLength(1);
+  expect(CHATS[1].messages).toHaveLength(4);
 });
 
 test("ending a chat removes it and leaves the others", () => {

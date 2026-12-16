@@ -216,6 +216,14 @@ const TalkIcon = () => (
   </Icon>
 );
 
+// A head and shoulders: the people in a chat.
+const PersonIcon = () => (
+  <Icon>
+    <circle cx="6" cy="4" r="2" />
+    <path d="M2 10.5a4 4 0 0 1 8 0" />
+  </Icon>
+);
+
 const VoteIcon = () => (
   <Icon>
     <rect x="1.5" y="5.5" width="9" height="5" rx="0.75" />
@@ -261,4 +269,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
