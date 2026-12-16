@@ -137,7 +137,7 @@ jobs:
         id: mutate
         env:
           FILES: ${{ (inputs.files || 'src/waiting.ts') }}
-          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/waiting.test.ts') }}
+          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/App.test.tsx src/DiffView.test.tsx src/ProjectRow.test.tsx src/SessionPanel.test.tsx src/about.test.tsx') }}
           LINES: ${{ (inputs.lines || '') }}
           MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
           WORKERS: ${{ (inputs.workers || '2') }}
@@ -152,8 +152,8 @@ jobs:
           {
             echo "## mutator"
             echo
-            echo "| File | Result |"
-            echo "| --- | --- |"
+            echo "| File | Result | Killed | Survived | Uncovered |"
+            echo "| --- | --- | --- | --- | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
           broken=0
           for file in $FILES; do
@@ -166,14 +166,20 @@ jobs:
             (cd "$DIRECTORY" && mutator "${args[@]}" "$relative") 2>&1 | tee "$report"
             code=${PIPESTATUS[0]}
             set -e
+            # The report ends on a Total row: killed, survived, uncovered and sites.
+            read -r killed survived uncovered sites < <(awk '$1 == "Total" { print $2, $3, $4, $5 }' "$report") || true
             # mutator exits 0 when every mutant was killed, 3 when one survived, 2 when the tests fail without a mutant.
+            # When the coverage run fails, mutator counts every line uncovered, runs nothing and still exits 0.
             case $code in
               0) result="every mutant killed" ;;
               3) result="mutants survived" ;;
               2) result="the tests fail without a mutant"; broken=1 ;;
               *) result="mutator exited $code"; broken=1 ;;
             esac
-            echo "| \`$file\` | $result |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$code" = 0 ] && [ "${sites:-0}" != 0 ] && [ "$uncovered" = "$sites" ]; then
+              result="every line uncovered: the coverage run failed, or no test reaches the file"; broken=1
+            fi
+            echo "| \`$file\` | $result | ${killed:--} | ${survived:--} | ${uncovered:--} |" >> "$GITHUB_STEP_SUMMARY"
           done
           # Survivors are a result, read from the report; the run fails only when mutator could not test a file.
           exit $broken
