@@ -52,6 +52,8 @@ const project = (over: Partial<Project> = {}): Project => ({
   account: null,
   account_kind: "claude",
   automatic: false,
+  paused: false,
+  below_line: false,
   production: false,
   dependabot_prs: false,
   dependabot_overrides: {},
