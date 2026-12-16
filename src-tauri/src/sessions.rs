@@ -462,13 +462,6 @@ pub fn unix_secs(t: &str) -> Option<f64> {
     Some(((era * 146_097 + doe - 719_468) * 86_400 + num(11..13)? * 3600 + num(14..16)? * 60) as f64 + secs)
 }
 
-/// The JSON lines in the first 64 KiB of a transcript, read lazily so a caller can stop early.
-fn read_head(path: &Path) -> Option<impl Iterator<Item = Value>> {
-    let file = std::fs::File::open(path).ok()?;
-    let lines = BufReader::new(file.take(64 * 1024)).split(b'\n').map_while(Result::ok);
-    Some(lines.filter_map(|l| serde_json::from_slice(&l).ok()))
-}
-
 /// The newest tool call in a transcript, as its name and argument cut to `max` characters; the queue's triager step.
 pub fn last_tool(path: &Path, max: usize) -> Option<String> {
     let lines = read_tail(path)?;
@@ -626,7 +619,7 @@ pub struct Entry {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Kind {
-    /// The agent's task: the first message it was given, shown even when outside the tail.
+    /// The agent's task: the first message of its transcript.
     Task {
         text: String,
         /// Harness wrote it (it started with `tmux::HORSE`, left out of `text`), not the user.
@@ -654,8 +647,6 @@ enum Kind {
     },
     /// An AskUserQuestion that has been answered; an unanswered one is shown by the page's question card instead.
     Answered { questions: Vec<Answered> },
-    /// Records left out between the task and the tail.
-    Gap,
     /// Claude Code's "[Request interrupted by user…]" line: the user stopped the agent's turn.
     Interrupted,
     /// Claude Code compacted the conversation here: the agent goes on from a summary of the turns above.
@@ -664,7 +655,7 @@ enum Kind {
 
 impl Entry {
     /// The entry as plain text, for what the chat's Claude reads (chat.rs): who said what, and each tool call's name
-    /// and argument. None for the markers (gap, interrupted, compacted).
+    /// and argument. None for the markers (interrupted, compacted).
     fn plain(&self) -> Option<String> {
         match &self.kind {
             Kind::Task { text, auto } | Kind::Message { text, auto } => Some(format!("{}: {text}", if *auto { "Harness" } else { "User" })),
@@ -673,7 +664,7 @@ impl Entry {
             Kind::Answered { questions } => {
                 Some(questions.iter().map(|q| format!("Asked: {}\nAnswer: {}", q.question, q.answer)).collect::<Vec<_>>().join("\n"))
             }
-            Kind::Gap | Kind::Interrupted | Kind::Compacted => None,
+            Kind::Interrupted | Kind::Compacted => None,
         }
     }
 }
@@ -691,9 +682,6 @@ struct Answered {
     answer: String,
 }
 
-/// What an agent was asked, what it said and the tools it called, from the transcript at
-/// `<session's projects/ child>/<transcript>.jsonl`: its task, then the end of the transcript.
-/// `running`: the shell command the agent's tmux pane shows running, added as its last call until the transcript has it.
 /// Log entries for messages Claude Code sent that Harness has no reading for, each shown as its raw JSON.
 pub fn raw_entries(values: &[Value]) -> Vec<Entry> {
     values
@@ -703,75 +691,251 @@ pub fn raw_entries(values: &[Value]) -> Vec<Entry> {
         .collect()
 }
 
-pub fn transcript_log(claude: &Path, session_id: &str, transcript: &str, running: Option<&str>) -> Result<Vec<Entry>, String> {
+/// Which part of a transcript `transcript_log` reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cursor {
+    /// The last `PAGE_MESSAGES` messages, for a log being opened.
+    Open,
+    /// The `PAGE_MESSAGES` messages before this byte offset, a page's `start`: scrolling up.
+    Before(u64),
+    /// The whole lines written from this byte offset, a page's `end`, on: the once-a-second refresh.
+    After(u64),
+}
+
+/// One read of an agent's log: its entries and the byte offsets of the slice of the transcript they come from.
+/// `start` 0 is the start of the transcript; `end` is where the next refresh reads on from.
+#[derive(Default, Serialize)]
+pub struct LogPage {
+    pub entries: Vec<Entry>,
+    pub start: u64,
+    pub end: u64,
+}
+
+/// The messages a page of the log holds: what the user, the agent or Harness wrote. Tool calls do not count; those
+/// made between the messages come with them.
+const PAGE_MESSAGES: usize = 30;
+
+/// What an agent was asked, what it said and the tools it called, from the slice of the transcript at
+/// `<session's projects/ child>/<transcript>.jsonl` that `cursor` picks. A tool result whose call is in an earlier slice
+/// comes back as the call's entry, under the call's key, so the page can put it in place of the one it has.
+pub fn transcript_log(claude: &Path, session_id: &str, transcript: &str, cursor: Cursor) -> Result<LogPage, String> {
     // Both come from the front end; keep them to plain names so the path stays inside projects/.
     if !safe_name(session_id) || !safe_name(transcript) {
         return Err("Not a transcript name.".into());
     }
     let Some(dir) = project_dir(claude, session_id) else {
         // A queue worker's conversation, started with `--session-id`, has no file until Claude Code writes its first message.
-        return if transcript == session_id { Ok(Vec::new()) } else { Err("The session's transcripts were not found.".into()) };
+        return if transcript == session_id { Ok(LogPage::default()) } else { Err("The session's transcripts were not found.".into()) };
     };
     let path = dir.join(format!("{transcript}.jsonl"));
-    let lines = read_tail(&path).ok_or("The transcript could not be read.")?;
+    let mut file = std::fs::File::open(&path).map_err(|_| "The transcript could not be read.")?;
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    let (lines, start, end) = match cursor {
+        // A transcript shorter than the page has read was written again: open it afresh.
+        Cursor::After(after) if after <= len => read_page_after(&path, after),
+        Cursor::Before(before) => read_page_back(&mut file, before.min(len)),
+        _ => read_page_back(&mut file, len),
+    };
     // Sidechain lines are another agent's.
-    let ours = |v: &Value| v["isSidechain"] != true;
-    let mut out = restore_lost_task(&path, &lines, &ours);
-    // Tool result records by call id.
-    let results: HashMap<&str, &Value> =
-        lines.iter().filter_map(|v| Some((v["message"]["content"][0]["tool_use_id"].as_str()?, v))).collect();
-    for v in lines.iter().filter(|v| ours(v)) {
-        out.extend(log_lines(v, &results));
+    let lines: Vec<Value> = lines.into_iter().filter(|v| v["isSidechain"] != true).collect();
+    let (calls, results) = late_records(&mut file, cursor, &lines, start, end);
+    let found: HashMap<&str, &Value> = lines.iter().chain(&results).filter_map(|v| Some((v["message"]["content"][0]["tool_use_id"].as_str()?, v))).collect();
+    let mut entries: Vec<Entry> = calls.iter().chain(&lines).flat_map(|v| log_lines(v, &found)).collect();
+    if start == 0 {
+        mark_task(&mut entries);
     }
-    if let Some(command) = running {
-        push_running_command(&mut out, command);
-    }
-    keep_last_result(&mut out);
-    Ok(out)
+    Ok(LogPage { entries, start, end })
 }
 
-/// The agent's task, read from the head of the transcript at `path`, and a gap entry, when the tail `lines` no longer holds it.
-fn restore_lost_task(path: &Path, lines: &[Value], ours: &dyn Fn(&Value) -> bool) -> Vec<Entry> {
-    let mut out = Vec::new();
-    // shortcut: assumes the task is within the first 64 KiB, as it is (at about 11 KiB) today.
-    let none = HashMap::new();
-    let task = read_head(path).and_then(|mut h| h.find(|v| v["type"] == "user" && ours(v) && !log_lines(v, &none).is_empty()));
-    if let Some(task) = task.filter(|t| !lines.iter().any(|v| v["uuid"] == t["uuid"])) {
-        out.extend(log_lines(&task, &none).into_iter().map(|mut e| {
-            if let Kind::Message { text, auto } = e.kind {
-                e.kind = Kind::Task { text, auto };
+/// The records outside the slice `start..end` of `file` that `lines`, read from it for `cursor`, needs: for a refresh,
+/// the calls of the results it holds; for an earlier page, the results of the calls it holds, which the page after it
+/// may hold. Calls first, then results.
+fn late_records(file: &mut std::fs::File, cursor: Cursor, lines: &[Value], start: u64, end: u64) -> (Vec<Value>, Vec<Value>) {
+    match cursor {
+        Cursor::After(_) => (find_records(LinesBack::new(file, start).map(|(_, l)| l), orphan_results(lines), call_ids), Vec::new()),
+        Cursor::Before(_) => (Vec::new(), find_records(lines_from(file, end), unanswered_calls(lines), result_id)),
+        Cursor::Open => (Vec::new(), Vec::new()),
+    }
+}
+
+/// The first message of a transcript is the agent's task.
+fn mark_task(entries: &mut [Entry]) {
+    let Some(first) = entries.iter_mut().find(|e| matches!(e.kind, Kind::Message { .. })) else { return };
+    let Kind::Message { text, auto } = &mut first.kind else { return };
+    let (text, auto) = (std::mem::take(text), *auto);
+    first.kind = Kind::Task { text, auto };
+}
+
+/// The JSON lines of the page that ends at byte `from` of `file`, with the offsets it starts and ends at. Read back
+/// line by line until it holds `PAGE_MESSAGES` messages; it starts at the line of the oldest of them, or at the start
+/// of the file when no message comes before that line. A line `from` cuts short, still being written, is left out.
+fn read_page_back(file: &mut std::fs::File, from: u64) -> (Vec<Value>, u64, u64) {
+    let mut back = LinesBack::new(file, from);
+    // The cut-off line `from` ends in, empty when it ends a line.
+    let end = back.next().map_or(0, |(at, _)| at);
+    let mut read: Vec<(u64, Option<Value>)> = Vec::new();
+    let mut messages = 0;
+    // The lines read when the page first held enough messages.
+    let mut full = None;
+    for (at, line) in back {
+        let v = serde_json::from_slice::<Value>(&line).ok();
+        let count = v.as_ref().map_or(0, count_messages);
+        if let Some(full) = full.filter(|_| count > 0) {
+            // An older message: the page starts at the line of its own oldest one.
+            read.truncate(full);
+            let start = read.last().map_or(end, |(at, _)| *at);
+            return (oldest_first(read), start, end);
+        }
+        read.push((at, v));
+        messages += count;
+        if messages >= PAGE_MESSAGES && full.is_none() {
+            full = Some(read.len());
+        }
+    }
+    // No message before these: the page reaches back to the start of the transcript.
+    (oldest_first(read), 0, end)
+}
+
+/// The records among lines `read` newest first, oldest first; lines that are not JSON are left out.
+fn oldest_first(read: Vec<(u64, Option<Value>)>) -> Vec<Value> {
+    read.into_iter().rev().filter_map(|(_, v)| v).collect()
+}
+
+/// The messages in record `v`: the entries of the user's, the agent's or Harness's text it gives.
+fn count_messages(v: &Value) -> usize {
+    if v["isSidechain"] == true {
+        return 0;
+    }
+    log_lines(v, &HashMap::new()).iter().filter(|e| matches!(e.kind, Kind::Task { .. } | Kind::Message { .. } | Kind::Text { .. })).count()
+}
+
+/// The whole JSON lines of the transcript at `path` from byte `from` on, with the offsets they start and end at. A last
+/// line without its newline is still being written: it is left for the next read.
+fn read_page_after(path: &Path, from: u64) -> (Vec<Value>, u64, u64) {
+    let mut scan = NewLines { offset: from, lines: Vec::new() };
+    scan_new_lines(path, &mut scan);
+    (scan.lines, from, scan.offset)
+}
+
+/// The lines a refresh of the log reads, as `scan_new_lines` reads them.
+#[derive(Default)]
+struct NewLines {
+    offset: u64,
+    lines: Vec<Value>,
+}
+
+impl LineScan for NewLines {
+    fn offset(&mut self) -> &mut u64 {
+        &mut self.offset
+    }
+
+    fn note(&mut self, text: &str) {
+        self.lines.extend(serde_json::from_str::<Value>(text).ok());
+    }
+}
+
+/// The tool calls in `lines`, by id, whose results `lines` does not hold.
+fn unanswered_calls(lines: &[Value]) -> HashSet<String> {
+    let answered: HashSet<String> = lines.iter().flat_map(result_id).collect();
+    lines.iter().flat_map(call_ids).filter(|id| !answered.contains(id)).collect()
+}
+
+/// The tool results in `lines`, by their calls' ids, whose calls `lines` does not hold.
+fn orphan_results(lines: &[Value]) -> HashSet<String> {
+    let called: HashSet<String> = lines.iter().flat_map(call_ids).collect();
+    lines.iter().flat_map(result_id).filter(|id| !called.contains(id)).collect()
+}
+
+/// The ids of the tool calls in record `v`.
+fn call_ids(v: &Value) -> Vec<String> {
+    let blocks = v["message"]["content"].as_array().into_iter().flatten().filter(|b| v["type"] == "assistant" && b["type"] == "tool_use");
+    blocks.filter_map(|b| b["id"].as_str().map(String::from)).collect()
+}
+
+/// The id of the call whose result record `v` holds; none for other records.
+fn result_id(v: &Value) -> Vec<String> {
+    v["message"]["content"][0]["tool_use_id"].as_str().map(String::from).into_iter().collect()
+}
+
+/// The records among `lines` that hold the calls or results `ids` names, as `holds` reads a record's ids; reading stops
+/// once each id is found, or after `MAX_WINDOW_BYTES`.
+fn find_records(lines: impl Iterator<Item = Vec<u8>>, mut ids: HashSet<String>, holds: fn(&Value) -> Vec<String>) -> Vec<Value> {
+    let mut found = Vec::new();
+    let mut read = 0;
+    for line in lines {
+        if ids.is_empty() || read > MAX_WINDOW_BYTES {
+            break;
+        }
+        read += line.len() as u64;
+        // Only a line that names an id is parsed.
+        let text = String::from_utf8_lossy(&line);
+        if !ids.iter().any(|id| text.contains(id.as_str())) {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        let wanted = ids.len();
+        for id in holds(&v) {
+            ids.remove(&id);
+        }
+        if ids.len() < wanted {
+            found.push(v);
+        }
+    }
+    found
+}
+
+/// The lines of `file` from byte `from` on, read as they are wanted.
+fn lines_from(file: &mut std::fs::File, from: u64) -> impl Iterator<Item = Vec<u8>> + '_ {
+    let at = file.seek(SeekFrom::Start(from)).is_ok();
+    at.then(|| BufReader::new(file).split(b'\n').map_while(Result::ok)).into_iter().flatten()
+}
+
+/// The bytes `LinesBack` reads at a time.
+const BACK_CHUNK: u64 = 64 * 1024;
+
+/// The lines of a file before a byte offset, newest first, each with the offset it starts at. The first is the part
+/// of a line before the offset: empty when the offset starts a line.
+struct LinesBack<'a> {
+    file: &'a mut std::fs::File,
+    /// Where `buf` starts in the file.
+    pos: u64,
+    /// The bytes from `pos` up to the end of the next line, without its newline.
+    buf: Vec<u8>,
+    done: bool,
+}
+
+impl<'a> LinesBack<'a> {
+    fn new(file: &'a mut std::fs::File, from: u64) -> Self {
+        LinesBack { file, pos: from, buf: Vec::new(), done: false }
+    }
+}
+
+impl Iterator for LinesBack<'_> {
+    type Item = (u64, Vec<u8>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while !self.done {
+            if let Some(i) = self.buf.iter().rposition(|&b| b == b'\n') {
+                let line = self.buf.split_off(i + 1);
+                self.buf.truncate(i);
+                return Some((self.pos + i as u64 + 1, line));
             }
-            e
-        }));
-        out.push(Entry { key: "gap".into(), time: None, kind: Kind::Gap });
+            if self.pos == 0 {
+                self.done = true;
+                return Some((0, std::mem::take(&mut self.buf)));
+            }
+            let n = self.pos.min(BACK_CHUNK);
+            let mut chunk = vec![0; n as usize];
+            self.pos -= n;
+            if self.file.seek(SeekFrom::Start(self.pos)).and_then(|_| self.file.read_exact(&mut chunk)).is_err() {
+                self.done = true;
+                return None;
+            }
+            chunk.append(&mut self.buf);
+            self.buf = chunk;
+        }
+        None
     }
-    out
-}
-
-/// Adds the Bash `command` the pane shows running as the last call, until the transcript has it.
-fn push_running_command(out: &mut Vec<Entry>, command: &str) {
-    // Claude Code writes a call to the transcript up to seconds after it starts, so a short one would show only once done.
-    let last_call = out.iter().rev().find_map(|e| match &e.kind {
-        Kind::Tool { name, arg, result, .. } => Some((name == "Bash", arg.as_str(), result.is_none())),
-        _ => None,
-    });
-    let shown = command.trim_end_matches('…');
-    // Not when the transcript has a call still running, or the pane still shows the one just finished.
-    if !last_call.is_some_and(|(bash, arg, open)| open || bash && arg.starts_with(shown)) {
-        let kind = Kind::Tool { name: "Bash".into(), arg: command.into(), diff: None, result: None };
-        out.push(Entry { key: format!("running:{command}"), time: None, kind });
-    }
-}
-
-/// Clears every tool result but the last.
-fn keep_last_result(out: &mut [Entry]) {
-    // The log is polled every second, often over a phone's connection, and only the last response is shown.
-    let mut tools = out.iter_mut().rev().filter_map(|e| match &mut e.kind {
-        Kind::Tool { result, .. } => Some(result),
-        _ => None,
-    });
-    tools.next();
-    tools.for_each(|r| *r = None);
 }
 
 fn safe_name(s: &str) -> bool {
@@ -1002,8 +1166,6 @@ fn show_call(v: &Value, b: &Value, record: Option<&Value>, key: String) -> Optio
     // Claude Code's record of what the call did, beside the result the model was given.
     let result = record.map(|r| &r["toolUseResult"]);
     let diff = diff(b, result);
-    // Entries are drawn once per key, so the result's patch replacing the fallback needs a new one.
-    let key = if diff.is_some() && result.is_some() { format!("{key}:done") } else { key };
     let arg = show_argument(v, &b["input"]);
     let result = record.map(|r| tool_output(&r["message"]["content"][0]["content"]));
     Some((key, Kind::Tool { name: b["name"].as_str()?.to_string(), arg, diff, result }))
