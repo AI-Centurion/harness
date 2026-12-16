@@ -777,3 +777,23 @@ button.chat-forward {
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
   }
 }
+
+/* The people to invite: a box of fixed height that scrolls, so the dialog does not grow with their number. */
+.invite .invite-people {
+  height: 18rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* The search box stretches; the Online-only switch sits on its right. */
+.invite .invite-search input[type="search"] {
+  flex: 1;
+}
+
+/* A column of its own, empty for people who are offline, so the buttons line up. */
+.invite .presence {
+  flex: none;
+  width: 4.5rem;
+}
