@@ -51,6 +51,7 @@ const DETACHED: &str = prompts::text(include_str!("../../prompts/briefs/detached
 const CHECKS: &str = prompts::text(include_str!("../../prompts/briefs/checks.md"));
 const CONFLICT: &str = prompts::text(include_str!("../../prompts/briefs/conflict.md"));
 const CONFLICTS: &str = prompts::text(include_str!("../../prompts/briefs/conflicts.md"));
+const CONFLICT_MERGE: &str = prompts::text(include_str!("../../prompts/briefs/conflict-merge.md"));
 const CHANGE: &str = prompts::text(include_str!("../../prompts/briefs/change.md"));
 const CHANGE_SAME_PR: &str = prompts::text(include_str!("../../prompts/briefs/change-same-pr.md"));
 const DEKLONK: &str = prompts::text(include_str!("../../prompts/briefs/deklonk.md"));
@@ -69,11 +70,12 @@ fn checks_brief(number: i64, title: &str, branch: &str, failing: &str) -> String
 /// What a `conflict` item's worker does to resolve the conflicts of the pull requests `prs` with their base branches
 /// (each one's `note`, when known), one after another, each in its own working tree (`worktree`) or, with none, in the
 /// worker's, which has the first such one's branch checked out detached. One pull request with no tree of its own gets
-/// a one-line brief: the worker's message names its branch and tree.
+/// a one-line brief: the worker's message names its branch and tree. Each brief has the worker merge each pull request
+/// once its checks pass, before the next, except one that waits for the user.
 fn conflict_brief(prs: &[db::MergedPr]) -> String {
     if let [pr] = prs {
         if pr.worktree.is_none() {
-            return prompts::fill(CONFLICT, &[("number", &pr.number.to_string())]);
+            return prompts::fill(CONFLICT, &[("number", &pr.number.to_string()), ("waits", waits(pr)), ("merge", CONFLICT_MERGE)]);
         }
     }
     let list: String = prs
@@ -81,12 +83,18 @@ fn conflict_brief(prs: &[db::MergedPr]) -> String {
         .map(|pr| {
             let tree = pr.worktree.as_ref().map_or("your working tree".to_string(), |w| format!("its own working tree `{w}`"));
             let base = if pr.note.is_empty() { String::new() } else { format!(", base branch `{}`", pr.note) };
-            format!("- #{} ({}): branch `{}`{base}, in {tree}\n", pr.number, pr.title, pr.branch)
+            format!("- #{} ({}): branch `{}`{base}, in {tree}{}\n", pr.number, pr.title, pr.branch, waits(pr))
         })
         .collect();
     let number = prs.first().map_or(String::new(), |pr| pr.number.to_string());
     let shared = prs.iter().find(|pr| pr.worktree.is_none()).map_or(String::new(), |pr| detached(&pr.branch));
-    prompts::fill(CONFLICTS, &[("list", &list), ("number", &number), ("detached", &shared)])
+    prompts::fill(CONFLICTS, &[("list", &list), ("number", &number), ("detached", &shared), ("merge", CONFLICT_MERGE)])
+}
+
+/// What follows conflict pull request `pr` where a brief or message names it: that it is not to be merged, when its item
+/// waits for the user; else nothing.
+fn waits(pr: &db::MergedPr) -> &'static str {
+    if pr.waits_for_user { "; it waits for the user: do not merge it" } else { "" }
 }
 
 /// What the item's worker does to make the change `instruction` on pull request `number`: it goes on the same pull request.
@@ -142,10 +150,11 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
     // The working tree is a slot taken when the worker starts (`start_worker`).
-    let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None };
+    let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None, waits_for_user: false };
+    let pr = if kind == "conflict" { conflict_pr(app, &project.id, folder, pr)? } else { pr };
     let (text, md, model) = match kind {
         "conflict" => (
-            prs_text(std::slice::from_ref(&pr)),
+            CONFLICT_TITLE.to_string(),
             conflict_brief(std::slice::from_ref(&pr)),
             // Opus, not sonnet: a conflict is resolved by reading what both sides meant.
             "opus",
@@ -158,11 +167,12 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
         "deklonk" => (format!("Run /harness:deklonk on pull request #{number}: {title}"), deklonk_brief(number, title, branch), "opus"),
         _ => return Err(format!("No item is added for {kind}.")),
     };
+    // Only a conflict item lists its pull requests apart from its title; the others describe themselves in their text.
+    let description = if kind == "conflict" { prs_description(std::slice::from_ref(&pr)) } else { text.clone() };
     // A change is follow-up work in the user's words, and a deklonk item needs a model picked for the code it cleans, so a
     // triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and are queued as written.
     // A deklonk the user asked for runs Harness's brief on Opus as written.
     let triager = (matches!(kind, "change" | "deklonk") && !manual).then(|| uuid::Uuid::new_v4().to_string());
-    let pr = if kind == "conflict" { db::MergedPr { worktree: joining_tree(app, &project.id, folder, &pr)?, ..pr } } else { pr };
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
         let taken = taken_by(&items, kind, folder, number, branch);
@@ -190,6 +200,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
             position: at,
             kind,
             text: &text,
+            description: &description,
             model,
             branch: Some(branch),
             worktree: None,
@@ -256,22 +267,29 @@ fn open_conflict<'a>(items: &'a [QueueItem], folder: &str) -> Option<&'a QueueIt
         .or_else(|| conflicts().find(|i| i.state == "queued" && i.worker_pane.is_none()))
 }
 
-/// Pull request `pr` joins the conflict item of `folder` among `items` (`open_conflict`): its text and pull requests
-/// list it. A running worker is told about it, and goes back to work if it had reported done. Returns the item's id
+/// Pull request `pr` joins the conflict item of `folder` among `items` (`open_conflict`): its description and pull
+/// requests list it. A running worker is told about it, and goes back to work if it had reported done. Returns the item's id
 /// and its new brief; None when there is no such item, or its worker started or closed in between, and the pull
 /// request gets an item of its own.
 fn join_conflict(c: &rusqlite::Connection, items: &[QueueItem], folder: &str, pr: &db::MergedPr) -> Result<Option<(i64, String)>, String> {
     let Some(item) = open_conflict(items, folder) else { return Ok(None) };
     let prs = [item.merged_prs.as_slice(), std::slice::from_ref(pr)].concat();
-    let text = prs_text(&prs);
+    let description = prs_description(&prs);
     if item.worker_pane.is_none() {
-        return Ok(db::update_merged_item(c, item.id, &text, &prs)?.then(|| (item.id, conflict_brief(&prs))));
+        return Ok(db::update_merged_item(c, item.id, CONFLICT_TITLE, &description, &prs)?.then(|| (item.id, conflict_brief(&prs))));
     }
-    if !db::update_started_merged_item(c, item.id, &text, &prs)? {
+    if !db::update_started_merged_item(c, item.id, CONFLICT_TITLE, &description, &prs)? {
         return Ok(None);
     }
     db::add_pending_message(c, item.id, &conflict_joined(pr, item.pr_number.unwrap_or(pr.number)), true)?;
     Ok(Some((item.id, conflict_brief(&prs))))
+}
+
+/// Conflicting pull request `pr` in `folder` of project `project`, with what its worker needs to know: its working tree
+/// when it joins a running worker (`joining_tree`), and whether the item that opened it waits for the user to merge.
+fn conflict_pr(app: &AppHandle, project: &str, folder: &str, pr: db::MergedPr) -> Result<db::MergedPr, String> {
+    let waits_for_user = with_db(&app.state::<Db>(), |c| db::pr_waits_for_user(c, folder, pr.number))?;
+    Ok(db::MergedPr { worktree: joining_tree(app, project, folder, &pr)?, waits_for_user, ..pr })
 }
 
 /// The working tree of pull request `pr` (`pr_tree`) when it is to join the conflict item in `folder` of project
@@ -297,15 +315,18 @@ fn conflict_joined(pr: &db::MergedPr, first: i64) -> String {
     let base = if pr.note.is_empty() { String::new() } else { format!(", base branch `{}`", pr.note) };
     let number = pr.number.to_string();
     let first = first.to_string();
-    prompts::fill(CONFLICT_JOINED, &[("number", &number), ("title", &pr.title), ("branch", &pr.branch), ("base", &base), ("tree", &tree), ("first", &first)])
+    prompts::fill(CONFLICT_JOINED, &[("number", &number), ("title", &pr.title), ("branch", &pr.branch), ("base", &base), ("tree", &tree), ("waits", waits(pr)), ("first", &first)])
 }
 
-/// The text of a `conflict` item resolving the conflicts of `prs`.
-fn prs_text(prs: &[db::MergedPr]) -> String {
+/// The title of every `conflict` item, whatever pull requests it covers.
+const CONFLICT_TITLE: &str = "Resolve conflicts";
+
+/// The description of a `conflict` item resolving the conflicts of `prs`: their numbers and titles on one line.
+fn prs_description(prs: &[db::MergedPr]) -> String {
     match prs {
-        [pr] => format!("Resolve the conflicts of pull request #{}: {}", pr.number, pr.title),
+        [pr] => format!("Pull request #{}: {}", pr.number, pr.title),
         _ => format!(
-            "Resolve the conflicts of pull requests {}: {}",
+            "Pull requests {}: {}",
             prs.iter().map(|p| format!("#{}", p.number)).collect::<Vec<_>>().join(", "),
             prs.iter().map(|p| p.title.as_str()).collect::<Vec<_>>().join("; ")
         ),
@@ -1910,7 +1931,7 @@ fn own_trees(app: &AppHandle, item: &QueueItem, folder: &str) -> Result<Vec<db::
     for pr in &mut prs {
         pr.worktree = pr_tree(app, folder, pr, item.id)?;
     }
-    with_db(&db, |c| db::update_merged_item(c, item.id, &item.text, &prs))?;
+    with_db(&db, |c| db::update_merged_item(c, item.id, &item.text, item.description.as_deref().unwrap_or(&item.text), &prs))?;
     std::fs::write(brief_path(app, item.id)?, conflict_brief(&prs)).map_err(|e| format!("Could not save the ticket: {e}"))?;
     Ok(prs)
 }

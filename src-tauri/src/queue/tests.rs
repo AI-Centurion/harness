@@ -1,4 +1,4 @@
-use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, open_conflict, join_conflict, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_description, CONFLICT_TITLE, open_conflict, join_conflict, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -607,7 +607,7 @@ fn finishing_items_go_below_the_front_run_and_above_the_rest() {
 }
 
 fn merged(number: i64, branch: &str) -> db::MergedPr {
-    db::MergedPr { number, title: format!("Title {number}"), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None }
+    db::MergedPr { number, title: format!("Title {number}"), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None, waits_for_user: false }
 }
 
 fn conflicting(number: i64, branch: &str) -> db::MergedPr {
@@ -645,8 +645,8 @@ fn one_conflict_item_takes_new_conflicts_per_repository() {
 fn conflict_db(state: &str, pane: Option<&str>) -> (rusqlite::Connection, i64, Vec<QueueItem>) {
     let (c, p) = projects_db(&["A"]);
     let first = conflicting(1, "b1");
-    let text = prs_text(std::slice::from_ref(&first));
-    let n = db::NewFinishing { project: &p[0], position: 1, kind: "conflict", text: &text, model: "opus", branch: Some("b1"), worktree: None, number: 1, folder: "/r", triager: None, merged: Some(&first) };
+    let description = prs_description(std::slice::from_ref(&first));
+    let n = db::NewFinishing { project: &p[0], position: 1, kind: "conflict", text: CONFLICT_TITLE, description: &description, model: "opus", branch: Some("b1"), worktree: None, number: 1, folder: "/r", triager: None, merged: Some(&first) };
     let id = db::add_finishing_item(&c, &n).unwrap();
     c.execute("UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1", rusqlite::params![id, state, pane]).unwrap();
     let items = db::queue_items(&c, &p[0]).unwrap();
@@ -661,7 +661,7 @@ fn a_new_conflict_joins_the_item_whose_agent_is_running_and_the_agent_is_told() 
     assert_eq!(joined, id);
     let item = db::queue_item(&c, id).unwrap();
     assert_eq!(item.merged_prs.iter().map(|p| p.number).collect::<Vec<_>>(), [1, 2]);
-    assert_eq!(item.text, "Resolve the conflicts of pull requests #1, #2: Title 1; Title 2");
+    assert_eq!((item.text.as_str(), item.description.as_deref()), (CONFLICT_TITLE, Some("Pull requests #1, #2: Title 1; Title 2")));
     assert_eq!(item.state, "working");
     assert!(brief.contains("- #1 (Title 1)") && brief.contains("- #2 (Title 2): branch `b2`, base branch `main`, in its own working tree `/w2`"), "{brief}");
     let told = db::pending_messages(&c).unwrap();
@@ -695,7 +695,7 @@ fn the_joined_message_leaves_out_a_base_branch_it_does_not_know_and_names_the_it
 fn a_conflict_joins_the_running_item_before_a_queued_one() {
     let (c, running, _) = conflict_db("working", Some("%1"));
     let p = db::queue_item(&c, running).unwrap().project_id;
-    let queued = db::NewFinishing { project: &p, position: 1, kind: "conflict", text: "t", model: "opus", branch: Some("b3"), worktree: None, number: 3, folder: "/r", triager: None, merged: Some(&conflicting(3, "b3")) };
+    let queued = db::NewFinishing { project: &p, position: 1, kind: "conflict", text: "t", description: "t", model: "opus", branch: Some("b3"), worktree: None, number: 3, folder: "/r", triager: None, merged: Some(&conflicting(3, "b3")) };
     let queued = db::add_finishing_item(&c, &queued).unwrap();
     let items = db::queue_items(&c, &p).unwrap();
     assert_eq!(join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap().map(|j| j.0), Some(running));
@@ -745,8 +745,9 @@ fn a_combined_conflict_item_names_each_pull_request() {
     // The Resolve conflicts button sends no base branch when GitHub's list lacks it.
     let unknown = [prs[0].clone(), db::MergedPr { note: String::new(), ..prs[1].clone() }];
     assert!(conflict_brief(&unknown).contains("- #329 (Title 329): branch `feat-b`, in your working tree"));
-    assert_eq!(prs_text(&prs), "Resolve the conflicts of pull requests #328, #329: Title 328; Title 329");
-    assert_eq!(prs_text(&prs[..1]), "Resolve the conflicts of pull request #328: Title 328");
+    assert_eq!(CONFLICT_TITLE, "Resolve conflicts");
+    assert_eq!(prs_description(&prs), "Pull requests #328, #329: Title 328; Title 329");
+    assert_eq!(prs_description(&prs[..1]), "Pull request #328: Title 328");
     let combined = QueueItem { kind: Some("conflict".into()), pr_number: Some(328), pr_folder: Some("/repo".into()), merged_prs: prs.to_vec(), ..item(1, "p", "queued") };
     assert!(covers(&combined, "/repo", 329));
 }
@@ -783,7 +784,8 @@ fn only_a_conflict_item_for_the_pull_request_takes_a_conflict() {
     assert_eq!(super::taken_by(&both, "conflict", "/repo", 7, "feat-a").map(|i| i.id), Some(2));
     assert!(super::taken_by(&both, "conflict", "/repo", 8, "feat-b").is_none());
     assert!(super::taken_by(&both, "change", "/repo", 7, "feat-a").is_none());
-    assert!(super::conflict_brief(&[conflicting(7, "feat-a")]).trim_end().ends_with("## Approach\nResolve the conflicts in pull request #7."));
+    let brief = super::conflict_brief(&[conflicting(7, "feat-a")]);
+    assert!(brief.contains("## Approach\nResolve the conflicts in pull request #7.\n\nAfter you push") && brief.trim_end().ends_with("Then go on to the next."), "{brief}");
 }
 
 #[test]
@@ -1637,4 +1639,41 @@ fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_
     assert!(json_asking(true, true, true), "an open request beside an AskUserQuestion");
     assert!(!json_asking(true, true, false), "an AskUserQuestion with no open request");
     assert!(!json_asking(false, false, false), "nothing to answer");
+}
+
+#[test]
+fn a_conflict_brief_merges_each_pull_request_once_its_checks_pass_before_the_next() {
+    let prs = [conflicting(1, "b1"), db::MergedPr { waits_for_user: true, ..conflicting(2, "b2") }];
+    let brief = conflict_brief(&prs);
+    assert!(brief.contains("gh pr checks <number> --watch") && brief.contains("gh pr merge <number> --squash --match-head-commit"), "{brief}");
+    assert!(brief.contains("before you go on to the next"), "{brief}");
+    // One whose item waits for the user is left open for them.
+    assert!(brief.contains("- #1 (Title 1): branch `b1`, base branch `main`, in your working tree\n"), "{brief}");
+    assert!(brief.contains("- #2 (Title 2): branch `b2`, base branch `main`, in your working tree; it waits for the user: do not merge it\n"), "{brief}");
+    // A brief for one pull request says the same.
+    let one = conflict_brief(&prs[..1]);
+    assert!(one.contains("Resolve the conflicts in pull request #1.\n") && one.contains("gh pr merge <number>"), "{one}");
+    assert!(conflict_brief(&prs[1..]).contains("pull request #2; it waits for the user: do not merge it."));
+}
+
+#[test]
+fn the_joined_message_says_to_merge_it_unless_it_waits_for_the_user() {
+    let (c, _, items) = conflict_db("working", Some("%1"));
+    join_conflict(&c, &items, "/r", &conflicting(2, "b2")).unwrap();
+    let text = &db::pending_messages(&c).unwrap()[0].text;
+    assert!(text.contains("merge it once its checks pass") && !text.contains("waits for the user"), "{text}");
+    let (c, _, items) = conflict_db("working", Some("%1"));
+    join_conflict(&c, &items, "/r", &db::MergedPr { waits_for_user: true, ..conflicting(2, "b2") }).unwrap();
+    let text = &db::pending_messages(&c).unwrap()[0].text;
+    assert!(text.contains("it waits for the user: do not merge it"), "{text}");
+}
+
+#[test]
+fn a_saved_pull_request_that_does_not_wait_for_the_user_saves_no_flag() {
+    let json = serde_json::to_string(&conflicting(1, "b1")).unwrap();
+    assert!(!json.contains("waits_for_user"), "{json}");
+    let back: db::MergedPr = serde_json::from_str(&json).unwrap();
+    assert!(!back.waits_for_user);
+    let waits = serde_json::to_string(&db::MergedPr { waits_for_user: true, ..conflicting(1, "b1") }).unwrap();
+    assert!(serde_json::from_str::<db::MergedPr>(&waits).unwrap().waits_for_user);
 }
