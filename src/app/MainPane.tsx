@@ -11,7 +11,7 @@ import { Setup } from "../settings";
 import { PhoneWelcome } from "../phone";
 import { ArchivedItemView, MetricsPane } from "../metrics";
 import { BriefView, TALK_HINT } from "../queue";
-import { AddContextsDialog, ArchiveDialog, CloudDialog, ConnectDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../dialogs";
+import { AddContextsDialog, ArchiveDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../dialogs";
 import { ArtifactView, FileView } from "../files";
 import { isReadOnly, useMe } from "../sharing";
 import { ReadOnlyChip } from "../readonly";
@@ -248,7 +248,7 @@ function AskMenu({ production, busy, onToggleProduction }: Pick<AskProps, "produ
 }
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addContexts, startCloud, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
   chatButton?: ReactNode;
   // An invited guest's way to the chat, where they pick a project, when no project is shown.
@@ -286,11 +286,9 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
   setDialog: Setter<Open["dialog"]>;
   dialogProject: Project | undefined;
   closeDialog: () => void;
-  sessions: Session[];
   mutate: Mutate;
   load: S["load"];
   addContexts: (p: Project, items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
-  startCloud: (p: Project, path: string, text: string) => Promise<string | null>;
   deleteProject: (id: string) => Promise<string | null>;
   adds: Adds;
   assistant: string | null;
@@ -386,10 +384,6 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
           <p className="muted">This project is empty.</p>
           <div>
             <button onClick={() => a.onAddContexts()}>Add a repository or local folder…</button>
-          </div>
-          <div>
-            <button onClick={a.onConnect}>Add Remote Control session…</button>
-            <button onClick={a.onAddCloud}>Add Claude cloud session…</button>
           </div>
         </div>
       );
@@ -493,16 +487,6 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
           {chatButton}
           {queueOpenButton}
         </div>
-        {dialog?.kind === "connect" && dialogProject && (
-          <ConnectDialog
-            sessions={sessions.filter((s): s is Session & { bridgeSessionId: string } => !!s.bridgeSessionId)}
-            linked={dialogProject.session_ids}
-            onToggle={(sessionId, connected) =>
-              mutate("set_project_session", { id: dialogProject.id, sessionId, connected })
-            }
-            onClose={closeDialog}
-          />
-        )}
         <ColdDialog />
         <SecretDialog />
         {isRemote && <PhoneWelcome />}
@@ -526,14 +510,6 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
                 return String(e);
               }
             }}
-            onClose={closeDialog}
-          />
-        )}
-        {dialog?.kind === "cloud" && dialogProject && (
-          <CloudDialog
-            project={dialogProject.id}
-            projectContexts={dialogProject.project_contexts}
-            onStart={(path, text) => startCloud(dialogProject, path, text)}
             onClose={closeDialog}
           />
         )}
