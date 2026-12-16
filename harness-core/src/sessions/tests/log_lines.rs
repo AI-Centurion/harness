@@ -189,3 +189,67 @@ fn a_plain_log_has_who_said_what_and_leaves_out_markers_and_untimed_entries() {
     assert_eq!(texts, ["User: fix it", "User: and test it", "Harness: work here", "Harness: checks failed", "Claude: Done.", "Tool: Bash ls", "Asked: Which?\nAnswer: This"]);
     assert_eq!(plain_log(&log)[6].0, "2026-12-14T10:04:00Z");
 }
+
+const SIZE_NOTE: &str = "[Image: original 2880x1800, displayed at 2420x1512. Multiply coordinates by 1.19 to map to original image.]";
+
+fn meta(uuid: &str, content: Value) -> Value {
+    serde_json::json!({"type": "user", "uuid": uuid, "isMeta": true, "timestamp": "2026-01-02T00:00:00Z", "message": {"role": "user", "content": content}})
+}
+
+#[test]
+fn the_size_note_claude_code_writes_after_reading_an_image_is_not_a_message() {
+    let image = serde_json::json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "x"}});
+    let records = [
+        prompt("task", false, "Do the task"),
+        meta("note", SIZE_NOTE.into()),
+        meta("blocks", serde_json::json!([image, {"type": "text", "text": SIZE_NOTE}])),
+    ];
+    let got = log_of("log-image-note-meta", LOG_ID, &records);
+    assert_eq!(got, serde_json::json!([{"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"}]));
+}
+
+#[test]
+fn a_size_note_without_is_meta_is_not_a_message() {
+    let got = log_of("log-image-note", LOG_ID, &[prompt("task", false, "Do the task"), prompt("note", false, SIZE_NOTE)]);
+    assert_eq!(got, serde_json::json!([{"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"}]));
+}
+
+#[test]
+fn claude_codes_other_meta_records_are_not_messages() {
+    let skill = meta("skill", "Base directory for this skill: /x\n\n# Skill".into());
+    let got = log_of("log-meta-skill", LOG_ID, &[prompt("task", false, "Do the task"), skill]);
+    assert_eq!(got, serde_json::json!([{"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"}]));
+}
+
+#[test]
+fn a_prompt_with_an_attached_image_line_is_still_a_message() {
+    let text = "Look at this\n[Image: source: /Users/x/Library/Application Support/dev.harness.desktop/attachments/x.png]";
+    let got = log_of("log-image-prompt", LOG_ID, &[prompt("task", false, "Do the task"), prompt("q", false, text)]);
+    assert_eq!(got, serde_json::json!([
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
+        {"key": "q:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": text},
+    ]));
+}
+
+#[test]
+fn a_message_quoting_a_size_note_is_still_a_message() {
+    for text in [format!("{SIZE_NOTE}\nWhy does the log show this?"), format!("{SIZE_NOTE} why?")] {
+        let got = log_of("log-quoted-note", LOG_ID, &[prompt("task", false, "Do the task"), prompt("q", false, &text)]);
+        assert_eq!(got, serde_json::json!([
+            {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
+            {"key": "q:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": text},
+        ]));
+    }
+}
+
+#[test]
+fn a_picture_pasted_alone_still_shows_its_path() {
+    // Claude Code saves a picture pasted with no text as an image block, then a meta record naming its temp file.
+    let path = "[Image: source: /private/tmp/claude-501/-x/s/images/1.png, original 2132x632, displayed at 2000x593. Multiply coordinates by 1.07 to map to original image.]";
+    let pasted = meta("pasted", serde_json::json!([{"type": "text", "text": path}]));
+    let got = log_of("log-pasted-image", LOG_ID, &[prompt("task", false, "Do the task"), pasted]);
+    assert_eq!(got, serde_json::json!([
+        {"key": "task:0", "time": "2026-01-02T00:00:00Z", "kind": "task", "text": "Do the task"},
+        {"key": "pasted:0", "time": "2026-01-02T00:00:00Z", "kind": "message", "text": path},
+    ]));
+}
