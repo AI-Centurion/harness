@@ -135,7 +135,9 @@ test("the Invite dialog names its chat, and lists the invited with Remove and ev
   expect(screen.getByText("sam@adeptmind.ai")).toBeTruthy();
   expect(screen.queryByText(/sams-mbp/)).toBeNull();
   expect(screen.queryByText("Offline")).toBeNull();
-  expect(screen.getAllByText("Online")).toHaveLength(4);
+  // Only the people still to invite show a presence column; the invited are name badges.
+  expect(screen.getAllByText("Online")).toHaveLength(2);
+  expect(screen.getByText("Daniel").closest("li")!.className).toBe("invite-badge");
 });
 
 test("the Invite dialog shows the chat's address, and Copy link copies it", async () => {
@@ -186,7 +188,7 @@ test("two logins with the same name show as one row, and Invite sends both", asy
   await screen.findByRole("button", { name: "Remove Alex Kim" });
   expect(screen.getAllByRole("listitem").filter((li) => /Alex Kim/i.test(li.textContent ?? ""))).toHaveLength(1);
   expect(calls("invite_people")).toEqual([{ chat: 1, people: [{ login: "a@x.com", name: "Alex Kim" }, { login: "alex@y.com", name: " alex kim " }] }]);
-  expect(screen.getByText("a@x.com, alex@y.com · last seen yesterday")).toBeTruthy();
+  expect(screen.getByText("Alex Kim").closest("li")!.title).toBe("a@x.com, alex@y.com · last seen yesterday");
   fireEvent.click(button("Remove Alex Kim"));
   await screen.findByRole("button", { name: "Invite Alex Kim" });
   expect(calls("remove_invite")).toEqual([{ chat: 1, login: "a@x.com" }, { chat: 1, login: "alex@y.com" }]);
