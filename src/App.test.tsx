@@ -75,6 +75,8 @@ const serve = (b: Backend) =>
         return false;
       case "queue_working_limit":
         return [4, 4];
+      case "queue_full_limits":
+        return { agents: null, wip: null, trees: null };
       case "get_seen":
         return b.seen ?? {};
       case "swept_pull_requests":

@@ -81,9 +81,16 @@
   color: var(--unread);
 }
 
-/* The heading's panda (queue.tsx `DropSection`) follows its label. */
-.queue-section h3 > .sad-panda {
-  margin: 0 0 0 6px;
+/* Next's sad pandas, one per full limit that keeps its items from starting (queue.tsx `LimitPandas`); each badge takes
+   the heading's colour. */
+.queue-pandas {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+.queue-pandas .sad-panda {
+  flex: none;
 }
 
 /* A heading that is a button (Archive, and the others while Archive is open) still reads as a heading. */

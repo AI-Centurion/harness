@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, poll, shown, UNREACHABLE } from "../transport";
-import { type ArchiveTarget, type Asked, hasWorker, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, type Worker } from "../util";
+import { type ArchiveTarget, type Asked, type FullLimits, hasWorker, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, type Worker } from "../util";
 import { queueLayout } from "./usePhoneDrawers";
 import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
@@ -100,8 +100,8 @@ function useSaveOpen({ dialog, settings, pair, newItem, archived, queue }: Open)
 }
 
 // What one load of project `project`'s queue returns: its items, the project ahead of it, every project's items, its
-// pause and its working limit.
-type QueueLoad = [QueueItem[], Ahead | null, QueueItem[], boolean, [number, number]];
+// pause, its working limit and the limits that are full.
+type QueueLoad = [QueueItem[], Ahead | null, QueueItem[], boolean, [number, number], FullLimits];
 
 // Loads project `project`'s queue while the window shows, then every 2 seconds, and again from the start when `reload`
 // changes. `started` numbers each load as it starts; `landed` gets its data and number, `failed` the error's message,
@@ -121,6 +121,7 @@ function usePollQueue(project: string | null, reload: number, on: { started: () 
           poll<QueueItem[]>("list_all_queue"),
           poll<boolean>("queue_paused", { project }),
           poll<[number, number]>("queue_working_limit", { project }),
+          poll<FullLimits>("queue_full_limits", { project }),
         ]);
         if (!stopped) on.landed(data, loadNumber);
       } catch (e) {
@@ -194,6 +195,8 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   const [queueAhead, setQueueAhead] = useState<Ahead | null>(null);
   const [loadedPaused, setLoadedPaused] = useState(false);
   const [loadedLimit, setLoadedLimit] = useState<[number, number] | null>(null);
+  // The limits that keep this project's queued items from starting, for the sad pandas on Next's heading.
+  const [queueFull, setQueueFull] = useState<FullLimits | null>(null);
   // What the queue shows: the last load, with the changes of the commands since then.
   const loaded = useMemo<QueueData>(() => ({ queue: loadedQueue, allQueue: loadedAll, paused: loadedPaused, limit: loadedLimit }), [loadedQueue, loadedAll, loadedPaused, loadedLimit]);
   const optimistic = useOptimisticCall(loaded, { onSuccess: () => setQueueError(null), onError: setQueueError, reload: () => setQueueReload((n) => n + 1) });
@@ -226,8 +229,8 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
     setBriefId(briefNext.current);
     briefNext.current = null;
   }, [selectedId, view]);
-  // Another project's pause must not show, even for a moment, before this project's state loads.
-  useEffect(() => (setQueueError(null), setLoadedPaused(false)), [contextId]);
+  // Another project's pause and pandas must not show, even for a moment, before this project's state loads.
+  useEffect(() => (setQueueError(null), setLoadedPaused(false), setQueueFull(null)), [contextId]);
   // Errors from outside the queue column, such as a fix the app queued on its own.
   useEffect(() => {
     const reported = (e: Event) => setQueueError((e as CustomEvent<string>).detail);
@@ -236,7 +239,7 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   }, []);
   usePollQueue(contextId, queueReload, {
     started: optimistic.loadStarted,
-    landed: ([q, a, w, p, l], loadNumber) => (setLoadedQueue(q), setQueueAhead(a), setAllQueue(w), setLoadedPaused(p), setLoadedLimit(l), setQueueListError(null), optimistic.loadLanded(loadNumber)),
+    landed: ([q, a, w, p, l, f], loadNumber) => (setLoadedQueue(q), setQueueAhead(a), setAllQueue(w), setLoadedPaused(p), setLoadedLimit(l), setQueueFull(f), setQueueListError(null), optimistic.loadLanded(loadNumber)),
     failed: (message) => setQueueListError(`The queue could not be loaded: ${message}`),
   });
   const queueHere = queue.filter((i) => i.project_id === contextId);
@@ -262,5 +265,5 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
     await optimistic.run({ cmd: "rename_queue_item", args, key: String(w.id), expect: expectedChange("rename_queue_item", args), onError: (e) => (error = e) });
     return error;
   };
-  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
+  return { queueError, setQueueError, queueListError, briefId, setBriefId, showBrief, setShowBrief, allQueue, setAllQueue, workers, queueAhead, queuePaused, queueLimit, queueFull, newItemOpen, setNewItemOpen, openNewItem, openNewItemRef, openTalk, deleteItem, setDeleteItem, archiveItem, setArchiveItem, archiveTarget, setArchiveTarget, archivedItem, openArchived, closeArchived, briefNext, beforeMetrics, metricsShown, queueHere, briefItem, clarifyTalk, openWorker, workerAsked, projectWorkers, workerRows, agentCounts, queueCall, queueBusy: busy, endWorker, renameWorker };
 }

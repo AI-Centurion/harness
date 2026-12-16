@@ -24,6 +24,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   ahead: null,
   paused: false,
   limit: null,
+  full: null,
   call: vi.fn(async () => true),
   busy: { items: new Map(), project: false },
   added: 0,
@@ -654,18 +655,34 @@ test("a hold row has the menus and a brief button and is not movable", () => {
   expect(btn("Images only", row)).toBeTruthy();
 });
 
-test("the Next and Overnight headings show a panda while memory is short, and its rows say so", () => {
+test("the Next and Overnight headings show a panda while one of their items waits for memory, and no row does", () => {
   show({ items: [item({ id: 1, waiting: "Memory is short" }), item({ id: 2, waiting: "all 4 in use", overnight: true })] });
-  const panda = section("next").querySelector("h3 > svg.sad-panda")!;
+  const panda = section("next").querySelector("h3 svg.sad-panda")!;
+  expect(panda.getAttribute("data-mark")).toBe("memory");
   expect(panda.getAttribute("aria-label")).toBe("Memory is short");
   expect(panda.querySelector("title")!.textContent).toBe("Memory is short");
-  expect(li(1).querySelector(".queue-state svg.sad-panda title")!.textContent).toBe("Memory is short");
-  // A wait for a working tree marks only its row.
-  expect(section("overnight").querySelector("h3 > .sad-panda")).toBeNull();
-  expect(li(2).querySelector(".sad-panda")!.getAttribute("aria-label")).toBe("Waiting for a working tree");
+  expect(li(1).querySelector(".sad-panda")).toBeNull();
+  // A wait for a working tree marks neither Overnight's heading nor its row.
+  expect(section("overnight").querySelector(".sad-panda")).toBeNull();
+  expect(li(2).querySelector(".sad-panda")).toBeNull();
 });
 
-test("the state line marks what waits, what is unread, what waits for a tree, and the item's kind", () => {
+test("Overnight's heading shows the memory panda for its own items, and the full limits stay on Next", () => {
+  show({ items: [item({ id: 1, waiting: "Memory is short", overnight: true })], full: { agents: [4, 4], wip: null, trees: null } });
+  expect(pandas()).toEqual([["robot", "All 4 workers busy"]]);
+  const overnight = Array.from(section("overnight").querySelectorAll("h3 svg.sad-panda"), (s) => s.getAttribute("data-mark"));
+  expect(overnight).toEqual(["memory"]);
+});
+
+test("the Next heading shows the memory panda after the full limits' pandas", () => {
+  show({ items: [item({ waiting: "Memory is short" })], full: { agents: null, wip: null, trees: [4, 4] } });
+  expect(pandas()).toEqual([
+    ["folder", "All 4 working trees in use"],
+    ["memory", "Memory is short"],
+  ]);
+});
+
+test("the state line marks what waits, what is unread and the item's kind, and no panda where it waits for a tree", () => {
   const items = [
     item({ id: 1, agent_asking: true, waiting: "all 4 in use", category: "bug", overnight: true }),
     item({ id: 2, state: "clarify", category: "feature" }),
@@ -677,10 +694,10 @@ test("the state line marks what waits, what is unread, what waits for a tree, an
   expect(li(1).querySelector('.gutter > [aria-label="Waiting for you"]')!.className).toBe("dot");
   expect(li(1).querySelector('[aria-label="Unread"]')).toBeNull();
   expect(li(1).className).toBe("has-orb queue-item queued movable");
-  expect(s1.querySelector("svg.sad-panda title")!.textContent).toBe("Waiting for a working tree: all 4 in use");
+  expect(s1.querySelector(".sad-panda")).toBeNull();
   expect(s1.querySelector(".kind-bug")!.textContent).toBe("Bug");
   expect(s1.querySelector(".kind-overnight")!.textContent).toBe("Overnight");
-  expect(s1.textContent).toBe("Waiting for a working tree: all 4 in useT1 QueuedBugOvernight");
+  expect(s1.textContent).toBe("T1 QueuedBugOvernight");
   const s2 = li(2).querySelector(".queue-state")!;
   expect(li(2).querySelector('.gutter > [aria-label="Waiting for you"]')).toBeTruthy();
   expect(li(2).querySelector('.gutter > [aria-label="Unread"]')!.className).toBe("dot unread");
@@ -982,7 +999,8 @@ test("a tile shows the title, its marks in the hover text, and opens like the ro
   const { p } = show({ items, unread: new Set(["q\n42"]), width: 300 });
   const t1 = li(41);
   expect(t1.title).toBe("T41, Waiting for you, Queued, Bug, opus, dev, small");
-  expect(t1.textContent).toBe("Waiting for a working tree: busyT41 Tile one");
+  expect(t1.textContent).toBe("T41 Tile one");
+  expect(t1.querySelector(".sad-panda")).toBeNull();
   expect(t1.querySelector('.dot[aria-label="Waiting for you"]')).toBeTruthy();
   expect(t1.querySelector(".queue-state")).toBeNull();
   expect(t1.dataset.to).toBe("next");
@@ -1435,7 +1453,7 @@ test("a drop into Overnight does not move the item when marking it overnight fai
 // The column as the app runs it: its items, call and busy state from useQueueState, over the mocked back end.
 function Connected() {
   const q = useQueueState({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
-  return <QueueColumn {...props()} items={q.queueHere} error={q.queueError ?? q.queueListError} paused={q.queuePaused} limit={q.queueLimit} call={q.queueCall} busy={q.queueBusy} />;
+  return <QueueColumn {...props()} items={q.queueHere} error={q.queueError ?? q.queueListError} paused={q.queuePaused} limit={q.queueLimit} full={q.queueFull} call={q.queueCall} busy={q.queueBusy} />;
 }
 
 // A back end with `items` in the queue whose command `cmd` waits until the test settles it.
@@ -1448,11 +1466,19 @@ function slowBackend(items: QueueItem[], cmd: string) {
     if (c === "list_all_queue") return [];
     if (c === "queue_ahead") return null;
     if (c === "queue_working_limit") return [1, 3];
+    if (c === "queue_full_limits") return { agents: null, wip: [1, 1], trees: null };
     if (c === "queue_paused") return false;
     return quiet(c);
   }) as typeof invoke);
   return { done, list: (next: QueueItem[]) => (listed = next) };
 }
+
+test("the Next heading shows the pandas of the limits the queue's load says are full", async () => {
+  slowBackend([item({ id: 95, project_id: "proj" })], "none");
+  render(<Connected />);
+  await settle();
+  expect(pandas()).toEqual([["wip", "All 1 of this project's workers busy"]]);
+});
 
 test("Discard removes the row at once and the next load keeps it gone", async () => {
   const items = [item({ id: 91, project_id: "proj", state: "proposed" }), item({ id: 92, project_id: "proj" })];
@@ -1521,4 +1547,43 @@ test("a click on a list row outside its controls opens what the card opens; its 
   fireEvent.click(btn("Retry", li(failed.id)));
   fireEvent.click(within(li(queued.id)).getByRole("combobox", { name: "Model" }));
   expect(p.onOpen).toHaveBeenCalledTimes(3);
+});
+
+// The sad pandas on the Next heading, each as its mark and hover text.
+const pandas = () =>
+  Array.from(section("next").querySelectorAll("h3 svg.sad-panda"), (s) => {
+    expect(s.getAttribute("aria-label")).toBe(s.querySelector("title")!.textContent);
+    return [s.getAttribute("data-mark"), s.getAttribute("aria-label")];
+  });
+
+test("the Next heading shows one sad panda for each full limit, with what is full as its hover text", () => {
+  show({ items: [item({ waiting: "all 4 in use" })], full: { agents: [4, 4], wip: [2, 2], trees: [5, 4] } });
+  expect(pandas()).toEqual([
+    ["robot", "All 4 workers busy"],
+    ["wip", "All 2 of this project's workers busy"],
+    ["folder", "All 4 working trees in use"],
+  ]);
+  // Each draws its badge; the WIP one says so in letters.
+  expect(section("next").querySelectorAll("h3 .panda-mark")).toHaveLength(3);
+  expect(section("next").querySelector('[data-mark="wip"] text')!.textContent).toBe("WIP");
+  // Only Next's heading, never Overnight's or a row.
+  expect(section("overnight").querySelector(".sad-panda")).toBeNull();
+  expect(document.querySelectorAll(".sad-panda")).toHaveLength(3);
+});
+
+test("the Next heading shows only the full limits' pandas, and none while every limit has room", () => {
+  const { rerender } = show({ full: { agents: null, wip: null, trees: [4, 4] } });
+  expect(pandas()).toEqual([["folder", "All 4 working trees in use"]]);
+  rerender({ full: { agents: null, wip: null, trees: null } });
+  expect(pandas()).toEqual([]);
+  expect(section("next").querySelector(".queue-pandas")).toBeNull();
+  rerender({ full: null });
+  expect(pandas()).toEqual([]);
+});
+
+test("the pandas stay on Next's heading while Archive is open", () => {
+  show({ full: { agents: [3, 3], wip: null, trees: null } });
+  fireEvent.click(btn("Archive"));
+  expect(btn("Next")).toBeTruthy();
+  expect(pandas()).toEqual([["robot", "All 3 workers busy"]]);
 });

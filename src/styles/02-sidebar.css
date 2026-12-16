@@ -854,7 +854,7 @@ button.pr-status:hover {
 }
 
 /* A little space between the agent's kind (robot or chat bubble) and its state mark. */
-.agent-row .line > :is(.spinner, .hourglass, .orb, .sad-panda) {
+.agent-row .line > :is(.spinner, .hourglass, .orb) {
   margin-left: 3px;
 }
 

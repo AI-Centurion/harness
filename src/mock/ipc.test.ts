@@ -43,6 +43,21 @@ test("answers one project's queue and how many items are working", async () => {
   expect(await send("queue_working_limit")).toEqual([working, 4]);
 });
 
+test("fills every limit for a project with an item that could start, and none for one without", async () => {
+  expect(await send("queue_full_limits", { project: "harness" })).toEqual({ agents: [4, 4], wip: [1, 1], trees: [4, 4] });
+  // site's only item is working; empty has none.
+  expect(await send("queue_full_limits", { project: "site" })).toEqual({ agents: null, wip: null, trees: null });
+  expect(await mockBackEnd(scenarioFrom("?scenario=empty"))("queue_full_limits", { project: "harness" })).toEqual({ agents: null, wip: null, trees: null });
+  // A paused project, or one below the agent work line, starts nothing, so none of its limits is full.
+  const before = busy.projects;
+  await send("set_queue_paused", { project: "harness", on: true });
+  expect(await send("queue_full_limits", { project: "harness" })).toEqual({ agents: null, wip: null, trees: null });
+  await send("set_queue_paused", { project: "harness", on: false });
+  await send("reorder_projects", { ids: ["site", "harness", "api"], below: ["harness"] });
+  expect(await send("queue_full_limits", { project: "harness" })).toEqual({ agents: null, wip: null, trees: null });
+  busy.projects = before;
+});
+
 test("pauses a project's queue, and says a project below the agent work line starts nothing unless paused", async () => {
   const before = busy.projects;
   expect(await send("queue_paused", { project: "harness" })).toBe(false);

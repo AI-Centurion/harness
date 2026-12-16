@@ -60,6 +60,7 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("queue_paused", Project("project")),
     ("queue_tool_counts", Project("project")),
     ("queue_working_limit", Project("project")),
+    ("queue_full_limits", Project("project")),
     ("queue_brief", Item("id")),
     ("queue_history", Item("id")),
     ("raw_prompt", Item("item_id")),

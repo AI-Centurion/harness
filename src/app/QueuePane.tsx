@@ -12,7 +12,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -29,6 +29,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   queueAhead: Q["queueAhead"];
   queuePaused: Q["queuePaused"];
   queueLimit: Q["queueLimit"];
+  queueFull: Q["queueFull"];
   queueCall: Q["queueCall"];
   queueBusy: Q["queueBusy"];
   queueAdded: D["queueAdded"];
@@ -62,6 +63,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         ahead={queueAhead}
         paused={queuePaused}
         limit={queueLimit}
+        full={queueFull}
         call={queueCall}
         busy={queueBusy}
         added={queueAdded}
