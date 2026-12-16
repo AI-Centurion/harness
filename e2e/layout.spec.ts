@@ -172,6 +172,16 @@ test.describe("desktop", () => {
     await expect.poll(() => page.locator("#queue").evaluate((q) => q.scrollHeight - q.clientHeight)).toBe(0);
   });
 
+  test("a sidebar dragged closed is gone at 730px, and the top bar's button opens it again", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("sidebarWidth", "0"));
+    await page.setViewportSize({ width: 730, height: 900 });
+    await open(page, "busy-queue");
+    await expect(page.locator("#nav")).toBeHidden();
+    await expect(page.locator(".main-bar > .queue-open-button")).toBeVisible();
+    await page.getByRole("button", { name: "Show sidebar" }).click();
+    await expect(page.locator("#nav")).toBeVisible();
+  });
+
   test("empty says no project is selected", async ({ page }) => {
     await open(page, "empty");
     await expect(page.getByText("No project selected.")).toBeInViewport();
