@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
 import { followView } from "../chat";
-import { project, session, item, serve, select, stored, countOf, settle, restored } from "./App.helpers";
+import { project, session, item, serve, select, stored, countOf, settle, restored, listed } from "./App.helpers";
 
 // The selection saved by the last run, as App reads it at start and writes it back at once.
 test.each([
@@ -82,6 +82,8 @@ test("a project's view on the back end that loads after another project opened i
   select("p1");
   render(<App />);
   await waitFor(() => expect(restored("p1")).toBe(true));
+  // A chat's view of a project the window has not listed yet opens nothing.
+  await waitFor(() => expect(listed("Beta")).toBe(true));
   act(() => followView({ kind: "project", key: "p2" }));
   await act(async () => load({ view: { session: "b9" } }));
   expect(stored()).toEqual({ project: "p2", view: null, brief: null });
