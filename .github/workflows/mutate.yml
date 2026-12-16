@@ -139,7 +139,7 @@ jobs:
           FILES: ${{ (inputs.files || 'src/logPage.ts') }}
           TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/logPage.test.ts') }}
           LINES: ${{ (inputs.lines || '') }}
-          MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
+          MUTATE_ALL: ${{ (inputs.mutate-all || false) }}
           WORKERS: ${{ (inputs.workers || '2') }}
           DIRECTORY: ${{ (inputs.directory || '.') }}
         run: |
