@@ -821,3 +821,47 @@ dialog.connect.invite {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The invited: a wrapping row of name badges, each with an × that takes the invite back. */
+.invite-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+}
+
+.invite-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.invite-badge button {
+  min-height: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  line-height: 1.4;
+}
+
+.invite-badge button:hover:not(:disabled) {
+  background: var(--border);
+}
+
+/* The people to invite sit close together, with a compact button. */
+.invite .person {
+  margin-top: 0;
+  padding: 2px 4px;
+  min-height: 0;
+}
+
+.invite .person button {
+  min-height: 0;
+  padding: 2px 10px;
+}
