@@ -1,0 +1,63 @@
+//! The Settings panel's values, and the settings table keys that hold them.
+
+use super::*;
+
+#[derive(serde::Serialize)]
+pub(crate) struct Settings {
+    pub(crate) rules: String,
+    /// One of `tmux::MODELS`, or empty for Claude Code's default.
+    pub(crate) model: String,
+    pub(super) relevant_prs_only: bool,
+    pub(super) folders_location: String,
+    pub(super) notify_mac: bool,
+    pub(super) auto_update: bool,
+    /// Keep the Mac from sleeping when idle while Harness runs (awake.rs).
+    pub(super) keep_awake: bool,
+    /// Whether the app plays a chime when something new needs the user (useChimes.ts).
+    pub(super) chimes: bool,
+    /// Whether idle projects get improvement tickets at 3 am (overnight.rs), and the weekly usage in percent at or
+    /// above which a project's account is too busy for them.
+    pub(super) overnight_enabled: bool,
+    pub(super) overnight_threshold: u8,
+    /// Whether the people the owner invites on the tailnet can read Harness and chat (remote.rs `SHARING`).
+    pub(super) tailnet_sharing: bool,
+    /// How many queue workers run at the same time (queue.rs).
+    pub(super) agents_at_once: usize,
+    /// How many working trees the two pools keep together, and how many of them are the queue workers' (queue.rs
+    /// `worker_pool_size`); the conversations' pool has the rest.
+    pub(super) working_trees_total: usize,
+    pub(super) worker_trees: usize,
+    /// The installed memory and the free disk space in GB, as last read (`get_settings`), with what they recommend
+    /// (queue.rs `recommended_agents`, `recommended_trees`). None until first read.
+    pub(super) ram_gb: Option<u64>,
+    pub(super) free_disk_gb: Option<u64>,
+    pub(super) recommended_agents: Option<usize>,
+    pub(super) recommended_trees: Option<usize>,
+    /// The disk space each working tree's build cache takes (git.rs `cache_sizes`), measured by `get_settings` only;
+    /// None when not measured.
+    pub(super) build_caches: Option<Vec<crate::git::CacheSize>>,
+    /// The `--permission-mode` workers and conversations start with (one of PERMISSION_MODES), or empty for none.
+    pub(crate) permission_mode: String,
+    /// How new workers and conversations run: `terminal` (in tmux) or `json` (`claude -p`, agent.rs).
+    pub(crate) agent_mode: String,
+    /// The app-wide Automatic switch (`db::AUTOMATIC`), saved by `set_automatic`, not `save_settings`.
+    pub(super) automatic: bool,
+    pub(super) default_rules: &'static str,
+    pub(super) production_rules: &'static str,
+    pub(super) personas: personas::Store,
+    pub(super) default_personas: Vec<personas::Persona>,
+}
+
+/// The setting keys that cache the installed memory and the free disk space in GB (`get_settings`).
+pub(super) const RAM_GB: &str = "ram_gb";
+pub(super) const FREE_DISK_GB: &str = "free_disk_gb";
+
+/// The setting key of the chime switch; on unless saved as "false".
+pub(super) const CHIMES: &str = "chimes";
+
+/// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
+pub(super) const PERMISSION_MODE: &str = "permission_mode";
+pub(super) const PERMISSION_MODES: &[&str] = &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+/// The setting key of how new agents run, and its values.
+pub(super) const AGENT_MODE: &str = "agent_mode";
+pub(super) const AGENT_MODES: &[&str] = &["terminal", "json"];

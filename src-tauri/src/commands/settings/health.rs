@@ -1,0 +1,73 @@
+//! The warnings the app shows about the machine and its accounts.
+
+use super::*;
+
+/// A problem the sidebar's status orb shows. It goes to the phone too: never a token, address or host name.
+#[derive(serde::Serialize)]
+pub(crate) struct Warning {
+    title: String,
+    description: String,
+    /// When it clears by itself (Unix seconds), which the page adds in local time.
+    resets_at: Option<u64>,
+}
+
+/// Share of a usage limit at which an account in use is a warning.
+pub(super) const NEAR_LIMIT: f64 = 90.0;
+
+/// The status orb's list; empty when all is well.
+#[tauri::command(async)]
+pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
+    let mut out = Vec::new();
+    let warn = |title: String, description: String, resets_at| Warning { title, description, resets_at };
+    if let Some(free) = crate::git::free_space(&home(&app)?).filter(|&f| f < crate::git::LOW_DISK) {
+        out.push(warn(
+            "The Mac's disk is nearly full".into(),
+            format!(
+                "{:.1} GB free on the Mac's disk. When it gets close to full, macOS quits apps to make room, the VPN app \
+                 the phone connects through among them. Empty the Trash and delete large files you no longer need.",
+                free as f64 / 1e9
+            ),
+            None,
+        ));
+    }
+    if remote::phone_cut_off(&app) {
+        out.push(warn(
+            "The phone cannot connect".into(),
+            "Phone access is switched on, but Harness is not listening for the phone. Open Pair phone to see why; \
+             most often Tailscale is not running on the Mac."
+                .into(),
+            None,
+        ));
+    }
+    // The accounts in use: those of the running tmux sessions, the main login for a session started without one.
+    let mut in_use: Vec<String> = tmux::sessions().iter().map(|s| tmux::account(s).unwrap_or_else(|| accounts::MAIN.into())).collect();
+    in_use.sort();
+    in_use.dedup();
+    let usage = usage_dir(&app)?;
+    let now = usage::now();
+    for account in in_use {
+        let name = if account == accounts::MAIN { "Main login" } else { account.as_str() };
+        if let Some(until) = usage::limited_until(&usage, &account, now, usage::HARD_LIMIT) {
+            out.push(warn(
+                format!("{name} has reached its Claude usage limit"),
+                format!(
+                    "Sessions on {name} get no answers from Claude until the limit resets. Queue workers and \
+                     conversations of projects set to Automatic move to another account with usage left within a \
+                     minute; for other sessions, choose another account in the project's settings."
+                ),
+                Some(until),
+            ));
+            continue;
+        }
+        for (used, resets, window) in usage::windows(&usage, &account) {
+            if used >= NEAR_LIMIT && resets > now {
+                out.push(warn(
+                    format!("{name} has used {used:.0}% of its {window} Claude limit"),
+                    format!("At 100%, sessions on {name} get no answers from Claude until the limit resets."),
+                    Some(resets),
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
