@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { invoke } from "./transport";
 import { DictatedTextarea } from "./dictation";
-import { type ArchivedItem, type ArchiveTarget, type FullLimits, hasWorker, itemTitle, MODELS, type PandaMark, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, type FullLimits, hasWorker, itemTitle, MEMORY_SHORT, MODELS, type PandaMark, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { MenuIcon, PauseIcon, PlayIcon } from "./icons";
 import { useCloseOnEscapeOrOutside } from "./about";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
@@ -754,12 +754,14 @@ const LIMIT_PANDAS: [keyof FullLimits, PandaMark, (n: number) => string][] = [
   ["trees", "folder", (n) => `All ${n} working trees in use`],
 ];
 
-// One sad panda for each limit that is full while an item in Next waits to start.
-function LimitPandas({ full }: { full: FullLimits | null }) {
+// A heading's sad pandas: one for each limit in `full` that keeps an item from starting, and one while macOS memory
+// pressure holds back every start, which the heading says once rather than on each row.
+function HeadingPandas({ full, memory }: { full: FullLimits | null; memory: boolean }) {
   const pandas = LIMIT_PANDAS.flatMap(([key, mark, title]) => {
     const limit = full?.[key];
     return limit ? [<SadPanda key={key} mark={mark} title={title(limit[1])} />] : [];
   });
+  if (memory) pandas.push(<SadPanda key="memory" mark="memory" title={MEMORY_SHORT} />);
   return pandas.length > 0 ? <span className="queue-pandas">{pandas}</span> : null;
 }
 
@@ -775,12 +777,14 @@ function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: st
   );
 }
 
-// A section that takes a drop, Next or Overnight, and its rows; `marks` go after its heading's label.
-function DropSection({ to, label, section, drag, archive, onClose, env, marks }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext; marks?: ReactNode }) {
+// A section that takes a drop, Next or Overnight, and its rows; its heading has a sad panda for each limit in `full`,
+// and one while an item waits for memory.
+function DropSection({ to, label, section, drag, archive, onClose, env, full = null }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext; full?: FullLimits | null }) {
   const drop = drag?.to === to && drag.before === null;
+  const memory = section.some((i) => i.waiting === MEMORY_SHORT);
   return (
     <section className={drop ? "queue-section drop" : "queue-section"} data-to={to}>
-      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} marks={marks} />
+      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} marks={<HeadingPandas full={full} memory={memory} />} />
       {section.length > 0 && <ItemList section={section} to={to} archive={archive} env={env} />}
     </section>
   );
@@ -1051,7 +1055,7 @@ function QueueColumn({
       <QueueNotices paused={paused} ahead={ahead} error={error} />
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
       <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
-      <DropSection to="next" label="Next" section={next} drag={drag} marks={<LimitPandas full={full} />} {...sectionProps} />
+      <DropSection to="next" label="Next" section={next} drag={drag} full={full} {...sectionProps} />
       <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
       <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...sectionProps} />
       <section className="queue-section queue-archive">

@@ -655,6 +655,33 @@ test("a hold row has the menus and a brief button and is not movable", () => {
   expect(btn("Images only", row)).toBeTruthy();
 });
 
+test("the Next and Overnight headings show a panda while one of their items waits for memory, and no row does", () => {
+  show({ items: [item({ id: 1, waiting: "Memory is short" }), item({ id: 2, waiting: "all 4 in use", overnight: true })] });
+  const panda = section("next").querySelector("h3 svg.sad-panda")!;
+  expect(panda.getAttribute("data-mark")).toBe("memory");
+  expect(panda.getAttribute("aria-label")).toBe("Memory is short");
+  expect(panda.querySelector("title")!.textContent).toBe("Memory is short");
+  expect(li(1).querySelector(".sad-panda")).toBeNull();
+  // A wait for a working tree marks neither Overnight's heading nor its row.
+  expect(section("overnight").querySelector(".sad-panda")).toBeNull();
+  expect(li(2).querySelector(".sad-panda")).toBeNull();
+});
+
+test("Overnight's heading shows the memory panda for its own items, and the full limits stay on Next", () => {
+  show({ items: [item({ id: 1, waiting: "Memory is short", overnight: true })], full: { agents: [4, 4], wip: null, trees: null } });
+  expect(pandas()).toEqual([["robot", "All 4 workers busy"]]);
+  const overnight = Array.from(section("overnight").querySelectorAll("h3 svg.sad-panda"), (s) => s.getAttribute("data-mark"));
+  expect(overnight).toEqual(["memory"]);
+});
+
+test("the Next heading shows the memory panda after the full limits' pandas", () => {
+  show({ items: [item({ waiting: "Memory is short" })], full: { agents: null, wip: null, trees: [4, 4] } });
+  expect(pandas()).toEqual([
+    ["folder", "All 4 working trees in use"],
+    ["memory", "Memory is short"],
+  ]);
+});
+
 test("the state line marks what waits, what is unread and the item's kind, and no panda where it waits for a tree", () => {
   const items = [
     item({ id: 1, agent_asking: true, waiting: "all 4 in use", category: "bug", overnight: true }),

@@ -715,11 +715,19 @@ function focusMessageBox() {
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".log-send textarea")?.focus());
 }
 
-// The limit a sad panda stands for (queue.rs `FullLimits`): every worker busy, this project's Work in Progress Limit
-// reached, or every queue working tree in use.
-type PandaMark = "robot" | "wip" | "folder";
+// Why an item that would start waits while macOS memory pressure is high (queue.rs `MEMORY_SHORT`).
+const MEMORY_SHORT = "Memory is short";
 
-// The badge in a sad panda's lower right corner that says which limit is full.
+// What an item waits for, from its `waiting` reason: memory, or else a working tree.
+function waitingText(reason: string) {
+  return reason === MEMORY_SHORT ? reason : `Waiting for a working tree: ${reason}`;
+}
+
+// What a sad panda stands for: a full limit (queue.rs `FullLimits`), that is every worker busy, this project's Work in
+// Progress Limit reached, or every queue working tree in use; or macOS memory pressure holding back every start.
+type PandaMark = "robot" | "wip" | "folder" | "memory";
+
+// The badge in a sad panda's lower right corner that says what keeps items from starting.
 const PANDA_MARKS: Record<PandaMark, ReactNode> = {
   robot: (
     <g className="panda-mark">
@@ -744,10 +752,17 @@ const PANDA_MARKS: Record<PandaMark, ReactNode> = {
       <path d="M12.6 14.2h7.2" stroke="#fff" strokeWidth="0.6" />
     </g>
   ),
+  memory: (
+    <g className="panda-mark">
+      <path d="M14.2 10.9v1M16 10.9v1M17.8 10.9v1M14.2 16.9v1M16 16.9v1M17.8 16.9v1" stroke="currentColor" strokeWidth="0.7" />
+      <rect x="12.8" y="11.9" width="6.4" height="5" rx="0.8" fill="currentColor" />
+      <rect x="14.6" y="13.4" width="2.8" height="2" rx="0.3" fill="#fff" />
+    </g>
+  ),
 };
 
-// A sad panda on the queue's Next heading for a limit that keeps an item from starting; `mark` says which limit, and
-// `title` is the hover text that says what is full.
+// A sad panda on a queue heading for what keeps its items from starting; `mark` says what, and `title` is the hover
+// text that says it in words.
 function SadPanda({ mark, title }: { mark: PandaMark; title: string }) {
   return (
     <svg className="sad-panda" data-mark={mark} viewBox="0 0 20 18" width="20" height="18" role="img" aria-label={title}>
@@ -810,5 +825,5 @@ function noAutocomplete(root: Document = document) {
   ).observe(root.body, { childList: true, subtree: true });
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noAutocomplete, noteCold, onDesktop, openLink, phoneLayout, plural, cachePrs, forgetMergedPr, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, PR_MERGED_EVENT, prCache, prCacheAt, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MEMORY_SHORT, MODELS, noAutocomplete, noteCold, onDesktop, openLink, phoneLayout, plural, cachePrs, forgetMergedPr, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, PR_MERGED_EVENT, prCache, prCacheAt, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, waitingText, workOn, worktreesOf, workPersonas };
 export type { Account, AccountKind, ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, FullLimits, PandaMark, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };
