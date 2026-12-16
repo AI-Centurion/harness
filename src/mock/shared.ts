@@ -26,7 +26,7 @@ export const DEVICES: Devices = {
 };
 
 // `projects` null: the chat's context is All, every project.
-const info = (id: number, title: string, projects: string[] | null): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", all: !projects, projects: projects ?? [], view: null, view_seq: 0 });
+const info = (id: number, title: string, projects: string[] | null): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", all: !projects, projects: projects ?? [], view: null, view_seq: 0, recent: [] });
 const line = (id: number, chat: number, author: string, name: string, at: string, text: string, kind: ChatMessage["kind"] = "message", vote: VoteResult | null = null): ChatMessage => ({
   id,
   chat_id: chat,
@@ -37,6 +37,11 @@ const line = (id: number, chat: number, author: string, name: string, at: string
   kind,
   vote,
 });
+
+// The most lines a chat's `recent` holds (db/shared.rs RECENT_LIMIT).
+const RECENT_LIMIT = 100;
+// A chat's info as the back end gives it, with its newest lines by id and author.
+const listed = (chat: MockChat): ChatInfo => ({ ...chat.info, recent: chat.messages.slice(-RECENT_LIMIT).map((m) => ({ id: m.id, author: m.author })) });
 
 // In the queue jump chat, a vote the time limit ended before Daniel voted, and one still open that the owner and
 // Daniel have voted in.
@@ -52,8 +57,8 @@ const FLAG_VOTE: VoteResult = {
 const OPEN_VOTE: OpenVote = { id: 2, message_id: 8, question: "Should the finished row fade out instead of sliding?", choices: ["Fade", "Slide", "Leave it"], name: "Will", ends_at: "2026-12-01T11:05:00Z", voted: ["owner", "daniel@adeptmind.ai"] };
 
 // Four chats: about the queue jump in Harness (Daniel and Priya invited), the billing launch across Harness and the
-// billing API (Daniel invited), the marketing site's copy (nobody yet), and a weekly review whose context is All
-// (nobody yet). Daniel, the guest scenario, is in the first two.
+// billing API (Daniel, Priya and Sam invited, with three lines the owner has not read), the marketing site's copy
+// (nobody yet), and a weekly review whose context is All (nobody yet). Daniel, the guest scenario, is in the first two.
 export const CHATS: MockChat[] = [
   {
     info: info(1, "Queue jump", ["harness"]),
@@ -71,8 +76,13 @@ export const CHATS: MockChat[] = [
   },
   {
     info: info(2, "Billing launch", ["harness", "api"]),
-    messages: [line(5, 2, "owner", "Will", "11:02", "@Claude which pull requests in the billing API are still open?")],
-    invited: ["daniel@adeptmind.ai"],
+    messages: [
+      line(5, 2, "owner", "Will", "11:02", "@Claude which pull requests in the billing API are still open?"),
+      line(9, 2, "priya@adeptmind.ai", "Priya", "11:04", "The invoice PDF one is mine; it needs a review."),
+      line(10, 2, "sam@adeptmind.ai", "Sam", "11:05", "I can take that review this afternoon."),
+      line(11, 2, "daniel@adeptmind.ai", "Daniel", "11:06", "Can we launch before the API docs are done?"),
+    ],
+    invited: ["daniel@adeptmind.ai", "priya@adeptmind.ai", "sam@adeptmind.ai"],
     votes: [],
   },
   { info: info(3, "Site copy", ["site"]), messages: [], invited: [], votes: [] },
@@ -122,18 +132,18 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
       s.devices.paired = s.devices.paired.filter((p) => p.device.id !== a.id);
       s.devices.requests = s.devices.requests.filter((r) => r.device.id !== a.id);
     },
-    list_chats: (): ChatList => ({ chats: visible().map((c) => c.info), sharing: s.sharing }),
+    list_chats: (): ChatList => ({ chats: visible().map(listed), sharing: s.sharing }),
     new_chat: (a) => {
       const id = nextId(s.chats.map((c) => c.info.id));
       const chat: MockChat = { info: info(id, String(a.title).trim() || `Chat ${id}`, a.all ? null : (a.projects as string[])), messages: [], invited: [], votes: [] };
       s.chats.push(chat);
-      return chat.info;
+      return listed(chat);
     },
     set_chat_context: (a) => {
       const chat = find(a);
       chat.info.all = Boolean(a.all);
       chat.info.projects = a.all ? [] : (a.projects as string[]);
-      return chat.info;
+      return listed(chat);
     },
     rename_chat: (a) => {
       const chat = find(a);
@@ -145,7 +155,7 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     chat_messages: (a): Chat => {
       const chat = find(a);
       const invites = s.people.filter((p) => chat.invited.includes(p.login)).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" }));
-      return { chat: chat.info, messages: chat.messages, invites, votes: chat.votes };
+      return { chat: listed(chat), messages: chat.messages, invites, votes: chat.votes };
     },
     post_chat: (a) => post(find(a), String(a.text), "message"),
     start_vote: (a) => {
