@@ -2,19 +2,29 @@
 
 use super::*;
 
-/// A prompt, marked `auto` when Harness wrote it; None for system reminders, slash-command records and other text in
-/// angle brackets.
+/// How Claude Code names a pasted picture's file: `[Image: source: <path>…]`.
+pub(super) const PASTED_IMAGE: &str = "[Image: source: ";
+
+/// A prompt, marked `auto` when Harness wrote it; None for system reminders, slash-command records, other text in
+/// angle brackets, and the size note Claude Code adds after the agent reads an image.
 pub(super) fn message(text: &str) -> Option<Kind> {
     if text.starts_with("[Request interrupted") {
         return Some(Kind::Interrupted);
     }
-    if text.starts_with('<') {
+    if text.starts_with('<') || is_image_size_note(text) {
         return None;
     }
     let text = unwrap_pastes(text);
     let text = text.trim();
     let (auto, text) = text.strip_prefix(crate::tmux::HORSE).map_or((false, text), |rest| (true, rest));
     Some(Kind::Message { text: text.trim().to_string(), auto })
+}
+
+/// Whether `text` is only Claude Code's note on an image's size, such as `[Image: original 2880x1800, displayed at
+/// 2420x1512. Multiply coordinates by 1.19 to map to original image.]`, which names no file to show.
+fn is_image_size_note(text: &str) -> bool {
+    let text = text.trim();
+    text.starts_with("[Image: original ") && text.ends_with(']') && !text.contains('\n')
 }
 
 /// `text` without the `<pasted_content id="X">` … `</pasted_content id="X">` wrapper Claude Code puts
