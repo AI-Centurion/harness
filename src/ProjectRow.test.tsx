@@ -666,23 +666,26 @@ test("a session row's pull requests follow the project's Dependabot switch for i
   expect(screen.queryByText("#2 b2")).toBeNull();
 });
 
-test("running agents and conversations show one robot head each just before the actions button", () => {
-  row({ agentCount: 3 });
-  const head = screen.getByRole("img", { name: "3 agents and conversations running" });
-  expect(head.textContent).toBe("");
-  expect(head.querySelectorAll("svg.chat-icon")).toHaveLength(3);
-  expect(head.getAttribute("title")).toBe("3 agents and conversations running");
-  expect(head.nextElementSibling).toBe(trigger());
+test("running workers show a robot head each and conversations a speech bubble each, just before the actions button", () => {
+  row({ agents: { workers: 1, conversations: 2 } });
+  const group = screen.getByRole("img", { name: "1 agent and 2 conversations running" });
+  expect(group.textContent).toBe("");
+  expect(group.querySelectorAll("svg.agent-icon")).toHaveLength(1);
+  expect(group.querySelectorAll("svg.chat-icon")).toHaveLength(2);
+  expect(group.getAttribute("title")).toBe("1 agent and 2 conversations running");
+  expect(group.nextElementSibling).toBe(trigger());
 });
 
-test("one running agent reads in the singular", () => {
-  row({ agentCount: 1 });
-  expect(screen.getByRole("img", { name: "1 agent or conversation running" })).toBeTruthy();
+test("running agents of one kind read without the other kind, in the singular or plural", () => {
+  const r = row({ agents: { workers: 3, conversations: 0 } });
+  expect(screen.getByRole("img", { name: "3 agents running" }).querySelectorAll("svg")).toHaveLength(3);
+  r.rerender({ agents: { workers: 0, conversations: 1 } });
+  expect(screen.getByRole("img", { name: "1 conversation running" }).querySelectorAll("svg.chat-icon")).toHaveLength(1);
 });
 
-test("no running agents show no speech bubbles", () => {
+test("no running agents or conversations show no icons", () => {
   const r = row();
   expect(document.querySelector(".agent-bubbles")).toBeNull();
-  r.rerender({ agentCount: 0 });
+  r.rerender({ agents: { workers: 0, conversations: 0 } });
   expect(document.querySelector(".agent-bubbles")).toBeNull();
 });
