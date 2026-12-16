@@ -942,6 +942,7 @@ type PullRequestsGroupProps = {
   verdicts: Verdicts;
   worktreePrsOnly: boolean;
   prs: FolderPr[] | undefined;
+  prHere: SharedRowProps["prHere"];
   repoList: FolderRepo[];
   repoErrors: string[];
   polls: PullRequestPolls;
@@ -961,7 +962,9 @@ function PullRequestsGroup(props: PullRequestsGroupProps) {
   }, [open]);
   const isOpen = makeOpenPrTest(props.view, props.rowKey);
   const filtered = props.worktreePrsOnly && repoList.length > 0;
-  const arranged = arrangePrs({ prs: props.prs, filtered, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, workers });
+  // A pull request another project's queue item is on is listed there, unless it is the one open here.
+  const prs = props.prs?.filter((p) => props.prHere(p.cwd, p) || isOpen(p));
+  const arranged = arrangePrs({ prs, filtered, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, workers });
   const loaded = repoList.length > 0;
   return (
     // Always rendered, so collapsing it also hides a folder's error or the loading note.
@@ -1396,6 +1399,7 @@ type SessionPanelProps = {
   view: View | null;
   onView: (v: View) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
+  prHere: SharedRowProps["prHere"];
 };
 
 function SessionPanel(props: SessionPanelProps) {
@@ -1447,6 +1451,7 @@ function SessionPanel(props: SessionPanelProps) {
           verdicts={verdicts}
           worktreePrsOnly={props.worktreePrsOnly}
           prs={prs}
+          prHere={props.prHere}
           repoList={repoList}
           repoErrors={repoErrors}
           polls={polls}
@@ -1958,6 +1963,8 @@ type SharedRowProps = {
   view: View | null;
   onView: (v: View) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
+  // Whether the project lists the pull request (prHere.ts).
+  prHere: (cwd: string, pr: PullRequest) => boolean;
   unread: Set<string>;
   worktreePrsOnly: boolean;
   sessionsFetches: number;
@@ -2023,6 +2030,7 @@ function ProjectSessions({
                 view={view}
                 onView={shared.onView}
                 onPrs={shared.onPrs}
+                prHere={shared.prHere}
                 unread={shared.unread}
                 workers={workers}
                 openWorker={openWorker}
@@ -2079,6 +2087,7 @@ function SessionRow({ row, open, onHide, ...shared }: SharedRowProps & { row: Ro
           view={view}
           onView={shared.onView}
           onPrs={shared.onPrs}
+          prHere={shared.prHere}
           unread={shared.unread}
         />
       )}
@@ -2127,6 +2136,7 @@ function ProjectRow({
   view,
   onView,
   onPrs,
+  prHere,
   note,
   workers,
   openWorker,
@@ -2146,6 +2156,7 @@ function ProjectRow({
   onEndWorker?: (w: Worker) => void;
   onRenameWorker?: RenameWorker;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
+  prHere: SharedRowProps["prHere"];
   note: { message: string; error?: true } | null;
   project: Project;
   selected: boolean;
@@ -2271,6 +2282,7 @@ function ProjectRow({
           view={view}
           onView={onView}
           onPrs={onPrs}
+          prHere={prHere}
           unread={unread}
           worktreePrsOnly={worktreePrsOnly}
           sessionsFetches={sessionsFetches}

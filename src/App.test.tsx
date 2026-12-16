@@ -285,6 +285,19 @@ test("Dependabot's pull requests count where the project or folder shows them", 
   expect(countOf("Gamma")).toBeNull();
 });
 
+test("a pull request in a folder several projects share counts only where a queue item is on it", async () => {
+  const shared = { project_contexts: [{ path: "/shared", tmux_session: null }] };
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta", shared), project("p3", "Gamma", shared)],
+    swept: { "/shared": [pr(1, { headRefName: "ticket" }), pr(2)] },
+    queue: [item(5, "p3", { branch: "ticket" })],
+  });
+  select("p1");
+  render(<App />);
+  await settle("Gamma", () => expect(countOf("Gamma")?.text).toBe("2"));
+  expect(countOf("Beta")?.text).toBe("1");
+});
+
 test("a pull request on a branch with a working tree in the folder counts", async () => {
   serve({
     projects: [project("p1", "Alpha"), project("p2", "Beta")],
