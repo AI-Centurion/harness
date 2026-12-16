@@ -49,6 +49,9 @@ pub(crate) struct Settings {
     free_disk_gb: Option<u64>,
     recommended_agents: Option<usize>,
     recommended_trees: Option<usize>,
+    /// The disk space each working tree's build cache takes (git.rs `cache_sizes`), measured by `get_settings` only;
+    /// None when not measured.
+    build_caches: Option<Vec<crate::git::CacheSize>>,
     /// The `--permission-mode` workers and conversations start with (one of PERMISSION_MODES), or empty for none.
     pub(crate) permission_mode: String,
     /// How new workers and conversations run: `terminal` (in tmux) or `json` (`claude -p`, agent.rs).
@@ -99,6 +102,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         free_disk_gb,
         recommended_agents: ram_gb.map(queue::recommended_agents),
         recommended_trees: free_disk_gb.map(queue::recommended_trees),
+        build_caches: None,
         permission_mode,
         agent_mode,
         automatic,
@@ -152,19 +156,22 @@ fn read_agent_options(c: &Connection) -> Result<(String, String, String, String)
     ))
 }
 
-/// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings.
+/// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings
+/// with the build caches' sizes measured.
 #[tauri::command(async)]
 pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, String> {
+    let home = home(&app)?;
     let ram = queue::ram_gb().ok().filter(|&g| g > 0);
-    let free = crate::git::free_space(&home(&app)?).map(|f| f / 1_000_000_000);
-    with_db(&db, |c| {
+    let free = crate::git::free_space(&home).map(|f| f / 1_000_000_000);
+    let settings = with_db(&db, |c| {
         for (key, gb) in [(RAM_GB, ram), (FREE_DISK_GB, free)] {
             if let Some(gb) = gb {
                 db::set_setting(c, key, &gb.to_string())?;
             }
         }
         read_settings(c)
-    })
+    })?;
+    Ok(Settings { build_caches: Some(crate::git::cache_sizes(&home)), ..settings })
 }
 
 #[tauri::command(async)]
