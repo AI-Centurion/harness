@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, showsDependabot, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
+import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
-import { AUTO, type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
+import { type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
 import { isReadOnly, MeContext, useWhoami } from "./sharing";
 import { ChatButton, ChatDrawer, SharedChat, type ShownPane, ShownPaneContext, useSharedChat } from "./chat";
 import { ReadOnlyBanner } from "./readonly";
@@ -21,171 +21,9 @@ import { blockDefaultContextMenu } from "./contextMenu";
 import { isMac, Sidebar } from "./app/Sidebar";
 import { MainPane } from "./app/MainPane";
 import { QueuePane } from "./app/QueuePane";
-
-// Ranges for every case-insensitive match of `query` in the page's visible text, skipping the find bar itself.
-// shortcut: text inside xterm terminals is drawn on a canvas and is not found; covering it needs @xterm/addon-search,
-// a new dependency, once terminal text needs finding.
-function findRanges(query: string, bar: HTMLElement): Range[] {
-  const q = query.toLowerCase();
-  const ranges: Range[] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => {
-      const el = n.parentElement;
-      if (!el || bar.contains(el) || el.closest("script, style, .xterm-helpers, .xterm-accessibility")) return NodeFilter.FILTER_REJECT;
-      return el.checkVisibility() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-    },
-  });
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const text = n.textContent!.toLowerCase();
-    for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) {
-      const r = new Range();
-      r.setStart(n, i);
-      r.setEnd(n, i + q.length);
-      ranges.push(r);
-    }
-  }
-  return ranges;
-}
-
-// Empties the Highlight before removing it, so the yellow goes even if WebKit misses the removal alone.
-function clearMarks(highlight: RefObject<Highlight | null>) {
-  highlight.current?.clear();
-  highlight.current = null;
-  CSS.highlights.delete("find");
-}
-
-function markRanges(highlight: RefObject<Highlight | null>, found: Range[]) {
-  highlight.current = new Highlight(...found);
-  CSS.highlights.set("find", highlight.current);
-}
-
-// Calls `run` 150 ms after the page's text last changed outside `bar`, as new transcript text settles; returns a
-// function that stops watching.
-function watchPageText(bar: RefObject<HTMLElement | null>, run: () => void): () => void {
-  let timer = 0;
-  const observer = new MutationObserver((records) => {
-    // The bar's own count changing is not new text.
-    if (records.every((r) => bar.current?.contains(r.target))) return;
-    clearTimeout(timer);
-    timer = window.setTimeout(run, 150);
-  });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-  return () => {
-    observer.disconnect();
-    clearTimeout(timer);
-  };
-}
-
-// The on-screen matches of `query`, highlighted, and found again while the bar is open as the page's text changes.
-function useHighlightedMatches(query: string, bar: RefObject<HTMLElement | null>): Range[] {
-  const [ranges, setRanges] = useState<Range[]>([]);
-  const highlight = useRef<Highlight | null>(null);
-  useEffect(() => {
-    if (!query) {
-      clearMarks(highlight);
-      setRanges([]);
-      return;
-    }
-    let stopped = false;
-    const run = () => {
-      if (stopped) return;
-      clearMarks(highlight);
-      const found = findRanges(query, bar.current!);
-      markRanges(highlight, found);
-      setRanges(found);
-    };
-    run();
-    const stopWatching = watchPageText(bar, run);
-    return () => {
-      stopped = true;
-      stopWatching();
-    };
-  }, [query]);
-  useEffect(() => () => clearMarks(highlight), []);
-  return ranges;
-}
-
-// The bar's count: nothing without a query, the match stepped to once there is one, otherwise how many match.
-function describeMatches(query: string, current: number, count: number): string {
-  if (!query) return "";
-  if (current >= 0) return `${current + 1} of ${count}`;
-  return `${count} ${count === 1 ? "match" : "matches"}`;
-}
-
-// The match `by` steps from `current`, wrapping at either end.
-const stepIndex = (current: number, by: number, count: number) => (current + by + count) % count;
-
-// Cmd/Ctrl+F: highlights matching on-screen text in yellow with the CSS Custom Highlight API, which leaves the DOM alone.
-// `focus` changes each time the shortcut is pressed, to focus the input again.
-export function FindBar({ focus, onClose }: { focus: number; onClose: () => void }) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [current, setCurrent] = useState(-1);
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, [focus]);
-  const ranges = useHighlightedMatches(query, barRef);
-  const step = (by: number) => {
-    if (!ranges.length) return;
-    const i = stepIndex(current, by, ranges.length);
-    setCurrent(i);
-    ranges[i].startContainer.parentElement?.scrollIntoView({ block: "center" });
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") onClose();
-    else if (e.key === "Enter") step(e.shiftKey ? -1 : 1);
-  };
-  return (
-    <div ref={barRef} className="find-bar" role="search">
-      <input
-        ref={inputRef}
-        aria-label="Find on screen"
-        placeholder="Find on screen"
-        value={query}
-        onChange={(e) => (setQuery(e.target.value), setCurrent(-1))}
-        onKeyDown={onKeyDown}
-      />
-      <span className="muted" aria-live="polite">
-        {describeMatches(query, current, ranges.length)}
-      </span>
-      <button aria-label="Close find" onClick={onClose}>✕</button>
-    </div>
-  );
-}
-
-// Where an older version kept the ids of the projects set to production quality, now in the database.
-const PRODUCTION_QUALITY_KEY = "productionQuality";
-
-function readIds(key: string): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "[]");
-  } catch {
-    return [];
-  }
-}
-
-// shortcut: lives in the webview's localStorage, not the database, so it does not follow the
-// projects to another machine; move it into the projects table if that matters. A stale id needs no check: the selection is
-// looked up in the project and session lists on every render, so it simply matches nothing.
-const SELECTION_KEY = "selection";
-
-// The project, view and queue item (`brief`, its brief or worker) open when the app last ran.
-function readSelection(): { project: string | null; view: View | null; brief: number | null } {
-  try {
-    const s = JSON.parse(localStorage.getItem(SELECTION_KEY) ?? "null");
-    return { project: typeof s?.project === "string" ? s.project : null, view: readView(s?.view), brief: Number.isSafeInteger(s?.brief) ? s.brief : null };
-  } catch {
-    return { project: null, view: null, brief: null };
-  }
-}
-
-// `projects` with `change` made to project `id`.
-const patchProject = (id: string, change: Partial<Project>) => (projects: Project[]) => projects.map((p) => (p.id === id ? { ...p, ...change } : p));
-
-// The change set_project_account makes: Automatic on, else Automatic off and the account (none for the main login).
-const accountChange = (account: string): Partial<Project> => (account === AUTO ? { automatic: true } : { automatic: false, account: account || null });
+import { FindBar } from "./app/FindBar";
+import { PRODUCTION_QUALITY_KEY, readIds, readSelection, SELECTION_KEY } from "./app/storedSelection";
+import { accountChange, patchProject } from "./app/projectChange";
 
 export default function App() {
   // The projects as last loaded; `projects` shows them with the changes of the project commands still running.
@@ -682,3 +520,4 @@ export default function App() {
     </MeContext.Provider>
   );
 }
+export { FindBar } from "./app/FindBar";
