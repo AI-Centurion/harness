@@ -170,7 +170,9 @@ fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder()
     let home = scratch("ended");
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let server = start(&conn, &home, &p.id, &launch("quick", "http://localhost:3", "true"), &home).unwrap();
+    let tree = home.join("tree");
+    std::fs::create_dir_all(&tree).unwrap();
+    let server = start(&conn, &home, &p.id, &launch("quick", "http://localhost:3", "true"), &tree).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     while is_running(server.pid) && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(20));
