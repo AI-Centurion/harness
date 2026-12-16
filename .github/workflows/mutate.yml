@@ -119,7 +119,10 @@ jobs:
           printf '#!/bin/sh\nexec "%s/mutator/mutator" "$@"\n' "$tools" > "$HOME/.local/bin/mutator"
           chmod +x "$HOME/.local/bin/mutator"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          # The first call creates mutator's virtualenv.
+          # mutator's own first run would install the newest tree-sitter packages, and a newer language pack dropped
+          # the download() crapper calls. These are the versions mutator runs with on the machine.
+          python3 -m venv "$tools/mutator/.venv"
+          "$tools/mutator/.venv/bin/pip" install -q tree-sitter==0.27.0 tree-sitter-language-pack==1.25.2 -e "$tools/mutator"
           "$HOME/.local/bin/mutator" --help > /dev/null
       # mutator's record of killed mutants, from earlier runs on this branch. With it, a run without mutate-all tests
       # only the survivors and the functions whose text changed. A cache entry cannot be overwritten, so each run saves

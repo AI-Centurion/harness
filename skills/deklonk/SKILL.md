@@ -16,8 +16,10 @@ both from the directory holding the targets' build file (`go.mod`, `package.json
 
 ## 0. Prerequisites
 
-Check that `crapper`, `mutator` and the `clean-code` skill are installed. If one is
-missing, tell the user which and ask before installing:
+Check that `crapper`, `mutator` and the `clean-code` skill are installed. When the
+repository has `.github/workflows/mutate.yml`, mutator runs on GitHub Actions (step 4),
+so check for `gh` in place of a local `mutator`. If one is missing, tell the user which
+and ask before installing:
 
 - `crapper`: clone github.com/unclebob/crapper and put a launcher on PATH that runs
   `exec <clone>/crapper "$@"`.
@@ -63,6 +65,32 @@ user which line blocked it.
 
 ## 4. Mutate (test files only)
 
+**Where mutator runs.** When the repository has `.github/workflows/mutate.yml`, every
+`mutator` command in steps 4 and 5 is a **remote run** on GitHub Actions; otherwise run it
+on this machine as written. A remote run takes the same choices as `-f` inputs:
+
+| Local | Remote run |
+| --- | --- |
+| `<file>` | `-f files='<paths from the repository root>'`, several in one run |
+| run from the folder holding the build file | `-f directory=<that folder, from the root>` |
+| `--test-command '<test command>'` | `-f test-command='<test command>'` |
+| `--mutate-all` | `-f mutate-all=true` |
+| `--lines <n>[,<n>...]` | `-f lines=<n>[,<n>...]` |
+| `--max-workers 1` | left out: the workflow sets its own worker count |
+
+A remote run tests the pushed branch, so commit and push the tests first. Then:
+
+1. `gh workflow run mutate.yml --ref <branch> -f files='…' -f directory=… [other inputs]`
+2. `gh run list --workflow mutate.yml --branch <branch> --limit 1 --json databaseId,createdAt`
+   gives the run's id; repeat until it lists a run created after step 1.
+3. `gh run watch <id> --exit-status`, in the background: a run takes minutes to hours. It
+   fails only when the tests fail without a mutant or mutator breaks; survivors pass.
+4. `gh run download <id> -n mutator-results -D /tmp/deklonk-mutate-<id>`. The survivors
+   are in `mutator-report/<file>.txt` there, one report per file.
+
+The workflow keeps mutator's record of killed mutants per branch between runs, so a run
+without `mutate-all` tests only the survivors and the changed functions, as it does locally.
+
 **Test command.** Every mutant runs the test command once, so give `mutator` one that runs
 only the tests covering the targets: the tests step 3 wrote, plus the existing tests that
 call a target. For example:
@@ -104,7 +132,7 @@ the first run only: it tests again every mutant earlier runs already killed. Wit
 One worker, not the default of one per core: each worker builds the project in its own
 directory, so one per core ran out of memory
 ([#493](https://github.com/codeallthethingz/harness-harness/pull/493)), and on a Rust
-crate two workers took twice as long as one.
+crate two workers took twice as long as one. This applies to local runs only.
 
 Afterwards `git status` shows no modified production file.
 
@@ -119,7 +147,8 @@ after each extraction and are frozen for this commit. Record bugs found for the 
 leave them.
 
 Rerun `mutator` on each file you changed, without `--mutate-all`, using the test command
-from step 4 (widened if an extracted function's lines are not covered by it):
+from step 4 (widened if an extracted function's lines are not covered by it), as a remote
+run when step 4 used one:
 
     mutator --max-workers 1 --test-command '<test command>' <file>
 
