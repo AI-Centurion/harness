@@ -1389,9 +1389,13 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     link.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(link);
     expect(document.getElementById("chat")).toBeNull();
+    // Back to chat closes the queue drawer with history.back(), whose popstate jsdom fires later: wait for it here, or it
+    // lands in the next test and moves that test's selection to the page this one left in the history.
+    const closed = new Promise((r) => window.addEventListener("popstate", r, { once: true }));
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to chat" }));
     expect(document.getElementById("chat")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Collaborate" })).toBeTruthy();
+    await closed;
   } finally {
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }
