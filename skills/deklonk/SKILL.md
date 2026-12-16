@@ -14,6 +14,53 @@ Tools: `crapper` (CRAP per function, worst first) and `mutator` (mutation testin
 both from the directory holding the targets' build file (`go.mod`, `package.json`,
 `Cargo.toml`).
 
+## Commands
+
+This is every `crapper` and `mutator` command this skill uses, and what each prints.
+Do not run `--help` on either tool or read their READMEs: nothing else is needed.
+
+- Score functions. Runs the whole test suite with coverage (minutes), then prints a table
+  with columns `Function Namespace CC Cov% CRAP`, one row per function in the files,
+  worst first. `CC` is the branch count. Exits 0.
+
+      crapper <file>... > /tmp/deklonk-crap.txt 2>&1
+
+- The header and the targets' rows from that table. When the same name is in two files,
+  the `Namespace` column tells them apart.
+
+      grep -E '^(Function|<name>|<name>) ' /tmp/deklonk-crap.txt
+
+- Count a file's mutation sites, in under a second and without running tests. Prints
+  `Scan: <n> mutation sites in <file>`, then one line per site.
+
+      mutator --scan <file>
+
+- Mutate a file. Runs the full test suite once with coverage, then the test command once
+  per covered site. Prints one line per mutant in the file, including those an earlier
+  run killed, then a table per function
+  (`Function Namespace Killed Survived Uncovered Sites Score`) ending on a `Total` row.
+  Exits 0 when every mutant was killed, 2 when the tests fail with no mutant, 3 when a
+  mutant survived. `<name>` is the file's name, so each file keeps its own report. Steps
+  4 and 5 say which of `--mutate-all`, `--lines <n>[,<n>...]` and
+  `--test-command '<test command>'` each run takes.
+
+      mutator --max-workers 1 [options] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+
+- Only the survivors, as `SURVIVED  src/foo.ts:18 ?? -> ||`: status, file and line, then
+  the mutation. The same command reads a remote run's `mutator-report/<file>.txt`.
+
+      grep -E '^(SURVIVED|UNCOVERED) ' /tmp/deklonk-mutate-<name>.txt
+
+A mutant's line starts with `KILLED`, `SURVIVED` or `UNCOVERED`. A mutant that times out
+counts as killed, so there is no `TIMEOUT` line.
+
+**Waiting for a local mutator run.** It takes one full-suite coverage run plus one test
+command run per site (`mutator --scan` gives the count). Run it in the foreground with a
+Bash `timeout` of 600000 when that fits in 10 minutes. When it may take longer, run the
+same command with `run_in_background` and end your turn: the completion notice says when
+it has finished; then read the report. Never wait with `pgrep`, `sleep` or a loop that
+checks the output file.
+
 ## 0. Prerequisites
 
 Check that `crapper`, `mutator` and the `clean-code` skill are installed. When the
@@ -31,8 +78,13 @@ and ask before installing:
 ## 1. Target
 
 The targets are the functions in the pull request's diff (`gh pr diff <n>`); never pick
-one outside it except by the rule below. Run `crapper` in each module that holds a
-target. Tell the user the list and carry on without approval.
+one outside it except by the rule below. In each module that holds a target, score the
+files holding the targets and pick out the targets' rows:
+
+    crapper <file>... > /tmp/deklonk-crap.txt 2>&1
+    grep -E '^(Function|<target>|<target>) ' /tmp/deklonk-crap.txt
+
+Tell the user the list and carry on without approval.
 
 When a target is too big and tangled to take on in one PR, do not ask: skip it and take
 instead the 2 or 3 functions in its file scoring 10 or more with the fewest branches
@@ -78,6 +130,9 @@ on this machine as written. A remote run takes the same choices as `-f` inputs:
 | `--lines <n>[,<n>...]` | `-f lines=<n>[,<n>...]` |
 | `--max-workers 1` | left out: the workflow sets its own worker count |
 
+The `> /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"` ending is for local runs only:
+a remote run's report comes back in its artifact (item 4 below).
+
 A remote run tests the pushed branch, so commit and push the tests first. Then:
 
 1. `gh workflow run mutate.yml --ref <branch> -f files='…' [other inputs]`
@@ -86,7 +141,8 @@ A remote run tests the pushed branch, so commit and push the tests first. Then:
 3. `gh run watch <id> --exit-status`, in the background: a run takes minutes to hours. It
    fails only when the tests fail without a mutant or mutator breaks; survivors pass.
 4. `gh run download <id> -n mutator-results -D /tmp/deklonk-mutate-<id>`. The survivors
-   are in `mutator-report/<file>.txt` there, one report per file.
+   are in `mutator-report/<file>.txt` there, one report per file. Print them with
+   `grep -E '^(SURVIVED|UNCOVERED) ' /tmp/deklonk-mutate-<id>/mutator-report/<file>.txt`.
 
 The workflow keeps mutator's record of killed mutants per branch between runs, so a run
 without `mutate-all` tests only the survivors and the changed functions, as it does locally.
@@ -112,18 +168,23 @@ would not, so no gate gets weaker.
 
 **First run** for each file holding a target, with `<test command>` in single quotes:
 
-    mutator --max-workers 1 --mutate-all --test-command '<test command>' <file>
+    mutator --max-workers 1 --mutate-all --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
+
+Wait for it as **Waiting for a local mutator run** under Commands says, then print the
+survivors:
+
+    grep -E '^(SURVIVED|UNCOVERED) ' /tmp/deklonk-mutate-<name>.txt
 
 **Survivors.** A survivor in a target may be killed by a test outside the narrow
 command. Run its line once with the full suite (no `--test-command`) before writing a
 test for it:
 
-    mutator --max-workers 1 --lines <n>[,<n>...] <file>
+    mutator --max-workers 1 --lines <n>[,<n>...] <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
 Kill each mutant that still survives by asserting the exact value, count or error, then
 **rerun** without `--mutate-all`:
 
-    mutator --max-workers 1 --test-command '<test command>' <file>
+    mutator --max-workers 1 --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
 Repeat survivors and rerun until none is left in a target. `--mutate-all` belongs on
 the first run only: it tests again every mutant earlier runs already killed. Without it,
@@ -150,11 +211,19 @@ Rerun `mutator` on each file you changed, without `--mutate-all`, using the test
 from step 4 (widened if an extracted function's lines are not covered by it), as a remote
 run when step 4 used one:
 
-    mutator --max-workers 1 --test-command '<test command>' <file>
+    mutator --max-workers 1 --test-command '<test command>' <file> > /tmp/deklonk-mutate-<name>.txt 2>&1; echo "exit=$?"
 
 This tests only the survivors and the sites in functions whose text changed, which
-includes every extracted function. Treat a new survivor as in step 4: one full-suite run
-of its line, then a test. Kill it in a separate test-only commit.
+includes every extracted function. Print the survivors with the same command as step 4:
+`grep -E '^(SURVIVED|UNCOVERED) '` on the local report or on the remote run's
+`mutator-report/<file>.txt`. Treat a new survivor as in step 4: one full-suite run of its
+line, then a test. Kill it in a separate test-only commit.
+
+Score the changed files again for the gate, naming each target and every extracted
+function:
+
+    crapper <file>... > /tmp/deklonk-crap.txt 2>&1
+    grep -E '^(Function|<name>|<name>) ' /tmp/deklonk-crap.txt
 
 **Gate:** every touched or new function under 10 at 100% coverage; tests pass; no test
 file changed in the refactor commit.
