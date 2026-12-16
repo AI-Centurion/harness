@@ -13,7 +13,7 @@ import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
 import { NameField } from "./project";
-import { QUEUE_LINK, useDialogButton, usePhone, useRefocus } from "./util";
+import { QUEUE_LINK, useDialogButton, usePhone, useRefocus, type View } from "./util";
 
 // What the main pane can show (useShowPane): Send to Claude types into the pane of a conversation's agent.
 export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics";
@@ -54,6 +54,33 @@ export const NO_CHATS: ChatList = { chats: [], sharing: false };
 export const CHAT_POLL_MS = 3000;
 // The chat tab last picked.
 const TAB_KEY = "chatTab";
+// What each chat last showed, by chat id: ChatShown.
+const SHOWN_KEY = "chatShown";
+
+// What the main pane showed while a chat was open: its project, the view in it, and the queue item open in it, as the
+// brief (`showBrief`) or its worker. A switch back to the chat shows it again.
+export type ChatShown = { project: string; view: View | null; brief: number | null; showBrief: boolean };
+
+function readShown(): Record<string, ChatShown> {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "{}");
+    return all && typeof all === "object" ? (all as Record<string, ChatShown>) : {};
+  } catch {
+    return {};
+  }
+}
+// What chat `id` last showed, if anything.
+export function chatShownIn(id: number): ChatShown | null {
+  const shown = readShown()[id];
+  return typeof shown?.project === "string" ? shown : null;
+}
+// Records what chat `id` shows, dropping the records of chats no longer in `chats`.
+export function rememberChatShown(id: number, shown: ChatShown, chats: ChatInfo[]) {
+  const kept = Object.fromEntries(Object.entries(readShown()).filter(([k]) => chats.some((c) => String(c.id) === k)));
+  try {
+    localStorage.setItem(SHOWN_KEY, JSON.stringify({ ...kept, [id]: shown }));
+  } catch {}
+}
 
 // `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
 // the last answer. `set` changes it until the next read.

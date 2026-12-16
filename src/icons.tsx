@@ -25,6 +25,12 @@ function Icon({ children, label, className }: { children: ReactNode; label?: str
   );
 }
 
+const MenuIcon = () => (
+  <Icon>
+    <path d="M2 3.5h8M2 6h8M2 8.5h8" />
+  </Icon>
+);
+
 // With a `label`, it stands for a paused queue, as before a paused project's name.
 const PauseIcon = ({ label, className }: { label?: string; className?: string }) => (
   <Icon label={label} className={className}>
@@ -271,4 +277,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };

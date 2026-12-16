@@ -299,7 +299,7 @@ function AboutDialog({ version, updating, onClose }: { version: string; updating
 }
 
 // While open, Escape anywhere or a press outside box closes it; also while only hovered, when focus is elsewhere.
-function useCloseOnEscapeOrOutside(open: boolean, box: RefObject<HTMLElement | null>, setOpen: (open: boolean) => void) {
+export function useCloseOnEscapeOrOutside(open: boolean, box: RefObject<HTMLElement | null>, setOpen: (open: boolean) => void) {
   useEffect(() => {
     if (!open) return;
     const escape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
