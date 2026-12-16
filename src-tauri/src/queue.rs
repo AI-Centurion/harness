@@ -553,6 +553,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
+            "automerge": { "type": "boolean" },
+            "automerge_reason": { "type": "string" },
             "clarify": {
                 "type": "array",
                 "items": {
@@ -576,7 +578,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
                 },
             },
         },
-        "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
+        "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category", "automerge", "automerge_reason"],
         "additionalProperties": false,
     });
 
@@ -692,13 +694,15 @@ fn message(app: &AppHandle, item: &QueueItem) -> String {
     }
     let current = || {
         format!(
-            "The current brief:\n\nDescription: {}\nPersona: {}\nModel: {} ({})\nSize: {}\nCategory: {}\n\n{}\n",
+            "The current brief:\n\nDescription: {}\nPersona: {}\nModel: {} ({})\nSize: {}\nCategory: {}\nAuto-merge: {} ({})\n\n{}\n",
             item.description.as_deref().unwrap_or_default(),
             item.persona.as_deref().filter(|p| !p.is_empty()).unwrap_or("none"),
             item.model.as_deref().unwrap_or_default(),
             item.model_reason.as_deref().unwrap_or_default(),
             item.size.as_deref().unwrap_or_default(),
             item.category.as_deref().unwrap_or_default(),
+            if item.automerge { "yes" } else { "no" },
+            item.automerge_reason.as_deref().unwrap_or_default(),
             brief(app, item.id).trim(),
         )
     };
@@ -747,6 +751,8 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
+        automerge: b["automerge"].as_bool().unwrap_or(false),
+        automerge_reason: &text("automerge_reason"),
         clarify: &sessions::Ask::list(&b["clarify"]),
     };
     let db = app.state::<Db>();

@@ -141,6 +141,8 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_name: None,
         no_automerge: false,
         fixed_model: None,
+        automerge: false,
+        automerge_reason: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
