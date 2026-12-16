@@ -59,6 +59,8 @@ pub(super) fn prepare_claude_process(script: &str, folder: &str, login: &Login, 
         .stderr(Stdio::null())
         .process_group(0)
         .env("HARNESS_ACCOUNT", &login.account)
+        // As tmux.rs `tmux` gives a pane: `harness-command`'s folder first, and ~/.cargo/bin.
+        .env("PATH", crate::search_path::for_agents())
         // How `harness queue add` and the other commands find the item they run for (main.rs `caller_pane`).
         .env("HARNESS_PANE", handle)
         .env_remove("TMUX_PANE")

@@ -142,3 +142,10 @@ fn an_agent_starts_in_auto_mode_unless_settings_name_a_mode() {
     assert_eq!(args("--model opus"), format!("{FLAGS} --permission-mode auto --model opus"));
     assert_eq!(args("--model opus --permission-mode acceptEdits"), format!("{FLAGS} --model opus --permission-mode acceptEdits"));
 }
+
+#[test]
+fn an_agent_starts_with_the_agents_path() {
+    let process = prepare_claude_process("true", "/", &Login::new("work", Kind::Claude, Some("tok")), "json:x");
+    let path = process.get_envs().find(|(k, _)| *k == "PATH").and_then(|(_, v)| v).map(|v| v.to_string_lossy().into_owned());
+    assert_eq!(path, Some(crate::search_path::for_agents()));
+}

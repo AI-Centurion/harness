@@ -56,10 +56,9 @@ pub fn fill(text: &str, vars: &[(&str, &str)]) -> String {
     out
 }
 
-/// The path of this app's executable, quoted for a shell, for the `{{harness}}` placeholder.
-pub fn harness() -> String {
-    std::env::current_exe().map(|e| crate::tmux::shell_quote(&e.to_string_lossy())).unwrap_or_else(|_| "harness".into())
-}
+/// How agents run Harness's commands: the bundled `harness-command`, whose folder is first on the PATH they start with
+/// (search_path.rs `for_agents`).
+pub const COMMAND: &str = "harness-command";
 
 /// The path of this app's executable as it is, for a launchd plist's `ProgramArguments` (the `{{exe}}` placeholder).
 pub fn exe() -> String {

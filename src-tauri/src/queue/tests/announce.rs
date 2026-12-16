@@ -33,12 +33,12 @@ fn all_names() -> Vec<String> {
 fn a_new_command_is_announced_once_to_every_running_agent() {
     let (c, running) = announce_db();
     crate::update::set_announced_commands(&c, &names_but("item tick")).unwrap();
-    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS).unwrap();
     let messages = db::pending_messages(&c).unwrap();
     assert_eq!(messages.iter().map(|m| m.item_id).collect::<Vec<_>>(), running);
     for m in &messages {
         assert!(m.harness);
-        assert!(m.text.contains("- `harness item tick <number> \"<box text>\"`: Tick the one box"), "{}", m.text);
+        assert!(m.text.contains("- `harness-command item tick <number> \"<box text>\"`: Tick the one box"), "{}", m.text);
         assert!(!m.text.contains("queue add"), "{}", m.text);
         assert!(!m.text.contains("{{"), "{}", m.text);
     }
@@ -49,9 +49,9 @@ fn a_new_command_is_announced_once_to_every_running_agent() {
 fn a_second_run_announces_nothing() {
     let (c, _) = announce_db();
     crate::update::set_announced_commands(&c, &names_but("item tick")).unwrap();
-    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS).unwrap();
     let first = db::pending_messages(&c).unwrap().len();
-    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS).unwrap();
     assert_eq!(db::pending_messages(&c).unwrap().len(), first);
 }
 
@@ -59,7 +59,7 @@ fn a_second_run_announces_nothing() {
 fn a_first_run_only_records_the_commands() {
     let (c, _) = announce_db();
     assert_eq!(crate::update::announced_commands(&c).unwrap(), None);
-    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS).unwrap();
     assert_eq!(db::pending_messages(&c).unwrap(), []);
     assert_eq!(crate::update::announced_commands(&c).unwrap(), Some(all_names()));
 }
@@ -69,7 +69,7 @@ fn a_command_a_downgrade_took_away_is_dropped_from_the_record_and_announced_agai
     let (c, running) = announce_db();
     // The downgraded version had no `item tick`, but had a command this one has not.
     crate::update::set_announced_commands(&c, &[names_but("item tick"), vec!["gone"]].concat()).unwrap();
-    announce_commands(&c, crate::HARNESS_COMMANDS, "harness").unwrap();
+    announce_commands(&c, crate::HARNESS_COMMANDS).unwrap();
     assert_eq!(db::pending_messages(&c).unwrap().len(), running.len());
     assert_eq!(crate::update::announced_commands(&c).unwrap(), Some(all_names()));
 }
@@ -77,5 +77,5 @@ fn a_command_a_downgrade_took_away_is_dropped_from_the_record_and_announced_agai
 #[test]
 fn announcing_reports_a_database_it_cannot_read() {
     let c = rusqlite::Connection::open_in_memory().unwrap();
-    assert!(announce_commands(&c, crate::HARNESS_COMMANDS, "harness").is_err());
+    assert!(announce_commands(&c, crate::HARNESS_COMMANDS).is_err());
 }

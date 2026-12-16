@@ -54,10 +54,10 @@ pub(super) fn worker_cleanup_rules(model: Option<&str>) -> String {
     if model != Some("fable") {
         return String::new();
     }
-    prompts::fill(prompts::text(include_str!("../../../prompts/worker-cleanup.md")), &[("harness", &prompts::harness())])
+    prompts::text(include_str!("../../../prompts/worker-cleanup.md")).to_string()
 }
 
 /// The rule every worker gets after its own: how to tick a box of its item's checklist (main.rs `item_tick`).
 pub(super) fn worker_tick_rules() -> String {
-    prompts::fill(prompts::text(include_str!("../../../prompts/worker-tick.md")), &[("harness", &prompts::harness())])
+    prompts::text(include_str!("../../../prompts/worker-tick.md")).to_string()
 }

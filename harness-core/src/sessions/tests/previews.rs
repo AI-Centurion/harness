@@ -59,6 +59,8 @@ fn a_preview_declaration_is_read_from_a_bash_call_by_path_or_quoted() {
     let declared = |command: &str| declared_previews(&runs(&[command]));
     let want = vec![("b1".to_string(), "http://127.0.0.1:8767".to_string())];
     assert_eq!(declared("harness preview b1 http://127.0.0.1:8767"), want);
+    assert_eq!(declared("harness-command preview b1 http://127.0.0.1:8767"), want);
+    assert_eq!(declared("'/Applications/Harness.app/Contents/MacOS/harness-command' preview b1 http://127.0.0.1:8767"), want);
     assert_eq!(declared("'/Applications/Harness.app/Contents/MacOS/harness' preview b1 'http://127.0.0.1:8767'"), want);
     assert_eq!(declared("cd /tmp && harness preview \"b1\" http://127.0.0.1:8767 && echo ok"), want);
     assert_eq!(declared_previews(&runs(&["echo hi", "harness preview b1 http://127.0.0.1:8767"])), want);
@@ -91,7 +93,7 @@ fn preview_cli_confirms_good_arguments_and_says_how_to_use_it() {
         preview_cli(&args(&["b1", "http://127.0.0.1:8767"])),
         Ok("Harness shows http://127.0.0.1:8767 on this agent's row until background task b1 ends.".into())
     );
-    let usage = Err("Usage: harness preview <task-id> <url>".to_string());
+    let usage = Err("Usage: harness-command preview <task-id> <url>".to_string());
     assert_eq!(preview_cli(&args(&[])), usage);
     assert_eq!(preview_cli(&args(&["b1"])), usage);
     assert_eq!(preview_cli(&args(&["b1", "http://x", "more"])), usage);
