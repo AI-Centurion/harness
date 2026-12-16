@@ -53,7 +53,8 @@ const CommentIcon = () => (
 
 // Always green (styles.css .agent-icon). With a running agent's `number`, the digit sits to the left of the head, and the
 // label is "Agent N", followed by the agent's `name` when it has one.
-function AgentIcon({ label, number, name: agent }: { label?: string; number?: number; name?: string | null }) {
+// `summary` replaces the numbered head's "Agent 2, name" label, for a head that counts agents instead of naming one.
+function AgentIcon({ label, number, name: agent, summary }: { label?: string; number?: number; name?: string | null; summary?: string }) {
   if (number === undefined) {
     return (
       <Icon label={label} className="agent-icon">
@@ -64,7 +65,7 @@ function AgentIcon({ label, number, name: agent }: { label?: string; number?: nu
       </Icon>
     );
   }
-  const name = agent ? `Agent ${number}, ${agent}` : `Agent ${number}`;
+  const name = summary ?? (agent ? `Agent ${number}, ${agent}` : `Agent ${number}`);
   return (
     <span className="icon agent-icon-numbered" role="img" aria-label={name} title={name}>
       <span className="agent-number" aria-hidden="true">
