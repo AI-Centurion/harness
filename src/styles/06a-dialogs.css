@@ -111,3 +111,36 @@ dialog .image-empty {
 .close {
   border-color: var(--border);
 }
+
+/* The project switcher (Cmd/Ctrl+T): a box above a list whose highlighted row is the one Enter opens. */
+.switcher {
+  padding: 8px;
+}
+
+.switcher input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.switcher ul {
+  max-height: 50vh;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.switcher li {
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.switcher li.highlight {
+  background: var(--hover);
+}
+
+.switcher li.empty {
+  color: var(--muted);
+  cursor: default;
+}
