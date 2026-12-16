@@ -12,10 +12,12 @@ pub(super) fn declared_previews(v: &Value) -> Vec<(String, String)> {
     commands.flat_map(find_preview_calls).collect()
 }
 
-/// The task id and address of each valid `harness preview` call in shell `command`; `harness` may be a quoted path.
+/// The task id and address of each valid `harness preview` call in shell `command`; the program may be `harness` or
+/// `harness-command`, by name or by a quoted path.
 pub(super) fn find_preview_calls(command: &str) -> Vec<(String, String)> {
     let words: Vec<&str> = command.split_whitespace().map(|w| w.trim_matches(['\'', '"'])).collect();
-    let calls = words.windows(4).filter(|w| w[0].rsplit('/').next() == Some("harness") && w[1] == "preview");
+    let harness = |word: &str| matches!(word.rsplit('/').next(), Some("harness" | "harness-command"));
+    let calls = words.windows(4).filter(|w| harness(w[0]) && w[1] == "preview");
     calls.filter(|w| check_preview(w[2], w[3]).is_ok()).map(|w| (w[2].to_string(), w[3].to_string())).collect()
 }
 

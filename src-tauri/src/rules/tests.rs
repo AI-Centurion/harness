@@ -36,6 +36,14 @@ fn a_past_default_is_replaced() {
 }
 
 #[test]
+fn the_default_just_replaced_is_replaced() {
+    let (c, dir) = setup();
+    db::set_setting(&c, "rules", PAST[PAST.len() - 1]).unwrap();
+    assert_eq!(sync(&c, &dir, true).unwrap(), None);
+    assert_eq!(rules(&c).as_deref(), Some(tmux::DEFAULT_RULES));
+}
+
+#[test]
 fn edited_rules_get_one_talk() {
     let (c, dir) = setup();
     db::set_setting(&c, "rules", "# Rules\n- Never push to main.").unwrap();

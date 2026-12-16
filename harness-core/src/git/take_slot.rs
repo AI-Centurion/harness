@@ -25,9 +25,12 @@ pub enum Take {
     Wait(String),
 }
 
+/// How the reason a take waits for disk space starts (`too_full`).
+pub const DISK_TOO_FULL: &str = "the disk is too full";
+
 /// Why a take waits for disk space, with `free` bytes left.
 pub(super) fn too_full(free: Option<u64>) -> String {
-    format!("the disk is too full: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000)
+    format!("{DISK_TOO_FULL}: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000)
 }
 
 /// Takes a slot of pool `root` (shared by every repository) for the repository at `cwd`, checks `checkout` out there

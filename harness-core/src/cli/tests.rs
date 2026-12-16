@@ -4,7 +4,7 @@ use super::*;
 fn only_a_fable_caller_adds_cleanup_items() {
     assert!(cleanup_allowed(Some("fable")).is_ok());
     for model in [Some("opus"), Some("sonnet"), Some("haiku"), None] {
-        assert!(cleanup_allowed(model).unwrap_err().contains("harness queue add"));
+        assert!(cleanup_allowed(model).unwrap_err().contains("harness-command queue add"));
     }
 }
 
@@ -38,46 +38,64 @@ fn waiting_item() -> (Connection, db::QueueItem) {
 #[test]
 fn a_tree_got_at_once_ends_the_wait_without_recording_one() {
     let (conn, item) = waiting_item();
-    let got = wait_for_tree(&conn, &item, "harness worktree", &|| Ok(git::Take::Got("/h/wt-1".into())));
+    let got = try_for_tree(&conn, &item, &|| Ok(git::Take::Got("/h/wt-1".into())));
     assert_eq!(got, Ok(std::path::PathBuf::from("/h/wt-1")));
     assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting, None);
 }
 
-#[test]
-fn a_wait_records_why_and_tries_again_until_a_tree_comes() {
+/// `try_for_tree` with a take that always waits for `reason`: what it returned, how many times it called the take,
+/// and the item afterwards.
+fn try_full_pool(reason: &str) -> (Result<std::path::PathBuf, String>, i32, db::QueueItem) {
     let (conn, item) = waiting_item();
     let tries = std::cell::Cell::new(0);
     let take = || {
         tries.set(tries.get() + 1);
-        Ok(if tries.get() < 3 { git::Take::Wait("all 4 in use".into()) } else { git::Take::Got("/h/wt-2".into()) })
+        Ok(git::Take::Wait(reason.into()))
     };
-    let got = wait_for_tree_every(&conn, &item, "harness worktree", &take, Duration::from_secs(60), Duration::ZERO);
-    assert_eq!((got, tries.get()), (Ok(std::path::PathBuf::from("/h/wt-2")), 3));
-    assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting.as_deref(), Some("all 4 in use"));
+    let got = try_for_tree(&conn, &item, &take);
+    (got, tries.get(), db::queue_item(&conn, item.id).unwrap())
 }
 
 #[test]
-fn a_wait_past_its_limit_pauses_and_says_how_to_keep_waiting() {
-    let (conn, item) = waiting_item();
-    let tries = std::cell::Cell::new(0);
-    let take = || {
-        tries.set(tries.get() + 1);
-        Ok(git::Take::Wait("all 4 in use".into()))
-    };
-    let got = wait_for_tree_every(&conn, &item, "harness worktree b", &take, Duration::ZERO, Duration::ZERO);
-    assert_eq!(got, Err("Still waiting for a working tree (all 4 in use). Run `harness worktree b` again to keep waiting.".into()));
-    assert_eq!(tries.get(), 1);
-    let after = db::queue_item(&conn, item.id).unwrap();
-    assert_eq!(after.waiting, None);
+fn a_full_pool_says_so_after_one_try_and_records_why_on_the_item() {
+    let (got, tries, after) = try_full_pool("all 4 in use");
+    assert_eq!(got, Err("All working trees are in use. Wait 30 seconds and try again.".into()));
+    assert_eq!(tries, 1);
+    assert_eq!(after.waiting.as_deref(), Some("all 4 in use"));
     assert!(after.waiting_since.is_some());
+}
+
+#[test]
+fn a_full_disk_says_so_after_one_try() {
+    let (got, tries, after) = try_full_pool("the disk is too full: 3.0 GB free, 10 GB needed");
+    assert_eq!(got, Err("No working tree: the disk is too full: 3.0 GB free, 10 GB needed. Free some disk space, then try again.".into()));
+    assert_eq!(tries, 1);
+    assert_eq!(after.waiting.as_deref(), Some("the disk is too full: 3.0 GB free, 10 GB needed"));
 }
 
 #[test]
 fn a_take_that_fails_ends_the_wait_with_its_error() {
     let (conn, item) = waiting_item();
-    let got = wait_for_tree_every(&conn, &item, "harness worktree", &|| Err("no queue".into()), Duration::from_secs(60), Duration::ZERO);
+    let got = try_for_tree(&conn, &item, &|| Err("no queue".into()));
     assert_eq!(got, Err("no queue".into()));
     assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting, None);
+}
+
+#[test]
+fn worktree_help_prints_the_usage_and_takes_no_tree() {
+    for flag in ["--help", "-h"] {
+        let help = worktree_cli(&args(&[flag])).unwrap();
+        assert!(help.starts_with("Usage: harness-command worktree <branch>\n\nTake a working tree"), "{help}");
+        assert_eq!(worktree_cli(&args(&["b", flag])), Ok(help));
+    }
+}
+
+#[test]
+fn worktree_rejects_an_option_it_does_not_know() {
+    assert_eq!(worktree_cli(&args(&["--bogus"])), Err("Unknown option --bogus\nUsage: harness-command worktree <branch>".into()));
+    assert_eq!(worktree_options(&args(&["b", "-x"])), Err("Unknown option -x\nUsage: harness-command worktree <branch>".into()));
+    assert_eq!(worktree_options(&args(&["b"])), Ok(None));
+    assert_eq!(worktree_options(&[]), Ok(None));
 }
 
 // `harness item tick`: the brief file and the item's `updated_at`, which makes the open brief read it again.
@@ -182,7 +200,7 @@ fn item_tick_takes_the_number_with_a_hash() {
 
 #[test]
 fn item_tick_without_two_words_says_how_to_use_it() {
-    let usage = Err("Usage: harness item tick <number> \"<box text>\"".to_string());
+    let usage = Err("Usage: harness-command item tick <number> \"<box text>\"".to_string());
     assert_eq!(item_tick(&args(&["1"])), usage);
     assert_eq!(item_tick_in(Some("/h"), &args(&["1", "a", "b"])), usage);
 }
@@ -245,7 +263,7 @@ fn message_refuses_an_item_that_is_not_a_conversation_and_one_that_has_ended() {
 
 #[test]
 fn message_without_two_words_says_how_to_use_it() {
-    let usage = Err("Usage: harness message <number> \"<text>\"".to_string());
+    let usage = Err("Usage: harness-command message <number> \"<text>\"".to_string());
     assert_eq!(message_cli(&args(&["1"])), usage);
     assert_eq!(message_in(Some("/h"), &args(&["1", "a", "b"])), usage);
 }
@@ -345,8 +363,8 @@ fn queue_move_refuses_a_missing_item_and_its_own_project() {
 
 #[test]
 fn queue_move_and_projects_say_how_to_use_them_and_need_home() {
-    assert_eq!(queue_move(&args(&["1"])), Err("Usage: harness queue move <number> <project name or id>".into()));
-    assert_eq!(queue_projects(&args(&["x"])), Err("Usage: harness queue projects".into()));
+    assert_eq!(queue_move(&args(&["1"])), Err("Usage: harness-command queue move <number> <project name or id>".into()));
+    assert_eq!(queue_projects(&args(&["x"])), Err("Usage: harness-command queue projects".into()));
     assert_eq!(queue_move_in(Some("/h"), &args(&["x1", "a"])), Err("x1 is not a queue item number.".into()));
     assert_eq!(queue_move_in(None, &args(&["1", "a"])), Err("HOME is not set.".into()));
     assert_eq!(queue_projects_in(None, &[]), Err("HOME is not set.".into()));

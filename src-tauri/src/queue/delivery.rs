@@ -62,9 +62,8 @@ pub(super) const NEW_COMMANDS: &str = prompts::text(include_str!("../../../promp
 /// At start-up: tells every agent still running from before the app started (`runs_agent`, with a pane) about the
 /// `harness` commands in `commands` that agents have not been told about (update.rs `announced_commands`), with a
 /// message `deliver_messages` posts once the agent is live. Agents started from now on have them in their rules. On a
-/// first run it only records `commands` as told. `harness` is how the message writes the Harness command
-/// (prompts.rs `harness`).
-pub fn announce_commands(conn: &rusqlite::Connection, commands: &[crate::HarnessCommand], harness: &str) -> Result<(), String> {
+/// first run it only records `commands` as told.
+pub fn announce_commands(conn: &rusqlite::Connection, commands: &[crate::HarnessCommand]) -> Result<(), String> {
     let names: Vec<&str> = commands.iter().map(|c| c.name).collect();
     let Some(told) = crate::update::announced_commands(conn)? else {
         crate::update::set_announced_commands(conn, &names)?;
@@ -72,7 +71,7 @@ pub fn announce_commands(conn: &rusqlite::Connection, commands: &[crate::Harness
     };
     let new: Vec<&crate::HarnessCommand> = commands.iter().filter(|c| !told.iter().any(|t| t == c.name)).collect();
     if !new.is_empty() {
-        let text = new_commands_message(&new, harness);
+        let text = new_commands_message(&new);
         for item in db::all_queue_items(conn)?.iter().filter(|i| runs_agent(i) && i.worker_pane.is_some()) {
             db::add_pending_message(conn, item.id, &text, true)?;
         }
@@ -84,8 +83,8 @@ pub fn announce_commands(conn: &rusqlite::Connection, commands: &[crate::Harness
     Ok(())
 }
 
-/// The message telling an agent about commands `new`: each one's usage, after `harness`, and what it does.
-pub(super) fn new_commands_message(new: &[&crate::HarnessCommand], harness: &str) -> String {
-    let lines: Vec<String> = new.iter().map(|c| format!("- `{harness} {}`: {}", c.usage, c.about)).collect();
+/// The message telling an agent about commands `new`: each one's usage, after `harness-command`, and what it does.
+pub(super) fn new_commands_message(new: &[&crate::HarnessCommand]) -> String {
+    let lines: Vec<String> = new.iter().map(|c| format!("- `{} {}`: {}", prompts::COMMAND, c.usage, c.about)).collect();
     prompts::fill(NEW_COMMANDS, &[("commands", &lines.join("\n"))])
 }

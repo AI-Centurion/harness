@@ -4,11 +4,10 @@ use super::*;
 
 #[test]
 fn conversation_rules_add_the_tools_then_the_cleanup_section_after_the_base_rules() {
-    let harness = crate::prompts::harness();
-    let base = crate::prompts::fill(crate::prompts::text(include_str!("../../../../prompts/conversation.md")), &[("harness", &harness), ("exe", &crate::prompts::exe()), ("id", "42")]);
+    let base = crate::prompts::fill(crate::prompts::text(include_str!("../../../../prompts/conversation.md")), &[("exe", &crate::prompts::exe()), ("id", "42")]);
     let tools = crate::prompts::fill(crate::prompts::text(include_str!("../../../../prompts/conversation-harness.md")), &[("project", "p1")]);
-    let cleanup = crate::prompts::fill(crate::prompts::text(include_str!("../../../../prompts/conversation-cleanup.md")), &[("harness", &harness)]);
-    assert!(base.contains(&format!("`{harness} queue add <file>`")), "{base}");
+    let cleanup = crate::prompts::text(include_str!("../../../../prompts/conversation-cleanup.md"));
+    assert!(base.contains("`harness-command queue add <file>`"), "{base}");
     assert_eq!(conversation_rules(42, false, false, "p1"), base);
     assert_eq!(conversation_rules(42, false, true, "p1"), format!("{base}\n\n{tools}"));
     assert_eq!(conversation_rules(42, true, false, "p1"), format!("{base}\n\n{cleanup}"));
@@ -19,7 +18,7 @@ fn conversation_rules_add_the_tools_then_the_cleanup_section_after_the_base_rule
 #[test]
 fn conversation_rules_give_the_message_command_with_the_conversations_number() {
     let rules = conversation_rules(42, false, false, "p1");
-    assert!(rules.contains(&format!("`{} message 42 \"<text>\"`", crate::prompts::harness())), "{rules}");
+    assert!(rules.contains("`harness-command message 42 \"<text>\"`"), "{rules}");
     assert!(rules.contains(&format!("<string>{}</string>", crate::prompts::exe())), "{rules}");
     assert!(rules.contains("<key>StartCalendarInterval</key>"), "{rules}");
     assert!(!rules.contains("{{"), "{rules}");
