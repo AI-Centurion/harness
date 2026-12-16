@@ -103,7 +103,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "server",
         usage: "server <name> <url> \"<command>\"",
-        about: "Copy this working tree and run <command> on the copy as a server for the user to look at at <url>, listed on the project's row until the user deletes it.",
+        about: "Copy this working tree and run <command> on the copy as a server for the user to look at at <url>, listed on the project's row until the user deletes it. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command.",
         run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {
@@ -233,6 +233,7 @@ mod tests {
             assert_eq!(line.find(c.about), Some(column), "{line}");
         }
         assert!(text.contains("  -h, --help "));
+        assert!(text.contains("Run it again with the same <name> to restart the server:"));
         let (_, hooks) = text.split_once("Run by Claude Code as a session's status line and hooks, not by hand:\n").unwrap();
         for (name, about) in HOOK_COMMANDS {
             let line = hooks.lines().find(|l| l.starts_with(&format!("  {name} <dir> "))).unwrap_or_else(|| panic!("{name}"));
