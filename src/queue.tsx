@@ -35,6 +35,16 @@ function RobotHead({ title }: { title: string }) {
   );
 }
 
+// The 🔥 for an item the triager judged safe to merge without a person reading it, once deklonked and green.
+function AutomergeFlame({ item }: { item: QueueItem }) {
+  if (!item.automerge) return null;
+  return (
+    <span className="automerge" title={item.automerge_reason ?? "Safe to merge automatically after deklonk"} aria-label="Auto-mergeable" role="img">
+      🔥
+    </span>
+  );
+}
+
 const CATEGORY_LABEL = { bug: "Bug", feature: "Feature", chore: "Chore" };
 
 const QUEUE_LABEL: Record<QueueItem["state"], string> = {
@@ -566,7 +576,7 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
         <ItemOrbs item={item} unread={env.unread} />
         <ItemDots item={item} />
-        <span className="muted">T{item.id}</span>{" "}
+        <span className="muted">T{item.id}</span> <AutomergeFlame item={item} />
         {itemTitle(item)}
       </li>
     );
@@ -584,6 +594,7 @@ function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: Que
           }}
         >
           {why && <RobotHead title={why} />}
+          <AutomergeFlame item={item} />
           {itemTitle(item)}
         </button>
         <RowActions item={item} env={env} />
@@ -1440,6 +1451,7 @@ function BriefText({ item, brief }: { item: QueueItem; brief: string | null }) {
   return (
     <>
       {(item.model || item.model_reason) && <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>}
+      {item.description && <p className="muted">Auto-merge: {[item.automerge ? "yes" : "no", item.automerge_reason].filter(Boolean).join(" — ")}</p>}
       {brief ? <Markdown text={brief} /> : <p className="muted">No ticket.</p>}
     </>
   );

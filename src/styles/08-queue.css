@@ -884,7 +884,8 @@
   flex-shrink: 0;
 }
 
-.robot-head {
+.robot-head,
+.automerge {
   margin-right: 4px;
   font-size: 11px;
   cursor: help;

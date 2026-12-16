@@ -24,6 +24,8 @@ The brief:
 - model_reason: one line saying why that model.
 - size: paper cut (a line or two), small (one file or a short change), large (several files), x-large (big enough to split).
 - category: bug (something that worked, or should work, does not) or feature (something new, or a change in how something works) or chore (upkeep that is neither: clean up after a merge, resolve conflicts, bump dependencies, roll a release).
+- automerge: true only when, once the change has passed the deklonk skill (tests, mutation tests, every function's CRAP score below 10) and CI is green, merging it without a person reading the diff carries little risk. False for changes to what the app shows that someone needs to look at, schema or data migrations, anything touching security, secrets, releases or CI, items with clarify questions, x-large items, and bugs whose cause is unknown.
+- automerge_reason: one line saying why it is or is not safe to merge without a person reading it.
 - clarify: questions for the user, only when the item is unclear, is ambiguous between readings that lead to different work, or conflicts with how other parts of the system work. Leave it out otherwise. A conversation puts them to the user as you wrote them, and the user answers by picking an option, so each question carries what they need to decide:
   - question: what is unclear, naming the code it conflicts with as a path and the function, component or setting, like "The queue's Archive section (src/queue.tsx, QueueArchive) already lists archived items. Replace it, or add a second list beside it?"
   - header: a label of at most 12 characters, like "Archive list".
