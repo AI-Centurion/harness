@@ -53,7 +53,7 @@ const ReviewIcon = () => (
 
 const CommentIcon = () => (
   <Icon label="You have commented">
-    <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />
+    <BubbleShape />
   </Icon>
 );
 
@@ -102,14 +102,18 @@ function AgentHeadShapes() {
   );
 }
 
-// One robot head per running agent, in a row, under one label (`summary`) that says how many there are.
-function AgentHeads({ count, summary }: { count: number; summary: string }) {
+function BubbleShape() {
+  return <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />;
+}
+
+// One speech bubble per running agent or conversation, in a row, under one label (`summary`) that says how many there are.
+function AgentBubbles({ count, summary }: { count: number; summary: string }) {
   return (
-    <span className="icon agent-heads" role="img" aria-label={summary} title={summary}>
+    <span className="icon agent-bubbles" role="img" aria-label={summary} title={summary}>
       {Array.from({ length: count }, (_, i) => (
         <svg
           key={i}
-          className="icon agent-icon"
+          className="icon chat-icon"
           viewBox="0 0 12 12"
           width="12"
           height="12"
@@ -120,7 +124,7 @@ function AgentHeads({ count, summary }: { count: number; summary: string }) {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <AgentHeadShapes />
+          <BubbleShape />
         </svg>
       ))}
     </span>
@@ -130,7 +134,7 @@ function AgentHeads({ count, summary }: { count: number; summary: string }) {
 // Always orange (styles.css .chat-icon).
 const ConversationIcon = () => (
   <Icon label="Chat" className="chat-icon">
-    <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />
+    <BubbleShape />
   </Icon>
 );
 
@@ -249,7 +253,7 @@ const PlusIcon = () => (
 
 const TalkIcon = () => (
   <Icon>
-    <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />
+    <BubbleShape />
   </Icon>
 );
 
@@ -306,4 +310,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentHeads, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, MonitorIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
