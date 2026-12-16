@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Marks the two pools of working trees (git.rs `worker_pool`, `conversation_pool`), where the rules put every working tree, as trusted in Claude Code's config
+/// Marks the pool of working trees (git.rs `pool`), where the rules put every working tree, as trusted in Claude Code's config
 /// (`$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.json`), so a session given a new tree with `--add-dir` does not
 /// stop on Claude Code's folder trust dialog: Claude Code takes trust from the nearest trusted parent of a folder
 /// outside a repository, as a new tree's folder is until the agent adds the tree. Every account shares that config.
@@ -15,13 +15,10 @@ pub fn trust_worktrees(home: &Path) -> Result<(), String> {
         Err(e) if e.kind() == ErrorKind::NotFound => serde_json::json!({}),
         Err(e) => return Err(e.to_string()),
     };
-    let mut changed = None;
-    for root in [crate::git::worker_pool(home), crate::git::conversation_pool(home)] {
-        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-        let root = root.canonicalize().map_err(|e| e.to_string())?;
-        changed = trusted(changed.clone().unwrap_or_else(|| config.clone()), &root.to_string_lossy()).or(changed);
-    }
-    let Some(config) = changed else { return Ok(()) };
+    let root = crate::git::pool(home);
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let Some(config) = trusted(config, &root.to_string_lossy()) else { return Ok(()) };
     let temp = file.with_extension("json.harness");
     let mut f = std::fs::OpenOptions::new();
     #[cfg(unix)]

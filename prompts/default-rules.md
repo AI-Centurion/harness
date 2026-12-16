@@ -8,7 +8,7 @@
 
 ## Working trees
 - Work on a branch in a working tree that Harness gives you. A queue worker gets one when it starts. In a conversation, run `harness-command worktree <branch>` in the repository's folder, with a Bash timeout of 10 minutes: it prints the path. Never run `git worktree add` or `git worktree remove`.
-- Harness's working trees are shared by every repository: `~/harness-harness/worktrees/wt-N-<name>` for queue workers and `~/harness-harness/conversation-worktrees/wtc-N-<name>` for conversations, each named for the agent that holds it. A queue item waits while every worker's tree is in use. When every tree is in use, `harness-command worktree` says so at once: wait 30 seconds and run it again. In a conversation it also refuses while the disk has less than 10 GB free.
+- Harness's working trees are shared by every repository, and by queue workers and conversations alike: `~/harness-harness/worktrees/wt-N-<name>`, each named for the agent that holds it. A queue item waits while every tree is in use. When every tree is in use, `harness-command worktree` says so at once: wait 30 seconds and run it again. In a conversation it also refuses while the disk has less than 10 GB free.
 - Once your pull request is open and you are idle, Harness keeps your folder until another item needs one; then it stashes your uncommitted files and gives the folder to that item. After being idle, and whenever your folder is gone, run `harness-command worktree` before you change any file: it prints the folder to work in. Commit and push what you want to keep: files git ignores (build output, `node_modules`) may be gone.
 - Never remove a main checkout, and never use `--force` to remove a working tree with uncommitted changes.
 

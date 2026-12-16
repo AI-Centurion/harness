@@ -221,7 +221,7 @@ fn worktree_options(args: &[String]) -> Result<Option<String>, String> {
     }
 }
 
-/// `harness worktree` for a queue worker: the working tree it holds (`kept_tree`); else a slot of the workers' pool
+/// `harness worktree` for a queue worker: the working tree it holds (`kept_tree`); else a slot of the pool
 /// (queue.rs `take_slot_for`) with its branch checked out (queue.rs `worker_checkout`) and the uncommitted files
 /// stashed when its last tree was taken put back (git.rs `pop_stash`), or why there is none, as `try_for_tree` says.
 fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, String> {
@@ -233,7 +233,7 @@ fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, St
     let folder = item.pr_folder.clone().or_else(|| git::main_checkout(&cwd)).ok_or("Run it in the repository's folder: Harness cannot tell which repository this is.")?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     let slot = try_for_tree(conn, item, &|| {
-        let size = queue::worker_pool_size(conn)?;
+        let size = queue::pool_size(conn)?;
         let hooks = queue::SlotHooks {
             items: &|| db::all_queue_items(conn),
             hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
@@ -285,7 +285,7 @@ fn new_tree_answer(slot: &Path, branch: &str, restored: bool) -> String {
 }
 
 /// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
-/// conversations' pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
+/// pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
 /// branch if it does not exist, records it on the conversation `item`, and returns its path. While none is free, or the
 /// disk is too full, or an older conversation waits, it says so at once, as `try_for_tree` does.
 // shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
@@ -301,7 +301,7 @@ fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) 
         if !queue::conversations_turn(&items, item.id, now) {
             return Ok(git::Take::Wait("another conversation has waited longer".to_string()));
         }
-        let size = queue::conversation_pool_size(conn)?;
+        let size = queue::pool_size(conn)?;
         let hooks = queue::SlotHooks {
             items: &|| db::all_queue_items(conn),
             hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),

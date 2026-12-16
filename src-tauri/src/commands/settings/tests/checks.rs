@@ -22,13 +22,8 @@ fn save_settings_refuses_no_agents_in_parallel() {
 #[test]
 fn save_settings_refuses_a_tree_count_out_of_range() {
     for total in [queue::TREES_MIN - 1, queue::TREES_MAX + 1] {
-        refused(Form { working_trees_total: total, worker_trees: 0, ..Form::new() }, "Working trees must be 4 to 16.");
+        refused(Form { working_trees_total: total, ..Form::new() }, "Working trees must be 4 to 16.");
     }
-}
-
-#[test]
-fn save_settings_refuses_more_worker_trees_than_trees() {
-    refused(Form { working_trees_total: 10, worker_trees: 11, ..Form::new() }, "At most 10 working trees can go to queue workers.");
 }
 
 #[test]

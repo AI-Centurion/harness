@@ -79,6 +79,22 @@ fn do_it_now_grows_above_four_only_with_ten_gb_free() {
 }
 
 #[test]
+fn a_worker_and_a_conversation_take_different_free_slots_of_the_same_pool() {
+    let (dir, root) = slot_setup("slot-mixed");
+    let holds = Holds(Default::default());
+    let worker = Need { agent: Some("odd-yak"), ..PLAIN };
+    let conversation = Need { disk: true, free: Some(LOW_DISK), agent: Some("calm-lynx"), ..PLAIN };
+    let Take::Got(first) = holds.take(&dir, &root, "work", worker) else { panic!("no slot") };
+    let Take::Got(second) = holds.take(&dir, &root, "talk", conversation) else { panic!("no slot") };
+    assert!(first.ends_with("wt-1-odd-yak") && second.ends_with("wt-2-calm-lynx"), "{first:?} {second:?}");
+    assert_eq!(first.parent(), second.parent());
+    // Each takes what the other gave back.
+    holds.0.borrow_mut().clear();
+    let Take::Got(again) = holds.take(&dir, &root, "talk", Need { agent: Some("calm-lynx"), ..conversation }) else { panic!("no slot") };
+    assert!(again.ends_with("wt-2-calm-lynx"), "the slot with its branch: {again:?}");
+}
+
+#[test]
 fn another_repositorys_free_slot_is_made_again_for_this_one() {
     let (one, root) = slot_setup("slot-other-a");
     let (two, _) = sweep_repo_setup("slot-other-b");
@@ -188,7 +204,7 @@ fn take_slot_checks_out_a_local_branch_at_its_own_commit() {
 #[test]
 fn a_branch_left_in_a_free_slot_of_another_pool_moves_to_the_new_slot() {
     let (dir, root) = slot_setup("slot-branch-elsewhere-free");
-    let other_pool = dir.parent().unwrap().join("conversation-worktrees");
+    let other_pool = dir.parent().unwrap().join("other-slots");
     let left = take_slot(&dir, &other_pool, Checkout::Branch("kept"), PLAIN, NONE_HELD, &|_| Ok(())).unwrap();
     let Take::Got(left) = left else { panic!("no slot") };
     let slot = take(&dir, &root, Checkout::Branch("kept"), NONE_HELD);

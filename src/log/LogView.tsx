@@ -344,7 +344,7 @@ export function LogView({
       }}
     >
       <div className="log-bar">
-        {onTerminal && (conversation ? <ConversationIcon /> : <AgentIcon label="Queue worker" />)}
+        {onTerminal && (conversation ? <ConversationIcon name={agent.agentName} /> : <AgentIcon label="Queue worker" />)}
         {agent.persona && <span className="persona">Persona: {agent.persona}</span>}
         {agent.model && <span className="persona">{agent.model.replace(/^claude-/, "")}</span>}
         {agent.tokens != null && (

@@ -54,7 +54,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
         name={w.label}
         intent={w.step ?? undefined}
         working={w.agent_working}
-        kind={w.state === "talking" ? <ConversationIcon /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
+        kind={w.state === "talking" ? <ConversationIcon name={w.agent_name} /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
         waiting={!w.agent_working}
         waitingLabel={describeWorkerWait(w)}
         dot={<><AgentDot asking={w.agent_asking} blocked={w.agent_blocked} />{unread && <Dot kind="unread" />}</>}

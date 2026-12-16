@@ -136,9 +136,10 @@ function AgentBubbles({ workers, conversations, summary }: { workers: number; co
   );
 }
 
-// Always orange (styles.css .chat-icon).
-const ConversationIcon = () => (
-  <Icon label="Chat" className="chat-icon">
+// Always orange (styles.css .chat-icon). `name`: the conversation's agent, named as a queue worker's is (db.rs
+// `name_agent`); its hover text then reads "Chat, <name>".
+const ConversationIcon = ({ name }: { name?: string | null }) => (
+  <Icon label={name ? `Chat, ${name}` : "Chat"} className="chat-icon">
     <BubbleShape />
   </Icon>
 );

@@ -102,8 +102,8 @@ pub use conversations::*;
 pub use judge::*;
 
 pub(crate) use harness_core::queue::{
-    clean_pools, conversation_pool_size, holder, move_item, take_slot_for, worker_checkout, worker_pool_size,
-    working_trees_total, SlotHooks, TREES_MAX, TREES_MIN, WORKER_TREES, WORKING_TREES_TOTAL,
+    clean_pools, holder, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, TREES_MAX, TREES_MIN,
+    WORKING_TREES_TOTAL,
 };
 
 pub const SIZES: &[&str] = &["paper cut", "small", "large", "x-large"];

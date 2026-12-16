@@ -8,6 +8,7 @@ test("Agents lists running workers with their state, marks and end buttons", asy
     workers: [
       worker(1, { agent_working: true, step: "Editing files" }),
       worker(2, { state: "talking" }),
+      worker(7, { state: "talking", agent_name: "calm-lynx" }),
       worker(3, { state: "checks" }),
       worker(4, { agent_asking: true, waiting: "all 4 are in use" }),
       worker(5),
@@ -23,6 +24,8 @@ test("Agents lists running workers with their state, marks and end buttons", asy
   expect(lineMarks("Worker 1")).toEqual(["Worker", "Working"]);
   expect(screen.getByText("Editing files")).toBeTruthy();
   expect(lineMarks("Worker 2")).toEqual(["Chat", "Waiting for your reply"]);
+  // A conversation's agent is named as a queue worker's is.
+  expect(lineMarks("Worker 7")).toEqual(["Chat, calm-lynx", "Waiting for your reply"]);
   expect(lineMarks("Worker 3")).toEqual(["Worker", "Waiting for checks"]);
   expect(lineMarks("Worker 4")).toEqual(["Waiting for you", "Worker", "Waiting for your reply"]);
   expect(lineMarks("Worker 5")).toEqual(["Unread", "Worker", "Waiting"]);

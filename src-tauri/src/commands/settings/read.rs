@@ -4,7 +4,7 @@ use super::*;
 
 pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
     let (ram_gb, free_disk_gb) = read_cached_sizes(c)?;
-    let (agents_at_once, working_trees_total, worker_trees) = read_pool_sizes(c)?;
+    let (agents_at_once, working_trees_total) = read_pool_sizes(c)?;
     let (relevant_prs_only, notify_mac, auto_update, automatic) = read_switches(c)?;
     let (rules, model, permission_mode, agent_mode) = read_agent_options(c)?;
     Ok(Settings {
@@ -21,7 +21,6 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         tailnet_sharing: remote::sharing_on(c)?,
         agents_at_once,
         working_trees_total,
-        worker_trees,
         ram_gb,
         free_disk_gb,
         recommended_agents: ram_gb.map(queue::recommended_agents),
@@ -43,9 +42,9 @@ pub(super) fn read_cached_sizes(c: &Connection) -> Result<(Option<u64>, Option<u
     Ok((cached(RAM_GB)?, cached(FREE_DISK_GB)?))
 }
 
-/// Agents in parallel, the working trees in total, and the queue workers' share of them.
-pub(super) fn read_pool_sizes(c: &Connection) -> Result<(usize, usize, usize), String> {
-    Ok((queue::agents_at_once(c)?, queue::working_trees_total(c)?, queue::worker_pool_size(c)?))
+/// Agents in parallel, and the working trees queue workers and conversations share.
+pub(super) fn read_pool_sizes(c: &Connection) -> Result<(usize, usize), String> {
+    Ok((queue::agents_at_once(c)?, queue::pool_size(c)?))
 }
 
 /// The on and off settings: relevant pull requests only, Mac notifications, automatic updates and Automatic.

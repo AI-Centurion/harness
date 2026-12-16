@@ -18,14 +18,14 @@ const settle = () => act(async () => {});
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd);
 
 // A queue worker's page: its pane `pane`, run in a terminal (`terminal` kind) or in the background (`json:` pane).
-function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null } = {}) {
+function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, agentName = null as string | null, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null } = {}) {
   const onTerminal = vi.fn(async () => {});
   const onTranscript = vi.fn();
   const page = (terminal: boolean) => (
     <LogView
       sessionId="s1"
       transcript="s1"
-      agent={{ name: "Fix it", working: false, pane, persona: "dev", model: "claude-opus-4", tokens, contextWindow }}
+      agent={{ name: "Fix it", agentName, working: false, pane, persona: "dev", model: "claude-opus-4", tokens, contextWindow }}
       conversation={conversation}
       onTerminal={onTerminal}
       handoff={{ id: 12, kind, folder: "/tmp/f" }}
@@ -61,6 +61,11 @@ test("a conversation shows a chat bubble", () => {
   view({ conversation: true });
   expect(screen.getByRole("img", { name: "Chat" })).toBeTruthy();
   expect(screen.queryByRole("img", { name: "Queue worker" })).toBeNull();
+});
+
+test("a conversation's chat bubble names its agent, as a queue worker's robot head does", () => {
+  view({ conversation: true, agentName: "calm-lynx" });
+  expect(screen.getByRole("img", { name: "Chat, calm-lynx" }).querySelector("title")?.textContent).toBe("Chat, calm-lynx");
 });
 
 test("Transcript, while the agent is in a terminal, moves it back to the background and closes the terminal", async () => {
