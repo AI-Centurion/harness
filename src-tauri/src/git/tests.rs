@@ -1,5 +1,5 @@
 use super::{
-    adds_nothing, branch_changes, leave_out_merged, note_merged, pull_requests_with_merged, pull_requests_within, slot, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, pop_stash, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
+    adds_nothing, awaiting_review, branch_changes, leave_out_merged, note_merged, pull_requests_with_merged, pull_requests_within, slot, branch_file_diff, choose_base, name_status, percent_encode, pull_request_file_image, pull_request_text, reference_ok, repo_path_ok, clean_pools, edit_distance, merged_into_open, origin_is, origin_owner_name, rank_repos, pop_stash, release_slot, remove_worktree, rename_slot, same_slot, repo_name, runs, sort_open, sweep_pools, sweep_repo, take_slot, Checkout, Need, Take, LOW_DISK,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -1357,4 +1357,17 @@ fn pull_request_diff_lists_the_files_of_a_diff_too_large() {
     let other = script.replace("Sorry, the diff exceeded the maximum number of files (300). (HTTP 406)", "HTTP 500: Server Error");
     std::fs::write(dir.join(".git/gh-ref"), other).unwrap();
     assert_eq!(super::pull_request_diff(&dir, 5).unwrap_err(), "HTTP 500: Server Error");
+}
+
+#[test]
+fn a_review_asked_of_someone_but_me_is_awaited() {
+    let me = Some("me");
+    let asked = |v: serde_json::Value| awaiting_review(&v, me);
+    assert!(asked(serde_json::json!([{ "login": "other" }])));
+    assert!(asked(serde_json::json!([{ "login": "me" }, { "login": "other" }])));
+    assert!(asked(serde_json::json!([{ "name": "team" }])));
+    assert!(!asked(serde_json::json!([{ "login": "me" }])));
+    assert!(!asked(serde_json::json!([])));
+    assert!(!asked(serde_json::Value::Null));
+    assert!(awaiting_review(&serde_json::json!([{ "login": "me" }]), None));
 }
