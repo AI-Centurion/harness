@@ -5,15 +5,14 @@ import type { Settings } from "./settings";
 import type { Account, AccountKind } from "./util";
 
 const DEEPSEEK_NOTE =
-  "Runs queue workers only, on DeepSeek's models. Automatic never picks it, and its model cannot read images. " +
-  "In a project set to it, triage, review and conversations run on Main login.";
+  "Runs on DeepSeek's models. Its main model can't read images, so image attachments are turned off in sessions on it.";
 
 // A saved account's line: its name, then what Automatic does with it.
 function AccountName({ account, paused }: { account: Account; paused: boolean }) {
   return (
     <span>
       {account.name}
-      {account.kind === "deepseek" && <span className="muted"> (DeepSeek: queue workers only)</span>}
+      {account.kind === "deepseek" && <span className="muted"> (DeepSeek)</span>}
       {paused && <span className="muted"> (paused: Automatic skips it)</span>}
     </span>
   );
@@ -118,8 +117,8 @@ function SwitchAt({ name, label, percent, busy, run }: { name: string; label: st
   );
 }
 
-// One saved account on the Mac: its name, its switch threshold and a pause button if Automatic can pick it, and
-// Remove, which asks first.
+// One saved account on the Mac: its name, its switch threshold if it is a Claude account (DeepSeek reports no usage),
+// a pause button, and Remove, which asks first.
 function AccountRow(props: {
   account: Account;
   paused: boolean;
@@ -139,7 +138,7 @@ function AccountRow(props: {
           <AccountName account={account} paused={paused} />
           {account.kind === "claude" && <SwitchAt name={account.name} label={account.name} percent={threshold} busy={busy} run={run} />}
           <span className="accounts-confirm">
-            {account.kind === "claude" && <PauseButton name={account.name} paused={paused} busy={busy} run={run} />}
+            <PauseButton name={account.name} paused={paused} busy={busy} run={run} />
             <button className="close" aria-label={`Remove ${account.name}`} onClick={() => setConfirming(account.name)}>
               Remove
             </button>

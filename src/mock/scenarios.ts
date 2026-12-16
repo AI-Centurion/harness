@@ -93,6 +93,8 @@ const items: QueueItem[] = [
   item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
   item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal", agent_previews: ["http://127.0.0.1:8767"] }),
   item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6" }),
+  // On the DeepSeek account, so its message box turns images off.
+  item({ project_id: "api", state: "talking", name: "invoice-rounding", description: "Talking about invoice rounding", agent_working: false, agent_name: "quiet-wren", worker_pane: "%7", worker_session_id: "sid-invoice-rounding", agent_kind: "terminal" }),
 ];
 
 const prs: Record<string, PullRequest[]> = {

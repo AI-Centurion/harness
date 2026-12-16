@@ -204,6 +204,28 @@ test("dropping images adds only the images and stops the drop; dropping no image
   expect(result.current.images.map((i) => i.name)).toEqual(["d.png"]);
 });
 
+test("blocked, a paste or drop of images is stopped, uploads nothing and shows the reason", () => {
+  const { result } = renderHook(() => useImages({ current: null }, null, "", "No images here."));
+  expect(result.current.blocked).toBe("No images here.");
+  const { e, preventDefault } = paste([png("p.png")]);
+  act(() => result.current.onPaste(e));
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  const dropped = vi.fn();
+  act(() => result.current.onDrop({ dataTransfer: { files: [png("d.png")] }, preventDefault: dropped } as unknown as DragEvent));
+  expect(dropped).toHaveBeenCalledTimes(1);
+  expect(result.current.images).toEqual([]);
+  expect(result.current.note).toBe("No images here.");
+  expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+});
+
+test("blocked, a paste of text with no images pastes as usual", () => {
+  const { result } = renderHook(() => useImages({ current: null }, null, "", "No images here."));
+  const { e, preventDefault } = paste([text()]);
+  act(() => result.current.onPaste(e));
+  expect(preventDefault).not.toHaveBeenCalled();
+  expect(result.current.note).toBeNull();
+});
+
 // Images kept with a draft: saved in the project's state under `draft-images:<key>`, as useDraft keeps the text.
 describe("with a project and key", () => {
   let state: Record<string, unknown>;
