@@ -176,6 +176,7 @@ use Label::*;
 /// missing here or a name here is no command.
 pub const LABELS: &[(&str, Label)] = &[
     // Reads.
+    ("agent_account_kind", Read),
     ("app_version", Read),
     ("assistant_state", Read),
     ("branch_changes", Read),

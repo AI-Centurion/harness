@@ -2199,7 +2199,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
 
 /// The account the agent in `pane` (a tmux pane or a `json:` agent) runs on, the main login when none was given;
 /// None when its tmux pane is gone.
-fn pane_account(pane: &str) -> Option<String> {
+pub(crate) fn pane_account(pane: &str) -> Option<String> {
     let current = if crate::agent::is_json(pane) { crate::agent::account(pane) } else { tmux::account(&tmux::pane_session(pane)?) };
     Some(current.unwrap_or_else(|| accounts::MAIN.into()))
 }
