@@ -95,6 +95,7 @@ function row(over: Partial<Props> = {}) {
     onToggleAutomatic: vi.fn(),
     onView: vi.fn(),
     onPrs: vi.fn(),
+    prHere: () => true,
   };
   const props = (o: Partial<Props>): Props => ({
     project: project(),
