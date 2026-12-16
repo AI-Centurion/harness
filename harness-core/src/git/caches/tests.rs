@@ -13,7 +13,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A home folder of its own under the temp dir, with a repository at `home/repo` holding `files` (path, text) in one
-/// commit; returns the home folder, the repository and the workers' pool.
+/// commit; returns the home folder, the repository and the pool.
 fn setup(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf, PathBuf) {
     let home = std::env::temp_dir().join(format!("harness-cache-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
@@ -26,7 +26,7 @@ fn setup(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf, PathBuf) {
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-qm", "a", "--allow-empty"]);
     let home = home.canonicalize().unwrap();
-    (home.clone(), home.join("repo"), super::super::worker_pool(&home))
+    (home.clone(), home.join("repo"), super::super::pool(&home))
 }
 
 /// A Rust repository that ignores `target` with `pattern`.
@@ -59,6 +59,7 @@ fn a_slot_has_one_cache_per_repository_whichever_agent_holds_it() {
     let cache = Path::new("/h/harness-harness/caches/wt-2/Users-will-workspace-app");
     assert_eq!(slot_cache(root, &root.join("wt-2-odd-yak"), main).as_deref(), Some(cache));
     assert_eq!(slot_cache(root, &root.join("wt-2"), main).as_deref(), Some(cache));
+    // A tree a conversation still holds in the old pool keeps its own cache until given back.
     let conversations = Path::new("/h/harness-harness/conversation-worktrees");
     let cache = Path::new("/h/harness-harness/caches/wtc-3/Users-will-workspace-app");
     assert_eq!(slot_cache(conversations, &conversations.join("wtc-3-calm-lynx"), main).as_deref(), Some(cache));
@@ -145,18 +146,18 @@ fn clearing_keeps_only_the_cache_a_held_slot_builds_in() {
         std::fs::create_dir_all(&cache).unwrap();
     }
     std::fs::write(caches.join("notes"), "").unwrap();
-    clear(&root, &[&held]);
+    clear(&root, "wt", &[&held]);
     assert!(own.exists(), "the held slot's own repository");
     assert!(!caches.join("wt-1/other-repo").exists(), "another repository's, in a held slot");
     assert!(!caches.join("wt-2").exists(), "a free slot's");
     assert!(!caches.join("wt-9").exists(), "a slot no longer in the pool");
-    assert!(caches.join("wtc-1/x").exists(), "the other pool's");
+    assert!(caches.join("wtc-1/x").exists(), "the conversations' old pool's");
     assert!(caches.join("notes").exists(), "no cache");
     let _ = free;
 }
 
 #[test]
-fn cache_sizes_lists_each_slot_workers_first() {
+fn cache_sizes_lists_each_slot_lowest_number_first_and_the_old_conversations_last() {
     let (home, _, _) = setup("sizes", &[]);
     assert_eq!(cache_sizes(&home), []);
     let caches = home.join("harness-harness/caches");

@@ -1,10 +1,10 @@
-//! The build caches of the pools' slots. Slot `wt-<n>` (or `wtc-<n>`) has the folder `caches/wt-<n>` beside the pools,
+//! The build caches of the pool's slots. Slot `wt-<n>` has the folder `caches/wt-<n>` beside the pool,
 //! the same whichever agent holds the slot, with a folder per repository in it, so that a slot that goes to another
 //! repository and comes back finds its build where it left it, and two repositories never share one. A slot's `target`
 //! is a link to its cache's `cargo-target`, so every cargo run in the slot builds there, whatever started it: a worker,
 //! a conversation that took the slot mid-session, or a hook or check either of them runs.
 
-use super::{folder_key, main_checkout, pool_kind, run, slot_parts};
+use super::{folder_key, main_checkout, run, slot_parts};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -14,10 +14,9 @@ fn caches_folder(root: &Path) -> PathBuf {
     root.parent().unwrap_or(root).join("caches")
 }
 
-/// The folder holding every slot's build caches, workers' and conversations' alike, under `home`: the folder a slot's
-/// `target` link leads to.
+/// The folder holding every slot's build caches under `home`: the folder a slot's `target` link leads to.
 pub fn caches_root(home: &Path) -> PathBuf {
-    caches_folder(&super::worker_pool(home))
+    caches_folder(&super::pool(home))
 }
 
 /// The build cache of the slot `slot` of pool `root` for the repository whose main checkout is `main`, as
@@ -70,11 +69,10 @@ fn make_way(target: &Path, cache: &Path) -> std::io::Result<Option<bool>> {
     }
 }
 
-/// Removes the build caches of pool `root` that no agent's work can be using: every cache of a slot not among `held`
-/// (the slots someone or something keeps, git.rs `busy`), and, of a held slot, those of repositories other than the
-/// one it holds.
-pub(super) fn clear(root: &Path, held: &[&PathBuf]) {
-    let kind = pool_kind(root);
+/// Removes the build caches of pool `root`, whose slots' names start with `kind` (`wt`, or `wtc` in the conversations'
+/// old pool), that no agent's work can be using: every cache of a slot not among `held` (the slots someone or
+/// something keeps, git.rs `busy`), and, of a held slot, those of repositories other than the one it holds.
+pub(super) fn clear(root: &Path, kind: &str, held: &[&PathBuf]) {
     for cache in slot_caches(root).filter(|c| slot_parts(c).is_some_and(|(k, _)| k == kind)) {
         match held.iter().find(|s| slot_parts(s) == slot_parts(&cache)) {
             Some(slot) => keep_only(&cache, main_checkout(slot).map(|m| folder_key(Path::new(&m)))),
@@ -103,15 +101,15 @@ fn subfolders(folder: &Path) -> impl Iterator<Item = PathBuf> {
 /// The disk space a slot's build caches take (`slot_cache`), for Settings.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct CacheSize {
-    /// The slot's cache folder, as `wt-1` or `wtc-2`.
+    /// The slot's cache folder, as `wt-1`.
     pub slot: String,
     pub bytes: u64,
 }
 
-/// The disk space each slot's build caches take, the pools' under `home` (`worker_pool`), workers' slots first, each
-/// lowest number first; none when there are none or `du` fails.
+/// The disk space each slot's build caches take, the pool's under `home` (`pool`), lowest number first; none when
+/// there are none or `du` fails.
 pub fn cache_sizes(home: &Path) -> Vec<CacheSize> {
-    let pool = super::worker_pool(home);
+    let pool = super::pool(home);
     let mut caches: Vec<PathBuf> = slot_caches(&pool).collect();
     if caches.is_empty() {
         return Vec::new();

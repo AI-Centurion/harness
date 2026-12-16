@@ -1,4 +1,4 @@
-use super::{conversation_pool_size, refuse_move, conversations_turn, holder, idle_longest, take_idle_tree, tick, worker_checkout, worker_in_turn, worker_pool_size, working_trees_total, SlotHooks, WORKER_TREES, WORKING_TREES_TOTAL};
+use super::{pool_size, refuse_move, conversations_turn, holder, idle_longest, take_idle_tree, tick, worker_checkout, worker_in_turn, working_trees_total, SlotHooks, WORKING_TREES_TOTAL};
 use crate::db::{self, QueueItem};
 use serde_json::json;
 use std::path::Path;
@@ -12,22 +12,19 @@ fn merged(number: i64, branch: &str) -> db::MergedPr {
 }
 
 #[test]
-fn the_working_trees_split_into_a_worker_pool_and_a_conversation_pool() {
+fn one_pool_keeps_the_working_trees_total() {
     let c = db::open(":memory:").unwrap();
-    // Until set: 4 and 4.
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (4, 4));
-    db::set_setting(&c, WORKING_TREES_TOTAL, "8").unwrap();
-    db::set_setting(&c, WORKER_TREES, "6").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (6, 2));
-    db::set_setting(&c, WORKER_TREES, "0").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (0, 8));
-    // A split above the total gives the workers all of it; a total out of range is clamped to 4 to 16.
-    db::set_setting(&c, WORKER_TREES, "12").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (8, 0));
+    // Until set: 8.
+    assert_eq!(pool_size(&c).unwrap(), 8);
+    db::set_setting(&c, WORKING_TREES_TOTAL, "6").unwrap();
+    // A workers' share saved before the pools merged changes nothing.
+    db::set_setting(&c, "worker_trees", "2").unwrap();
+    assert_eq!(pool_size(&c).unwrap(), 6);
+    // A total out of range is clamped to 4 to 16.
     db::set_setting(&c, WORKING_TREES_TOTAL, "40").unwrap();
-    assert_eq!(working_trees_total(&c).unwrap(), 16);
+    assert_eq!((working_trees_total(&c).unwrap(), pool_size(&c).unwrap()), (16, 16));
     db::set_setting(&c, WORKING_TREES_TOTAL, "2").unwrap();
-    assert_eq!((worker_pool_size(&c).unwrap(), conversation_pool_size(&c).unwrap()), (4, 0));
+    assert_eq!(pool_size(&c).unwrap(), 4);
 }
 
 #[test]
@@ -119,7 +116,11 @@ fn a_tree_is_taken_only_from_an_idle_worker_of_the_pool_the_longest_idle_first()
     let mut not_slot = item(6, "p", "review");
     not_slot.worktree = Some("/home/harness-harness/worktrees/branch-tree".into());
     not_slot.updated_at = "2026-12-13T06:00:00.000Z".into();
-    let items = [idle.clone(), working, review, no_tree, other_pool, not_slot];
+    // A conversation's tree in the same pool is never taken, however long it has been quiet.
+    let mut talking = item(7, "p", "talking");
+    talking.worktree = Some(slot(7));
+    talking.updated_at = "2026-12-13T05:00:00.000Z".into();
+    let items = [idle.clone(), working, review, no_tree, other_pool, not_slot, talking];
     assert_eq!(idle_longest(&items, 9, root, &|_| false), Some((3, slot(3).as_str())));
     assert_eq!(idle_longest(&items, 3, root, &|_| false), Some((1, slot(1).as_str())));
 }

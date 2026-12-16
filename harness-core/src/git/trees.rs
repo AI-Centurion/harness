@@ -24,8 +24,9 @@ pub fn main_checkout(path: &Path) -> Option<String> {
     Some(Path::new(common.trim()).parent()?.to_string_lossy().into_owned())
 }
 
-/// Whether `path` is a slot of a pool (`take_slot`): its folder is named `wt-<n>` or `wtc-<n>`, either followed by
-/// `-<agent name>` (`slot_name`), or `agent-<n>` as in the old pools of one repository each (`sweep_pools`).
+/// Whether `path` is a slot of a pool (`take_slot`): its folder is named `wt-<n>`, followed by `-<agent name>`
+/// (`slot_name`), or as in an old pool: `wtc-<n>` in the conversations' (`old_conversation_pool`), or `agent-<n>` in
+/// those of one repository each (`sweep_pools`).
 pub fn is_slot(path: &Path) -> bool {
     slot_number(path).is_some()
 }

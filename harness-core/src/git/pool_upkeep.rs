@@ -34,20 +34,19 @@ pub(super) fn remove_slot(parent: &Path, slot: &Path) -> Result<(), String> {
     remove_worktree(Path::new(&repo), &slot.to_string_lossy())
 }
 
-/// Runs `git clean -fdX` (ignored files only: build folders) in every free slot of the pools `roots`, and removes the
+/// Runs `git clean -fdX` (ignored files only: build folders) in every free slot of the pool `root`, and removes the
 /// build caches no held slot works with (`caches::clear`). Returns the disk's free bytes before and after.
-pub fn clean_pools(roots: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
-    let disk = roots.first().and_then(|r| r.ancestors().find(|a| a.exists())).map(Path::to_path_buf).unwrap_or_default();
+pub fn clean_pools(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
+    let disk = root.ancestors().find(|a| a.exists()).map(Path::to_path_buf).unwrap_or_default();
     let before = free_space(&disk);
     let folders = process_folders().unwrap_or_default();
-    for root in roots {
-        let Ok(_pool) = lock_pool(root) else { continue };
+    if let Ok(_pool) = lock_pool(root) {
         let slots = pool_slots(root);
         let (kept, free): (Vec<&PathBuf>, Vec<&PathBuf>) = slots.iter().partition(|s| busy(s, &folders, held).is_some());
         for slot in free {
             let _ = run("git", slot, &["clean", "-fdXq"]);
         }
-        caches::clear(root, &kept);
+        caches::clear(root, "wt", &kept);
     }
     (before, free_space(&disk))
 }
@@ -58,22 +57,44 @@ pub fn clean_pools(roots: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) ->
 pub fn sweep_pools(root: &Path, size: usize, held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
     let folders = process_folders().unwrap_or_default();
     let old: Vec<PathBuf> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir() && !is_slot(p)).collect();
-    let mut notes = Vec::new();
-    let mut sweep = |pool: &Path, slots: Vec<PathBuf>| {
-        let Ok(_pool) = lock_pool(pool) else { return };
-        for slot in slots.iter().filter(|s| busy(s, &folders, held).is_none()) {
-            if let Err(e) = main_checkout(slot).ok_or("Its repository is gone.".to_string()).and_then(|r| remove_worktree(Path::new(&r), &slot.to_string_lossy())) {
-                notes.push(e);
-            }
-        }
-    };
-    sweep(root, pool_slots(root).into_iter().filter(|s| slot_number(s).is_some_and(|n| n > size)).collect());
+    let above: Vec<PathBuf> = pool_slots(root).into_iter().filter(|s| slot_number(s).is_some_and(|n| n > size)).collect();
+    let mut notes = remove_free(root, &above, &folders, held);
     for dir in old {
-        sweep(&dir, pool_slots(&dir));
-        let _ = std::fs::remove_file(dir.join(".slots.lock"));
-        let _ = std::fs::remove_dir(&dir);
+        notes.extend(empty_old_pool(&dir, &folders, held));
     }
     notes
+}
+
+/// Removes every free slot of the conversations' old pool `old` (`old_conversation_pool`), the build caches of those
+/// slots, and the folder once empty. A slot a conversation still holds stays until it is given back
+/// (`release_slot`). Returns a line for each slot that failed to go; nothing when there is no such folder.
+pub fn retire_pool(old: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
+    if !old.is_dir() {
+        return Vec::new();
+    }
+    let notes = empty_old_pool(old, &process_folders().unwrap_or_default(), held);
+    let left = pool_slots(old);
+    caches::clear(old, "wtc", &left.iter().collect::<Vec<_>>());
+    notes
+}
+
+/// Removes every free slot of the old pool `dir`, then its lock and the folder once empty.
+fn empty_old_pool(dir: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
+    let notes = remove_free(dir, &pool_slots(dir), folders, held);
+    let _ = std::fs::remove_file(dir.join(".slots.lock"));
+    let _ = std::fs::remove_dir(dir);
+    notes
+}
+
+/// Removes each of `slots` of the pool `pool` that is free (`busy`, with `folders` from `process_folders`) from its
+/// repository, holding the pool. Returns a line for each that failed to go.
+fn remove_free(pool: &Path, slots: &[PathBuf], folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
+    let Ok(_pool) = lock_pool(pool) else { return Vec::new() };
+    slots
+        .iter()
+        .filter(|s| busy(s, folders, held).is_none())
+        .filter_map(|slot| main_checkout(slot).ok_or("Its repository is gone.".to_string()).and_then(|r| remove_worktree(Path::new(&r), &slot.to_string_lossy())).err())
+        .collect()
 }
 
 /// Holds the pool of `root` for one take or release at a time, across processes (the app and `harness` commands);

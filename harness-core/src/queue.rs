@@ -1,5 +1,5 @@
 //! The parts of the queue that `harness worktree` and `harness item tick` use, run by the app and by harness-command:
-//! the sizes of the working tree pools, taking a slot of one for an item, and ticking a box of a brief. The rest of the
+//! the size of the working tree pool, taking a slot of one for an item, and ticking a box of a brief. The rest of the
 //! queue, which needs the app, is in the app's queue.rs.
 
 use std::path::Path;
@@ -7,10 +7,9 @@ use std::path::Path;
 use crate::db::{self, QueueItem};
 use crate::sessions;
 
-/// The "Working trees" settings: how many working trees the two pools keep together (`TREES_MIN` to `TREES_MAX`), and
-/// how many of them are the queue workers' pool; the conversations' pool has the rest.
+/// The "Working trees" setting: how many working trees the pool keeps (`TREES_MIN` to `TREES_MAX`), for queue workers
+/// and conversations alike.
 pub const WORKING_TREES_TOTAL: &str = "working_trees_total";
-pub const WORKER_TREES: &str = "worker_trees";
 pub const TREES_MIN: usize = 4;
 pub const TREES_MAX: usize = 16;
 
@@ -20,16 +19,9 @@ pub fn working_trees_total(c: &rusqlite::Connection) -> Result<usize, String> {
     Ok(saved.clamp(TREES_MIN, TREES_MAX))
 }
 
-/// How many working trees the queue workers' pool keeps (git.rs `worker_pool`): the saved split, at most the total;
-/// half the total until the user sets it.
-pub fn worker_pool_size(c: &rusqlite::Connection) -> Result<usize, String> {
-    let total = working_trees_total(c)?;
-    Ok(db::get_setting(c, WORKER_TREES)?.and_then(|v| v.parse().ok()).unwrap_or(total / 2).min(total))
-}
-
-/// How many working trees the conversations' pool keeps (git.rs `conversation_pool`): the total's rest.
-pub fn conversation_pool_size(c: &rusqlite::Connection) -> Result<usize, String> {
-    Ok(working_trees_total(c)? - worker_pool_size(c)?)
+/// How many working trees the pool (git.rs `pool`) keeps: the saved total (`working_trees_total`).
+pub fn pool_size(c: &rusqlite::Connection) -> Result<usize, String> {
+    working_trees_total(c)
 }
 
 /// How `item`'s worker has `branch` checked out: detached at GitHub's tip for follow-up work on a pull request, which
@@ -42,13 +34,13 @@ pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Che
     }
 }
 
-/// Takes a slot for the repository at `folder` (git.rs `take_slot`) for `item`, named for its agent: from the workers'
-/// pool, or the conversations' when `conversation` (main.rs `harness worktree`), which keeps `size` slots. `grow`: a
-/// "do it now" start. A conversation or a growing take reads the disk first and, when it is below `LOW_DISK`, removes
-/// the ignored files of every free slot (git.rs `clean_pools`) before it decides. A slot is held while another item
-/// that is queued, at work, waiting on its checks, in review or talking has it (`hooks.items`, read inside the pool's
-/// lock). When every slot of the workers' pool is held, the tree of the worker idle longest goes to `item`
-/// (`take_idle_tree`).
+/// Takes a slot of the pool (git.rs `take_slot`, `pool`), which keeps `size` slots, for the repository at `folder` for
+/// `item`, named for its agent: a queue worker's, or a conversation's when `conversation` (cli.rs `harness worktree`).
+/// `grow`: a "do it now" start. A conversation or a growing take reads the disk first and, when it is below `LOW_DISK`,
+/// removes the ignored files of every free slot (git.rs `clean_pools`) before it decides; a conversation then waits
+/// while the disk is still too full. A slot is held while another item that is queued, at work, waiting on its checks,
+/// in review or talking has it (`hooks.items`, read inside the pool's lock). When every slot is held, the tree of the
+/// queue worker idle longest goes to `item` (`take_idle_tree`); a conversation's tree never does.
 #[allow(clippy::too_many_arguments)]
 pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
     let held = |p: &Path| match (hooks.items)() {
@@ -59,11 +51,11 @@ pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crat
     if free.is_some_and(|f| f < crate::git::LOW_DISK) {
         free = clean_pools(home, &held).1;
     }
-    let root = if conversation { crate::git::conversation_pool(home) } else { crate::git::worker_pool(home) };
+    let root = crate::git::pool(home);
     let need = crate::git::Need { size, grow, disk: conversation, free, agent: item.agent_name.as_deref() };
     let take = || crate::git::take_slot(Path::new(folder), &root, checkout, need, &held, &|p| (hooks.hold)(&p.to_string_lossy()));
     match take()? {
-        crate::git::Take::Wait(reason) if !conversation => match take_idle_tree(&root, &home.join(".claude"), size, item.id, hooks)? {
+        crate::git::Take::Wait(reason) if !(conversation && reason.starts_with(crate::git::DISK_TOO_FULL)) => match take_idle_tree(&root, &home.join(".claude"), size, item.id, hooks)? {
             Ok(()) => take(),
             Err(kept) => Ok(crate::git::Take::Wait(format!("{reason}{kept}"))),
         },
@@ -79,7 +71,7 @@ pub struct SlotHooks<'a> {
     pub took: &'a dyn Fn(i64, &str) -> Result<(), String>,
 }
 
-/// Takes the tree of the worker of pool `root` (keeping `size` slots) idle longest (`idle_longest`) for item `id`:
+/// Takes the tree of the queue worker of pool `root` (keeping `size` slots) idle longest (`idle_longest`) for item `id`:
 /// git.rs `release_slot` stashes its uncommitted files and refuses while a program runs in it. A worker whose session
 /// under `claude` is mid-turn, or whose turn cannot be read, keeps its tree (`worker_in_turn`). Ok(Err) says why no
 /// tree came free, as words to add to the reason the take waits.
@@ -115,10 +107,10 @@ fn idle_longest<'a>(items: &'a [QueueItem], id: i64, root: &Path, in_turn: &dyn 
         .map(|(i, w)| (i.id, w))
 }
 
-/// Removes the ignored files of every free slot of both pools (git.rs `clean_pools`); returns the free space before
-/// and after.
+/// Removes the ignored files of every free slot of the pool (git.rs `clean_pools`); returns the free space before and
+/// after.
 pub fn clean_pools(home: &Path, held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
-    crate::git::clean_pools(&[crate::git::worker_pool(home), crate::git::conversation_pool(home)], held)
+    crate::git::clean_pools(&crate::git::pool(home), held)
 }
 
 /// Which item other than `id` that is queued, at work, waiting on its checks, in review or talking, and not archived (its

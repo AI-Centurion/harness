@@ -18,7 +18,7 @@ fn release_stashes_uncommitted_files_and_keeps_build_folders() {
     assert_eq!(super::real(&take(&dir, &root, Checkout::Branch("next"), NONE_HELD)), super::real(&slot));
     assert!(slot.join("target/build").exists());
     // Cleaning the free slots for disk space takes the build folders.
-    clean_pools(std::slice::from_ref(&root), NONE_HELD);
+    clean_pools(&root, NONE_HELD);
     assert!(!slot.join("target").exists());
 }
 
@@ -33,9 +33,9 @@ fn a_taken_rust_slot_builds_into_its_cache_which_cleaning_the_free_slots_removes
     assert_eq!(std::fs::read_link(slot.join("target")).unwrap(), cache);
     std::fs::write(cache.join("build"), "x").unwrap();
     // Held, its cache stays.
-    clean_pools(std::slice::from_ref(&root), &|_| Some("T1".into()));
+    clean_pools(&root, &|_| Some("T1".into()));
     assert!(cache.join("build").exists());
-    clean_pools(std::slice::from_ref(&root), NONE_HELD);
+    clean_pools(&root, NONE_HELD);
     assert!(!slot.join("target").exists());
     assert!(!cache.exists());
 }
@@ -81,4 +81,29 @@ fn sweep_pools_removes_old_per_repository_slots_that_are_free() {
     let notes = sweep_pools(&root, 4, &|p| (super::real(p) == held_real).then(|| "#1".into()));
     assert!(notes.is_empty(), "{notes:?}");
     assert!(!free.exists() && held.exists() && branch_exists(&dir, "f"));
+}
+
+#[test]
+fn the_conversations_old_pool_goes_once_its_trees_come_free() {
+    let (dir, root) = slot_setup("slot-retire");
+    let old = root.parent().unwrap().join("conversation-worktrees");
+    assert!(retire_pool(&old, NONE_HELD).is_empty(), "no folder, nothing to do");
+    let (free, held) = (old.join("wtc-1-odd-yak"), old.join("wtc-2-calm-lynx"));
+    std::fs::create_dir_all(&old).unwrap();
+    for slot in [&free, &held] {
+        git(&dir, &["worktree", "add", "-q", "--detach", &slot.to_string_lossy(), "main"]);
+    }
+    let caches = root.parent().unwrap().join("caches");
+    for cache in ["wtc-1/x", "wtc-2/x", "wt-1/x"] {
+        std::fs::create_dir_all(caches.join(cache)).unwrap();
+    }
+    // A conversation still holds wtc-2: it stays with its cache, and so does the folder.
+    let held_real = super::real(&held);
+    assert!(retire_pool(&old, &|p| (super::real(p) == held_real).then(|| "T3 calm-lynx".into())).is_empty());
+    assert!(!free.exists() && held.exists() && old.exists());
+    assert!(!caches.join("wtc-1").exists() && caches.join("wtc-2").exists());
+    // Given back, it goes, with its cache and the folder; the pool's caches stay.
+    assert!(retire_pool(&old, NONE_HELD).is_empty());
+    assert!(!old.exists() && !caches.join("wtc-2").exists());
+    assert!(caches.join("wt-1/x").exists());
 }

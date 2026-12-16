@@ -1,27 +1,23 @@
-//! The pools of working trees that workers and conversations take.
+//! The pool of working trees that workers and conversations take.
 
 use super::*;
 
-/// The pool of the queue's workers, shared by every repository: `wt-<n>` folders (`slot_name`).
-pub fn worker_pool(home: &Path) -> PathBuf {
+/// The pool of working trees of queue workers and conversations alike, shared by every repository: `wt-<n>` folders
+/// (`slot_name`).
+pub fn pool(home: &Path) -> PathBuf {
     home.join("harness-harness/worktrees")
 }
 
-/// The pool of conversations (`harness worktree`), shared by every repository: `wtc-<n>` folders (`slot_name`).
-pub fn conversation_pool(home: &Path) -> PathBuf {
+/// The folder where conversations' working trees were kept, as `wtc-<n>` folders, before they shared `pool`; emptied
+/// and removed as its trees come free (`retire_pool`).
+pub fn old_conversation_pool(home: &Path) -> PathBuf {
     home.join("harness-harness/conversation-worktrees")
 }
 
 /// The name of the slot numbered `n` in pool `root` for the agent called `agent` (names.rs), as `wt-2-plucky-otter`;
 /// `wt-2` for none.
 pub(super) fn slot_name(root: &Path, n: usize, agent: Option<&str>) -> PathBuf {
-    let prefix = pool_kind(root);
-    root.join(agent.map_or_else(|| format!("{prefix}-{n}"), |a| format!("{prefix}-{n}-{a}")))
-}
-
-/// The start of the names of pool `root`'s slots: `wtc` for the conversations' pool, `wt` for any other.
-pub(super) fn pool_kind(root: &Path) -> &'static str {
-    if root.ends_with("conversation-worktrees") { "wtc" } else { "wt" }
+    root.join(agent.map_or_else(|| format!("wt-{n}"), |a| format!("wt-{n}-{a}")))
 }
 
 /// Renames the slot at `slot` for its new holder, the agent called `agent` (`slot_name`), with `git worktree move`, and

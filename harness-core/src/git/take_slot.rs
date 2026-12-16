@@ -5,8 +5,7 @@ use super::*;
 /// What a take may do besides use a free slot, and for whom.
 #[derive(Clone, Copy)]
 pub struct Need<'a> {
-    /// How many slots the pool keeps (Settings' Working trees, queue.rs `worker_pool_size` and
-    /// `conversation_pool_size`); only a "do it now" take adds more.
+    /// How many slots the pool keeps (Settings' Working trees, queue.rs `pool_size`); only a "do it now" take adds more.
     pub size: usize,
     /// "Do it now": add a slot above `size` when none is free, if the disk has `LOW_DISK` free.
     pub grow: bool,
