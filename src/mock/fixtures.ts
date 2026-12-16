@@ -18,6 +18,8 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   account: null,
   account_kind: "claude",
   automatic: false,
+  paused: false,
+  below_line: false,
   production: false,
   dependabot_prs: false,
   dependabot_overrides: {},

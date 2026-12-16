@@ -38,6 +38,28 @@ test("answers one project's queue and how many items are working", async () => {
   expect(await send("queue_working_limit")).toEqual([working, 4]);
 });
 
+test("pauses a project's queue, and says a project below the agent work line starts nothing unless paused", async () => {
+  const before = busy.projects;
+  expect(await send("queue_paused", { project: "harness" })).toBe(false);
+  expect(await send("queue_paused", { project: "site" })).toBe(true);
+  expect(await send("queue_ahead", { project: "harness" })).toBeNull();
+  expect(await send("queue_ahead", { project: "api" })).toBe("below_line");
+  expect(await send("queue_ahead", { project: "none" })).toBeNull();
+  await send("set_queue_paused", { project: "api", on: true });
+  expect(await send("queue_paused", { project: "api" })).toBe(true);
+  expect(await send("queue_ahead", { project: "api" })).toBeNull();
+  expect(before.find((p) => p.id === "api")!.paused).toBe(false);
+  busy.projects = before;
+});
+
+test("saves the project order and which projects sit below the agent work line, archived ones last", async () => {
+  const before = busy.projects;
+  await send("reorder_projects", { ids: ["api", "harness", "site"], below: ["site"] });
+  const after = (await send("list_projects")) as typeof before;
+  expect(after.map((p) => [p.id, p.below_line])).toEqual([["api", false], ["harness", false], ["site", true], ["old", false]]);
+  busy.projects = before;
+});
+
 test("answers a folder's pull requests and working trees, and none for a folder without", async () => {
   expect(await send("pull_requests", { cwd: HARNESS })).toBe(busy.prs[HARNESS]);
   expect(await send("swept_pull_requests", { cwd: HARNESS })).toBe(busy.prs[HARNESS]);
@@ -54,13 +76,12 @@ test("answers the settings and the app's state", async () => {
   expect(await send("setup_check")).toEqual({ items: [], restart: false });
   expect(await send("get_project_state")).toEqual({});
   expect(await send("get_pr_pins")).toEqual({ open_unpinned: [], closed_unpinned: [] });
-  expect(await send("queue_paused")).toBe(false);
   expect(await send("pane_prompting")).toBe(false);
   for (const cmd of ["markdown_files", "commented_pull_requests", "pr_verdicts", "health", "account_usage", "secret_requests"])
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
-  for (const cmd of ["queue_ahead", "origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "assistant_state", "pane_dialog"])
+  for (const cmd of ["origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "assistant_state", "pane_dialog"])
     expect(await send(cmd)).toBeNull();
 });
 
