@@ -337,6 +337,7 @@ fn main() {
             commands::queue::edit_queue_text,
             commands::queue::retry_work,
             commands::queue::revise_queue_item,
+            commands::queue::edit_queue_brief,
             commands::queue::hold_queue_item,
             commands::queue::move_queue_item_to_project,
             commands::queue::unhold_queue_item,

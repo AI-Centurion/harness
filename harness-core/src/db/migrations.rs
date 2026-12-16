@@ -372,4 +372,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // and green, and why. Only recorded and shown for now: nothing merges on it.
     "ALTER TABLE queue_items ADD COLUMN automerge INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE queue_items ADD COLUMN automerge_reason TEXT;",
+    // The user edited the item's brief by hand (`edit_queue_brief`): its triager keeps their text and fills in only the
+    // fields it still needs. Cleared once a triager's brief is saved (`finish_triage`).
+    "ALTER TABLE queue_items ADD COLUMN brief_edited INTEGER NOT NULL DEFAULT 0;",
 ];

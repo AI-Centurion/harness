@@ -32,6 +32,9 @@ export const settle = () => act(async () => {});
 
 export const btn = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 
+// The item's buttons, leaving out the ticket, which acts as a button only to open it for editing.
+export const buttons = () => screen.getAllByRole<HTMLButtonElement>("button").filter((b) => b.tagName === "BUTTON");
+
 export const noBtn = (name: string | RegExp) => expect(screen.queryByRole("button", { name })).toBeNull();
 
 export const h3s = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);

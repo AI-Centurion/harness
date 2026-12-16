@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { item, project, calls, later, settle, btn, brief } from "./queue.helpers";
+import { item, project, calls, later, settle, btn, brief, buttons } from "./queue.helpers";
 
 test("Move to project lists the other live projects and moves the item to the one picked", async () => {
   const projects = [project("p", "This one"), project("q", "Other"), project("r", "Old", true), project("s", "Third")];
@@ -26,7 +26,7 @@ test("Move to project lists the other live projects and moves the item to the on
 
 test("a held item's buttons, and Cancel clears the note and puts it back", async () => {
   const { p } = await brief({ item: item({ state: "hold" }) });
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Send to triage", "Do it now", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Cancel", "Send to triage", "Do it now", "Archive", "Delete"]);
   const box = screen.getByLabelText("What should change?") as HTMLTextAreaElement;
   expect(box.id).toBe("brief-note");
   fireEvent.change(box, { target: { value: "Shorter" } });
@@ -87,7 +87,7 @@ test("a proposed item is added; failed and stopped items retry", async () => {
   fireEvent.click(btn("Add"));
   expect(p.call).toHaveBeenLastCalledWith("confirm_queue_item", { id: 7 });
   await rerender({ item: item({ state: "failed" }) });
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Retry", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Retry", "Archive", "Delete"]);
   fireEvent.click(btn("Retry"));
   expect(p.call).toHaveBeenLastCalledWith("retry_queue_item", { id: 7 });
   for (const state of ["work_failed", "stopped"] as const) {
@@ -96,7 +96,7 @@ test("a proposed item is added; failed and stopped items retry", async () => {
     expect(p.call).toHaveBeenLastCalledWith("retry_work", { id: 7 });
   }
   await rerender({ item: item({ state: "review" }) });
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Chat", "Archive", "Delete"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Chat", "Archive", "Delete"]);
 });
 
 test("Archive and Delete call back", async () => {

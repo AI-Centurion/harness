@@ -175,3 +175,37 @@ fn a_requested_change_goes_to_the_triager_and_its_new_brief_goes_to_the_bottom()
     assert_eq!((item.state.as_str(), item.note.as_deref()), ("queued", None));
     assert!(position(first) > position(second));
 }
+
+#[test]
+fn edit_queue_brief_sends_a_task_no_worker_has_taken_back_to_triage_marked_edited() {
+    let conn = open(":memory:").unwrap();
+    for state in ["queued", "hold", "triaging", "failed", "work_failed", "stopped"] {
+        let id = item_in(&conn, state);
+        assert!(edit_queue_brief(&conn, id, "s1").unwrap(), "{state}");
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.triager_session_id.as_deref(), item.brief_edited, item.error), ("triaging", Some("s1"), true, None), "{state}");
+        assert_eq!(hold_after_triage(&conn, id), state == "hold", "{state}");
+    }
+}
+
+#[test]
+fn edit_queue_brief_refuses_a_task_a_worker_has_taken_or_that_waits_elsewhere() {
+    let conn = open(":memory:").unwrap();
+    for state in ["working", "checks", "review", "clarify", "proposed", "talking"] {
+        let id = item_in(&conn, state);
+        assert!(!edit_queue_brief(&conn, id, "s1").unwrap(), "{state}");
+        let item = queue_item(&conn, id).unwrap();
+        assert_eq!((item.state.as_str(), item.brief_edited), (state, false), "{state}");
+    }
+}
+
+#[test]
+fn a_saved_brief_clears_the_edited_mark() {
+    let conn = open(":memory:").unwrap();
+    let id = item_in(&conn, "queued");
+    assert!(edit_queue_brief(&conn, id, "s1").unwrap());
+    let brief = Brief { name: "n", description: "d", persona: "", model: "opus", model_reason: "", size: "small", category: "feature", automerge: false, automerge_reason: "", clarify: &[] };
+    assert!(finish_triage(&conn, id, "s1", &brief).unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.state.as_str(), item.brief_edited), ("queued", false));
+}

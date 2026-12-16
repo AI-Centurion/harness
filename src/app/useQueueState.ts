@@ -58,6 +58,7 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   confirm_queue_item: (a) => toTriage(a.id),
   retry_queue_item: (a) => toTriage(a.id),
   revise_queue_item: (a) => toTriage(a.id),
+  edit_queue_brief: (a) => toTriage(a.id),
   hold_queue_item: (a) => setItem(a.id, { state: "hold" }),
   unhold_queue_item: (a) => setItem(a.id, { state: "queued" }),
   start_queue_item_now: (a) => setItem(a.id, { state: "queued", starting: true }),

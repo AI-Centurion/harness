@@ -17,7 +17,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
             spawn_kind = 'proposed', agent_kind = 'json', agent_folder = 'af', name = 'do the thing', agent_written = 1,
             waiting = 'all 4 are in use', waiting_since = 1700,
             clarify = '[\"Which?\", {\"question\":\"How?\",\"header\":\"H\",\"options\":[{\"label\":\"A\",\"description\":\"D\"}],\"multiSelect\":true}, \" \"]',
-            paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak', automerge = 1, automerge_reason = 'Tests cover it'
+            paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak', automerge = 1, automerge_reason = 'Tests cover it', brief_edited = 1
          WHERE id = ?1",
         [id],
     )
@@ -63,6 +63,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         fixed_model: None,
         automerge: true,
         automerge_reason: Some("Tests cover it".into()),
+        brief_edited: true,
         merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()), waits_for_user: false }],
         archived_at: Some("a-at".into()),
         deleted: true,

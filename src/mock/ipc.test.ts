@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ATTACHMENTS, mockBackEnd, OFFLINE_ERROR, PICKED_FOLDER, REPO_SUGGESTIONS, TERMINAL_OUTPUT, TERMINAL_TICK_MS } from "./ipc";
 import { scenarioFrom } from "./scenarios";
 import type { LogPage } from "../logPage";
+import type { QueueItem } from "../util/queueTypes";
 
 const busy = scenarioFrom("?scenario=busy-queue");
 const HARNESS = busy.projects[0].project_contexts[0].path;
@@ -126,6 +127,17 @@ test("answers an item's brief and history, and the archive", async () => {
   expect(await send("queue_brief", { id: -1 })).toBe("");
   expect(await send("queue_history", { id: first.id })).toEqual([]);
   expect(await send("list_archived_queue", { project: "harness" })).toEqual([]);
+});
+
+test("keeps an edited brief and marks its item changed, so the brief is read again", async () => {
+  const [first, second] = busy.items;
+  const before = first.updated_at;
+  expect(await send("edit_queue_brief", { id: first.id, brief: "## Approach\nMine" })).toBeUndefined();
+  expect(await send("queue_brief", { id: first.id })).toBe("## Approach\nMine");
+  expect(await send("queue_brief", { id: second.id })).toBe(second.text);
+  const items = (await send("list_all_queue")) as QueueItem[];
+  expect(items.find((i) => i.id === first.id)!.updated_at).not.toBe(before);
+  expect(items.find((i) => i.id === second.id)!.updated_at).toBe(second.updated_at);
 });
 
 test("answers the project settings and the plugins", async () => {
