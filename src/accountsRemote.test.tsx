@@ -14,7 +14,7 @@ test("the phone lists each account with its kind and pause, and offers no form",
     if (cmd === "get_settings") return { automatic: true };
   }) as typeof invoke);
   render(<ClaudeAccounts />);
-  expect(await screen.findByText("(DeepSeek: queue workers only)")).toBeTruthy();
+  expect(await screen.findByText("(DeepSeek)")).toBeTruthy();
   expect(screen.getByText("(paused: Automatic skips it)")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add account" })).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { invoke, poll, UNREACHABLE } from "./transport";
-import { type Asked, confirmCold, onDesktop, useDraft, useSavedScroll } from "./util";
+import { type AccountKind, type Asked, confirmCold, onDesktop, useDraft, useSavedScroll } from "./util";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, CopyBox, Markdown, splitImages } from "./markdown";
 import { AskCard } from "./ask";
@@ -246,6 +246,26 @@ function useUserScroll() {
   };
 }
 
+const DEEPSEEK_IMAGES = "This conversation runs on DeepSeek, whose model can't read images.";
+// Why the agent in `pane` cannot be sent images: it runs on DeepSeek (asked when the pane changes and each minute, as
+// Automatic can move it to another account); null on Claude or with no pane.
+function useImagesBlocked(pane: string | null | undefined) {
+  const [kind, setKind] = useState<AccountKind>("claude");
+  useEffect(() => {
+    setKind("claude");
+    if (!pane) return;
+    let live = true;
+    const check = () => poll<AccountKind>("agent_account_kind", { pane }).then((k) => live && setKind(k), () => {});
+    check();
+    const timer = setInterval(check, 60_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [pane]);
+  return kind === "deepseek" ? DEEPSEEK_IMAGES : null;
+}
+
 function LogView({
   sessionId,
   transcript,
@@ -294,7 +314,7 @@ function LogView({
   // Position in the sent messages while Up/Down recalls them (null = not recalling) and the draft to return to.
   const recall = useRef<number | null>(null);
   const draft = useRef("");
-  const pictures = useImages(box, project, `log:${sessionId}`);
+  const pictures = useImages(box, project, `log:${sessionId}`, useImagesBlocked(agent.pane));
   const dictation = useDictation(box, text, setText, setSendError, sessionId);
   const [loaded, setLoaded] = useState<LoadedLog | null>(null);
   const log = useMemo(() => loaded && shownEntries(loaded), [loaded]);
@@ -722,6 +742,8 @@ function LogView({
                   setText(e.target.value);
                 }}
                 onPaste={pictures.onPaste}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={pictures.onDrop}
                 onKeyDown={(e) => {
                   const up = e.key === "ArrowUp";
                   if ((up || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.nativeEvent.isComposing) {
