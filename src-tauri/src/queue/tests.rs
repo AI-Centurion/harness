@@ -1,4 +1,4 @@
-use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, turn_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_description, CONFLICT_TITLE, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, turn_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -653,8 +653,9 @@ fn a_combined_conflict_item_names_each_pull_request() {
     // The Resolve conflicts button sends no base branch when GitHub's list lacks it.
     let unknown = [prs[0].clone(), db::MergedPr { note: String::new(), ..prs[1].clone() }];
     assert!(conflict_brief(&unknown).contains("- #329 (Title 329): branch `feat-b`, in your working tree"));
-    assert_eq!(prs_text(&prs), "Resolve the conflicts of pull requests #328, #329: Title 328; Title 329");
-    assert_eq!(prs_text(&prs[..1]), "Resolve the conflicts of pull request #328: Title 328");
+    assert_eq!(CONFLICT_TITLE, "Resolve conflicts");
+    assert_eq!(prs_description(&prs), "Pull requests #328, #329: Title 328; Title 329");
+    assert_eq!(prs_description(&prs[..1]), "Pull request #328: Title 328");
     let combined = QueueItem { kind: Some("conflict".into()), pr_number: Some(328), pr_folder: Some("/repo".into()), merged_prs: prs.to_vec(), ..item(1, "p", "queued") };
     assert!(covers(&combined, "/repo", 329));
 }
