@@ -3,13 +3,17 @@
 use super::*;
 
 /// Sets the session's own environment (never the global one, so other sessions do not get it): `HARNESS_ACCOUNT`, the
-/// compaction thresholds above, and the variables that sign in to `login`'s account. A variable the login unsets is
-/// marked with `-r`, so the session's next pane starts without it even when tmux's global environment has it.
+/// app's PATH (`session_path`), the compaction thresholds above, and the variables that sign in to `login`'s account.
+/// A variable the login unsets is marked with `-r`, so the session's next pane starts without it even when tmux's
+/// global environment has it.
 /// Sent on tmux's stdin, so the token or key is never on a command line. accounts.rs allows no `'` in a name, token
 /// or key.
 pub(super) fn set_account(session: &str, login: &Login) -> Result<(), String> {
     let account = &login.account;
     let mut commands = format!("set-environment -t '={session}' HARNESS_ACCOUNT '{account}'\n");
+    if let Some(path) = session_path(std::env::var("PATH").ok()) {
+        commands += &format!("set-environment -t '={session}' PATH '{path}'\n");
+    }
     commands += &format!("set-environment -t '={session}' CLAUDE_CODE_AUTO_COMPACT_WINDOW {AUTO_COMPACT_WINDOW}\n");
     commands += &format!("set-environment -t '={session}' CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS {IDLE_COMPACT_MIN_TOKENS}\n");
     for (name, value) in &login.env {
@@ -19,6 +23,13 @@ pub(super) fn set_account(session: &str, login: &Login) -> Result<(), String> {
         };
     }
     tmux_stdin(&commands).map_err(|e| format!("Could not give the session the account: {e}"))
+}
+
+/// The PATH a session's panes start with: the app's, which main.rs set to the login shell's, so the panes and the
+/// Claude in them find what it finds even when the tmux server started with a worse PATH. None for no PATH, an empty
+/// one, or one with a `'`, which the command's quotes cannot hold; the panes then keep the server's.
+pub(super) fn session_path(path: Option<String>) -> Option<String> {
+    path.filter(|p| !p.is_empty() && !p.contains('\''))
 }
 
 /// The account the session's next pane starts on, as `set_account` left it; None for a session started without one.

@@ -162,9 +162,8 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
     #[test]
     fn a_profile_printing_more_than_a_pipe_holds_still_gives_its_path() {
         let body = format!("head -c 200000 /dev/zero | tr '\\0' x; echo; echo {START}; echo /cargo/bin; echo {END}");
-        let (path, took) = with_shell_by(None, &body, DEADLINE);
-        assert_eq!(path.as_deref(), Some("/cargo/bin"));
-        assert!(took < DEADLINE / 2, "{took:?}"); // A pipe would block until the deadline.
+        // Through a pipe, the shell would block on its full output until the deadline, and give None.
+        assert_eq!(with_shell(None, &body).as_deref(), Some("/cargo/bin"));
     }
 
     #[test]

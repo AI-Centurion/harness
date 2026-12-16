@@ -25,4 +25,10 @@ fn settings_make_one_binary_the_status_line_and_every_hook_of_the_folder() {
     assert_eq!(v["hooks"]["StopFailure"][1]["hooks"][0]["command"], format!("{exe} stop-failure {dir}"));
     assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], format!("{exe} turn-end {dir}"));
     assert_eq!(v["sandbox"]["network"]["allowUnixSockets"], json!(crate::secrets::socket_paths()));
+    assert_eq!(v["sandbox"]["filesystem"]["allowWrite"], json!(writable_paths(Path::new(&std::env::var("HOME").unwrap()))));
+}
+
+#[test]
+fn sandboxed_commands_may_write_cargos_folder_and_the_build_caches() {
+    assert_eq!(writable_paths(Path::new("/Users/u")), ["/Users/u/.cargo", "/Users/u/harness-harness/caches"]);
 }
