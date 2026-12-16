@@ -25,8 +25,9 @@ function Icon({ children, label, className }: { children: ReactNode; label?: str
   );
 }
 
-const PauseIcon = () => (
-  <Icon>
+// With a `label`, it stands for a paused queue, as before a paused project's name.
+const PauseIcon = ({ label, className }: { label?: string; className?: string }) => (
+  <Icon label={label} className={className}>
     <path d="M4 2.5v7M8 2.5v7" />
   </Icon>
 );
