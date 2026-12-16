@@ -1,0 +1,11 @@
+# The app (src-tauri), the code its command-line commands and Claude Code hooks share with it (harness-core), and
+# harness-command, which runs those commands without Tauri, WebKit or AppKit. Tauri's build script adds the framework
+# link flags to every binary of its own package, so harness-command is a package of its own.
+[workspace]
+members = ["src-tauri", "harness-core", "harness-command"]
+resolver = "2"
+
+# No debug info for dependencies in dev and test builds: they compile and link faster, and a backtrace still names
+# this workspace's lines.
+[profile.dev.package."*"]
+debug = false
