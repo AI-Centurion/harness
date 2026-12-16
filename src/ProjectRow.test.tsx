@@ -95,6 +95,7 @@ function row(over: Partial<Props> = {}) {
     onToggleAutomatic: vi.fn(),
     onView: vi.fn(),
     onPrs: vi.fn(),
+    prHere: () => true,
   };
   const props = (o: Partial<Props>): Props => ({
     project: project(),
@@ -671,4 +672,24 @@ test("a session row's pull requests follow the project's Dependabot switch for i
   row({ selected: true, rows, view: { session: "a" }, worktreePrsOnly: true, project: project({ dependabot_overrides: { [cwd]: true } }) });
   await screen.findByText("#1 b1");
   expect(screen.queryByText("#2 b2")).toBeNull();
+});
+
+test("running agents and conversations show a robot head with their count just before the actions button", () => {
+  row({ agentCount: 3 });
+  const head = screen.getByRole("img", { name: "3 agents and conversations running" });
+  expect(head.textContent).toBe("3");
+  expect(head.getAttribute("title")).toBe("3 agents and conversations running");
+  expect(head.nextElementSibling).toBe(trigger());
+});
+
+test("one running agent reads in the singular", () => {
+  row({ agentCount: 1 });
+  expect(screen.getByRole("img", { name: "1 agent or conversation running" })).toBeTruthy();
+});
+
+test("no running agents show no robot head", () => {
+  const r = row();
+  expect(document.querySelector(".agent-icon-numbered")).toBeNull();
+  r.rerender({ agentCount: 0 });
+  expect(document.querySelector(".agent-icon-numbered")).toBeNull();
 });

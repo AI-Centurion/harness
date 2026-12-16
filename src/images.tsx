@@ -63,8 +63,9 @@ type Kept = { name: string; path: string };
 const keptKey = (key: string) => `draft-images:${key}`;
 
 // With `project`, the ready images are kept under `key` until they are removed or cleared, and come back on the next
-// mount, as useDraft keeps the text.
-function useImages(box: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, project: string | null = null, key = "") {
+// mount, as useDraft keeps the text. With `blocked`, why no image can be added: pasted or dropped images are refused
+// with it as the note, and AddImageButton is turned off with it as its tooltip.
+function useImages(box: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, project: string | null = null, key = "", blocked: string | null = null) {
   const [images, setImages] = useState<Image[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const update = (id: number, change: Partial<Image>) => setImages((list) => list.map((i) => (i.id === id ? { ...i, ...change } : i)));
@@ -122,12 +123,13 @@ function useImages(box: RefObject<HTMLTextAreaElement | HTMLInputElement | null>
     setImages((list) => list.filter((i) => i.id !== id));
     setNote(null);
   }
-  // Adds the images among `files`, and takes the event from the browser when there are any.
+  // Adds the images among `files`, or refuses them when blocked, and takes the event from the browser when there are any.
   function addImageFiles(files: FileList, e: { preventDefault: () => void }) {
     const images = [...files].filter((f) => f.type.startsWith("image/"));
     if (!images.length) return;
     e.preventDefault();
-    add(images);
+    if (blocked) setNote(blocked);
+    else add(images);
   }
   // Images pasted from the clipboard, or dropped; text pastes, and other files drop, as usual.
   const onPaste = (e: ClipboardEvent) => addImageFiles(e.clipboardData.files, e);
@@ -135,6 +137,7 @@ function useImages(box: RefObject<HTMLTextAreaElement | HTMLInputElement | null>
   return {
     images,
     note,
+    blocked,
     add,
     remove,
     onPaste,
@@ -240,8 +243,8 @@ function AddImageButton({ state, disabled }: { state: ReturnType<typeof useImage
         type="button"
         className="close add-image"
         aria-label="Add image"
-        title="Add image"
-        disabled={disabled || state.images.length >= MAX_IMAGES}
+        title={state.blocked ?? "Add image"}
+        disabled={disabled || !!state.blocked || state.images.length >= MAX_IMAGES}
         onClick={() => input.current?.click()}
       >
         <ImageIcon />

@@ -118,16 +118,42 @@ pub(crate) async fn assistant_state(app: AppHandle) -> Result<Option<sessions::A
     .map_err(|e| e.to_string())
 }
 
+/// A read of an agent's log (`sessions::transcript_log`), with what the page draws after its entries until the next
+/// read. Neither is read for an earlier page.
+#[derive(serde::Serialize)]
+pub(crate) struct TranscriptLog {
+    #[serde(flatten)]
+    pub page: sessions::LogPage,
+    /// The shell command the agent's tmux pane shows running, which the page adds as its last call until the
+    /// transcript has it.
+    running: Option<String>,
+    /// Messages a JSON agent's Claude Code sent that Harness has no reading for, as `sessions::raw_entries`.
+    unknown: Vec<sessions::Entry>,
+}
+
 /// `pane`: the agent's tmux pane (`%<number>`), read for a call it shows running before the transcript has it.
+/// `before`: a page's `start`, to read the messages before it; `after`: a page's `end`, to read what was written since.
+/// With neither, the log's last messages, for opening it.
 #[tauri::command(async)]
-pub(crate) fn transcript_log(app: AppHandle, session_id: String, transcript: String, pane: Option<String>) -> Result<Vec<sessions::Entry>, String> {
+pub(crate) fn transcript_log(
+    app: AppHandle,
+    session_id: String,
+    transcript: String,
+    pane: Option<String>,
+    before: Option<u64>,
+    after: Option<u64>,
+) -> Result<TranscriptLog, String> {
+    let cursor = match (before, after) {
+        (Some(before), _) => sessions::Cursor::Before(before),
+        (None, Some(after)) => sessions::Cursor::After(after),
+        (None, None) => sessions::Cursor::Open,
+    };
+    let page = sessions::transcript_log(&home(&app)?.join(".claude"), &session_id, &transcript, cursor)?;
+    let pane = pane.filter(|_| before.is_none());
     let running = pane.as_deref().and_then(tmux::running_command);
-    let mut log = sessions::transcript_log(&home(&app)?.join(".claude"), &session_id, &transcript, running.as_deref())?;
     // shortcut: these go after the transcript's entries, not at their place in it; give them times if order matters.
-    if let Some(p) = pane.filter(|p| agent::is_json(p) && transcript == session_id) {
-        log.extend(sessions::raw_entries(&agent::unknown(&p)));
-    }
-    Ok(log)
+    let unknown = pane.filter(|p| agent::is_json(p) && transcript == session_id).map_or_else(Vec::new, |p| sessions::raw_entries(&agent::unknown(&p)));
+    Ok(TranscriptLog { page, running, unknown })
 }
 
 /// What queue item `item_id`'s agent was started with, for its Raw prompt tab (queue.rs `raw_prompt`).
@@ -157,6 +183,14 @@ pub(crate) async fn send_to_pane(app: AppHandle, pane: String, text: String) -> 
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The kind of account the agent in `pane` (a tmux pane or a `json:` agent) runs on, so its message box can turn
+/// images off on DeepSeek; Claude when its pane is gone.
+#[tauri::command]
+pub(crate) async fn agent_account_kind(db: State<'_, Db>, pane: String) -> Result<accounts::Kind, String> {
+    let account = tauri::async_runtime::spawn_blocking(move || queue::pane_account(&pane)).await.map_err(|e| e.to_string())?;
+    account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))
 }
 
 /// Presses Escape in a session's own tmux pane, to stop the task it is running.

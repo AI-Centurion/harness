@@ -110,7 +110,7 @@ test("the busy keys split into items, by id, and whether this project is busy", 
 
 // --- loading the queue ---
 
-const open = (): Parameters<typeof useQueueState>[0] => ({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
+const open = (): Parameters<typeof useQueueState>[0] => ({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
 
 test("a queue that fails to load says why, and an unreachable Mac says nothing here", async () => {
   let failure: unknown = "disk full";
@@ -234,4 +234,14 @@ test("an error reported from outside the queue column shows in the queue's error
   unmount();
   act(() => reportQueueError("after"));
   expect(result.current.queueError).toBe("no queue");
+});
+
+test("each project's agent count holds its workers and conversations that have a pane, and no other", async () => {
+  const pane = (id: number, project_id: string, state: QueueItem["state"], worker_pane: string | null) => makeItem({ id, project_id, state, worker_pane } as Partial<QueueItem>);
+  backend([], [pane(1, "a", "working", "%1"), pane(2, "a", "talking", "%2"), pane(3, "a", "checks", null), pane(4, "b", "review", "%4"), pane(5, "c", "queued", "%5")]);
+  const { result } = await loadedWith();
+  expect([...result.current.agentCounts]).toEqual([
+    ["a", 2],
+    ["b", 1],
+  ]);
 });

@@ -424,6 +424,15 @@ test("shows the brief, the model and why it was picked", async () => {
   expect(screen.queryByText(/^Model:/)).toBeNull();
 });
 
+test("a triaged item says whether it may merge by itself and why", async () => {
+  const { rerender } = await brief({ item: item({ description: "d", automerge: true, automerge_reason: "Tests cover it" }) });
+  expect(screen.getByText(/^Auto-merge:/).textContent).toBe("Auto-merge: yes — Tests cover it");
+  await rerender({ item: item({ description: "d" }) });
+  expect(screen.getByText(/^Auto-merge:/).textContent).toBe("Auto-merge: no");
+  await rerender({ item: item() });
+  expect(screen.queryByText(/^Auto-merge:/)).toBeNull();
+});
+
 test("an empty brief says so, and a proposed item without a description says it is not written yet", async () => {
   const { rerender } = await brief({ item: item({ model: "opus" }) });
   expect(screen.getByText("No ticket.").className).toBe("muted");

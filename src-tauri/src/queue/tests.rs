@@ -1,4 +1,4 @@
-use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_description, CONFLICT_TITLE, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, turn_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -141,6 +141,8 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_name: None,
         no_automerge: false,
         fixed_model: None,
+        automerge: false,
+        automerge_reason: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
@@ -208,6 +210,8 @@ fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work
     assert!(!ready_to_merge(&with("x", "mergeable", json!("CONFLICTING")), &busy));
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "pending"})), &busy));
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
+    assert!(!ready_to_merge(&with("x", "awaitingReview", json!(true)), &busy));
+    assert!(ready_to_merge(&with("x", "awaitingReview", json!(false)), &busy));
     for b in ["worked", "kept", "deklonked", "deklonk-3"] {
         assert!(!ready_to_merge(&pr(b), &busy), "{b}");
     }
@@ -651,8 +655,9 @@ fn a_combined_conflict_item_names_each_pull_request() {
     // The Resolve conflicts button sends no base branch when GitHub's list lacks it.
     let unknown = [prs[0].clone(), db::MergedPr { note: String::new(), ..prs[1].clone() }];
     assert!(conflict_brief(&unknown).contains("- #329 (Title 329): branch `feat-b`, in your working tree"));
-    assert_eq!(prs_text(&prs), "Resolve the conflicts of pull requests #328, #329: Title 328; Title 329");
-    assert_eq!(prs_text(&prs[..1]), "Resolve the conflicts of pull request #328: Title 328");
+    assert_eq!(CONFLICT_TITLE, "Resolve conflicts");
+    assert_eq!(prs_description(&prs), "Pull requests #328, #329: Title 328; Title 329");
+    assert_eq!(prs_description(&prs[..1]), "Pull request #328: Title 328");
     let combined = QueueItem { kind: Some("conflict".into()), pr_number: Some(328), pr_folder: Some("/repo".into()), merged_prs: prs.to_vec(), ..item(1, "p", "queued") };
     assert!(covers(&combined, "/repo", 329));
 }
@@ -1040,6 +1045,31 @@ fn a_turns_end_counts_until_its_transcript_goes_on() {
     assert!(!usage.join("ends").join(id).exists());
     // A name that is not a session id is never read.
     assert!(!crate::usage::turn_ended(&usage, &records, "../x"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_turn_that_answers_the_user_is_not_a_stop() {
+    let dir = std::env::temp_dir().join(format!("harness-reply-{}", uuid::Uuid::new_v4()));
+    let (usage, records) = (dir.join("usage"), dir.join("records"));
+    std::fs::create_dir_all(usage.join("ends")).unwrap();
+    std::fs::create_dir_all(&records).unwrap();
+    let id = "0f6c2b1e-0000-4000-8000-000000000003";
+    let prompt = |text: &str, time: &str| json!({"type": "user", "timestamp": time, "message": {"content": text}}).to_string() + "\n";
+    let reply = |time: &str| json!({"type": "assistant", "timestamp": time, "message": {"model": "claude-opus", "content": [{"type": "text", "text": "Done."}]}}).to_string() + "\n";
+    let brief = prompt("\u{1f434} Item number: 1", "2026-01-01T00:00:00Z") + &reply("2026-01-01T00:00:10Z");
+    let ended = |transcript: &str| {
+        std::fs::write(records.join(format!("{id}.jsonl")), transcript).unwrap();
+        std::fs::write(usage.join("ends").join(id), "1767225700").unwrap();
+        turn_stopped(&usage, &records, id)
+    };
+    assert!(ended(&brief), "its turn on the brief ended with no report");
+    let user = brief.clone() + &prompt("shut down colima", "2026-01-01T00:01:00Z") + &reply("2026-01-01T00:01:10Z");
+    assert!(!ended(&user), "it answered the user's message");
+    let nudge = user + &prompt("\u{1f434} Checks failed.", "2026-01-01T00:01:20Z") + &reply("2026-01-01T00:01:30Z");
+    assert!(ended(&nudge), "its turn on Harness's message ended with no report");
+    std::fs::remove_file(usage.join("ends").join(id)).unwrap();
+    assert!(!turn_stopped(&usage, &records, id), "its turn has not ended");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1534,4 +1564,13 @@ fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own
         let new = QueueItem { kind: kind.map(str::to_string), ..Default::default() };
         assert!(matches!(worker_checkout(&new, "b"), crate::git::Checkout::Branch("b")), "{kind:?}");
     }
+}
+
+#[test]
+fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_question() {
+    assert!(json_asking(true, false, false), "a text reply ending in a question");
+    assert!(json_asking(false, false, true), "an open request");
+    assert!(json_asking(true, true, true), "an open request beside an AskUserQuestion");
+    assert!(!json_asking(true, true, false), "an AskUserQuestion with no open request");
+    assert!(!json_asking(false, false, false), "nothing to answer");
 }

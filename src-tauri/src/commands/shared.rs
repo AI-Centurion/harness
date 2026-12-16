@@ -214,6 +214,13 @@ fn change_context(c: &Connection, chat: i64, all: bool, projects: &[String]) -> 
     shared::open_chat(c, chat)
 }
 
+/// Renames chat `chat` to `title` (db/shared.rs `rename_chat`); guests see it at their next poll. The owner's only
+/// (access.rs: Write).
+#[tauri::command(async)]
+pub(crate) fn rename_chat(db: State<Db>, chat: i64, title: String) -> Result<shared::Chat, String> {
+    with_db(&db, |c| shared::rename_chat(c, chat, &title))
+}
+
 /// `projects`, refused if any is not a project.
 fn known_projects(c: &Connection, projects: &[String]) -> Result<Vec<String>, String> {
     let all = crate::db::list_projects(c, true)?;

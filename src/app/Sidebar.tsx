@@ -45,7 +45,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, endWorker, renameWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -86,7 +86,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   setSelectedId: Setter<string | null>;
   view: View | null;
   setView: Setter<View | null>;
-  restoreView: (id: string, over?: boolean) => void;
+  restoreView: (id: string) => void;
   viewLoading: MutableRefObject<string | null>;
   briefId: Q["briefId"];
   setBriefId: Q["setBriefId"];
@@ -94,9 +94,11 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   briefNext: Q["briefNext"];
   beforeMetrics: Q["beforeMetrics"];
   workerRows: Q["workerRows"];
+  agentCounts: Q["agentCounts"];
   endWorker: Q["endWorker"];
   renameWorker: Q["renameWorker"];
   onPrs: (cwd: string, prs: PullRequest[]) => void;
+  prHere: W["prHere"];
   cloudNote: { id: string; message: string; error?: true } | null;
   setDialog: Setter<Open["dialog"]>;
   adds: Adds;
@@ -244,8 +246,10 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
                 }}
                 view={p.id === selectedId ? view : null}
                 onPrs={onPrs}
+                prHere={(cwd, pr) => prHere(p.id, cwd, pr)}
                 note={cloudNote?.id === p.id ? cloudNote : null}
                 workers={p.id === context?.id ? workerRows : undefined}
+                agentCount={agentCounts.get(p.id) ?? 0}
                 openWorker={briefId}
                 onEndWorker={endWorker}
                 onRenameWorker={renameWorker}
