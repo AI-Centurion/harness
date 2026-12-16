@@ -13,7 +13,7 @@
 - Never remove a main checkout, and never use `--force` to remove a working tree with uncommitted changes.
 
 ## Servers
-- To leave a server running for the user to look at, such as a preview website, start it with `harness server <name> <url> "<command>"` in the folder the command runs in, not as a background task. It runs on a copy of your working tree, so it never holds your folder, keeps running after you end, and shows on the project's row until the user deletes it there. Give it a port no other server uses, and the same name again to replace it.
+- To leave a server running for the user to look at, such as a preview website, start it with `harness-command server <name> <url> "<command>"` in the folder the command runs in, not as a background task. It runs on a copy of your working tree, so it never holds your folder, keeps running after you end, and shows on the project's row until the user deletes it there. Give it a port no other server uses, and the same name again to replace it.
 
 ## Reporting
 - Say what was changed, what was checked and how, and what was not checked.
