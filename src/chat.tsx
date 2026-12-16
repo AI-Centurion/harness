@@ -329,8 +329,8 @@ export type ChatLeave = "queue" | "pane";
 
 // The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread counts (per chat
 // in `unreadBy`, and their total in `unread`), the Back to chat button that a link followed out of the drawer leaves,
-// and `focus`: the open tab's chat while it is open and not minimised, whose projects alone the sidebar lists; never an
-// All chat, which has every project. `embedded`: the chat shows under the queue.
+// `showing`: the chat is open and not minimised, and `focus`: the open tab's chat while it shows, whose projects alone
+// the sidebar lists; never an All chat, which has every project. `embedded`: the chat shows under the queue.
 export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
   const chats = useChats();
   const fold = useChatOpen();
@@ -351,7 +351,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
     setOpen(true);
   };
   const focus = on && showing && !chats.current?.all ? chats.current : null;
-  return { ...chats, fold, on, open, setOpen, back, unread, unreadBy, leave, reopen, focus };
+  return { ...chats, fold, on, showing, open, setOpen, back, unread, unreadBy, leave, reopen, focus };
 }
 
 export type SharedChatState = ReturnType<typeof useSharedChat>;
