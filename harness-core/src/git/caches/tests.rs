@@ -1,4 +1,4 @@
-use super::{cache_sizes, clear, link_cargo_target, slot_cache};
+use super::{cache_size, cache_sizes, clear, link_cargo_target, slot_cache, CacheSize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -169,4 +169,11 @@ fn cache_sizes_lists_each_slot_workers_first() {
     let slots: Vec<&str> = sizes.iter().map(|s| s.slot.as_str()).collect();
     assert_eq!(slots, ["wt-2", "wt-10", "wtc-1"]);
     assert!(sizes[0].bytes >= 16 * 1024 && sizes[0].bytes > sizes[1].bytes, "{sizes:?}");
+}
+
+#[test]
+fn a_du_line_reads_as_a_size_in_bytes_and_anything_else_as_none() {
+    assert_eq!(cache_size("2048\twt-1"), Some(CacheSize { slot: "wt-1".into(), bytes: 2048 * 1024 }));
+    assert_eq!(cache_size("du: wt-1: Permission denied"), None);
+    assert_eq!(cache_size("lots\twt-1"), None);
 }

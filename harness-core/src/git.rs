@@ -2208,7 +2208,7 @@ pub fn clone(repo: &str, dest: &Path) -> Result<(), String> {
 }
 
 mod caches;
-pub use caches::{cache_sizes, slot_cache, CacheSize};
+pub use caches::{cache_sizes, CacheSize};
 
 #[cfg(test)]
 mod tests;

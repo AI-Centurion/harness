@@ -17,7 +17,7 @@ fn caches_folder(root: &Path) -> PathBuf {
 /// The build cache of the slot `slot` of pool `root` for the repository whose main checkout is `main`, as
 /// `caches/wt-1/Users-will-workspace-harness`. None for a folder that is no slot, or a slot of the old pools of one
 /// repository each (`agent-<n>`).
-pub fn slot_cache(root: &Path, slot: &Path, main: &Path) -> Option<PathBuf> {
+pub(super) fn slot_cache(root: &Path, slot: &Path, main: &Path) -> Option<PathBuf> {
     let (kind, n) = slot_parts(slot).filter(|(kind, _)| *kind != "agent")?;
     Some(caches_folder(root).join(format!("{kind}-{n}")).join(folder_key(main)))
 }
@@ -36,22 +36,7 @@ pub(super) fn link_cargo_target(root: &Path, slot: &Path) {
 /// Makes `slot/target` a link to `cache`, as `link_cargo_target` says; undone when git does not ignore the link.
 fn link(slot: &Path, cache: &Path) -> std::io::Result<()> {
     let target = slot.join("target");
-    let moved = match std::fs::symlink_metadata(&target) {
-        Ok(m) if m.is_symlink() => {
-            std::fs::remove_file(&target)?;
-            false
-        }
-        Ok(m) if m.is_dir() => {
-            if cache.exists() {
-                std::fs::remove_dir_all(cache)?;
-            }
-            std::fs::create_dir_all(cache.parent().unwrap_or(cache))?;
-            std::fs::rename(&target, cache)?;
-            true
-        }
-        Ok(_) => return Ok(()),
-        Err(_) => false,
-    };
+    let Some(moved) = make_way(&target, cache)? else { return Ok(()) };
     std::fs::create_dir_all(cache)?;
     std::os::unix::fs::symlink(cache, &target)?;
     // Ignored as a folder (`target/`) is not ignored as a link: the link would make the slot look changed.
@@ -62,25 +47,51 @@ fn link(slot: &Path, cache: &Path) -> std::io::Result<()> {
     if moved { std::fs::rename(cache, &target) } else { Ok(()) }
 }
 
+/// Clears `target` for a link to `cache`: an old link is removed, and a folder becomes the cache, replacing any build
+/// the cache had. Some(whether a folder was moved), or None when `target` is a file, which stays.
+fn make_way(target: &Path, cache: &Path) -> std::io::Result<Option<bool>> {
+    match std::fs::symlink_metadata(target) {
+        Ok(m) if m.is_symlink() => std::fs::remove_file(target).map(|()| Some(false)),
+        Ok(m) if m.is_dir() => {
+            if cache.exists() {
+                std::fs::remove_dir_all(cache)?;
+            }
+            std::fs::create_dir_all(cache.parent().unwrap_or(cache))?;
+            std::fs::rename(target, cache).map(|()| Some(true))
+        }
+        Ok(_) => Ok(None),
+        Err(_) => Ok(Some(false)),
+    }
+}
+
 /// Removes the build caches of pool `root` that no agent's work can be using: every cache of a slot not among `held`
 /// (the slots someone or something keeps, git.rs `busy`), and, of a held slot, those of repositories other than the
 /// one it holds.
 pub(super) fn clear(root: &Path, held: &[&PathBuf]) {
     let kind = pool_kind(root);
-    let caches = std::fs::read_dir(caches_folder(root)).into_iter().flatten().flatten().map(|e| e.path());
-    for cache in caches.filter(|c| slot_parts(c).is_some_and(|(k, _)| k == kind)) {
-        let holder = held.iter().find(|s| slot_parts(s) == slot_parts(&cache));
-        let Some(slot) = holder else {
-            let _ = std::fs::remove_dir_all(&cache);
-            continue;
-        };
-        let keep = main_checkout(slot).map(|m| folder_key(Path::new(&m)));
-        for repo in std::fs::read_dir(&cache).into_iter().flatten().flatten().map(|e| e.path()) {
-            if repo.file_name().and_then(|n| n.to_str()) != keep.as_deref() {
-                let _ = std::fs::remove_dir_all(&repo);
-            }
+    for cache in slot_caches(root).filter(|c| slot_parts(c).is_some_and(|(k, _)| k == kind)) {
+        match held.iter().find(|s| slot_parts(s) == slot_parts(&cache)) {
+            Some(slot) => keep_only(&cache, main_checkout(slot).map(|m| folder_key(Path::new(&m)))),
+            None => drop(std::fs::remove_dir_all(&cache)),
         }
     }
+}
+
+/// Removes every repository's folder from the slot cache `cache` but the one named `repo`.
+fn keep_only(cache: &Path, repo: Option<String>) {
+    for other in subfolders(cache).filter(|r| r.file_name().and_then(|n| n.to_str()) != repo.as_deref()) {
+        let _ = std::fs::remove_dir_all(&other);
+    }
+}
+
+/// The slot caches beside pool `root`, as `caches/wt-1`; none when there is no `caches` folder.
+fn slot_caches(root: &Path) -> impl Iterator<Item = PathBuf> {
+    subfolders(&caches_folder(root)).filter(|p| slot_parts(p).is_some())
+}
+
+/// What the folder `folder` holds; nothing when it cannot be read.
+fn subfolders(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path())
 }
 
 /// The disk space a slot's build caches take (`slot_cache`), for Settings.
@@ -94,17 +105,22 @@ pub struct CacheSize {
 /// The disk space each slot's build caches take, the pools' under `home` (`worker_pool`), workers' slots first, each
 /// lowest number first; none when there are none or `du` fails.
 pub fn cache_sizes(home: &Path) -> Vec<CacheSize> {
-    let folder = caches_folder(&super::worker_pool(home));
-    let mut caches: Vec<PathBuf> = std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| slot_parts(p).is_some()).collect();
-    caches.sort_by_key(|c| slot_parts(c));
+    let pool = super::worker_pool(home);
+    let mut caches: Vec<PathBuf> = slot_caches(&pool).collect();
     if caches.is_empty() {
         return Vec::new();
     }
+    caches.sort_by_key(|c| slot_parts(c));
     let names: Vec<String> = caches.iter().map(|c| c.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect();
     let args: Vec<&str> = ["-sk"].into_iter().chain(names.iter().map(String::as_str)).collect();
-    let Ok(out) = run("du", &folder, &args) else { return Vec::new() };
     // `du` counts a file hard-linked from two places once, as cargo links each binary it builds.
-    out.lines().filter_map(|l| l.split_once('\t')).filter_map(|(kb, slot)| Some(CacheSize { slot: slot.to_string(), bytes: kb.trim().parse::<u64>().ok()? * 1024 })).collect()
+    run("du", &caches_folder(&pool), &args).map(|out| out.lines().filter_map(cache_size).collect()).unwrap_or_default()
+}
+
+/// A line of `du -sk`'s output, as `2048\twt-1`, read as a cache's size.
+fn cache_size(line: &str) -> Option<CacheSize> {
+    let (kb, slot) = line.split_once('\t')?;
+    Some(CacheSize { slot: slot.to_string(), bytes: kb.trim().parse::<u64>().ok()? * 1024 })
 }
 
 #[cfg(test)]

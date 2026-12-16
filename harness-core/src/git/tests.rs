@@ -459,7 +459,7 @@ fn a_taken_rust_slot_builds_into_its_cache_which_cleaning_the_free_slots_removes
     commit(&dir, "Cargo.toml", "[workspace]\n");
     git(&dir, &["update-ref", "refs/remotes/origin/main", "main"]);
     let slot = take(&dir, &root, Checkout::Branch("cached"), NONE_HELD);
-    let cache = super::slot_cache(&root, &slot, &super::real(&dir)).unwrap().join("cargo-target");
+    let cache = super::caches::slot_cache(&root, &slot, &super::real(&dir)).unwrap().join("cargo-target");
     assert_eq!(std::fs::read_link(slot.join("target")).unwrap(), cache);
     std::fs::write(cache.join("build"), "x").unwrap();
     // Held, its cache stays.
