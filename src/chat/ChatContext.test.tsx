@@ -12,8 +12,8 @@ test("a guest's chat has no New chat, no project editor, no Add people, no Remov
   expect(screen.getByText("Will can send this to Claude")).toBeTruthy();
   fireEvent.click(button("People in Queue jump: 4"));
   const people = peopleDialog()!;
-  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Will", "Daniel", "Priya", "Claude"]);
-  expect([...people.querySelectorAll(".muted")].map((c) => c.textContent)).toEqual(["host", "the chat's Claude"]);
+  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Daniel", "Priya", "Will", "Claude"]);
+  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.getAttribute("title"))).toEqual([null, null, "host", "the chat's Claude"]);
   expect(within(people).queryByRole("button", { name: /^Remove/ })).toBeNull();
   expect(within(people).queryByRole("button", { name: "Add people" })).toBeNull();
   fireEvent.click(within(people).getByRole("button", { name: "Done" }));

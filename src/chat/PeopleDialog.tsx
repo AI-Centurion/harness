@@ -2,7 +2,13 @@ import { useEffect, useRef } from "react";
 import { PlusIcon } from "../icons";
 import { type ChatPerson } from "./people";
 
-// Who is in the chat, and Claude. For the owner, a Remove button on each person invited and, when `canInvite`, Add
+// The people by name, then Claude last.
+function badgeOrder(people: ChatPerson[]): ChatPerson[] {
+  const byName = [...people].sort((x, y) => x.name.localeCompare(y.name));
+  return [...byName, { login: "claude", name: "Claude", note: "the chat's Claude", tone: "claude" }];
+}
+
+// Who is in the chat, and Claude, as badges. For the owner, an × in the badge of each person invited and, when `canInvite`, Add
 // people, which opens the invite dialog.
 export function PeopleDialog({ title, people, canInvite, onRemove, onInvite, onClose }: { title: string; people: ChatPerson[]; canInvite: boolean; onRemove?: (login: string) => void; onInvite: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -15,16 +21,17 @@ export function PeopleDialog({ title, people, canInvite, onRemove, onInvite, onC
   return (
     <dialog ref={dialog} className="connect chat-people-dialog" aria-labelledby="chat-people-title" onClose={onClose}>
       <h2 id="chat-people-title">People in {title}</h2>
-      <ul className="list">
-        {[...people, { login: "claude", name: "Claude", note: "the chat's Claude", tone: "claude" }].map((p) => (
-          <li key={p.login} className="settings-row person">
-            <span className={`chat-chip tone-${p.tone}`}>{p.name}</span>
-            {p.note && <span className="muted">{p.note}</span>}
-            {onRemove && p.tone.startsWith("guest") && (
-              <button type="button" className="close" aria-label={`Remove ${p.name}`} onClick={() => onRemove(p.login)}>
-                Remove
-              </button>
-            )}
+      <ul className="chat-people-badges">
+        {badgeOrder(people).map((p) => (
+          <li key={p.login}>
+            <span className={`chat-chip tone-${p.tone}`} title={p.note || undefined}>
+              {p.name}
+              {onRemove && p.tone.startsWith("guest") && (
+                <button type="button" className="chat-chip-remove" aria-label={`Remove ${p.name}`} onClick={() => onRemove(p.login)}>
+                  ×
+                </button>
+              )}
+            </span>
           </li>
         ))}
       </ul>

@@ -101,6 +101,36 @@ body.resizing:has(.resize-handle.bottom:active) {
   background: var(--tone);
 }
 
+.chat-people-dialog .chat-people-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.chat-chip-remove {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  margin-left: 2px;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.chat-chip-remove:hover {
+  color: var(--fg);
+}
+
+.chat-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .chat-chip.tone-claude {
   border-color: var(--agent-say);
 }
