@@ -1497,7 +1497,7 @@ fn no_limit_shows_full_unless_an_item_could_start() {
         queued_with(5, "a", |i| i.kind = Some("merged".into())),
     ];
     for i in not_waiting {
-        assert_eq!(full_limits(&[i.clone()], "a", false, &none, &|| panic!("the pool is read only when an item waits")), Ok(FullLimits::default()), "{}", i.id);
+        assert_eq!(full_limits(std::slice::from_ref(&i), "a", false, &none, &|| panic!("the pool is read only when an item waits")), Ok(FullLimits::default()), "{}", i.id);
     }
     // A paused queue starts nothing, so nothing waits on a limit.
     assert_eq!(full_limits(&[item(1, "a", "queued")], "a", true, &none, &|| Ok(0)), Ok(FullLimits::default()));
