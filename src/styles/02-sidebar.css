@@ -161,6 +161,11 @@ span.name {
   color: var(--muted);
 }
 
+/* The running agents' count, right before the menu button: it keeps its size while the name shrinks. */
+.row-main > .agent-icon-numbered {
+  flex: none;
+}
+
 /* Centred on the text line, without the panel icons' left padding. */
 .more .icon {
   padding: 0;

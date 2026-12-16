@@ -2144,6 +2144,7 @@ function ProjectRow({
   prHere,
   note,
   workers,
+  agentCount = 0,
   openWorker,
   onWorker,
   onEndWorker,
@@ -2156,6 +2157,8 @@ function ProjectRow({
   onView: (v: View) => void;
   // The selected project's queue items being worked on, listed under Agents.
   workers?: Worker[];
+  // How many agents and conversations of the project run, shown beside its actions button.
+  agentCount?: number;
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
@@ -2251,6 +2254,7 @@ function ProjectRow({
           {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}
           <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
         </ProjectName>
+        {agentCount > 0 && <AgentIcon number={agentCount} summary={`${plural(agentCount, "agent or conversation", "agents and conversations")} running`} />}
         <button
           ref={trigger}
           id={`actions-${project.id}`}
