@@ -1,0 +1,103 @@
+/* AddImageButton: a picture icon at the left of LogView's one-row message field, or below the Ask dialog's box. */
+.add-image {
+  flex: none;
+  padding: 4px 6px;
+  line-height: 0;
+}
+
+.add-image .icon {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+/* MicButton: a microphone beside the image button, or at the left of the chat's field; red, pulsing a ring, while
+   it listens. */
+.mic {
+  flex: none;
+  padding: 4px 6px;
+  line-height: 0;
+}
+
+/* DictatedTextarea: the mic in the field's top right corner, clear of the resize grip at the bottom; the field keeps
+   its text out from under it. */
+.dictation {
+  position: relative;
+}
+
+.dictation > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.dictation.with-mic > textarea {
+  padding-right: 36px;
+}
+
+.dictation > .mic {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--bg);
+}
+
+/* .settings textarea's top margin goes on the wrapper, so the mic lines up with the field's top edge. */
+.settings .dictation {
+  margin-top: 12px;
+}
+
+.settings .dictation > textarea {
+  margin-top: 0;
+}
+
+.mic .icon {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.mic.listening {
+  border-color: var(--error);
+  animation: blocked-pulse 1.4s ease-out infinite;
+}
+
+.mic.listening .icon {
+  color: var(--error);
+}
+
+/* With motion reduced, a steady ring still tells it from a mic that is off. */
+@media (prefers-reduced-motion: reduce) {
+  .mic.listening {
+    animation: none;
+    box-shadow: 0 0 0 2px rgb(220 38 38 / 0.7);
+  }
+}
+
+/* At the image limit. */
+.add-image:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: none;
+}
+
+.ask .add-image {
+  margin-top: 6px;
+}
+
+/* NewItemDialog: the image button at the left, a conversation's model picker at the right, centred on one line. */
+.add-image-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ask .add-image-row {
+  margin-top: 6px;
+}
+
+.ask .add-image-row > .add-image {
+  margin-top: 0;
+}

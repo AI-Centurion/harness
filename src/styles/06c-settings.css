@@ -1,0 +1,248 @@
+/* The tabbed dialog: the top edge stays put when a tab's height differs; only the bottom edge moves. */
+.settings:not(.request) {
+  margin-top: 10vh;
+  margin-bottom: auto;
+  max-height: 80vh;
+}
+
+.settings h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* One spacing scale: 4px from a heading or control to its help, 12px between controls. */
+.settings p {
+  margin: 4px 0 0;
+}
+
+.settings textarea {
+  display: block;
+  width: 100%;
+  height: 50vh;
+  padding: 6px;
+  font-family: ui-monospace, Menlo, monospace;
+  margin-top: 12px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  resize: vertical;
+}
+
+/* The app-wide rules box: about nine lines, so the whole Settings dialog fits a laptop window. */
+.settings textarea.rules {
+  height: 144px;
+}
+
+/* General, Accounts, Personas: the selected tab in the accent, like a dialog's main action. */
+.settings-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.settings-tabs [role="tab"] {
+  border-color: var(--border);
+}
+
+.settings-tabs [aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* A section that opens a tab needs no rule above it. */
+.settings [role="tabpanel"] > .accounts:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* The heading shares its line with Reset, straight under the dialog title. */
+.settings-row.rules-head {
+  margin-top: 0;
+}
+
+/* The Cancel/Save row stays in view while a tall settings dialog scrolls. */
+.settings > .settings-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: var(--menu-bg);
+}
+
+.settings select,
+.connect select {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* The build caches' sizes, apart from the working trees' description above them. */
+.build-caches {
+  margin-top: 6px;
+}
+
+/* Each section under the rows above it: a rule, then its heading. */
+.accounts {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.accounts ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.accounts summary {
+  margin-top: 4px;
+  cursor: pointer;
+  color: var(--accent);
+}
+
+/* Three columns shared by every row, so the switch thresholds and the buttons line up: the name, the switch
+   threshold, the buttons. */
+.accounts-list {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+}
+
+.accounts-list .settings-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  margin-top: 4px;
+  min-height: 28px;
+}
+
+.accounts-list .accounts-confirm {
+  grid-column: 3;
+  justify-content: flex-end;
+}
+
+.accounts-list .accounts-question {
+  grid-column: 1 / 3;
+}
+
+/* Marks Harness's own agents in the Personas list. */
+.persona-role {
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+/* Settings → Personas: plugins down the side, a persona per column; scrolls sideways when the personas do not fit. */
+.plugin-matrix {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.plugin-matrix table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.plugin-matrix th,
+.plugin-matrix td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.plugin-matrix thead th {
+  font-weight: 600;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+/* A persona's name ends just above its checkbox column and runs up and to the left at 30 degrees, so its column is
+   only as wide as a checkbox; the header row is tall enough for the longest name, and the first names run left over
+   the empty part of the header row. */
+.plugin-matrix th.slanted {
+  position: relative;
+  height: 72px;
+  width: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+
+.plugin-matrix th.slanted span {
+  position: absolute;
+  bottom: 4px;
+  right: 50%;
+  transform: rotate(30deg);
+  transform-origin: 100% 100%;
+}
+
+.plugin-matrix tbody th {
+  font-weight: normal;
+  text-align: left;
+}
+
+.plugin-matrix td {
+  text-align: center;
+}
+
+.settings-row .orb {
+  vertical-align: middle;
+}
+
+.accounts-confirm {
+  display: flex;
+  gap: 8px;
+}
+
+/* An account's switch threshold: a short number field between "Switch at" and "%". */
+.accounts-threshold {
+  white-space: nowrap;
+}
+
+.accounts-threshold input {
+  width: 4em;
+}
+
+.accounts-form input {
+  flex: 1;
+}
+
+.accounts-form button {
+  flex: none;
+}
+
+/* A project's Claude account when not the main login: a faded line under its name. */
+.account-tag {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.settings-actions {
+  justify-content: flex-end;
+}
+
+.settings-row label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The global input rule makes inputs fill their box, which put the checkbox on a line of its own. */
+.settings-row input[type="checkbox"]:not(.switch) {
+  flex: none;
+  width: auto;
+  margin: 0;
+}

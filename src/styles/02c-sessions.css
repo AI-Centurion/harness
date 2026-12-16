@@ -1,0 +1,180 @@
+/* Same trick as .panel: the gap stays inside the clip so a shut list has no height. */
+.sessions > :last-child {
+  margin-bottom: 4px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 1px 4px;
+  color: inherit;
+}
+
+/* Inset the text, not the row: .sessions has no padding so the row's background reaches both edges. */
+.sessions .line {
+  padding: 1px 16px 1px 26px;
+}
+
+.line[aria-current="true"] {
+  background: var(--selected);
+}
+
+.line .orb,
+.line .spinner,
+.line .hourglass {
+  flex: none;
+}
+
+.line .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The name's row: the name truncates, an agent's persona, model and tokens after it do not. */
+.line .top {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.line .top .who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.line .top .mark {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* The line under a pull request's row: its spinner under the start of the row's title (the row's 1px border and padding,
+   27px, plus the mark's 11px and the row's 6px gap: a row with a status line always has a mark or its blank
+   stand-in), the agent's number, and what is running, on one line. A button when an agent is working: it opens the agent. */
+.pr-status {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  padding: 0 16px 1px calc(44px + var(--depth, 0) * 14px);
+  color: var(--muted);
+}
+
+button.pr-status:hover {
+  background: var(--hover);
+  color: inherit;
+}
+
+.pr-status .spinner {
+  flex: none;
+  margin-right: 0;
+}
+
+/* The robot follows the spinner instead of taking the free space at the far end like a row's trailing icon. */
+.pr-status > .icon {
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.pr-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* An agent's intent, on its own line under the name. */
+.line .intent {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* With the log's Trail switch on, a run of tool calls: one green box per call with the first letter of its tool's name,
+   wrapping when the line is full. */
+.log-steps {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.log-steps-label {
+  color: var(--muted);
+  margin-right: 0.4em;
+}
+
+.log-steps .step {
+  display: inline-block;
+  vertical-align: bottom;
+  white-space: nowrap;
+  margin-right: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--ok);
+  border-radius: 3px;
+  line-height: 13px;
+}
+
+/* An edit's box in its own colour; other tools keep the default. */
+.log-steps .step.edit {
+  border-color: var(--tool-edit);
+  color: var(--tool-edit);
+}
+
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.row-line {
+  display: flex;
+  align-items: center;
+}
+
+.row-line .line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A repository row's copy-address button, after its name: shown on hover or focus on a desktop, always on a phone. */
+.row-line .copy-address {
+  flex: none;
+  padding: 0 16px 0 4px;
+  line-height: 0;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.row-line:hover .copy-address,
+.row-line .copy-address:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .row-line .copy-address {
+    opacity: 1;
+  }
+}
+
+.start {
+  flex: none;
+  padding: 0 16px 0 6px;
+  font-size: 11px;
+  color: var(--muted);
+}

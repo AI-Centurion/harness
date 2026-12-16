@@ -1,0 +1,147 @@
+/* Long lists scroll. */
+.whats-new {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.whats-new h3 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.whats-new-meta {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.whats-new-meta a {
+  color: inherit;
+}
+
+.whats-new ul {
+  margin: 0;
+  align-self: start;
+  padding-left: 0;
+  list-style: none;
+  line-height: 1.5;
+}
+
+.whats-new-item {
+  display: flex;
+  gap: 8px;
+}
+
+.whats-new-item svg {
+  flex: none;
+  width: 14px;
+  margin-top: 3px;
+}
+
+.whats-new-bug svg {
+  color: var(--error);
+}
+
+.whats-new-feature svg {
+  color: var(--ok);
+}
+
+.whats-new-chore svg {
+  color: var(--muted);
+}
+
+.update-failed {
+  color: var(--error);
+}
+
+.update-waiting {
+  color: var(--muted);
+}
+
+.settings-open kbd {
+  font: inherit;
+}
+
+.repo-label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* A modal dialog scrolls its overflow by default, which would clip the suggestions under the field. */
+.repo-dialog {
+  overflow: visible;
+}
+
+.repo-field {
+  position: relative;
+}
+
+/* Over the buttons below the field, drawn like .menu. */
+.repo-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.repo-options li {
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.repo-options li:hover {
+  background: var(--hover);
+}
+
+.repo-options li[aria-selected="true"] {
+  background: var(--selected);
+}
+
+.repo-note {
+  margin: 4px 0 0;
+}
+
+/* A context's name above its files in Important files. */
+.file-context {
+  padding: 4px 16px 0 27px; /* in line with the heading's text */
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+/* Add an important file's rows are buttons, so the keyboard can step into folders. */
+.file-options li {
+  padding: 0;
+}
+
+.file-options button {
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+/* Important files' and Project context's +, right after the heading's words. */
+.panel h3 .add {
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* Add folder's list is always shown, so it sits under the field and scrolls instead of floating. */
+.folder-options {
+  position: static;
+  max-height: 50dvh;
+  overflow-y: auto;
+}

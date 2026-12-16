@@ -1,0 +1,113 @@
+/* The status orb beside the version flashes red while the Mac reports warnings. */
+.orb.warning {
+  --pulse: var(--error-light);
+  background: var(--error);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    background: var(--pulse);
+  }
+}
+
+/* Here rather than in the reduced-motion block above, which this file order would override. */
+@media (prefers-reduced-motion: reduce) {
+  .orb.warning {
+    animation: none;
+    background: var(--pulse);
+  }
+}
+
+.connect {
+  width: 420px;
+  max-width: 90vw;
+  padding: 16px;
+  color: var(--fg);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.connect::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+
+.connect h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* A dialog moves when dragged by its heading (util.tsx dragDialog); not on the phone, where a dialog is about as wide as the screen. */
+@media (min-width: 701px) {
+  dialog:not(.zoom, .offline) > h2 {
+    cursor: move;
+    user-select: none;
+  }
+}
+
+/* Images added in a dialog (ImageField) at twice the size they have under a message box. */
+dialog .image > .zoom-open > img {
+  height: 96px;
+}
+
+dialog .image-empty {
+  width: 96px;
+  height: 96px;
+}
+
+.welcome-step {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.welcome h2:focus {
+  outline: none;
+}
+
+.welcome ol {
+  padding-left: 20px;
+}
+
+.connect .list {
+  padding: 0;
+  margin-bottom: 12px;
+}
+
+/* Folder paths have no spaces to break at. */
+.delete-folders {
+  overflow-wrap: anywhere;
+}
+
+.session {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.session:hover {
+  background: var(--hover);
+}
+
+.session input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+
+.session > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.close {
+  border-color: var(--border);
+}

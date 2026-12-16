@@ -1,0 +1,101 @@
+/* Add project context's Repo and Folder tabs: words over a line, the chosen one underlined. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs [role="tab"] {
+  margin-bottom: -1px;
+  padding: 4px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: currentColor;
+  color: var(--fg);
+}
+
+/* The repository field and its Add to list button on one line. */
+.stage-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.stage-row .repo-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.stage-row > button {
+  flex: none;
+}
+
+/* The folder list's own height, less the list to add below it. */
+.contexts-dialog .folder-options {
+  max-height: 30dvh;
+}
+
+.choose-folder {
+  margin-top: 8px;
+}
+
+/* What Add to project will add, under the tabs: a name, its kind or progress, and a ×. */
+.staged {
+  max-height: 25dvh;
+  margin: 12px 0 0;
+  padding: 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.staged-empty {
+  margin: 12px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.staged li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.staged-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staged-status {
+  flex: none;
+  font-size: 0.9em;
+}
+
+.staged .remove {
+  flex: none;
+  padding: 0 6px;
+  color: var(--muted);
+}
+
+.staged .error {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.folders-location {
+  flex: 1;
+  white-space: nowrap;
+}

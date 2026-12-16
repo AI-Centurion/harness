@@ -1,0 +1,130 @@
+/* "N commits ▾" and the list it opens in place below it, pushing what follows down. */
+.pr-head .pr-commits {
+  display: block;
+}
+
+.pr-head .pr-commits-toggle {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.pr-head .pr-commits-toggle:hover {
+  color: var(--accent);
+}
+
+.pr-head .pr-commits-list {
+  margin: 4px 0 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+}
+
+.pr-head .pr-commits-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 0;
+}
+
+.pr-head .pr-commit-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.pr-head .pr-commit-pr {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pr-head .pr-tokens {
+  cursor: help;
+}
+
+.pr-head .pr-reviewer {
+  margin-left: 8px;
+}
+
+/* An agent or check working on the pull request: its icon, a status glyph, then what it is doing, wrapping. */
+.pr-head .busy-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pr-head .busy-row .busy-icon {
+  flex: none;
+  display: inline-flex;
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.pr-head .busy-row button.busy-icon {
+  cursor: pointer;
+}
+
+.pr-head .busy-row .icon {
+  margin: 0;
+  padding: 0;
+}
+
+.pr-head .busy-row > .spinner,
+.pr-head .busy-row > .mark {
+  flex: none;
+  align-self: center;
+  margin: 0;
+}
+
+/* Every check on one line, each its mark then its name or running step, wrapping when they do not fit. */
+.pr-head .checks-row {
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+
+.pr-head .checks-timer {
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-head .check-run {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pr-head .check-run > .spinner,
+.pr-head .check-run > .mark {
+  flex: none;
+  margin: 0;
+}
+
+.mark.cancelled {
+  color: var(--warn);
+}
+
+.diff-head .open {
+  border-color: var(--border);
+}
+
+/* Open on GitHub: the mark larger than the arrow, which overlaps its lower-right edge. */
+.diff-head .open.github .icon:first-child {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.diff-head .open.github .icon + .icon {
+  margin: 0 0 -6px -5px;
+  padding: 0;
+  position: relative;
+}
+
+.diff-head .confirm button {
+  border-color: var(--border);
+}

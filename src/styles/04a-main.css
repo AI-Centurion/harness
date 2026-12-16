@@ -1,0 +1,163 @@
+/* Text in .main keeps its padding; the terminal and log sit flush with its edges. */
+.main > .muted,
+.empty,
+.start {
+  padding: 0 32px;
+}
+
+.start div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Session terminals sit in .main's column like the other panes. */
+.panes {
+  display: contents;
+}
+
+.pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane[hidden] {
+  display: none;
+}
+
+.term {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  /* The terminal's own background, so the part of a column left over on the right blends in. */
+  background: #1c1c1e;
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 32px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Below an agent's log, so the log's last line stays above it. */
+.log-send {
+  flex: none;
+  margin: 0;
+  padding: 6px 32px;
+  border-top: 1px solid var(--border);
+}
+
+.log-send .error {
+  margin: 0 0 6px;
+}
+
+.log-send-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* One height for the field and both buttons; the field grows past it, the buttons stay at the bottom. */
+.log-send-row > textarea,
+.log-send-row > button {
+  box-sizing: border-box;
+  min-height: 32px;
+}
+
+.log-send-row > .add-image,
+.log-send-row > .mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.log-send textarea {
+  flex: 1;
+  max-height: 40dvh;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  resize: none;
+}
+
+.log-send textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* What happened to an image added to a terminal, above its key bar. */
+.term-note {
+  flex: none;
+  margin: 0;
+  padding: 4px 8px;
+}
+
+/* Images added to a message (ImageField), above its field. */
+.images {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.image {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.image-empty {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 3px;
+  background: var(--hover);
+}
+
+/* A pasted image keeps its shape at a fixed height; one wider than 70% of the field is cropped. */
+.image > .zoom-open {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 70cqw;
+}
+
+.image > .zoom-open > img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 3px;
+  background: var(--hover);
+}
+
+.image > span {
+  min-width: 0;
+}
+
+.image > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.image .error,
+.images > .error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

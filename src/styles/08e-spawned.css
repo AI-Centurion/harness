@@ -1,0 +1,164 @@
+/* The items a group spawned, indented under its first item. */
+.queue-archive-spawned {
+  margin-left: 12px;
+  border-left: 1px solid var(--border);
+}
+
+/* Grid: tiles of 88 px in rows of two, read left to right; a row is as tall as its longer title.
+   8 + 88 + 4 + 88 + 8 = 196 px inside the 197 px pane, whose 1 px left border takes the rest. */
+.queue.grid {
+  width: 197px;
+}
+
+.queue.grid .list {
+  display: grid;
+  grid-template-columns: 88px 88px;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+/* A queue dragged narrow shows the grid at the dragged width: two columns, then one. */
+.queue.grid.fit {
+  width: var(--queue-w);
+}
+
+.queue.grid.fit .list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.queue.grid.one-col .list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.queue.grid .queue-item {
+  margin: 0;
+  padding: 4px;
+  border-left-width: 3px;
+  font-size: 9px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.queue.grid .queue-item .dot {
+  display: inline-block;
+  margin: 0 4px 0 0;
+  vertical-align: middle;
+}
+
+.queue.grid .queue-item.has-orb {
+  margin-left: 22px;
+}
+
+.queue.grid .queue-item > .gutter {
+  margin-right: 7px; /* the 3px border and a 4px gap */
+}
+
+.queue.grid .queue-item.movable {
+  cursor: grab;
+}
+
+.queue.grid .queue-head {
+  padding: 8px;
+}
+
+.queue-ahead {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.queue-state {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+/* .queue-state is a text line, so its dot sits inline before the number. */
+.queue-state .dot {
+  display: inline-block;
+  margin: 0 4px 0 0;
+  vertical-align: middle;
+}
+
+.triaging .queue-state,
+.queue-state.triaging {
+  color: var(--muted);
+}
+
+.hold .queue-state,
+.queue-state.hold,
+.stopped .queue-state,
+.queue-state.stopped {
+  color: var(--warn);
+}
+
+.failed .queue-state,
+.queue-state.failed,
+.work_failed .queue-state,
+.queue-state.work_failed {
+  color: var(--error);
+}
+
+.queue-step {
+  overflow-wrap: anywhere;
+}
+
+/* Bug, Feature or Chore, after the state. White text: 4.8:1 on --badge, 5.2:1 on --unread, 5.5:1 on the teal. */
+.queue-kind {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #fff;
+}
+
+.kind-bug {
+  background: var(--badge);
+}
+
+.kind-feature {
+  background: var(--unread);
+}
+
+.kind-chore {
+  background: #0f766e;
+}
+
+/* An item that waits for the night and empty queues. White text: 10:1 on this indigo. */
+.kind-overnight {
+  background: #3730a3;
+}
+
+.kind-paused {
+  background: var(--warn);
+  color: #000;
+}
+
+.queue-title {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+}
+
+/* The card carries the hover; the title would otherwise show a second box inside it. */
+.queue-title:hover {
+  background: none;
+}
+
+.queue-meta,
+.queue-actions,
+.queue-badges,
+.brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.queue-meta {
+  justify-content: space-between;
+}

@@ -1,0 +1,101 @@
+/* How many questions and ready pull requests wait in a project, beside its name. */
+.waiting {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--badge);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* How many replies wait unseen in a project, shown after .waiting when both apply. */
+.unread {
+  background: var(--unread);
+}
+
+/* The row inside a project that needs the user: red (.dot) or blue (.dot.unread), with no number. */
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--badge);
+}
+
+.dot.unread {
+  background: var(--unread);
+}
+
+/* An agent has stopped until the user acts: the red count or dot pulses a ring, leaving the white number on solid red. */
+.waiting.blocked,
+.dot.blocked {
+  animation: blocked-pulse 1.4s ease-out infinite;
+}
+
+@keyframes blocked-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgb(220 38 38 / 0);
+  }
+}
+
+/* With motion reduced, a steady ring still tells it from plain red. */
+@media (prefers-reduced-motion: reduce) {
+  .waiting.blocked,
+  .dot.blocked {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--error-light);
+  }
+}
+
+/* The red and blue orbs sit in the gutter left of a row's first icon, so rows with and without them keep their icons lined up. */
+.gutter {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+}
+
+.gutter .dot,
+.queue.grid .queue-item .gutter .dot {
+  display: block;
+  margin: 0;
+}
+
+.line,
+.item.pr {
+  position: relative;
+}
+
+.item.pr > .gutter {
+  left: calc(4px + var(--depth, 0) * 14px);
+}
+
+.fable {
+  flex: none;
+  margin-left: 4px;
+  filter: grayscale(1) sepia(1) hue-rotate(180deg) saturate(2) brightness(0.95); /* colour emoji ignore `color`: tint 🧠 and 💪 to --icon */
+}
+
+/* The selected session's panel slides open: 0fr to 1fr animates to the content's height unmeasured. */
+.slide {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms ease;
+}
+
+.slide[data-open="true"] {
+  grid-template-rows: 1fr;
+}

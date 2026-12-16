@@ -1,0 +1,97 @@
+/* Sharing Harness: the read-only window of someone the owner invited, and the shared chat. */
+
+:root {
+  --read-only: #c2410c; /* orange; white text on it is 5.2:1 */
+  --banner-h: 28px;
+}
+
+.read-only-banner {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: var(--banner-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: var(--read-only);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.read-only-long {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.read-only-short {
+  display: none;
+}
+
+.app.read-only {
+  margin-top: var(--banner-h);
+  height: calc(100vh - var(--banner-h));
+}
+
+.read-only-chip {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--read-only);
+  border-radius: 999px;
+  color: #fdba74;
+  font-size: 12px;
+}
+
+/* Every control that would change Harness. The server refuses the change anyway; hiding them says so first. */
+.read-only :is(
+    .new,
+    .meta-open,
+    .more,
+    .remove:not([title="Open in browser"]),
+    .add,
+    .settings-open,
+    .pair-open,
+    .ask-open,
+    .quality-row,
+    .bar-new,
+    .bar-talk,
+    .ask-menu-button,
+    .queue-new,
+    .queue-head .queue-badges,
+    .queue-actions,
+    .brief-actions,
+    .queue-heading-working label,
+    .queue-limit-menu,
+    .chat-end
+  ) {
+  display: none;
+}
+
+.read-only select.queue-badge {
+  pointer-events: none;
+  appearance: none;
+}
+
+@media (max-width: 700px) {
+  .read-only-long {
+    display: none;
+  }
+
+  .read-only-short {
+    display: inline;
+  }
+
+  .read-only-banner {
+    height: calc(env(safe-area-inset-top) + var(--banner-h));
+    padding-top: env(safe-area-inset-top);
+  }
+
+  /* The phone's grid fills the window; the banner takes the top of it, as the safe area does. */
+  .app.read-only {
+    margin-top: 0;
+    height: 100dvh;
+    padding-top: calc(env(safe-area-inset-top) + var(--banner-h));
+  }
+}

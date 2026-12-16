@@ -1,0 +1,71 @@
+/* The header's main action: the accent as an outline, so a merge reads as deliberate, not alarming. */
+.diff-head button.primary,
+.pair button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.diff-head button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: none;
+}
+
+.diff-head .error {
+  margin: 4px 0 0;
+}
+
+.added { color: var(--ok); }
+.removed { color: var(--error); }
+
+.counts {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.diff-file h3 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.diff-file h3 .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-file {
+  border-top: 1px solid var(--border);
+}
+
+.diff-file h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 2px 24px;
+  background: var(--heading-bg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.diff-file .status {
+  flex: none;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.diff-file .counts {
+  margin-left: auto;
+  font-weight: normal;
+}
+
+.diff-note {
+  margin: 6px 32px;
+  font-size: 12px;
+}

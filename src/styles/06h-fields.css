@@ -1,0 +1,131 @@
+/* A short number field with what Harness recommends beside it. */
+.count-row {
+  justify-content: flex-start;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.count-row input[type="number"] {
+  width: 5em;
+}
+
+/* Robot head, count, slider, count, chat bubble: the split of the working trees between the two pools. */
+.working-trees .split {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 140px;
+}
+
+.working-trees .split .icon {
+  margin: 0;
+  padding: 0;
+}
+
+.working-trees .split-count {
+  min-width: 1.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.working-trees .agent-count {
+  color: var(--ok);
+}
+
+.working-trees .chat-count {
+  color: var(--warn);
+}
+
+/* Filled green up to the thumb (queue workers) and orange after it (conversations); --split is the thumb's place. */
+.working-trees input[type="range"] {
+  flex: 1;
+  min-width: 60px;
+  height: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: linear-gradient(to right, var(--ok) var(--split), var(--warn) var(--split));
+  cursor: pointer;
+}
+
+.working-trees input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.working-trees input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The overnight switch with its usage slider beside it; the slider goes under the switch when the dialog is narrow. */
+.overnight-row {
+  flex-wrap: wrap;
+}
+
+.overnight-threshold {
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-threshold input[type="range"] {
+  flex: none;
+  width: 120px;
+  margin: 0;
+  padding: 0;
+}
+
+.overnight-threshold:has(input:disabled) {
+  opacity: 0.5;
+}
+
+.request textarea {
+  height: 8em;
+}
+
+/* Prose, not code: the app's font, and the dialog's note sits between the title and the box. */
+.ask textarea {
+  font-family: inherit;
+}
+
+.ask .clear {
+  margin-right: auto;
+}
+
+
+/* The photo the Take a break dialog shows after a skipped break (settings.tsx BreakAlert); it flashes up on opening. */
+.break-photo {
+  margin: 0 0 12px;
+  text-align: center;
+  animation: break-photo-in 0.35s ease-out;
+}
+
+.break-photo img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.break-photo figcaption {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+@keyframes break-photo-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .break-photo {
+    animation: none;
+  }
+}

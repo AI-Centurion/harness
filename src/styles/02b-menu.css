@@ -1,0 +1,101 @@
+/* Fixed, so the sidebar list's scroll clip does not cut it off; App.tsx sets left and top on opening.
+   Above the main area's sticky headings and terminal layers. */
+.menu {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  max-width: 300px;
+  padding: 4px;
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+/* Under the open menu, over everything else (the terminal's layers reach z-index 11). */
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+.menu hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Label on the left, the drawn switch on the right. */
+.menu [role="menuitemcheckbox"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* The Production switch: Prototype, switch, Production; the word for the state that is not chosen is muted. */
+.quality-switch,
+.menu .quality-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.quality-switch .off {
+  color: var(--muted);
+}
+
+/* At the right end of the project's bar, then its "?". */
+.quality-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.help {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  text-align: center;
+  line-height: 1;
+}
+
+/* Below the bar, right edge on the "?"'s; over the terminal's layers (they reach z-index 11). */
+.quality-row .tip {
+  display: none;
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 240px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+}
+
+.help:hover + .tip,
+.help:focus-visible + .tip {
+  display: block;
+}
+
+.sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 0;
+  overflow: hidden;
+}
