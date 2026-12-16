@@ -62,6 +62,54 @@ pub(super) fn record_request_changes(db: &Db, id: i64, note: &str) -> Result<Str
     Ok(session)
 }
 
+/// Saves the user's own `brief` for item `id`, which no worker has taken, and sends the item to its triager, which keeps
+/// their text and fills in only the fields it still needs (`triage_message::message`).
+#[tauri::command]
+pub(crate) async fn edit_queue_brief(app: AppHandle, id: i64, brief: String) -> Result<(), String> {
+    write_then_triage(
+        app,
+        move |app| {
+            let path = queue::brief_path(app, id)?;
+            record_brief_edit(&app.state::<Db>(), &path, id, &brief).map(|session| (id, session))
+        },
+        spawn_triager,
+    )
+    .await
+}
+
+/// Writes `brief` to item `id`'s brief file at `path` and moves the item to Triaging marked as edited
+/// (`db::edit_queue_brief`), both or neither; keeps the old brief in its history and an "edited brief" event. Returns
+/// its triager's session.
+pub(super) fn record_brief_edit(db: &Db, path: &Path, id: i64, brief: &str) -> Result<String, String> {
+    let brief = brief.trim();
+    if brief.is_empty() {
+        return Err("Write the ticket.".to_string());
+    }
+    let old = std::fs::read_to_string(path).unwrap_or_default();
+    let session = uuid::Uuid::new_v4().to_string();
+    let saved = with_db(db, |c| {
+        let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+        if !db::edit_queue_brief(&tx, id, &session)? {
+            return Ok(false);
+        }
+        save_brief(path, brief)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(true)
+    })?;
+    if !saved {
+        return Err(format!("Task {id} has been taken by a worker, so its ticket can't change. Add a note instead."));
+    }
+    with_db(db, |c| db::add_queue_note(c, id, &format!("Brief before it was edited:\n\n{}", old.trim())))?;
+    with_db(db, |c| db::add_event(c, id, "action", Some("edited brief")))?;
+    Ok(session)
+}
+
+/// Writes `brief` to `path`, making its folder first.
+fn save_brief(path: &Path, brief: &str) -> Result<(), String> {
+    let saved = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(path, format!("{brief}\n")));
+    saved.map_err(|e| format!("Could not save the ticket: {e}"))
+}
+
 /// Puts a queued item on hold while the user writes what to change.
 #[tauri::command(async)]
 pub(crate) fn hold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {

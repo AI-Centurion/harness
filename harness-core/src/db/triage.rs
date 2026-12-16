@@ -74,6 +74,25 @@ pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_i
     Ok(n > 0)
 }
 
+/// Marks the brief of an item no worker has taken (queued, hold, triaging, failed, work_failed or stopped) as edited
+/// by the user, and sends the item back to triage under session `triager_session_id`, so its triager keeps their
+/// text; a held one goes back on hold once triaged (`finish_triage`). The caller saves the text in the brief file.
+/// False when the item is in no such state.
+pub fn edit_queue_brief(conn: &Connection, id: i64, triager_session_id: &str) -> Result<bool, String> {
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE queue_items SET brief_edited = 1,
+                    hold_after_triage = CASE WHEN state = 'hold' THEN 1 ELSE hold_after_triage END,
+                    state = 'triaging', triager_session_id = ?2, error = NULL, updated_at = {NOW}
+                 WHERE id = ?1 AND state IN ('queued', 'hold', 'triaging', 'failed', 'work_failed', 'stopped')"
+            ),
+            params![id, triager_session_id],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 /// The brief a triager wrote, saved unless a later run (Retry or Request changes) has taken the item since.
 /// A brief rewritten at the user's request goes to the bottom of the queue; one rewritten from a worker's report
 /// keeps its place. Either way the worker's attempts start again from 0.
@@ -101,7 +120,7 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
                 ELSE (SELECT MAX(position) + 1 FROM queue_items q WHERE q.project_id = queue_items.project_id) END,
-            automerge = ?11, automerge_reason = NULLIF(?12, ''), note = NULL, worker_report = NULL, attempts = 0
+            automerge = ?11, automerge_reason = NULLIF(?12, ''), brief_edited = 0, note = NULL, worker_report = NULL, attempts = 0
          WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"
     );
     let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());

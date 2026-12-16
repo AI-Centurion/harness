@@ -36,3 +36,4 @@ The brief:
 - The brief never mentions other queue items or what blocks this one.
 
 When the message asks for changes to a brief, start from the current brief, change what the note asks and keep the rest.
+When the message says the user edited the brief by hand, keep their files and approach word for word and fill in only the other fields.
