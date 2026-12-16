@@ -54,6 +54,8 @@ fn tmux(args: &[&str]) -> Result<Output, String> {
         .args(args)
         // As in terminal.rs: use the default tmux server, not the one the app may have been started in.
         .env_remove("TMUX")
+        // tmux gives a pane it starts this command's PATH, not the session's: it is the PATH agents start with.
+        .env("PATH", crate::search_path::for_agents())
         .stdin(Stdio::null())
         .output()
         .map_err(|e| match e.kind() {

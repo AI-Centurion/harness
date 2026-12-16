@@ -2,6 +2,7 @@
 //! app with only /usr/bin:/bin:/usr/sbin:/sbin, so `tmux`, `gh`, `claude`, `cargo` or `node` would not be found, and
 //! the agents' shells, which take their PATH from the app, could not run them either. No Tauri.
 
+use harness_core::search_path::{with_cargo, with_dir};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,15 +13,17 @@ const END: &str = "__HARNESS_PATH_END__";
 /// How long the login shell may take: one loading nvm or a large framework can take several seconds.
 const DEADLINE: Duration = Duration::from_secs(10);
 
-/// Sets PATH to the login shell's, unless the app was started from a terminal, whose PATH it keeps. The lookup runs
-/// on every other start, a restart after an update too, so a PATH that fell back once is not handed on. Call before
-/// any other thread starts: it changes the process environment.
+/// Sets PATH to the login shell's, unless the app was started from a terminal, whose PATH it keeps with only
+/// ~/.cargo/bin added when it exists. The lookup runs on every other start, a restart after an update too, so a PATH
+/// that fell back once is not handed on. Call before any other thread starts: it changes the process environment.
 pub fn fix() {
-    if std::io::stdin().is_terminal() {
-        return;
-    }
+    let current = std::env::var("PATH").unwrap_or_default();
     let home = std::env::var("HOME").unwrap_or_default();
-    let path = resolve(std::env::var("PATH").unwrap_or_default(), login_shell_path(DEADLINE), Path::new(&home));
+    let path = if std::io::stdin().is_terminal() {
+        with_cargo(&current, &home, |d| Path::new(d).is_dir())
+    } else {
+        resolve(current, login_shell_path(DEADLINE), Path::new(&home))
+    };
     std::env::set_var("PATH", path);
 }
 
@@ -31,8 +34,8 @@ pub fn fix() {
 fn resolve(current: String, login: Option<String>, home: &Path) -> String {
     let mut path = login.unwrap_or(current);
     for dir in install_dirs().into_iter().chain(tool_dirs(home)) {
-        if !path.split(':').any(|d| d == dir) && Path::new(&dir).is_dir() {
-            path = if path.is_empty() { dir } else { format!("{path}:{dir}") };
+        if Path::new(&dir).is_dir() {
+            path = with_dir(&path, &dir);
         }
     }
     path
@@ -159,9 +162,9 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
     #[test]
     fn a_profile_printing_more_than_a_pipe_holds_still_gives_its_path() {
         let body = format!("head -c 200000 /dev/zero | tr '\\0' x; echo; echo {START}; echo /cargo/bin; echo {END}");
-        let started = Instant::now();
-        assert_eq!(with_shell(None, &body).as_deref(), Some("/cargo/bin"));
-        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+        let (path, took) = with_shell_by(None, &body, DEADLINE);
+        assert_eq!(path.as_deref(), Some("/cargo/bin"));
+        assert!(took < DEADLINE / 2, "{took:?}"); // A pipe would block until the deadline.
     }
 
     #[test]
