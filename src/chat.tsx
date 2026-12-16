@@ -470,7 +470,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           canInvite={owner && !phone && (current.all || current.projects.length > 0)}
           onRemove={owner ? uninvite : undefined}
           onInvite={() => setPeopleDialog("invite")}
-          onClose={() => setPeopleDialog((d) => (d === "list" ? null : d))}
+          onClose={() => setPeopleDialog(null)}
         />
       )}
       {peopleDialog === "invite" && current && <InviteDialog chat={current} onClose={() => (setPeopleDialog("list"), reload())} />}
