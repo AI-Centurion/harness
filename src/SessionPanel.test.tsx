@@ -121,7 +121,7 @@ type QueueState = ReturnType<typeof useQueueState>;
 
 // The queue's state for the test's project, as App holds it, and the queue's error line.
 function WithQueue({ children }: { children: (q: QueueState) => ReactNode }) {
-  const q = useQueueState({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: true, view: null, selectedId: id, contextId: id });
+  const q = useQueueState({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: true, view: null, selectedId: id, contextId: id });
   return (
     <>
       {children(q)}

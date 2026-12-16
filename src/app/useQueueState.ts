@@ -167,8 +167,10 @@ function useWorkerAsked(pane: string | null | undefined) {
   return asked;
 }
 
-export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId }: {
+export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairOpen, archivedOpen, queueOpen, view, selectedId, contextId }: {
   wasOpen: Open;
+  // The queue item open when the app last ran, opened again at start.
+  savedBrief: number | null;
   dialog: Open["dialog"];
   settingsOpen: boolean;
   pairOpen: boolean;
@@ -183,7 +185,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const [queueListError, setQueueListError] = useState<string | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueReload, setQueueReload] = useState(0);
-  const [briefId, setBriefId] = useState<number | null>(null);
+  const [briefId, setBriefId] = useState<number | null>(savedBrief);
   // A working item's Brief button shows its brief instead of its worker's page.
   const [showBrief, setShowBrief] = useState(false);
   // Every project's queue items; those being worked on (`workers`) are listed in the Agents panel.
@@ -213,7 +215,7 @@ export function useQueueState({ wasOpen, dialog, settingsOpen, pairOpen, archive
   const openArchived = (o: OpenArchived) => (setBriefId(null), setArchivedItem(o));
   useEffect(() => void (briefId !== null && setArchivedItem(null)), [briefId]);
   // The brief a queue item link in a terminal opens once its project is selected; otherwise a project or view change closes the brief.
-  const briefNext = useRef<number | null>(null);
+  const briefNext = useRef<number | null>(savedBrief);
   // The page the Metrics view returns to when closed.
   const beforeMetrics = useRef<{ project: string | null; view: View | null } | null>(null);
   // Metrics hide the queue, unless a queue item or worker took the main pane meanwhile.
