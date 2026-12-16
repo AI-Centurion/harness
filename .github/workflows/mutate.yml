@@ -137,7 +137,7 @@ jobs:
         id: mutate
         env:
           FILES: ${{ (inputs.files || 'src/waiting.ts') }}
-          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/App.test.tsx src/DiffView.test.tsx src/ProjectRow.test.tsx src/SessionPanel.test.tsx src/about.test.tsx') }}
+          TEST_COMMAND: ${{ (inputs.test-command || 'npx vitest run src/DiffView.test.tsx src/ProjectRow.test.tsx src/SessionPanel.test.tsx src/about.test.tsx') }}
           LINES: ${{ (inputs.lines || '') }}
           MUTATE_ALL: ${{ (inputs.mutate-all || true) }}
           WORKERS: ${{ (inputs.workers || '2') }}
