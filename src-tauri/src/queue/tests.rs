@@ -1,4 +1,4 @@
-use super::{branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, holder, removed_slot_holders, oldest_first, conversations_turn, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_description, CONFLICT_TITLE, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, worker_pool_size, conversation_pool_size, working_trees_total, WORKING_TREES_TOTAL, WORKER_TREES, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, turn_stopped, json_asking, idle_longest, sends_back_done, take_idle_tree, worker_in_turn, worker_checkout, mark_starting, SlotHooks};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -141,6 +141,8 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_name: None,
         no_automerge: false,
         fixed_model: None,
+        automerge: false,
+        automerge_reason: None,
         merged_prs: vec![],
         archived_at: None,
         deleted: false,
@@ -208,6 +210,8 @@ fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work
     assert!(!ready_to_merge(&with("x", "mergeable", json!("CONFLICTING")), &busy));
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "pending"})), &busy));
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
+    assert!(!ready_to_merge(&with("x", "awaitingReview", json!(true)), &busy));
+    assert!(ready_to_merge(&with("x", "awaitingReview", json!(false)), &busy));
     for b in ["worked", "kept", "deklonked", "deklonk-3"] {
         assert!(!ready_to_merge(&pr(b), &busy), "{b}");
     }
@@ -230,22 +234,30 @@ fn a_saved_merged_clean_up_never_starts_or_holds_the_queue() {
     let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
     let merged = |id, project| QueueItem { kind: Some("merged".into()), pr_folder: Some("/r".into()), ..item(id, project, "queued") };
     let items = vec![merged(1, "a"), merged(2, "b"), item(3, "b", "queued"), item(4, "c", "queued")];
-    // Project a has only the old clean-up, so b comes first and c, below it, also starts.
+    // Project a has only the old clean-up, so b comes first and c, below it, takes the spare places.
     assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 5, false, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
 }
 
 #[test]
-fn starts_the_first_waiting_project_and_the_one_below_it() {
+fn spare_places_pass_down_the_projects_in_order() {
     let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
     let items = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "b", "queued"), item(4, "c", "queued")];
-    // a's items take places first, then b's; spare places do not pass down to c.
-    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 5, false, &|_| Vec::new()), (vec![1, 2, 3], Some(("a".into(), 2))));
+    // a's items take places first, then b's, then c's.
+    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 5, false, &|_| Vec::new()), (vec![1, 2, 3, 4], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 3, false, &|_| Vec::new()), (vec![1, 2, 3], Some(("a".into(), 2))));
     assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 2, false, &|_| Vec::new()), (vec![1, 2], Some(("a".into(), 2))));
-    // With a empty, b and c share the places.
-    assert_eq!(to_start(&projects, &items[2..], &|_| usize::MAX, 5, false, &|_| Vec::new()), (vec![3, 4], Some(("b".into(), 1))));
-    // The project directly below counts even with no items: c still waits.
+    // A project with no items between two that have some passes nothing over.
     let gap = vec![item(1, "a", "queued"), item(4, "c", "queued")];
-    assert_eq!(to_start(&projects, &gap, &|_| usize::MAX, 5, false, &|_| Vec::new()), (vec![1], Some(("a".into(), 1))));
+    assert_eq!(to_start(&projects, &gap, &|_| usize::MAX, 5, false, &|_| Vec::new()), (vec![1, 4], Some(("a".into(), 1))));
+}
+
+#[test]
+fn a_held_item_in_the_first_project_passes_its_spare_agents_to_the_second_then_the_third() {
+    let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+    let items = vec![item(1, "a", "queued"), item(2, "a", "hold"), item(3, "a", "queued"), item(4, "b", "queued"), item(5, "c", "queued"), item(6, "c", "queued")];
+    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![1, 4, 5, 6], Some(("a".into(), 3))));
+    // With fewer agents, the third project gets what the second leaves.
+    assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 3, false, &|_| Vec::new()).0, vec![1, 4, 5]);
 }
 
 #[test]
@@ -370,14 +382,14 @@ fn same_part_matches_a_shared_path_and_part_name() {
 }
 
 #[test]
-fn any_item_left_in_a_project_holds_lower_projects() {
+fn any_item_left_in_a_project_makes_it_the_first_and_lower_projects_take_the_spare_agents() {
     let projects = vec!["a".to_string(), "b".to_string(), "c".to_string()];
     for state in ["triaging", "working", "checks", "hold", "failed"] {
         let items = vec![item(1, "a", state), item(2, "c", "queued")];
-        assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![], Some(("a".into(), 1))), "{state}");
+        assert_eq!(to_start(&projects, &items, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![2], Some(("a".into(), 1))), "{state}");
     }
     let idle = vec![item(1, "a", "hold"), item(4, "a", "failed"), item(2, "c", "queued")];
-    assert_eq!(to_start(&projects, &idle, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![], Some(("a".into(), 2))));
+    assert_eq!(to_start(&projects, &idle, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![2], Some(("a".into(), 2))));
 }
 
 #[test]
@@ -391,7 +403,7 @@ fn a_paused_item_does_not_start_and_the_items_below_it_do() {
 fn an_untriaged_item_stops_the_items_below_it_and_lower_projects() {
     let projects = vec!["a".to_string(), "b".to_string()];
     let untriaged = vec![item(1, "a", "triaging"), item(2, "a", "queued"), item(3, "b", "queued")];
-    // The project directly below a is not stopped.
+    // Lower projects are not stopped.
     assert_eq!(to_start(&projects, &untriaged, &|_| usize::MAX, 4, false, &|_| Vec::new()), (vec![3], Some(("a".into(), 2))));
     let triaged = vec![item(1, "a", "queued"), item(2, "a", "queued"), item(3, "b", "queued")];
     assert_eq!(to_start(&projects, &triaged, &|_| usize::MAX, 1, false, &|_| Vec::new()).0, vec![1]);
@@ -643,8 +655,9 @@ fn a_combined_conflict_item_names_each_pull_request() {
     // The Resolve conflicts button sends no base branch when GitHub's list lacks it.
     let unknown = [prs[0].clone(), db::MergedPr { note: String::new(), ..prs[1].clone() }];
     assert!(conflict_brief(&unknown).contains("- #329 (Title 329): branch `feat-b`, in your working tree"));
-    assert_eq!(prs_text(&prs), "Resolve the conflicts of pull requests #328, #329: Title 328; Title 329");
-    assert_eq!(prs_text(&prs[..1]), "Resolve the conflicts of pull request #328: Title 328");
+    assert_eq!(CONFLICT_TITLE, "Resolve conflicts");
+    assert_eq!(prs_description(&prs), "Pull requests #328, #329: Title 328; Title 329");
+    assert_eq!(prs_description(&prs[..1]), "Pull request #328: Title 328");
     let combined = QueueItem { kind: Some("conflict".into()), pr_number: Some(328), pr_folder: Some("/repo".into()), merged_prs: prs.to_vec(), ..item(1, "p", "queued") };
     assert!(covers(&combined, "/repo", 329));
 }
@@ -1036,6 +1049,31 @@ fn a_turns_end_counts_until_its_transcript_goes_on() {
 }
 
 #[test]
+fn a_turn_that_answers_the_user_is_not_a_stop() {
+    let dir = std::env::temp_dir().join(format!("harness-reply-{}", uuid::Uuid::new_v4()));
+    let (usage, records) = (dir.join("usage"), dir.join("records"));
+    std::fs::create_dir_all(usage.join("ends")).unwrap();
+    std::fs::create_dir_all(&records).unwrap();
+    let id = "0f6c2b1e-0000-4000-8000-000000000003";
+    let prompt = |text: &str, time: &str| json!({"type": "user", "timestamp": time, "message": {"content": text}}).to_string() + "\n";
+    let reply = |time: &str| json!({"type": "assistant", "timestamp": time, "message": {"model": "claude-opus", "content": [{"type": "text", "text": "Done."}]}}).to_string() + "\n";
+    let brief = prompt("\u{1f434} Item number: 1", "2026-01-01T00:00:00Z") + &reply("2026-01-01T00:00:10Z");
+    let ended = |transcript: &str| {
+        std::fs::write(records.join(format!("{id}.jsonl")), transcript).unwrap();
+        std::fs::write(usage.join("ends").join(id), "1767225700").unwrap();
+        turn_stopped(&usage, &records, id)
+    };
+    assert!(ended(&brief), "its turn on the brief ended with no report");
+    let user = brief.clone() + &prompt("shut down colima", "2026-01-01T00:01:00Z") + &reply("2026-01-01T00:01:10Z");
+    assert!(!ended(&user), "it answered the user's message");
+    let nudge = user + &prompt("\u{1f434} Checks failed.", "2026-01-01T00:01:20Z") + &reply("2026-01-01T00:01:30Z");
+    assert!(ended(&nudge), "its turn on Harness's message ended with no report");
+    std::fs::remove_file(usage.join("ends").join(id)).unwrap();
+    assert!(!turn_stopped(&usage, &records, id), "its turn has not ended");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn a_worker_asking_a_question_is_blocked() {
     assert_eq!(blocked(true, None, true, false, false).as_deref(), Some("Waiting for your answer"));
     assert_eq!(blocked(false, None, true, false, false), None);
@@ -1247,23 +1285,45 @@ fn add_item(c: &rusqlite::Connection, project: &str, state: &str) -> i64 {
     id
 }
 
+/// `project_ahead` for project `project`, with briefs that name no files.
+fn ahead_of(c: &rusqlite::Connection, project: &str) -> Result<Option<Ahead>, String> {
+    super::project_ahead(c, project, &|_| Vec::new())
+}
+
+/// A project waits for `name`, which has `n` items left.
+fn waits(name: &str, n: usize) -> Result<Option<Ahead>, String> {
+    Ok(Some(Ahead::Waits(name.to_string(), n)))
+}
+
 #[test]
-fn a_project_waits_for_the_first_project_above_it_with_items_counting_them_all() {
+fn a_project_none_of_whose_items_would_start_waits_for_the_first_project_above_it_with_items() {
     let (c, p) = projects_db(&["A", "B", "C"]);
     add_item(&c, &p[0], "queued");
     add_item(&c, &p[0], "triaging");
     add_item(&c, &p[0], "talking");
+    add_item(&c, &p[1], "queued");
     add_item(&c, &p[2], "queued");
-    assert_eq!(super::project_ahead(&c, &p[2]), Ok(Some(("A".to_string(), 2))));
+    // Two agents: A's queued item and B's take them, so C waits, for A, with its two items that hold.
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "2").unwrap();
+    assert_eq!(ahead_of(&c, &p[2]), waits("A", 2));
+    // With a third agent, C's item starts too: it waits for nothing.
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "3").unwrap();
+    assert_eq!(ahead_of(&c, &p[2]), Ok(None));
 }
 
 #[test]
-fn the_first_project_with_items_and_the_one_below_it_wait_for_nothing() {
+fn a_project_whose_items_would_start_or_with_none_above_it_waits_for_nothing() {
     let (c, p) = projects_db(&["A", "B", "C"]);
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "4").unwrap();
     add_item(&c, &p[0], "queued");
     add_item(&c, &p[1], "queued");
-    assert_eq!(super::project_ahead(&c, &p[0]), Ok(None));
-    assert_eq!(super::project_ahead(&c, &p[1]), Ok(None));
+    assert_eq!(ahead_of(&c, &p[0]), Ok(None));
+    assert_eq!(ahead_of(&c, &p[1]), Ok(None));
+    // A's own held item stops it, and no project above has items.
+    let (c, p) = projects_db(&["A"]);
+    add_item(&c, &p[0], "hold");
+    add_item(&c, &p[0], "queued");
+    assert_eq!(ahead_of(&c, &p[0]), Ok(None));
 }
 
 #[test]
@@ -1273,30 +1333,92 @@ fn a_project_with_nothing_queued_or_a_worker_running_waits_for_nothing() {
     add_item(&c, &p[1], "review");
     add_item(&c, &p[2], "queued");
     add_item(&c, &p[2], "working");
-    assert_eq!(super::project_ahead(&c, &p[1]), Ok(None));
-    assert_eq!(super::project_ahead(&c, &p[2]), Ok(None));
+    assert_eq!(ahead_of(&c, &p[1]), Ok(None));
+    assert_eq!(ahead_of(&c, &p[2]), Ok(None));
 }
 
 #[test]
 fn a_paused_project_waits_for_nothing_and_holds_no_project_below_it() {
     let (c, p) = projects_db(&["A", "B", "C", "D"]);
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "1").unwrap();
     add_item(&c, &p[0], "queued");
     add_item(&c, &p[1], "queued");
     add_item(&c, &p[3], "queued");
     super::set_paused(&c, &p[0], true).unwrap();
-    assert_eq!(super::project_ahead(&c, &p[0]), Ok(None));
-    // With A paused, C is the project just below B, and D waits for B.
-    assert_eq!(super::project_ahead(&c, &p[3]), Ok(Some(("B".to_string(), 1))));
+    assert_eq!(ahead_of(&c, &p[0]), Ok(None));
+    // With A paused, B takes the one agent and D waits for B.
+    assert_eq!(ahead_of(&c, &p[3]), waits("B", 1));
 }
 
 #[test]
 fn an_archived_project_holds_no_project_below_it() {
     let (c, p) = projects_db(&["A", "B", "C", "D"]);
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "1").unwrap();
     add_item(&c, &p[0], "queued");
     add_item(&c, &p[3], "queued");
-    assert_eq!(super::project_ahead(&c, &p[3]), Ok(Some(("A".to_string(), 1))));
+    assert_eq!(ahead_of(&c, &p[3]), waits("A", 1));
     db::archive_project(&c, &p[0]).unwrap();
-    assert_eq!(super::project_ahead(&c, &p[3]), Ok(None));
+    assert_eq!(ahead_of(&c, &p[3]), Ok(None));
+}
+
+#[test]
+fn a_project_below_the_agent_work_line_is_below_it_and_holds_nothing() {
+    let (c, p) = projects_db(&["A", "B", "C"]);
+    db::set_setting(&c, super::AGENTS_AT_ONCE, "1").unwrap();
+    add_item(&c, &p[0], "queued");
+    add_item(&c, &p[2], "queued");
+    db::reorder_projects(&c, &p, &[p[0].clone()]).unwrap();
+    assert_eq!(ahead_of(&c, &p[0]), Ok(Some(Ahead::BelowLine)));
+    // A below the line holds back nobody: C gets the agent.
+    assert_eq!(ahead_of(&c, &p[2]), Ok(None));
+    // Paused, it says only that it is paused.
+    super::set_paused(&c, &p[0], true).unwrap();
+    assert_eq!(ahead_of(&c, &p[0]), Ok(None));
+}
+
+#[test]
+fn only_unpaused_projects_above_the_agent_work_line_get_agents() {
+    let (c, p) = projects_db(&["A", "B", "C"]);
+    let projects = |c: &rusqlite::Connection| db::list_projects(c, false).unwrap();
+    // With no line saved, it sits at the bottom: every project gets agents.
+    assert_eq!(agent_projects(&c, &projects(&c)).unwrap(), p);
+    db::reorder_projects(&c, &p, &[p[2].clone()]).unwrap();
+    super::set_paused(&c, &p[0], true).unwrap();
+    assert_eq!(agent_projects(&c, &projects(&c)).unwrap(), vec![p[1].clone()]);
+    assert_eq!(super::below_line(&c).unwrap(), vec![p[2].clone()]);
+}
+
+#[test]
+fn a_project_below_the_line_never_gets_an_item_even_with_free_agents() {
+    let (c, p) = projects_db(&["A", "B"]);
+    let items = vec![item(1, &p[0], "queued"), item(2, &p[1], "queued")];
+    db::reorder_projects(&c, &p, &[p[1].clone()]).unwrap();
+    let ids = agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap();
+    assert_eq!(to_start(&ids, &items, &|_| usize::MAX, 8, false, &|_| Vec::new()).0, vec![1]);
+    // Nor at night with an overnight item.
+    let night = vec![overnight(3, &p[1], "queued")];
+    assert_eq!(to_start(&ids, &night, &|_| usize::MAX, 8, true, &|_| Vec::new()).0, Vec::<i64>::new());
+}
+
+#[test]
+fn a_paused_project_above_the_line_gets_no_item() {
+    let (c, p) = projects_db(&["A", "B"]);
+    let items = vec![item(1, &p[0], "queued"), item(2, &p[1], "queued")];
+    super::set_paused(&c, &p[0], true).unwrap();
+    let ids = agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap();
+    assert_eq!(to_start(&ids, &items, &|_| usize::MAX, 8, false, &|_| Vec::new()).0, vec![2]);
+}
+
+#[test]
+fn saving_the_order_puts_the_projects_below_the_line_last() {
+    let (c, p) = projects_db(&["A", "B", "C"]);
+    // B is dragged below the line though the order names it second.
+    db::reorder_projects(&c, &p, &[p[1].clone()]).unwrap();
+    let order: Vec<String> = db::list_projects(&c, false).unwrap().into_iter().map(|x| x.id).collect();
+    assert_eq!(order, vec![p[0].clone(), p[2].clone(), p[1].clone()]);
+    // A new project goes first, above the line, and the line stays above B.
+    let d = db::create_project(&c, "D").unwrap().id;
+    assert_eq!(agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap(), vec![d, p[0].clone(), p[2].clone()]);
 }
 
 #[test]
@@ -1442,4 +1564,13 @@ fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own
         let new = QueueItem { kind: kind.map(str::to_string), ..Default::default() };
         assert!(matches!(worker_checkout(&new, "b"), crate::git::Checkout::Branch("b")), "{kind:?}");
     }
+}
+
+#[test]
+fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_question() {
+    assert!(json_asking(true, false, false), "a text reply ending in a question");
+    assert!(json_asking(false, false, true), "an open request");
+    assert!(json_asking(true, true, true), "an open request beside an AskUserQuestion");
+    assert!(!json_asking(true, true, false), "an AskUserQuestion with no open request");
+    assert!(!json_asking(false, false, false), "nothing to answer");
 }

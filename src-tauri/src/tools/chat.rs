@@ -43,7 +43,7 @@ pub(super) async fn run(app: &AppHandle, chat: i64, name: &str, args: &Value) ->
         "read_transcript" => {
             let session = with_db(&db, |c| worker_session(c, chat, args["task"].as_i64()))?;
             let app = app.clone();
-            let log = super::blocking(move || crate::commands::terminals::transcript_log(app, session.clone(), session, None)).await?;
+            let log = super::blocking(move || crate::commands::terminals::transcript_log(app, session.clone(), session, None, None, None)).await?.page.entries;
             Ok(panes::capped(crate::sessions::plain_log(&log).into_iter().map(|(_, t)| t).collect::<Vec<_>>().join("\n\n")))
         }
         "list_pull_requests" => {

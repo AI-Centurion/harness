@@ -942,7 +942,7 @@ export function ProjectSettingsDialog({
                 <option value="">Main login</option>
                 {settings?.accounts.map((a) => (
                   <option key={a.name} value={a.name}>
-                    {a.kind === "deepseek" ? `${a.name} (DeepSeek: queue workers only)` : a.name}
+                    {a.kind === "deepseek" ? `${a.name} (DeepSeek)` : a.name}
                   </option>
                 ))}
               </select>

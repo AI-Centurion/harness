@@ -6,22 +6,26 @@ import { createContext, type FormEvent, type MouseEvent, type PointerEvent, type
 import { ResizeHandle } from "./app/ResizeHandle";
 import { ChatContextDialog, InviteDialog } from "./dialogs";
 import { MicButton, useDictation } from "./dictation";
-import { PencilIcon, PlusIcon, TalkIcon, VoteIcon } from "./icons";
+import { ContextIcon, PersonIcon, PlusIcon, TalkIcon, VoteIcon } from "./icons";
 import { AddImageButton, ImageField, useImages, withImages } from "./images";
 import { AttachmentImage, Markdown, splitImages } from "./markdown";
 import { isReadOnly, useMe, type Whoami } from "./sharing";
 import { invoke, poll } from "./transport";
 import { Fold } from "./queue";
-import { QUEUE_LINK, useDialogButton, usePhone } from "./util";
+import { NameField } from "./project";
+import { QUEUE_LINK, useDialogButton, usePhone, useRefocus } from "./util";
 
 // What the main pane can show (useShowPane): Send to Claude types into the pane of a conversation's agent.
 export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics";
 // What a chat's Claude last showed everyone in the chat (tools/chat.rs `set_view`): a project's page or metrics by its
 // id, a queue item or archived item by its number, or a pull request as its repository folder, `#`, and its number.
 export type ChatView = { kind: "project" | "brief" | "archived" | "pr" | "metrics"; key: string };
+// A chat line by its id and author, for counting the unread ones.
+export type Recent = { id: number; author: string };
 // `view_seq` counts the views shown, so each window follows a new one once. `all`: the chat is about every project in
-// Harness, including ones added later, and `projects` is empty.
-export type ChatInfo = { id: number; title: string; created_at: string; all: boolean; projects: string[]; view: ChatView | null; view_seq: number };
+// Harness, including ones added later, and `projects` is empty. `recent`: its newest lines, oldest first
+// (db/shared.rs RECENT_LIMIT).
+export type ChatInfo = { id: number; title: string; created_at: string; all: boolean; projects: string[]; view: ChatView | null; view_seq: number; recent: Recent[] };
 // `sharing`: the owner has not switched sharing off in Settings.
 export type ChatList = { chats: ChatInfo[]; sharing: boolean };
 export type ChatMessage = {
@@ -52,7 +56,7 @@ export const CHAT_POLL_MS = 3000;
 const TAB_KEY = "chatTab";
 
 // `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
-// the last answer.
+// the last answer. `set` changes it until the next read.
 function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
   const [value, setValue] = useState<T | null>(null);
   const key = args && JSON.stringify(args);
@@ -67,23 +71,34 @@ function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: n
       clearInterval(timer);
     };
   }, [cmd, key, tick]);
-  return key === null ? null : value;
+  return { value: key === null ? null : value, set: setValue };
 }
 
-// The chats, the one whose tab is picked (else the first), and its messages.
+// The chats, the one whose tab is picked (else the first), and its messages. `rename` renames a chat and shows its new
+// name at once; it resolves to null, or the error to show.
 export function useChats() {
   const [tick, setTick] = useState(0);
-  const list = usePolled<ChatList>("list_chats", {}, tick) ?? NO_CHATS;
+  const polled = usePolled<ChatList>("list_chats", {}, tick);
+  const list = polled.value ?? NO_CHATS;
   const [picked, setPicked] = useState(() => Number(localStorage.getItem(TAB_KEY)) || 0);
   const current = list.chats.find((c) => c.id === picked) ?? list.chats.at(0) ?? null;
-  const read = usePolled<Chat>("chat_messages", current && { chat: current.id }, tick);
+  const read = usePolled<Chat>("chat_messages", current && { chat: current.id }, tick).value;
   const pick = (id: number) => {
     localStorage.setItem(TAB_KEY, String(id));
     setPicked(id);
   };
+  async function rename(id: number, title: string) {
+    try {
+      const renamed = await invoke<ChatInfo>("rename_chat", { chat: id, title });
+      polled.set((l) => l && { ...l, chats: l.chats.map((c) => (c.id === id ? renamed : c)) });
+      return null;
+    } catch (e) {
+      return String(e);
+    }
+  }
   // A read of another tab's chat, still showing just after a switch, is not this one's.
   const chat = read?.chat.id === current?.id ? read : null;
-  return { list, current, chat, pick, reload: () => setTick((t) => t + 1) };
+  return { list, current, chat, pick, rename, reload: () => setTick((t) => t + 1) };
 }
 
 // A guest always has the chats; the owner has them unless they switched sharing off in Settings.
@@ -181,28 +196,39 @@ export function withQueueLinks(text: string) {
 export const contextProjects = (chat: ChatInfo, projects: ChatProject[]) => chat.projects.flatMap((id) => projects.filter((p) => p.id === id));
 
 const SEEN_KEY = "chatSeen";
+const seenKey = (id: number) => `${SEEN_KEY}:${id}`;
 
-// How many messages others posted in `chat` since it was last open; none while it is open.
-export function useChatUnread(chat: Chat | null, me: Whoami, open: boolean) {
-  const messages = chat?.messages ?? [];
-  const key = `${SEEN_KEY}:${chat?.chat.id ?? 0}`;
-  const last = messages[messages.length - 1]?.id ?? 0;
-  const [seen, setSeen] = useState<Record<string, number>>({});
-  const seenHere = seen[key] ?? (Number(localStorage.getItem(key)) || 0);
+// The lines others posted in each chat since it was last open, by chat id, and their total. `openId`: the chat shown
+// now, whose lines are seen as they come, so it has none.
+export function useChatUnread(chats: ChatInfo[], me: Whoami, openId: number | null) {
+  const [seen, setSeen] = useState<Record<number, number>>({});
+  const seenIn = (id: number) => seen[id] ?? (Number(localStorage.getItem(seenKey(id))) || 0);
+  const open = chats.find((c) => c.id === openId);
+  const last = open?.recent.at(-1)?.id ?? 0;
+  const openSeen = open ? seenIn(open.id) : 0;
   useEffect(() => {
-    if (!open || last <= seenHere) return;
-    localStorage.setItem(key, String(last));
-    setSeen((s) => ({ ...s, [key]: last }));
-  }, [open, last, seenHere, key]);
-  return open ? 0 : messages.filter((m) => m.id > seenHere && m.author !== me.login).length;
+    if (!open || last <= openSeen) return;
+    localStorage.setItem(seenKey(open.id), String(last));
+    setSeen((s) => ({ ...s, [open.id]: last }));
+  }, [open?.id, last, openSeen]);
+  const byChat: Record<number, number> = {};
+  for (const c of chats) byChat[c.id] = c.id === openId ? 0 : c.recent.filter((m) => m.id > seenIn(c.id) && m.author !== me.login).length;
+  const total = Object.values(byChat).reduce((a, b) => a + b, 0);
+  return { byChat, total };
 }
+
+// "Collaborate", or "Collaborate, 3 unread".
+const collaborateLabel = (unread: number) => (unread ? `Collaborate, ${unread} unread` : "Collaborate");
+
+// The red count of unread lines.
+const UnreadCount = ({ n }: { n: number }) => (n > 0 ? <span className="chat-unread">{n}</span> : null);
 
 // The phone's top-bar button that opens the chat drawer, with the number of unread messages.
 export function ChatButton({ unread, open, onOpen }: { unread: number; open: boolean; onOpen: () => void }) {
   return (
-    <button className="chat-open-button" aria-label={unread ? `Collaborate, ${unread} unread` : "Collaborate"} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
+    <button className="chat-open-button" aria-label={collaborateLabel(unread)} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
       <TalkIcon />
-      {unread > 0 && <span className="chat-unread">{unread}</span>}
+      <UnreadCount n={unread} />
     </button>
   );
 }
@@ -274,10 +300,10 @@ function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: boolean; 
 // Where a link in the chat leads: `queue` for an item, `pane` for a project opened from the chat's context.
 export type ChatLeave = "queue" | "pane";
 
-// The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread count, the Back
-// to chat button that a link followed out of the drawer leaves, and `focus`: the open tab's chat while it is open and
-// not minimised, whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the
-// chat shows under the queue.
+// The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread counts (per chat
+// in `unreadBy`, and their total in `unread`), the Back to chat button that a link followed out of the drawer leaves,
+// and `focus`: the open tab's chat while it is open and not minimised, whose projects alone the sidebar lists; never an
+// All chat, which has every project. `embedded`: the chat shows under the queue.
 export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
   const chats = useChats();
   const fold = useChatOpen();
@@ -285,7 +311,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   const [back, setBack] = useState(false);
   const on = chatShown(me, chats.list);
   const showing = embedded ? fold.open : open;
-  const unread = useChatUnread(chats.chat, me, showing);
+  const { byChat: unreadBy, total: unread } = useChatUnread(chats.list.chats, me, showing ? (chats.current?.id ?? null) : null);
   useFollowView(on ? chats.current : null);
   const leave = (to: ChatLeave) => {
     setOpen(false);
@@ -298,7 +324,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
     setOpen(true);
   };
   const focus = on && showing && !chats.current?.all ? chats.current : null;
-  return { ...chats, fold, on, open, setOpen, back, unread, leave, reopen, focus };
+  return { ...chats, fold, on, open, setOpen, back, unread, unreadBy, leave, reopen, focus };
 }
 
 export type SharedChatState = ReturnType<typeof useSharedChat>;
@@ -317,7 +343,10 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [inviting, setInviting] = useState(false);
+  // The people dialog: the list of who is in the chat, or the invite dialog opened from it.
+  const [peopleDialog, setPeopleDialog] = useState<"list" | "invite" | null>(null);
+  // A guest's list of the open chat's projects.
+  const [listing, setListing] = useState(false);
   // The context dialog: `new` to start a chat, `edit` to change the open one's projects.
   const [choosing, setChoosing] = useState<"new" | "edit" | null>(null);
   const [voting, setVoting] = useState<ChatMessage | null>(null);
@@ -352,6 +381,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
     }
   }
   const end = () => run(() => invoke("end_chat", { chat: current!.id }));
+  const uninvite = (login: string) => run(() => invoke("remove_invite", { chat: current!.id, login }));
   const forward = (m: ChatMessage) => shown?.pane && run(() => invoke("send_chat_to_claude", { id: m.id, pane: shown.pane }));
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -377,7 +407,16 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
     <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" style={height && !drawer && open ? { height } : undefined}>
       {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head" {...(drawer ? {} : grip)}>
-        <h2>{drawer ? "Collaborate" : <button aria-expanded={open} aria-controls="chat-body">Collaborate</button>}</h2>
+        <h2>
+          {drawer ? (
+            "Collaborate"
+          ) : (
+            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unread)}>
+              Collaborate
+              {!open && <UnreadCount n={shared.unread} />}
+            </button>
+          )}
+        </h2>
         {open && owner && (
           <button className="chat-new" onClick={(e) => (e.stopPropagation(), setChoosing("new"))}>
             <PlusIcon /> New chat
@@ -385,31 +424,19 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <ChatTabs chats={shared.list.chats} current={current} onPick={shared.pick} />
-        {current && (
-          <div className="chat-bar">
-            <ul className="chat-people">
-              {people.filter((p) => p.login !== me.login).map((p) => (
-                <li key={p.login} className={`chat-chip tone-${p.tone}`}>
-                  {p.name}
-                  {p.note && <span> {p.note}</span>}
-                </li>
-              ))}
-              <li className="chat-chip tone-claude">Claude</li>
-            </ul>
-            <ChatContext chat={current} named={contextProjects(current, projects)} onProject={openProject} onEdit={owner ? () => setChoosing("edit") : undefined} />
-            {owner && !phone && (current.all || current.projects.length > 0) && (
-              <button className="chat-invite" onClick={() => setInviting(true)}>
-                Invite
-              </button>
-            )}
-            {owner && (
-              <button ref={ending.button} className="chat-end" disabled={busy} onClick={ending.show}>
-                End chat
-              </button>
-            )}
-          </div>
-        )}
+        <ChatTabs chats={shared.list.chats} current={current} unread={shared.unreadBy} onPick={shared.pick} onRename={owner ? shared.rename : undefined}>
+          {current && (
+            <>
+              <PeopleButton chat={current} count={people.length + 1} onClick={() => setPeopleDialog("list")} />
+              <ContextButton chat={current} named={contextProjects(current, projects)} onClick={owner ? () => setChoosing("edit") : () => setListing(true)} />
+              {owner && (
+                <button ref={ending.button} className="chat-tab-icon chat-end" aria-label={`End ${current.title}`} title="End chat" disabled={busy} onClick={ending.show}>
+                  ×
+                </button>
+              )}
+            </>
+          )}
+        </ChatTabs>
         {error && (
           <p className="chat-error" role="alert">
             {error}
@@ -444,7 +471,18 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           </form>
         )}
       </Fold>
-      {inviting && current && <InviteDialog chat={current} onClose={() => (setInviting(false), reload())} />}
+      {peopleDialog === "list" && current && (
+        <PeopleDialog
+          title={current.title}
+          people={people}
+          canInvite={owner && !phone && (current.all || current.projects.length > 0)}
+          onRemove={owner ? uninvite : undefined}
+          onInvite={() => setPeopleDialog("invite")}
+          onClose={() => setPeopleDialog(null)}
+        />
+      )}
+      {peopleDialog === "invite" && current && <InviteDialog chat={current} onClose={() => (setPeopleDialog("list"), reload())} />}
+      {listing && current && <ChatProjectsDialog chat={current} named={current.all ? projects : contextProjects(current, projects)} onProject={openProject} onClose={() => setListing(false)} />}
       {choosing && (
         <ChatContextDialog
           chat={choosing === "edit" ? current : null}
@@ -468,48 +506,173 @@ function emptyHint(current: ChatInfo | null, owner: boolean, phone: boolean, sta
   if (!owner) return null;
   if (!current.all && !current.projects.length) return "Add a project to the chat to invite people to it. They read only the projects in it.";
   if (started) return null;
-  return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Invite people on your Tailscale network to read this chat's projects and chat here.";
+  return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Add people on your Tailscale network with the person button on this chat's tab; they read this chat's projects and chat here.";
 }
 
-// A tab for each chat.
-function ChatTabs({ chats, current, onPick }: { chats: ChatInfo[]; current: ChatInfo | null; onPick: (id: number) => void }) {
+type RenameChat = (id: number, title: string) => Promise<string | null>;
+
+// A tab for each chat, with a red dot on one with unread lines; the open tab carries `children`, its controls, beside
+// the tab button so a click on one does not pick the tab. With `onRename` (the owner's), a double click or F2 turns a
+// tab into a field that renames it.
+function ChatTabs({ chats, current, unread, onPick, onRename, children }: { chats: ChatInfo[]; current: ChatInfo | null; unread: Record<number, number>; onPick: (id: number) => void; onRename?: RenameChat; children: ReactNode }) {
   return (
     <div className="chat-tabs" role="tablist" aria-label="Chats">
-      {chats.map((c) => (
-        <button key={c.id} role="tab" aria-selected={c.id === current?.id} className="chat-tab" onClick={() => onPick(c.id)}>
-          <TalkIcon />
-          <span>{c.title}</span>
-        </button>
-      ))}
+      {chats.map((c) => {
+        const picked = c.id === current?.id;
+        return (
+          <ChatTab key={c.id} chat={c} selected={picked} unread={unread[c.id] ?? 0} onPick={() => onPick(c.id)} onRename={onRename}>
+            {picked && children}
+          </ChatTab>
+        );
+      })}
     </div>
   );
 }
 
-// The open chat's context: an All badge, or a badge for each project, which opens it in the main pane; for the owner,
-// the pencil that edits it.
-function ChatContext({ chat, named, onProject, onEdit }: { chat: ChatInfo; named: ChatProject[]; onProject: (id: string) => void; onEdit?: () => void }) {
-  const label = chat.all || named.length ? "Edit projects" : "Add projects";
+function ChatTab({ chat, selected, unread, onPick, onRename, children }: { chat: ChatInfo; selected: boolean; unread: number; onPick: () => void; onRename?: RenameChat; children: ReactNode }) {
+  const [renaming, setRenaming] = useState(false);
+  const tabFocus = useRefocus();
+  const startRenaming = onRename && (() => setRenaming(true));
+
+  function stopRenaming() {
+    tabFocus.arm();
+    setRenaming(false);
+  }
+
+  if (renaming)
+    return (
+      <NameField
+        id={`rename-chat-${chat.id}`}
+        label="Chat name"
+        initial={chat.title}
+        onSubmit={async (title) => {
+          // The field opens only with onRename.
+          const err = await onRename!(chat.id, title);
+          if (!err) stopRenaming();
+          return err;
+        }}
+        onCancel={stopRenaming}
+      />
+    );
   return (
-    <div className="chat-context">
-      <span className="muted">Chat Context</span>
-      {chat.all ? (
-        <span className="chat-project chat-all" title="Every project in Harness, including ones added later">
-          All
-        </span>
-      ) : (
-        named.map((p) => (
-          <button key={p.id} className="chat-project" onClick={() => onProject(p.id)}>
-            {p.name}
-          </button>
-        ))
-      )}
-      {!chat.all && !named.length && <span className="muted">none yet</span>}
-      {onEdit && (
-        <button className="chat-context-edit" aria-label={`Choose the projects in ${chat.title}`} title={label} onClick={onEdit}>
-          <PencilIcon />
-        </button>
-      )}
+    <div className="chat-tab" data-selected={selected}>
+      <button
+        ref={tabFocus.ref}
+        role="tab"
+        aria-selected={selected}
+        className="chat-tab-pick"
+        onClick={onPick}
+        onDoubleClick={startRenaming}
+        onKeyDown={(e) => {
+          if (e.key === "F2" && startRenaming) {
+            e.preventDefault();
+            startRenaming();
+          }
+        }}
+      >
+        <TalkIcon />
+        <span>{chat.title}</span>
+        {unread > 0 && <span className="chat-tab-dot" role="img" aria-label={`${unread} unread`} />}
+      </button>
+      {children}
     </div>
+  );
+}
+
+// The open tab's people button: the person and how many are in the chat, Claude counted.
+function PeopleButton({ chat, count, onClick }: { chat: ChatInfo; count: number; onClick: () => void }) {
+  return (
+    <button className="chat-tab-icon" aria-label={`People in ${chat.title}: ${count}`} title="People in the chat" onClick={onClick}>
+      <PersonIcon />
+      {count}
+    </button>
+  );
+}
+
+// "All projects", or the projects' names joined with commas, or "no projects".
+const contextNames = (chat: ChatInfo, named: ChatProject[]) => (chat.all ? "All projects" : named.map((p) => p.name).join(", ") || "no projects");
+
+// The open tab's context button: the book and "All" or the number of projects, naming them on hover.
+function ContextButton({ chat, named, onClick }: { chat: ChatInfo; named: ChatProject[]; onClick: () => void }) {
+  const label = `Chat context: ${contextNames(chat, named)}`;
+  return (
+    <button className="chat-tab-icon" aria-label={label} title={label} onClick={onClick}>
+      <ContextIcon />
+      {chat.all ? "All" : named.length}
+    </button>
+  );
+}
+
+// Who is in the chat, and Claude. For the owner, a Remove button on each person invited and, when `canInvite`, Add
+// people, which opens the invite dialog.
+function PeopleDialog({ title, people, canInvite, onRemove, onInvite, onClose }: { title: string; people: ChatPerson[]; canInvite: boolean; onRemove?: (login: string) => void; onInvite: () => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const done = useRef<HTMLButtonElement>(null);
+  // Done has the focus, not the first Remove, which Enter would otherwise press.
+  useEffect(() => {
+    dialog.current?.showModal();
+    done.current?.focus();
+  }, []);
+  return (
+    <dialog ref={dialog} className="connect chat-people-dialog" aria-labelledby="chat-people-title" onClose={onClose}>
+      <h2 id="chat-people-title">People in {title}</h2>
+      <ul className="list">
+        {[...people, { login: "claude", name: "Claude", note: "the chat's Claude", tone: "claude" }].map((p) => (
+          <li key={p.login} className="settings-row person">
+            <span className={`chat-chip tone-${p.tone}`}>{p.name}</span>
+            {p.note && <span className="muted">{p.note}</span>}
+            {onRemove && p.tone.startsWith("guest") && (
+              <button type="button" className="close" aria-label={`Remove ${p.name}`} onClick={() => onRemove(p.login)}>
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="settings-row settings-actions">
+        {canInvite && (
+          <button type="button" className="close" onClick={onInvite}>
+            <PlusIcon /> Add people
+          </button>
+        )}
+        <button ref={done} type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+// A guest's list of the chat's projects, each opening it in the main pane.
+function ChatProjectsDialog({ chat, named, onProject, onClose }: { chat: ChatInfo; named: ChatProject[]; onProject: (id: string) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  const open = (id: string) => {
+    dialog.current?.close();
+    onProject(id);
+  };
+  return (
+    <dialog ref={dialog} className="connect" aria-labelledby="chat-projects-title" onClose={onClose}>
+      <h2 id="chat-projects-title">Projects in {chat.title}</h2>
+      {named.length ? (
+        <ul className="list">
+          {named.map((p) => (
+            <li key={p.id}>
+              <button type="button" className="chat-project" onClick={() => open(p.id)}>
+                {p.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">This chat has no projects yet.</p>
+      )}
+      <div className="settings-row settings-actions">
+        <button type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
+          Done
+        </button>
+      </div>
+    </dialog>
   );
 }
 
