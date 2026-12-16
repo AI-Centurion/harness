@@ -180,6 +180,32 @@
   line-height: 1;
 }
 
+/* Below the width where the label no longer fits, the limit sits in a menu under a hamburger button. */
+.queue-limit-menu {
+  position: relative;
+}
+
+.queue-limit-button {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px;
+  border: 0;
+  color: var(--ok);
+  background: none;
+}
+
+.queue-limit-popover {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--menu-bg);
+  white-space: nowrap;
+}
+
 .queue-section.drop {
   background: var(--hover);
 }
