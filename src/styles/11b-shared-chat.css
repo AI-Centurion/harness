@@ -1,0 +1,177 @@
+/* The shared chat (chat.tsx). On a desktop it is the queue column's last child, kept at the column's foot while the
+   queue scrolls above it, half the column high until its top edge is dragged. */
+.chat {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 50%;
+  min-height: 120px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.resize-handle.bottom {
+  width: auto;
+  height: 6px;
+  margin: -3px 0;
+  cursor: row-resize;
+}
+
+body.resizing:has(.resize-handle.bottom:active) {
+  cursor: row-resize;
+}
+
+/* The bar is the orange of the chat bubble icon (svg.icon.chat-icon) as text on a band of that orange at 20%, like the
+   queue section headings, as tall as one. Under the queue the whole bar folds the chat's body on a click and resizes
+   it on a drag (useHeadGrip); its heading is the button that folds it from the keyboard. */
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: var(--queue-bar-h);
+  padding: 0 12px;
+  color: var(--warn);
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.chat:not(.drawer) .chat-head {
+  cursor: row-resize;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.chat-head h2 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.chat-head h2 button {
+  cursor: inherit;
+}
+
+.chat-head h2 button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+
+/* Folded, the chat is its heading alone, as tall as a queue section heading with the label centred. */
+.chat[data-open="false"] {
+  height: auto;
+  min-height: 0;
+}
+
+.chat .queue-fold {
+  flex: 1;
+  min-height: 0;
+}
+
+.chat .queue-fold > div {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.chat-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.chat-people-dialog .chat-people-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.chat-chip-remove {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  margin-left: 2px;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.chat-chip-remove:hover {
+  color: var(--fg);
+}
+
+.chat-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.chat-chip.tone-claude {
+  border-color: var(--agent-say);
+}
+
+.tone-owner {
+  --tone: var(--accent);
+}
+
+.tone-claude {
+  --tone: var(--agent-say);
+}
+
+.tone-guest,
+.tone-guest-0 {
+  --tone: #c4b5fd;
+}
+
+.tone-guest-1 {
+  --tone: #fbbf24;
+}
+
+.tone-guest-2 {
+  --tone: #4ade80;
+}
+
+.tone-guest-3 {
+  --tone: #f9a8d4;
+}
+
+/* Ending the chat deletes it: red, apart from Cancel in its dialog. */
+.chat-end,
+.connect button[data-danger] {
+  color: var(--error);
+}
+
+.connect button[data-danger] {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+
+.end-chat-effects {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  line-height: 1.5;
+}

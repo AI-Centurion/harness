@@ -1,0 +1,155 @@
+/* Votes: the icon beside a question line, the line's open vote, and the result once it closes. */
+.chat-vote-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.chat-vote-start:hover {
+  color: var(--accent);
+}
+
+.chat-vote-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+
+.chat-vote-open button {
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.chat-vote {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.chat-vote .vote-question {
+  margin: 4px 0;
+  font-weight: 600;
+}
+
+.vote-tallies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vote-tallies li {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.vote-row {
+  display: grid;
+  grid-template-columns: minmax(3em, 30%) 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.vote-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  overflow: hidden;
+}
+
+.vote-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.vote-voters {
+  margin: 2px 0 0;
+}
+
+.vote-choice {
+  font-weight: 600;
+}
+
+.vote-count {
+  color: var(--accent);
+}
+
+.vote-missed {
+  margin: 4px 0 0;
+}
+
+/* The dialog that starts a vote and the popup that asks for one. */
+.connect .vote-question {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.vote-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.vote-choices legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.vote-choice-row {
+  display: flex;
+  gap: 6px;
+}
+
+.vote-choice-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vote-add {
+  align-self: flex-start;
+}
+
+.vote-add,
+.vote-buttons button {
+  border-color: var(--border);
+}
+
+.vote-minutes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.vote-minutes input {
+  width: 6em;
+}
+
+.vote-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.chat-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-send input {
+  flex: 1;
+  min-width: 0;
+}

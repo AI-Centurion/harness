@@ -1,0 +1,43 @@
+import { type View, type Worker, workOn } from "../util";
+import { type FolderPr } from "./folderPr";
+import { groupPrs, type PrGrouping } from "./groupPrs";
+import { filterPrs } from "./prFilters";
+
+// Whether a pull request is the one open in the view, when the view is this row's.
+export function makeOpenPrTest(view: View | null, rowKey: string) {
+  const openPr = view?.session === rowKey ? view : undefined;
+  return (p: FolderPr) => openPr?.pr === p.number && openPr.cwd === p.cwd;
+}
+
+// All listed pull requests, not only the first few, so titles do not shift when the list expands.
+const needsMarkGap = (shownPrs: FolderPr[] | undefined, workers: Worker[]) =>
+  !!shownPrs && shownPrs.some((p) => p.checks.state !== "none" || p.mergeable === "CONFLICTING" || workOn(workers, p.headRefName).length > 0);
+
+type PrArrangement = {
+  prs: FolderPr[] | undefined;
+  filtered: boolean;
+  relevant: (p: FolderPr) => boolean;
+  isOpen: (p: FolderPr) => boolean;
+  all: boolean;
+  grouping: PrGrouping;
+  cwds: string[];
+  workers: Worker[];
+};
+
+// The pull requests the list shows, grouped and nested, with the group's count and dot.
+export function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, workers }: PrArrangement) {
+  const shownPrs = filterPrs(prs, filtered, (p) => relevant(p) || isOpen(p), all);
+  // The open pull request stays listed, but does not take the button away when it is one Show fewer would hide.
+  const hasOthers = !!prs && filtered && prs.some((p) => !relevant(p));
+  const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
+  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds);
+  return {
+    visible: nested,
+    hasOthers,
+    ready,
+    count: nested?.length,
+    dot: shownPrs?.some(ready) ? ("ready" as const) : undefined,
+    markGap: needsMarkGap(shownPrs, workers),
+  };
+}
+export type ArrangedPrs = ReturnType<typeof arrangePrs>;

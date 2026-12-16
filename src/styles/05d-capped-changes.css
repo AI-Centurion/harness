@@ -1,0 +1,191 @@
+/* diff.tsx CappedChanges: the button that loads a file's other lines, and the error beside it if that fails. */
+.diff-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.diff-more button {
+  border-color: var(--border);
+}
+
+.diff-body {
+  overflow-x: auto;
+}
+
+.diff-body table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.diff-body td {
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.diff-body .num {
+  width: 1%;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.diff-body .code {
+  width: 100%;
+}
+
+.diff-body .hunk td {
+  color: var(--muted);
+}
+
+.diff-body .add {
+  background: var(--diff-add-bg);
+}
+
+.diff-body .del {
+  background: var(--diff-del-bg);
+}
+
+.hljs-keyword,
+.hljs-selector-tag {
+  color: var(--tok-keyword);
+}
+
+.hljs-string,
+.hljs-symbol {
+  color: var(--tok-string);
+}
+
+.hljs-number,
+.hljs-literal {
+  color: var(--tok-number);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-tag,
+.hljs-name {
+  color: var(--tok-title);
+}
+
+.hljs-type,
+.hljs-title.class_ {
+  color: var(--tok-type);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--tok-attr);
+}
+
+.hljs-built_in {
+  color: var(--tok-built-in);
+}
+
+.hljs-meta {
+  color: var(--tok-meta);
+}
+
+.hljs-regexp {
+  color: var(--tok-regexp);
+}
+
+.orb {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+
+/* The Markdown file's view switch: the code and page icons side by side, the shown one lit. */
+.diff-file h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-file h3 .view-switch {
+  flex: none;
+  width: auto;
+  gap: 0;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.view-switch > span {
+  display: flex;
+  padding: 2px 5px;
+  border-radius: 3px;
+  color: var(--muted);
+}
+
+.view-switch[aria-checked="false"] > .view-code,
+.view-switch[aria-checked="true"] > .view-document {
+  background: var(--border);
+  color: inherit;
+}
+
+.diff-document {
+  margin: 8px 32px 16px;
+  font-weight: normal;
+}
+
+.mermaid {
+  overflow-x: auto;
+}
+
+.diff-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 32px 16px;
+}
+
+.diff-images figure {
+  margin: 0;
+  max-width: 100%;
+}
+
+.diff-images img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* On a desktop-width window the title and buttons stay at the top while the page scrolls; the file headings stick
+   just below them (--pr-bar-height is measured in diff.tsx). A phone scrolls the whole header. */
+@media (min-width: 701px) {
+  .pr-head {
+    padding-top: 0;
+  }
+
+  .pr-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 -32px;
+    padding: 8px 32px 8px;
+    background: var(--bg);
+  }
+
+  .diff-file h3 {
+    top: var(--pr-bar-height, 0);
+  }
+}

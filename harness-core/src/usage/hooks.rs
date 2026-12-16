@@ -1,0 +1,97 @@
+//! What the status line and the hooks record when Claude Code runs them.
+
+use super::*;
+
+/// `harness <what> <dir>`, run by Claude Code; returns the exit code.
+pub fn run(what: &str, dir: &Path) -> i32 {
+    let mut input = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut input);
+    let account = account();
+    match what {
+        "limit-hit" => {
+            if let Some(a) = account {
+                mark_limit_hit(dir, &a);
+            }
+            0
+        }
+        "stop-failure" => {
+            record_failed_turn(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
+            0
+        }
+        "turn-end" => {
+            record_turn_end(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
+            0
+        }
+        _ => {
+            let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
+            if let (Some(id), Some(size)) = (data["session_id"].as_str(), data["context_window"]["context_window_size"].as_u64()) {
+                record_context_window(dir, id, size);
+            }
+            if let Some(a) = account {
+                record_status_line_usage(dir, &a, &data);
+            }
+            users_status_line(&data, &input)
+        }
+    }
+}
+
+/// Refused: `account` is at its limit until its most used open window resets, or for five hours when none is known.
+pub(super) fn mark_limit_hit(dir: &Path, account: &str) {
+    let now = now();
+    let open = windows(dir, account).into_iter().filter(|w| w.1 > now);
+    let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
+    write(&file(dir, account, "hit"), &until.to_string());
+}
+
+/// Writes the time and error type of the failed turn the `StopFailure` hook's input `data` reports, for its session.
+pub(super) fn record_failed_turn(dir: &Path, data: &Value) {
+    let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) else { return };
+    let error = data["error"].as_str().filter(|e| !e.is_empty() && e.len() <= 40 && !e.contains(char::is_whitespace)).unwrap_or("unknown");
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    write(&stop_file(dir, id), &format!("{at} {error}"));
+}
+
+/// Writes the time the turn the `Stop` hook's input `data` reports ended, for its session. In its own folder, so a
+/// turn's end never replaces a failure's record.
+pub(super) fn record_turn_end(dir: &Path, data: &Value) {
+    let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) else { return };
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    write(&end_file(dir, id), &at.to_string());
+}
+
+/// Writes `account`'s usage from the status line's input `data`, when it has `rate_limits`: only the two windows'
+/// numbers are kept.
+pub(super) fn record_status_line_usage(dir: &Path, account: &str, data: &Value) {
+    let Some(limits) = data.get("rate_limits") else { return };
+    let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
+    record(dir, account, pick("five_hour"), pick("seven_day"));
+}
+
+/// Runs the status line the user configured, if any, with the same input, its output going straight to Claude Code:
+/// `--settings` replaced it for this session. Looked up as Claude Code ranks the files, local project settings first.
+// shortcut: managed settings and the user's `padding` are not read; add them if someone uses them.
+pub(super) fn users_status_line(data: &Value, input: &[u8]) -> i32 {
+    let cwd = data.get("cwd").and_then(Value::as_str).map(PathBuf::from).or_else(|| std::env::current_dir().ok());
+    let config = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")));
+    let mut files = Vec::new();
+    if let Some(c) = &cwd {
+        files.push(c.join(".claude/settings.local.json"));
+        files.push(c.join(".claude/settings.json"));
+    }
+    if let Some(c) = &config {
+        files.push(c.join("settings.json"));
+    }
+    let command = files.iter().find_map(|f| {
+        let v: Value = serde_json::from_slice(&std::fs::read(f).ok()?).ok()?;
+        v.get("statusLine")?.get("command")?.as_str().map(String::from)
+    });
+    let Some(command) = command else { return 0 };
+    let child = Command::new("/bin/sh").args(["-c", &command]).stdin(Stdio::piped()).spawn();
+    let Ok(mut child) = child else { return 1 };
+    if let Some(mut s) = child.stdin.take() {
+        let _ = s.write_all(input);
+    }
+    child.wait().ok().and_then(|s| s.code()).unwrap_or(1)
+}

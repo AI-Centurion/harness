@@ -1,0 +1,82 @@
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { collapsed, subscribeCollapsed, toggleCollapsed } from "../util";
+import { Dot } from "../queue";
+
+// The state of a pull request's CI checks, in the agent marks' column; a blank of the same width
+// when it has none but another pull request in the list has a mark, so the titles line up.
+// The wave's timing: each letter's lightening lasts WAVE_MS (as .wave span in styles.css) and
+// starts WAVE_STEP after the one before.
+const WAVE_MS = 300;
+const WAVE_STEP = 25;
+
+// A panel group: a heading that collapses its contents when clicked. Each fetch start bumps `fetches`,
+// which remounts the letters so they play one whole wave, lightening in turn; if the fetch is still
+// `busy` 2 s after the wave ends, a spinner shows until it finishes. Collapsed, neither plays, and
+// expanding plays one pass. Screen readers get the words from the label. Collapsed, the group is only a
+// small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
+// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses.
+export function Group({
+  project,
+  text,
+  icon,
+  fetches,
+  busy,
+  count,
+  dot,
+  action,
+  children,
+}: {
+  project: string;
+  text: string;
+  icon: ReactNode;
+  fetches: number;
+  busy: boolean;
+  count: number | undefined;
+  dot?: "asking" | "blocked" | "ready" | "unread";
+  // A button right after the heading's words, such as Important files' +.
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const key = `${project}/${text}`;
+  const shut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key));
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (shut || !busy) return;
+    const timer = setTimeout(() => setSlow(true), WAVE_MS + WAVE_STEP * (text.length - 1) + 2000);
+    return () => clearTimeout(timer);
+  }, [fetches, busy, shut, text]);
+  if (shut) {
+    const label = [text, count !== undefined && `${count} hidden`, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
+    return (
+      <button className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
+        {icon}
+        {(count !== undefined || dot) && (
+          <span aria-hidden="true">
+            ({count}
+            {dot && <Dot kind={dot} />})
+          </span>
+        )}
+      </button>
+    );
+  }
+  return (
+    <>
+      <h3>
+        <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
+          <span key={fetches} className="wave" aria-hidden="true">
+            {[...text].map((c, i) => (
+              <span key={i} style={{ animationDelay: `${i * WAVE_STEP}ms` }}>
+                {c}
+              </span>
+            ))}
+          </span>
+        </button>
+        {action}
+        {slow && <span className="spinner" role="status" aria-label={`Loading ${text.toLowerCase()}`} />}
+        {icon}
+      </h3>
+      {children}
+    </>
+  );
+}

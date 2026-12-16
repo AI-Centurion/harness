@@ -1,0 +1,23 @@
+use super::*;
+
+#[test]
+fn origin_owner_name_reads_the_remote() {
+    let dir = repo("origin-owner-name");
+    assert_eq!(origin_owner_name(&dir), None);
+    git(&dir, &["remote", "add", "origin", "git@github.com:Acme/widgets.git"]);
+    assert_eq!(origin_owner_name(&dir).as_deref(), Some("Acme/widgets"));
+    assert!(origin_is(&dir, "acme/WIDGETS"));
+    assert_eq!(origin_owner_name(&dir.join("..")), None);
+}
+
+#[test]
+fn repo_names() {
+    assert_eq!(repo_name("acme/widgets"), Ok("widgets"));
+    assert_eq!(repo_name("https://github.com/acme/widgets.git"), Ok("widgets"));
+    assert_eq!(repo_name("https://github.com/acme/widgets/"), Ok("widgets"));
+    assert_eq!(repo_name("git@github.com:acme/widgets.git"), Ok("widgets"));
+    assert_eq!(repo_name("ssh://git@github.com/acme/widgets"), Ok("widgets"));
+    for bad in ["", "widgets", "-acme/widgets", "acme/../x", "acme/a b", "a/b/c", "file:///x", "ext::sh", "https://x/..", "acme/.."] {
+        assert!(repo_name(bad).is_err(), "{bad}");
+    }
+}

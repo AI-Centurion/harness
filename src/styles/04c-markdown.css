@@ -1,0 +1,176 @@
+/* A pull request's description sits outside .log, so its code is listed beside the log's. */
+.log code,
+.log pre,
+.pr-description code,
+.pr-description pre,
+.log-tool {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+
+.log code,
+.pr-description code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--code-bg);
+}
+
+.log pre,
+.pr-description pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  white-space: pre-wrap;
+}
+
+.log pre code,
+.pr-description pre code {
+  padding: 0;
+  background: none;
+}
+
+/* Rendered Markdown. react-markdown puts newlines between blocks, which the log's pre-wrap would draw. */
+.md {
+  white-space: normal;
+}
+
+/* Agent text keeps its single line breaks, as it did before Markdown rendering. */
+.log-text .md p,
+.log-message .md p {
+  white-space: pre-wrap;
+}
+
+.md img {
+  max-width: 100%;
+  height: auto;
+}
+
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md table,
+.md details {
+  margin: 0 0 8px;
+}
+
+.md summary {
+  cursor: pointer;
+}
+
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+  margin: 16px 0 8px;
+  line-height: 1.25;
+}
+
+.md h1 { font-size: 1.6em; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.md h2 { font-size: 1.35em; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.md h3 { font-size: 1.15em; }
+.md h4, .md h5, .md h6 { font-size: 1em; }
+
+.md ul,
+.md ol {
+  padding-left: 24px;
+}
+
+.md li > ul,
+.md li > ol {
+  margin: 0;
+}
+
+/* GitHub task lists: remark-gfm draws a disabled checkbox; drop the bullet beside it. */
+.md .task-list-item {
+  list-style: none;
+  position: relative;
+}
+
+/* The global input rule is full width; lift the box out of the flow into the list's left padding. */
+.md .task-list-item input[type="checkbox"] {
+  position: absolute;
+  left: -22px;
+  top: 0.25em;
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.md blockquote {
+  padding: 0 12px;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.md a {
+  color: var(--accent);
+}
+
+.md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  overflow-wrap: normal;
+}
+
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* A file or a pull request's description reads in a column about 85 characters wide; the log keeps
+   the full width. */
+.file-view .md,
+.pr-description .md {
+  max-width: 85ch;
+}
+
+.file-view {
+  background: var(--file-bg);
+}
+
+.pr-description {
+  margin: 0 32px 16px;
+  overflow-wrap: anywhere;
+}
+
+.log-message {
+  margin: 14px 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 4px 4px 0;
+  background: var(--log-message-bg);
+}
+
+.log-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+
+.log-image {
+  max-height: 160px;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.log-from {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.log-text {
+  margin: 8px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--agent-say);
+}

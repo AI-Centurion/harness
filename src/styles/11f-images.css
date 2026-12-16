@@ -1,0 +1,128 @@
+/* Images added to a message: a row of their own above the field. */
+.chat-send > .images {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.chat-open-button,
+.chat-backdrop,
+.back-to-chat {
+  display: none;
+}
+
+.chat-empty {
+  margin: 0;
+  padding: 8px 12px;
+}
+
+/* Wider windows with no queue showing (no project selected, setup, metrics): the chat opens as a drawer from the right. */
+@media (min-width: 701px) {
+  .chat.drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 13;
+    width: min(420px, 90vw);
+    height: auto;
+    margin: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  }
+
+  .chat-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    display: block;
+    background: rgb(0 0 0 / 0.3);
+  }
+}
+
+/* The phone: the chat is a drawer from the right, over the main area like the queue's, opened by the top bar's
+   button, which counts the messages not yet seen. A link out of it leaves Back to chat at the foot of the window. */
+@media (max-width: 700px) {
+  .chat.drawer {
+    position: relative;
+    grid-area: 1 / 1;
+    justify-self: end;
+    z-index: 13;
+    width: min(400px, 88vw);
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+    font-size: 15px;
+  }
+
+  .chat-chip {
+    min-height: 28px;
+  }
+
+  .chat-tab-pick,
+  .chat-tab-icon,
+  .chat-new,
+  .chat-project {
+    min-height: 36px;
+  }
+
+  /* A 44px touch target that does not make the line's heading taller. */
+  .chat-vote-start,
+  .chat-vote-open button {
+    min-width: 44px;
+    margin: -14px 0;
+  }
+
+  .chat-send input {
+    font-size: 16px;
+  }
+
+  .chat-send button {
+    min-height: 44px;
+  }
+
+  .chat-backdrop {
+    grid-area: 1 / 1;
+    z-index: 12;
+    display: block;
+    background: rgb(0 0 0 / 0.3);
+  }
+
+  .chat-open-button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--icon);
+  }
+
+  .chat-open-button .chat-unread {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin: 0;
+  }
+
+  .back-to-chat {
+    position: fixed;
+    left: 50%;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 14;
+    display: block;
+    transform: translateX(-50%);
+    min-height: 44px;
+    padding: 8px 20px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--unread);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+  }
+}

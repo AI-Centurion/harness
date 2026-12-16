@@ -1,0 +1,128 @@
+/* The chats, one tab each with the chat bubble, the open one underlined and carrying its people, context and end
+   buttons. */
+.chat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-bottom: -1px;
+  padding-right: 4px;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+}
+
+.chat-tab[data-selected="true"] {
+  border-bottom-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--fg);
+}
+
+.chat-tab-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 16em;
+  padding: 4px 6px 4px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.chat-tab-pick:hover {
+  color: var(--fg);
+}
+
+.chat-tab-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-tab-pick .icon {
+  flex: none;
+  color: var(--warn);
+}
+
+/* The red dot on a tab whose chat has lines not yet read. */
+.chat-tab-pick .chat-tab-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--badge);
+}
+
+/* The open tab's people, context and end buttons: an icon and a count each, the end button set apart. */
+.chat-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chat-tab-icon:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.chat-tab-icon.chat-end {
+  margin-left: 6px;
+  color: var(--error);
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* The red count of unread lines: after the folded Collaborate heading, and on the phone's chat button. */
+.chat-unread {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--badge);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+/* A chat's name field, in place of its tab while the owner renames it: as wide as the name, so the row keeps its shape. */
+.chat-tabs > .field {
+  margin-bottom: 3px;
+}
+
+.chat-tabs > .field input {
+  field-sizing: content;
+  min-width: 6em;
+  max-width: 16em;
+}
+
+/* New chat, at the header's right end while the chat is open. */
+.chat-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 8px;
+  cursor: pointer;
+}

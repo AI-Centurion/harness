@@ -1,0 +1,150 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { baseName, coldNote, collapsed, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
+import { BranchIcon, TreeIcon } from "../icons";
+import { Group } from "./Group";
+import { type FolderPr } from "./folderPr";
+import { usePolls } from "./usePolls";
+import { splitRepos, useFolderRepos } from "./useFolderRepos";
+import { readCachedPrs } from "./prCleanup";
+import { usePullRequestPolls } from "./usePullRequestPolls";
+import { collectFoundFiles, groupFilesByFolder, listAddedFiles } from "./importantFiles";
+import { makeRelevanceTest } from "./prFilters";
+import { PullRequestsGroup } from "./PullRequestsGroup";
+import { useFileTrees } from "./useFileTrees";
+import { type RenameWorker } from "./WorkerRow";
+import { AgentsGroup } from "./AgentsGroup";
+import { ProjectContextGroup } from "./ProjectContextGroup";
+import { ImportantFilesGroup } from "./ImportantFilesGroup";
+import { ArtifactsGroup } from "./ArtifactsGroup";
+import { BranchRows, listBranches } from "./BranchRows";
+import { countOnceKnown, listShownTrees, makeHeldTreeTest, renderTreeRows } from "./treeRows";
+import { type SharedRowProps } from "./ProjectSessions";
+
+type SessionPanelProps = {
+  workers?: Worker[];
+  openWorker?: number | null;
+  onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
+  // Keys (`unreadKey`) of what the user has not opened, for the blue dots.
+  unread: Set<string>;
+  // Its project's id, for the groups' collapsed state.
+  project: string;
+  // None for the project row.
+  session?: Session;
+  rowKey: string;
+  // The project's project contexts, listed for the project row.
+  projectContexts?: string[];
+  onAddContexts?: () => void;
+  onRemoveProjectContext?: (path: string) => void;
+  // The files added under Important files, listed after the ones found in the folders.
+  addedFiles?: string[];
+  onAddFile?: () => void;
+  onRemoveFile?: (path: string) => void;
+  cwds: string[];
+  open: boolean;
+  worktreePrsOnly: boolean;
+  // Whether Dependabot's pull requests in the repository at a folder count as ones I am involved in.
+  dependabotPrs: (cwd: string) => boolean;
+  sessionsFetches: number;
+  sessionsBusy: boolean;
+  view: View | null;
+  onView: (v: View) => void;
+  onPrs: (cwd: string, prs: PullRequest[]) => void;
+  prHere: SharedRowProps["prHere"];
+};
+
+export function SessionPanel(props: SessionPanelProps) {
+  const { project, session, rowKey, projectContexts, cwds, open, view, onView, workers = [] } = props;
+  const multi = cwds.length > 1;
+  const pre = (cwd: string) => (multi ? `${baseName(cwd)} ` : "");
+  const [repos, repoFetches, repoBusy] = usePolls<Repo>("git_repo", cwds, open, 5000);
+  const { repoList, repoErrors } = splitRepos(repos, cwds, pre);
+  const prs = readCachedPrs(cwds);
+  const folderRepos = useFolderRepos(projectContexts);
+  // The pull request poll outlives this render; it reads the latest test through the ref.
+  const relevantRef = useRef<(p: FolderPr) => boolean>(() => false);
+  const polls = usePullRequestPolls(cwds, open, props.onPrs, relevantRef, pre);
+  const [filesBy, filesFetches, filesBusy] = usePolls<{ label: string; path: string }[]>("markdown_files", cwds, open, 5000);
+  const files = collectFoundFiles(filesBy, cwds);
+  const addedRows = listAddedFiles(props.addedFiles, files, cwds);
+  // Searched once a minute, not with every pull request fetch: each search costs a point of GitHub's
+  // GraphQL budget, and that list already polls every 5 s.
+  const [commented] = usePolls<number[]>("commented_pull_requests", cwds, open, 60000);
+  // Also with the option off, a relevant pull request's title wraps instead of being cut off.
+  const relevant = makeRelevanceTest(repoList, commented, props.dependabotPrs);
+  relevantRef.current = relevant;
+  const verdicts = useVerdicts();
+  useEffect(() => repoList.forEach((r) => setWorktrees(r.cwd, r.worktrees)), [repos]);
+  // An item waiting on checks whose worker Harness closed has no agent to show or message.
+  const running = workers.filter((w) => w.worker_pane);
+  const reposKnown = cwds.every((cwd) => cwd in repos);
+  const filesKnown = cwds.every((cwd) => cwd in filesBy);
+  const branches = listBranches(repoList);
+  const trees = useFileTrees(project, rowKey, view, onView);
+  const worktreeCount = repoList.reduce((n, r) => n + listShownTrees(r, workers).length, 0);
+  // While Working trees is collapsed, each held tree shows under its agent instead.
+  const treesShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Working trees`));
+
+  return (
+    <div className="slide" data-open={open} inert={!open}>
+      <div className="panel">
+        {session?.cold && <p className="muted">{coldNote(session.cold)}</p>}
+        <PullRequestsGroup
+          project={project}
+          cwds={cwds}
+          pre={pre}
+          open={open}
+          rowKey={rowKey}
+          view={view}
+          onView={onView}
+          onWorker={props.onWorker}
+          workers={workers}
+          verdicts={verdicts}
+          worktreePrsOnly={props.worktreePrsOnly}
+          prs={prs}
+          prHere={props.prHere}
+          repoList={repoList}
+          repoErrors={repoErrors}
+          polls={polls}
+          relevant={relevant}
+          commented={commented}
+        />
+        <AgentsGroup
+          project={project}
+          running={running}
+          fetches={props.sessionsFetches}
+          busy={props.sessionsBusy}
+          unread={props.unread}
+          openWorker={props.openWorker}
+          onWorker={props.onWorker}
+          onEndWorker={props.onEndWorker}
+          onRenameWorker={props.onRenameWorker}
+          holdsTree={makeHeldTreeTest(treesShut, repoList, workers)}
+          trees={trees}
+        />
+        {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}
+        <ImportantFilesGroup
+          project={project}
+          fetches={filesFetches}
+          busy={filesBusy}
+          count={countOnceKnown(filesKnown, files.length + addedRows.length)}
+          blocks={groupFilesByFolder(multi, cwds, files, addedRows)}
+          cwds={cwds}
+          rowKey={rowKey}
+          view={view}
+          onView={onView}
+          onAddFile={props.onAddFile}
+          onRemoveFile={props.onRemoveFile}
+        />
+        <ArtifactsGroup project={project} sessionId={session?.sessionId} open={open} rowKey={rowKey} view={view} onView={onView} />
+        <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, branches.length)}>
+          <BranchRows branches={branches} pre={pre} rowKey={rowKey} view={view} onView={onView} />
+        </Group>
+        <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
+          <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
+        </Group>
+      </div>
+    </div>
+  );
+}

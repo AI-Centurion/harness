@@ -1,0 +1,72 @@
+//! What a pull request's state and checks mean for its item.
+
+use super::*;
+
+/// How often a kept worker's pull request is read with `gh`.
+pub(super) const CHECKS_EVERY: Duration = Duration::from_secs(30);
+pub(super) static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::new(Mutex::default);
+
+/// `check_pr` reads a kept worker's pull request. The pure helpers below decide from `gh pr view`'s JSON and the item
+/// (`conflict_event`, `changed_head_branch`, `merges_itself`, `pr_outcome`); `check_pr` and the
+/// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
+/// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
+/// item in review until the merge (a conflict or checks item is archived instead: the pull request's own item waits for the merge). Harness merges a
+/// deklonk item's pull request once its checks pass
+/// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
+/// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
+/// review goes back to waiting on its checks.
+///
+/// What a worker kept for its pull request is told when the checks fail (`report_failure`).
+pub(super) const CHECKS_FAILED: &str = prompts::text(include_str!("../../../prompts/messages/checks-failed.md"));
+
+/// The state of the checks on pull request `pr`, as `gh pr view` or `gh pr list` gives it (`crate::git::checks`).
+pub(super) fn pr_checks(pr: &Value) -> Value {
+    crate::git::checks(pr["statusCheckRollup"].as_array().map_or(&[][..], |v| v), &pr["headRefOid"])
+}
+
+/// The event to add when whether pull request `pr` conflicts differs from what the `last` conflict event said:
+/// `conflict` or `conflict_cleared`.
+pub(super) fn conflict_event(pr: &Value, last: Option<&str>) -> Option<&'static str> {
+    let conflict = pr["mergeable"] == "CONFLICTING";
+    (conflict != (last == Some("conflict"))).then_some(if conflict { "conflict" } else { "conflict_cleared" })
+}
+
+/// Pull request `pr`'s head branch when it is not `item`'s: a worker that opened a pull request of its own from
+/// another's branch has it from now on.
+pub(super) fn changed_head_branch<'a>(pr: &'a Value, item: &QueueItem) -> Option<&'a str> {
+    pr["headRefName"].as_str().filter(|b| !b.is_empty() && item.branch.as_deref() != Some(b))
+}
+
+/// What `check_pr` does with an item once it has read its pull request.
+#[derive(Debug, PartialEq)]
+pub(super) enum PrOutcome {
+    /// Merged, or ready (as `Review`) for a conflict or checks item, whose pull request's own item waits for the merge: close
+    /// the worker and archive the item.
+    Archive,
+    /// Closed without a merge: close the worker; the item is stopped until the user starts it again.
+    Stop,
+    /// Open, checks passed (or none), not a draft and no conflict: close the worker; the item waits in review for the merge.
+    Review,
+    /// Checks running, a failure already told, a draft or a conflict: wait; an item in review goes back to checks.
+    Wait,
+    /// Checks failed on a head not yet told: tell the worker, or requeue the item.
+    Failed,
+}
+
+/// Conflict and checks items fix a pull request that has its own item, so they skip review once the work is done.
+pub(super) fn archives_when_ready(item: &QueueItem) -> bool {
+    matches!(item.kind.as_deref(), Some("conflict" | "checks"))
+}
+
+/// The outcome for `item` of pull request `pr` with checks `checks` (`pr_checks`).
+pub(super) fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutcome {
+    match pr["state"].as_str() {
+        Some("MERGED") => PrOutcome::Archive,
+        Some("CLOSED") => PrOutcome::Stop,
+        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => {
+            if archives_when_ready(item) { PrOutcome::Archive } else { PrOutcome::Review }
+        }
+        _ if checks["state"] == "failed" && item.checks_head.as_deref() != Some(pr["headRefOid"].as_str().unwrap_or_default()) => PrOutcome::Failed,
+        _ => PrOutcome::Wait,
+    }
+}

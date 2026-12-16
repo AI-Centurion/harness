@@ -1,0 +1,151 @@
+/* A message Harness wrote itself: purple, apart from the user's blue. */
+.log-message.auto {
+  border-left-color: var(--harness-say);
+  background: color-mix(in srgb, var(--harness-say) 10%, var(--log-message-bg));
+}
+
+.log-message.auto .log-from {
+  color: var(--harness-say);
+}
+
+/* The agent's own name above each of its replies. */
+.log-text .log-from {
+  color: var(--agent-say);
+  font-size: 0.85em;
+}
+
+.log-tool,
+.log-gap {
+  color: var(--muted);
+}
+
+/* A rule either side of its words, so the turns above read as earlier than the summary the agent goes on from. */
+.log-compacted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.log-compacted::before,
+.log-compacted::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
+/* Above the log, so it stays put while the log scrolls: the agent's icon, persona, model and tokens on the left, its
+   tabs on the right. */
+.log-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+  padding: 6px 32px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.log-bar .persona {
+  white-space: nowrap;
+}
+
+/* A queue worker's robot head or a conversation's chat bubble, larger than in the sidebar, close to the persona. */
+.log-bar > svg.icon {
+  width: 20px;
+  height: 20px;
+  margin: 0 -14px 0 0;
+  padding: 0;
+}
+
+/* The Assistant's Show terminal, at the right end of the bar. */
+.log-bar > button:first-of-type {
+  margin-left: auto;
+}
+
+/* The page's tab row has no padding below it, so the selected tab's underline sits on the bar's bottom rule. */
+.log-bar:has(> .log-tabs) {
+  padding-bottom: 0;
+}
+
+.log-bar label,
+.log-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* Timestamps and Trail, under the tab row on the Transcript tab only. */
+.log-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 32px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Transcript | Terminal | Raw prompt at the bar's right end; the selected tab underlined in the accent. */
+.log-tabs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  /* The last tab's text lines up with the bar's right padding. */
+  margin-right: -12px;
+}
+
+/* The tabs as one drop-down, on the phone only (10-phone.css). */
+.log-tab-menu {
+  display: none;
+}
+
+/* Under the tab row: as wide as the share of its context window the agent's context holds. */
+.log-context {
+  flex: none;
+  height: 2px;
+}
+
+.log-context > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.log-tabs [role="tab"] {
+  white-space: nowrap;
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  font-size: 13px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+  color: var(--muted);
+}
+
+.log-tabs [role="tab"]:not(:disabled):hover {
+  color: var(--fg);
+}
+
+.log-tabs [aria-selected="true"],
+.log-tabs [aria-selected="true"]:not(:disabled):hover {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.log-tabs [role="tab"]:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* The page's tab bar alone, above the agent's terminal. */
+.pane.bar-only {
+  flex: none;
+}
+
+.raw-prompt pre {
+  white-space: pre-wrap;
+}

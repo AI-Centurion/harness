@@ -1,0 +1,237 @@
+/* Wraps so collapsed groups (.shut), moved after everything else, share rows at the foot; the rest take full rows.
+   The padding indents every row of chips to the rows' text; full rows pull back across it. */
+.panel {
+  min-height: 0;
+  overflow: hidden;
+  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  padding-left: 22px;
+}
+
+/* Specific enough to beat .panel h3's margin. */
+.panel > :not(.shut) {
+  flex: 0 0 calc(100% + 22px);
+  margin-left: -22px;
+  min-width: 0;
+}
+
+/* A collapsed group: its icon and count. */
+.panel > .shut {
+  flex: none;
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 3px 4px 3px 0;
+  padding: 1px 5px;
+  background: var(--heading-bg);
+  color: rgb(168 162 158 / 0.8); /* as .panel h3 */
+}
+
+.panel > .shut .icon {
+  margin: 0;
+  padding: 0;
+  color: color-mix(in srgb, var(--icon) 70%, var(--heading-bg));
+}
+
+.panel > .shut .dot {
+  display: inline-block;
+  margin: 0 0 0 3px;
+  vertical-align: middle;
+}
+
+.panel > .shut:hover {
+  color: var(--muted);
+}
+
+/* A margin, not padding, so it stays inside the clip and the shut panel has no height. */
+.panel > :last-child:not(.shut) {
+  margin-bottom: 4px;
+}
+
+.panel h3 {
+  margin: 6px 0 1px;
+  padding: 3px 16px 3px 27px; /* text in line with the session's; the band spans the column */
+  background: var(--heading-bg);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(168 162 158 / 0.8); /* --muted at 80%, so the band stays full strength */
+  display: flex;
+  flex-wrap: wrap; /* a heading too wide for the sidebar puts the rest on a second line, not past the edge */
+  align-items: center; /* the words, spinner and group icon on one line, the icon at the right end */
+}
+
+/* Dimmer than --icon, so the group icons do not pull the eye from the project's menu button. */
+.panel h3 .icon {
+  color: color-mix(in srgb, var(--icon) 70%, var(--heading-bg));
+}
+
+/* The words collapse the group; they keep the heading's look. */
+.panel h3 button {
+  padding: 0;
+  border: 0;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+}
+
+.panel h3 button:hover {
+  background: none;
+  color: var(--muted); /* full strength over the heading's 80%; the wave still lightens past it */
+}
+
+/* The sidebar draws focus inside its controls; these words have no padding, so draw it outside. */
+.panel h3 button:focus-visible {
+  outline-offset: 1px;
+}
+
+/* The space before "Group:" stays on the first line, so a wrapped "Group:" lines up with the words above it. */
+.panel h3 button:has(+ .pr-grouping) {
+  margin-right: 10px;
+}
+
+/* "Group:" and a dropdown of how the Pull requests list is grouped. */
+.panel h3 .pr-grouping {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.panel h3 .pr-grouping select {
+  font-size: inherit;
+  padding: 0 2px;
+}
+
+/* Negative margins keep the spinner from growing the heading's line. */
+.panel h3 .spinner {
+  margin: -3px 0 -3px 6px;
+  vertical-align: middle;
+}
+
+/* Each letter lightens a step in turn as a fetch starts, one pass of about 0.6 s. */
+.wave span {
+  animation: wave 0.3s ease-in-out;
+}
+
+@keyframes wave {
+  50% {
+    color: color-mix(in srgb, var(--muted) 50%, var(--fg));
+  }
+}
+
+.panel h3:not(:first-child) {
+  margin-top: 10px;
+}
+
+.panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.panel .muted {
+  margin-block: 0; /* not the left margin, which pulls a full row back across the panel's padding */
+  padding: 1px 16px 1px 27px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 16px 1px 27px; /* matches .sessions .line's 1px border + 26px padding */
+}
+
+.item .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The branch name over pull requests of several repositories that share it. */
+.item.pr-branch {
+  font-size: 11px;
+  color: var(--branch);
+}
+
+/* A Files group under its repo's heading. */
+.item.pr-branch.pr-group {
+  color: var(--muted);
+}
+
+/* Space above each heading, so a group does not sit against the last row of the one before. */
+.item.pr-branch:not(:first-child) {
+  margin-top: 8px;
+}
+
+/* A group heading straight under its repo heading stays attached to it. */
+.item.pr-branch + .item.pr-branch {
+  margin-top: 0;
+}
+
+.panel .line {
+  color: var(--agent);
+}
+
+.item.tree {
+  color: var(--tree);
+}
+
+/* A working tree under the agent that holds it, while Working trees is collapsed. */
+.item.nested-tree {
+  padding-left: 39px;
+}
+
+/* A working tree row sliding between its group and its agent. */
+::view-transition-group(*) {
+  animation-duration: 0.25s;
+  animation-timing-function: ease-in-out;
+}
+
+/* A folder's + or − in the file tree: in the row's left padding, so the names line up with the rows that have none. */
+.item .expand {
+  flex: none;
+  width: 10px;
+  margin-left: -16px;
+  padding: 0;
+  color: var(--muted);
+  line-height: 1;
+  text-align: center;
+}
+
+/* A working tree or context row's name: it shows or hides the row's files. */
+.item button.toggle {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+/* A file tree's rows, one step further in per folder (a button row has 1px less, as its border takes it). */
+.file-tree .item {
+  padding-left: calc(26px + var(--depth) * 12px);
+}
+
+/* Under a context heading (App.tsx `treeRows`) the trees and their files sit one step further in. */
+.item.tree.nested {
+  padding-left: 38px;
+}
+
+.nested-trees .file-tree .item {
+  padding-left: calc(38px + var(--depth) * 12px);
+}
+
+.file-tree-note.muted {
+  padding-left: calc(27px + var(--depth) * 12px);
+}
+
+.item.tree-file {
+  color: var(--file);
+}

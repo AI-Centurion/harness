@@ -1,0 +1,54 @@
+import { memo } from "react";
+import { AttachmentImage, Markdown, splitImages } from "../markdown";
+import { type Entry } from "./types";
+import { LogDiff } from "./LogDiff";
+import { TOOL_FAMILY, toolName } from "./toolFamily";
+
+// An entry is a new object only when its row changes (logPage.ts), so a refresh re-parses only those. `newest`: the log's last
+// tool call, the only one whose edit shows its diff; earlier edits stay one line. `agentName`: the agent's own name,
+// shown above each of its replies when it has one.
+export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: Entry; newest?: boolean; agentName?: string | null }) {
+  switch (e.kind) {
+    case "task":
+    case "message": {
+      const { text, images } = splitImages(e.text);
+      return (
+        <div className={e.auto ? "log-message auto" : "log-message"}>
+          <div className="log-from">{e.kind === "task" ? "Task" : "Message"}{e.auto && " from Harness"}</div>
+          {text && <Markdown text={text} />}
+          {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
+        </div>
+      );
+    }
+    case "text":
+      return (
+        <div className="log-text">
+          {agentName && <div className="log-from">{agentName}</div>}
+          <Markdown text={e.text} />
+        </div>
+      );
+    case "tool":
+      return (
+        <div className="log-tool">
+          <span className={`tool-name ${TOOL_FAMILY[e.name] ?? ""}`}>{toolName(e.name)}</span> {e.arg}
+          {newest && e.diff && <LogDiff path={e.arg} hunks={e.diff} />}
+        </div>
+      );
+    case "answered":
+      return (
+        <div className="log-message ask">
+          {e.questions.map((q, i) => (
+            <fieldset key={i}>
+              <legend className="log-from">{q.header || "Question"}</legend>
+              <Markdown text={q.question} />
+              <p className="ask-answer">Answer: {q.answer}</p>
+            </fieldset>
+          ))}
+        </div>
+      );
+    case "interrupted":
+      return <div className="log-gap">Stopped</div>;
+    case "compacted":
+      return <div className="log-gap log-compacted">Conversation compacted</div>;
+  }
+}, (a, b) => a.e === b.e && a.newest === b.newest && a.agentName === b.agentName);

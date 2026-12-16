@@ -1,0 +1,87 @@
+/* The people to invite: a box of fixed height that scrolls, so the dialog does not grow with their number. */
+.invite .invite-people {
+  height: 18rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* The search box stretches; the Online-only switch sits on its right. */
+.invite .invite-search input[type="search"] {
+  flex: 1;
+}
+
+/* A column of its own, empty for people who are offline, so the buttons line up. */
+.invite .presence {
+  flex: none;
+  width: 4.5rem;
+}
+
+/* Wide enough for a name, a login and when they were last seen on one line. Same specificity as .connect, so it comes later. */
+dialog.connect.invite {
+  width: min(52rem, 92vw);
+  max-width: none;
+}
+
+/* The name and the detail share a line; the detail is cut off with an ellipsis before the name is. */
+.invite .person > span:first-child {
+  display: flex;
+  flex: 1;
+  gap: 0.5ch;
+  min-width: 0;
+}
+
+.invite .person > span:first-child > span:first-child {
+  flex: none;
+}
+
+.invite .person .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The invited: a wrapping row of name badges, each with an × that takes the invite back. */
+.invite-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+}
+
+.invite-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.invite-badge button {
+  min-height: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  line-height: 1.4;
+}
+
+.invite-badge button:hover:not(:disabled) {
+  background: var(--border);
+}
+
+/* The people to invite sit close together, with a compact button. */
+.invite .person {
+  margin-top: 0;
+  padding: 2px 4px;
+  min-height: 0;
+}
+
+.invite .person button {
+  min-height: 0;
+  padding: 2px 10px;
+}

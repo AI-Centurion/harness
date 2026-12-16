@@ -1,0 +1,152 @@
+/* Wide enough for the QR code beside the address and token, so the dialog fits a short window. */
+.connect.pair {
+  width: 540px;
+}
+
+/* The QR code is the dialog's main content; the controls under it are quieter. Wraps under it when narrow. */
+.pair-main {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+.pair-main > div {
+  flex: 1 1 240px;
+}
+
+/* The SVG sets its own colours, dark on white whatever the theme, so a phone camera reads it. */
+.pairing-code {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+}
+
+.pair-more {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.pair p {
+  margin: 6px 0;
+}
+
+.pair-more label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pair-more .settings-row button {
+  flex: none;
+}
+
+.settings-move {
+  display: flex;
+  gap: 8px;
+  margin-right: auto;
+}
+
+.settings-open {
+  color: var(--muted);
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* The sidebar's version line: the check button, then, once a new version is installed, the upgrade button, whose notes show on hover. */
+.version {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Before the version: its orb (red with the warning count) opens the status dialog. The orb sits at the line's text
+   edge; the 24px click target reaches into the line's padding instead of adding space around the orb. */
+.status-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin: -3px 0 -3px -16px;
+  padding: 0 1px 0 16px;
+  line-height: 1;
+  color: inherit;
+}
+
+.status-open .orb {
+  margin: 0;
+}
+
+.orb.unknown {
+  background: var(--muted);
+}
+
+/* The version text opens About: no box, like the text it replaces. */
+.about-open {
+  margin-left: -4px;
+  padding: 2px 4px;
+  line-height: 1;
+  color: inherit;
+}
+
+.about-tagline {
+  margin: -8px 0 12px;
+}
+
+.about-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.about-github {
+  display: flex;
+}
+
+/* One version per row: the version and its links in a left column, its list on the right. */
+.release-row {
+  display: grid;
+  grid-template-columns: 14ch 1fr;
+  column-gap: 12px;
+  align-items: start;
+  margin: 12px 0 4px;
+}
+
+.release-versions {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.release-versions .muted {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.release-versions a {
+  color: inherit;
+}
+
+.about h3 {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+/* "Release notes" under the section of what is new since the dialog was last opened. */
+.about .whats-new + h3 {
+  margin-top: 16px;
+}
+
+/* 1.5 times the 420px of .connect. The max-width rules still shrink it on narrow windows. */
+.connect.about {
+  width: 630px;
+}

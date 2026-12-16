@@ -1,0 +1,210 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { plural, type Project, type PullRequest, type Row, type View, type Worker } from "../util";
+import { AgentBubbles, Icon } from "../icons";
+import { UsageBars } from "./UsageBars";
+import { type RenameWorker } from "./WorkerRow";
+import { type Submit } from "./NameField";
+import { NameBadges } from "./NameBadges";
+import { ProjectMenu } from "./ProjectMenu";
+import { ProjectName } from "./ProjectName";
+import { ProjectSessions, type SharedRowProps } from "./ProjectSessions";
+import { RowNotes } from "./RowNotes";
+
+// A project row's class: "row", with its drag class while a project is dragged.
+const rowClass = (dragClass?: string) => (dragClass ? `row ${dragClass}` : "row");
+
+// Whether a key press on a project's row opens its actions menu: the context menu key, or Shift+F10.
+const opensMenu = (e: KeyboardEvent) => e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
+
+// "1 agent and 2 conversations running": the parts whose count is above 0.
+function runningSummary({ workers, conversations }: { workers: number; conversations: number }) {
+  const parts = [workers && plural(workers, "agent", "agents"), conversations && plural(conversations, "conversation", "conversations")].filter(Boolean);
+  return `${parts.join(" and ")} running`;
+}
+
+export function ProjectRow({
+  project,
+  selected,
+  rows,
+  waiting,
+  unread,
+  onSelect,
+  onRename,
+  onArchive,
+  onDelete,
+  onAddContexts,
+  onRemoveProjectContext,
+  onAddFile,
+  onRemoveFile,
+  onSettings,
+  onMetrics,
+  worktreePrsOnly,
+  sessionsFetches,
+  sessionsBusy,
+  busy,
+  onToggleAutomatic,
+  productionQuality,
+  accountTag,
+  view,
+  onView,
+  onPrs,
+  prHere,
+  workers,
+  agents = { workers: 0, conversations: 0 },
+  openWorker,
+  onWorker,
+  onEndWorker,
+  onRenameWorker,
+  dragClass,
+}: {
+  // Set while a project is dragged in the sidebar: "dragging" on it, "drop-before" or "drop-after" where it will land.
+  dragClass?: string;
+  view: View | null;
+  onView: (v: View) => void;
+  // The selected project's queue items being worked on, listed under Agents.
+  workers?: Worker[];
+  // How many workers and conversations of the project run, shown beside its actions button.
+  agents?: { workers: number; conversations: number };
+  openWorker?: number | null;
+  onWorker?: (id: number) => void;
+  onEndWorker?: (w: Worker) => void;
+  onRenameWorker?: RenameWorker;
+  onPrs: (cwd: string, prs: PullRequest[]) => void;
+  prHere: SharedRowProps["prHere"];
+  project: Project;
+  selected: boolean;
+  rows: Row[];
+  // Open questions and pull requests ready to merge, and whether an agent of the project is blocked.
+  waiting: { questions: number; prs: number; blocked: boolean };
+  // Keys (`unreadKey`) of the project's things the user has not opened, for the blue dots and count.
+  unread: Set<string>;
+  onSelect: () => void;
+  onRename: Submit;
+  onArchive: () => Promise<string | null>;
+  onDelete: () => void;
+  // Opens the Add project context dialog, from the Project context +.
+  onAddContexts: () => void;
+  onRemoveProjectContext: (path: string) => Promise<string | null>;
+  onAddFile: () => void;
+  onRemoveFile: (path: string) => Promise<string | null>;
+  onSettings: () => void;
+  onMetrics: () => void;
+  worktreePrsOnly: boolean;
+  sessionsFetches: number;
+  sessionsBusy: boolean;
+  // A command runs on the project, so its menu's items do nothing until it ends.
+  busy: boolean;
+  onToggleAutomatic: () => void;
+  productionQuality: boolean;
+  // Short text and tooltip; see accountTag.
+  accountTag: [string, string] | null;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The view whose session panel the user hid; any new view (a later click) shows it again.
+  const [hidden, setHidden] = useState<View | null>(null);
+  // A click on the open project's row hides its list; opening another project resets it.
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (!selected) setCollapsed(false);
+  }, [selected]);
+  const projectSelected = selected && !collapsed;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const errorId = `row-${project.id}-error`;
+
+  async function showActionError(result: Promise<string | null>) {
+    setError(await result);
+  }
+
+  const actions: [string, () => void][] = [
+    ["Metrics…", onMetrics],
+    ["Project settings…", onSettings],
+    ["Archive", () => void showActionError(onArchive())],
+    ["Delete project…", onDelete],
+  ];
+
+  return (
+    <li
+      className={rowClass(dragClass)}
+      data-id={project.id}
+      aria-busy={busy || undefined}
+      onKeyDown={(e) => {
+        if (!opensMenu(e)) return;
+        e.preventDefault();
+        setMenuOpen(true);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenuOpen(true);
+      }}
+    >
+      <div className="row-main">
+        <ProjectName
+          project={project}
+          selected={selected}
+          collapsed={collapsed}
+          expandable={rows.length > 0}
+          describedBy={error ? errorId : undefined}
+          onClick={() => (selected ? setCollapsed((c) => !c) : onSelect())}
+          onRename={onRename}
+        >
+          {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}
+          <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
+        </ProjectName>
+        {agents.workers + agents.conversations > 0 && <AgentBubbles {...agents} summary={runningSummary(agents)} />}
+        <button
+          ref={trigger}
+          id={`actions-${project.id}`}
+          className="more"
+          aria-label={`Actions for ${project.name}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+        >
+          <Icon>
+            <path d="M2 3h8M2 6h8M2 9h8" />
+          </Icon>
+        </button>
+        {menuOpen && (
+          <ProjectMenu
+            name={project.name}
+            automatic={project.automatic}
+            busy={busy}
+            trigger={trigger}
+            actions={actions}
+            onToggleAutomatic={onToggleAutomatic}
+            onClose={() => setMenuOpen(false)}
+          />
+        )}
+      </div>
+      <UsageBars usage={project.usage} />
+      {rows.length > 0 && (
+        <ProjectSessions
+          rows={rows}
+          open={projectSelected}
+          hidden={hidden}
+          onHide={setHidden}
+          project={project}
+          view={view}
+          onView={onView}
+          onPrs={onPrs}
+          prHere={prHere}
+          unread={unread}
+          worktreePrsOnly={worktreePrsOnly}
+          sessionsFetches={sessionsFetches}
+          sessionsBusy={sessionsBusy}
+          workers={workers}
+          openWorker={openWorker}
+          onWorker={onWorker}
+          onEndWorker={onEndWorker}
+          onRenameWorker={onRenameWorker}
+          onAddFile={onAddFile}
+          onRemoveFile={(path) => void showActionError(onRemoveFile(path))}
+          onAddContexts={() => onAddContexts()}
+          onRemoveProjectContext={(path) => void showActionError(onRemoveProjectContext(path))}
+        />
+      )}
+      <RowNotes errorId={errorId} error={error} />
+    </li>
+  );
+}
