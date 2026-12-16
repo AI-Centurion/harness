@@ -2631,6 +2631,24 @@ pub fn update_merged_item(conn: &Connection, id: i64, text: &str, prs: &[MergedP
     Ok(n > 0)
 }
 
+/// Conflict item `id`, whose worker is running, resolves pull requests `prs` too, under the new text `text`. A worker
+/// that reported done goes back to `working`, so the item waits for its next report. False when the worker was
+/// closed in between.
+pub fn update_started_merged_item(conn: &Connection, id: i64, text: &str, prs: &[MergedPr]) -> Result<bool, String> {
+    let prs = serde_json::to_string(prs).map_err(|e| e.to_string())?;
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE queue_items SET text = ?2, description = ?2, merged_prs = ?3,
+                    state = CASE WHEN state IN ('checks', 'review') THEN 'working' ELSE state END, updated_at = {NOW}
+                 WHERE id = ?1 AND state IN ('working', 'checks', 'review', 'talking') AND worker_pane IS NOT NULL"
+            ),
+            params![id, text, prs],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 /// Moves an item before `before` (an item of the same project), or to the bottom when None.
 pub fn move_queue_item(conn: &Connection, id: i64, before: Option<i64>) -> Result<(), String> {
     let item = queue_item(conn, id)?;
