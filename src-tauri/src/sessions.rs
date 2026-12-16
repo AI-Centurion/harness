@@ -738,18 +738,24 @@ pub fn transcript_log(claude: &Path, session_id: &str, transcript: &str, cursor:
     };
     // Sidechain lines are another agent's.
     let lines: Vec<Value> = lines.into_iter().filter(|v| v["isSidechain"] != true).collect();
-    let (calls, results) = match cursor {
-        Cursor::After(_) => (find_records(LinesBack::new(&mut file, start).map(|(_, l)| l), orphan_results(&lines), call_ids), Vec::new()),
-        // A page read back from `before` can end on a call whose result the page after it holds.
-        Cursor::Before(_) => (Vec::new(), find_records(lines_from(&mut file, end), unanswered_calls(&lines), result_id)),
-        Cursor::Open => (Vec::new(), Vec::new()),
-    };
+    let (calls, results) = late_records(&mut file, cursor, &lines, start, end);
     let found: HashMap<&str, &Value> = lines.iter().chain(&results).filter_map(|v| Some((v["message"]["content"][0]["tool_use_id"].as_str()?, v))).collect();
     let mut entries: Vec<Entry> = calls.iter().chain(&lines).flat_map(|v| log_lines(v, &found)).collect();
     if start == 0 {
         mark_task(&mut entries);
     }
     Ok(LogPage { entries, start, end })
+}
+
+/// The records outside the slice `start..end` of `file` that `lines`, read from it for `cursor`, needs: for a refresh,
+/// the calls of the results it holds; for an earlier page, the results of the calls it holds, which the page after it
+/// may hold. Calls first, then results.
+fn late_records(file: &mut std::fs::File, cursor: Cursor, lines: &[Value], start: u64, end: u64) -> (Vec<Value>, Vec<Value>) {
+    match cursor {
+        Cursor::After(_) => (find_records(LinesBack::new(file, start).map(|(_, l)| l), orphan_results(lines), call_ids), Vec::new()),
+        Cursor::Before(_) => (Vec::new(), find_records(lines_from(file, end), unanswered_calls(lines), result_id)),
+        Cursor::Open => (Vec::new(), Vec::new()),
+    }
 }
 
 /// The first message of a transcript is the agent's task.
@@ -778,7 +784,7 @@ fn read_page_back(file: &mut std::fs::File, from: u64) -> (Vec<Value>, u64, u64)
             // An older message: the page starts at the line of its own oldest one.
             read.truncate(full);
             let start = read.last().map_or(end, |(at, _)| *at);
-            return (read.into_iter().rev().filter_map(|(_, v)| v).collect(), start, end);
+            return (oldest_first(read), start, end);
         }
         read.push((at, v));
         messages += count;
@@ -787,7 +793,12 @@ fn read_page_back(file: &mut std::fs::File, from: u64) -> (Vec<Value>, u64, u64)
         }
     }
     // No message before these: the page reaches back to the start of the transcript.
-    (read.into_iter().rev().filter_map(|(_, v)| v).collect(), 0, end)
+    (oldest_first(read), 0, end)
+}
+
+/// The records among lines `read` newest first, oldest first; lines that are not JSON are left out.
+fn oldest_first(read: Vec<(u64, Option<Value>)>) -> Vec<Value> {
+    read.into_iter().rev().filter_map(|(_, v)| v).collect()
 }
 
 /// The messages in record `v`: the entries of the user's, the agent's or Harness's text it gives.
@@ -862,7 +873,11 @@ fn find_records(lines: impl Iterator<Item = Vec<u8>>, mut ids: HashSet<String>, 
             continue;
         }
         let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
-        if holds(&v).iter().fold(false, |hit, id| ids.remove(id) || hit) {
+        let wanted = ids.len();
+        for id in holds(&v) {
+            ids.remove(&id);
+        }
+        if ids.len() < wanted {
             found.push(v);
         }
     }

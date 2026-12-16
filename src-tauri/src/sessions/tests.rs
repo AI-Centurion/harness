@@ -1576,6 +1576,18 @@ fn lines_read_back_cross_the_reads_they_are_read_in() {
 }
 
 #[test]
+fn lines_back_from_past_the_end_of_a_file_are_none() {
+    // A transcript cut short after its length was read.
+    let dir = fresh_dir("lines-back-past");
+    let path = dir.join("t.jsonl");
+    std::fs::write(&path, "one\ntwo\n").unwrap();
+    let mut file = std::fs::File::open(&path).unwrap();
+    let got: Vec<(u64, Vec<u8>)> = LinesBack::new(&mut file, 100).collect();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(got, []);
+}
+
+#[test]
 fn lines_from_past_the_end_of_a_file_are_none() {
     let dir = fresh_dir("lines-from");
     let path = dir.join("t.jsonl");

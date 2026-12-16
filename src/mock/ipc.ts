@@ -25,15 +25,17 @@ export const TERMINAL_TICK_MS = 300;
 
 const encoder = new TextEncoder();
 
+// The messages a page holds, as sessions.rs PAGE_MESSAGES.
+const PAGE_MESSAGES = 30;
 const isMessage = (e: Entry) => e.kind === "task" || e.kind === "message" || e.kind === "text";
 
 // The page of `log` that sessions.rs `transcript_log` reads, with entry indexes for byte offsets: the entries after
-// `after`, or the 30 messages before `before` or the end and the calls between them.
+// `after`, or the PAGE_MESSAGES messages before `before` or the end and the calls between them.
 export function logPage(log: Entry[], before: unknown, after: unknown): LogPage {
   if (typeof after === "number" && after <= log.length) return { entries: log.slice(after), start: after, end: log.length, running: null, unknown: [] };
   const end = typeof before === "number" ? Math.min(before, log.length) : log.length;
   let start = end;
-  for (let messages = 0; start > 0 && messages < 30; ) if (isMessage(log[--start])) messages++;
+  for (let messages = 0; start > 0 && messages < PAGE_MESSAGES; ) if (isMessage(log[--start])) messages++;
   if (!log.slice(0, start).some(isMessage)) start = 0;
   const page = { entries: log.slice(start, end), start, end };
   return typeof before === "number" ? page : { ...page, running: null, unknown: [] };
