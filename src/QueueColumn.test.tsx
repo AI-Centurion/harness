@@ -837,6 +837,22 @@ test("a robot marks items Fable added and pull requests the judge lets merge", a
   expect(li(4).querySelector(".queue-title")!.textContent).toBe("🤖Do the thing");
 });
 
+test("a 🔥 before the title marks only the items the triager judged safe to merge by themselves", () => {
+  const { rerender } = show({
+    items: [item({ id: 1, automerge: true, automerge_reason: "Pure function with tests" }), item({ id: 2, automerge: true }), item({ id: 3 })],
+  });
+  const flame = (id: number) => li(id).querySelector<HTMLElement>(".automerge");
+  expect(flame(1)!.title).toBe("Pure function with tests");
+  expect(flame(1)!.getAttribute("aria-label")).toBe("Auto-mergeable");
+  expect(li(1).querySelector(".queue-title")!.textContent).toBe("🔥Do the thing");
+  expect(flame(2)!.title).toBe("Safe to merge automatically after deklonk");
+  expect(flame(3)).toBeNull();
+  // The grid's tiles show it too.
+  rerender({ phone: true });
+  expect(li(1).textContent).toBe("T1 🔥Do the thing");
+  expect(flame(3)).toBeNull();
+});
+
 test("a failed triage shows why and retries or deletes", () => {
   const f = item({ id: 11, state: "failed", error: "Bad brief" });
   const { p } = show({ items: [f, item({ id: 12, state: "failed" })] });
