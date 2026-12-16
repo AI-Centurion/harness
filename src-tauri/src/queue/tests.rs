@@ -208,6 +208,8 @@ fn a_pull_request_is_ready_once_checks_pass_with_no_draft_conflict_or_queue_work
     assert!(!ready_to_merge(&with("x", "mergeable", json!("CONFLICTING")), &busy));
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "pending"})), &busy));
     assert!(!ready_to_merge(&with("x", "checks", json!({"state": "failed"})), &busy));
+    assert!(!ready_to_merge(&with("x", "awaitingReview", json!(true)), &busy));
+    assert!(ready_to_merge(&with("x", "awaitingReview", json!(false)), &busy));
     for b in ["worked", "kept", "deklonked", "deklonk-3"] {
         assert!(!ready_to_merge(&pr(b), &busy), "{b}");
     }
