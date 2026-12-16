@@ -6,18 +6,13 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::db::{self, instructions_key, state_key};
 use crate::{Db, with_db, home};
+pub(crate) use harness_core::identifier;
 use crate::commands::projects::folders_location;
 use crate::{accounts, awake, notify, overnight, personas, plugins, push, queue, remote, sessions, tmux, update, usage, workspace};
 
 /// The personas as JSON for Claude Code's `--agents`, in the app's data folder; written at app start and on each
 /// Settings save, and read by each queue worker's and conversation's start.
 pub(crate) const AGENTS_FILE: &str = "agents.json";
-
-/// The app's identifier, naming its data folder; a debug build's differs, so `cargo tauri dev` never opens the
-/// installed app's database and queue.
-pub(crate) fn identifier() -> &'static str {
-    if cfg!(debug_assertions) { "dev.harness.desktop.dev" } else { "dev.harness.desktop" }
-}
 
 pub(crate) fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|d| d.with_file_name(identifier())).map_err(|e| e.to_string())

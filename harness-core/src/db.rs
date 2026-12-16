@@ -2746,7 +2746,7 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
     })
 }
 
-pub(crate) fn err(e: rusqlite::Error) -> String {
+pub fn err(e: rusqlite::Error) -> String {
     format!("Database error: {e}")
 }
 

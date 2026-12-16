@@ -7,6 +7,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+harness-core = { path = "../harness-core" }
 tauri = { version = "2", features = ["unstable"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -28,7 +29,3 @@ claude-codes = { version = "=2.1.346", default-features = false, features = ["ty
 # web-push encrypts with OpenSSL (through `ece`): built into the app, as a Mac has no OpenSSL library to link to.
 openssl = { version = "0.10", features = ["vendored"] }
 
-# No debug info for dependencies in dev and test builds: they compile and link faster, and a backtrace still names
-# this crate's lines.
-[profile.dev.package."*"]
-debug = false

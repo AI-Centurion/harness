@@ -106,7 +106,7 @@ The first build takes several minutes. To keep a development build running in th
 instead, run `./start.sh`; `./start.sh stop` stops it. It starts `cargo tauri dev` again whenever
 the app quits, and rebuilds after a build that failed once a file in `src-tauri` changes. Only one
 copy runs at a time, and its output goes to `$TMPDIR/harness-dev.log`. For a release bundle run `cargo tauri build` (output in
-`src-tauri/target/release/bundle/`). A development build never updates itself. It keeps its data in
+`target/release/bundle/`). A development build never updates itself. It keeps its data in
 `dev.harness.desktop.dev` and its tmux sessions under `harness-dev-`, separate from the installed app.
 
 ## Releasing
@@ -282,16 +282,18 @@ Every control can be reached with Tab. Shift+F10 or the context-menu key on a pr
 ## Important files
 
 ```
-src/App.tsx                All UI
-src/styles.css             All styling
-src-tauri/src/main.rs      Tauri commands
-src-tauri/src/db.rs        Database and schema migrations
-src-tauri/src/workspace.rs Project folders
-src-tauri/src/sessions.rs  Running Claude Code sessions, agents and transcripts
-src-tauri/src/terminal.rs  Terminals attached to tmux
-src-tauri/src/tmux.rs      Starting Claude Code in tmux, typing into a pane
+src/App.tsx                 All UI
+src/styles.css              All styling
+src-tauri/src/main.rs       Tauri commands
+src-tauri/src/workspace.rs  Project folders
+src-tauri/src/terminal.rs   Terminals attached to tmux
 src-tauri/src/shell_path.rs The login shell's PATH for an app opened from Finder
-src-tauri/src/files.rs     A session's Markdown and CLAUDE.md files
-src-tauri/src/git.rs       Branches, working trees and pull requests
-src-tauri/tauri.conf.json  App name, identifier, window size
+src-tauri/src/files.rs      A session's Markdown and CLAUDE.md files
+harness-core/src/lib.rs     The `harness` commands and Claude Code hooks, shared with harness-command
+harness-core/src/db.rs      Database and schema migrations
+harness-core/src/sessions.rs Running Claude Code sessions, agents and transcripts
+harness-core/src/tmux.rs    Starting Claude Code in tmux, typing into a pane
+harness-core/src/git.rs     Branches, working trees and pull requests
+harness-command/src/main.rs The `harness` commands and hooks without the app's window
+src-tauri/tauri.conf.json   App name, identifier, window size
 ```

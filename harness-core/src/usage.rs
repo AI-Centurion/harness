@@ -23,10 +23,10 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// The `--settings` JSON that makes the running binary the status line, the rate-limit hook, the hook of every other
-/// failed turn and the hook of every turn's end, writing into `dir`, and lets sandboxed commands reach the secrets socket.
+/// The `--settings` JSON that makes `hook_binary` the status line, the rate-limit hook, the hook of every other failed
+/// turn and the hook of every turn's end, writing into `dir`, and lets sandboxed commands reach the secrets socket.
 pub fn settings(dir: &Path) -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = hook_binary(std::env::current_exe().map_err(|e| e.to_string())?);
     let run = |what: &str| {
         format!(
             "{} {what} {}",
@@ -48,6 +48,13 @@ pub fn settings(dir: &Path) -> Result<String, String> {
         "sandbox": { "network": { "allowUnixSockets": crate::secrets::socket_paths() } }
     })
     .to_string())
+}
+
+/// The binary Claude Code runs as the status line and hooks: `harness-command` next to the running binary `exe`, which
+/// starts without loading the app's window libraries; `exe` itself when it is missing, as in a build without it.
+fn hook_binary(exe: PathBuf) -> PathBuf {
+    let small = exe.with_file_name("harness-command");
+    if small.is_file() { small } else { exe }
 }
 
 /// The session's account if it is a name the app gave (see `accounts`): no path separators can come from it. None for
@@ -513,6 +520,31 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    #[test]
+    fn the_hooks_run_harness_command_next_to_the_app_and_the_app_itself_without_it() {
+        let folder = std::env::temp_dir().join(format!("harness-usage-hook-binary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let app = folder.join("harness");
+        assert_eq!(hook_binary(app.clone()), app);
+        std::fs::write(folder.join("harness-command"), "").unwrap();
+        assert_eq!(hook_binary(app), folder.join("harness-command"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn settings_make_one_binary_the_status_line_and_every_hook_of_the_folder() {
+        let text = settings(Path::new("/tmp/usage dir")).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        let exe = crate::tmux::shell_quote(&hook_binary(std::env::current_exe().unwrap()).to_string_lossy());
+        let dir = crate::tmux::shell_quote("/tmp/usage dir");
+        assert_eq!(v["statusLine"]["command"], format!("{exe} statusline {dir}"));
+        assert_eq!(v["hooks"]["StopFailure"][0]["hooks"][0]["command"], format!("{exe} limit-hit {dir}"));
+        assert_eq!(v["hooks"]["StopFailure"][1]["hooks"][0]["command"], format!("{exe} stop-failure {dir}"));
+        assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], format!("{exe} turn-end {dir}"));
+        assert_eq!(v["sandbox"]["network"]["allowUnixSockets"], json!(crate::secrets::socket_paths()));
+    }
+
     /// A fresh folder for one `harness` run: `usage` is the folder Claude Code passes, the rest is the session's.
     fn case(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("harness-usage-run-{}-{name}", std::process::id()));
@@ -552,12 +584,14 @@ mod tests {
         child.wait().unwrap().code().unwrap()
     }
 
-    /// The other side of `harness`: does nothing in a plain test run.
+    /// The other side of `harness`: does nothing in a plain test run. A hook goes through `dispatch`, as in both
+    /// binaries; a name that is no hook goes to `run` directly, which `dispatch` never does.
     #[test]
     #[ignore = "run by `harness` in a child process"]
     fn run_in_child() {
         let (Ok(what), Ok(dir)) = (std::env::var("HARNESS_TEST_RUN"), std::env::var("HARNESS_TEST_DIR")) else { return };
-        std::process::exit(run(&what, Path::new(&dir)));
+        let code = crate::dispatch(&[what.clone(), dir.clone()]).unwrap_or_else(|| run(&what, Path::new(&dir)));
+        std::process::exit(code);
     }
 
     fn read(path: PathBuf) -> Option<String> {
