@@ -1,0 +1,38 @@
+//! Which pull requests are ready to merge: no queue item is still working on their branch.
+
+use super::*;
+
+/// The branches of project `project`'s queue items that hold their pull request back from merging (`ready_to_merge`):
+/// a worker on it (`working`, or `checks` while its checks run), or an item still open (`review` or `talking`) whose
+/// live deklonk item (the Deklonk button's) has not finished; and the pull request of each live deklonk item, which no
+/// queue item may have opened. `items` is every unarchived item (`db::all_queue_items`).
+pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'a str> {
+    let deklonked = |id: i64| items.iter().any(|d| d.kind.as_deref() == Some("deklonk") && d.parent_id == Some(id));
+    let busy = |i: &QueueItem| match i.state.as_str() {
+        "working" | "checks" => true,
+        "review" | "talking" => deklonked(i.id),
+        _ => false,
+    };
+    let ours = items.iter().filter(|i| i.project_id == project);
+    let deklonking = ours.clone().filter(|i| i.kind.as_deref() == Some("deklonk")).flat_map(|i| i.merged_prs.iter().map(|p| p.branch.as_str()));
+    ours.filter(|i| busy(i)).filter_map(|i| i.branch.as_deref()).chain(deklonking).collect()
+}
+
+/// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
+/// none), not a draft, no conflict with the default branch, no review still asked of someone but the `gh` user (`awaitingReview`), and its branch not in `busy` (`busy_branches`).
+pub(crate) fn ready_to_merge(pr: &Value, busy: &[&str]) -> bool {
+    pr["state"] != "MERGED"
+        && matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
+        && pr["isDraft"] != true
+        && pr["mergeable"] != "CONFLICTING"
+        && pr["awaitingReview"] != true
+        && !pr["headRefName"].as_str().is_some_and(|b| busy.contains(&b))
+}
+
+/// Sets `readyToMerge` (`ready_to_merge`) on each pull request in the list `prs`, which the page and the phone read.
+pub(crate) fn mark_ready(prs: &mut Value, busy: &[&str]) {
+    for pr in prs.as_array_mut().into_iter().flatten() {
+        let ready = ready_to_merge(pr, busy);
+        pr["readyToMerge"] = ready.into();
+    }
+}
