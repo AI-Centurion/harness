@@ -66,7 +66,7 @@ const popover = () => document.getElementById("whats-new") as HTMLElement;
 
 type Status = Record<string, unknown>;
 const report = (status: Status, version = "1.0.0") => ({ version, status });
-const AVAILABLE = { state: "available", version: "1.1.0", notes: [], failed: null };
+const AVAILABLE = { state: "available", version: "1.1.0", notes: [], failed: null, waiting: null };
 const NOTES = [
   { version: "1.1.0", items: ["feat: shiny button", "fix(ui): crash on open", "chore: bump deps", "untagged change"], published: "2026-12-01T00:00:00Z", latest: "1.1.2" },
   { version: "1.0.0", items: ["feat!: new start"] },
@@ -129,6 +129,13 @@ test("a failed upgrade shows its reason on the version line", async () => {
   await versionLine({ ...AVAILABLE, failed: "disk full" });
   expect(status().textContent).toBe("Could not update: disk full");
   expect(status().className).toBe("update-failed");
+});
+
+test("an upgrade whose download is not uploaded yet says so on the version line, not as a failure", async () => {
+  await versionLine({ ...AVAILABLE, waiting: "The download of version 1.1.0 for this Mac is not ready yet. Try again in a minute." });
+  expect(status().textContent).toBe("The download of version 1.1.0 for this Mac is not ready yet. Try again in a minute.");
+  expect(status().className).toBe("update-waiting");
+  expect(button("Update to 1.1.0 and restart").disabled).toBe(false);
 });
 
 test("updating: the button fills with the download's progress and the line is busy", async () => {
