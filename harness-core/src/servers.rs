@@ -125,10 +125,17 @@ fn tree_of(cwd: &Path) -> (PathBuf, PathBuf) {
 /// the cache changes or goes.
 pub fn copy_tree(source: &Path, dest: &Path, roots: &[PathBuf]) -> Result<(), String> {
     clone_path(source, dest)?;
-    let git = dest.join(".git");
-    let removed = if git.is_dir() { std::fs::remove_dir_all(&git) } else { std::fs::remove_file(&git) };
-    removed.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }).map_err(|e| format!("Could not delete {}: {e}", git.display()))?;
+    remove_any(&dest.join(".git"))?;
     own_links(dest, roots)
+}
+
+/// Deletes `path`, a folder with everything in it or a file; nothing when it does not exist.
+fn remove_any(path: &Path) -> Result<(), String> {
+    let removed = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    match removed {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Could not delete {}: {e}", path.display())),
+        _ => Ok(()),
+    }
 }
 
 /// Copies `from` to `to`, a path that does not exist yet, keeping links as links: as a clone that shares the disk
@@ -155,7 +162,7 @@ fn own_links(folder: &Path, roots: &[PathBuf]) -> Result<(), String> {
             continue;
         }
         let target = meta.is_symlink().then(|| std::fs::read_link(&path).ok()).flatten();
-        let Some(target) = target.filter(|t| t.is_absolute() && t.exists() && roots.iter().any(|r| t.starts_with(r))) else { continue };
+        let Some(target) = target.filter(|t| leads_into(t, roots)) else { continue };
         std::fs::remove_file(&path).map_err(|e| format!("Could not delete the link {}: {e}", path.display()))?;
         clone_path(&target, &path)?;
         if target.is_dir() {
@@ -163,6 +170,11 @@ fn own_links(folder: &Path, roots: &[PathBuf]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Whether a link's `target` is an absolute path to something that exists under one of `roots`.
+fn leads_into(target: &Path, roots: &[PathBuf]) -> bool {
+    target.is_absolute() && target.exists() && roots.iter().any(|r| target.starts_with(r))
 }
 
 /// Starts `command` with `sh` in `dir`, with no input and its output in `log`, in a process group of its own, so it
