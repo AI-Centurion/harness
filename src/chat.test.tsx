@@ -592,8 +592,8 @@ test("a guest's chat has no New chat, no project editor, no Add people, no Remov
   expect(screen.getByText("Will can send this to Claude")).toBeTruthy();
   fireEvent.click(button("People in Queue jump: 4"));
   const people = peopleDialog()!;
-  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Will", "Daniel", "Priya", "Claude"]);
-  expect([...people.querySelectorAll(".muted")].map((c) => c.textContent)).toEqual(["host", "the chat's Claude"]);
+  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.textContent)).toEqual(["Daniel", "Priya", "Will", "Claude"]);
+  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.getAttribute("title"))).toEqual([null, null, "host", "the chat's Claude"]);
   expect(within(people).queryByRole("button", { name: /^Remove/ })).toBeNull();
   expect(within(people).queryByRole("button", { name: "Add people" })).toBeNull();
   fireEvent.click(within(people).getByRole("button", { name: "Done" }));
@@ -751,9 +751,12 @@ test("the people button lists the people and Claude; the owner removes a person 
   expect(people.open).toBe(true);
   expect(document.activeElement).toBe(within(people).getByRole("button", { name: "Done" }));
   expect(within(people).getByRole("heading").textContent).toBe("People in Queue jump");
-  expect([...people.querySelectorAll(".chat-chip")].map((c) => `${c.textContent} ${c.className}`)).toEqual(["Will chat-chip tone-owner", "Daniel chat-chip tone-guest-0", "Priya chat-chip tone-guest-1", "Claude chat-chip tone-claude"]);
+  expect([...people.querySelectorAll(".chat-chip")].map((c) => `${c.firstChild!.textContent} ${c.className}`)).toEqual(["Daniel chat-chip tone-guest-0", "Priya chat-chip tone-guest-1", "Will chat-chip tone-owner", "Claude chat-chip tone-claude"]);
+  expect([...people.querySelectorAll(".chat-chip")].map((c) => c.querySelector("button")?.getAttribute("aria-label") ?? null)).toEqual(["Remove Daniel", "Remove Priya", null, null]);
   expect(within(people).queryByRole("button", { name: "Remove Will" })).toBeNull();
-  fireEvent.click(within(people).getByRole("button", { name: "Remove Priya" }));
+  const remove = within(people).getByRole("button", { name: "Remove Priya" });
+  expect(remove.closest(".chat-chip")!.firstChild!.textContent).toBe("Priya");
+  fireEvent.click(remove);
   await waitFor(() => expect(shared.reload).toHaveBeenCalled());
   expect(calls("remove_invite")).toEqual([{ chat: 1, login: "priya@adeptmind.ai" }]);
   expect(peopleDialog()).toBe(people);
