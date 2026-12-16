@@ -1,0 +1,57 @@
+//! The macOS Keychain, through `/usr/bin/security`: reading and deleting an account's secret.
+
+use super::*;
+
+pub(super) const SECURITY: &str = "/usr/bin/security";
+
+#[cfg(test)]
+thread_local! {
+    /// The program tests run in place of `security`, so they never touch the Keychain.
+    pub(super) static FAKE_SECURITY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The Keychain's command-line tool: `/usr/bin/security`, or in a test the fake it set.
+pub(super) fn security() -> String {
+    #[cfg(test)]
+    if let Some(fake) = FAKE_SECURITY.with(|f| f.borrow().clone()) {
+        return fake;
+    }
+    SECURITY.to_string()
+}
+/// Deletes account `name`'s secret from the Keychain. A secret already gone counts as deleted.
+pub(super) fn delete_secret(name: &str, kind: Kind) -> Result<(), String> {
+    let out = Command::new(security())
+        .args(["delete-generic-password", "-s", kind.service(), "-a", name])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("Could not run {}: {e}", security()))?;
+    // 44: no such item, which is the state wanted.
+    if !out.status.success() && out.status.code() != Some(44) {
+        return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
+    }
+    Ok(())
+}
+
+/// The account's token or API key, read from the Keychain; an error naming the account if it is not there.
+pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
+    let missing = || {
+        format!(
+            "The {} of the {} account {name} is not in the Keychain, so the session was not started. \
+             Switch the project to another account in its settings, or remove the account in Settings and add it again.",
+            kind.secret_name(),
+            kind.label()
+        )
+    };
+    let out = Command::new(security())
+        .args(["find-generic-password", "-s", kind.service(), "-a", name, "-w"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| missing())?;
+    let token = String::from_utf8(out.stdout).map_err(|_| missing())?;
+    // Checked again because it goes into a tmux command (see `tmux::set_account`) and the item may have been edited.
+    if !out.status.success() {
+        return Err(missing());
+    }
+    validate_secret(kind, &token).map(String::from).map_err(|_| missing())
+}
