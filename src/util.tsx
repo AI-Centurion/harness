@@ -712,10 +712,19 @@ function focusMessageBox() {
 }
 
 // A sad panda on an item that waits for a working tree; its hover text says why.
+// Why an item that would start waits while macOS memory pressure is high (queue.rs `MEMORY_SHORT`).
+const MEMORY_SHORT = "Memory is short";
+
+// What an item waits for, from its `waiting` reason: memory, or else a working tree.
+function waitingText(reason: string) {
+  return reason === MEMORY_SHORT ? reason : `Waiting for a working tree: ${reason}`;
+}
+
 function SadPanda({ reason }: { reason: string }) {
+  const text = waitingText(reason);
   return (
-    <svg className="sad-panda" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="Waiting for a working tree">
-      <title>{`Waiting for a working tree: ${reason}`}</title>
+    <svg className="sad-panda" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label={reason === MEMORY_SHORT ? text : "Waiting for a working tree"}>
+      <title>{text}</title>
       <circle cx="3.5" cy="4" r="2.2" fill="#222" />
       <circle cx="12.5" cy="4" r="2.2" fill="#222" />
       <circle cx="8" cy="9" r="6" fill="#fff" stroke="#222" strokeWidth="0.8" />
@@ -773,5 +782,5 @@ function noAutocomplete(root: Document = document) {
   ).observe(root.body, { childList: true, subtree: true });
 }
 
-export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MODELS, noAutocomplete, noteCold, onDesktop, openLink, phoneLayout, plural, cachePrs, forgetMergedPr, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, PR_MERGED_EVENT, prCache, prCacheAt, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, workOn, worktreesOf, workPersonas };
+export { baseName, showsDependabot, coldAsk, coldListeners, coldNote, collapsed, collapsedError, confirmCold, deklonkOn, dragDialog, focusMessageBox, hasWorker, itemTitle, MEMORY_SHORT, MODELS, noAutocomplete, noteCold, onDesktop, openLink, phoneLayout, plural, cachePrs, forgetMergedPr, PR_CACHE_KEY, PR_LINK, PR_LINK_EVENT, PR_MERGED_EVENT, prCache, prCacheAt, QUEUE_BREAKS, QUEUE_LINK, QUEUE_ERROR_EVENT, QUEUE_LINK_EVENT, queueConflicts, queueFix, reportQueueError, SadPanda, SIDEBAR_BREAKS, seedCollapsed, setWorktrees, subscribeCollapsed, toggleCollapsed, unreadKey, useDialogButton, useDraft, usePhone, usePoll, useRefocus, useSavedScroll, useVerdicts, waitingText, workOn, worktreesOf, workPersonas };
 export type { Account, AccountKind, ArchivedItem, ArchiveTarget, Asked, Cold, Conflict, Folder, Persona, Project, PullRequest, QueueBusy, QueueCall, QueueItem, Repo, Row, Session, SetupCheck, Times, ToolCount, Usage, View, Worker };

@@ -654,6 +654,17 @@ test("a hold row has the menus and a brief button and is not movable", () => {
   expect(btn("Images only", row)).toBeTruthy();
 });
 
+test("the Next and Overnight headings show a panda while memory is short, and its rows say so", () => {
+  show({ items: [item({ id: 1, waiting: "Memory is short" }), item({ id: 2, waiting: "all 4 in use", overnight: true })] });
+  const panda = section("next").querySelector("h3 > svg.sad-panda")!;
+  expect(panda.getAttribute("aria-label")).toBe("Memory is short");
+  expect(panda.querySelector("title")!.textContent).toBe("Memory is short");
+  expect(li(1).querySelector(".queue-state svg.sad-panda title")!.textContent).toBe("Memory is short");
+  // A wait for a working tree marks only its row.
+  expect(section("overnight").querySelector("h3 > .sad-panda")).toBeNull();
+  expect(li(2).querySelector(".sad-panda")!.getAttribute("aria-label")).toBe("Waiting for a working tree");
+});
+
 test("the state line marks what waits, what is unread, what waits for a tree, and the item's kind", () => {
   const items = [
     item({ id: 1, agent_asking: true, waiting: "all 4 in use", category: "bug", overnight: true }),

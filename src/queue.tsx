@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { invoke } from "./transport";
 import { DictatedTextarea } from "./dictation";
-import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
+import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MEMORY_SHORT, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
 import { MenuIcon, PauseIcon, PlayIcon } from "./icons";
 import { useCloseOnEscapeOrOutside } from "./about";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
@@ -745,8 +745,13 @@ export function Fold({ open, id, children }: { open: boolean; id?: string; child
 
 // A section's heading, coloured by its class; while Archive is open, the only thing the section shows, and a button
 // that closes Archive.
-function SectionHeading({ label, dot, archive, onClose }: { label: string; dot: "clarify" | "working" | "review" | "unread"; archive: boolean; onClose: () => void }) {
-  return <h3 className={`queue-heading-${dot}`}>{archive ? <button onClick={onClose}>{label}</button> : label}</h3>;
+function SectionHeading({ label, dot, archive, onClose, mark }: { label: string; dot: "clarify" | "working" | "review" | "unread"; archive: boolean; onClose: () => void; mark?: ReactNode }) {
+  return (
+    <h3 className={`queue-heading-${dot}`}>
+      {archive ? <button onClick={onClose}>{label}</button> : label}
+      {mark}
+    </h3>
+  );
 }
 
 function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: string; archive: boolean; env: RowContext }) {
@@ -764,9 +769,11 @@ function ItemList({ section, to, archive, env }: { section: QueueItem[]; to?: st
 // A section that takes a drop, Next or Overnight, and its rows.
 function DropSection({ to, label, section, drag, archive, onClose, env }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
   const drop = drag?.to === to && drag.before === null;
+  // Memory pressure holds back every start, so the heading says so once rather than only on each row.
+  const memory = section.some((i) => i.waiting === MEMORY_SHORT);
   return (
     <section className={drop ? "queue-section drop" : "queue-section"} data-to={to}>
-      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} />
+      <SectionHeading label={label} dot="unread" archive={archive} onClose={onClose} mark={memory && <SadPanda reason={MEMORY_SHORT} />} />
       {section.length > 0 && <ItemList section={section} to={to} archive={archive} env={env} />}
     </section>
   );
