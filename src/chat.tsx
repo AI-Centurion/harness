@@ -289,10 +289,9 @@ function useHeadGrip(box: RefObject<HTMLElement | null>, fold: { open: boolean; 
 export type ChatLeave = "queue" | "pane";
 
 // The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread counts (per chat
-// in `unreadBy`, and their total), the Back
-// to chat button that a link followed out of the drawer leaves, and `focus`: the open tab's chat while it is open and
-// not minimised, whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the
-// chat shows under the queue.
+// in `unreadBy`, and their total in `unread`), the Back to chat button that a link followed out of the drawer leaves,
+// and `focus`: the open tab's chat while it is open and not minimised, whose projects alone the sidebar lists; never an
+// All chat, which has every project. `embedded`: the chat shows under the queue.
 export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
   const chats = useChats();
   const fold = useChatOpen();
@@ -416,10 +415,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         <ChatTabs chats={shared.list.chats} current={current} unread={shared.unreadBy} onPick={shared.pick}>
           {current && (
             <>
-              <button className="chat-tab-icon" aria-label={`People in ${current.title}: ${people.length + 1}`} title="People in the chat" onClick={() => setPeopleDialog("list")}>
-                <PersonIcon />
-                {people.length + 1}
-              </button>
+              <PeopleButton chat={current} count={people.length + 1} onClick={() => setPeopleDialog("list")} />
               <ContextButton chat={current} named={contextProjects(current, projects)} onClick={owner ? () => setChoosing("edit") : () => setListing(true)} />
               {owner && (
                 <button ref={ending.button} className="chat-tab-icon chat-end" aria-label={`End ${current.title}`} title="End chat" disabled={busy} onClick={ending.show}>
@@ -524,7 +520,17 @@ function ChatTabs({ chats, current, unread, onPick, children }: { chats: ChatInf
   );
 }
 
-// "All", or the projects' names joined with commas, or "none".
+// The open tab's people button: the person and how many are in the chat, Claude counted.
+function PeopleButton({ chat, count, onClick }: { chat: ChatInfo; count: number; onClick: () => void }) {
+  return (
+    <button className="chat-tab-icon" aria-label={`People in ${chat.title}: ${count}`} title="People in the chat" onClick={onClick}>
+      <PersonIcon />
+      {count}
+    </button>
+  );
+}
+
+// "All projects", or the projects' names joined with commas, or "no projects".
 const contextNames = (chat: ChatInfo, named: ChatProject[]) => (chat.all ? "All projects" : named.map((p) => p.name).join(", ") || "no projects");
 
 // The open tab's context button: the book and "All" or the number of projects, naming them on hover.
@@ -542,7 +548,12 @@ function ContextButton({ chat, named, onClick }: { chat: ChatInfo; named: ChatPr
 // people, which opens the invite dialog.
 function PeopleDialog({ title, people, canInvite, onRemove, onInvite, onClose }: { title: string; people: ChatPerson[]; canInvite: boolean; onRemove?: (login: string) => void; onInvite: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  const done = useRef<HTMLButtonElement>(null);
+  // Done has the focus, not the first Remove, which Enter would otherwise press.
+  useEffect(() => {
+    dialog.current?.showModal();
+    done.current?.focus();
+  }, []);
   return (
     <dialog ref={dialog} className="connect chat-people-dialog" aria-labelledby="chat-people-title" onClose={onClose}>
       <h2 id="chat-people-title">People in {title}</h2>
@@ -565,7 +576,7 @@ function PeopleDialog({ title, people, canInvite, onRemove, onInvite, onClose }:
             <PlusIcon /> Add people
           </button>
         )}
-        <button type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
+        <button ref={done} type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
           Done
         </button>
       </div>

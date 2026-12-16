@@ -182,9 +182,9 @@ test.describe("desktop", () => {
     await expect(page.getByText(/back end is not answering/).first()).toBeInViewport();
   });
 
-  test("busy-queue's chat projects open from Edit projects, ticked as they are", async ({ page }) => {
+  test("busy-queue's chat projects open from the tab's context button, ticked as they are", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.locator("#chat").getByRole("button", { name: "Choose the projects in Queue jump" }).click();
+    await page.locator("#chat").getByRole("button", { name: "Chat context: Harness" }).click();
     const dialog = page.getByRole("dialog", { name: "Projects in Queue jump" });
     await expect(dialog).toBeInViewport();
     await expect(dialog.getByRole("checkbox", { name: "Harness" })).toBeChecked();
@@ -195,7 +195,7 @@ test.describe("desktop", () => {
   test("busy-queue's chat ends after a confirmation, and its tab goes", async ({ page }) => {
     await open(page, "busy-queue");
     const chat = page.locator("#chat");
-    await chat.getByRole("button", { name: "End chat" }).click();
+    await chat.getByRole("button", { name: "End Queue jump" }).click();
     const dialog = page.getByRole("dialog", { name: "End Queue jump?" });
     await expect(dialog).toBeInViewport();
     expect(await clipped(page, ["dialog"])).toEqual([]);
@@ -205,6 +205,17 @@ test.describe("desktop", () => {
     await expect(chat.getByRole("tab")).toHaveText(["Billing launch", "Site copy", "Weekly review"]);
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
+  });
+
+  test("busy-queue's chat lists its people from the tab's person button, each invited one with Remove", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#chat").getByRole("tab", { name: "Billing launch" }).click();
+    await page.locator("#chat").getByRole("button", { name: "People in Billing launch: 5" }).click();
+    const dialog = page.getByRole("dialog", { name: "People in Billing launch" });
+    await expect(dialog).toBeInViewport();
+    await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(3);
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-chat-people.png");
   });
 });
 
@@ -234,14 +245,15 @@ test.describe("phone", () => {
     await expect(page).toHaveScreenshot("busy-queue-queue.png", { fullPage: true });
   });
 
-  test("busy-queue's chat drawer has End chat in view, and its dialog fits", async ({ page }) => {
+  test("busy-queue's chat drawer has the tab's end button in view, and its dialog fits", async ({ page }) => {
     await open(page, "busy-queue");
     await page.getByRole("button", { name: /^Collaborate/ }).click();
     const chat = page.locator("#chat");
-    await expect(chat.getByRole("button", { name: "End chat" })).toBeVisible();
-    await withinWidth(page, chat.getByRole("button", { name: "End chat" }));
+    const end = chat.getByRole("button", { name: "End Queue jump" });
+    await expect(end).toBeVisible();
+    await withinWidth(page, end);
     await checkLayout(page);
-    await chat.getByRole("button", { name: "End chat" }).click();
+    await end.click();
     const dialog = page.getByRole("dialog", { name: "End Queue jump?" });
     await withinWidth(page, dialog.getByRole("button"));
     expect(await clipped(page, ["dialog"])).toEqual([]);

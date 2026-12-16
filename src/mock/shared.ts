@@ -57,8 +57,8 @@ const FLAG_VOTE: VoteResult = {
 const OPEN_VOTE: OpenVote = { id: 2, message_id: 8, question: "Should the finished row fade out instead of sliding?", choices: ["Fade", "Slide", "Leave it"], name: "Will", ends_at: "2026-12-01T11:05:00Z", voted: ["owner", "daniel@adeptmind.ai"] };
 
 // Four chats: about the queue jump in Harness (Daniel and Priya invited), the billing launch across Harness and the
-// billing API (Daniel, Priya and Sam invited, with three lines the owner has not read), the marketing site's copy (nobody yet), and a weekly review whose context is All
-// (nobody yet). Daniel, the guest scenario, is in the first two.
+// billing API (Daniel, Priya and Sam invited, with three lines the owner has not read), the marketing site's copy
+// (nobody yet), and a weekly review whose context is All (nobody yet). Daniel, the guest scenario, is in the first two.
 export const CHATS: MockChat[] = [
   {
     info: info(1, "Queue jump", ["harness"]),

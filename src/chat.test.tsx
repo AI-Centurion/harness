@@ -644,6 +644,7 @@ test("the people button lists the people and Claude; the owner removes a person 
   fireEvent.click(button("People in Queue jump: 4"));
   const people = peopleDialog()!;
   expect(people.open).toBe(true);
+  expect(document.activeElement).toBe(within(people).getByRole("button", { name: "Done" }));
   expect(within(people).getByRole("heading").textContent).toBe("People in Queue jump");
   expect([...people.querySelectorAll(".chat-chip")].map((c) => `${c.textContent} ${c.className}`)).toEqual(["Will chat-chip tone-owner", "Daniel chat-chip tone-guest-0", "Priya chat-chip tone-guest-1", "Claude chat-chip tone-claude"]);
   expect(within(people).queryByRole("button", { name: "Remove Will" })).toBeNull();
