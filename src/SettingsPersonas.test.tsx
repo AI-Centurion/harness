@@ -11,9 +11,10 @@ import { dictateInto, installSpeech } from "./test/speech";
 const persona = (over: Partial<Persona> = {}): Persona => ({ name: "dev", description: "Writes code", model: "opus", tools: "Bash", body: "Be brief.", role: "", ...over });
 const judge = persona({ name: "judge", description: "Judges pull requests", model: "", tools: "", body: "Judge.", role: "judge" });
 
-type Loaded = { personas: Persona[]; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
+type Cache = { slot: string; bytes: number };
+type Loaded = { personas: Persona[]; caches?: Cache[] | null; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
 
-function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
+function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "get_settings")
       return {
@@ -35,6 +36,7 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         free_disk_gb: 120,
         recommended_agents: 4,
         recommended_trees: 30,
+        build_caches: caches,
         permission_mode: "",
         agent_mode: "json",
         automatic: false,
@@ -257,6 +259,23 @@ test("General shows the recommendations, and lowering the working trees clamps t
   expect(total.value).toBe("4");
   const sent = await saved();
   expect([sent.workingTreesTotal, sent.workerTrees]).toEqual([4, 4]);
+});
+
+test("General shows the build caches' total and each tree's, and nothing when there are none", async () => {
+  const caches = [
+    { slot: "wt-1", bytes: 2_500_000_000 },
+    { slot: "wtc-2", bytes: 1_250_000_000 },
+  ];
+  const text = /^Build caches take/;
+  await open({ personas: [], caches });
+  expect(screen.getByText(text).textContent).toBe(
+    "Build caches take 3.8 GB (wt-1 2.5 GB, wtc-2 1.3 GB). The caches of free working trees are cleared when free disk space falls below 10 GB.",
+  );
+  for (const none of [[], null]) {
+    document.body.innerHTML = "";
+    await open({ personas: [], caches: none });
+    expect(screen.queryByText(text)).toBeNull();
+  }
 });
 
 test("Keep this Mac awake is on and disabled while the settings load", async () => {

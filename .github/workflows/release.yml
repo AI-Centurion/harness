@@ -162,7 +162,8 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint /tmp/harness-dmg "$dmg"
           app=/tmp/harness-dmg/Harness.app
           ls "$app/Contents/MacOS"
-          lipo -archs "$app/Contents/MacOS/"*
+          # lipo -archs takes one file, and Contents/MacOS holds the app and harness-command.
+          for binary in "$app/Contents/MacOS/"*; do lipo -archs "$binary"; done
           codesign -dv "$app"
           codesign --verify --deep --strict "$app"
           # Signed with the certificate, not ad hoc: an ad-hoc release would make every Mac ask for its permissions again.
