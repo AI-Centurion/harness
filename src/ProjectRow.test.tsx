@@ -89,7 +89,6 @@ function row(over: Partial<Props> = {}) {
     onRemoveProjectContext: vi.fn(async (): Promise<string | null> => null),
     onAddFile: vi.fn(),
     onRemoveFile: vi.fn(async (): Promise<string | null> => null),
-    onConnect: vi.fn(),
     onSettings: vi.fn(),
     onMetrics: vi.fn(),
     onToggleAutomatic: vi.fn(),
@@ -110,7 +109,6 @@ function row(over: Partial<Props> = {}) {
     productionQuality: false,
     accountTag: null,
     view: null,
-    note: null,
     ...cb,
     ...o,
   });
@@ -279,9 +277,8 @@ test("the actions button opens the menu at the sidebar's right edge, level with 
   expect(menu()!.getAttribute("aria-label")).toBe("Actions for Proj");
   expect(menu()!.style.left).toBe("240px");
   expect(menu()!.style.top).toBe("100px");
-  expect(document.activeElement).toBe(item("Add Remote Control session…"));
+  expect(document.activeElement).toBe(item("Metrics…"));
   expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
-    "Add Remote Control session…",
     "Metrics…",
     "Project settings…",
     "Archive",
@@ -377,10 +374,11 @@ test("other keys in the menu pass through to the row", () => {
   expect(menu()).toBeTruthy();
 });
 
-test("the menu has no cloud session item", () => {
+test("the menu has no item for adding a Remote Control or cloud session", () => {
   row();
   fireEvent.click(trigger());
   expect(menu()!.textContent).not.toContain("Add Claude cloud session");
+  expect(menu()!.textContent).not.toContain("Add Remote Control session");
 });
 
 test("each menu item closes the menu and does its action", async () => {
@@ -390,9 +388,6 @@ test("each menu item closes the menu and does its action", async () => {
     fireEvent.click(item(name));
     expect(menu()).toBeNull();
   };
-  pick("Add Remote Control session…");
-  expect(r.onSelect).toHaveBeenCalledTimes(1);
-  expect(r.onConnect).toHaveBeenCalledTimes(1);
   pick("Metrics…");
   expect(r.onMetrics).toHaveBeenCalledTimes(1);
   pick("Project settings…");
@@ -460,7 +455,7 @@ test("while a command runs on the project, the row is busy and its menu items do
   expect(document.activeElement).toBe(toggle);
   // The arrow keys still move through the items.
   fireEvent.keyDown(toggle, { key: "Home" });
-  expect(document.activeElement).toBe(item("Add Remote Control session…"));
+  expect(document.activeElement).toBe(item("Metrics…"));
 });
 
 test("the backdrop swallows a press and closes the menu on a click or right click, focusing the actions button", () => {
@@ -488,12 +483,12 @@ test("a press in the menu keeps focus; focus leaving the menu closes it, moving 
   row();
   fireEvent.click(trigger());
   expect(fireEvent.mouseDown(item("Metrics…"))).toBe(false);
-  fireEvent.blur(item("Add Remote Control session…"), { relatedTarget: item("Metrics…") });
+  fireEvent.blur(item("Metrics…"), { relatedTarget: item("Project settings…") });
   expect(menu()).toBeTruthy();
   fireEvent.blur(item("Metrics…"), { relatedTarget: nameButton() });
   expect(menu()).toBeNull();
   fireEvent.click(trigger());
-  fireEvent.blur(item("Add Remote Control session…"), { relatedTarget: null });
+  fireEvent.blur(item("Metrics…"), { relatedTarget: null });
   expect(menu()).toBeNull();
 });
 
@@ -506,12 +501,9 @@ test("usage bars show the project's share of each limit, capped at full", () => 
   expect([...bars.querySelectorAll("span")].map((s) => s.style.width)).toEqual(["0.5%", "100%"]);
 });
 
-test("a dragged row carries its drag class; a note shows muted, or as an error", () => {
-  const r = row({ dragClass: "dragging", note: { message: "Saved" } });
+test("a dragged row carries its drag class", () => {
+  row({ dragClass: "dragging" });
   expect(document.querySelector("li.row")!.className).toBe("row dragging");
-  expect(screen.getByText("Saved").className).toBe("muted");
-  r.rerender({ note: { message: "Broken", error: true } });
-  expect(screen.getByText("Broken").className).toBe("error");
 });
 
 test("rows without a session are named for their folder or cloud session, and marked for why they do not run", () => {

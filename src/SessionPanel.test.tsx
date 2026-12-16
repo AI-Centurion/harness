@@ -169,7 +169,6 @@ function panel(o: Opts = {}) {
         onRemoveProjectContext={cb.onRemoveProjectContext}
         onAddFile={cb.onAddFile}
         onRemoveFile={cb.onRemoveFile}
-        onConnect={() => {}}
         onSettings={() => {}}
         onMetrics={() => {}}
         worktreePrsOnly={o.worktreePrsOnly ?? false}
@@ -182,7 +181,6 @@ function panel(o: Opts = {}) {
         onView={cb.onView}
         onPrs={cb.onPrs}
         prHere={o.prHere ?? (() => true)}
-        note={null}
         workers={q ? q.workerRows : o.workers}
         openWorker={o.openWorker}
         onWorker={cb.onWorker}

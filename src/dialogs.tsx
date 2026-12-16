@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { invoke, isRemote } from "./transport";
 import { DictatedTextarea } from "./dictation";
-import { type Account, baseName, type Folder, type Project, type Session, useDraft } from "./util";
+import { type Account, baseName, type Folder, type Project } from "./util";
 import { SettingsForm } from "./settings";
 import { readPairingUrl, type RemoteStatus } from "./phone";
 import { copyText } from "./clipboard";
@@ -9,59 +9,6 @@ import { CopyIcon } from "./CopyIcon";
 import { type DirEntry, useDir } from "./files";
 import { type DeviceRequest, type Devices, type Person, type Whoami, asking, lastSeen, matching, useDevices } from "./sharing";
 import type { ChatInfo, ChatProject } from "./chat";
-
-export function ConnectDialog({
-  sessions,
-  linked,
-  onToggle,
-  onClose,
-}: {
-  sessions: (Session & { bridgeSessionId: string })[];
-  linked: string[];
-  onToggle: (sessionId: string, connected: boolean) => Promise<string | null>;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // showModal gives Escape-to-close, a focus trap and focus return for free.
-  useEffect(() => dialog.current?.showModal(), []);
-
-  async function toggle(sessionId: string, connected: boolean) {
-    setError(await onToggle(sessionId, connected));
-  }
-
-  return (
-    <dialog ref={dialog} className="connect" aria-labelledby="connect-title" onClose={onClose}>
-      <h2 id="connect-title">Connect to a Remote Control session</h2>
-      {sessions.length === 0 ? (
-        <p className="muted">No Claude sessions with Remote Control are running on this computer.</p>
-      ) : (
-        <ul className="list">
-          {sessions.map((s) => (
-            <li key={s.bridgeSessionId}>
-              <label className="session">
-                <input
-                  type="checkbox"
-                  checked={linked.includes(s.bridgeSessionId)}
-                  onChange={(e) => toggle(s.bridgeSessionId, e.target.checked)}
-                />
-                <span>
-                  <span>{s.name ?? "Untitled session"}</span>
-                  <span className="muted">{s.cwd}</span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p className="error">{error}</p>}
-      <button className="close" data-primary onClick={() => dialog.current?.close()}>
-        Close
-      </button>
-    </dialog>
-  );
-}
 
 // Closes a dialog, which fires its `close` event and so its onClose.
 function closeDialog(dialog: RefObject<HTMLDialogElement | null>) {
@@ -700,106 +647,6 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
           Cancel
         </button>
       </div>
-    </dialog>
-  );
-}
-
-// Starts a cloud session in one of the project's folders, or the home folder if it has none: mainly to resume an existing cloud session
-// here with `claude --teleport` from its claude.ai/code link (a bare session ID also works), or `claude --cloud` for a new one from a task description.
-export function CloudDialog({
-  project,
-  projectContexts,
-  onStart,
-  onClose,
-}: {
-  project: string;
-  projectContexts: Folder[];
-  onStart: (path: string, text: string) => Promise<string | null>;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const [text, setText] = useDraft(project, "cloud");
-  const [path, setPath] = useState(projectContexts[0]?.path ?? "");
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // showModal would focus the link above the field; put focus in the field instead.
-  useEffect(() => {
-    dialog.current?.showModal();
-    input.current?.focus();
-  }, []);
-
-  async function start(e: FormEvent) {
-    e.preventDefault();
-    if (!text.trim() || starting) return;
-    setStarting(true);
-    const err = await onStart(path, text.trim());
-    if (!err) return setText(""), dialog.current?.close();
-    setError(err);
-    setStarting(false);
-  }
-
-  return (
-    <dialog ref={dialog} className="connect" aria-labelledby="cloud-title" onClose={onClose}>
-      <h2 id="cloud-title">Add Claude cloud session</h2>
-      <form onSubmit={start}>
-        <p className="muted">
-          Open{" "}
-          <a
-            href="https://claude.ai/code"
-            onClick={(e) => (e.preventDefault(), invoke("open_url", { url: "https://claude.ai/code" }))}
-          >
-            your cloud sessions
-          </a>
-          , open the one you want, and paste its address here.
-        </p>
-        <label className="repo-label" htmlFor="cloud-input">
-          Session address
-        </label>
-        <input
-          ref={input}
-          id="cloud-input"
-          placeholder="https://claude.ai/code/session_…"
-          autoComplete="off"
-          spellCheck={false}
-          readOnly={starting}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "cloud-hint cloud-error" : "cloud-hint"}
-        />
-        <p id="cloud-hint" className="muted">
-          Or type a task to start a new cloud session.
-        </p>
-        {projectContexts.length > 1 && (
-          <div className="settings-row">
-            <label>
-              Run in{" "}
-              <select value={path} disabled={starting} onChange={(e) => setPath(e.target.value)}>
-                {projectContexts.map((f) => (
-                  <option key={f.path} value={f.path}>
-                    {baseName(f.path)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-        {error && (
-          <p id="cloud-error" className="error">
-            {error}
-          </p>
-        )}
-        <div className="settings-row settings-actions">
-          <button type="button" className="close" disabled={starting} onClick={() => dialog.current?.close()}>
-            Cancel
-          </button>
-          <button className="close" disabled={!text.trim() || starting} data-primary>
-            {starting ? "Starting…" : "Start"}
-          </button>
-        </div>
-      </form>
     </dialog>
   );
 }

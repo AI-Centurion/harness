@@ -143,10 +143,8 @@ with "Add repository…" are cloned into the project folder.
 
 **Sidebar**
 - Create, rename (F2 or double-click), archive and unarchive projects.
-- Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Add Remote Control
-  session… (link a session you started yourself), Add Claude cloud session…, Project settings…,
-  Archive.
-- A project with nothing in it shows the four Add buttons in the main area.
+- Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Project settings…, Archive.
+- A project with nothing in it shows an "Add a repository or local folder…" button in the main area.
 - Switches in the same menu, per project: "Show recently closed agents", "Only Relevant PRs", and
   Prototype / Production.
 - Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
@@ -267,7 +265,7 @@ with "Add repository…" are cloned into the project folder.
 - Each open terminal is an extra tmux client; with tmux's default `window-size latest`, typing in
   the app can resize the window in your other terminal.
 - Rules and project instructions are read when a session starts; changes do not reach running
-  sessions. Sessions linked with "Add Remote Control session…" never get them.
+  sessions. Sessions you linked earlier never get them.
 - The app never stops or renames a tmux session.
 - Project context paths are compared as text, so a path reached through a symlink does not match.
 - Cloud sessions show only their terminal: no working mark, agents or panel.
