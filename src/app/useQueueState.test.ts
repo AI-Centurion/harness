@@ -110,7 +110,7 @@ test("the busy keys split into items, by id, and whether this project is busy", 
 
 // --- loading the queue ---
 
-const open = (): Parameters<typeof useQueueState>[0] => ({ wasOpen: readOpen(), dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
+const open = (): Parameters<typeof useQueueState>[0] => ({ wasOpen: readOpen(), savedBrief: null, dialog: null, settingsOpen: false, pairOpen: false, archivedOpen: false, queueOpen: false, view: null, selectedId: "proj", contextId: "proj" });
 
 test("a queue that fails to load says why, and an unreachable Mac says nothing here", async () => {
   let failure: unknown = "disk full";

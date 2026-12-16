@@ -38,6 +38,10 @@ pub struct Project {
     pub usage: Option<[f64; 2]>,
     /// Its queue items in every section (working and Next): the rows `queue_items` returns.
     pub queue: usize,
+    /// Its queue is paused (`queue::paused`); set by the `list_projects` command only.
+    pub paused: bool,
+    /// It is below the agent work line (`queue::below_line`); set by the `list_projects` command only.
+    pub below_line: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -418,6 +422,10 @@ const MIGRATIONS: &[&str] = &[
     // and the model it was added with outlasts triage.
     "ALTER TABLE queue_items ADD COLUMN no_automerge INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE queue_items ADD COLUMN fixed_model TEXT;",
+    // The triager's judgement that the item's pull request could merge without a person reading it, once deklonked
+    // and green, and why. Only recorded and shown for now: nothing merges on it.
+    "ALTER TABLE queue_items ADD COLUMN automerge INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE queue_items ADD COLUMN automerge_reason TEXT;",
 ];
 
 const COLUMNS: &str = "id, name, archived, created_at, updated_at";
@@ -501,12 +509,21 @@ pub fn rename_project(conn: &Connection, id: &str, name: &str) -> Result<Project
     update(conn, id, "name = ?2", params![id, name])
 }
 
-/// Saves the sidebar order: each id's position is its index in `ids`. Ids left out keep their positions.
-pub fn reorder_projects(conn: &Connection, ids: &[String]) -> Result<(), String> {
+/// The setting that holds the ids of the projects below the agent work line in the left-hand list, as a JSON list:
+/// none of their items start (`queue::below_line`). With none saved, the line sits at the bottom. Ids rather than a
+/// place in the list, so a new project, which goes first, does not move the line.
+pub const AGENT_LINE_BELOW: &str = "agent_line_below";
+
+/// Saves the sidebar order and the agent work line together: the projects in `below` go below the line, and each id's
+/// position is its index in `ids` once those below the line are moved after the rest, so the line is one boundary in
+/// the order. Ids left out keep their positions.
+pub fn reorder_projects(conn: &Connection, ids: &[String], below: &[String]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for (i, id) in ids.iter().enumerate() {
+    let (under, over): (Vec<&String>, Vec<&String>) = ids.iter().partition(|id| below.contains(id));
+    for (i, id) in over.into_iter().chain(under).enumerate() {
         tx.execute("UPDATE projects SET position = ?1 WHERE id = ?2", params![i as i64, id]).map_err(err)?;
     }
+    set_setting(&tx, AGENT_LINE_BELOW, &serde_json::to_string(below).map_err(|e| e.to_string())?)?;
     tx.commit().map_err(err)
 }
 
@@ -978,6 +995,10 @@ pub struct QueueItem {
     pub no_automerge: bool,
     /// The model it was added with, which triage keeps (`finish_triage`); None lets the triager choose.
     pub fixed_model: Option<String>,
+    /// The triager judged its pull request safe to merge without a person reading it, once deklonked and green, and
+    /// `automerge_reason` says why. Shown as a 🔥; nothing merges on it yet.
+    pub automerge: bool,
+    pub automerge_reason: Option<String>,
     /// For a `merged` item, every pull request it cleans up after (queue.rs `add_finishing`); empty for other items
     /// and for `merged` items added before this, which cover `pr_number` only.
     pub merged_prs: Vec<MergedPr>,
@@ -1033,7 +1054,7 @@ pub struct QueueItem {
     pub clarify: Vec<crate::sessions::Ask>,
 }
 
-const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model";
+const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -1045,6 +1066,7 @@ fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     read_archive(r, &mut item)?;
     read_lineage(r, &mut item)?;
     read_status(r, &mut item)?;
+    read_automerge(r, &mut item)?;
     Ok(item)
 }
 
@@ -1133,6 +1155,13 @@ fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.agent_name = r.get(50)?;
     item.no_automerge = r.get(51)?;
     item.fixed_model = r.get(52)?;
+    Ok(())
+}
+
+/// Columns 53 and 54: whether the triager judged it safe to merge by itself, and why.
+fn read_automerge(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.automerge = r.get(53)?;
+    item.automerge_reason = r.get(54)?;
     Ok(())
 }
 
@@ -2205,6 +2234,9 @@ pub struct Brief<'a> {
     pub model_reason: &'a str,
     pub size: &'a str,
     pub category: &'a str,
+    /// Safe to merge without a person reading it once deklonked and green, and why (`QueueItem::automerge`).
+    pub automerge: bool,
+    pub automerge_reason: &'a str,
     /// Questions about an unclear item: when any, the item goes to `clarify` instead of `queued`.
     pub clarify: &'a [crate::sessions::Ask],
 }
@@ -2218,12 +2250,12 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
             category = CASE WHEN added_by IS NULL THEN NULLIF(?8, '') ELSE 'chore' END, error = NULL, updated_at = {NOW},
             position = CASE WHEN note IS NULL THEN position
                 ELSE (SELECT MAX(position) + 1 FROM queue_items q WHERE q.project_id = queue_items.project_id) END,
-            note = NULL, worker_report = NULL, attempts = 0
+            automerge = ?11, automerge_reason = NULLIF(?12, ''), note = NULL, worker_report = NULL, attempts = 0
          WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"
     );
     let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());
     let n = conn
-        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify])
+        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify, b.automerge, b.automerge_reason])
         .map_err(err)?;
     Ok(n > 0)
 }
@@ -2557,6 +2589,8 @@ pub struct NewFinishing<'a> {
     pub position: i64,
     pub kind: &'a str,
     pub text: &'a str,
+    /// What the item card lists under its title.
+    pub description: &'a str,
     pub model: &'a str,
     pub branch: Option<&'a str>,
     pub worktree: Option<&'a str>,
@@ -2579,7 +2613,7 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
             &format!(
                 "INSERT INTO queue_items (project_id, position, state, text, images, description, persona, model, size, overlaps,
                     branch, worktree, kind, pr_number, pr_folder, triager_session_id, merged_prs, agent_written, created_at, updated_at)
-                 VALUES (?1, ?2, CASE WHEN ?10 IS NULL THEN 'queued' ELSE 'triaging' END, ?3, '[]', ?3, 'coder', ?4, 'small', '[]',
+                 VALUES (?1, ?2, CASE WHEN ?10 IS NULL THEN 'queued' ELSE 'triaging' END, ?3, '[]', ?12, 'coder', ?4, 'small', '[]',
                     ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, {NOW}, {NOW}) RETURNING id"
             ),
             params![
@@ -2593,7 +2627,8 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
                 n.number,
                 n.folder,
                 n.triager,
-                n.merged.map(|m| serde_json::to_string(&[m]).unwrap_or_default())
+                n.merged.map(|m| serde_json::to_string(&[m]).unwrap_or_default()),
+                n.description
             ],
             |r| r.get(0),
         )
@@ -2605,14 +2640,14 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
     Ok(id)
 }
 
-/// Sets the text, brief text and pull requests of a `conflict` item that has not started; false when it has (or is gone),
+/// Sets the text, description and pull requests of a `conflict` item that has not started; false when it has (or is gone),
 /// so a worker that started in between keeps the item it was given.
-pub fn update_merged_item(conn: &Connection, id: i64, text: &str, prs: &[MergedPr]) -> Result<bool, String> {
+pub fn update_merged_item(conn: &Connection, id: i64, text: &str, description: &str, prs: &[MergedPr]) -> Result<bool, String> {
     let prs = serde_json::to_string(prs).map_err(|e| e.to_string())?;
     let n = conn
         .execute(
-            &format!("UPDATE queue_items SET text = ?2, description = ?2, merged_prs = ?3, updated_at = {NOW} WHERE id = ?1 AND state = 'queued' AND worker_pane IS NULL"),
-            params![id, text, prs],
+            &format!("UPDATE queue_items SET text = ?2, description = ?3, merged_prs = ?4, updated_at = {NOW} WHERE id = ?1 AND state = 'queued' AND worker_pane IS NULL"),
+            params![id, text, description, prs],
         )
         .map_err(err)?;
     Ok(n > 0)
@@ -2743,6 +2778,8 @@ fn to_project(row: &Row) -> rusqlite::Result<Project> {
         dependabot_overrides: HashMap::new(),
         usage: None,
         queue: 0,
+        paused: false,
+        below_line: false,
     })
 }
 

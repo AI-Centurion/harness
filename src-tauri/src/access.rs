@@ -176,6 +176,7 @@ use Label::*;
 /// missing here or a name here is no command.
 pub const LABELS: &[(&str, Label)] = &[
     // Reads.
+    ("agent_account_kind", Read),
     ("app_version", Read),
     ("assistant_state", Read),
     ("branch_changes", Read),
@@ -309,6 +310,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("remove_important_file", Write),
     ("remove_invite", Write),
     ("remove_project_context", Write),
+    ("rename_chat", Write),
     ("rename_project", Write),
     ("rename_queue_item", Write),
     ("reorder_projects", Write),

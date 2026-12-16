@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
-const LATEST: &str = "https://api.github.com/repos/codeallthethingz/harness-harness/releases/latest";
+/// Followed by a version: that release, as GitHub's API describes it.
+const RELEASE_TAGS: &str = "https://api.github.com/repos/codeallthethingz/harness-harness/releases/tags/v";
 /// The web page, not the API: it redirects to the latest release's tag and has no 60-an-hour limit.
 const LATEST_PAGE: &str = "https://github.com/codeallthethingz/harness-harness/releases/latest";
 const TAGS: &str = "https://github.com/codeallthethingz/harness-harness/releases/tag/";
@@ -56,8 +57,9 @@ pub enum State {
     Unchecked,
     UpToDate,
     /// Newer than the running version, not downloaded. `notes` lists what is new since the running version, newest
-    /// first; `failed` is why the last click could not finish.
-    Available { version: String, notes: Vec<Notes>, failed: Option<String> },
+    /// first; `failed` is why the last click could not finish; `waiting` is why it could not start yet, which another
+    /// click or the automatic update may get past.
+    Available { version: String, notes: Vec<Notes>, failed: Option<String>, waiting: Option<String> },
     /// Downloading and installing, after a click on the upgrade button. `downloaded` of `size` bytes; `size` is None
     /// when GitHub does not list it.
     Updating { version: String, downloaded: u64, size: Option<u64> },
@@ -144,45 +146,77 @@ fn look(app: &AppHandle) {
     *state = match (found, std::mem::take(&mut *state)) {
         // A click started an update while GitHub was asked.
         (_, s @ (State::Updating { .. } | State::Restarting { .. } | State::Dev)) => s,
-        (Ok(Some(found)), State::Available { version, notes, failed }) if found == version => {
+        (Ok(Some(found)), State::Available { version, notes, failed, waiting }) if found == version => {
             // Empty when not fetched or GitHub failed: keep what is shown.
             let notes = if new_notes.is_empty() { notes } else { new_notes };
-            State::Available { version, notes, failed }
+            State::Available { version, notes, failed, waiting }
         }
-        (Ok(Some(version)), _) => State::Available { version, notes: new_notes, failed: None },
+        (Ok(Some(version)), _) => State::Available { version, notes: new_notes, failed: None, waiting: None },
         (Ok(None), _) => State::UpToDate,
         (Err(_), s) => s,
     };
 }
 
-/// Downloads and installs the newest version, then quits and opens it. Through the normal exit, so the Exit hook in
-/// main.rs runs first; Tauri then relaunches the bundle at the path this process started from with `open -n`.
+/// Downloads and installs the version the upgrade button shows, then quits and opens it. Through the normal exit, so
+/// the Exit hook in main.rs runs first; Tauri then relaunches the bundle at the path this process started from with
+/// `open -n`.
 /// A click while an update is under way, from the Mac or the phone, leaves that one to finish.
 pub fn install(app: &AppHandle) -> Result<(), String> {
-    let before = {
+    let (version, notes) = {
         let mut state = lock(app);
-        let State::Available { version, .. } = &*state else {
+        let State::Available { version, notes, .. } = &*state else {
             return match *state {
                 State::Updating { .. } | State::Restarting { .. } => Ok(()),
                 _ => Err("No newer version was found.".into()),
             };
         };
-        let updating = State::Updating { version: version.clone(), downloaded: 0, size: None };
-        std::mem::replace(&mut *state, updating)
+        let shown = (version.clone(), notes.clone());
+        *state = State::Updating { version: version.clone(), downloaded: 0, size: None };
+        shown
     };
-    match update(app) {
-        Ok(version) => {
+    match update(app, &version) {
+        Ok(()) => {
             *lock(app) = State::Restarting { version };
             app.request_restart();
             Ok(())
         }
-        Err(reason) => {
+        Err(stop) => {
+            let reason = stop.reason().to_string();
             eprintln!("Harness could not update itself: {reason}");
-            if let State::Available { version, notes, .. } = before {
-                *lock(app) = State::Available { version, notes, failed: Some(reason.clone()) };
-            }
+            *lock(app) = stopped(version, notes, stop);
             Err(reason)
         }
+    }
+}
+
+/// Why an update stopped before it was installed.
+#[derive(Clone, Debug, PartialEq)]
+enum Stop {
+    /// The release is published but its download is not uploaded yet: trying again later may work.
+    Later(String),
+    Failed(String),
+}
+
+impl Stop {
+    fn reason(&self) -> &str {
+        match self {
+            Stop::Later(reason) | Stop::Failed(reason) => reason,
+        }
+    }
+}
+
+impl From<String> for Stop {
+    fn from(reason: String) -> Self {
+        Stop::Failed(reason)
+    }
+}
+
+/// The upgrade button's state after an update of `version` stopped: a failure is kept, so the automatic update does
+/// not try that version again; a download not uploaded yet is shown as waiting, and tried again.
+fn stopped(version: String, notes: Vec<Notes>, stop: Stop) -> State {
+    match stop {
+        Stop::Later(reason) => State::Available { version, notes, failed: None, waiting: Some(reason) },
+        Stop::Failed(reason) => State::Available { version, notes, failed: Some(reason), waiting: None },
     }
 }
 
@@ -219,11 +253,12 @@ fn running(app: &AppHandle) -> [u64; 3] {
     [v.major, v.minor, v.patch]
 }
 
-/// Installs the latest release in place of the running app, whose files stay open until it quits; returns its version.
-fn update(app: &AppHandle) -> Result<String, String> {
+/// Installs release `shown` in place of the running app, whose files stay open until it quits. By its tag, not
+/// /releases/latest: GitHub caches that for a minute, so right after a release it can still name the running version.
+fn update(app: &AppHandle, shown: &str) -> Result<(), Stop> {
     let installed = bundle()?;
-    let release = fetch_latest_release()?;
-    let version = newer_version(&release, running(app))?;
+    let release = fetch_release(shown)?;
+    let version = shown_version(&release, shown, running(app))?;
     let parent = writable_parent(&installed)?;
     let (url, size, digest) = dmg_asset(&release, version)?;
     let mut scratch = Scratch::new()?;
@@ -237,22 +272,29 @@ fn update(app: &AppHandle) -> Result<String, String> {
     let new = mount_dmg(&mut scratch, &dmg, version)?;
     verify_app(&new, version)?;
     swap_in(&new, &installed, parent, version, &mut scratch)?;
-    Ok(version.into())
+    Ok(())
 }
 
-/// The latest release, as GitHub's API describes it.
-fn fetch_latest_release() -> Result<serde_json::Value, String> {
-    let answer = curl(&["--max-time", "30", "--header", "Accept: application/vnd.github+json", LATEST])?;
-    serde_json::from_slice(&answer).map_err(|e| format!("GitHub's answer about the latest version could not be read: {e}"))
+/// Release `version`, as GitHub's API describes it.
+fn fetch_release(version: &str) -> Result<serde_json::Value, String> {
+    let answer = curl(&["--max-time", "30", "--header", "Accept: application/vnd.github+json", &release_url(version)])?;
+    serde_json::from_slice(&answer).map_err(|e| format!("GitHub's answer about version {version} could not be read: {e}"))
 }
 
-/// The release's version, without its "v", when it is newer than `running`.
-fn newer_version(release: &serde_json::Value, running: [u64; 3]) -> Result<&str, String> {
+fn release_url(version: &str) -> String {
+    format!("{RELEASE_TAGS}{version}")
+}
+
+/// The release's version, without its "v", when it is `shown` and newer than `running`.
+fn shown_version<'a>(release: &'a serde_json::Value, shown: &str, running: [u64; 3]) -> Result<&'a str, String> {
     let tag = release["tag_name"].as_str().unwrap_or_default();
     let version = tag.strip_prefix('v').unwrap_or(tag);
-    let latest = parse(version).ok_or_else(|| format!("The latest release, \"{tag}\", is not named as a version."))?;
-    if latest <= running {
-        return Err("No newer version was found.".into());
+    if version != shown {
+        return Err(format!("GitHub answered with release \"{tag}\" when asked for version {shown}."));
+    }
+    let parsed = parse(version).ok_or_else(|| format!("The release \"{tag}\" is not named as a version."))?;
+    if parsed <= running {
+        return Err(format!("Version {version} is not newer than the running one."));
     }
     Ok(version)
 }
@@ -269,18 +311,19 @@ fn writable_parent(installed: &Path) -> Result<&Path, String> {
     Ok(parent)
 }
 
-/// The URL, size and checksum of the release's Apple silicon .dmg, which must be on this project's release page.
-fn dmg_asset<'a>(release: &'a serde_json::Value, version: &str) -> Result<(&'a str, Option<u64>, Option<&'a str>), String> {
+/// The URL, size and checksum of the release's Apple silicon .dmg, which must be on this project's release page. A
+/// release without one is waited for, as its .dmg may still be uploading.
+fn dmg_asset<'a>(release: &'a serde_json::Value, version: &str) -> Result<(&'a str, Option<u64>, Option<&'a str>), Stop> {
     let asset = release["assets"]
         .as_array()
         .into_iter()
         .flatten()
         .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with("_aarch64.dmg")))
-        .ok_or_else(|| format!("Version {version} has no download for this Mac."))?;
+        .ok_or_else(|| Stop::Later(format!("The download of version {version} for this Mac is not ready yet. Try again in a minute.")))?;
     let url = asset["browser_download_url"]
         .as_str()
         .filter(|u| u.starts_with(DOWNLOADS))
-        .ok_or_else(|| format!("Version {version}'s download is not on this project's release page."))?;
+        .ok_or_else(|| Stop::Failed(format!("Version {version}'s download is not on this project's release page.")))?;
     Ok((url, asset["size"].as_u64(), asset["digest"].as_str()))
 }
 
@@ -626,28 +669,65 @@ mod tests {
     }
 
     #[test]
-    fn a_newer_release_gives_its_version_without_the_v() {
-        assert_eq!(newer_version(&release("v1.3.0", json!([])), [1, 2, 9]), Ok("1.3.0"));
-        assert_eq!(newer_version(&release("2.0.0", json!([])), [1, 9, 9]), Ok("2.0.0"));
+    fn the_release_is_fetched_by_the_version_the_button_shows() {
+        // GitHub's /releases/latest can still name 0.262.0 for a minute after 0.263.0 is published; the tag's own
+        // address names the release the button shows.
+        assert_eq!(release_url("0.263.0"), "https://api.github.com/repos/codeallthethingz/harness-harness/releases/tags/v0.263.0");
+        assert_eq!(shown_version(&release("v0.263.0", json!([])), "0.263.0", [0, 262, 0]), Ok("0.263.0"));
+    }
+
+    #[test]
+    fn a_release_tagged_without_the_v_is_the_same_version() {
+        assert_eq!(shown_version(&release("2.0.0", json!([])), "2.0.0", [1, 9, 9]), Ok("2.0.0"));
+    }
+
+    #[test]
+    fn a_release_of_another_version_is_refused() {
+        assert_eq!(
+            shown_version(&release("v0.262.0", json!([])), "0.263.0", [0, 261, 0]),
+            Err("GitHub answered with release \"v0.262.0\" when asked for version 0.263.0.".into())
+        );
+        assert_eq!(
+            shown_version(&json!({}), "0.263.0", [0, 261, 0]),
+            Err("GitHub answered with release \"\" when asked for version 0.263.0.".into())
+        );
     }
 
     #[test]
     fn the_same_or_an_older_release_is_not_newer() {
         for running in [[1, 3, 0], [1, 3, 1], [2, 0, 0]] {
-            assert_eq!(newer_version(&release("v1.3.0", json!([])), running), Err("No newer version was found.".into()));
+            assert_eq!(
+                shown_version(&release("v1.3.0", json!([])), "1.3.0", running),
+                Err("Version 1.3.0 is not newer than the running one.".into())
+            );
         }
     }
 
     #[test]
     fn a_tag_that_is_not_a_version_is_refused() {
         assert_eq!(
-            newer_version(&release("v1.3", json!([])), [0, 0, 1]),
-            Err("The latest release, \"v1.3\", is not named as a version.".into())
+            shown_version(&release("v1.3", json!([])), "1.3", [0, 0, 1]),
+            Err("The release \"v1.3\" is not named as a version.".into())
         );
-        assert_eq!(
-            newer_version(&json!({}), [0, 0, 1]),
-            Err("The latest release, \"\", is not named as a version.".into())
-        );
+    }
+
+    #[test]
+    fn a_missing_download_waits_and_a_failure_is_kept() {
+        let notes = vec![Notes { version: "1.3.0".into(), items: vec!["fix: it".into()], published: None }];
+        let waiting = stopped("1.3.0".into(), notes.clone(), Stop::Later("not yet".into()));
+        let State::Available { version, notes: kept, failed, waiting } = waiting else { panic!("not available") };
+        assert_eq!((version.as_str(), kept.len(), failed, waiting.as_deref()), ("1.3.0", 1, None, Some("not yet")));
+
+        let failure = stopped("1.3.0".into(), notes, Stop::Failed("disk full".into()));
+        let State::Available { failed, waiting, .. } = failure else { panic!("not available") };
+        assert_eq!((failed.as_deref(), waiting), (Some("disk full"), None));
+    }
+
+    #[test]
+    fn a_stop_gives_its_reason() {
+        assert_eq!(Stop::Later("not yet".into()).reason(), "not yet");
+        assert_eq!(Stop::Failed("disk full".into()).reason(), "disk full");
+        assert_eq!(Stop::from("x".to_string()), Stop::Failed("x".into()));
     }
 
     #[test]
@@ -666,7 +746,7 @@ mod tests {
 
     #[test]
     fn a_release_without_an_apple_silicon_dmg_is_refused() {
-        let no_dmg = "Version 1.3.0 has no download for this Mac.".to_string();
+        let no_dmg = Stop::Later("The download of version 1.3.0 for this Mac is not ready yet. Try again in a minute.".into());
         let x64_only = json!([{ "name": "Harness_1.3.0_x64.dmg", "browser_download_url": format!("{DOWNLOADS}x") }]);
         assert_eq!(dmg_asset(&release("v1.3.0", x64_only), "1.3.0"), Err(no_dmg.clone()));
         assert_eq!(dmg_asset(&release("v1.3.0", json!([])), "1.3.0"), Err(no_dmg.clone()));
@@ -675,7 +755,7 @@ mod tests {
 
     #[test]
     fn a_download_from_another_host_is_refused() {
-        let elsewhere = "Version 1.3.0's download is not on this project's release page.".to_string();
+        let elsewhere = Stop::Failed("Version 1.3.0's download is not on this project's release page.".into());
         let release_elsewhere = release("v1.3.0", dmg("https://example.com/Harness_1.3.0_aarch64.dmg"));
         assert_eq!(dmg_asset(&release_elsewhere, "1.3.0"), Err(elsewhere.clone()));
         let no_url = release("v1.3.0", json!([{ "name": "Harness_1.3.0_aarch64.dmg" }]));

@@ -3,6 +3,8 @@
 // shows in the console and does not stop the page.
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
 import { makeCappedFile, makePrDiff } from "./fixtures";
+import type { Entry } from "../log";
+import type { LogPage } from "../logPage";
 import type { Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 
@@ -22,6 +24,22 @@ export const TERMINAL_OUTPUT = [
 export const TERMINAL_TICK_MS = 300;
 
 const encoder = new TextEncoder();
+
+// The messages a page holds, as sessions.rs PAGE_MESSAGES.
+const PAGE_MESSAGES = 30;
+const isMessage = (e: Entry) => e.kind === "task" || e.kind === "message" || e.kind === "text";
+
+// The page of `log` that sessions.rs `transcript_log` reads, with entry indexes for byte offsets: the entries after
+// `after`, or the PAGE_MESSAGES messages before `before` or the end and the calls between them.
+export function logPage(log: Entry[], before: unknown, after: unknown): LogPage {
+  if (typeof after === "number" && after <= log.length) return { entries: log.slice(after), start: after, end: log.length, running: null, unknown: [] };
+  const end = typeof before === "number" ? Math.min(before, log.length) : log.length;
+  let start = end;
+  for (let messages = 0; start > 0 && messages < PAGE_MESSAGES; ) if (isMessage(log[--start])) messages++;
+  if (!log.slice(0, start).some(isMessage)) start = 0;
+  const page = { entries: log.slice(start, end), start, end };
+  return typeof before === "number" ? page : { ...page, running: null, unknown: [] };
+}
 
 // Sends TERMINAL_OUTPUT to `output` one chunk per tick, as a running terminal streams it.
 function streamTerminal(output: Channel<ArrayBuffer>) {
@@ -79,6 +97,13 @@ function addProjectContext(s: Scenario, a: Args) {
   return true;
 }
 
+// Puts the projects in the order `ids`, those in `below` under the agent work line, as reorder_projects does.
+function reorderProjects(s: Scenario, a: Args) {
+  const below = a.below as string[];
+  const order = (a.ids as string[]).map((id) => ({ ...s.projects.find((p) => p.id === id)!, below_line: below.includes(id) }));
+  s.projects = [...order, ...s.projects.filter((p) => p.archived)];
+}
+
 // Where the Mac keeps images added to messages; markdown.tsx shows a message's lines under it as images.
 export const ATTACHMENTS = "/Users/me/Library/Application Support/dev.harness.desktop/attachments";
 
@@ -100,8 +125,13 @@ function answers(s: Scenario): Record<string, Answer> {
     tmux_sessions: () => s.tmux,
     list_queue: (a) => s.items.filter((i) => i.project_id === a.project),
     list_all_queue: () => s.items,
-    queue_ahead: nothing,
-    queue_paused: () => false,
+    queue_ahead: (a) => {
+      const p = s.projects.find((p) => p.id === a.project);
+      return p?.below_line && !p.paused ? "below_line" : null;
+    },
+    queue_paused: (a) => !!s.projects.find((p) => p.id === a.project)?.paused,
+    set_queue_paused: (a) => void (s.projects = s.projects.map((p) => (p.id === a.project ? { ...p, paused: a.on as boolean } : p))),
+    reorder_projects: (a) => reorderProjects(s, a),
     queue_working_limit: () => [s.items.filter((i) => i.state === "working").length, 4],
     swept_pull_requests: (a) => s.prs[a.cwd as string] ?? [],
     pull_requests: (a) => s.prs[a.cwd as string] ?? [],
@@ -124,12 +154,14 @@ function answers(s: Scenario): Record<string, Answer> {
     account_usage: none,
     secret_requests: none,
     assistant_state: nothing,
+    // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.
+    agent_account_kind: (a) => s.projects.find((p) => p.id === s.items.find((i) => i.worker_pane === a.pane)?.project_id)?.account_kind ?? "claude",
     list_claude_accounts: () => s.accounts,
     list_paused_claude_accounts: none,
     list_claude_account_thresholds: () => thresholds(s, switchAt),
     set_claude_account_threshold: (a) => void switchAt.set(a.name as string, Math.min(100, Math.max(1, a.percent as number))),
     pending_plugins: none,
-    transcript_log: (a) => s.logs[a.transcript as string] ?? [],
+    transcript_log: (a) => logPage(s.logs[a.transcript as string] ?? [], a.before, a.after),
     session_artifacts: none,
     pane_dialog: nothing,
     pane_prompting: () => false,

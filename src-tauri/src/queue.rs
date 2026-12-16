@@ -144,7 +144,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
     let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None };
     let (text, md, model) = match kind {
         "conflict" => (
-            prs_text(std::slice::from_ref(&pr)),
+            CONFLICT_TITLE.to_string(),
             conflict_brief(std::slice::from_ref(&pr)),
             // Opus, not sonnet: a conflict is resolved by reading what both sides meant.
             "opus",
@@ -157,6 +157,8 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
         "deklonk" => (format!("Run /harness:deklonk on pull request #{number}: {title}"), deklonk_brief(number, title, branch), "opus"),
         _ => return Err(format!("No item is added for {kind}.")),
     };
+    // Only a conflict item lists its pull requests apart from its title; the others describe themselves in their text.
+    let description = if kind == "conflict" { prs_description(std::slice::from_ref(&pr)) } else { text.clone() };
     // A change is follow-up work in the user's words, and a deklonk item needs a model picked for the code it cleans, so a
     // triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and are queued as written.
     // A deklonk the user asked for runs Harness's brief on Opus as written.
@@ -180,7 +182,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
         if let Some(waiting) = waiting(&items, kind, folder) {
             let prs = [waiting.merged_prs.as_slice(), std::slice::from_ref(&pr)].concat();
             // False when its worker started in between: then the pull request gets an item of its own below.
-            if db::update_merged_item(c, waiting.id, &prs_text(&prs), &prs)? {
+            if db::update_merged_item(c, waiting.id, CONFLICT_TITLE, &prs_description(&prs), &prs)? {
                 return Ok(Ok(Some((waiting.id, conflict_brief(&prs)))));
             }
         }
@@ -190,6 +192,7 @@ fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, 
             position: at,
             kind,
             text: &text,
+            description: &description,
             model,
             branch: Some(branch),
             worktree: None,
@@ -260,12 +263,15 @@ fn waiting<'a>(items: &'a [QueueItem], kind: &str, folder: &str) -> Option<&'a Q
     })
 }
 
-/// The text of a `conflict` item resolving the conflicts of `prs`.
-fn prs_text(prs: &[db::MergedPr]) -> String {
+/// The title of every `conflict` item, whatever pull requests it covers.
+const CONFLICT_TITLE: &str = "Resolve conflicts";
+
+/// The description of a `conflict` item resolving the conflicts of `prs`: their numbers and titles on one line.
+fn prs_description(prs: &[db::MergedPr]) -> String {
     match prs {
-        [pr] => format!("Resolve the conflicts of pull request #{}: {}", pr.number, pr.title),
+        [pr] => format!("Pull request #{}: {}", pr.number, pr.title),
         _ => format!(
-            "Resolve the conflicts of pull requests {}: {}",
+            "Pull requests {}: {}",
             prs.iter().map(|p| format!("#{}", p.number)).collect::<Vec<_>>().join(", "),
             prs.iter().map(|p| p.title.as_str()).collect::<Vec<_>>().join("; ")
         ),
@@ -402,12 +408,13 @@ pub(crate) fn busy_branches<'a>(items: &'a [QueueItem], project: &str) -> Vec<&'
 }
 
 /// Whether pull request `pr` (as `git::pull_requests` lists it) is ready to merge: open, checks passed (or the repository has
-/// none), not a draft, no conflict with the default branch, and its branch not in `busy` (`busy_branches`).
+/// none), not a draft, no conflict with the default branch, no review still asked of someone but the `gh` user (`awaitingReview`), and its branch not in `busy` (`busy_branches`).
 pub(crate) fn ready_to_merge(pr: &Value, busy: &[&str]) -> bool {
     pr["state"] != "MERGED"
         && matches!(pr["checks"]["state"].as_str(), Some("passed" | "none"))
         && pr["isDraft"] != true
         && pr["mergeable"] != "CONFLICTING"
+        && pr["awaitingReview"] != true
         && !pr["headRefName"].as_str().is_some_and(|b| busy.contains(&b))
 }
 
@@ -451,7 +458,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         match item.worker_pane.as_deref() {
             Some(pane) if crate::agent::is_json(pane) => {
                 if let Ok(asked) = with_db(&db, |c| crate::agent::waiting(c, pane)) {
-                    item.agent_asking = asked.is_some();
+                    item.agent_asking = json_asking(item.agent_asking, item.agent_asked.is_some(), asked.is_some());
                     item.agent_asked = asked;
                 }
             }
@@ -461,7 +468,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         let stop = crate::usage::stop_failure(&usage, &dir, s);
         let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
         let stopped = item.state == "working"
-            && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || crate::usage::turn_ended(&usage, &dir, s));
+            && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || turn_stopped(&usage, &dir, s));
         item.agent_blocked = sessions::blocked_reason(item.agent_asking, stop.as_deref(), moves, stopped);
     }
     Ok(items)
@@ -487,11 +494,24 @@ fn triage_rules(body: &str, personas: &[&personas::Persona], contexts: &str, pro
     rules
 }
 
+/// Whether an agent without a terminal waits for the user: it has an open request (`pending`), or its reply ends in a
+/// question written as text. The transcript's `asking` is also true for an AskUserQuestion (`transcript_asked`), which
+/// this agent answers through its requests, so that one counts only as a request.
+fn json_asking(transcript_asking: bool, transcript_asked: bool, pending: bool) -> bool {
+    pending || (transcript_asking && !transcript_asked)
+}
+
 /// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)
 /// before it wrote its report, and it is neither `asking` nor `working` (waiting on its own background task). A failed
 /// command does not end a turn, so only the end of the whole turn counts.
 fn has_stopped(working: bool, asking: bool, reported: bool, turn_ended: impl FnOnce() -> bool) -> bool {
     !working && !asking && !reported && turn_ended()
+}
+
+/// Whether session `s`'s turn ended (`usage::turn_ended`, with its transcript in `records`) on a prompt Harness wrote.
+/// A turn that answers a message the user typed is a reply, not a stop.
+fn turn_stopped(usage: &Path, records: &Path, s: &str) -> bool {
+    crate::usage::turn_ended(usage, records, s) && !sessions::user_prompted_last(&records.join(format!("{s}.jsonl")))
 }
 
 /// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread.
@@ -507,7 +527,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let me = with_db(&db, |c| personas::role(c, personas::TRIAGER))?;
     let home_dir = home(app)?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let login = accounts::login(&db, &account)?;
     let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
@@ -529,6 +549,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "model_reason": { "type": "string" },
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
+            "automerge": { "type": "boolean" },
+            "automerge_reason": { "type": "string" },
             "clarify": {
                 "type": "array",
                 "items": {
@@ -552,7 +574,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
                 },
             },
         },
-        "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category"],
+        "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category", "automerge", "automerge_reason"],
         "additionalProperties": false,
     });
 
@@ -668,13 +690,15 @@ fn message(app: &AppHandle, item: &QueueItem) -> String {
     }
     let current = || {
         format!(
-            "The current brief:\n\nDescription: {}\nPersona: {}\nModel: {} ({})\nSize: {}\nCategory: {}\n\n{}\n",
+            "The current brief:\n\nDescription: {}\nPersona: {}\nModel: {} ({})\nSize: {}\nCategory: {}\nAuto-merge: {} ({})\n\n{}\n",
             item.description.as_deref().unwrap_or_default(),
             item.persona.as_deref().filter(|p| !p.is_empty()).unwrap_or("none"),
             item.model.as_deref().unwrap_or_default(),
             item.model_reason.as_deref().unwrap_or_default(),
             item.size.as_deref().unwrap_or_default(),
             item.category.as_deref().unwrap_or_default(),
+            if item.automerge { "yes" } else { "no" },
+            item.automerge_reason.as_deref().unwrap_or_default(),
             brief(app, item.id).trim(),
         )
     };
@@ -723,6 +747,8 @@ fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout: &[u8], std
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
+        automerge: b["automerge"].as_bool().unwrap_or(false),
+        automerge_reason: &text("automerge_reason"),
         clarify: &sessions::Ask::list(&b["clarify"]),
     };
     let db = app.state::<Db>();
@@ -880,6 +906,19 @@ pub fn set_paused(c: &rusqlite::Connection, project: &str, on: bool) -> Result<(
     db::set_setting(c, QUEUE_PAUSED, &serde_json::to_string(&list).map_err(|e| e.to_string())?)
 }
 
+/// The ids of the projects below the agent work line (`db::AGENT_LINE_BELOW`): none of their items start.
+pub fn below_line(c: &rusqlite::Connection) -> Result<Vec<String>, String> {
+    let saved = db::get_setting(c, db::AGENT_LINE_BELOW)?;
+    Ok(saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()?.unwrap_or_default())
+}
+
+/// The ids of the projects in `projects` (in the order of the left-hand list) that get agents: those above the agent
+/// work line whose queue is not paused.
+pub fn agent_projects(c: &rusqlite::Connection, projects: &[db::Project]) -> Result<Vec<String>, String> {
+    let (stopped, below) = (paused(c)?, below_line(c)?);
+    Ok(projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p) && !below.contains(p)).collect())
+}
+
 /// The setting that, before each project had its own Work in Progress Limit, capped how many queue items of all
 /// projects were worked on at a time; a project with no saved limit still starts from it.
 const WORKING_LIMIT: &str = "queue_working_limit";
@@ -892,6 +931,11 @@ pub fn working_limit(c: &rusqlite::Connection, project: &str, max: usize) -> Res
         None => db::get_setting(c, WORKING_LIMIT)?,
     };
     Ok(saved.and_then(|v| v.parse().ok()).map_or(max, |n: usize| n.min(max)))
+}
+
+/// Each project's `working_limit` among `ids`, by id.
+fn working_limits<'a>(c: &rusqlite::Connection, ids: &'a [String], max: usize) -> Result<HashMap<&'a str, usize>, String> {
+    ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, max)?))).collect()
 }
 
 /// Saves project `project`'s limit, clamped to `max`; 0 starts none of its items.
@@ -917,16 +961,17 @@ fn night() -> bool {
     !unsafe { libc::localtime_r(&t, &mut tm) }.is_null() && (NIGHT_START..NIGHT_END).contains(&tm.tm_hour)
 }
 
-/// Which queued items start now, given every item (each project's in queue order), the projects in the order of the
-/// left-hand list, and the limits on workers. Only the first project with an item that `holds` and the project directly
-/// below it in `projects` (whether or not it has items) start any, until every such item of the first has left its
-/// queue: spare places do not pass to a project lower than those two. An item starts only while fewer than `total`
-/// items of all projects work and fewer than `limit` of its project's own (its Work in Progress Limit) do. The first project's items take free places
-/// before the second's. Within each, the items are walked in the user's order and every free place is used: a queued item starts when it is not paused and
-/// changes no part of a file that a running item or one started in this pass does; one that cannot is passed over. A
-/// draft (`triaging`) or held (`hold`) item stops every item below it; others, paused ones included, do not. An overnight item takes no place
-/// in the order until it runs: when `night` is true and no project has an item that holds, the first overnight queued
-/// item (project order, then queue order) starts instead. Also returns that first project and its count of items that hold.
+/// Which queued items start now, given every item (each project's in queue order), the projects that get agents (above
+/// the agent work line and not paused, `agent_projects`) in the order of the left-hand list, and the limits on workers.
+/// The projects take free places in that order: the first project's items first, and the places it cannot use pass to
+/// the next, and so on down the list. An item starts only while fewer than `total` items of all projects work and fewer
+/// than `limit` of its project's own (its Work in Progress Limit) do. Within each project, the items are walked in the
+/// user's order and every free place is used: a queued item starts when it is not paused and changes no part of a file
+/// that a running item or one started in this pass does; one that cannot is passed over. A draft (`triaging`) or held
+/// (`hold`) item stops every item of its project below it; others, paused ones included, do not. An overnight item takes
+/// no place in the order until it runs: when `night` is true and no project has an item that holds, the first overnight
+/// queued item (project order, then queue order) starts instead. Also returns the first project with an item that
+/// holds, and its count of such items.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
 /// count them if memory runs short. `files` gives the file lines of an item's brief (`same_part`).
 pub fn to_start(
@@ -939,16 +984,19 @@ pub fn to_start(
 ) -> (Vec<i64>, Option<(String, usize)>) {
     let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
     let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files);
-    let Some(first) = projects.iter().find(|p| items.iter().any(|i| &i.project_id == *p && holds(i))) else {
+    let Some(first) = projects.iter().find(|p| holding_count(items, p) > 0) else {
         return (pick_overnight_item(projects, items, night, &can_start), None);
     };
-    let count = items.iter().filter(|i| &i.project_id == first && holds(i)).count();
-    let at = projects.iter().position(|p| p == first).unwrap_or(0);
     let mut picked: Vec<&QueueItem> = Vec::new();
-    for project in projects.iter().skip(at).take(2) {
+    for project in projects {
         pick_project_items(items.iter().filter(|i| &i.project_id == project), &mut picked, &can_start);
     }
-    (picked.iter().map(|i| i.id).collect(), Some((first.clone(), count)))
+    (picked.iter().map(|i| i.id).collect(), Some((first.clone(), holding_count(items, first))))
+}
+
+/// How many of project `project`'s items `holds`.
+fn holding_count(items: &[QueueItem], project: &str) -> usize {
+    items.iter().filter(|i| i.project_id == project && holds(i)).count()
 }
 
 /// Whether queued item `i` may start in `to_start` beside the `busy` and `picked` items: fewer than `total` of them
@@ -989,22 +1037,43 @@ fn pick_project_items<'a>(items: impl Iterator<Item = &'a QueueItem>, picked: &m
     }
 }
 
-/// For project `project`'s column: the project ahead of it whose queue must empty first, with its count of items left
-/// in that queue, when nothing of this project runs and it has items waiting to start.
-pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<(String, usize)>, String> {
-    with_db(&app.state::<Db>(), |c| project_ahead(c, project))
+/// Why project `project`'s queued items do not start, for its column.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ahead {
+    /// The project above it whose queue takes the agents first, and that project's count of items left in its queue.
+    Waits(String, usize),
+    /// It is below the agent work line: none of its items start.
+    BelowLine,
 }
 
-/// `ahead`, read from the database `c`.
-pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str) -> Result<Option<(String, usize)>, String> {
-    let projects = db::list_projects(c, false)?;
-    let items = db::all_queue_items(c)?;
-    let stopped = paused(c)?;
-    if stopped.iter().any(|p| p == project) || !waits_to_start(&items, project) {
+/// For project `project`'s column: why its queued items do not start, if a project ahead of it or the agent work line
+/// is the reason (`project_ahead`).
+pub fn ahead(app: &AppHandle, project: &str) -> Result<Option<Ahead>, String> {
+    with_db(&app.state::<Db>(), |c| project_ahead(c, project, &|id| files(app, id)))
+}
+
+/// `ahead`, read from the database `c`: `BelowLine` for a project below the agent work line; for one above it that has
+/// items queued, none running and none that `to_start` would start now, the first project above it with items.
+/// Nothing for a paused project, whose column says so. `files` gives the file lines of an item's brief.
+pub(crate) fn project_ahead(c: &rusqlite::Connection, project: &str, files: &dyn Fn(i64) -> Vec<String>) -> Result<Option<Ahead>, String> {
+    if paused(c)?.iter().any(|p| p == project) {
         return Ok(None);
     }
-    let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
-    Ok(holding_project(&ids, &items, project).and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| (p.name, n))))
+    if below_line(c)?.iter().any(|p| p == project) {
+        return Ok(Some(Ahead::BelowLine));
+    }
+    let projects = db::list_projects(c, false)?;
+    let items = db::all_queue_items(c)?;
+    if !waits_to_start(&items, project) {
+        return Ok(None);
+    }
+    let ids = agent_projects(c, &projects)?;
+    let total = agents_at_once(c)?;
+    let limits = working_limits(c, &ids, total)?;
+    let limit = |p: &str| limits.get(p).copied().unwrap_or(total);
+    let holder = holding_project(&ids, &items, project, &limit, total, files);
+    Ok(holder.and_then(|(id, n)| projects.into_iter().find(|p| p.id == id).map(|p| Ahead::Waits(p.name, n))))
 }
 
 /// Whether project `project` has items queued in `items` and none working.
@@ -1013,13 +1082,16 @@ fn waits_to_start(items: &[QueueItem], project: &str) -> bool {
     !items.iter().filter(mine).any(|i| i.state == "working") && items.iter().filter(mine).any(|i| i.state == "queued")
 }
 
-/// The id of the project in `ids` (the unpaused projects, in order) whose queue must empty before project `project`'s
-/// starts, with its count of items left (`to_start`): the first one with items, unless that is `project` itself.
-fn holding_project(ids: &[String], items: &[QueueItem], project: &str) -> Option<(String, usize)> {
-    let (first, n) = to_start(ids, items, &|_| usize::MAX, usize::MAX, false, &|_| Vec::new()).1?;
-    // The project directly below the first one with items is not waiting for it: the two share the workers.
-    let below = ids.iter().position(|p| *p == first).and_then(|at| ids.get(at + 1));
-    (first != project && !below.is_some_and(|p| p == project)).then_some((first, n))
+/// The id of the project in `ids` (the projects that get agents, in order) that project `project` waits for, with its
+/// count of items left: when `to_start` with these limits would start none of `project`'s items, the first project
+/// above it that has items that hold. Nothing when one of its items would start, or no project above it has items.
+fn holding_project(ids: &[String], items: &[QueueItem], project: &str, limit: &dyn Fn(&str) -> usize, total: usize, files: &dyn Fn(i64) -> Vec<String>) -> Option<(String, usize)> {
+    let picked = to_start(ids, items, limit, total, false, files).0;
+    if items.iter().any(|i| i.project_id == project && picked.contains(&i.id)) {
+        return None;
+    }
+    let above = &ids[..ids.iter().position(|p| p == project)?];
+    above.iter().find(|p| holding_count(items, p) > 0).map(|p| (p.clone(), holding_count(items, p)))
 }
 
 /// Wakes `watch` at once rather than at its next tick.
@@ -1090,12 +1162,12 @@ fn step(app: &AppHandle) -> Result<(), String> {
     if let Err(e) = deliver_messages(app, &live) {
         eprintln!("queue: could not post the messages left for conversations: {e}");
     }
-    // Paused projects neither start items nor hold lower ones back; their running workers still count toward the limit.
-    let stopped = with_db(&db, paused)?;
-    let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).filter(|p| !stopped.contains(p)).collect();
+    // Paused projects and those below the agent work line neither start items nor hold lower ones back; their running
+    // workers still count toward the limit.
+    let ids = with_db(&db, |c| agent_projects(c, &projects))?;
     let items = with_db(&db, db::all_queue_items)?;
     let total = with_db(&db, agents_at_once)?;
-    let limits: HashMap<&str, usize> = with_db(&db, |c| ids.iter().map(|p| Ok((p.as_str(), working_limit(c, p, total)?))).collect())?;
+    let limits = with_db(&db, |c| working_limits(c, &ids, total))?;
     let forced: Vec<i64> = {
         let mut f = FORCED.lock().unwrap_or_else(|e| e.into_inner());
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
@@ -1817,7 +1889,7 @@ fn own_trees(app: &AppHandle, item: &QueueItem, folder: &str) -> Result<Vec<db::
         let trees = with_db(&db, |c| db::pr_worktrees(c, folder, pr.number, &pr.branch, item.id))?;
         pr.worktree = trees.into_iter().find(|w| crate::git::on_branch(Path::new(w), &pr.branch));
     }
-    with_db(&db, |c| db::update_merged_item(c, item.id, &item.text, &prs))?;
+    with_db(&db, |c| db::update_merged_item(c, item.id, &item.text, item.description.as_deref().unwrap_or(&item.text), &prs))?;
     std::fs::write(brief_path(app, item.id)?, conflict_brief(&prs)).map_err(|e| format!("Could not save the ticket: {e}"))?;
     Ok(prs)
 }
@@ -2146,7 +2218,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
 
 /// The account the agent in `pane` (a tmux pane or a `json:` agent) runs on, the main login when none was given;
 /// None when its tmux pane is gone.
-fn pane_account(pane: &str) -> Option<String> {
+pub(crate) fn pane_account(pane: &str) -> Option<String> {
     let current = if crate::agent::is_json(pane) { crate::agent::account(pane) } else { tmux::account(&tmux::pane_session(pane)?) };
     Some(current.unwrap_or_else(|| accounts::MAIN.into()))
 }
@@ -2619,7 +2691,7 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let login = accounts::login(&db, &account)?;
     let name = name_agent(&db, id)?;
 
@@ -2790,7 +2862,7 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         Err(no) => return Ok((false, no.into())),
     };
     let db = app.state::<Db>();
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
     let home_dir = home(app)?;

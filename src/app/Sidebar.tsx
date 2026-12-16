@@ -11,7 +11,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import type { Adds, Mutate, Setter } from "./types";
 import type { Open, useQueueState } from "./useQueueState";
 import type { usePhoneDrawers } from "./usePhoneDrawers";
-import type { useProjectDrag } from "./useProjectDrag";
+import { AGENT_LINE, type useProjectDrag } from "./useProjectDrag";
 import type { useWaiting } from "./useWaiting";
 import type { useSessions } from "./useSessions";
 
@@ -28,11 +28,24 @@ function accountTag(project: Project): [string, string] | null {
   const provider = project.account_kind === "deepseek" ? "DeepSeek" : "Claude";
   return [project.account, `On the ${provider} account ${project.account}`];
 }
+// The agent work line among the projects: only those above it get agents. It drags like a project's name.
+function AgentLine({ dragClass }: { dragClass: string | undefined }) {
+  return (
+    <li
+      className={dragClass ? `agent-line ${dragClass}` : "agent-line"}
+      data-id={AGENT_LINE}
+      title="Only the projects above this line get agents. Drag it, or drag a project across it."
+    >
+      <span className="agent-line-label">agent work line</span>
+    </li>
+  );
+}
+
 export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -58,6 +71,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   dragged: PD["dragged"];
   dropProject: PD["dropProject"];
   dragClass: PD["dragClass"];
+  entries: PD["entries"];
   active: Project[];
   archived: Project[];
   // The ids of projects with a command running, and the command; their controls are disabled until it ends.
@@ -72,7 +86,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   setSelectedId: Setter<string | null>;
   view: View | null;
   setView: Setter<View | null>;
-  restoreView: (id: string, over?: boolean) => void;
+  restoreView: (id: string) => void;
   viewLoading: MutableRefObject<string | null>;
   briefId: Q["briefId"];
   setBriefId: Q["setBriefId"];
@@ -84,6 +98,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   endWorker: Q["endWorker"];
   renameWorker: Q["renameWorker"];
   onPrs: (cwd: string, prs: PullRequest[]) => void;
+  prHere: W["prHere"];
   cloudNote: { id: string; message: string; error?: true } | null;
   setDialog: Setter<Open["dialog"]>;
   adds: Adds;
@@ -155,7 +170,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           inert={setupLocked}
           // Pointer events, not HTML drag and drop: Tauri's window takes drag events for dropped files.
           onPointerDown={(e) => {
-            const li = (e.target as Element).closest(".row-main .name")?.closest("li.row[data-id]");
+            const target = e.target as Element;
+            const li = target.closest(".row-main .name")?.closest("li.row[data-id]") ?? target.closest("li.agent-line");
             if (e.button !== 0 || !li || chatFocus) return;
             const start: NonNullable<typeof dragStart.current> = { id: li.getAttribute("data-id")!, y: e.clientY };
             const list = e.currentTarget;
@@ -191,91 +207,97 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
             if (dragStart.current?.live) (e.preventDefault(), e.stopPropagation());
           }}
         >
-          {active.map((p, i) => (chatFocus && !chatFocus.projects.includes(p.id) ? null : (
-            <ProjectRow
-              key={p.id}
-              dragClass={dragClass(i)}
-              project={p}
-              selected={p.id === context?.id}
-              rows={projectRows(p)}
-              waiting={waiting(p)}
-              unread={unread(p)}
-              onSelect={() => {
-                // Selecting another project replaces the old one's page, brief and terminal with its own last view.
-                if (p.id === selectedId) return;
-                const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
-                setSelectedId(p.id);
-                if (target === null) {
-                  setView(null);
-                  restoreView(p.id);
-                  return;
-                }
-                // Not the project's last view: a restore still loading would replace the target.
-                viewLoading.current = null;
-                if (typeof target === "number") {
-                  // The selection change closes the brief unless it is the next one.
-                  briefNext.current = target;
-                  setBriefId(target);
+          {entries.map((id, i) => {
+            if (id === AGENT_LINE)
+              return chatFocus ? null : <AgentLine key={id} dragClass={dragClass(i)} />;
+            const p = active.find((p) => p.id === id)!;
+            return chatFocus && !chatFocus.projects.includes(p.id) ? null : (
+              <ProjectRow
+                key={p.id}
+                dragClass={dragClass(i)}
+                project={p}
+                selected={p.id === context?.id}
+                rows={projectRows(p)}
+                waiting={waiting(p)}
+                unread={unread(p)}
+                onSelect={() => {
+                  // Selecting another project replaces the old one's page, brief and terminal with its own last view.
+                  if (p.id === selectedId) return;
+                  const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
+                  setSelectedId(p.id);
+                  if (target === null) {
+                    setView(null);
+                    restoreView(p.id);
+                    return;
+                  }
+                  // Not the project's last view: a restore still loading would replace the target.
+                  viewLoading.current = null;
+                  if (typeof target === "number") {
+                    // The selection change closes the brief unless it is the next one.
+                    briefNext.current = target;
+                    setBriefId(target);
+                    setShowBrief(false);
+                    setView(null);
+                  } else {
+                    setView(target);
+                    if (target.pr === undefined) focusMessageBox();
+                  }
+                  closeNav();
+                }}
+                view={p.id === selectedId ? view : null}
+                onPrs={onPrs}
+                prHere={(cwd, pr) => prHere(p.id, cwd, pr)}
+                note={cloudNote?.id === p.id ? cloudNote : null}
+                workers={p.id === context?.id ? workerRows : undefined}
+                agentCount={agentCounts.get(p.id) ?? 0}
+                openWorker={briefId}
+                onEndWorker={endWorker}
+                onRenameWorker={renameWorker}
+                onWorker={(id) => {
+                  setBriefId(id);
                   setShowBrief(false);
-                  setView(null);
-                } else {
-                  setView(target);
-                  if (target.pr === undefined) focusMessageBox();
-                }
-                closeNav();
-              }}
-              view={p.id === selectedId ? view : null}
-              onPrs={onPrs}
-              note={cloudNote?.id === p.id ? cloudNote : null}
-              workers={p.id === context?.id ? workerRows : undefined}
-              agentCount={agentCounts.get(p.id) ?? 0}
-              openWorker={briefId}
-              onEndWorker={endWorker}
-              onRenameWorker={renameWorker}
-              onWorker={(id) => {
-                setBriefId(id);
-                setShowBrief(false);
-                closeNav();
-              }}
-              onView={(v) => {
-                setSelectedId(p.id);
-                setView(v);
-                closeNav();
-              }}
-              onRename={(name) => mutate("rename_project", { id: p.id, name })}
-              onArchive={async () => {
-                setDialog({ kind: "archive", id: p.id });
-                return null;
-              }}
-              onDelete={() => setDialog({ kind: "delete", id: p.id })}
-              {...adds(p)}
-              onRemoveProjectContext={(path) => removePath(p, path)}
-              onAddFile={() => setDialog({ kind: "file", id: p.id })}
-              onRemoveFile={async (path) => {
-                try {
-                  await invoke("remove_important_file", { id: p.id, path });
-                  await load();
+                  closeNav();
+                }}
+                onView={(v) => {
+                  setSelectedId(p.id);
+                  setView(v);
+                  closeNav();
+                }}
+                onRename={(name) => mutate("rename_project", { id: p.id, name })}
+                onArchive={async () => {
+                  setDialog({ kind: "archive", id: p.id });
                   return null;
-                } catch (e) {
-                  return String(e);
-                }
-              }}
-              onSettings={() => setDialog({ kind: "settings", id: p.id })}
-              onMetrics={() => {
-                if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };
-                setSelectedId(p.id);
-                setView({ session: view?.session ?? "project", metrics: true });
-                closeNav();
-              }}
-              worktreePrsOnly={relevantPrsOnly}
-              sessionsFetches={sessionsFetches}
-              sessionsBusy={sessionsBusy}
-              busy={busyProjects.has(p.id)}
-              onToggleAutomatic={() => toggleAutomatic(p)}
-              productionQuality={p.production}
-              accountTag={accountTag(p)}
-            />
-          )))}
+                }}
+                onDelete={() => setDialog({ kind: "delete", id: p.id })}
+                {...adds(p)}
+                onRemoveProjectContext={(path) => removePath(p, path)}
+                onAddFile={() => setDialog({ kind: "file", id: p.id })}
+                onRemoveFile={async (path) => {
+                  try {
+                    await invoke("remove_important_file", { id: p.id, path });
+                    await load();
+                    return null;
+                  } catch (e) {
+                    return String(e);
+                  }
+                }}
+                onSettings={() => setDialog({ kind: "settings", id: p.id })}
+                onMetrics={() => {
+                  if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };
+                  setSelectedId(p.id);
+                  setView({ session: view?.session ?? "project", metrics: true });
+                  closeNav();
+                }}
+                worktreePrsOnly={relevantPrsOnly}
+                sessionsFetches={sessionsFetches}
+                sessionsBusy={sessionsBusy}
+                busy={busyProjects.has(p.id)}
+                onToggleAutomatic={() => toggleAutomatic(p)}
+                productionQuality={p.production}
+                accountTag={accountTag(p)}
+              />
+            );
+          })}
         </ul>
         <section className="archived" inert={setupLocked}>
           <div className="archived-head">

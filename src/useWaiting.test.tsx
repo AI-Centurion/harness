@@ -1,11 +1,11 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
-import { useWaiting } from "./app/useWaiting";
+import { UNOPENED, useWaiting } from "./app/useWaiting";
 import { itemRank } from "./queue";
 import type { Project, QueueItem } from "./util";
 
-const project = { id: "p" } as Project;
+const project = { id: "p", project_contexts: [] } as unknown as Project;
 const item = (id: number, state: QueueItem["state"]) => ({ id, project_id: "p", state }) as QueueItem;
 
 let stored: Record<string, number>;
@@ -29,7 +29,7 @@ test("only proposed and clarify items have a rank", () => {
 
 const mount = (items: QueueItem[], briefId: number | null = null) =>
   renderHook((p: { items: QueueItem[]; briefId: number | null }) =>
-    useWaiting({ projectRows: () => [], selectedId: null, swept: {}, allQueue: p.items, workers: [], active: [project], briefId: p.briefId, view: null }),
+    useWaiting({ projects: [project], projectRows: () => [], selectedId: null, swept: {}, allQueue: p.items, workers: [], active: [project], briefId: p.briefId, view: null }),
   { initialProps: { items, briefId } });
 
 test("a new proposed item is unread, a queued or review item is not", async () => {
@@ -55,4 +55,25 @@ test("clarify, then queued, then clarify turns the item blue again", async () =>
   expect(result.current.unread(project).size).toBe(0);
   rerender({ items: [item(1, "clarify")], briefId: null });
   await waitFor(() => expect(result.current.unread(project).size).toBe(1));
+});
+
+test("an unread item that leaves Clarify stays blue until it is opened", async () => {
+  const { result, rerender } = mount([item(1, "clarify")]);
+  await waitFor(() => expect(result.current.unread(project).size).toBe(1));
+  rerender({ items: [item(1, "queued")], briefId: null });
+  await waitFor(() => expect(stored["q\n1"]).toBe(UNOPENED));
+  expect([...result.current.unread(project)]).toEqual(["q\n1"]);
+  rerender({ items: [item(1, "clarify")], briefId: null });
+  rerender({ items: [item(1, "queued")], briefId: null });
+  expect([...result.current.unread(project)]).toEqual(["q\n1"]);
+  rerender({ items: [item(1, "queued")], briefId: 1 });
+  await waitFor(() => expect(stored["q\n1"]).toBe(0));
+  expect(result.current.unread(project).size).toBe(0);
+});
+
+test("a key stored as unopened is blue after a restart, whatever its rank", async () => {
+  stored = { "q\n1": UNOPENED };
+  const { result } = mount([item(1, "queued")]);
+  await waitFor(() => expect([...result.current.unread(project)]).toEqual(["q\n1"]));
+  expect(stored["q\n1"]).toBe(UNOPENED);
 });

@@ -202,8 +202,9 @@ fn a_check_that_fails_fails_eligible() {
     let prs = prs_from(HashMap::new());
     assert_eq!(night(&db, &usage_with(&[], 1000), &prs).eligible(&read(&db, &id)).unwrap_err(), "GitHub did not answer.");
     let id = project(&db, "p");
+    set(&db, &db::automatic_key(&id), "1");
     let p = read(&db, &id);
-    set(&db, "claude_account_kinds", "not json");
+    set(&db, "claude_accounts", "not json");
     assert!(night(&db, &usage_with(&[], 1000), &no_prs).eligible(&p).is_err());
 }
 

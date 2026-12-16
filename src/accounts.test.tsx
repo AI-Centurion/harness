@@ -68,12 +68,12 @@ test("before the thresholds are listed, each account shows the default of 95", a
   expect(threshold("Main login").value).toBe("95");
 });
 
-test("a DeepSeek account is marked for queue workers only and has no pause button", async () => {
+test("a DeepSeek account is marked DeepSeek and pauses like a Claude account", async () => {
   render(<ClaudeAccounts />);
   await screen.findByText("deepseek");
-  expect(screen.getByText("(DeepSeek: queue workers only)")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Resume work" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /Pause deepseek|Resume deepseek/ })).toBeNull();
+  expect(screen.getByText("(DeepSeek)")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Pause deepseek" }));
+  await waitFor(() => expect(calls("set_claude_account_paused")).toEqual([{ name: "deepseek", paused: true }]));
 });
 
 test("removing a DeepSeek account asks about its API key, a Claude account about its token", async () => {
@@ -88,7 +88,7 @@ test("removing a DeepSeek account asks about its API key, a Claude account about
 test("the form adds a Claude account with a token by default", async () => {
   render(<ClaudeAccounts />);
   await screen.findByText("deepseek");
-  expect(screen.queryByText(/Runs queue workers only/)).toBeNull();
+  expect(screen.queryByText(/Runs on DeepSeek's models/)).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Account name" }), { target: { value: "home" } });
   (screen.getByLabelText("Token") as HTMLInputElement).value = "tok";
   fireEvent.click(screen.getByRole("button", { name: "Add account" }));
@@ -99,7 +99,7 @@ test("choosing DeepSeek asks for an API key, says what the account is for, and s
   render(<ClaudeAccounts />);
   await screen.findByText("deepseek");
   fireEvent.change(screen.getByRole("combobox", { name: "Account kind" }), { target: { value: "deepseek" } });
-  expect(screen.getByText(/Runs queue workers only, on DeepSeek's models\. Automatic never picks it, and its model cannot read images\./)).toBeTruthy();
+  expect(screen.getByText("Runs on DeepSeek's models. Its main model can't read images, so image attachments are turned off in sessions on it.")).toBeTruthy();
   expect(screen.queryByLabelText("Token")).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Account name" }), { target: { value: "ds2" } });
   const key = screen.getByLabelText("API key") as HTMLInputElement;

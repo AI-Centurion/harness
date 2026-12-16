@@ -18,6 +18,8 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   account: null,
   account_kind: "claude",
   automatic: false,
+  paused: false,
+  below_line: false,
   production: false,
   dependabot_prs: false,
   dependabot_overrides: {},
@@ -60,6 +62,8 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   persona: null,
   model: null,
   model_reason: null,
+  automerge: false,
+  automerge_reason: null,
   size: null,
   overlaps: [],
   note: null,
@@ -115,10 +119,18 @@ export const makePr = (number: number, over: Partial<PullRequest> = {}): PullReq
   ...over,
 });
 
+// Forty steps of a worker's reading, each its text and a Read call: with them its log runs past the 30 messages a
+// log opens on, so scrolling it up loads the rest.
+const readingSteps: Entry[] = Array.from({ length: 40 }, (_, i): Entry[] => [
+  { key: `step${i}:0`, time: `2026-12-01T10:${String(i).padStart(2, "0")}:01Z`, kind: "text", text: `Step ${i + 1}: reading part ${i + 1} of Settings.` },
+  { key: `read${i}:0`, time: `2026-12-01T10:${String(i).padStart(2, "0")}:02Z`, kind: "tool", name: "Read", arg: `src/settings/part${i + 1}.tsx`, result: "ok" },
+]).flat();
+
 // A worker's log (sessions.rs `transcript_log`) through a compaction: the turns before it stay, with a divider where
 // Claude Code compacted the conversation and the agent went on from a summary of them.
 export const compactedLog: Entry[] = [
   { key: "task:0", time: "2026-12-01T10:00:00Z", kind: "task", text: "Add a dark mode switch to Settings", auto: true },
+  ...readingSteps,
   { key: "s1:0", time: "2026-12-01T10:00:05Z", kind: "text", text: "Reading how Settings stores its options." },
   { key: "r1:0", time: "2026-12-01T10:00:06Z", kind: "tool", name: "Read", arg: "src/settings.tsx" },
   { key: "s2:0", time: "2026-12-01T10:40:00Z", kind: "text", text: "The switch is in; the theme follows it on every page." },
