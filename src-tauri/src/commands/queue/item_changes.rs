@@ -87,21 +87,26 @@ pub(super) fn record_brief_edit(db: &Db, path: &Path, id: i64, brief: &str) -> R
     }
     let old = std::fs::read_to_string(path).unwrap_or_default();
     let session = uuid::Uuid::new_v4().to_string();
-    let saved = with_db(db, |c| {
-        let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
-        if !db::edit_queue_brief(&tx, id, &session)? {
-            return Ok(false);
-        }
-        save_brief(path, brief)?;
-        tx.commit().map_err(|e| e.to_string())?;
-        Ok(true)
-    })?;
-    if !saved {
+    if !save_and_start_triage(db, path, id, brief, &session)? {
         return Err(format!("Task {id} has been taken by a worker, so its ticket can't change. Add a note instead."));
     }
     with_db(db, |c| db::add_queue_note(c, id, &format!("Brief before it was edited:\n\n{}", old.trim())))?;
     with_db(db, |c| db::add_event(c, id, "action", Some("edited brief")))?;
     Ok(session)
+}
+
+/// Moves item `id` to triage under `session` and writes `brief` to `path`, both or neither. False when a worker has
+/// taken the item.
+fn save_and_start_triage(db: &Db, path: &Path, id: i64, brief: &str, session: &str) -> Result<bool, String> {
+    with_db(db, |c| {
+        let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+        if !db::edit_queue_brief(&tx, id, session)? {
+            return Ok(false);
+        }
+        save_brief(path, brief)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(true)
+    })
 }
 
 /// Writes `brief` to `path`, making its folder first.
