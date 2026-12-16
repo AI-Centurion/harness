@@ -247,7 +247,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
                 onPrs={onPrs}
                 prHere={(cwd, pr) => prHere(p.id, cwd, pr)}
                 workers={p.id === context?.id ? workerRows : undefined}
-                agentCount={agentCounts.get(p.id) ?? 0}
+                agents={agentCounts.get(p.id)}
                 openWorker={briefId}
                 onEndWorker={endWorker}
                 onRenameWorker={renameWorker}

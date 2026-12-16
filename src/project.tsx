@@ -2108,6 +2108,12 @@ function RowNotes({ errorId, error }: { errorId: string; error: string | null })
   );
 }
 
+// "1 agent and 2 conversations running": the parts whose count is above 0.
+function runningSummary({ workers, conversations }: { workers: number; conversations: number }) {
+  const parts = [workers && plural(workers, "agent", "agents"), conversations && plural(conversations, "conversation", "conversations")].filter(Boolean);
+  return `${parts.join(" and ")} running`;
+}
+
 function ProjectRow({
   project,
   selected,
@@ -2136,7 +2142,7 @@ function ProjectRow({
   onPrs,
   prHere,
   workers,
-  agentCount = 0,
+  agents = { workers: 0, conversations: 0 },
   openWorker,
   onWorker,
   onEndWorker,
@@ -2149,8 +2155,8 @@ function ProjectRow({
   onView: (v: View) => void;
   // The selected project's queue items being worked on, listed under Agents.
   workers?: Worker[];
-  // How many agents and conversations of the project run, shown beside its actions button.
-  agentCount?: number;
+  // How many workers and conversations of the project run, shown beside its actions button.
+  agents?: { workers: number; conversations: number };
   openWorker?: number | null;
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
@@ -2237,7 +2243,7 @@ function ProjectRow({
           {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}
           <NameBadges waiting={waiting} unreadCount={unread.size} queue={project.queue} productionQuality={productionQuality} accountTag={accountTag} />
         </ProjectName>
-        {agentCount > 0 && <AgentBubbles count={agentCount} summary={`${plural(agentCount, "agent or conversation", "agents and conversations")} running`} />}
+        {agents.workers + agents.conversations > 0 && <AgentBubbles {...agents} summary={runningSummary(agents)} />}
         <button
           ref={trigger}
           id={`actions-${project.id}`}
