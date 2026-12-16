@@ -1,0 +1,73 @@
+import { type ReactNode } from "react";
+import { type View, type Worker, workOn } from "../util";
+import { type FolderPr, prKey } from "./folderPr";
+import { type PrGrouping } from "./groupPrs";
+import { type Verdicts } from "./types";
+import { isCommentedOn } from "./prFilters";
+import { PrMark, prStatus } from "./PrMark";
+import { PrBadges } from "./PrBadges";
+import { type ArrangedPrs } from "./arrangePrs";
+import { PrRow } from "./PrRow";
+
+// A repo heading before a row whose repo differs from the row above it, and a grouping heading before a row whose repo
+// or heading differs.
+type Headed = { heading?: string; repo?: string };
+const startsRepo = (rows: Headed[], i: number) => rows[i].repo !== undefined && (i === 0 || rows[i - 1].repo !== rows[i].repo);
+const startsGroup = (rows: Headed[], i: number) =>
+  rows[i].heading !== undefined && (i === 0 || rows[i - 1].heading !== rows[i].heading || rows[i - 1].repo !== rows[i].repo);
+
+type PrListProps = {
+  rows: { pr: FolderPr; depth: number; heading?: string; repo?: string }[];
+  arranged: ArrangedPrs;
+  grouping: PrGrouping;
+  pre: (cwd: string) => string;
+  isOpen: (p: FolderPr) => boolean;
+  relevant: (p: FolderPr) => boolean;
+  rowKey: string;
+  onView: (v: View) => void;
+  onWorker?: (id: number) => void;
+  workers: Worker[];
+  verdicts: Verdicts;
+  commented: Record<string, number[] | string>;
+  children: ReactNode;
+};
+
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, children }: PrListProps) {
+  return (
+    <ul>
+      {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
+        ...(startsRepo(rows, i)
+          ? [
+              <li key={`repo:${repo}`} className="item pr-branch pr-repo" title={repo}>
+                <span className="label">{repo}</span>
+              </li>,
+            ]
+          : []),
+        ...(startsGroup(rows, i)
+          ? [
+              <li key={`heading:${repo}/${heading}`} className={`item pr-branch${repo === undefined ? "" : " pr-group"}`} title={heading}>
+                <span className="label">{heading}</span>
+              </li>,
+            ]
+          : []),
+        <PrRow
+          key={prKey(p)}
+          p={p}
+          depth={depth}
+          stripe={i % 2 === 1}
+          relevant={relevant(p)}
+          current={isOpen(p)}
+          status={prStatus(p, workOn(workers, p.headRefName))}
+          ready={arranged.ready(p)}
+          onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
+          onOpenAgent={(item) => onWorker?.(item)}
+        >
+          <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
+          <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
+          <PrBadges p={p} workers={workers} verdicts={verdicts} commented={isCommentedOn(commented, p)} />
+        </PrRow>,
+      ])}
+      {children}
+    </ul>
+  );
+}
