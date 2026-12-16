@@ -1,4 +1,4 @@
-use super::{conversation_pool_size, conversations_turn, holder, idle_longest, take_idle_tree, tick, worker_checkout, worker_in_turn, worker_pool_size, working_trees_total, SlotHooks, WORKER_TREES, WORKING_TREES_TOTAL};
+use super::{conversation_pool_size, refuse_move, conversations_turn, holder, idle_longest, take_idle_tree, tick, worker_checkout, worker_in_turn, worker_pool_size, working_trees_total, SlotHooks, WORKER_TREES, WORKING_TREES_TOTAL};
 use crate::db::{self, QueueItem};
 use serde_json::json;
 use std::path::Path;
@@ -225,5 +225,17 @@ fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own
     for kind in [Some("review"), None] {
         let new = QueueItem { kind: kind.map(str::to_string), ..Default::default() };
         assert!(matches!(worker_checkout(&new, "b"), crate::git::Checkout::Branch("b")), "{kind:?}");
+    }
+}
+
+#[test]
+fn refuse_move_keeps_an_item_out_of_its_own_project_and_away_from_workers() {
+    let to = db::create_project(&db::open(":memory:").unwrap(), "Beta").unwrap();
+    assert_eq!(refuse_move(7, "queued", &to.id, &to), Err("Item 7 is already in Beta.".into()));
+    assert_eq!(refuse_move(7, "working", &to.id, &to), Err("Item 7 is already in Beta.".into()));
+    assert_eq!(refuse_move(7, "queued", "other", &to), Ok(()));
+    assert_eq!(refuse_move(7, "hold", "other", &to), Ok(()));
+    for state in ["triaging", "working", "checks", "failed", "proposed", "talking"] {
+        assert_eq!(refuse_move(7, state, "other", &to), Err(format!("Item 7 is {state}: only a queued or held item can be moved.")));
     }
 }

@@ -476,6 +476,13 @@ pub fn validate_name(name: &str) -> Result<&str, String> {
     }
 }
 
+impl Project {
+    /// The paths of its project contexts, in the order they were added.
+    pub fn context_paths(&self) -> Vec<&str> {
+        self.project_contexts.iter().map(|f| f.path.as_str()).collect()
+    }
+}
+
 /// In the sidebar order the user set by dragging; a new project goes first.
 pub fn list_projects(conn: &Connection, include_archived: bool) -> Result<Vec<Project>, String> {
     let sql = format!(
@@ -2160,9 +2167,9 @@ pub fn set_queue_state(conn: &Connection, id: i64, state: &str) -> Result<(), St
 }
 
 /// Moves a queued or held item to the bottom of `project`'s queue and back to triage under session
-/// `triager_session_id`, as its brief was written for the old project; refused once a worker has taken it. A held item
-/// is no longer held: once triaged it is queued.
-pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str, triager_session_id: &str) -> Result<(), String> {
+/// `triager_session_id` (None: the queue loop starts one, `untriaged`), as its brief was written for the old project;
+/// refused once a worker has taken it. A held item is no longer held: once triaged it is queued.
+pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str, triager_session_id: Option<&str>) -> Result<(), String> {
     let n = conn
         .execute(
             &format!(
@@ -2256,6 +2263,18 @@ pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &B
     let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());
     let n = conn
         .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify, b.automerge, b.automerge_reason])
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
+/// Puts item `id` on hold if it is still Triaging under `triager_session_id`, so its triager can move it to another
+/// project (queue.rs `record_triage_move`); false when another run has taken it, or it is gone.
+pub fn hold_triaging(conn: &Connection, id: i64, triager_session_id: &str) -> Result<bool, String> {
+    let n = conn
+        .execute(
+            &format!("UPDATE queue_items SET state = 'hold', updated_at = {NOW} WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"),
+            params![id, triager_session_id],
+        )
         .map_err(err)?;
     Ok(n > 0)
 }

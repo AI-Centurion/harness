@@ -132,7 +132,7 @@ fn move_refuses_an_item_a_worker_has_taken() {
     let (db, project) = memory_db();
     let other = with_db(&db, |c| db::create_project(c, "q")).unwrap().id;
     let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
-    assert_eq!(record_move(&db, id, &other).unwrap_err(), "This item can no longer be moved.");
+    assert_eq!(record_move(&db, id, &other).unwrap_err(), format!("Item {id} is triaging: only a queued or held item can be moved."));
     assert_eq!(item(&db, id).project_id, project);
 }
 
@@ -260,4 +260,22 @@ fn a_button_whose_writes_panic_returns_an_error_and_starts_nothing() {
     let (result, started) = run_button(|_| panic!("lost the database"));
     assert!(result.unwrap_err().contains("panic"));
     assert_eq!(started, None);
+}
+
+#[test]
+fn move_item_refuses_a_project_that_does_not_exist() {
+    let (db, project) = memory_db();
+    let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
+    assert_eq!(with_db(&db, |c| queue::move_item(c, id, "gone", None)), Err("No project with id gone.".into()));
+}
+
+#[test]
+fn move_item_reports_a_database_it_cannot_read_or_write() {
+    assert!(with_db(&broken_db(), |c| queue::move_item(c, 1, "p", None)).unwrap_err().contains("projects"));
+    let (db, project) = memory_db();
+    let other = with_db(&db, |c| db::create_project(c, "q")).unwrap().id;
+    let (id, _) = record_add(&db, &project, "Fix it", &[], false).unwrap();
+    set_state(&db, id, "queued");
+    with_db(&db, |c| c.execute_batch("CREATE TRIGGER refuse BEFORE UPDATE ON queue_items BEGIN SELECT RAISE(ABORT, 'refused'); END;").map_err(|e| e.to_string())).unwrap();
+    assert_eq!(with_db(&db, |c| queue::move_item(c, id, &other, None)), Err("Database error: refused".into()));
 }

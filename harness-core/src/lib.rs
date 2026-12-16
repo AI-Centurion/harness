@@ -69,6 +69,18 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: |a| print(cli::queue_cleanup(a).map(|id| id.to_string())),
     },
     HarnessCommand {
+        name: "queue move",
+        usage: "queue move <number> <project name or id>",
+        about: "Move queue item <number> to another project's queue.",
+        run: |a| print(cli::queue_move(a)),
+    },
+    HarnessCommand {
+        name: "queue projects",
+        usage: "queue projects",
+        about: "List the projects that are not archived: id, name and the paths of their project contexts.",
+        run: |a| print(cli::queue_projects(a)),
+    },
+    HarnessCommand {
         name: "item tick",
         usage: "item tick <number> \"<box text>\"",
         about: "Tick the one box in queue item <number>'s brief whose text matches.",

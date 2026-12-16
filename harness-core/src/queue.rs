@@ -188,6 +188,30 @@ pub fn tick(brief: &str, text: &str) -> Result<String, String> {
     }
 }
 
+/// Moves queued or held item `id` to the bottom of project `project`'s queue and back to Triaging under
+/// `triager_session_id`, and returns that project; with no session, the app's queue loop starts its triager
+/// (`db::untriaged`). Refused when the project does not exist, the item is in it already, or the item is not queued or
+/// held (`refuse_move`). The one path every move takes: the Move menu, the chat tool `move_task` (tools.rs), a triager's
+/// `move_to` (the app's queue.rs `record_triage_move`) and `harness queue move` (cli.rs `queue_move`).
+pub fn move_item(c: &rusqlite::Connection, id: i64, project: &str, triager_session_id: Option<&str>) -> Result<db::Project, String> {
+    let to = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).ok_or(format!("No project with id {project}."))?;
+    let item = db::queue_item(c, id).map_err(|_| format!("There is no queue item {id}."))?;
+    refuse_move(id, &item.state, &item.project_id, &to)?;
+    db::move_queue_item_to_project(c, id, &to.id, triager_session_id)?;
+    Ok(to)
+}
+
+/// Refuses to move item `id`, in `state` and in project `from`, to `to` when it is there already or is not queued or
+/// held: a worker has it, or it is a conversation.
+pub fn refuse_move(id: i64, state: &str, from: &str, to: &db::Project) -> Result<(), String> {
+    if from == to.id {
+        return Err(format!("Item {id} is already in {}.", to.name));
+    }
+    if !matches!(state, "queued" | "hold") {
+        return Err(format!("Item {id} is {state}: only a queued or held item can be moved."));
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests;
