@@ -254,7 +254,7 @@ fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<V
     let db = app.state::<Db>();
     let account = with_db(&db, |c| {
         let choice = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).and_then(|p| p.choice().map(String::from));
-        accounts::pick_claude(c, choice.as_deref(), &crate::commands::settings::usage_dir(app)?)
+        accounts::pick(c, choice.as_deref(), &crate::commands::settings::usage_dir(app)?)
     })?;
     let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::MAPPER))?;

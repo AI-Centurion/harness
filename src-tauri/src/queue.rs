@@ -514,7 +514,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let me = with_db(&db, |c| personas::role(c, personas::TRIAGER))?;
     let home_dir = home(app)?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let login = accounts::login(&db, &account)?;
     let folder = triage_folder(app, &project, true)?;
     let attachments = data_dir(app)?.join("attachments");
@@ -2672,7 +2672,7 @@ fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let login = accounts::login(&db, &account)?;
     let name = name_agent(&db, id)?;
 
@@ -2843,7 +2843,7 @@ fn judge(app: &AppHandle, project: &db::Project, folder: &str, number: i64) -> R
         Err(no) => return Ok((false, no.into())),
     };
     let db = app.state::<Db>();
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
     let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
     let home_dir = home(app)?;

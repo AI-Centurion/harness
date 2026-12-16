@@ -1,4 +1,4 @@
-//! Extra accounts: Claude accounts, and DeepSeek accounts that queue workers can run on. Their names live in the
+//! Extra accounts: Claude accounts, and DeepSeek accounts. Their names live in the
 //! settings table; their secrets (a Claude token from `claude setup-token`, or a DeepSeek API key) live only in the
 //! macOS Keychain, written and read through `/usr/bin/security` with the secret on its stdin or stdout, never on a
 //! command line, where other processes could read it. No Tauri.
@@ -58,7 +58,7 @@ impl db::Project {
 pub enum Kind {
     #[default]
     Claude,
-    /// DeepSeek's Anthropic-compatible API: queue workers only, never picked by Automatic.
+    /// DeepSeek's Anthropic-compatible API. It reports no usage windows, so Automatic never sees it at a threshold.
     DeepSeek,
 }
 
@@ -88,14 +88,15 @@ impl Kind {
     }
 }
 
-/// Automatic's order: the main login, then the saved Claude accounts not paused, as Settings lists them. DeepSeek
-/// accounts are left out: a project runs on one only when it is chosen for that project.
+/// Automatic's order: the main login, then every saved account not paused, Claude and DeepSeek, as Settings lists
+/// them.
 pub fn order(c: &Connection) -> Result<Vec<String>, String> {
     let paused = paused(c)?;
-    Ok(claude_order(c)?.into_iter().filter(|n| !paused.contains(n)).collect())
+    let unpaused = names(c)?.into_iter().filter(|n| !paused.contains(n));
+    Ok(std::iter::once(MAIN.to_string()).chain(unpaused).collect())
 }
 
-/// The main login, then every saved Claude account, paused or not.
+/// The main login, then every saved Claude account, paused or not: the accounts with usage limits and switch thresholds.
 pub fn claude_order(c: &Connection) -> Result<Vec<String>, String> {
     let claude = saved(c)?.into_iter().filter(|s| s.kind == Kind::Claude).map(|s| s.name);
     Ok(std::iter::once(MAIN.to_string()).chain(claude).collect())
@@ -120,8 +121,8 @@ pub fn pick(c: &Connection, choice: Option<&str>, usage: &Path) -> Result<String
     })
 }
 
-/// `pick`'s account, or the main login when that is a DeepSeek account: for the sessions that always run on Claude
-/// (the triager, the pull request judge, the context mapper, conversations and cloud sessions).
+/// `pick`'s account, or the main login when that is a DeepSeek account: for cloud sessions, which run on Anthropic's
+/// servers under a claude.ai login and cannot be pointed at DeepSeek's API.
 pub fn pick_claude(c: &Connection, choice: Option<&str>, usage: &Path) -> Result<String, String> {
     let account = pick(c, choice, usage)?;
     Ok(if kind(c, &account)? == Kind::DeepSeek { MAIN.into() } else { account })
@@ -658,14 +659,27 @@ mod tests {
     }
 
     #[test]
-    fn a_deepseek_account_is_never_in_automatics_order() {
+    fn automatics_order_holds_every_unpaused_account_deepseek_included_in_settings_order() {
         let c = with_deepseek();
-        assert_eq!(order(&c).unwrap(), [MAIN, "a"]);
+        assert_eq!(order(&c).unwrap(), [MAIN, "a", "ds"]);
         assert_eq!(claude_order(&c).unwrap(), [MAIN, "a"]);
-        let usage = std::env::temp_dir().join(format!("harness-accounts-{}", std::process::id()));
-        assert_eq!(pick(&c, Some(AUTO), &usage).unwrap(), MAIN);
+        set_paused(&c, "ds", true).unwrap();
+        assert_eq!(order(&c).unwrap(), [MAIN, "a"]);
+        set_paused(&c, "ds", false).unwrap();
+        set_paused(&c, "a", true).unwrap();
+        assert_eq!(order(&c).unwrap(), [MAIN, "ds"]);
+    }
+
+    #[test]
+    fn automatic_moves_on_to_a_deepseek_account_which_never_reaches_a_threshold() {
+        let c = with_deepseek();
+        let usage = usage_at("deepseek", &[(MAIN, 96.0), ("a", 99.0)]);
+        assert_eq!(pick(&c, Some(AUTO), &usage).unwrap(), "ds");
+        assert_eq!(pick(&c, Some(AUTO), &usage_at("deepseek-free", &[])).unwrap(), MAIN);
         // Chosen for a project by name, it is the one the project runs on.
         assert_eq!(pick(&c, Some("ds"), &usage).unwrap(), "ds");
+        set_paused(&c, "ds", true).unwrap();
+        assert_ne!(pick(&c, Some(AUTO), &usage).unwrap(), "ds");
     }
 
     #[test]
@@ -685,7 +699,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sessions_that_run_on_claude_take_the_main_login_for_a_deepseek_choice() {
+    fn a_cloud_session_takes_the_main_login_for_a_deepseek_choice() {
         let c = with_deepseek();
         let usage = std::env::temp_dir().join(format!("harness-accounts-{}", std::process::id()));
         assert_eq!(pick_claude(&c, Some("ds"), &usage).unwrap(), MAIN);
