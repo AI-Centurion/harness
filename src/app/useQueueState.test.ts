@@ -241,7 +241,7 @@ test("each project's agent count holds its workers and conversations that have a
   backend([], [pane(1, "a", "working", "%1"), pane(2, "a", "talking", "%2"), pane(3, "a", "checks", null), pane(4, "b", "review", "%4"), pane(5, "c", "queued", "%5")]);
   const { result } = await loadedWith();
   expect([...result.current.agentCounts]).toEqual([
-    ["a", 2],
-    ["b", 1],
+    ["a", { workers: 1, conversations: 1 }],
+    ["b", { workers: 1, conversations: 0 }],
   ]);
 });

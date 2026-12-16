@@ -248,9 +248,15 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   const openWorker = showBrief ? undefined : findOpenWorker(briefId, briefItem, clarifyTalk, workers);
   const workerAsked = useWorkerAsked(openWorker?.worker_pane);
   const projectWorkers = workers.filter((w) => w.project_id === selectedId);
-  // Each project's running agents and conversations: the count beside its name in the sidebar.
-  const agentCounts = new Map<string, number>();
-  for (const w of workers) if (w.worker_pane) agentCounts.set(w.project_id, (agentCounts.get(w.project_id) ?? 0) + 1);
+  // Each project's running workers and conversations, counted apart: the robot heads and speech bubbles beside its name.
+  const agentCounts = new Map<string, { workers: number; conversations: number }>();
+  for (const w of workers) {
+    if (!w.worker_pane) continue;
+    const counts = agentCounts.get(w.project_id) ?? { workers: 0, conversations: 0 };
+    if (w.state === "talking") counts.conversations += 1;
+    else counts.workers += 1;
+    agentCounts.set(w.project_id, counts);
+  }
   const workerRows: Worker[] = workers.filter((w) => w.project_id === contextId).map((w) => ({ ...w, label: (w.state !== "talking" && w.branch) || itemTitle(w) }));
   // Runs a queue command, showing the change it should make at once, then loads the queue again; false, with the error
   // shown, if it failed or a command already runs on its item or project.
