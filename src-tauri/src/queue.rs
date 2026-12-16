@@ -455,7 +455,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         match item.worker_pane.as_deref() {
             Some(pane) if crate::agent::is_json(pane) => {
                 if let Ok(asked) = with_db(&db, |c| crate::agent::waiting(c, pane)) {
-                    item.agent_asking = asked.is_some();
+                    item.agent_asking = json_asking(item.agent_asking, item.agent_asked.is_some(), asked.is_some());
                     item.agent_asked = asked;
                 }
             }
@@ -489,6 +489,13 @@ fn triage_rules(body: &str, personas: &[&personas::Persona], contexts: &str, pro
         rules.push_str(&format!("\n{PRODUCTION_TRIAGE}\n"));
     }
     rules
+}
+
+/// Whether an agent without a terminal waits for the user: it has an open request (`pending`), or its reply ends in a
+/// question written as text. The transcript's `asking` is also true for an AskUserQuestion (`transcript_asked`), which
+/// this agent answers through its requests, so that one counts only as a request.
+fn json_asking(transcript_asking: bool, transcript_asked: bool, pending: bool) -> bool {
+    pending || (transcript_asking && !transcript_asked)
 }
 
 /// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)

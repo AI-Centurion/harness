@@ -1,4 +1,4 @@
-use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, removed_slot_holders, oldest_first, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, sends_back_done, mark_starting};
+use super::{agent_projects, Ahead, branch_base, checks_run, command_tail, kept_worktree, worker_prompt, covers, judge_message, triage_rules, first_message, free_branch, prompt_sections, front_position, removed_slot_holders, oldest_first, disk_stopped, restart_due, RESTART_AGAIN, conflict_brief, prs_text, waiting, model_unavailable, deklonk_ready, report_prs, report_repo, same_part, busy_branches, ready_to_merge, mark_ready, set_working_limit, to_start, working_limit, worker_cleanup_rules, moves_off_limit, recommended_agents, recommended_trees, conversation_rules, delivery, Delivery, announce_commands, runs_agent, has_stopped, json_asking, sends_back_done, mark_starting};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -1317,4 +1317,13 @@ fn a_done_report_goes_back_only_from_a_live_worker_whose_tree_has_uncommitted_fi
     assert!(!sends_back_done(true, true, tree, clean));
     assert!(!sends_back_done(true, true, None, dirty));
     assert!(!sends_back_done(true, true, Some("/nowhere/wt-1-odd-yak"), dirty));
+}
+
+#[test]
+fn an_agent_without_a_terminal_waits_for_an_open_request_or_a_reply_ending_in_a_question() {
+    assert!(json_asking(true, false, false), "a text reply ending in a question");
+    assert!(json_asking(false, false, true), "an open request");
+    assert!(json_asking(true, true, true), "an open request beside an AskUserQuestion");
+    assert!(!json_asking(true, true, false), "an AskUserQuestion with no open request");
+    assert!(!json_asking(false, false, false), "nothing to answer");
 }
