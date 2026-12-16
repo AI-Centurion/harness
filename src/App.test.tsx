@@ -1849,7 +1849,7 @@ describe("Add project context", () => {
     };
   });
 
-  // An empty project, whose page offers the two Add buttons; cloning acme/bad fails, and adding /src/locked fails.
+  // An empty project, whose page offers the Add button; cloning acme/bad fails, and adding /src/locked fails.
   function emptyProject() {
     const contexts: { path: string; tmux_session: null }[] = [];
     serve({
@@ -1879,6 +1879,13 @@ describe("Add project context", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add a repository or local folder…" }));
     expect(tab("Repo")).toBe("true");
     expect(screen.getByRole("heading", { name: "Add project context" })).toBeTruthy();
+  });
+
+  test("an empty project offers no button for adding a Remote Control or cloud session", async () => {
+    emptyProject();
+    await screen.findByRole("button", { name: "Add a repository or local folder…" });
+    expect(screen.queryByRole("button", { name: /Remote Control session/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /cloud session/ })).toBeNull();
   });
 
   test("the + on a project's Project context heading opens the dialog on Repo", async () => {

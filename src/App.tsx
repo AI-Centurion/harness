@@ -218,15 +218,13 @@ export default function App() {
   const [projectError, setProjectError] = useState<string | null>(null);
   const collapsedFailed = useSyncExternalStore(subscribeCollapsed, () => collapsedError);
   const [unarchiveError, setUnarchiveError] = useState<{ id: string; message: string } | null>(null);
-  // What the app is doing for a cloud session the user added, or why it stopped, under the project's row.
-  const [cloudNote, setCloudNote] = useState<{ id: string; message: string; error?: true } | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [sessionsFetches, setSessionsFetches] = useState(0);
   // Calls answered, so overlapping calls (the 5 s poll and refreshes after actions) count as in flight until all answer.
   const [sessionsDone, setSessionsDone] = useState(0);
   const sessionsBusy = sessionsDone < sessionsFetches;
   const [tmuxSessions, setTmuxSessions] = useState<string[]>([]);
-  // The project whose Add project context, Remote Control, cloud session, project settings or delete dialog is open.
+  // The project whose Add project context, project settings or delete dialog is open.
   const [dialog, setDialog] = useState<Open["dialog"]>(wasOpen.dialog);
   const [settingsOpen, setSettingsOpen] = useState(wasOpen.settings);
   // 0 while the find bar is closed; otherwise counts Cmd/Ctrl+F presses.
@@ -278,9 +276,6 @@ export default function App() {
   useEffect(() => {
     if (selectedId) setAssistantShown(false);
   }, [selectedId]);
-  // For the wait in followTeleport, which outlives the render that started it.
-  const viewNow = useRef(view);
-  viewNow.current = view;
   const newFocus = useRefocus();
   const { navOpen, contextId, sidebarRef, navButtonRef, navNow, queueOpen, queueAdded, setQueueAdded, sidebarWidth, setSidebarWidth, queueWidth, setQueueWidth, openNav, closeNav, openQueue, closeQueue } = usePhoneDrawers({ saved, wasOpen, selectedId, view, setSelectedId, setView });
 
@@ -448,60 +443,6 @@ export default function App() {
     setCreating(false);
   }
 
-  async function startCloud(p: Project, path: string, text: string): Promise<string | null> {
-    try {
-      const started = await invoke<{ name: string; teleport: boolean }>("start_cloud", { id: p.id, path, text });
-      await Promise.all([load(), loadTmux()]);
-      setSelectedId(p.id);
-      setView({ session: `cloud:${started.name}` });
-      setCloudNote(null);
-      if (started.teleport) followTeleport(p, started.name, text, false);
-      return null;
-    } catch (e) {
-      return String(e);
-    }
-  }
-
-  // `claude --teleport` only runs in a checkout of the cloud session's repository and names it otherwise, so this
-  // watches the terminal for that, then starts it again in the project's checkout, cloning the repository first if
-  // there is none. It stops once the user shows something else or the session ends; a second refusal is shown, not retried.
-  async function followTeleport(p: Project, name: string, text: string, again: boolean) {
-    const key = `cloud:${name}`;
-    // shortcut: 60 s, enough to answer Claude Code's trust prompt; watch longer if users take longer than that.
-    for (let i = 0; i < 60; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      if (viewNow.current?.session !== key) return;
-      let found: [string, string] | null;
-      try {
-        found = await invoke<[string, string] | null>("teleport_repo", { name });
-      } catch {
-        return;
-      }
-      if (!found) continue;
-      const [repo, line] = found;
-      if (again) return setCloudNote({ id: p.id, message: line, error: true });
-      try {
-        let dir = await invoke<string | null>("repo_folder", { id: p.id, repo });
-        if (!dir) {
-          setCloudNote({ id: p.id, message: `Cloning ${repo} to open the cloud session in it…` });
-          dir = await invoke<string>("clone_repo", { id: p.id, repo });
-          const err = await addPath(p, dir);
-          if (err) throw err;
-        }
-        if (viewNow.current?.session !== key) return setCloudNote(null);
-        // Started before the first one ends, so its tmux name, and so its row, is never the first one's.
-        const started = await invoke<{ name: string }>("start_cloud", { id: p.id, path: dir, text });
-        await invoke("end_cloud", { id: p.id, name });
-        await Promise.all([load(), loadTmux()]);
-        setView({ session: `cloud:${started.name}` });
-        setCloudNote(null);
-        return followTeleport(p, started.name, text, true);
-      } catch (e) {
-        return setCloudNote({ id: p.id, message: `Could not open the cloud session in ${repo}: ${e}`, error: true });
-      }
-    }
-  }
-
   // Adds one context to the project without loading the projects again: a repository is cloned first. The error, or null.
   async function addContext(p: Project, item: ContextToAdd): Promise<string | null> {
     try {
@@ -517,13 +458,6 @@ export default function App() {
   async function addContexts(p: Project, items: ContextToAdd[], onProgress: ContextProgress) {
     for (const [i, item] of items.entries()) onProgress(i, await addContext(p, item));
     await load();
-  }
-
-  // Adds the folder to the project; a folder already there is left alone. Workers started from then on get it.
-  async function addPath(p: Project, path: string): Promise<string | null> {
-    await invoke<boolean>("add_project_context", { id: p.id, path });
-    await load();
-    return null;
   }
 
   // Takes the folder off the project only; nothing on disk changes, and running workers keep it.
@@ -668,11 +602,6 @@ export default function App() {
   function adds(p: Project) {
     return {
       onAddContexts: (tab: ContextTab = "repo") => setDialog({ kind: "contexts", id: p.id, tab }),
-      onConnect: () => {
-        loadSessions();
-        setDialog({ kind: "connect", id: p.id });
-      },
-      onAddCloud: () => setDialog({ kind: "cloud", id: p.id }),
     };
   }
 
@@ -699,8 +628,8 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, cloudNote, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
-      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, sessions, mutate, load, addContexts, startCloud, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
+      {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
+      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (
