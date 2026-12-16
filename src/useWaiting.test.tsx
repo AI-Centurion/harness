@@ -5,7 +5,7 @@ import { UNOPENED, useWaiting } from "./app/useWaiting";
 import { itemRank } from "./queue";
 import type { Project, QueueItem } from "./util";
 
-const project = { id: "p" } as Project;
+const project = { id: "p", project_contexts: [] } as unknown as Project;
 const item = (id: number, state: QueueItem["state"]) => ({ id, project_id: "p", state }) as QueueItem;
 
 let stored: Record<string, number>;
@@ -29,7 +29,7 @@ test("only proposed and clarify items have a rank", () => {
 
 const mount = (items: QueueItem[], briefId: number | null = null) =>
   renderHook((p: { items: QueueItem[]; briefId: number | null }) =>
-    useWaiting({ projectRows: () => [], selectedId: null, swept: {}, allQueue: p.items, workers: [], active: [project], briefId: p.briefId, view: null }),
+    useWaiting({ projects: [project], projectRows: () => [], selectedId: null, swept: {}, allQueue: p.items, workers: [], active: [project], briefId: p.briefId, view: null }),
   { initialProps: { items, briefId } });
 
 test("a new proposed item is unread, a queued or review item is not", async () => {

@@ -283,6 +283,19 @@ test("Dependabot's pull requests count where the project or folder shows them", 
   expect(countOf("Gamma")).toBeNull();
 });
 
+test("a pull request in a folder several projects share counts only where a queue item is on it", async () => {
+  const shared = { project_contexts: [{ path: "/shared", tmux_session: null }] };
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta", shared), project("p3", "Gamma", shared)],
+    swept: { "/shared": [pr(1, { headRefName: "ticket" }), pr(2)] },
+    queue: [item(5, "p3", { branch: "ticket" })],
+  });
+  select("p1");
+  render(<App />);
+  await settle("Gamma", () => expect(countOf("Gamma")?.text).toBe("2"));
+  expect(countOf("Beta")?.text).toBe("1");
+});
+
 test("a pull request on a branch with a working tree in the folder counts", async () => {
   serve({
     projects: [project("p1", "Alpha"), project("p2", "Beta")],
@@ -1384,7 +1397,7 @@ test("while an All chat is open the sidebar lists every project and they can be 
   localStorage.setItem("chatTab", "4");
   serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
   render(<App />);
-  await waitFor(() => expect(document.querySelector("#chat .chat-all")).not.toBeNull());
+  await screen.findByRole("button", { name: "Chat context: All projects" });
   expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, true, true]);
   expect(document.querySelector(".chat-focus")).toBeNull();
   const list = screen.getByRole("list", { name: "Projects" });
@@ -1531,17 +1544,17 @@ test("a guest in an All chat reads any project the server gives, and keeps the o
   s.chats[3].invited = [GUEST_ME.login];
   serve({ projects: THREE, me: GUEST_ME, shared: s });
   render(<App />);
-  await waitFor(() => expect(document.querySelector("#chat .chat-all")).not.toBeNull());
+  await screen.findByRole("button", { name: "Chat context: All projects" });
   expect(stored()).toEqual({ project: "p3", view: null, brief: null });
 });
 
-test("a project named in the chat opens in the main pane", async () => {
+test("a project a guest picks from the chat's context opens in the main pane", async () => {
   select("p1");
   localStorage.setItem("chatTab", "2");
-  serve({ projects: THREE, shared: chatsFor(OWNER_ME) });
+  serve({ projects: THREE, me: GUEST_ME, shared: chatsFor(GUEST_ME) });
   render(<App />);
-  await waitFor(() => expect(document.querySelector("#chat .chat-project")).not.toBeNull());
-  fireEvent.click(within(document.getElementById("chat")!).getByRole("button", { name: "Beta" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Chat context: Alpha, Beta" }));
+  fireEvent.click(within(document.querySelector("dialog[aria-labelledby='chat-projects-title']")!).getByRole("button", { name: "Beta" }));
   await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null, brief: null }));
 });
 
@@ -1597,7 +1610,7 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     select("p1");
     serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, shared: chatsFor(GUEST_ME) });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 5 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 8 unread" }));
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();
@@ -1607,7 +1620,8 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     expect(document.getElementById("chat")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to chat" }));
     expect(document.getElementById("chat")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Collaborate" })).toBeTruthy();
+    // Queue jump is open and read; Billing launch's three lines are still unread.
+    expect(screen.getByRole("button", { name: "Collaborate, 3 unread" })).toBeTruthy();
   } finally {
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
   }
