@@ -63,6 +63,7 @@
     .queue-actions,
     .brief-actions,
     .queue-heading-working label,
+    .queue-limit-menu,
     .chat-end
   ) {
   display: none;

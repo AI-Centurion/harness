@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { invoke } from "./transport";
 import { DictatedTextarea } from "./dictation";
 import { type ArchivedItem, type ArchiveTarget, hasWorker, itemTitle, MODELS, type Persona, plural, openLink, type Project, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, SadPanda, unreadKey, useDialogButton, useDraft, useSavedScroll, useVerdicts } from "./util";
-import { PauseIcon, PlayIcon } from "./icons";
+import { MenuIcon, PauseIcon, PlayIcon } from "./icons";
+import { useCloseOnEscapeOrOutside } from "./about";
 import { AddImageButton, ImageField, useImages, ZoomImage } from "./images";
 import { Markdown } from "./markdown";
 import { useShowPane } from "./chat";
@@ -783,11 +784,11 @@ function NonEmptySection({ label, dot, section, archive, onClose, env }: { label
 }
 
 // How many of this project's items may be worked on at a time, up to the "Agents in parallel" setting.
-function WorkingLimit({ project, limit, call, busy }: { project: string; limit: [number, number]; call: QueueCall; busy: boolean }) {
+function WorkingLimit({ project, limit, call, busy, onChange }: { project: string; limit: [number, number]; call: QueueCall; busy: boolean; onChange?: () => void }) {
   return (
     <label title="The most items of this project worked on at a time">
       Work in Progress Limit{" "}
-      <select value={limit[0]} disabled={busy} onChange={(e) => call("set_queue_working_limit", { project, n: Number(e.target.value) })}>
+      <select value={limit[0]} disabled={busy} onChange={(e) => (call("set_queue_working_limit", { project, n: Number(e.target.value) }), onChange?.())}>
         {Array.from({ length: limit[1] + 1 }, (_, n) => (
           <option key={n} value={n}>
             {n}
@@ -798,12 +799,49 @@ function WorkingLimit({ project, limit, call, busy }: { project: string; limit: 
   );
 }
 
+// Below this heading width, "Work in Progress Limit" and its select no longer fit on one line beside "Working".
+const WORKING_LIMIT_MIN_WIDTH = 300;
+
+// True while the element is narrower than `min` pixels. Stays false where there is no ResizeObserver.
+function useNarrow(el: RefObject<HTMLElement | null>, min: number) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < min));
+    observer.observe(el.current!);
+    return () => observer.disconnect();
+  }, [min]);
+  return narrow;
+}
+
+// The limit folded into a hamburger button that opens a small menu holding the same select.
+function WorkingLimitMenu({ project, limit, call, busy }: { project: string; limit: [number, number]; call: QueueCall; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useCloseOnEscapeOrOutside(open, box, setOpen);
+  return (
+    <div className="queue-limit-menu" ref={box}>
+      <button className="queue-limit-button" aria-label="Work in Progress Limit" aria-expanded={open} title={`Work in Progress Limit: ${limit[0]}`} onClick={() => setOpen(!open)}>
+        <MenuIcon />
+      </button>
+      {open && (
+        <div className="queue-limit-popover">
+          <WorkingLimit project={project} limit={limit} call={call} busy={busy} onChange={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WorkingSection({ project, section, limit, drag, archive, onClose, env }: { project: string; section: QueueItem[]; limit: [number, number] | null; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext }) {
+  const head = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow(head, WORKING_LIMIT_MIN_WIDTH);
+  const Limit = narrow ? WorkingLimitMenu : WorkingLimit;
   return (
     <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
-      <div className="queue-section-head queue-heading-working">
+      <div className="queue-section-head queue-heading-working" ref={head}>
         <SectionHeading label="Working" dot="working" archive={archive} onClose={onClose} />
-        {limit && !archive && <WorkingLimit project={project} limit={limit} call={env.call} busy={env.busy.project} />}
+        {limit && !archive && <Limit project={project} limit={limit} call={env.call} busy={env.busy.project} />}
       </div>
       {section.length > 0 && <ItemList section={section} archive={archive} env={env} />}
     </section>
