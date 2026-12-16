@@ -66,7 +66,7 @@ pub fn default_branch(cwd: &Path) -> Option<String> {
 
 /// Open pull requests as `gh` returns them (number, title, headRefName, headRefOid, baseRefName, url, state, isDraft, mergeable, mergeStateStatus), with `checks` in
 /// place of gh's statusCheckRollup, `reviewer`: whether the `gh` user is asked to review it or has reviewed it,
-/// `mine`: whether they wrote it, `involved`: either, and `dependabot`: whether Dependabot opened it (all false if the login can't be read).
+/// `mine`: whether they wrote it, `involved`: either, `awaitingReview`: whether a review is still asked of someone but them, and `dependabot`: whether Dependabot opened it (all false if the login can't be read).
 /// At most 30 s old; see `pull_requests_within`.
 pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
     pull_requests_within(cwd, Duration::from_secs(30))
@@ -126,6 +126,12 @@ fn merged_into_open(open: &[Value], merged: Vec<Value>) -> Vec<Value> {
     merged.into_iter().filter(|m| open.iter().any(|o| o["headRefName"] == m["baseRefName"])).collect()
 }
 
+/// Whether the review requests `requests` (gh's `reviewRequests`) hold anyone but the user `me`. A team has no login and counts.
+/// GitHub drops a reviewer from the requests once they review (approve, request changes or comment).
+fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
+    requests.as_array().is_some_and(|a| a.iter().any(|r| me.is_none() || r["login"].as_str() != me))
+}
+
 fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
     let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
@@ -141,6 +147,7 @@ fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         let reviewer = requests.as_array().is_some_and(|a| a.iter().any(is_me))
             || reviews.as_array().is_some_and(|a| a.iter().any(|r| is_me(&r["author"])));
         pr["reviewer"] = reviewer.into();
+        pr["awaitingReview"] = awaiting_review(&requests, me.as_deref()).into();
         pr["mine"] = is_me(&author).into();
         pr["dependabot"] = (author["login"] == "app/dependabot").into();
         pr["involved"] = (reviewer || is_me(&author)).into();
@@ -160,6 +167,7 @@ fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         for mut pr in merged_into_open(&prs, merged) {
             let author = pr.as_object_mut().and_then(|o| o.remove("author")).unwrap_or(Value::Null);
             pr["reviewer"] = false.into();
+            pr["awaitingReview"] = false.into();
             pr["mine"] = is_me(&author).into();
             pr["dependabot"] = (author["login"] == "app/dependabot").into();
             pr["involved"] = is_me(&author).into();
