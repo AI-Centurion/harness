@@ -1119,7 +1119,6 @@ function CappedChanges({ f, source, number }: { f: DiffFile; source: FileSource;
   const drawn = f.lines.length > 0;
   useEffect(() => {
     if (!drawn) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (whole && typeof whole === "object" && "file" in whole) {
     return whole.file ? <FileChanges f={whole.file} source={source} /> : <p className="muted diff-note">The pull request no longer changes this file.</p>;
