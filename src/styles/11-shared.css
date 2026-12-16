@@ -797,3 +797,27 @@ button.chat-forward {
   flex: none;
   width: 4.5rem;
 }
+
+/* Wide enough for a name, a login and when they were last seen on one line. Same specificity as .connect, so it comes later. */
+dialog.connect.invite {
+  width: min(52rem, 92vw);
+  max-width: none;
+}
+
+/* The name and the detail share a line; the detail is cut off with an ellipsis before the name is. */
+.invite .person > span:first-child {
+  display: flex;
+  flex: 1;
+  gap: 0.5ch;
+  min-width: 0;
+}
+
+.invite .person > span:first-child > span:first-child {
+  flex: none;
+}
+
+.invite .person .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -132,7 +132,8 @@ test("the Invite dialog names its chat, and lists the invited with Remove and ev
   expect(button("Remove Priya Shah")).toBeTruthy();
   expect(button("Invite Sam Reid")).toBeTruthy();
   expect(screen.getByText(/^danielle@adeptmind.ai · last seen \d+ days ago$/)).toBeTruthy();
-  expect(screen.getByText("sam@adeptmind.ai · sams-mbp")).toBeTruthy();
+  expect(screen.getByText("sam@adeptmind.ai")).toBeTruthy();
+  expect(screen.queryByText(/sams-mbp/)).toBeNull();
   expect(screen.queryByText("Offline")).toBeNull();
   expect(screen.getAllByText("Online")).toHaveLength(4);
 });
@@ -172,6 +173,38 @@ test("Invite invites one person and Remove takes the invite back, each reloading
   fireEvent.click(button("Remove Daniel"));
   await screen.findByRole("button", { name: "Invite Daniel" });
   expect(calls("remove_invite")).toEqual([{ chat: 1, login: "daniel@adeptmind.ai" }]);
+});
+
+test("two logins with the same name show as one row, and Invite sends both", async () => {
+  const day = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  inviteDialog([
+    someone({ login: "a@x.com", name: "Alex Kim", last_seen: day(3) }),
+    someone({ login: "alex@y.com", name: " alex kim ", last_seen: day(1) }),
+    someone({ login: "z@x.com", name: "Zoe", last_seen: null }),
+  ]);
+  fireEvent.click(await screen.findByRole("button", { name: "Invite Alex Kim" }));
+  await screen.findByRole("button", { name: "Remove Alex Kim" });
+  expect(screen.getAllByRole("listitem").filter((li) => /Alex Kim/i.test(li.textContent ?? ""))).toHaveLength(1);
+  expect(calls("invite_people")).toEqual([{ chat: 1, people: [{ login: "a@x.com", name: "Alex Kim" }, { login: "alex@y.com", name: " alex kim " }] }]);
+  expect(screen.getByText("a@x.com, alex@y.com · last seen yesterday")).toBeTruthy();
+  fireEvent.click(button("Remove Alex Kim"));
+  await screen.findByRole("button", { name: "Invite Alex Kim" });
+  expect(calls("remove_invite")).toEqual([{ chat: 1, login: "a@x.com" }, { chat: 1, login: "alex@y.com" }]);
+});
+
+test("a name is online when any of its logins is, and keeps the later last-seen time when the earlier comes second", async () => {
+  const day = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  inviteDialog([
+    someone({ login: "a@x.com", name: "Alex", last_seen: day(1) }),
+    someone({ login: "b@x.com", name: "Alex", last_seen: day(5) }),
+    someone({ login: "c@x.com", name: "Alex", online: true }),
+    someone({ login: "d@x.com", name: "Blake", last_seen: day(5) }),
+    someone({ login: "e@x.com", name: "Blake", last_seen: null }),
+  ]);
+  await screen.findByRole("button", { name: "Invite Alex" });
+  expect(document.querySelectorAll(".invite-people .presence:not(:empty)")).toHaveLength(1);
+  expect(screen.getByText("a@x.com, b@x.com, c@x.com")).toBeTruthy();
+  expect(screen.getByText("d@x.com, e@x.com · last seen 5 days ago")).toBeTruthy();
 });
 
 test("a search narrows the list and Invite all invites everyone it found", async () => {
