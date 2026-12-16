@@ -1,6 +1,7 @@
-import { act, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
-import { item, backend, calls, later, h3s, brief } from "./queue.helpers";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import type { QueueItem } from "../util";
+import { item, backend, calls, later, h3s, brief, btn } from "./queue.helpers";
 
 test("shows what the user asked for, the changes asked for and the worker's report", async () => {
   const { container, rerender } = await brief({ item: item({ text: "Make it **blue**", note: "Not red", worker_report: "done\n#5" }) });
@@ -105,3 +106,113 @@ test("shows the error as an alert", async () => {
 });
 
 // --- ArchiveItemDialog ---
+
+// --- Editing the ticket ---
+
+const ticket = () => screen.queryByRole("button", { name: /Plan/ });
+const box = () => screen.getByRole("textbox", { name: "Ticket" }) as HTMLTextAreaElement;
+
+test("clicking the ticket of an item in Next or Overnight opens it for editing", async () => {
+  backend({ queue_brief: () => "## Plan\nDo it" });
+  const { rerender } = await brief();
+  fireEvent.click(ticket()!);
+  expect(box().value).toBe("## Plan\nDo it");
+  await rerender({ item: item({ id: 9, overnight: true, state: "failed" }) });
+  fireEvent.click(ticket()!);
+  expect(box().value).toBe("## Plan\nDo it");
+});
+
+test("Enter on the ticket opens it, but not Enter from inside it or another key", async () => {
+  backend({ queue_brief: () => "## Plan\nSee [docs](https://x.invalid)" });
+  await brief();
+  fireEvent.keyDown(screen.getByRole("link"), { key: "Enter" });
+  fireEvent.keyDown(ticket()!, { key: "a" });
+  expect(screen.queryByRole("textbox", { name: "Ticket" })).toBeNull();
+  fireEvent.keyDown(ticket()!, { key: "Enter" });
+  expect(box().value).toBe("## Plan\nSee [docs](https://x.invalid)");
+});
+
+test("a click on a link in the ticket, or one that selects text, leaves it shown", async () => {
+  backend({ queue_brief: () => "## Plan\nSee [docs](https://x.invalid)" });
+  await brief();
+  fireEvent.click(screen.getByRole("link"));
+  vi.spyOn(window, "getSelection").mockReturnValueOnce({ toString: () => "Plan" } as Selection);
+  fireEvent.click(ticket()!);
+  expect(screen.queryByRole("textbox", { name: "Ticket" })).toBeNull();
+});
+
+test.each([
+  ["running", { state: "working" }],
+  ["starting", { starting: true }],
+  ["with a pull request", { state: "checks" }],
+  ["in review", { state: "review" }],
+  ["archived", { archived_at: "2026-12-01" }],
+  ["proposed", { state: "proposed", description: "d" }],
+  ["waiting on questions", { state: "clarify" }],
+] as const)("the ticket of an item %s is not clickable", async (_, over) => {
+  backend({ queue_brief: () => "## Plan\nDo it" });
+  await brief({ item: item(over as Partial<QueueItem>) });
+  expect(screen.getByText("Plan")).toBeTruthy();
+  expect(ticket()).toBeNull();
+  expect(document.querySelector(".brief-ticket.editable")).toBeNull();
+});
+
+test("Save sends the edited ticket and closes the box once it is saved", async () => {
+  backend({ queue_brief: () => "## Plan\nDo it" });
+  const call = vi.fn(async () => false);
+  await brief({ call });
+  fireEvent.click(ticket()!);
+  fireEvent.change(box(), { target: { value: "## Plan\nDo it better" } });
+  await act(async () => btn("Save").click());
+  expect(call).toHaveBeenCalledWith("edit_queue_brief", { id: 7, brief: "## Plan\nDo it better" });
+  expect(box().value).toBe("## Plan\nDo it better");
+  call.mockResolvedValueOnce(true);
+  await act(async () => btn("Save").click());
+  expect(screen.queryByRole("textbox", { name: "Ticket" })).toBeNull();
+});
+
+test("Cmd or Ctrl with Enter saves; Enter alone or while composing does not", async () => {
+  backend({ queue_brief: () => "## Plan\nDo it" });
+  const call = vi.fn(async () => false);
+  await brief({ call });
+  fireEvent.click(ticket()!);
+  fireEvent.keyDown(box(), { key: "Enter" });
+  fireEvent.keyDown(box(), { key: "Enter", metaKey: true, isComposing: true });
+  expect(call).not.toHaveBeenCalled();
+  await act(async () => fireEvent.keyDown(box(), { key: "Enter", metaKey: true }));
+  await act(async () => fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true }));
+  expect(call).toHaveBeenCalledTimes(2);
+});
+
+test("an empty ticket cannot be saved, and nothing can while a command runs on the item", async () => {
+  const call = vi.fn(async () => true);
+  const { rerender } = await brief({ call });
+  fireEvent.click(screen.getByRole("button", { name: "No ticket." }));
+  expect(box().value).toBe("");
+  fireEvent.change(box(), { target: { value: "  \n" } });
+  expect(btn("Save").disabled).toBe(true);
+  await act(async () => fireEvent.keyDown(box(), { key: "Enter", metaKey: true }));
+  fireEvent.change(box(), { target: { value: "Do it" } });
+  expect(btn("Save").disabled).toBe(false);
+  await rerender({ running: "edit_queue_brief" });
+  expect(btn("Save").disabled).toBe(true);
+  expect(btn("Cancel").disabled).toBe(true);
+  expect(box().readOnly).toBe(true);
+  await act(async () => fireEvent.keyDown(box(), { key: "Enter", metaKey: true }));
+  expect(call).not.toHaveBeenCalled();
+});
+
+test("Cancel and Escape put the ticket back as it was", async () => {
+  backend({ queue_brief: () => "## Plan\nDo it" });
+  await brief();
+  fireEvent.click(ticket()!);
+  fireEvent.change(box(), { target: { value: "Changed" } });
+  fireEvent.click(btn("Cancel"));
+  expect(screen.getByText("Do it")).toBeTruthy();
+  fireEvent.click(ticket()!);
+  expect(box().value).toBe("## Plan\nDo it");
+  fireEvent.change(box(), { target: { value: "Changed" } });
+  fireEvent.keyDown(box(), { key: "Escape" });
+  expect(screen.getByText("Do it")).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Ticket" })).toBeNull();
+});
