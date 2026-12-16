@@ -3,6 +3,7 @@ import { invoke, shown, UNREACHABLE } from "../transport";
 import { type FolderPrs, findWaiting } from "../waiting";
 import { prCache, prCacheAt, type Project, type QueueItem, type Row, unreadKey, type View, worktreesOf } from "../util";
 import { itemRank } from "../queue";
+import { makePrHere } from "../prHere";
 import { chimeKey, useChimes } from "./useChimes";
 import type { Swept } from "./usePrSweep";
 
@@ -10,7 +11,8 @@ const itemPrefix = unreadKey.item(0).slice(0, 2);
 // The seen rank of a key whose rank fell before the user opened it: blue whatever its rank, until it is opened.
 export const UNOPENED = -1;
 
-export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, active, briefId, view }: {
+export function useWaiting({ projects, projectRows, selectedId, swept, allQueue, workers, active, briefId, view }: {
+  projects: Project[];
   projectRows: (p: Project) => Row[];
   selectedId: string | null;
   swept: Swept;
@@ -22,10 +24,12 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
 }) {
   // A folder's pull requests: the open project's page's own list first, so the sidebar counts what the project shows;
   // for another project, the newer of the sweep's and the page's last list, so a list a merge changed is not replaced
-  // by an older sweep answer.
+  // by an older sweep answer. Less the pull requests another project's queue items are on (`makePrHere`).
   const pageListFirst = (p: Project, c: string) => p.id === selectedId || (prCacheAt.get(c) ?? 0) > (swept[c]?.at ?? 0);
+  const newestList = (p: Project, c: string) => (pageListFirst(p, c) ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [];
+  const prHere = makePrHere(projects, allQueue);
   const folderPrs = (p: Project, c: string): FolderPrs => ({
-    list: (pageListFirst(p, c) ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [],
+    list: newestList(p, c).filter((pr) => prHere(p.id, c, pr)),
     trees: worktreesOf[c] ?? swept[c]?.worktrees ?? [],
   });
   const waitingTargets = (p: Project) => findWaiting(p, projectRows(p), allQueue, workers, (c) => folderPrs(p, c));
@@ -124,5 +128,5 @@ export function useWaiting({ projectRows, selectedId, swept, allQueue, workers, 
   }, [ranksKey, seen]);
   const isUnread = (k: string, r: number) => seen?.[k] !== undefined && (seen[k] === UNOPENED || (r > 0 && r > seen[k]));
   const unread = (p: Project) => new Set(ranks(p).flatMap(([k, r]) => (isUnread(k, r) ? [k] : [])));
-  return { waitingTargets, waiting, unread, seenError };
+  return { waitingTargets, waiting, unread, seenError, prHere };
 }

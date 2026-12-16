@@ -115,6 +115,7 @@ type Opts = {
   waiting?: { questions: number; prs: number; blocked: boolean };
   // Workers and End worker from the queue's own state, as App gives them, with the queue's error line under the row.
   queue?: boolean;
+  prHere?: (cwd: string, pr: PullRequest) => boolean;
 };
 
 type QueueState = ReturnType<typeof useQueueState>;
@@ -179,6 +180,7 @@ function panel(o: Opts = {}) {
         view={v}
         onView={cb.onView}
         onPrs={cb.onPrs}
+        prHere={o.prHere ?? (() => true)}
         note={null}
         workers={q ? q.workerRows : o.workers}
         openWorker={o.openWorker}
@@ -535,6 +537,16 @@ test("opening a pull request that Show fewer would hide keeps the Show fewer but
   fireEvent.click(screen.getByText("Show fewer"));
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
   expect(screen.getByText("Show all")).toBeTruthy();
+});
+
+test("a pull request another project's queue item is on is left out, unless it is the open one", async () => {
+  const cwd = folder("r");
+  backend({ pull_requests: () => [pr(1), pr(2), pr(3)] });
+  const r = panel({ cwds: [cwd], prHere: (c, p) => c === cwd && p.number === 1 });
+  await screen.findByText("#1 b1");
+  expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
+  r.rerender({ session: "p", pr: 2, cwd });
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
 });
 
 test("Dependabot's pull requests count as mine with the project's switch on", async () => {
