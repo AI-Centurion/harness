@@ -85,11 +85,11 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src-tauri/target
-          key: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+            target
+          key: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
-      - run: cargo test
-        working-directory: src-tauri
+      # The app, harness-core and harness-command.
+      - run: cargo test --workspace
       - name: Save the Rust build cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -97,5 +97,5 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src-tauri/target
+            target
           key: ${{ steps.cache.outputs.cache-primary-key }}

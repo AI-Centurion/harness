@@ -58,7 +58,7 @@ while :; do
     # Restart at once the first time; after that only when a source file has changed, so a broken
     # build is not compiled again and again.
     if [ "$down" -ge 2 ] && { [ ! -f "$stamp" ] ||
-      [ -n "$(find src-tauri/src src-tauri/Cargo.toml -newer "$stamp" | head -1)" ]; }; then
+      [ -n "$(find src-tauri/src src-tauri/Cargo.toml harness-core harness-command -newer "$stamp" | head -1)" ]; }; then
       touch "$stamp"
       echo "start.sh: app is down, restarting cargo tauri dev"
       kill_tree "$dev"
