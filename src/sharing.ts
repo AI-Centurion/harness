@@ -76,7 +76,7 @@ export function lastSeen(p: Person, now = Date.now()) {
 }
 
 // The people whose name, login or device has `query` in it, ignoring case.
-export function matching(people: Person[], query: string) {
+export function matching<P extends Person>(people: P[], query: string) {
   const q = query.trim().toLowerCase();
   return q ? people.filter((p) => [p.name, p.login, p.device].some((s) => s.toLowerCase().includes(q))) : people;
 }

@@ -953,10 +953,38 @@ export function ArchiveDialog({ project, onArchive, onClose }: { project: Projec
   );
 }
 
-// One person in the Invite dialog: name, login and the device they used last or when they were last seen, whether
-// they are online, and the button that invites them or takes the invite back.
+// Everyone who shows under one display name: one row in the Invite dialog. `login` lists every member's login.
+type Group = Person & { members: Person[] };
+
+// Display names that differ only in case or surrounding space are the same name.
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+// The latest of two last-seen times; either may be missing.
+const later = (a: string | null, b: string | null) => (a && b ? (Date.parse(a) >= Date.parse(b) ? a : b) : (a ?? b));
+
+// One group per display name, trimmed and compared ignoring case. The group is online or invited if any member is, and
+// was last seen when its latest member was.
+function byName(people: Person[]): Group[] {
+  const groups = new Map<string, Person[]>();
+  for (const p of people) {
+    const key = nameKey(p.name);
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  return [...groups.values()].map((members) => ({
+    ...members[0],
+    login: members.map((m) => m.login).join(", "),
+    device: members.map((m) => m.device).join(" "),
+    online: members.some((m) => m.online),
+    last_seen: members.reduce<string | null>((latest, m) => later(latest, m.last_seen), null),
+    invited: members.some((m) => m.invited),
+    members,
+  }));
+}
+
+// One group in the Invite dialog on a single line: name, logins and when they were last seen, whether they are online,
+// and the button that invites them or takes the invite back.
 function PersonRow({ person, busy, onClick }: { person: Person; busy: boolean; onClick: () => void }) {
-  const detail = [person.login, lastSeen(person) ?? person.device].filter(Boolean).join(" · ");
+  const detail = [person.login, lastSeen(person)].filter(Boolean).join(" · ");
   return (
     <li className="settings-row person">
       <span>
@@ -1031,11 +1059,13 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
     }
     setBusy(false);
   }
-  const invite = (list: Person[]) => change(invoke("invite_people", { chat: chat.id, people: list.map(({ login, name }) => ({ login, name })) }));
-  const remove = (p: Person) => change(invoke("remove_invite", { chat: chat.id, login: p.login }));
+  const invite = (groups: Group[]) =>
+    change(invoke("invite_people", { chat: chat.id, people: groups.flatMap((g) => g.members).map(({ login, name }) => ({ login, name })) }));
+  const remove = (g: Group) => change(Promise.all(g.members.map((m) => invoke("remove_invite", { chat: chat.id, login: m.login }))));
 
-  const invited = (people ?? []).filter((p) => p.invited);
-  const others = matching((people ?? []).filter((p) => !p.invited && (!onlineOnly || p.online)), query);
+  const groups = byName(people ?? []);
+  const invited = groups.filter((g) => g.invited);
+  const others = matching(groups.filter((g) => !g.invited && (!onlineOnly || g.online)), query);
   return (
     <dialog ref={dialog} className="connect invite" aria-labelledby="invite-title" onClose={onClose}>
       <h2 id="invite-title">Invite people to {chat.title}</h2>
@@ -1055,7 +1085,7 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
       {invited.length ? (
         <ul className="list">
           {invited.map((p) => (
-            <PersonRow key={p.login} person={p} busy={busy} onClick={() => remove(p)} />
+            <PersonRow key={nameKey(p.name)} person={p} busy={busy} onClick={() => remove(p)} />
           ))}
         </ul>
       ) : (
@@ -1076,7 +1106,7 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
       {people && (
         <ul className="list invite-people">
           {others.map((p) => (
-            <PersonRow key={p.login} person={p} busy={busy} onClick={() => invite([p])} />
+            <PersonRow key={nameKey(p.name)} person={p} busy={busy} onClick={() => invite([p])} />
           ))}
           {!others.length && <li className="muted">{emptyMessage(query.trim(), onlineOnly)}</li>}
         </ul>
