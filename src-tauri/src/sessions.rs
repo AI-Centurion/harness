@@ -196,6 +196,21 @@ pub fn active_since(path: &Path, at: f64) -> bool {
     })
 }
 
+/// Whether the newest prompt in the transcript at `path` is one the user typed, not one Harness wrote (the brief, a
+/// nudge or a checks-failed message, which start with `tmux::HORSE`). Tool results and system reminders are not prompts.
+pub fn user_prompted_last(path: &Path) -> bool {
+    let lines = read_back(path, |lines| lines.iter().any(|v| prompt_by_harness(v).is_some())).unwrap_or_default();
+    lines.iter().rev().find_map(prompt_by_harness) == Some(false)
+}
+
+/// Whether the newest prompt in record `v` was written by Harness; None when it holds no prompt.
+fn prompt_by_harness(v: &Value) -> Option<bool> {
+    log_lines(v, &HashMap::new()).into_iter().rev().find_map(|e| match e.kind {
+        Kind::Message { auto, .. } => Some(auto),
+        _ => None,
+    })
+}
+
 /// The question the session's pane shows, where the transcript has none.
 fn add_questions_on_screen(s: &mut Session) {
     if s.asked.is_none() {

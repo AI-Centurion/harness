@@ -468,7 +468,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
         let stop = crate::usage::stop_failure(&usage, &dir, s);
         let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
         let stopped = item.state == "working"
-            && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || crate::usage::turn_ended(&usage, &dir, s));
+            && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || turn_stopped(&usage, &dir, s));
         item.agent_blocked = sessions::blocked_reason(item.agent_asking, stop.as_deref(), moves, stopped);
     }
     Ok(items)
@@ -506,6 +506,12 @@ fn json_asking(transcript_asking: bool, transcript_asked: bool, pending: bool) -
 /// command does not end a turn, so only the end of the whole turn counts.
 fn has_stopped(working: bool, asking: bool, reported: bool, turn_ended: impl FnOnce() -> bool) -> bool {
     !working && !asking && !reported && turn_ended()
+}
+
+/// Whether session `s`'s turn ended (`usage::turn_ended`, with its transcript in `records`) on a prompt Harness wrote.
+/// A turn that answers a message the user typed is a reply, not a stop.
+fn turn_stopped(usage: &Path, records: &Path, s: &str) -> bool {
+    crate::usage::turn_ended(usage, records, s) && !sessions::user_prompted_last(&records.join(format!("{s}.jsonl")))
 }
 
 /// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread.
