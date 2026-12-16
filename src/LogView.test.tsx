@@ -166,3 +166,71 @@ test("a dialog moves when dragged by its heading, and goes back to the middle on
     document.removeEventListener("pointerdown", dragDialog);
   }
 });
+
+// The account the session runs on decides whether it takes images: DeepSeek's model can't read them.
+const runsOn = (kind: string) =>
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "agent_account_kind" ? kind : cmd === "transcript_log" ? EMPTY_LOG : undefined));
+
+test("on a DeepSeek account the image button is off with the reason, and a pasted image is not added", async () => {
+  runsOn("deepseek");
+  view();
+  await settle();
+  expect(calls("agent_account_kind")).toEqual([["agent_account_kind", { pane: "%7" }]]);
+  const button = screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(button.title).toBe("This conversation runs on DeepSeek, whose model can't read images.");
+  const image = new File([new Uint8Array([1])], "p.png", { type: "image/png" });
+  const box = screen.getByRole("textbox", { name: "Message to Fix it" });
+  fireEvent.paste(box, { clipboardData: { files: [image] } });
+  expect(fireEvent.dragOver(box)).toBe(false); // over the box, a drop is allowed, so the box gets it and not the page
+  fireEvent.drop(box, { dataTransfer: { files: [image] } });
+  await settle();
+  expect(screen.getByText("This conversation runs on DeepSeek, whose model can't read images.", { selector: ":not(button)" })).toBeTruthy();
+  expect(calls("save_attachment")).toEqual([]);
+});
+
+test("on a Claude account the image button is on", async () => {
+  runsOn("claude");
+  view();
+  await settle();
+  const button = screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  expect(button.title).toBe("Add image");
+});
+
+test("the account is checked again every minute, and a failed check leaves images on", async () => {
+  vi.useFakeTimers();
+  try {
+    let kind: Promise<string> = Promise.reject(new Error("gone"));
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "agent_account_kind" ? kind : cmd === "transcript_log" ? EMPTY_LOG : undefined));
+    view();
+    await settle();
+    expect((screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement).disabled).toBe(false);
+    kind = Promise.resolve("deepseek");
+    await act(async () => void vi.advanceTimersByTime(60_000));
+    expect(calls("agent_account_kind")).toHaveLength(2);
+    expect((screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement).disabled).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an agent with no pane is not asked for its account", async () => {
+  runsOn("deepseek");
+  view({ pane: "" });
+  await settle();
+  expect(calls("agent_account_kind")).toEqual([]);
+});
+
+test("an answer that comes after the page has closed is dropped", async () => {
+  let answer = (_: string) => {};
+  vi.mocked(invoke).mockImplementation((cmd: string) =>
+    cmd === "agent_account_kind" ? new Promise((r) => (answer = r)) : Promise.resolve(cmd === "transcript_log" ? EMPTY_LOG : undefined),
+  );
+  const { unmount } = render(
+    <LogView sessionId="s1" transcript="s1" agent={{ name: "Fix it", working: false, pane: "%7", persona: "dev", model: "claude-opus-4", tokens: 1, contextWindow: 2 }} conversation={false} onTerminal={vi.fn()} handoff={{ id: 12, kind: "terminal", folder: "/tmp/f" }} terminal={false} onTranscript={vi.fn()} itemId={12} />,
+  );
+  unmount();
+  await act(async () => answer("deepseek"));
+  expect(calls("agent_account_kind")).toHaveLength(1);
+});

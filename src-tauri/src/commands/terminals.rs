@@ -185,6 +185,14 @@ pub(crate) async fn send_to_pane(app: AppHandle, pane: String, text: String) -> 
     .map_err(|e| e.to_string())?
 }
 
+/// The kind of account the agent in `pane` (a tmux pane or a `json:` agent) runs on, so its message box can turn
+/// images off on DeepSeek; Claude when its pane is gone.
+#[tauri::command]
+pub(crate) async fn agent_account_kind(db: State<'_, Db>, pane: String) -> Result<accounts::Kind, String> {
+    let account = tauri::async_runtime::spawn_blocking(move || queue::pane_account(&pane)).await.map_err(|e| e.to_string())?;
+    account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))
+}
+
 /// Presses Escape in a session's own tmux pane, to stop the task it is running.
 #[tauri::command]
 pub(crate) async fn interrupt_pane(pane: String) -> Result<(), String> {

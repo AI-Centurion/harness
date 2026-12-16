@@ -298,6 +298,7 @@ fn main() {
             commands::files::remove_important_file,
             commands::terminals::send_to_pane,
             commands::terminals::interrupt_pane,
+            commands::terminals::agent_account_kind,
             commands::files::save_attachment,
             commands::files::read_attachment,
             commands::files::read_claude_image,
