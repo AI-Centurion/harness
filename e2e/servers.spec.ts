@@ -11,9 +11,9 @@ test("a server opens and its delete button deletes it without the list closing f
   if (isMobile) await page.locator(".nav-open-button").click();
   await page.getByRole("button", { name: "2 servers of Harness" }).click();
   const list = page.getByRole("dialog", { name: "Servers of Harness" });
-  await list.getByRole("button", { name: /^mock-preview/ }).click();
+  await list.getByRole("button", { name: /^server-list-branch-titles/ }).click();
   await expect(list).toBeVisible();
-  await list.getByRole("button", { name: "Delete docs" }).click();
-  await expect(list.getByRole("button", { name: "Delete docs" })).toHaveCount(0);
+  await list.getByRole("button", { name: "Delete docs-redesign" }).click();
+  await expect(list.getByRole("button", { name: "Delete docs-redesign" })).toHaveCount(0);
   await expect(list).toBeVisible();
 });
