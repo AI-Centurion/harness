@@ -4,13 +4,6 @@ import { expect, test, vi } from "vitest";
 import { LogView } from "./log";
 import { dragDialog } from "./util";
 
-// jsdom has no ResizeObserver; the transcript's height keeping does nothing here.
-globalThis.ResizeObserver ??= class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as unknown as typeof ResizeObserver;
-
 // `transcript_log`'s answer for a transcript with no lines.
 const EMPTY_LOG = { entries: [], start: 0, end: 0 };
 // Lets the invokes settle and React re-render.
