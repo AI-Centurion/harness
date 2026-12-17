@@ -25,6 +25,8 @@ export type Scenario = {
   offline: boolean;
   // Who the window is, the people on the tailnet and the owner's devices.
   shared: Shared;
+  // Items finished in each local hour of today, 0 to 23, across all projects.
+  closedPerHour: number[];
 };
 
 export const SCENARIOS = ["busy-queue", "empty", "offline", "guest"] as const;
@@ -147,10 +149,11 @@ const sessions: Session[] = [
   makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
 ];
 
+const closedPerHour = [0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 4, ...Array<number>(12).fill(0)];
 const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog };
 
-const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS) };
-const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };
+const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS), closedPerHour };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME), closedPerHour: Array<number>(24).fill(0) };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
 // The back end answers a guest with only the projects of their chats, and those projects' items (guest.rs).
 const reach = guestProjects(CHATS, GUEST_ME.login);

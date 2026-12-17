@@ -170,6 +170,7 @@ function answers(s: Scenario): Record<string, Answer> {
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
     health: none,
     account_usage: none,
+    tickets_closed_today: () => s.closedPerHour,
     secret_requests: none,
     assistant_state: nothing,
     // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.

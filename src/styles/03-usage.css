@@ -85,8 +85,12 @@
 }
 
 .hands-on-bars span {
-  width: 100%;
+  width: 50%;
   background: var(--accent);
+}
+
+.hands-on-bars .closed-bar {
+  background: #1f3a93;
 }
 
 .main {
