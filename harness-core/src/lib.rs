@@ -12,6 +12,7 @@ pub mod cli;
 pub mod db;
 pub mod git;
 pub mod names;
+pub mod pr;
 pub mod prompts;
 pub mod proxy;
 pub mod queue;
@@ -112,6 +113,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "worktree <branch>",
         about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file.",
         run: |a| print(cli::worktree_cli(a)),
+    },
+    HarnessCommand {
+        name: "pr",
+        usage: "pr [--wait]",
+        about: "Show this working tree's branch: its pull request's number, state and merge state, how far it is ahead of and behind origin/<base> (fetching first), each check's result, and the failing lines of each failed job's log. With --wait, first wait quietly until no check is running (at most 30 minutes).",
+        run: |a| print(pr::pr_cli(a)),
     },
 ];
 
@@ -283,6 +290,7 @@ mod tests {
         for name in ["queue add", "queue cleanup", "item tick", "message", "server"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
+        assert_eq!(fails("pr", &["--now"]), 1);
     }
 
     #[test]
