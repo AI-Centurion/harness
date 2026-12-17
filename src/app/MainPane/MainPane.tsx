@@ -9,7 +9,8 @@ import { Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
 import { GlobalMetricsPane } from "../../globalMetrics";
-import { BriefView } from "../../queue";
+import { BriefView, TALK_HINT } from "../../queue";
+import { newShortcut } from "../newShortcut";
 import { AddContextsDialog, ArchiveDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../../dialogs";
 import { ArtifactView, FileView } from "../../files";
 import type { Adds, Mutate, Setter } from "../types";
@@ -259,10 +260,10 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
           </h1>
           {context && !setupLocked && (
             <>
-              <button className="bar-new" aria-label="New item" title="New item" onClick={openNewItem}>
+              <button className="bar-new" aria-label="New item" title={`Add an item to the project's queue. (${newShortcut(false)})`} onClick={openNewItem}>
                 <PlusIcon />
               </button>
-              <button className="bar-talk" aria-label="New chat" title="New chat" onClick={openTalk}>
+              <button className="bar-talk" aria-label="New chat" title={`${TALK_HINT} (${newShortcut(true)})`} onClick={openTalk}>
                 <TalkIcon />
               </button>
               <AskMenu production={context.production} busy={busyProjects.has(context.id)} onToggleProduction={() => toggleQuality(context)} />
