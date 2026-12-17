@@ -43,11 +43,11 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     let mut in_use: Vec<String> = tmux::sessions().iter().map(|s| tmux::account(s).unwrap_or_else(|| accounts::MAIN.into())).collect();
     in_use.sort();
     in_use.dedup();
-    let usage = usage_dir(&app)?;
     let now = usage::now();
     for account in in_use {
         let name = if account == accounts::MAIN { "Main login" } else { account.as_str() };
-        if let Some(until) = usage::limited_until(&usage, &account, now, usage::HARD_LIMIT) {
+        let (limited, windows) = with_db(&app.state::<Db>(), |c| Ok((usage::limited_until(c, &account, now, usage::HARD_LIMIT)?, usage::windows(c, &account)?)))?;
+        if let Some(until) = limited {
             out.push(warn(
                 format!("{name} has reached its Claude usage limit"),
                 format!(
@@ -59,7 +59,7 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
             ));
             continue;
         }
-        for (used, resets, window) in usage::windows(&usage, &account) {
+        for (used, resets, window) in windows {
             if used >= NEAR_LIMIT && resets > now {
                 out.push(warn(
                     format!("{name} has used {used:.0}% of its {window} Claude limit"),

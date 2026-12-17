@@ -92,9 +92,9 @@ fn command_line(mcp_config: &str, owner: &str) -> String {
 static STARTED: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 
 /// Whether a chat's Claude starts afresh: it is not `running` (or was started before this app start), or the account
-/// it runs on (`current`) is at its switch threshold and `next`, the one Automatic picks, is not.
-fn restarts(running: bool, current: &str, next: &str, limited: impl Fn(&str) -> bool) -> bool {
-    !running || crate::queue::moves_off_limit(true, limited(current), limited(next))
+/// it runs on is at its switch threshold (`current_limited`) and the one Automatic picks is not (`next_limited`).
+fn restarts(running: bool, current_limited: bool, next_limited: bool) -> bool {
+    !running || crate::queue::moves_off_limit(true, current_limited, next_limited)
 }
 
 /// Sends `text` from `name` to chat `chat`'s Claude, starting it first when it is not running, on the account
@@ -105,13 +105,14 @@ pub fn ask(app: &AppHandle, chat: i64, owner: &str, name: &str, text: &str) -> R
     }
     with_db(&app.state::<Db>(), |c| shared::open_chat(c, chat))?;
     let h = handle(chat);
-    let usage = crate::commands::settings::usage_dir(app)?;
-    let (next, thresholds) = with_db(&app.state::<Db>(), |c| Ok((accounts::pick(c, Some(accounts::AUTO), &usage)?, accounts::thresholds(c)?)))?;
     let current = crate::agent::account(&h).unwrap_or_else(|| accounts::MAIN.into());
     let now = crate::usage::now();
-    let at_threshold = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
+    let (next, current_limited, next_limited) = with_db(&app.state::<Db>(), |c| {
+        let next = accounts::pick(c, Some(accounts::AUTO))?;
+        Ok((next.clone(), accounts::at_threshold(c, &current, now)?, accounts::at_threshold(c, &next, now)?))
+    })?;
     let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
-    if restarts(started.contains(&chat) && crate::agent::alive(&h), &current, &next, at_threshold) {
+    if restarts(started.contains(&chat) && crate::agent::alive(&h), current_limited, next_limited) {
         crate::agent::stop(&h)?;
         // An empty folder of its own, so it starts in no project.
         let folder = crate::commands::settings::data_dir(app)?.join("chat-claude").join(chat.to_string());

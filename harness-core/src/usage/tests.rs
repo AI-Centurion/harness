@@ -10,12 +10,24 @@ fn record(id: &str, cwd: &str, branch: &str, output: u64) -> String {
     json!({"type": "assistant", "cwd": cwd, "gitBranch": branch, "requestId": "r", "message": {"id": id, "usage": {"output_tokens": output}}}).to_string() + "\n"
 }
 
-/// A fresh folder for one `harness` run: `usage` is the folder Claude Code passes, the rest is the session's.
+/// A fresh folder for one `harness` run, as the app's data folder: `usage` is the folder Claude Code passes, and
+/// `harness.db` the app's database next to it; the rest is the session's.
 fn case(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("harness-usage-run-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("usage")).unwrap();
+    crate::db::open(folder.join("harness.db")).unwrap();
     folder
+}
+
+/// The database of `case`'s folder `folder`.
+fn db_of(folder: &Path) -> Connection {
+    crate::db::open(folder.join("harness.db")).unwrap()
+}
+
+/// A window `percent` used that resets at `resets`.
+fn window(percent: f64, resets: u64) -> Window {
+    Window { percent: Some(percent), resets: Some(resets) }
 }
 
 /// Runs `harness <what> <folder>/usage` as Claude Code does, in another process (`run` reads its standard input):

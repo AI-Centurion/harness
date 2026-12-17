@@ -41,7 +41,7 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
-    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     let login = accounts::login(&db, &account)?;
     let name = name_agent(&db, id)?;
 

@@ -37,6 +37,7 @@ fn data() -> &'static Path {
         std::env::set_var("CLAUDE_CODE_OAUTH_TOKEN", "parent-token");
         std::env::set_var("TMUX_PANE", "%9");
         init(&data);
+        crate::db::open(data.join("harness.db")).unwrap();
         data
     })
 }

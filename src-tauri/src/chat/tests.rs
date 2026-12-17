@@ -54,12 +54,11 @@ fn claude_starts_with_no_settings_and_only_the_chat_tools() {
 
 #[test]
 fn claude_restarts_when_not_running_or_when_another_account_has_usage_left() {
-    let limited = |a: &str| a == "@main" || a == "Nick";
-    assert!(restarts(false, "will-home", "will-home", limited));
-    assert!(restarts(true, "@main", "will-home", limited));
-    assert!(!restarts(true, "will-home", "@main", |_| false));
-    assert!(!restarts(true, "@main", "Nick", limited));
-    assert!(!restarts(true, "will-home", "will-home", limited));
+    assert!(restarts(false, false, false));
+    assert!(restarts(true, true, false));
+    assert!(!restarts(true, false, false));
+    assert!(!restarts(true, true, true));
+    assert!(!restarts(true, false, true));
 }
 
 #[test]

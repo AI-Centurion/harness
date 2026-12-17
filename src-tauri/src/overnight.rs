@@ -60,8 +60,7 @@ fn tick(app: &AppHandle) -> Result<(), String> {
     if !with_db(&db, |c| claim_night(c, &today, hour))? {
         return Ok(());
     }
-    let usage = crate::commands::settings::usage_dir(app)?;
-    if !run(&db, &usage, &open_prs_in).is_empty() {
+    if !run(&db, &open_prs_in).is_empty() {
         queue::nudge();
     }
     Ok(())
@@ -92,7 +91,7 @@ type OpenPrs<'a> = &'a dyn Fn(&Path) -> Result<Vec<Value>, String>;
 
 /// Goes through the projects in the left-hand list's order and adds each eligible one's items. A project that fails a
 /// check or whose items cannot be added is skipped, and the others still go ahead. Returns the items added.
-fn run(db: &Db, usage: &Path, open_prs: OpenPrs) -> Vec<i64> {
+fn run(db: &Db, open_prs: OpenPrs) -> Vec<i64> {
     let (projects, threshold) = match with_db(db, |c| Ok((db::list_projects(c, false)?, threshold(c)?))) {
         Ok(read) => read,
         Err(e) => {
@@ -100,7 +99,7 @@ fn run(db: &Db, usage: &Path, open_prs: OpenPrs) -> Vec<i64> {
             return vec![];
         }
     };
-    let night = Night { db, usage, threshold, open_prs };
+    let night = Night { db, threshold, open_prs };
     let mut added = vec![];
     for project in &projects {
         match night.improve(project) {
@@ -111,11 +110,10 @@ fn run(db: &Db, usage: &Path, open_prs: OpenPrs) -> Vec<i64> {
     added
 }
 
-/// What a night's run reads each project's eligibility from: the database, the usage figures' folder, the weekly
-/// usage threshold in percent, and the pull request lists.
+/// What a night's run reads each project's eligibility from: the database, which holds the usage figures too, the
+/// weekly usage threshold in percent, and the pull request lists.
 struct Night<'a> {
     db: &'a Db,
-    usage: &'a Path,
     threshold: u8,
     open_prs: OpenPrs<'a>,
 }
@@ -138,8 +136,8 @@ impl Night<'_> {
     /// Whether the account `project`'s items would run on (its own, or Automatic's pick) has used `threshold`
     /// percent of its weekly limit or more; not when it has reported no figure.
     fn account_is_busy(&self, project: &db::Project) -> Result<bool, String> {
-        let account = with_db(self.db, |c| accounts::pick(c, project.choice(), self.usage))?;
-        Ok(weekly_used(self.usage, &account).is_some_and(|used| used >= f64::from(self.threshold)))
+        let used = with_db(self.db, |c| weekly_used(c, &accounts::pick(c, project.choice())?))?;
+        Ok(used.is_some_and(|used| used >= f64::from(self.threshold)))
     }
 
     /// Whether any of `project`'s repositories has an open pull request the sidebar lists.
@@ -161,9 +159,9 @@ fn above_agent_line(_project: &db::Project) -> bool {
 }
 
 /// `account`'s percent used of its weekly window, while that window has not reset; None when it reported none.
-fn weekly_used(usage: &Path, account: &str) -> Option<f64> {
+fn weekly_used(c: &Connection, account: &str) -> Result<Option<f64>, String> {
     let now = usage::now();
-    usage::windows(usage, account).into_iter().find(|w| w.2 == "weekly" && w.1 > now).map(|w| w.0)
+    Ok(usage::windows(c, account)?.into_iter().find(|w| w.2 == "weekly" && w.1 > now).map(|w| w.0))
 }
 
 /// Whether the sidebar lists open pull request `pr`: one the user is involved in, or Dependabot's when the

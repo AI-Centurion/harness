@@ -77,8 +77,7 @@ pub(crate) fn set_trim_prompts(db: State<Db>, on: bool) -> Result<(), String> {
 /// when it reaches a usage limit.
 pub(super) fn apply_account(app: &AppHandle, project: &db::Project, save: impl FnOnce(&Connection) -> Result<(), String>) -> Result<(), String> {
     let db = app.state::<Db>();
-    let usage = usage_dir(app)?;
-    let now_on = with_db(&db, |c| accounts::pick(c, project.choice(), &usage))?;
+    let now_on = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     // Read before anything changes, so a missing token leaves the project as it was.
     accounts::direct_login(&db, &now_on)?;
     with_db(&db, save)
