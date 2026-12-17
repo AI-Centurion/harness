@@ -10,7 +10,8 @@ use serde::Serialize;
 
 use crate::{db, git};
 
-/// One day's figures. `avg_prompt_bytes` is the average size of the day's `prompts` as sessions sent them, before trimming.
+/// One day's figures. `avg_prompt_bytes` is the average size of the day's `prompts` as sessions sent them, before
+/// trimming; `avg_trimmed_prompt_bytes` as the proxy sent them on, after it.
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct GlobalDay {
     pub day: String,
@@ -19,6 +20,7 @@ pub struct GlobalDay {
     pub tickets: i64,
     pub prompts: i64,
     pub avg_prompt_bytes: f64,
+    pub avg_trimmed_prompt_bytes: f64,
 }
 
 /// Every day from the first with any figure to the last, and the folders GitHub could not be asked about, each with why.
@@ -76,7 +78,7 @@ pub fn by_day(r: &Recorded, merged: &[git::MergedChange], days_between: impl FnO
     }
     for p in &r.prompts {
         let d = on(&mut days, &p.day);
-        (d.prompts, d.avg_prompt_bytes) = (p.count, p.avg_in);
+        (d.prompts, d.avg_prompt_bytes, d.avg_trimmed_prompt_bytes) = (p.count, p.avg_in, p.avg_out);
     }
     let (Some(first), Some(last)) = (days.keys().next().cloned(), days.keys().next_back().cloned()) else { return Ok(vec![]) };
     Ok(days_between(&first, &last)?.into_iter().map(|day| days.remove(&day).unwrap_or(GlobalDay { day, ..Default::default() })).collect())

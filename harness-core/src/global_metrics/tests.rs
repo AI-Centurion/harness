@@ -27,10 +27,23 @@ fn the_figures_are_put_together_by_day_with_the_days_between_as_zeros() {
     let merged = [change("u/1", "2026-03-01", 5), change("u/2", "2026-03-01", 7), change("u/3", "2026-03-03", 1)];
     let c = db::open(":memory:").unwrap();
     let days = by_day(&r, &merged, |a, b| db::days_between(&c, a, b)).unwrap();
-    let day = |day: &str, prs, lines, tickets, prompts, avg_prompt_bytes| GlobalDay { day: day.into(), prs, lines, tickets, prompts, avg_prompt_bytes };
+    let day = |day: &str, prs, lines, tickets, prompts, avg_prompt_bytes, avg_trimmed_prompt_bytes| GlobalDay {
+        day: day.into(),
+        prs,
+        lines,
+        tickets,
+        prompts,
+        avg_prompt_bytes,
+        avg_trimmed_prompt_bytes,
+    };
     assert_eq!(
         days,
-        [day("2026-03-01", 2, 12, 3, 0, 0.0), day("2026-03-02", 0, 0, 0, 0, 0.0), day("2026-03-03", 1, 1, 0, 0, 0.0), day("2026-03-04", 0, 0, 0, 2, 1500.0)]
+        [
+            day("2026-03-01", 2, 12, 3, 0, 0.0, 0.0),
+            day("2026-03-02", 0, 0, 0, 0, 0.0, 0.0),
+            day("2026-03-03", 1, 1, 0, 0, 0.0, 0.0),
+            day("2026-03-04", 0, 0, 0, 2, 1500.0, 1000.0)
+        ]
     );
     let none = Recorded { folders: vec![], tickets: vec![], prompts: vec![] };
     assert_eq!(by_day(&none, &[], |_, _| panic!("asked for days")), Ok(vec![]));
