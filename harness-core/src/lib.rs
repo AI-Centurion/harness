@@ -10,6 +10,7 @@ pub mod accounts;
 pub mod agent;
 pub mod check;
 pub mod cli;
+pub mod code;
 pub mod db;
 pub mod git;
 pub mod names;
@@ -120,6 +121,24 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file.",
         run: |a| print(cli::worktree_cli(a)),
     },
+    HarnessCommand {
+        name: "code def",
+        usage: "code def <name>",
+        about: "Print each definition of <name> (a function, method, type, impl block's method or component; Foo::bar for bar in Foo) in the Rust, TypeScript and TSX files under this folder: its path and line range, then its doc comments and whole body with line numbers.",
+        run: code::def_cli,
+    },
+    HarnessCommand {
+        name: "code refs",
+        usage: "code refs <name>",
+        about: "List each line under this folder that uses <name>, other than its definitions: path:line, the definition it is in, and the line.",
+        run: code::refs_cli,
+    },
+    HarnessCommand {
+        name: "code outline",
+        usage: "code outline <file>",
+        about: "List the definitions in <file>, nested, with their line ranges.",
+        run: code::outline_cli,
+    },
 ];
 
 /// Prints what a command gave: its output on stdout (nothing when it is empty) for 0, or its error on stderr for 1.
@@ -227,7 +246,7 @@ mod tests {
 
     #[test]
     fn words_that_are_no_command_find_none() {
-        for a in [&[][..], &["queue"], &["queue", "list"], &["secret"], &["bogus"], &["statusline", "/tmp"], &["-h"]] {
+        for a in [&[][..], &["queue"], &["queue", "list"], &["secret"], &["code"], &["bogus"], &["statusline", "/tmp"], &["-h"]] {
             assert!(find_command(&strings(a)).is_none(), "{a:?}");
         }
     }
@@ -287,6 +306,10 @@ mod tests {
         let fails = |name: &str, args: &[&str]| (HARNESS_COMMANDS.iter().find(|c| c.name == name).unwrap().run)(&strings(args));
         assert_eq!(fails("secret request", &["only-a-name"]), 2);
         assert_eq!(fails("secret done", &[]), 2);
+        for name in ["code def", "code refs", "code outline"] {
+            assert_eq!(fails(name, &[]), 2, "{name}");
+            assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
+        }
         for name in ["queue add", "queue cleanup", "item tick", "message", "server"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
