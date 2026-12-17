@@ -52,7 +52,10 @@ pub fn save_limit_hit(conn: &Connection, account: &str, until: u64) -> Result<()
 
 /// Until when the last refusal on `account` holds it at its limit (unix seconds), whether past or not.
 pub fn limit_hit(conn: &Connection, account: &str) -> Result<Option<u64>, String> {
-    let until: Option<Option<i64>> = conn.query_row("SELECT hit_until FROM account_usage WHERE account = ?1", [account], |r| r.get(0)).optional().map_err(err)?;
+    let until: Option<Option<i64>> = conn
+        .query_row("SELECT hit_until FROM account_usage WHERE account = ?1", [account], |r| r.get(0))
+        .optional()
+        .map_err(err)?;
     Ok(until.flatten().map(|t| t as u64))
 }
 

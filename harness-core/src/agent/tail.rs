@@ -74,7 +74,7 @@ pub(super) fn tail(handle: &str) {
     record_usage(handle, limits);
 }
 
-/// Saves the account's usage from the last `rate_limit_event` of a read, timed by when Claude Code wrote it (when the
+/// Saves the account's usage from the last `rate_limit_event` of a read, timed by when Claude Code wrote it (or when
 /// read, for a Claude Code that does not say): `claude -p` never runs the status line that saves it in a terminal. An
 /// event older than the account's stored reading, read again after the app restarts for one, is not saved. A DeepSeek
 /// agent saves none: DeepSeek has no Claude usage windows.
