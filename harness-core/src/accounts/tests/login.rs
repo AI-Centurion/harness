@@ -52,3 +52,28 @@ fn apply_sets_and_removes_the_logins_variables_on_a_command() {
     assert_eq!(envs["ANTHROPIC_BASE_URL"], None);
     assert_eq!(envs.len(), 9);
 }
+
+#[test]
+fn a_claude_login_through_the_proxy_sends_its_requests_to_the_proxy() {
+    let login = Login::new("a", Kind::Claude, Some("tok")).through_proxy(|| Some("http://127.0.0.1:1".into()));
+    let base = login.env.iter().find(|(name, _)| *name == "ANTHROPIC_BASE_URL").unwrap();
+    assert_eq!(base.1.as_deref(), Some("http://127.0.0.1:1"));
+}
+
+#[test]
+fn a_claude_login_goes_straight_to_the_api_when_the_proxy_cannot_run() {
+    assert_eq!(Login::main().through_proxy(|| None), Login::main());
+}
+
+#[test]
+fn a_deepseek_login_never_goes_through_the_proxy() {
+    let deepseek = Login::new("ds", Kind::DeepSeek, Some("key"));
+    assert_eq!(deepseek.clone().through_proxy(|| panic!("asked for the proxy")), deepseek);
+}
+
+#[test]
+fn with_trimming_off_a_session_logs_in_straight_to_the_api() {
+    let db = std::sync::Mutex::new(db::open(":memory:").unwrap());
+    crate::proxy::set_enabled(&db.lock().unwrap(), false).unwrap();
+    assert_eq!(login(&db, MAIN).unwrap(), Login::main());
+}

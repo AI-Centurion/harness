@@ -29,6 +29,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         permission_mode,
         agent_mode,
         automatic,
+        trim_prompts: harness_core::proxy::enabled(c)?,
         default_rules: tmux::DEFAULT_RULES,
         production_rules: tmux::PRODUCTION_RULES,
         personas: personas::load(c)?,

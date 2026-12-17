@@ -241,7 +241,7 @@ pub(crate) fn start_cloud(app: AppHandle, db: State<Db>, id: String, path: Strin
     let dir = if path.is_empty() { home(&app)?.to_string_lossy().into_owned() } else { path.clone() };
     let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
     let account = with_db(&db, |c| accounts::pick_claude(c, project.choice(), &usage_dir(&app)?))?;
-    let login = accounts::login(&db, &account)?;
+    let login = accounts::direct_login(&db, &account)?;
     let name = tmux::start_cloud(&dir, &text, &login)?;
     with_db(&db, |c| db::add_cloud_session(c, &id, &path, &name))?;
     Ok(CloudStarted { name, teleport: tmux::cloud_session_id(text.trim()).is_some() })

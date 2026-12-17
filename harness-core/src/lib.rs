@@ -13,6 +13,7 @@ pub mod db;
 pub mod git;
 pub mod names;
 pub mod prompts;
+pub mod proxy;
 pub mod queue;
 pub mod search_path;
 pub mod secrets;
@@ -177,8 +178,15 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
             return Some(usage::run(what, Path::new(dir)));
         }
     }
+    // The app starts the prompt-trimming proxy (proxy.rs `ensure`); it is no command for agents.
+    if args == [PROXY_COMMAND] {
+        return Some(proxy::serve_cli());
+    }
     find_command(args).map(|(command, rest)| (command.run)(rest))
 }
+
+/// The word that runs the prompt-trimming proxy (proxy.rs).
+pub const PROXY_COMMAND: &str = "proxy";
 
 #[cfg(test)]
 mod tests {

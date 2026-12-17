@@ -231,6 +231,7 @@ fn main() {
             commands::settings::set_project_account,
             commands::settings::set_project_automatic,
             commands::settings::set_automatic,
+            commands::settings::set_trim_prompts,
             commands::settings::set_project_dependabot_prs,
             commands::projects::set_project_production,
             commands::settings::get_collapsed_groups,
