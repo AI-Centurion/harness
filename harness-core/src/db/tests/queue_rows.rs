@@ -82,6 +82,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         starting: false,
         agent_working: false,
         agent_asking: false,
+        agent_compacting: false,
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,

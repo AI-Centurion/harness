@@ -41,6 +41,8 @@ export type QueueItem = {
   // While a worker or conversation runs: whether its agent is mid-turn, and whether its last turn asks the user something.
   agent_working: boolean;
   agent_asking: boolean;
+  // While a worker or conversation runs: whether Claude Code is compacting its conversation; agent_working is then true.
+  agent_compacting: boolean;
   // Why its agent has stopped until the user acts: a question, a prompt, a usage limit Harness cannot move it off, or
   // another failed turn. Null otherwise.
   agent_blocked: string | null;

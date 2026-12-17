@@ -150,6 +150,13 @@ test("agents on a pull request's branch show their step under the row, an idle a
   expect(status("#5 b5")).toBe("Working…");
 });
 
+test("the status line under a pull request whose agent is compacting says Compacting…", async () => {
+  backend({ pull_requests: () => [pr(1)] });
+  panel({ workers: [worker(1, { branch: "b1", agent_working: true, agent_compacting: true, step: "Running tests" })] });
+  await screen.findByText("#1 b1");
+  expect(status("#1 b1")).toBe("Compacting…");
+});
+
 test("the status line under a pull request with a working agent shows its number and opens its pane", async () => {
   backend({ pull_requests: () => [pr(1), pr(2, { checks: { state: "pending", failing: [] } })] });
   const { onWorker, onView } = panel({

@@ -3,6 +3,13 @@ import { expect, test } from "vitest";
 import { type QueueItem } from "../util";
 import { backend, calls, worker, panel, settle, queued } from "./SessionPanel.helpers";
 
+test("a worker or conversation Claude Code is compacting shows Compacting… in place of its step", async () => {
+  panel({ workers: [worker(1, { agent_working: true, agent_compacting: true, step: "Editing files" }), worker(2, { state: "talking", agent_working: true, agent_compacting: true })] });
+  await settle();
+  expect(screen.getAllByText("Compacting…")).toHaveLength(2);
+  expect(screen.queryByText("Editing files")).toBeNull();
+});
+
 test("Agents lists running workers with their state, marks and end buttons", async () => {
   const { onWorker, onEndWorker } = panel({
     workers: [

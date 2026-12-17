@@ -89,6 +89,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         starting: false,
         agent_working: false,
         agent_asking: false,
+        agent_compacting: false,
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,

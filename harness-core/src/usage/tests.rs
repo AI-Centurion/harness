@@ -4,6 +4,7 @@ mod limits;
 mod tokens;
 mod hook_settings;
 mod hooks;
+mod session_files;
 
 fn record(id: &str, cwd: &str, branch: &str, output: u64) -> String {
     json!({"type": "assistant", "cwd": cwd, "gitBranch": branch, "requestId": "r", "message": {"id": id, "usage": {"output_tokens": output}}}).to_string() + "\n"

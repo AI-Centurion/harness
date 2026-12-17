@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { invoke, poll, UNREACHABLE } from "../transport";
-import { confirmCold, onDesktop, useDraft, useSavedScroll } from "../util";
+import { COMPACTING, confirmCold, onDesktop, useDraft, useSavedScroll } from "../util";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
 import { CopyBox } from "../markdown";
 import { AskCard } from "../ask";
@@ -174,10 +174,11 @@ export function LogView({
   // A research agent's first row is its question, once the log reaches the transcript's start.
   const atStart = loaded?.start === 0;
   const research = agent.name.startsWith("research-") || !!assistant || !!conversation;
-  // A conversation is always passed working: derive it from the log: working until the agent's text arrives.
+  // A conversation is always passed working: derive it from the log: working until the agent's text arrives, or while
+  // Claude Code compacts it.
   const last = log?.[log.length - 1]?.kind;
   const working =
-    (conversation ? last !== undefined && last !== "text" && last !== "interrupted" : agent.working) &&
+    (conversation ? (last !== undefined && last !== "text" && last !== "interrupted") || !!agent.compacting : agent.working) &&
     (stopped === null || !!log?.slice(log.findIndex((e) => e.key === stopped) + 1).some((e) => e.kind === "message"));
   // What was sent to the agent, oldest first, for Up/Down and for Escape to put back.
   const sentMessages = () => (log ?? []).flatMap((x) => (x.kind === "task" || x.kind === "message" ? [x.text] : []));
@@ -464,7 +465,14 @@ export function LogView({
             )}
             {working && !agent.asked && (
               <div className="log-row" aria-live="off">
-                <span className="spinner" role="img" aria-label="Working" />
+                {agent.compacting ? (
+                  <span className="log-compacting">
+                    <span className="spinner" role="img" aria-label="Working" />
+                    {COMPACTING}
+                  </span>
+                ) : (
+                  <span className="spinner" role="img" aria-label="Working" />
+                )}
               </div>
             )}
           </div>

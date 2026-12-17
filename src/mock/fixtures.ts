@@ -86,6 +86,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   starting: false,
   agent_working: false,
   agent_asking: false,
+  agent_compacting: false,
   agent_blocked: null,
   agent_asked: null,
   agent_tokens: null,
@@ -151,6 +152,14 @@ export const compactedLog: Entry[] = [
   { key: "boundary", time: "2026-12-01T11:20:00Z", kind: "compacted" },
   { key: "s3:0", time: "2026-12-01T11:20:10Z", kind: "text", text: "Running the tests again after the compaction." },
   { key: "b1:0", time: "2026-12-01T11:20:12Z", kind: "tool", name: "Bash", arg: "npm test" },
+];
+
+// A conversation's log (sessions.rs `transcript_log`) while Claude Code compacts it: the agent's last reply, and no
+// divider yet; it comes when the compaction ends.
+export const compactingLog: Entry[] = [
+  { key: "c1:0", time: "2026-12-01T09:00:00Z", kind: "message", text: "How should the queue order its items?" },
+  { key: "c2:0", time: "2026-12-01T09:00:20Z", kind: "text", text: "By state first, then by when each was added." },
+  { key: "c3:0", time: "2026-12-01T09:05:00Z", kind: "message", text: "/compact" },
 ];
 
 type DiffFile = PullRequestDiff["files"][number];

@@ -18,14 +18,14 @@ const settle = () => act(async () => {});
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd);
 
 // A queue worker's page: its pane `pane`, run in a terminal (`terminal` kind) or in the background (`json:` pane).
-function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, agentName = null as string | null, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null } = {}) {
+function view({ pane = "%7", kind = "terminal", terminal = false, conversation = false, compacting = false, agentName = null as string | null, tokens = 50_000 as number | null, contextWindow = 200_000 as number | null } = {}) {
   const onTerminal = vi.fn(async () => {});
   const onTranscript = vi.fn();
   const page = (terminal: boolean) => (
     <LogView
       sessionId="s1"
       transcript="s1"
-      agent={{ name: "Fix it", agentName, working: false, pane, persona: "dev", model: "claude-opus-4", tokens, contextWindow }}
+      agent={{ name: "Fix it", agentName, working: false, compacting, pane, persona: "dev", model: "claude-opus-4", tokens, contextWindow }}
       conversation={conversation}
       onTerminal={onTerminal}
       handoff={{ id: 12, kind, folder: "/tmp/f" }}
@@ -49,6 +49,26 @@ test("persona, model, tokens and the tabs share one row, with no Back to JSON bu
   expect(bar.textContent).toContain("50k");
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Transcript", "Terminal", "Raw prompt"]);
   expect(screen.queryByRole("button", { name: "Back to JSON" })).toBeNull();
+});
+
+test("a conversation Claude Code is compacting shows Compacting… after its last reply, and none once it is done", async () => {
+  const reply = { key: "t:0", time: null, kind: "text", text: "Done." };
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "transcript_log" ? { entries: [reply], start: 0, end: 1 } : undefined));
+  view({ conversation: true, compacting: true });
+  await settle();
+  expect(screen.getByText("Compacting…").querySelector("[aria-label='Working']")).toBeTruthy();
+  vi.mocked(invoke).mockReset();
+});
+
+test("a conversation not compacting is idle after its last reply", async () => {
+  const reply = { key: "t:0", time: null, kind: "text", text: "Done." };
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "transcript_log" ? { entries: [reply], start: 0, end: 1 } : undefined));
+  view({ conversation: true });
+  await settle();
+  expect(screen.getByText("Done.")).toBeTruthy();
+  expect(screen.queryByText("Compacting…")).toBeNull();
+  expect(screen.queryByRole("img", { name: "Working" })).toBeNull();
+  vi.mocked(invoke).mockReset();
 });
 
 test("a queue worker shows a robot head", () => {

@@ -22,6 +22,10 @@ pub fn run(what: &str, dir: &Path) -> i32 {
             record_turn_end(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
             0
         }
+        "compact-start" => {
+            record_compact_start(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
+            0
+        }
         _ => {
             let data: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
             if let (Some(id), Some(size)) = (data["session_id"].as_str(), data["context_window"]["context_window_size"].as_u64()) {
@@ -54,9 +58,19 @@ pub(super) fn record_failed_turn(dir: &Path, data: &Value) {
 /// Writes the time the turn the `Stop` hook's input `data` reports ended, for its session. In its own folder, so a
 /// turn's end never replaces a failure's record.
 pub(super) fn record_turn_end(dir: &Path, data: &Value) {
+    record_session_time(data, |id| end_file(dir, id));
+}
+
+/// Writes the time the compaction the `PreCompact` hook's input `data` reports started, for its session.
+pub(super) fn record_compact_start(dir: &Path, data: &Value) {
+    record_session_time(data, |id| compact_file(dir, id));
+}
+
+/// Writes the time now to the file `file` names for the session of hook input `data`, when its id can be Claude Code's.
+fn record_session_time(data: &Value, file: impl FnOnce(&str) -> PathBuf) {
     let Some(id) = data["session_id"].as_str().filter(|id| is_session_id(id)) else { return };
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-    write(&end_file(dir, id), &at.to_string());
+    write(&file(id), &at.to_string());
 }
 
 /// Writes `account`'s usage from the status line's input `data`, when it has `rate_limits`: only the two windows'

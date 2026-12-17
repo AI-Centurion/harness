@@ -2,7 +2,7 @@
 // address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to two of its chats.
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
-import { ACCOUNTS, compactedLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
+import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
 export type Scenario = {
@@ -98,8 +98,11 @@ const items: QueueItem[] = [
   item({ state: "work_failed", name: "flaky-test", description: "Fix the flaky terminal test", error: "The worker stopped without a report 3 times" }),
   item({ state: "stopped", name: "big-refactor", description: "Split project.tsx into smaller files" }),
   item({ state: "proposed", name: "add-metrics", description: "Count merged pull requests per week" }),
+  // A conversation whose context filled up: Claude Code is compacting it.
+  item({ state: "talking", name: "long-design-talk", description: "Talking about the queue's design", agent_working: true, agent_compacting: true, agent_name: "sly-newt", worker_pane: "%8", worker_session_id: "sid-long-design-talk", agent_kind: "terminal" }),
   item({ state: "talking", name: "chat-about-layout", description: "Talking about the layout", agent_working: false, agent_asking: true, agent_name: "calm-lynx", worker_pane: "%5", agent_kind: "terminal" }),
-  item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6" }),
+  // Claude Code is compacting its conversation.
+  item({ project_id: "site", state: "working", name: "new-landing-page", description: "Build the new landing page", branch: "new-landing-page", agent_number: 3, agent_name: "brisk-heron", ...working, worker_pane: "%6", agent_compacting: true }),
   // On the DeepSeek account, so its message box turns images off.
   item({ project_id: "api", state: "talking", name: "invoice-rounding", description: "Talking about invoice rounding", agent_working: false, agent_name: "quiet-wren", worker_pane: "%7", worker_session_id: "sid-invoice-rounding", agent_kind: "terminal" }),
 ];
@@ -144,7 +147,7 @@ const sessions: Session[] = [
   makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
 ];
 
-const logs = { "sid-dark-mode-toggle": compactedLog };
+const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog };
 
 const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS) };
 const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME) };

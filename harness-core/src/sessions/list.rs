@@ -81,6 +81,15 @@ pub fn active_since(path: &Path, at: f64) -> bool {
     })
 }
 
+/// Whether a compaction that started at `at` (Unix seconds) is over in the transcript at `path`: it holds a
+/// `compact_boundary` written after `at`, or, for one cancelled, a prompt or reply written after it.
+pub fn compaction_over(path: &Path, at: f64) -> bool {
+    read_tail(path).into_iter().flatten().any(|v| {
+        let after = v["timestamp"].as_str().and_then(unix_secs).is_some_and(|t| t > at);
+        after && (v["subtype"] == "compact_boundary" || is_turn(&v) && v["isCompactSummary"] != true)
+    })
+}
+
 /// Whether the newest prompt in the transcript at `path` is one the user typed, not one Harness wrote (the brief, a
 /// nudge or a checks-failed message, which start with `tmux::HORSE`). Tool results and system reminders are not prompts.
 pub fn user_prompted_last(path: &Path) -> bool {

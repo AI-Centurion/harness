@@ -1,5 +1,5 @@
 import { type QueueItem } from "./queueTypes";
-import { itemTitle } from "./queueItem";
+import { agentStep, itemTitle } from "./queueItem";
 
 // The live deklonk item the pull request on `branch` waits for before it may merge: the one its ticket spawned
 // (queue.rs `list_all`), or one that cleans it (queue.rs `busy_branches`).
@@ -14,4 +14,4 @@ type Work = { name: string; text: string; item: number; working: boolean; number
 export const workOn = (workers: QueueItem[], branch: string): Work[] =>
   workers
     .filter((i) => ["working", "checks"].includes(i.state) && i.branch === branch && i.worker_pane)
-    .map((i) => ({ name: itemTitle(i), text: i.step ?? "", item: i.id, working: !!i.agent_working, number: i.agent_number ?? undefined, agentName: i.agent_name }));
+    .map((i) => ({ name: itemTitle(i), text: agentStep(i) ?? "", item: i.id, working: !!i.agent_working, number: i.agent_number ?? undefined, agentName: i.agent_name }));

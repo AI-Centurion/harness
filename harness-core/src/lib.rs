@@ -167,6 +167,7 @@ pub const HOOK_COMMANDS: &[(&str, &str)] = &[
     ("limit-hit", "Hook for a refused request: marks the session's account as at its limit."),
     ("stop-failure", "Hook for a turn that ended in an error: records the failed turn."),
     ("turn-end", "Hook for a finished turn: records the turn's end."),
+    ("compact-start", "Hook for a compaction's start: records when it started."),
 ];
 
 /// Runs the hook or command `args` (the words after the program's name) names, and gives its exit code; None when

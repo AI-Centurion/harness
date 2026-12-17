@@ -115,6 +115,9 @@ pub struct QueueItem {
     /// something (`list_all_queue`).
     pub agent_working: bool,
     pub agent_asking: bool,
+    /// While a worker or conversation runs, whether Claude Code is compacting its conversation (`usage::compacting`,
+    /// `list_all_queue`); `agent_working` is then true too.
+    pub agent_compacting: bool,
     /// While a worker or conversation runs, why its agent has stopped until the user acts (`sessions::blocked_reason`,
     /// `list_all_queue`); None while it works, or while Harness can move it off a usage limit.
     pub agent_blocked: Option<String>,
