@@ -8,26 +8,47 @@ function isSubsequence(query: string, name: string): boolean {
   return at === query.length;
 }
 
-// The projects whose name holds the query's letters in order: names that start with the query first, the open project
-// last so that Cmd+T then Enter goes to another project; each group keeps the sidebar's order.
-export function matchProjects(projects: Project[], query: string, currentId: string | null): Project[] {
+export type Counts = (p: Project) => { actions: number; unread: number };
+
+// The projects whose name holds the query's letters in order: names that start with the query first, then projects
+// with action items (most first), then projects with unread items (most first), then the rest in the sidebar's order.
+// The open project is last so that Cmd+T then Enter goes to another project.
+export function matchProjects(projects: Project[], query: string, currentId: string | null, counts: Counts): Project[] {
   const q = query.trim().toLowerCase();
   const rank = (p: Project) => (p.id === currentId ? 2 : p.name.toLowerCase().startsWith(q) ? 0 : 1);
   return projects
     .filter((p) => isSubsequence(q, p.name.toLowerCase()))
-    .map((p, i) => ({ p, i, rank: rank(p) }))
-    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((p, i) => ({ p, i, rank: rank(p), ...counts(p) }))
+    .sort((a, b) => a.rank - b.rank || b.actions - a.actions || b.unread - a.unread || a.i - b.i)
     .map(({ p }) => p);
+}
+
+// The red actions count and the blue unread count at the right of a row, each shown only above zero.
+function SwitcherCounts({ actions, unread }: { actions: number; unread: number }) {
+  return (
+    <>
+      {actions > 0 && (
+        <span className="waiting" title={`${actions} waiting`}>
+          {actions}
+        </span>
+      )}
+      {unread > 0 && (
+        <span className="waiting unread" title={`${unread} unread`}>
+          {unread}
+        </span>
+      )}
+    </>
+  );
 }
 
 // Cmd/Ctrl+T: a box to type part of a project's name and a list of the projects that match. The arrow keys move the
 // highlight, Enter or a click opens the project, Escape or a click outside closes the box.
-export function ProjectSwitcher({ projects, currentId, onPick, onClose }: { projects: Project[]; currentId: string | null; onPick: (id: string) => void; onClose: () => void }) {
+export function ProjectSwitcher({ projects, currentId, counts, onPick, onClose }: { projects: Project[]; currentId: string | null; counts: Counts; onPick: (id: string) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
-  const matches = matchProjects(projects, query, currentId);
+  const matches = matchProjects(projects, query, currentId, counts);
   useEffect(() => {
     dialog.current?.showModal();
     input.current?.focus();
@@ -65,7 +86,8 @@ export function ProjectSwitcher({ projects, currentId, onPick, onClose }: { proj
       <ul id="switcher-list" role="listbox">
         {matches.map((p, i) => (
           <li key={p.id} role="option" aria-selected={i === highlight} className={i === highlight ? "highlight" : undefined} onMouseMove={() => setHighlight(i)} onClick={() => pick(p.id)}>
-            {p.name}
+            <span>{p.name}</span>
+            <SwitcherCounts {...counts(p)} />
           </li>
         ))}
         {!matches.length && <li className="empty">No project matches</li>}

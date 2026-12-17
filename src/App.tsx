@@ -531,6 +531,10 @@ export default function App() {
         <ProjectSwitcher
           projects={active}
           currentId={selectedId}
+          counts={(p) => {
+            const { questions, prs } = waiting(p);
+            return { actions: questions + prs, unread: unread(p).size };
+          }}
           onPick={(id) => {
             openChatProject(id);
             if (phone) closeNav();
