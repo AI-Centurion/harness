@@ -11,7 +11,7 @@ pub(super) static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::ne
 /// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
 /// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
 /// item in review until the merge (a conflict or checks item is archived instead: the pull request's own item waits for the merge). Harness merges a
-/// deklonk item's pull request once its checks pass
+/// code-quality item's pull request once its checks pass
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
 /// review goes back to waiting on its checks.

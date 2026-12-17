@@ -28,9 +28,13 @@ pub fn quality_prs(conn: &Connection, folder: &str, number: i64) -> Result<Vec<i
     rows
 }
 
-/// Whether the item that opened pull request `number` in `folder` (`item_for_pr`) was added in Production; false when
-/// no item opened it or the item was added before Harness recorded it.
+/// Whether the item that opened pull request `number` in `folder` was added in Production; false when no item opened
+/// it or the item was added before Harness recorded it. Finishing items that work on the pull request are left out.
 pub fn made_in_production(conn: &Connection, folder: &str, number: i64) -> Result<bool, String> {
-    let sql = "SELECT COALESCE((SELECT production FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2 ORDER BY id LIMIT 1), 0)";
-    conn.query_row(sql, params![folder, number], |r| r.get(0)).map_err(err)
+    let finishing = ["checks", "conflict", "change"].iter().chain(crate::queue::CODE_QUALITY).map(|k| format!("'{k}'")).collect::<Vec<_>>().join(", ");
+    let sql = format!(
+        "SELECT COALESCE((SELECT production FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2
+            AND (kind IS NULL OR kind NOT IN ({finishing})) ORDER BY id LIMIT 1), 0)"
+    );
+    conn.query_row(&sql, params![folder, number], |r| r.get(0)).map_err(err)
 }

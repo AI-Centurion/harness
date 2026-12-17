@@ -46,6 +46,10 @@ fn an_item_records_whether_its_project_was_in_production_when_it_was_added() {
     conn.execute("UPDATE queue_items SET pr_folder = '/f', pr_number = id + 6", []).unwrap();
     assert!(!made_in_production(&conn, "/f", before.id + 6).unwrap());
     assert!(made_in_production(&conn, "/f", during + 6).unwrap());
+    // A finishing item added later for the same pull request does not change it.
+    conn.execute("UPDATE queue_items SET kind = 'checks', production = 0 WHERE id = ?1", [during]).unwrap();
+    assert!(!made_in_production(&conn, "/f", during + 6).unwrap());
+    conn.execute("UPDATE queue_items SET kind = NULL, production = 1 WHERE id = ?1", [during]).unwrap();
     conn.execute("UPDATE queue_items SET production = NULL", []).unwrap();
     assert!(!made_in_production(&conn, "/f", during + 6).unwrap());
     assert!(!made_in_production(&conn, "/f", 99).unwrap());
