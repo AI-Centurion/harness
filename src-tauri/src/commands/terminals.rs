@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -176,13 +176,23 @@ pub(crate) async fn session_artifacts(app: AppHandle, cwd: String) -> Result<Vec
 /// Types `text` into a session's own tmux pane (`%<number>`) and presses Enter.
 #[tauri::command]
 pub(crate) async fn send_to_pane(app: AppHandle, pane: String, text: String) -> Result<(), String> {
+    let claude = home(&app)?.join(".claude");
     tauri::async_runtime::spawn_blocking(move || {
+        // Typing just `exit` ends the agent, as the End button does, instead of going to Claude.
+        if is_exit(&text) {
+            return end_pane(&app, &claude, &pane);
+        }
         send_message(&app, &pane, &text)?;
         pane_action(&app, &pane, "message");
         Ok(())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Whether `text` is just the word `exit`, which ends the agent it is sent to.
+fn is_exit(text: &str) -> bool {
+    text.trim() == "exit"
 }
 
 /// The kind of account the agent in `pane` (a tmux pane or a `json:` agent) runs on, so its message box can turn
@@ -223,31 +233,34 @@ pub(crate) async fn back_to_json(app: AppHandle, id: i64) -> Result<(), String> 
 #[tauri::command]
 pub(crate) async fn end_agent(app: AppHandle, pane: String) -> Result<(), String> {
     let claude = home(&app)?.join(".claude");
-    tauri::async_runtime::spawn_blocking(move || {
-        // A queue worker's item goes to Stopped, so it does not start again until the user says; a worker kept while
-        // its checks run just closes, and the item waits on the checks.
-        let db = app.state::<Db>();
-        if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| matches!(i.state.as_str(), "working" | "checks") && i.worker_pane.as_deref() == Some(pane.as_str())) {
-            with_db(&db, |c| db::add_event(c, item.id, "action", Some("stop")))?;
-            with_db(&db, |c| db::stop_work(c, item.id))?;
-            // Without its pane recorded, a JSON agent is not started again (queue.rs `restart_agents`).
-            with_db(&db, |c| db::close_checks_worker(c, item.id))?;
-            queue::record_usage(&app, &item);
-            queue::remove_worker_files(&app, item.id);
-            queue::nudge();
-            return tmux::kill_pane(&pane);
-        }
-        // A conversation ends with its pane.
-        if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| i.state == "talking" && i.worker_pane.as_deref() == Some(pane.as_str())) {
-            return end_conversation(&app, &item);
-        }
-        if !sessions::is_agent_pane(&claude, &pane) {
-            return Err("That pane is not an agent's.".into());
-        }
-        tmux::kill_pane(&pane)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || end_pane(&app, &claude, &pane))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Ends the agent in `pane` as the End button does (see `end_agent`).
+fn end_pane(app: &AppHandle, claude: &Path, pane: &str) -> Result<(), String> {
+    // A queue worker's item goes to Stopped, so it does not start again until the user says; a worker kept while
+    // its checks run just closes, and the item waits on the checks.
+    let db = app.state::<Db>();
+    if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| matches!(i.state.as_str(), "working" | "checks") && i.worker_pane.as_deref() == Some(pane)) {
+        with_db(&db, |c| db::add_event(c, item.id, "action", Some("stop")))?;
+        with_db(&db, |c| db::stop_work(c, item.id))?;
+        // Without its pane recorded, a JSON agent is not started again (queue.rs `restart_agents`).
+        with_db(&db, |c| db::close_checks_worker(c, item.id))?;
+        queue::record_usage(app, &item);
+        queue::remove_worker_files(app, item.id);
+        queue::nudge();
+        return tmux::kill_pane(pane);
+    }
+    // A conversation ends with its pane.
+    if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| i.state == "talking" && i.worker_pane.as_deref() == Some(pane)) {
+        return end_conversation(app, &item);
+    }
+    if !sessions::is_agent_pane(claude, pane) {
+        return Err("That pane is not an agent's.".into());
+    }
+    tmux::kill_pane(pane)
 }
 
 /// Ends conversation `item`: archives it and closes its pane.
@@ -411,4 +424,18 @@ pub(crate) fn save_secret(id: String, value: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub(crate) fn cancel_secret(id: String) {
     secrets::cancel(&id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_exit;
+
+    #[test]
+    fn only_a_bare_exit_ends_the_agent() {
+        assert!(is_exit("exit"));
+        assert!(is_exit(" exit\n"));
+        assert!(!is_exit("exit now"));
+        assert!(!is_exit("Exit"));
+        assert!(!is_exit(""));
+    }
 }
