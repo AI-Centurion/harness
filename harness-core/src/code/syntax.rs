@@ -1,40 +1,8 @@
-//! Parsing a Rust, TypeScript or TSX file with tree-sitter, and the definitions in its syntax tree: functions,
-//! methods, types, impl blocks, classes and components.
+//! The definitions in a parsed file's syntax tree: functions, methods, types, impl blocks, classes and components.
 
-use std::path::Path;
+use tree_sitter::Node;
 
-use tree_sitter::{Language, Node, Parser, Tree};
-
-/// A parsed file: its text and its syntax tree.
-pub struct Source {
-    pub text: String,
-    pub tree: Tree,
-}
-
-impl Source {
-    /// The text `node` spans.
-    pub fn text_of(&self, node: Node) -> &str {
-        &self.text[node.byte_range()]
-    }
-}
-
-/// The grammar of the file at `path` by its extension; None for a file in another language.
-pub fn language(path: &Path) -> Option<Language> {
-    match path.extension()?.to_str()? {
-        "rs" => Some(tree_sitter_rust::LANGUAGE.into()),
-        "ts" | "mts" | "cts" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
-        "tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
-        _ => None,
-    }
-}
-
-/// `text`, the content of the file at `path`, parsed; None when it is in no language `language` knows.
-pub fn parse(path: &Path, text: String) -> Option<Source> {
-    let mut parser = Parser::new();
-    parser.set_language(&language(path)?).ok()?;
-    let tree = parser.parse(&text, None)?;
-    Some(Source { text, tree })
-}
+use super::source::Source;
 
 /// A definition: the word that introduces it (`fn`, `class`, `const`…), the node of its name (for an impl block, its
 /// type), and the node it spans, which takes in an `export` before it.
@@ -45,6 +13,11 @@ pub struct Def<'t> {
 }
 
 impl Def<'_> {
+    /// Whether it is an impl block, which a type's name does not find and whose type is a use of that type.
+    pub fn is_impl(&self) -> bool {
+        self.keyword == "impl"
+    }
+
     /// The name it is found by: for `impl<T> Display for Foo<T>`, `Foo`.
     pub fn name<'s>(&self, source: &'s Source) -> &'s str {
         source.text_of(base_type(self.name))
@@ -54,7 +27,7 @@ impl Def<'_> {
     pub fn label(&self, source: &Source) -> String {
         let name = source.text_of(self.name);
         match self.span.child_by_field_name("trait") {
-            Some(t) if self.keyword == "impl" => format!("impl {} for {name}", source.text_of(t)),
+            Some(t) if self.is_impl() => format!("impl {} for {name}", source.text_of(t)),
             _ => format!("{} {name}", self.keyword),
         }
     }

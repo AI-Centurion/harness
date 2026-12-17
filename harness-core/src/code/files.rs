@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::syntax::{self, Source};
+use super::source::{self, Source};
 
 /// The Rust, TypeScript and TSX files under `dir` that git does not ignore, tracked or not, outside `target` and
 /// `node_modules` folders, as paths relative to `dir` in git's order.
@@ -12,7 +12,7 @@ pub fn source_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(listed
         .split('\0')
         .map(PathBuf::from)
-        .filter(|p| syntax::language(p).is_some() && !skipped(p))
+        .filter(|p| source::language(p).is_some() && !skipped(p))
         .collect())
 }
 
@@ -23,7 +23,7 @@ pub fn sources_containing(dir: &Path, word: &str) -> Result<Vec<(PathBuf, Source
         .into_iter()
         .filter_map(|path| {
             let text = std::fs::read_to_string(dir.join(&path)).ok().filter(|t| t.contains(word))?;
-            Some((path.clone(), syntax::parse(&path, text)?))
+            Some((path.clone(), source::parse(&path, text)?))
         })
         .collect())
 }
