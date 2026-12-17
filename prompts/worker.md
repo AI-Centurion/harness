@@ -17,7 +17,8 @@ Your message gives the item number and the brief.
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief. Work it left uncommitted is in `git stash list`, under a message that names the branch.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
 - When the work is done, rewrite the description with `gh pr edit <number> --body-file <file>`, then run `gh pr ready`: Harness never sends a draft to review.
-- Before reporting, bring in the base branch: `git fetch origin <base>` (the base is `gh pr view --json baseRefName`). If `git merge-base --is-ancestor origin/<base> HEAD` fails, merge `origin/<base>`, resolve any conflicts, run the checks again, push, and check again from the fetch.
+- Before reporting, bring in the base branch: run `harness-command pr`, which fetches and prints the pull request's state, its checks, and how far the branch is behind `origin/<base>`. If it is behind, merge `origin/<base>`, resolve any conflicts, run the checks again, push, and run `harness-command pr` again.
+- To see the pull request's state, merge state or checks, run `harness-command pr`; to wait for its checks, run `harness-command pr --wait` with `run_in_background`, end your turn, and go on when it ends. It prints the failing lines of each failed job's log. Do not write `sleep` or `until` loops, or your own `git fetch`, `git merge-base` and `gh pr checks` calls, for this.
 - Start no other agents and no Remote Control. For work you need done by someone else, write the item's text to a file in your scratchpad starting "Needed for item [TN](https://harness.invalid/queue/N):" (N is your item's number), then run `harness-command queue add <file>`.
 
 ## Report
