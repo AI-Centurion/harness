@@ -333,6 +333,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_project_account", Write),
     ("set_project_automatic", Write),
     ("set_project_dependabot_prs", Write),
+    ("set_project_pr_visibility", Write),
     ("set_project_production", Write),
     ("set_project_session", Write),
     ("set_queue_item", Write),

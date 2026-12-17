@@ -40,7 +40,6 @@ export function ProjectRow({
   onStopServer,
   onSettings,
   onMetrics,
-  worktreePrsOnly,
   sessionsFetches,
   sessionsBusy,
   busy,
@@ -93,7 +92,6 @@ export function ProjectRow({
   onStopServer: (id: number) => Promise<string | null>;
   onSettings: () => void;
   onMetrics: () => void;
-  worktreePrsOnly: boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
   // A command runs on the project, so its menu's items do nothing until it ends.
@@ -195,7 +193,6 @@ export function ProjectRow({
           onPrs={onPrs}
           prHere={prHere}
           unread={unread}
-          worktreePrsOnly={worktreePrsOnly}
           sessionsFetches={sessionsFetches}
           sessionsBusy={sessionsBusy}
           workers={workers}

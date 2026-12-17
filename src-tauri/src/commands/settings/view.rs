@@ -7,7 +7,6 @@ pub(crate) struct Settings {
     pub(crate) rules: String,
     /// One of `tmux::MODELS`, or empty for Claude Code's default.
     pub(crate) model: String,
-    pub(super) relevant_prs_only: bool,
     pub(super) folders_location: String,
     pub(super) notify_mac: bool,
     pub(super) auto_update: bool,

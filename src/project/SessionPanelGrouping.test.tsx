@@ -48,7 +48,7 @@ test("a pull request hidden by only mine makes no file shared", async () => {
   backend({
     pull_requests: () => [pr(1, { files: ["x.ts"] }), pr(2, { involved: false, files: ["x.ts"] }), pr(3, { files: ["y.ts"] })],
   });
-  panel({ worktreePrsOnly: true });
+  panel();
   await screen.findByText("#1 b1");
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#3 b3"]);
   fireEvent.click(screen.getByText("Show all"));

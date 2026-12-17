@@ -1,4 +1,4 @@
-import { type View, type Worker, workOn } from "../util";
+import { type PrVisibility, type View, type Worker, workOn } from "../util";
 import { type FolderPr } from "./folderPr";
 import { groupPrs, type PrGrouping } from "./groupPrs";
 import { filterPrs } from "./prFilters";
@@ -15,7 +15,8 @@ const needsMarkGap = (shownPrs: FolderPr[] | undefined, workers: Worker[]) =>
 
 type PrArrangement = {
   prs: FolderPr[] | undefined;
-  filtered: boolean;
+  mode: (cwd: string) => PrVisibility;
+  loaded: boolean;
   relevant: (p: FolderPr) => boolean;
   isOpen: (p: FolderPr) => boolean;
   all: boolean;
@@ -25,10 +26,10 @@ type PrArrangement = {
 };
 
 // The pull requests the list shows, grouped and nested, with the group's count and dot.
-export function arrangePrs({ prs, filtered, relevant, isOpen, all, grouping, cwds, workers }: PrArrangement) {
-  const shownPrs = filterPrs(prs, filtered, (p) => relevant(p) || isOpen(p), all);
+export function arrangePrs({ prs, mode, loaded, relevant, isOpen, all, grouping, cwds, workers }: PrArrangement) {
+  const shownPrs = filterPrs(prs, mode, loaded, (p) => relevant(p) || isOpen(p), all);
   // The open pull request stays listed, but does not take the button away when it is one Show fewer would hide.
-  const hasOthers = !!prs && filtered && prs.some((p) => !relevant(p));
+  const hasOthers = !!prs && loaded && prs.some((p) => mode(p.cwd) === "relevant" && !relevant(p));
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
   const nested = shownPrs && groupPrs(shownPrs, grouping, cwds);
   return {

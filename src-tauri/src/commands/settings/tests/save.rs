@@ -15,7 +15,6 @@ fn save_settings_saves_every_setting() {
     for (key, value) in [
         ("rules", "Keep it short."),
         ("model", "sonnet"),
-        ("relevant_prs_only", "false"),
         ("folders_location", "~/code"),
         (notify::MAC, "false"),
         (update::AUTO, "true"),
@@ -41,7 +40,6 @@ fn save_settings_saves_the_other_choices() {
     let form = Form {
         rules: " ".into(),
         model: "".into(),
-        relevant_prs_only: true,
         notify_mac: true,
         auto_update: false,
         keep_awake: false,
@@ -64,7 +62,6 @@ fn save_settings_saves_the_other_choices() {
     for (key, value) in [
         ("rules", " "),
         ("model", ""),
-        ("relevant_prs_only", "true"),
         (notify::MAC, "true"),
         (update::AUTO, "false"),
         (awake::KEY, "false"),

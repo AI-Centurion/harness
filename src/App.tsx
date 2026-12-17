@@ -102,8 +102,6 @@ export default function App() {
     };
   }, []);
   const [pairOpen, setPairOpen] = useState(wasOpen.pair);
-  // The Settings option "Only relevant pull requests"; on until the database answers, as when never saved.
-  const [relevantPrsOnly, setRelevantPrsOnly] = useState(true);
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [view, setView] = useState<View | null>(saved.view);
   // The assistant's tmux session once opened, kept mounted while hidden; shown until a project is selected.
@@ -192,11 +190,10 @@ export default function App() {
 
   useEffect(() => {
     invoke<Settings>("get_settings").then((s) => {
-      setRelevantPrsOnly(s.relevant_prs_only);
       setPersonas(workPersonas(s.personas.personas));
       setChimesOn(s.chimes);
     }, () => {});
-    // The per-project ids of the "Only Relevant PRs" menu switch this setting replaced.
+    // The per-project ids of the "Only Relevant PRs" menu switch an older version kept.
     try {
       localStorage.removeItem("worktreePrsOnly");
     } catch {}
@@ -419,6 +416,8 @@ export default function App() {
   const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });
   const toggleAutomatic = (p: Project) => void projectCall(p.id, "set_project_automatic", { on: !p.automatic }, { automatic: !p.automatic });
   const setAccount = (p: Project, account: string) => projectCallOrThrow(p.id, "set_project_account", { account }, accountChange(account));
+  const setPrVisibility = (p: Project, visibility: Project["pr_visibility"]) =>
+    projectCallOrThrow(p.id, "set_project_pr_visibility", { visibility }, { pr_visibility: visibility });
   const setDependabotPrs = (p: Project, on: boolean, overrides: Record<string, boolean>) =>
     projectCallOrThrow(p.id, "set_project_dependabot_prs", { on, overrides }, { dependabot_prs: on, dependabot_overrides: overrides });
   // Starts a conversation agent in its own tmux session, outside the queue, and opens its page.
@@ -481,8 +480,8 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
-      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
+      {!guest && <Sidebar chatFocus={shared.focus} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
+      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (

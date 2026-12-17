@@ -23,6 +23,7 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   production: false,
   dependabot_prs: false,
   dependabot_overrides: {},
+  pr_visibility: {},
   usage: null,
   queue: 0,
   servers: [],

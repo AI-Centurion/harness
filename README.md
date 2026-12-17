@@ -145,8 +145,11 @@ with "Add repository…" are cloned into the project folder.
 - Create, rename (F2 or double-click), archive and unarchive projects.
 - Each project's ☰ menu: Add project context… (a folder), Add repository… (clone from GitHub), Project settings…, Archive.
 - A project with nothing in it shows an "Add a repository or local folder…" button in the main area.
-- Switches in the same menu, per project: "Show recently closed agents", "Only Relevant PRs", and
-  Prototype / Production.
+- Switches in the same menu, per project: "Show recently closed agents" and Prototype / Production.
+- Project settings… → "Which PRs should be shown": per repository, Only relevant (the default: the pull requests you
+  opened, reviewed, were asked to review or commented on, and those whose branch is checked out in a working tree on
+  this computer, with "Show all" for the rest), None, or All. The ready-to-merge count beside the project's name counts
+  only relevant ones, and none from a repository set to None.
 - Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
   and screenshots of interface changes. The triager ends each brief with a step to run `/harness:deklonk` on
   the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work

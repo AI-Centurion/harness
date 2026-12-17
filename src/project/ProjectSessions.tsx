@@ -1,4 +1,4 @@
-import { type Project, type PullRequest, type Row, showsDependabot, type View, type Worker } from "../util";
+import { prVisibility, type Project, type PullRequest, type Row, showsDependabot, type View, type Worker } from "../util";
 import { type RenameWorker } from "./WorkerRow";
 import { SessionPanel } from "./SessionPanel";
 import { SessionRow } from "./SessionRow";
@@ -11,7 +11,6 @@ export type SharedRowProps = {
   // Whether the project lists the pull request (prHere.ts).
   prHere: (cwd: string, pr: PullRequest) => boolean;
   unread: Set<string>;
-  worktreePrsOnly: boolean;
   sessionsFetches: number;
   sessionsBusy: boolean;
 };
@@ -60,6 +59,7 @@ export function ProjectSessions({
               <SessionPanel
                 project={project.id}
                 dependabotPrs={(cwd) => showsDependabot(project, cwd)}
+                prVisibility={(cwd) => prVisibility(project, cwd)}
                 rowKey={r.key}
                 projectContexts={project.project_contexts.map((f) => f.path)}
                 onAddContexts={onAddContexts}
@@ -69,7 +69,6 @@ export function ProjectSessions({
                 onRemoveFile={onRemoveFile}
                 cwds={r.cwds}
                 open={open}
-                worktreePrsOnly={shared.worktreePrsOnly}
                 sessionsFetches={shared.sessionsFetches}
                 sessionsBusy={shared.sessionsBusy}
                 view={view}

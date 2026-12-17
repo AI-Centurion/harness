@@ -6,7 +6,7 @@ test("every involved pull request is listed with no more… button; Show all add
   backend({
     pull_requests: () => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => pr(i, { involved: i <= 7, checks: { state: "passed", failing: [] } })),
   });
-  panel({ worktreePrsOnly: true });
+  panel();
   await screen.findByText("#1 b1");
   expect(prList()).toHaveLength(8);
   expect(screen.queryByText(/more…/)).toBeNull();
@@ -24,9 +24,10 @@ test("every involved pull request is listed with no more… button; Show all add
   expect(screen.queryByText("#8 b8")).toBeNull();
 });
 
-test("with the involved-only option off, all pull requests list with no button", async () => {
+test("a repository set to show all lists all its pull requests with no button", async () => {
+  const cwd = folder("r");
   backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: false })) });
-  panel();
+  panel({ cwds: [cwd], project: { pr_visibility: { [cwd]: "all" } } });
   await screen.findByText("#1 b1");
   expect(screen.getByText("#7 b7")).toBeTruthy();
   expect(screen.queryByText(/more…|Show all|Show fewer/)).toBeNull();
@@ -47,7 +48,7 @@ test("with only my pull requests on, the others come after Show all", async () =
     ],
     commented_pull_requests: () => [4],
   });
-  panel({ cwds: [cwd], worktreePrsOnly: true, view: { session: "p", pr: 6, cwd } });
+  panel({ cwds: [cwd], view: { session: "p", pr: 6, cwd } });
   await screen.findByText("#4 b4");
   // #3 is Dependabot's, which counts only with the project's switch on; #6 is the open one.
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#4 b4", "#5 b5", "#6 b6"]);
@@ -66,7 +67,7 @@ test("with only my pull requests on, the others come after Show all", async () =
 test("opening a pull request that Show fewer would hide keeps the Show fewer button", async () => {
   const cwd = folder("r");
   backend({ pull_requests: () => [pr(1), pr(2, { involved: false })] });
-  const r = panel({ cwds: [cwd], worktreePrsOnly: true });
+  const r = panel({ cwds: [cwd] });
   await screen.findByText("#1 b1");
   fireEvent.click(screen.getByText("Show all"));
   r.rerender({ session: "p", pr: 2, cwd });
@@ -89,14 +90,14 @@ test("a pull request another project's queue item is on is left out, unless it i
 test("Dependabot's pull requests count as mine with the project's switch on", async () => {
   const cwd = folder("r");
   backend({ pull_requests: () => [pr(1, { involved: false, dependabot: true }), pr(2, { involved: false })] });
-  panel({ cwds: [cwd], worktreePrsOnly: true, project: { dependabot_overrides: { [cwd]: true } } });
+  panel({ cwds: [cwd], project: { dependabot_overrides: { [cwd]: true } } });
   await screen.findByText("#1 b1");
   expect(prList()).toEqual(["[No shared files]", "#1 b1"]);
 });
 
 test("Show all stays until the panel closes", async () => {
   backend({ pull_requests: () => [1, 2, 3, 4, 5, 6, 7].map((i) => pr(i, { involved: i < 7 })) });
-  const r = panel({ worktreePrsOnly: true });
+  const r = panel();
   await screen.findByText("#1 b1");
   fireEvent.click(screen.getByText("Show all"));
   expect(screen.getByText("#7 b7")).toBeTruthy();
@@ -113,4 +114,16 @@ test("a closed panel fetches nothing", async () => {
   await settle();
   expect(calls("pull_requests")).toEqual([]);
   expect(calls("git_repo")).toEqual([]);
+});
+
+test("a repository set to show none lists none of its pull requests; the others keep their own choice", async () => {
+  const [hidden, shown] = [folder("h"), folder("s")];
+  backend({ pull_requests: ({ cwd }: { cwd: string }) => (cwd === hidden ? [pr(1), pr(2, { involved: false })] : [pr(3), pr(4, { involved: false })]) });
+  panel({ cwds: [hidden, shown], project: { pr_visibility: { [hidden]: "none" } } });
+  await screen.findByText(/#3 b3/);
+  expect(screen.queryByText(/#1 b1/)).toBeNull();
+  expect(screen.queryByText(/#4 b4/)).toBeNull();
+  fireEvent.click(screen.getByText("Show all"));
+  expect(screen.getByText(/#4 b4/)).toBeTruthy();
+  expect(screen.queryByText(/#2 b2/)).toBeNull();
 });

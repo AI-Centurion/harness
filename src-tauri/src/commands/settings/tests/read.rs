@@ -10,7 +10,6 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     let s = read_settings(&c).unwrap();
     assert_eq!(s.rules, tmux::DEFAULT_RULES);
     assert_eq!(s.model, "opus");
-    assert!(s.relevant_prs_only);
     assert_eq!(s.folders_location, "~/Documents");
     assert!(s.notify_mac);
     assert!(!s.auto_update);
@@ -41,7 +40,6 @@ fn read_settings_gives_the_saved_values() {
         &[
             ("rules", "Be brief."),
             ("model", ""),
-            ("relevant_prs_only", "false"),
             ("folders_location", "~/code"),
             (notify::MAC, "false"),
             (update::AUTO, "true"),
@@ -65,7 +63,6 @@ fn read_settings_gives_the_saved_values() {
     let s = read_settings(&c).unwrap();
     assert_eq!(s.rules, "Be brief.");
     assert_eq!(s.model, "");
-    assert!(!s.relevant_prs_only);
     assert_eq!(s.folders_location, "~/code");
     assert!(!s.notify_mac);
     assert!(s.auto_update);
@@ -91,7 +88,6 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
     set(
         &c,
         &[
-            ("relevant_prs_only", "true"),
             (notify::MAC, "no"),
             (update::AUTO, "yes"),
             (awake::KEY, "off"),
@@ -101,7 +97,6 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
         ],
     );
     let s = read_settings(&c).unwrap();
-    assert!(s.relevant_prs_only);
     assert!(s.notify_mac);
     assert!(!s.auto_update);
     assert!(s.keep_awake);

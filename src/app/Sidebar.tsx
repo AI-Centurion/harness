@@ -45,7 +45,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, relevantPrsOnly, setRelevantPrsOnly, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -103,8 +103,6 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   adds: Adds;
   removePath: (p: Project, path: string) => Promise<string | null>;
   load: S["load"];
-  relevantPrsOnly: boolean;
-  setRelevantPrsOnly: Setter<boolean>;
   setPersonas: Setter<Persona[] | null>;
   sessionsFetches: number;
   sessionsBusy: boolean;
@@ -295,7 +293,6 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
                   setView({ session: view?.session ?? "project", metrics: true });
                   closeNav();
                 }}
-                worktreePrsOnly={relevantPrsOnly}
                 sessionsFetches={sessionsFetches}
                 sessionsBusy={sessionsBusy}
                 busy={busyProjects.has(p.id)}
@@ -354,10 +351,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           )}
         </div>
         {settingsOpen && (
-          <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => {
-              setRelevantPrsOnly(s.relevant_prs_only);
-              setPersonas(workPersonas(s.personas.personas));
-            }} />
+          <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => setPersonas(workPersonas(s.personas.personas))} />
         )}
         <AccountUsageRows />
         {!isRemote && <HandsOnTime />}

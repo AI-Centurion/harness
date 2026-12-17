@@ -40,7 +40,7 @@ pub(super) fn to_folder(r: &Row) -> rusqlite::Result<Folder> {
     Ok(Folder { path: r.get(0)?, tmux_session: r.get(1)? })
 }
 
-/// The project's account, Automatic, production and Dependabot settings.
+/// The project's account, Automatic, production, Dependabot and pull request visibility settings.
 pub(super) fn read_project_settings(conn: &Connection, project: &mut Project) -> Result<(), String> {
     let id = &project.id;
     project.account = get_setting(conn, &account_key(id))?.filter(|a| !a.is_empty());
@@ -49,6 +49,7 @@ pub(super) fn read_project_settings(conn: &Connection, project: &mut Project) ->
     project.production = get_setting(conn, &production_key(id))?.as_deref() == Some("1");
     project.dependabot_prs = get_setting(conn, &dependabot_prs_key(id))?.as_deref() != Some("0");
     project.dependabot_overrides = get_setting(conn, &dependabot_overrides_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    project.pr_visibility = get_setting(conn, &pr_visibility_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
     Ok(())
 }
 
@@ -83,6 +84,7 @@ pub(super) fn to_project(row: &Row) -> rusqlite::Result<Project> {
         production: false,
         dependabot_prs: true,
         dependabot_overrides: HashMap::new(),
+        pr_visibility: HashMap::new(),
         usage: None,
         queue: 0,
         paused: false,

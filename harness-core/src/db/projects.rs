@@ -29,6 +29,8 @@ pub struct Project {
     pub dependabot_prs: bool,
     /// Folder paths whose own choice overrides `dependabot_prs` for that repository's pull requests.
     pub dependabot_overrides: HashMap<String, bool>,
+    /// Which of each repository's pull requests its list shows, by folder path; a folder not in it shows the relevant ones.
+    pub pr_visibility: HashMap<String, PrVisibility>,
     /// Its estimated percent of its account's five-hour and weekly limits (see `usage::shares`); set by `list_projects` only.
     pub usage: Option<[f64; 2]>,
     /// Its queue items in every section (working and Next): the rows `queue_items` returns.
@@ -39,6 +41,18 @@ pub struct Project {
     pub below_line: bool,
     /// The servers its agents left running (servers.rs), oldest first; set by the `list_projects` command only.
     pub servers: Vec<Server>,
+}
+
+/// Which of a repository's pull requests a project's list shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PrVisibility {
+    /// The ones that concern the user, with a link to show the rest.
+    Relevant,
+    /// None of them; none count as ready to merge either.
+    None,
+    /// All of them; only the relevant ones count as ready to merge.
+    All,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -140,7 +154,7 @@ pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.
     tx.execute(&format!("UPDATE queue_items SET archived_at = {NOW}, deleted = 1, agent_number = NULL WHERE project_id = ?1 AND archived_at IS NULL"), [id]).map_err(err)?;
-    for key in [instructions_key(id), state_key(id), account_key(id), automatic_key(id), production_key(id), dependabot_prs_key(id), dependabot_overrides_key(id)] {
+    for key in [instructions_key(id), state_key(id), account_key(id), automatic_key(id), production_key(id), dependabot_prs_key(id), dependabot_overrides_key(id), pr_visibility_key(id)] {
         tx.execute("DELETE FROM settings WHERE key = ?1", [key]).map_err(err)?;
     }
     if tx.execute("DELETE FROM projects WHERE id = ?1", [id]).map_err(err)? == 0 {

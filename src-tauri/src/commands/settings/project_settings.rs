@@ -64,3 +64,12 @@ pub(crate) fn set_project_dependabot_prs(db: State<Db>, id: String, on: bool, ov
         db::set_setting(c, &db::dependabot_overrides_key(&id), &overrides)
     })
 }
+
+/// Saves which of each repository's pull requests the project's list shows, by folder path.
+#[tauri::command(async)]
+pub(crate) fn set_project_pr_visibility(db: State<Db>, id: String, visibility: HashMap<String, db::PrVisibility>) -> Result<(), String> {
+    // The id names a settings key, so only a real id may be saved.
+    uuid::Uuid::parse_str(&id).map_err(|_| format!("No project with id {id}."))?;
+    let visibility = serde_json::to_string(&visibility).map_err(|e| e.to_string())?;
+    with_db(&db, |c| db::set_setting(c, &db::pr_visibility_key(&id), &visibility))
+}

@@ -3,7 +3,6 @@ import { type Persona } from "../util";
 export type Settings = {
   rules: string;
   model: string;
-  relevant_prs_only: boolean;
   folders_location: string;
   notify_mac: boolean;
   auto_update: boolean;

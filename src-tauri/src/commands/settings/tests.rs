@@ -43,7 +43,6 @@ fn temp_dir(label: &str) -> PathBuf {
 struct Form {
     rules: String,
     model: String,
-    relevant_prs_only: bool,
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
@@ -66,7 +65,6 @@ impl Form {
         Form {
             rules: "Keep it short.".into(),
             model: "sonnet".into(),
-            relevant_prs_only: false,
             folders_location: "~/code".into(),
             notify_mac: false,
             auto_update: true,
@@ -92,7 +90,6 @@ impl Form {
             db,
             self.rules,
             self.model,
-            self.relevant_prs_only,
             self.folders_location,
             self.notify_mac,
             self.auto_update,

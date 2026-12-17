@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { baseName, coldNote, collapsed, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
+import { baseName, coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
 import { BranchIcon, TreeIcon } from "../icons";
 import { Group } from "./Group";
 import { type FolderPr } from "./folderPr";
@@ -43,7 +43,8 @@ type SessionPanelProps = {
   onRemoveFile?: (path: string) => void;
   cwds: string[];
   open: boolean;
-  worktreePrsOnly: boolean;
+  // Which of the repository at a folder's pull requests the Pull requests group shows.
+  prVisibility: (cwd: string) => PrVisibility;
   // Whether Dependabot's pull requests in the repository at a folder count as ones I am involved in.
   dependabotPrs: (cwd: string) => boolean;
   sessionsFetches: number;
@@ -71,7 +72,7 @@ export function SessionPanel(props: SessionPanelProps) {
   // Searched once a minute, not with every pull request fetch: each search costs a point of GitHub's
   // GraphQL budget, and that list already polls every 5 s.
   const [commented] = usePolls<number[]>("commented_pull_requests", cwds, open, 60000);
-  // Also with the option off, a relevant pull request's title wraps instead of being cut off.
+  // Also in a repository that shows all, a relevant pull request's title wraps instead of being cut off.
   const relevant = makeRelevanceTest(repoList, commented, props.dependabotPrs);
   relevantRef.current = relevant;
   const verdicts = useVerdicts();
@@ -101,7 +102,7 @@ export function SessionPanel(props: SessionPanelProps) {
           onWorker={props.onWorker}
           workers={workers}
           verdicts={verdicts}
-          worktreePrsOnly={props.worktreePrsOnly}
+          prVisibility={props.prVisibility}
           prs={prs}
           prHere={props.prHere}
           repoList={repoList}

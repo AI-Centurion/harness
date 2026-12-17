@@ -4,11 +4,11 @@ import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
 import { project, Backend, serve, select, rowOf } from "./App.helpers";
 
-// Unarchive, Production quality, Automatic account switching and the project settings dialog's account and Dependabot
+// Unarchive, Production quality, Automatic account switching and the project settings dialog's account, pull request and Dependabot
 // changes: each shows at once, disables the project's controls while its command runs, gives way to the next list
 // load, and an error puts the project back with its message.
 describe("project actions", () => {
-  const ACTIONS = ["unarchive_project", "set_project_production", "set_project_automatic", "set_project_account", "set_project_dependabot_prs"];
+  const ACTIONS = ["unarchive_project", "set_project_production", "set_project_automatic", "set_project_account", "set_project_pr_visibility", "set_project_dependabot_prs"];
   // A promise the test settles by hand, for what shows while a command is still running.
   function later() {
     let resolve!: (v: unknown) => void;
@@ -247,6 +247,19 @@ describe("project actions", () => {
     save();
     await waitFor(() => expect(calls("set_project_dependabot_prs")).toHaveLength(2));
     await settleCall("set_project_dependabot_prs", (p) => p.resolve(null));
+    expect(document.querySelector("dialog.settings")).toBeNull();
+  });
+
+  test("choosing None for a repository says so, and saving stores the choice", async () => {
+    serveActions({ projects: [project("p1", "Alpha")] });
+    render(<App />);
+    await screen.findAllByText("Alpha");
+    await openSettings();
+    fireEvent.change(screen.getByRole("combobox", { name: "PRs shown from p1" }), { target: { value: "none" } });
+    expect(screen.getByText("No PRs of this repo will be shown")).toBeTruthy();
+    save();
+    await waitFor(() => expect(calls("set_project_pr_visibility")).toEqual([{ id: "p1", visibility: { "/p1": "none" } }]));
+    await settleCall("set_project_pr_visibility", (p) => p.resolve(null));
     expect(document.querySelector("dialog.settings")).toBeNull();
   });
 

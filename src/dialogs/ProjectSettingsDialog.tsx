@@ -1,13 +1,21 @@
 import { useState } from "react";
 import { invoke } from "../transport";
 import { DictatedTextarea } from "../dictation";
-import { type Account, baseName, type Project } from "../util";
+import { type Account, baseName, type PrVisibility, type Project } from "../util";
 import { SettingsForm } from "../settings";
+import { DependabotSettings } from "./DependabotSettings";
+import { PrVisibilitySettings, sameChoices } from "./PrVisibilitySettings";
 
 // The account choice that means Automatic; accounts::AUTO in Rust.
 export const AUTO = "@auto";
 // `account` is AUTO, "" for the main login, or a saved account's name; `accounts` are the saved ones to choose from.
-type ProjectSettings = { instructions: string; account: string; accounts: Account[]; dependabotPrs: boolean; dependabotOverrides: Record<string, boolean> };
+type ProjectSettings = {
+  instructions: string;
+  account: string;
+  accounts: Account[];
+  prVisibility: Record<string, PrVisibility>;
+  dependabot: { on: boolean; overrides: Record<string, boolean> };
+};
 
 // The queue item that asks a worker to move a project's instructions into its repository's CLAUDE.md.
 const moveToClaudeMdPrompt = (path: string, text: string) => `Please add the standing instructions below to the CLAUDE.md at the root of the repository in ${path}. Create CLAUDE.md if it does not exist.
@@ -24,18 +32,21 @@ The instructions are everything between the BEGIN and END lines:
 ${text}
 ----- END INSTRUCTIONS -----`;
 
-// `onAccount` stores a changed account, `onDependabotPrs` a changed Dependabot switch or per-folder choice.
+// `onAccount` stores a changed account, `onPrVisibility` changed per-folder pull request choices, `onDependabotPrs` a
+// changed Dependabot switch or per-folder choice.
 export function ProjectSettingsDialog({
   project,
   busy,
   onAccount,
+  onPrVisibility,
   onDependabotPrs,
   onClose,
 }: {
   project: Project;
-  // The account or Dependabot change is saving, so their controls are disabled until it ends.
+  // The account, pull request or Dependabot change is saving, so their controls are disabled until it ends.
   busy: boolean;
   onAccount: (account: string) => Promise<void>;
+  onPrVisibility: (visibility: Record<string, PrVisibility>) => Promise<void>;
   onDependabotPrs: (on: boolean, overrides: Record<string, boolean>) => Promise<void>;
   onClose: () => void;
 }) {
@@ -74,15 +85,20 @@ export function ProjectSettingsDialog({
         Promise.all([
           invoke<{ instructions: string }>("get_project_settings", { id: project.id }),
           invoke<Account[]>("list_claude_accounts"),
-        ]).then(([s, accounts]) => ({ ...s, account: project.automatic ? AUTO : project.account ?? "", accounts, dependabotPrs: project.dependabot_prs, dependabotOverrides: project.dependabot_overrides }))
+        ]).then(([s, accounts]) => ({
+          ...s,
+          account: project.automatic ? AUTO : project.account ?? "",
+          accounts,
+          prVisibility: project.pr_visibility,
+          dependabot: { on: project.dependabot_prs, overrides: project.dependabot_overrides },
+        }))
       }
       save={async (s) => {
         await invoke("save_project_settings", { id: project.id, instructions: s.instructions });
         if (s.account !== (project.automatic ? AUTO : project.account ?? "")) await onAccount(s.account);
-        const sameOverrides = (a: Record<string, boolean>, b: Record<string, boolean>) =>
-          Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
-        if (s.dependabotPrs !== project.dependabot_prs || !sameOverrides(s.dependabotOverrides, project.dependabot_overrides))
-          await onDependabotPrs(s.dependabotPrs, s.dependabotOverrides);
+        if (!sameChoices(s.prVisibility, project.pr_visibility)) await onPrVisibility(s.prVisibility);
+        if (s.dependabot.on !== project.dependabot_prs || !sameChoices(s.dependabot.overrides, project.dependabot_overrides))
+          await onDependabotPrs(s.dependabot.on, s.dependabot.overrides);
       }}
       onClose={onClose}
       actions={(settings, setSettings) => (
@@ -159,49 +175,18 @@ export function ProjectSettingsDialog({
             moves to the next when one reaches it; the project's menu turns it on or off too. Agents already running keep their account; the ones started
             after saving use the new one. Sessions on an added account cannot use Remote Control or the claude.ai connectors.
           </p>
-          <div className="settings-row">
-            <label>
-              <input
-                type="checkbox"
-                aria-describedby="dependabot-help"
-                disabled={!settings || busy}
-                checked={settings?.dependabotPrs ?? true}
-                onChange={(e) => settings && setSettings({ ...settings, dependabotPrs: e.target.checked })}
-              />{" "}
-              Show Dependabot pull requests
-            </label>
-          </div>
-          {project.project_contexts.length > 1 &&
-            project.project_contexts.map((f) => {
-              const own = settings?.dependabotOverrides[f.path];
-              return (
-                <div className="settings-row" key={f.path}>
-                  <label title={f.path}>
-                    {baseName(f.path)}{" "}
-                    <select
-                      aria-describedby="dependabot-help"
-                      disabled={!settings || busy}
-                      value={own === undefined ? "" : own ? "show" : "hide"}
-                      onChange={(e) => {
-                        if (!settings) return;
-                        const { [f.path]: _, ...rest } = settings.dependabotOverrides;
-                        const v = e.target.value;
-                        setSettings({ ...settings, dependabotOverrides: v ? { ...rest, [f.path]: v === "show" } : rest });
-                      }}
-                    >
-                      <option value="">Use project setting</option>
-                      <option value="show">Show</option>
-                      <option value="hide">Hide</option>
-                    </select>
-                  </label>
-                </div>
-              );
-            })}
-          <p id="dependabot-help" className="muted">
-            Lists Dependabot's pull requests with yours and the ones you review, and counts them beside the project's name
-            when they are ready to merge.
-            {project.project_contexts.length > 1 && " Each repository follows the checkbox unless you choose Show or Hide for it."}
-          </p>
+          <PrVisibilitySettings
+            folders={project.project_contexts}
+            choices={settings?.prVisibility}
+            disabled={busy}
+            onChange={(prVisibility) => settings && setSettings({ ...settings, prVisibility })}
+          />
+          <DependabotSettings
+            folders={project.project_contexts}
+            value={settings?.dependabot}
+            disabled={busy}
+            onChange={(dependabot) => settings && setSettings({ ...settings, dependabot })}
+          />
         </>
       )}
     </SettingsForm>

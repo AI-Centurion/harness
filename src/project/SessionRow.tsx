@@ -1,4 +1,4 @@
-import { focusMessageBox, phoneLayout, type Row, showsDependabot, type View } from "../util";
+import { focusMessageBox, phoneLayout, prVisibility, type Row, showsDependabot, type View } from "../util";
 import { SessionPanel } from "./SessionPanel";
 import { SessionLine } from "./SessionLine";
 import { type SharedRowProps } from "./ProjectSessions";
@@ -30,11 +30,11 @@ export function SessionRow({ row, open, onHide, ...shared }: SharedRowProps & { 
         <SessionPanel
           project={project.id}
           dependabotPrs={(cwd) => showsDependabot(project, cwd)}
+          prVisibility={(cwd) => prVisibility(project, cwd)}
           session={session}
           rowKey={row.key}
           cwds={row.cwds}
           open={open}
-          worktreePrsOnly={shared.worktreePrsOnly}
           sessionsFetches={shared.sessionsFetches}
           sessionsBusy={shared.sessionsBusy}
           view={view}

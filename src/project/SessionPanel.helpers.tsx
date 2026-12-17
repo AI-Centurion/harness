@@ -97,6 +97,7 @@ export const project = (over: Partial<Project> = {}): Project => ({
   production: false,
   dependabot_prs: false,
   dependabot_overrides: {},
+  pr_visibility: {},
   usage: null,
   queue: 0,
   servers: [],
@@ -113,7 +114,6 @@ type Opts = {
   workers?: Worker[];
   openWorker?: number | null;
   unread?: Set<string>;
-  worktreePrsOnly?: boolean;
   selected?: boolean;
   waiting?: { questions: number; prs: number; blocked: boolean };
   // Workers and End worker from the queue's own state, as App gives them, with the queue's error line under the row.
@@ -174,7 +174,6 @@ export function panel(o: Opts = {}) {
         onStopServer={async () => null}
         onSettings={() => {}}
         onMetrics={() => {}}
-        worktreePrsOnly={o.worktreePrsOnly ?? false}
         sessionsFetches={0}
         sessionsBusy={false}
         onToggleAutomatic={() => {}}
