@@ -1,17 +1,17 @@
-import { type QueueItem, unreadKey } from "../util";
+import { type QueueItem } from "../util";
+import { isUnreadItem } from "./ItemOrbs";
 import { openItemPr } from "./rowClasses";
 import { type RowContext } from "./rowContext";
 
 export type CardTarget = "brief" | "agent" | "pr";
 
 // What a click on the card opens: an item whose agent asks the user or works opens that agent, or the conversation
-// that asks the triager's questions; an item whose work is done opens its pull request, unless it is unread (`unread`
-// holds its `unreadKey`): opening the pull request does not mark the item read, so an unread one opens what does; any
-// other item opens its brief.
+// that asks the triager's questions; an item whose work is done opens its pull request, unless it is unread: opening the
+// pull request does not mark the item read, so an unread one opens what does; any other item opens its brief.
 export function cardTarget(item: QueueItem, unread: Set<string>): CardTarget {
   if (item.state === "clarify" || item.state === "working") return "agent";
   if (item.state !== "checks" && item.state !== "review") return "brief";
-  if (item.pr_number && !unread.has(unreadKey.item(item.id))) return "pr";
+  if (item.pr_number && !isUnreadItem(item, unread)) return "pr";
   return item.state === "checks" ? "agent" : "brief";
 }
 

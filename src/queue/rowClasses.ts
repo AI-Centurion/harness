@@ -1,7 +1,7 @@
-import { openLink, type QueueItem, unreadKey } from "../util";
+import { openLink, type QueueItem } from "../util";
 import { DOT_LABELS } from "./Dot";
 import { CATEGORY_LABEL, QUEUE_LABEL } from "./labels";
-import { asksUser } from "./ItemOrbs";
+import { asksUser, isUnreadItem } from "./ItemOrbs";
 
 // The item being dragged and where it would land: before the row `before`, or at the bottom of section `to`.
 export type QueueDrag = { id: number; before: number | null; to: string };
@@ -21,7 +21,7 @@ export function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | nu
 
 export function tileTitle(item: QueueItem, unread: Set<string>) {
   const kind = item.category && CATEGORY_LABEL[item.category];
-  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), unread.has(unreadKey.item(item.id)) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
+  return [`T${item.id}`, item.agent_blocked || (asksUser(item) && DOT_LABELS.asking), isUnreadItem(item, unread) && "Unread", QUEUE_LABEL[item.state], kind, item.model, item.persona, item.size].filter(Boolean).join(", ");
 }
 
 // An item's pull request: in Harness when its folder, or another folder that is a checkout of its repository, is on
