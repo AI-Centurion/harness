@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { baseName, deklonkOn, type QueueItem, useDialogButton, usePoll, workOn } from "../util";
+import { baseName, qualityItemOn, type QueueItem, useDialogButton, usePoll, workOn } from "../util";
 import { type PullRequestDiff, type Tokens } from "./types";
 import { type MergeFlow } from "./useMergeFlow";
 import { useKeptFiles } from "./useKeptFiles";
@@ -29,7 +29,7 @@ const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find(
 
 // The loaded pull request: its heading, actions, pinned facts, description and files. A merged or closed pull request (a
 // child opened from its parent's commits) shows read-only, with only Open on GitHub, Chat and Info.
-export function PullRequestPage({ project, name, cwd, number, workers, production, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
+export function PullRequestPage({ project, name, cwd, number, workers, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
   const ref = formatPrRef(cwd, number, multi);
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
@@ -40,7 +40,7 @@ export function PullRequestPage({ project, name, cwd, number, workers, productio
   const approval = useApproval(cwd, number);
   const buttons = useIdleButtons();
   const closed = pr.state !== "OPEN";
-  const deklonk = deklonkOn(workers, pr.headRefName);
+  const quality = qualityItemOn(workers, pr.headRefName);
   const holder = findChecksHolder(workers, pr.headRefName);
   const request = makeRequestSender(cwd, number, pr, ref, holder);
   const chatDialog = useDialogButton();
@@ -55,7 +55,7 @@ export function PullRequestPage({ project, name, cwd, number, workers, productio
           <div ref={bar} className="pr-bar">
             <PrHeading pr={pr} reference={ref} />
             <div className="actions">
-              <MergeControls pr={pr} flow={flow} deklonk={deklonk} production={production} request={request} buttons={buttons} />
+              <MergeControls pr={pr} flow={flow} quality={quality} request={request} buttons={buttons} />
               {!closed && <ApproveButton pr={pr} approval={approval} />}
               <OpenOnGitHubButton cwd={cwd} number={number} onError={setOpenError} />
               {!closed && (

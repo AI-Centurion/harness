@@ -41,7 +41,8 @@ pub struct QueueItem {
     pub attempts: i64,
     /// The report of a worker that stopped without finishing, while the triager rewrites the brief from it.
     pub worker_report: Option<String>,
-    /// `merged`, `checks`, `conflict`, `change` or `deklonk` for an item Harness added for a pull request; None for the user's.
+    /// `merged`, `checks`, `conflict`, `change`, or a code-quality kind (queue.rs `CODE_QUALITY`) for an item Harness
+    /// added for a pull request; None for the user's.
     pub kind: Option<String>,
     /// The item's pull request, from its worker's `done` report or the event that added it, and the folder `gh` reads
     /// it in.
@@ -127,8 +128,11 @@ pub struct QueueItem {
     pub agent_tokens: Option<u64>,
     /// The size of its context window in tokens, as Claude Code last reported it (`usage::context_window`).
     pub agent_context_window: Option<u64>,
-    /// The live deklonk item this item's pull request waits for before it may merge (`list_all_queue`).
+    /// The live code-quality item (queue.rs `CODE_QUALITY`) this item's pull request waits for before it may merge
+    /// (`list_all_queue`).
     pub deklonk: Option<i64>,
+    /// Whether its project was in Production when it was added; None for an item added before Harness recorded it.
+    pub production: Option<bool>,
     /// The triager's questions while the item is in `clarify`; empty otherwise.
     pub clarify: Vec<crate::sessions::Ask>,
 }

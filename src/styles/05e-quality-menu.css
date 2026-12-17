@@ -1,0 +1,28 @@
+/* Code quality (diff/CodeQualityMenu.tsx): hangs from its button like Info's list, one full-width step a line. */
+.pr-head .quality-list {
+  width: max-content;
+  min-width: 200px;
+}
+
+.pr-head .quality-list li {
+  padding: 0 4px;
+}
+
+.pr-head .quality-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.pr-head .quality-list button:disabled {
+  color: var(--muted);
+  cursor: default;
+  background: none;
+}
+
+/* A step pressed before. */
+.quality-tick {
+  color: var(--ok);
+}

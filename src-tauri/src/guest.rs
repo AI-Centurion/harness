@@ -73,6 +73,7 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("git_repo", Cwd),
     ("origin_url", Cwd),
     ("pending_merge", Cwd),
+    ("code_quality_status", Cwd),
     ("pull_request_diff", Cwd),
     ("pull_request_file_diff", Cwd),
     ("pull_request_file_image", Cwd),

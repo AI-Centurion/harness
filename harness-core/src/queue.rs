@@ -24,10 +24,20 @@ pub fn pool_size(c: &rusqlite::Connection) -> Result<usize, String> {
     working_trees_total(c)
 }
 
+/// The kinds of the items the Code quality menu of a pull request adds, each running one step on it in a pull request
+/// into its branch: unit test coverage, splitting large files, mutation testing, the clean code refactor, and
+/// `deklonk`, all of them at once. A pull request has at most one of them live at a time.
+pub const CODE_QUALITY: &[&str] = &["tests", "split", "mutation", "clean", "deklonk"];
+
+/// Whether an item of kind `kind` is a code-quality item (`CODE_QUALITY`).
+pub fn is_code_quality(kind: Option<&str>) -> bool {
+    kind.is_some_and(|k| CODE_QUALITY.contains(&k))
+}
+
 /// How `item`'s worker has `branch` checked out: detached at GitHub's tip for follow-up work on a pull request, which
 /// may have its branch checked out in another working tree; else as a branch of its own.
 pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Checkout<'a> {
-    if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change" | "deklonk")) {
+    if matches!(item.kind.as_deref(), Some("checks" | "conflict" | "change")) || is_code_quality(item.kind.as_deref()) {
         crate::git::Checkout::Detached(branch)
     } else {
         crate::git::Checkout::Branch(branch)

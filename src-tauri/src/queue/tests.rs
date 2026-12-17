@@ -17,6 +17,7 @@ mod disk;
 mod slots;
 mod conflicts;
 mod conflict_items;
+mod quality_items;
 mod report;
 mod pr_outcome;
 mod blocked;
@@ -95,6 +96,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         agent_tokens: None,
         agent_context_window: None,
         deklonk: None,
+        production: None,
         clarify: Vec::new(),
     }
 }

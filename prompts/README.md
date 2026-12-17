@@ -32,7 +32,7 @@ change `default-rules.md`, copy its old text there as the next file and add it t
 ## Briefs for follow-up work
 
 `briefs/` holds the briefs Harness writes itself when a pull request merged, its checks failed, it conflicts with its
-base branch, the user asked for a change on it, or the user pressed its Deklonk button (`briefs/deklonk.md`). `briefs/detached.md` goes inside all but the first, and `briefs/conflict-merge.md` (merge each pull request once its checks pass) inside both conflict briefs.
+base branch, the user asked for a change on it, or the user pressed a step of its Code quality menu (`briefs/tests.md`, `split.md`, `mutation.md`, `clean.md`, and `deklonk.md` for Run all, each ending with `briefs/quality-pr.md`, the pull request into its branch). `briefs/detached.md` goes inside all but the first, and `briefs/conflict-merge.md` (merge each pull request once its checks pass) inside both conflict briefs.
 
 ## Overnight items
 

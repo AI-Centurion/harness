@@ -147,7 +147,7 @@ test("agents on a pull request's branch show their step under the row, an idle a
   expect(status("#3 b3")).toBeNull();
   expect(marks("#4 b4")).toEqual([]);
   expect(status("#4 b4")).toBe("Working…");
-  expect(marks("#5 b5")).toEqual(["Waiting for its deklonk ticket #42"]);
+  expect(marks("#5 b5")).toEqual(["Waiting for its code quality ticket #42"]);
   expect(status("#5 b5")).toBe("Working…");
 });
 

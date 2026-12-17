@@ -1,6 +1,6 @@
 import { type MergeControlsProps } from "./MergeControls";
 
-export function ConflictActions({ pr, flow, request, buttons }: Omit<MergeControlsProps, "deklonk" | "production">) {
+export function ConflictActions({ pr, flow, request, buttons }: Omit<MergeControlsProps, "quality">) {
   const asked = buttons.resolveAsked === pr.headRefOid;
   const resolve = () => {
     buttons.setResolveAsked(pr.headRefOid);

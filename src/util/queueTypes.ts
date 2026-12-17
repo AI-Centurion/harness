@@ -80,10 +80,12 @@ export type QueueItem = {
   paused: boolean;
   created_at: string;
   kind: string | null;
-  // The pull requests a conflict item resolves, or the one a deklonk item cleans.
+  // The pull requests a conflict item resolves, or the one a code-quality item works on.
   merged_prs: { number: number; branch: string }[];
-  // The live deklonk item this item's pull request waits for before it may merge (queue.rs `list_all`).
+  // The live code-quality item this item's pull request waits for before it may merge (queue.rs `list_all`).
   deklonk: number | null;
+  // Whether its project was in Production when it was added; null for an item added before Harness recorded it.
+  production: boolean | null;
   // When it left the queue (finished, failed or discarded); null while it is live.
   archived_at: string | null;
   // Whether the user discarded it.

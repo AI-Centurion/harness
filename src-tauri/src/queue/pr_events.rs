@@ -21,8 +21,8 @@ pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, p
     Ok(())
 }
 
-/// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request of a deklonk item
-/// (the Deklonk button's), its merge into the branch it cleans once its checks pass (`merge_when_ready`), after which
+/// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request of a code-quality
+/// item (its Code quality menu's), its merge into the branch it cleans once its checks pass (`merge_when_ready`), after which
 /// the next poll sees it merged and archives the item.
 pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value) -> Result<(), String> {
     if merges_itself(item, pr) {
@@ -31,10 +31,10 @@ pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem,
     Ok(())
 }
 
-/// Whether `pr` is the open pull request of deklonk item `item`, which Harness merges once its checks pass, unless the
+/// Whether `pr` is the open pull request of code-quality item `item`, which Harness merges once its checks pass, unless the
 /// item's pull requests wait for the user (`no_automerge`).
 pub(super) fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
-    item.kind.as_deref() == Some("deklonk") && !item.no_automerge && pr["state"] == "OPEN"
+    is_code_quality(item.kind.as_deref()) && !item.no_automerge && pr["state"] == "OPEN"
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and archives the item.

@@ -49,11 +49,6 @@ pub fn pr_worktrees(conn: &Connection, folder: &str, number: i64, branch: &str, 
     trees
 }
 
-/// The `deklonk` item spawned by item `id` (queue.rs `add_finishing`), archived or not: a pull request gets one ever.
-pub fn deklonk_of(conn: &Connection, id: i64) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT MIN(id) FROM queue_items WHERE kind = 'deklonk' AND parent_id = ?1", params![id], |r| r.get(0)).map_err(err)
-}
-
 /// Whether item `id` has recorded the checks run on head commit `head`.
 pub fn has_checks_run(conn: &Connection, id: i64, head: &str) -> Result<bool, String> {
     conn.query_row(

@@ -104,7 +104,7 @@ use conversation_branch::*;
 pub use judge::*;
 
 pub(crate) use harness_core::queue::{
-    clean_pools, holder, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, TREES_MAX, TREES_MIN,
+    clean_pools, holder, is_code_quality, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, TREES_MAX, TREES_MIN, CODE_QUALITY,
     WORKING_TREES_TOTAL,
 };
 
