@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 
@@ -63,6 +63,22 @@ fn npm_ci_is_needed_when_node_modules_is_missing_or_older_than_the_lockfile() {
     assert!(!needs_npm_ci(&dir), "node_modules newer");
     age(&dir.join("node_modules"), Duration::from_secs(120));
     assert!(needs_npm_ci(&dir), "node_modules older");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_plan_builds_dist_and_adds_clippy_only_for_the_rust_side_and_installs_only_when_out_of_date() {
+    let dir = temp_dir("plan");
+    let commands = |sides: &[Side]| {
+        let plan = plan(CHECK_YML, sides, &dir);
+        (plan.setup, plan.steps.into_iter().map(|s| s.command).collect::<Vec<_>>())
+    };
+    assert_eq!(commands(&[Side::Ui]), (vec![], strings(&["npx tsc --noEmit", "npm run lint", "npm test"])));
+    assert_eq!(commands(&[Side::Rust]), (vec![BUILD], strings(&["cargo test --workspace"])));
+    std::fs::write(dir.join("Cargo.toml"), "").unwrap();
+    std::fs::write(dir.join("package-lock.json"), "{}").unwrap();
+    std::fs::create_dir(dir.join("dist")).unwrap();
+    assert_eq!(commands(&[Side::Rust]), (vec![NPM_CI], strings(&["cargo test --workspace", CLIPPY])));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -3,14 +3,13 @@
 //! (workflow.rs), plus cargo clippy where there is a `Cargo.toml`.
 
 mod errors;
+mod run;
 mod workflow;
 
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::time::Instant;
 
 pub use errors::error_lines;
+pub use run::{run_parallel, run_step, Outcome};
 pub use workflow::{steps_from_workflow, Side, Step, NPM_CI};
 
 use crate::search_path;
@@ -42,27 +41,42 @@ pub fn run_cli(args: &[String]) -> i32 {
         return 1;
     };
     let path = child_path();
-    let workflow = steps_from_workflow(&text);
-    let builds = workflow.iter().any(|s| s.command == BUILD);
-    let mut steps: Vec<Step> = workflow.into_iter().filter(|s| s.command != BUILD && sides.contains(&s.side)).collect();
-    if sides.contains(&Side::Rust) && dir.join("Cargo.toml").is_file() {
-        steps.push(Step::new("clippy", CLIPPY));
-    }
-    let mut setup_commands = Vec::new();
-    if needs_npm_ci(dir) {
-        setup_commands.push(NPM_CI);
-    }
-    if sides.contains(&Side::Rust) && builds && !dir.join("dist").is_dir() {
-        setup_commands.push(BUILD);
-    }
-    for command in setup_commands {
+    let plan = plan(&text, &sides, dir);
+    for command in plan.setup {
         if !report(&run_step(command, &path)) {
             return 1;
         }
     }
-    let results = run_parallel(&steps, &path);
+    let results = run_parallel(&plan.steps, &path);
     let failed = results.iter().filter(|r| !report(r)).count();
     i32::from(failed > 0)
+}
+
+/// What `check` runs: the setup commands one after another, then the steps at once.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Plan {
+    pub setup: Vec<&'static str>,
+    pub steps: Vec<Step>,
+}
+
+/// The plan for workflow `text` in working tree `dir` on `sides`: `npm ci` when `needs_npm_ci`, the workflow's
+/// `npm run build` when a Rust side runs and `dist/` is missing, the steps of `sides`, and clippy for a Rust side with
+/// a `Cargo.toml`.
+pub fn plan(text: &str, sides: &[Side], dir: &Path) -> Plan {
+    let workflow = steps_from_workflow(text);
+    let rust = sides.contains(&Side::Rust);
+    let mut setup = Vec::new();
+    if needs_npm_ci(dir) {
+        setup.push(NPM_CI);
+    }
+    if rust && workflow.iter().any(|s| s.command == BUILD) && !dir.join("dist").is_dir() {
+        setup.push(BUILD);
+    }
+    let mut steps: Vec<Step> = workflow.into_iter().filter(|s| s.command != BUILD && sides.contains(&s.side)).collect();
+    if rust && dir.join("Cargo.toml").is_file() {
+        steps.push(Step::new("clippy", CLIPPY));
+    }
+    Plan { setup, steps }
 }
 
 /// The sides `args` name: `--rust`, `--ui`, or both when there is no flag. None for any other argument.
@@ -87,43 +101,6 @@ pub fn needs_npm_ci(dir: &Path) -> bool {
         (Some(_), None) => true,
         (Some(lock), Some(modules)) => modules < lock,
     }
-}
-
-/// How a step went: its command, whether it passed, how long it took and what it printed.
-pub struct Outcome {
-    pub command: String,
-    pub passed: bool,
-    pub seconds: f64,
-    pub output: String,
-}
-
-/// Runs every step at once, one thread each, and gives their outcomes in the order they finished.
-pub fn run_parallel(steps: &[Step], path: &str) -> Vec<Outcome> {
-    let (sender, receiver) = mpsc::channel();
-    std::thread::scope(|scope| {
-        for step in steps {
-            let sender = sender.clone();
-            scope.spawn(move || sender.send(run_step(&step.command, path)));
-        }
-        drop(sender);
-        receiver.iter().collect()
-    })
-}
-
-/// Runs `command` with `sh -c` in the current folder with `path` as its PATH, its stdout and stderr together.
-fn run_step(command: &str, path: &str) -> Outcome {
-    let start = Instant::now();
-    let result = Command::new("sh")
-        .arg("-c")
-        .arg(format!("exec 2>&1\n{command}"))
-        .env("PATH", path)
-        .stdin(Stdio::null())
-        .output();
-    let (passed, output) = match result {
-        Ok(out) => (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()),
-        Err(e) => (false, format!("Could not start sh: {e}")),
-    };
-    Outcome { command: command.to_string(), passed, seconds: start.elapsed().as_secs_f64(), output }
 }
 
 /// Prints `outcome`'s line, and its error lines when it failed; gives whether it passed.
