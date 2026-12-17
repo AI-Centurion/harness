@@ -283,10 +283,27 @@ function waitForSetup() {
   setInterval(() => document.hidden || poll("update_status").then(() => reload("setup on the Mac finished"), () => {}), 3000);
 }
 
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
+
+// A link to this computer (a dev server) means the Mac, not the phone: the phone page came from the Mac, so its host reaches it.
+// The link keeps its own scheme and port; anything else comes back unchanged.
+function toMacHost(link: string) {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return link;
+  }
+  if (!loopbackHosts.has(url.hostname)) return link;
+  url.hostname = location.hostname;
+  return url.href;
+}
+
 // Opens on the phone, as the desktop app opens links in the Mac's browser; anything but http(s) is refused there too.
 // A blank tab first, so its opener is cleared before the other site loads in it.
-function openHere(url: string, tab?: Window | null) {
-  if (!/^https?:\/\//.test(url)) throw `not an http(s) link: ${url}`;
+function openHere(link: string, tab?: Window | null) {
+  if (!/^https?:\/\//.test(link)) throw `not an http(s) link: ${link}`;
+  const url = toMacHost(link);
   if (tab === undefined) tab = window.open("", "_blank");
   // Blocked as a pop-up, as when the tap was followed by a wait (a pull request link in a terminal): go there in this tab.
   if (!tab) return void (location.href = url);
