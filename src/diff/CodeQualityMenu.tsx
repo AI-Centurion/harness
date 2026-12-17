@@ -29,7 +29,8 @@ export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeContro
   const box = useRef<HTMLSpanElement>(null);
   useDismiss(open, () => setOpen(false), box);
   const [status] = usePoll<QualityStatus>("code_quality_status", flow.cwd, true, 30000, flow.number, undefined, reload);
-  const live = quality ?? (typeof status === "object" ? status?.live : null) ?? null;
+  const loaded = typeof status === "object" ? status : null;
+  const live = quality ?? loaded?.live ?? null;
   const press = (step: string) => {
     setOpen(false);
     startStep(flow, pr, step, buttons.setQualitySent).finally(() => setReload((n) => n + 1));
@@ -42,14 +43,14 @@ export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeContro
         </button>
       )}
       {typeof status === "string" && <span className="muted">Code quality: {status}</span>}
-      {typeof status === "object" && status && !status.production && (
+      {loaded && !loaded.production && (
         <span ref={box} className="pr-info">
           <button className="open" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)}>
             Code quality ▾
           </button>
           {open && (
             <ul className="pr-info-list quality-list" role="menu" aria-label="Code quality">
-              {status.steps.map((s) => (
+              {loaded.steps.map((s) => (
                 <li key={s.step} role="none">
                   <button role="menuitem" disabled={!s.enabled} onClick={() => press(s.step)}>
                     {LABELS[s.step] ?? s.step}
