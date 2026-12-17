@@ -131,6 +131,37 @@ fn daily_figures_count_finished_items_by_archive_day_with_gaps_as_zeros() {
 }
 
 #[test]
+fn finished_per_hour_today_counts_finished_items_by_local_hour_across_projects() {
+    let conn = open(":memory:").unwrap();
+    let (p, q) = (create_project(&conn, "p").unwrap(), create_project(&conn, "q").unwrap());
+    let new = |project: &str| add_queue_item(&conn, project, "t", &[], "s", false).unwrap().id;
+    let (early, late, other, gone, yesterday) = (new(&p.id), new(&p.id), new(&q.id), new(&p.id), new(&p.id));
+    let talk = add_conversation(&conn, &p.id, "hi", &[], "").unwrap().id;
+    // Never archived: still in the queue.
+    new(&p.id);
+    for (id, deleted) in [(early, false), (late, false), (other, false), (gone, true), (yesterday, false), (talk, false)] {
+        archive_queue_item(&conn, id, deleted).unwrap();
+    }
+    // `archived_at` is in UTC: each item is moved to a local time of today, given as minutes after local midnight.
+    let at = |ids: &[i64], minutes: i64| {
+        for &id in ids {
+            conn.execute(
+                "UPDATE queue_items SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', 'localtime', 'start of day', ?2, 'utc') WHERE id = ?1",
+                params![id, format!("{minutes:+} minutes")],
+            )
+            .unwrap();
+        }
+    };
+    at(&[early, gone, talk], 30);
+    at(&[late, other], 13 * 60 + 5);
+    at(&[yesterday], -30);
+    let mut want = [0; 24];
+    want[0] = 1;
+    want[13] = 2;
+    assert_eq!(finished_per_hour_today(&conn), Ok(want));
+}
+
+#[test]
 fn a_groups_first_archived_item_carries_the_groups_lines() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();

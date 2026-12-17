@@ -22,6 +22,13 @@ pub(crate) fn project_metrics(db: State<Db>, project: String, filters: db::Metri
     with_db(&db, |c| db::project_metrics(c, &project, &filters))
 }
 
+/// How many items were finished in each local hour of today across all projects, for the hands-on time chart
+/// (`db::finished_per_hour_today`).
+#[tauri::command(async)]
+pub(crate) fn tickets_closed_today(db: State<Db>) -> Result<[i64; 24], String> {
+    with_db(&db, db::finished_per_hour_today)
+}
+
 /// The archived items behind one figure of `project_metrics` (`db::metric_items`).
 #[tauri::command(async)]
 pub(crate) fn metric_items(db: State<Db>, project: String, filters: db::MetricFilters, figure: String) -> Result<Vec<db::Archived>, String> {
