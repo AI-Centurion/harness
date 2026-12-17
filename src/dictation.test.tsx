@@ -12,12 +12,6 @@ import { CHATS, OWNER_ME } from "./mock/shared";
 import { MeContext } from "./sharing";
 import { phoneLayout } from "./util";
 
-globalThis.ResizeObserver ??= class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as unknown as typeof ResizeObserver;
-
 type Result = { isFinal: boolean; 0: { transcript: string }; length: number };
 
 // One recognition started by a click; `say` delivers the results so far, each [words, final]. It reports starting

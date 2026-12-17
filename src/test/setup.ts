@@ -11,6 +11,13 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (cmd: string) => (c
 // jsdom has no matchMedia; App.tsx asks it at import whether the screen is touch.
 window.matchMedia ??= ((query: string) => ({ matches: false, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
 
+// jsdom has no ResizeObserver, which the transcript (LogView.tsx), code blocks and the terminal use; here it observes nothing.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 // Testing Library unmounts after each test only when vitest's globals are on; they are off here.
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
