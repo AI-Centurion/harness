@@ -16,14 +16,16 @@ beforeEach(() => {
   };
 });
 
-const names = (query: string, current: string | null = null) => matchProjects(PROJECTS, query, current).map((p) => p.name);
+const COUNTS: Record<string, { actions: number; unread: number }> = {};
+const counts = (p: { id: string }) => COUNTS[p.id] ?? { actions: 0, unread: 0 };
+const names = (query: string, current: string | null = null) => matchProjects(PROJECTS, query, current, counts).map((p) => p.name);
 const box = () => screen.getByLabelText("Project name");
 const rows = () => screen.getAllByRole("option").map((r) => r.textContent);
 const selected = () => screen.getAllByRole("option").find((r) => r.getAttribute("aria-selected") === "true")?.textContent;
 const open = (current: string | null = null) => {
   const onPick = vi.fn();
   const onClose = vi.fn();
-  render(<ProjectSwitcher projects={PROJECTS} currentId={current} onPick={onPick} onClose={onClose} />);
+  render(<ProjectSwitcher projects={PROJECTS} currentId={current} counts={counts} onPick={onPick} onClose={onClose} />);
   return { onPick, onClose };
 };
 
@@ -123,4 +125,22 @@ test("a click outside the box closes it; a click inside does not", () => {
   expect(onClose).not.toHaveBeenCalled();
   fireEvent.click(document.querySelector("dialog")!);
   expect(onClose).toHaveBeenCalled();
+});
+
+test("projects with action items come first, most first, then those with unread items, then the rest", () => {
+  COUNTS.p2 = { actions: 1, unread: 0 };
+  COUNTS.p3 = { actions: 3, unread: 0 };
+  COUNTS.p4 = { actions: 0, unread: 2 };
+  expect(names("")).toEqual(["Gamma", "Beta", "Alphabet Soup", "Alpha"]);
+  expect(names("a")).toEqual(["Alphabet Soup", "Alpha", "Gamma", "Beta"]);
+  expect(names("", "p3")).toEqual(["Beta", "Alphabet Soup", "Alpha", "Gamma"]);
+  for (const id of Object.keys(COUNTS)) delete COUNTS[id];
+});
+
+test("each row shows its actions and unread counts only when above zero", () => {
+  COUNTS.p1 = { actions: 2, unread: 5 };
+  COUNTS.p2 = { actions: 0, unread: 1 };
+  open();
+  expect(rows()).toEqual(["Alpha25", "Beta1", "Gamma", "Alphabet Soup"]);
+  for (const id of Object.keys(COUNTS)) delete COUNTS[id];
 });
