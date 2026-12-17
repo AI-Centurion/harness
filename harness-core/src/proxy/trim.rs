@@ -64,23 +64,34 @@ fn non_empty(text: String) -> String {
     if text.trim().is_empty() { ".".into() } else { text }
 }
 
-/// `text` with the cut parts gone: all of it for the email or attribution reminder, else each cut section.
+/// `text` with the cut parts gone: all of it for a reminder of the email or attribution, else each cut section.
 fn trim_text(text: &str) -> String {
-    if is_reminder_of(text, "As you answer the user's questions, you can use the following context:\n# userEmail\n")
-        || is_reminder_of(text, "Attribution for git commits")
-    {
+    if is_dropped_reminder(text) {
         return String::new();
     }
-    let text = cut_sections(text, |l| l.starts_with("Contents of ") && l.contains("(user's auto-memory"), |l| {
-        l.starts_with("Contents of ") || l.starts_with("</system-reminder>")
-    });
-    let starts_section = |l: &str| SECTION_STARTS.iter().any(|s| l.starts_with(s));
+    cut_context_lists(&cut_memory_index(text))
+}
+
+/// Whether `text` is the reminder of the user's email or of the commit attribution.
+fn is_dropped_reminder(text: &str) -> bool {
+    is_reminder_of(text, "As you answer the user's questions, you can use the following context:\n# userEmail\n")
+        || is_reminder_of(text, "Attribution for git commits")
+}
+
+/// `text` without the auto-memory index, which runs up to the next file's contents or the reminder's end.
+fn cut_memory_index(text: &str) -> String {
+    let is_index = |l: &str| l.starts_with("Contents of ") && l.contains("(user's auto-memory");
+    cut_sections(text, is_index, |l| l.starts_with("Contents of ") || l.starts_with("</system-reminder>"))
+}
+
+/// `text` without SessionStart hook output and the lists of agent types and skills.
+fn cut_context_lists(text: &str) -> String {
     let is_cut = |l: &str| {
         (l.starts_with("SessionStart:") && l.contains(" hook success:"))
             || l.starts_with("Available agent types for the Agent tool:")
             || l.starts_with("The following skills are available for use with the Skill tool:")
     };
-    cut_sections(&text, is_cut, starts_section)
+    cut_sections(text, is_cut, |l| SECTION_STARTS.iter().any(|s| l.starts_with(s)))
 }
 
 /// Whether `text` is one system reminder whose body starts with `opening`.

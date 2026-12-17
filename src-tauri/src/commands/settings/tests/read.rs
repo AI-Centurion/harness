@@ -26,6 +26,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert_eq!(s.permission_mode, "");
     assert_eq!(s.agent_mode, "json");
     assert!(s.automatic);
+    assert!(s.trim_prompts);
     assert_eq!(s.default_rules, tmux::DEFAULT_RULES);
     assert_eq!(s.production_rules, tmux::PRODUCTION_RULES);
     assert_eq!(s.personas, personas::load(&c).unwrap());
@@ -56,6 +57,7 @@ fn read_settings_gives_the_saved_values() {
             (PERMISSION_MODE, "plan"),
             (AGENT_MODE, "terminal"),
             (db::AUTOMATIC, "false"),
+            (harness_core::proxy::TRIM_PROMPTS, "false"),
         ],
     );
     let saved: Vec<personas::Persona> = personas::defaults().into_iter().filter(|p| !p.role.is_empty()).collect();
@@ -79,6 +81,7 @@ fn read_settings_gives_the_saved_values() {
     assert_eq!(s.permission_mode, "plan");
     assert_eq!(s.agent_mode, "terminal");
     assert!(!s.automatic);
+    assert!(!s.trim_prompts);
     assert_eq!(s.personas.personas, saved);
 }
 

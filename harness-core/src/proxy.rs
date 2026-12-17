@@ -48,13 +48,18 @@ pub fn set_enabled(c: &Connection, on: bool) -> Result<(), String> {
 /// The proxy's base URL once it runs the build of `harness-command` next to this binary: started, or restarted when
 /// another build answers. None when it cannot run, as when that binary is missing or the port is someone else's.
 pub fn ensure() -> Option<String> {
-    let binary = crate::command_binary(std::env::current_exe().ok()?);
-    (binary.file_name()? == "harness-command").then_some(())?;
-    ensure_with(port(), &build_of(&binary)?, || spawn(&binary))
+    ensure_beside(std::env::current_exe().ok()?, port(), Duration::from_secs(5))
 }
 
-/// `ensure` on `port` for the build `build`, starting the proxy with `start`.
-fn ensure_with(port: u16, build: &str, start: impl FnOnce() -> Option<()>) -> Option<String> {
+/// `ensure` for the binary `exe` on `port`, waiting up to `wait` for a proxy it starts.
+fn ensure_beside(exe: PathBuf, port: u16, wait: Duration) -> Option<String> {
+    let binary = crate::command_binary(exe);
+    (binary.file_name()? == "harness-command").then_some(())?;
+    ensure_with(port, &build_of(&binary)?, wait, || spawn(&binary))
+}
+
+/// `ensure` on `port` for the build `build`, starting the proxy with `start` and waiting up to `wait` for it to answer.
+fn ensure_with(port: u16, build: &str, wait: Duration, start: impl FnOnce() -> Option<()>) -> Option<String> {
     let url = format!("http://127.0.0.1:{port}");
     match local_request(port, "GET", STATUS_PATH) {
         Some(answer) if answer == build => return Some(url),
@@ -65,7 +70,7 @@ fn ensure_with(port: u16, build: &str, start: impl FnOnce() -> Option<()>) -> Op
         None => {}
     }
     start()?;
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + wait;
     while Instant::now() < deadline {
         if local_request(port, "GET", STATUS_PATH).as_deref() == Some(build) {
             return Some(url);
@@ -105,10 +110,15 @@ fn local_request(port: u16, method: &str, path: &str) -> Option<String> {
 
 /// `harness-command proxy`: serves on `port` until asked to stop, then lets the requests it is relaying finish.
 pub fn serve_cli() -> i32 {
-    let Some(build) = std::env::current_exe().ok().and_then(|exe| build_of(&exe)) else { return 1 };
+    serve_as(std::env::current_exe().ok(), port(), Duration::from_secs(5))
+}
+
+/// `serve_cli` as the binary `exe` on `port`, waiting up to `wait` for the port to come free.
+fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
+    let Some(build) = exe.and_then(|exe| build_of(&exe)) else { return 1 };
     let settings = settings_db();
     let proxy = Proxy { build, upstream: Upstream::anthropic(), trims: Box::new(move || trims(&settings)) };
-    match bind(port(), Duration::from_secs(5)) {
+    match bind(port, wait) {
         Some(listener) => {
             serve(listener, Arc::new(proxy));
             0
@@ -214,8 +224,7 @@ fn handle(mut client: TcpStream, proxy: &Proxy) -> Handled {
 
 /// `request` with its body trimmed when it is a Messages or token-count request whose body reads as JSON.
 fn trimmed(mut request: Request) -> Request {
-    let path = request.target.split('?').next().unwrap_or_default();
-    if request.method != "POST" || !["/v1/messages", "/v1/messages/count_tokens"].contains(&path) {
+    if !is_trimmed(&request) {
         return request;
     }
     if let Ok(mut body) = serde_json::from_slice::<serde_json::Value>(&request.body) {
@@ -225,6 +234,12 @@ fn trimmed(mut request: Request) -> Request {
         }
     }
     request
+}
+
+/// Whether `request` is one `trim` cuts: a Messages or token-count POST.
+fn is_trimmed(request: &Request) -> bool {
+    let path = request.target.split('?').next().unwrap_or_default();
+    request.method == "POST" && ["/v1/messages", "/v1/messages/count_tokens"].contains(&path)
 }
 
 #[cfg(test)]
