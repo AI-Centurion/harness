@@ -4,36 +4,37 @@ import { type ReactNode } from "react";
 // Progress Limit reached, or every queue working tree in use; or macOS memory pressure holding back every start.
 export type PandaMark = "robot" | "wip" | "folder" | "memory";
 
-// The badge in a sad panda's lower right corner that says what keeps items from starting.
+// The mark beside a sad panda's head that says what keeps items from starting.
 const PANDA_MARKS: Record<PandaMark, ReactNode> = {
   robot: (
     <g className="panda-mark">
-      <path d="M17 10.6v1.2" stroke="currentColor" strokeWidth="0.8" strokeLinecap="round" />
-      <circle cx="17" cy="10.4" r="0.7" fill="currentColor" />
-      <rect x="13.4" y="11.8" width="7.2" height="6" rx="1.4" fill="currentColor" />
-      <circle cx="15.6" cy="14.6" r="0.9" fill="#fff" />
-      <circle cx="18.4" cy="14.6" r="0.9" fill="#fff" />
+      <path d="M29 0.6v3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="29" cy="1.6" r="1.6" fill="currentColor" />
+      <rect x="21" y="4.4" width="16" height="13.6" rx="3" fill="currentColor" />
+      <circle cx="25.6" cy="10.4" r="2.1" fill="#fff" />
+      <circle cx="32.4" cy="10.4" r="2.1" fill="#fff" />
+      <rect x="25.4" y="14.2" width="7.2" height="1.6" rx="0.8" fill="#fff" />
     </g>
   ),
   wip: (
     <g className="panda-mark">
-      <rect x="10.6" y="12" width="9.4" height="6" rx="1.4" fill="currentColor" />
-      <text x="15.3" y="16.6" textAnchor="middle" fontSize="4.4" fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">
+      <rect x="18" y="1" width="22" height="16" rx="3" fill="currentColor" />
+      <text x="29" y="13.6" textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">
         WIP
       </text>
     </g>
   ),
   folder: (
     <g className="panda-mark">
-      <path d="M12.6 12.2h2.8l1 1.1h3.4v4.5h-7.2z" fill="currentColor" />
-      <path d="M12.6 14.2h7.2" stroke="#fff" strokeWidth="0.6" />
+      <path d="M21 3h6.4l2.4 2.8H37a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H21a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="currentColor" />
+      <path d="M20 9h18" stroke="#fff" strokeWidth="1.2" />
     </g>
   ),
   memory: (
     <g className="panda-mark">
-      <path d="M14.2 10.9v1M16 10.9v1M17.8 10.9v1M14.2 16.9v1M16 16.9v1M17.8 16.9v1" stroke="currentColor" strokeWidth="0.7" />
-      <rect x="12.8" y="11.9" width="6.4" height="5" rx="0.8" fill="currentColor" />
-      <rect x="14.6" y="13.4" width="2.8" height="2" rx="0.3" fill="#fff" />
+      <path d="M24.5 0.6v3.4M29 0.6v3.4M33.5 0.6v3.4M24.5 14v3.4M29 14v3.4M33.5 14v3.4" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="21" y="3.6" width="16" height="10.8" rx="2" fill="currentColor" />
+      <rect x="25.4" y="6.8" width="7.2" height="4.4" rx="0.8" fill="#fff" />
     </g>
   ),
 };
@@ -42,7 +43,7 @@ const PANDA_MARKS: Record<PandaMark, ReactNode> = {
 // text that says it in words.
 export function SadPanda({ mark, title }: { mark: PandaMark; title: string }) {
   return (
-    <svg className="sad-panda" data-mark={mark} viewBox="0 0 20 18" width="20" height="18" role="img" aria-label={title}>
+    <svg className="sad-panda" data-mark={mark} viewBox="0 0 40 18" width="40" height="18" role="img" aria-label={title}>
       <title>{title}</title>
       <circle cx="3.5" cy="4" r="2.2" fill="#222" />
       <circle cx="12.5" cy="4" r="2.2" fill="#222" />

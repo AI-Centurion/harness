@@ -133,9 +133,16 @@ dialog.connect.switcher {
 }
 
 .switcher li {
+  display: flex;
+  align-items: center;
   padding: 6px 8px;
   border-radius: 4px;
   cursor: pointer;
+}
+
+.switcher li > span:first-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .switcher li.highlight {
