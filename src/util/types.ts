@@ -38,7 +38,18 @@ export type Project = {
 
 // A server an agent left running for the user to look at (servers.rs). `running` is false once its process has ended;
 // its folder stays until the user deletes it.
-export type Server = { id: number; project_id: string; name: string; url: string; pid: number; folder: string; started_at: string; running: boolean };
+export type Server = {
+  id: number;
+  project_id: string;
+  name: string;
+  url: string;
+  pid: number;
+  folder: string;
+  started_at: string;
+  user_facing: boolean;
+  item_id: number | null;
+  running: boolean;
+};
 
 // A saved account signs in to Claude with a token, or to DeepSeek with an API key.
 export type AccountKind = "claude" | "deepseek";

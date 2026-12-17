@@ -402,4 +402,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     "CREATE TABLE merged_prs (url TEXT PRIMARY KEY, repo TEXT NOT NULL, merged_at TEXT NOT NULL, lines INTEGER NOT NULL);
     CREATE INDEX merged_prs_repo ON merged_prs (repo);
     CREATE TABLE merged_pr_syncs (repo TEXT PRIMARY KEY, synced_day TEXT, error TEXT);",
+    // Whether a server is for the user to look at (`harness server --user-facing`), listed on the project's row, or
+    // the agent's own for its tests and builds, hidden and stopped when the agent ends; and the queue item whose agent
+    // started it. Servers started before were all for the user, with no item recorded.
+    "ALTER TABLE servers ADD COLUMN user_facing INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE servers ADD COLUMN item_id INTEGER;",
 ];

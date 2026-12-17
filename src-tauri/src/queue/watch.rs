@@ -72,6 +72,10 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
             _ => {}
         }
     }
+    let items = with_db(&db, db::all_queue_items)?;
+    if let Err(e) = stop_agent_servers(app, &items, &live) {
+        eprintln!("queue: could not stop the servers of agents that ended: {e}");
+    }
     if let Err(e) = deliver_messages(app, &live) {
         eprintln!("queue: could not post the messages left for conversations: {e}");
     }

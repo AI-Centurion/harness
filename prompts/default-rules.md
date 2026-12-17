@@ -20,4 +20,6 @@
 - Prefer `jq` for JSON; `python3` is fine for batch work or something awkward in `jq`.
 
 ## Servers
-- To leave a server running for the user to look at, such as a preview website, start it with `harness-command server <name> <url> "<command>"` in the folder it runs in, not as a background task. It keeps running after you end. Give it a port no other server uses; the same name replaces it.
+- Start a server with `harness-command server [--user-facing] <name> <url> "<command>"` in the folder it runs in, not as a background task. It prints the server's pid and log file. Give it a port no other server uses; the same name replaces it.
+- Use `--user-facing` only for something the user should look at, such as a preview website. It keeps running after you end.
+- Leave the flag out for a server your tests or builds need. The user does not see it, and it stops when you end.

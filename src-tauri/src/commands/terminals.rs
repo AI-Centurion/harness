@@ -270,7 +270,10 @@ pub(crate) fn end_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<
     queue::record_usage(app, item);
     with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
     queue::remove_worker_files(app, item.id);
-    item.worker_pane.as_deref().map_or(Ok(()), tmux::kill_pane)
+    let closed = item.worker_pane.as_deref().map_or(Ok(()), tmux::kill_pane);
+    // The watcher stops the servers the conversation started for itself.
+    queue::nudge();
+    closed
 }
 
 /// Brings an agent's tmux pane (`%<number>`) to the front of its session and returns the session's name, so the
@@ -427,15 +430,4 @@ pub(crate) fn cancel_secret(id: String) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::is_exit;
-
-    #[test]
-    fn only_a_bare_exit_ends_the_agent() {
-        assert!(is_exit("exit"));
-        assert!(is_exit(" exit\n"));
-        assert!(!is_exit("exit now"));
-        assert!(!is_exit("Exit"));
-        assert!(!is_exit(""));
-    }
-}
+mod tests;

@@ -107,8 +107,8 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     },
     HarnessCommand {
         name: "server",
-        usage: "server <name> <url> \"<command>\"",
-        about: "Copy this working tree and run <command> on the copy as a server for the user to look at at <url>, listed on the project's row until the user deletes it. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command.",
+        usage: "server [--user-facing] <name> <url> \"<command>\"",
+        about: "Copy this working tree and run <command> on the copy as a server at <url>, and print its process id. With --user-facing it is for the user to look at: listed on the project's row until the user deletes it. Without, it is yours for tests and builds: hidden, and stopped when you end. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command.",
         run: |a| print(servers::server_cli(a)),
     },
     HarnessCommand {

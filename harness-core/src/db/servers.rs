@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// A server an agent left running for the user to look at.
+/// A server an agent started: for the user to look at, or for the agent's own tests and builds.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Server {
     pub id: i64,
@@ -16,21 +16,48 @@ pub struct Server {
     /// The folder holding its copy of the working tree and its log, deleted with it.
     pub folder: String,
     pub started_at: String,
+    /// For the user to look at: listed on the project's row and kept until the user deletes it. Otherwise the agent's
+    /// own, hidden and stopped when its agent ends.
+    pub user_facing: bool,
+    /// The queue item whose agent started it; None for a server started before Harness recorded it.
+    pub item_id: Option<i64>,
     /// Its process still runs; set when the projects are listed for the page (servers.rs `is_running`).
     pub running: bool,
 }
 
-const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at";
-
-fn to_server(r: &Row) -> rusqlite::Result<Server> {
-    Ok(Server { id: r.get(0)?, project_id: r.get(1)?, name: r.get(2)?, url: r.get(3)?, pid: r.get(4)?, folder: r.get(5)?, started_at: r.get(6)?, running: false })
+/// A server to record (`add_server`): who started it, what it is, and the process and folder it runs as.
+pub struct NewServer<'a> {
+    pub project: &'a str,
+    pub item: i64,
+    pub name: &'a str,
+    pub url: &'a str,
+    pub user_facing: bool,
+    pub pid: u32,
+    pub folder: &'a str,
 }
 
-/// Records the server `name` of project `project` that runs as process `pid` from `folder`, and gives its row.
-pub fn add_server(conn: &Connection, project: &str, name: &str, url: &str, pid: u32, folder: &str) -> Result<Server, String> {
+const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at, user_facing, item_id";
+
+fn to_server(r: &Row) -> rusqlite::Result<Server> {
+    Ok(Server {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        name: r.get(2)?,
+        url: r.get(3)?,
+        pid: r.get(4)?,
+        folder: r.get(5)?,
+        started_at: r.get(6)?,
+        user_facing: r.get(7)?,
+        item_id: r.get(8)?,
+        running: false,
+    })
+}
+
+/// Records server `s`, and gives its row.
+pub fn add_server(conn: &Connection, s: &NewServer) -> Result<Server, String> {
     conn.execute(
-        &format!("INSERT INTO servers (project_id, name, url, pid, folder, started_at) VALUES (?1, ?2, ?3, ?4, ?5, {NOW})"),
-        params![project, name, url, pid, folder],
+        &format!("INSERT INTO servers (project_id, item_id, name, url, user_facing, pid, folder, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW})"),
+        params![s.project, s.item, s.name, s.url, s.user_facing, s.pid, s.folder],
     )
     .map_err(err)?;
     server(conn, conn.last_insert_rowid())?.ok_or_else(|| "The server's row was not saved.".into())
@@ -38,7 +65,21 @@ pub fn add_server(conn: &Connection, project: &str, name: &str, url: &str, pid: 
 
 /// Every server, each project's in the order they started.
 pub fn all_servers(conn: &Connection) -> Result<Vec<Server>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {SERVER_COLUMNS} FROM servers ORDER BY project_id, id")).map_err(err)?;
+    servers_where(conn, "1")
+}
+
+/// Every server for the user to look at, each project's in the order they started.
+pub fn user_facing_servers(conn: &Connection) -> Result<Vec<Server>, String> {
+    servers_where(conn, "user_facing = 1")
+}
+
+/// Every server an agent started for itself, which ends with the agent.
+pub fn agent_servers(conn: &Connection) -> Result<Vec<Server>, String> {
+    servers_where(conn, "user_facing = 0")
+}
+
+fn servers_where(conn: &Connection, filter: &str) -> Result<Vec<Server>, String> {
+    let mut stmt = conn.prepare(&format!("SELECT {SERVER_COLUMNS} FROM servers WHERE {filter} ORDER BY project_id, id")).map_err(err)?;
     let rows = stmt.query_map([], to_server).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
