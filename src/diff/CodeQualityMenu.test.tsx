@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { CODE_QUALITY } from "../util";
+import { CODE_QUALITY, QUEUE_LINK_EVENT } from "../util";
 import { qualityStatus } from "../mock/codeQuality";
 import { backend, calls, fail, view } from "./DiffView.helpers";
 
@@ -26,7 +26,23 @@ test("while a code-quality item is live every step is off and Open links to it",
   view();
   await menu();
   expect(screen.getAllByRole("menuitem").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
-  expect(screen.getByRole("button", { name: "Open #31" })).toBeTruthy();
+  const opened: string[] = [];
+  const onOpen = (e: Event) => opened.push((e as CustomEvent<string>).detail);
+  addEventListener(QUEUE_LINK_EVENT, onOpen);
+  fireEvent.click(screen.getByRole("button", { name: "Open #31" }));
+  removeEventListener(QUEUE_LINK_EVENT, onOpen);
+  expect(opened).toEqual(["https://harness.invalid/queue/31"]);
+  // Escape shuts the menu.
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("a step the menu has no label for shows its kind", async () => {
+  backend({ code_quality_status: () => ({ ...qualityStatus([]), steps: [{ step: "fuzz", ticked: false, enabled: true }] }), add_finishing_item: () => "added" });
+  view();
+  await menu();
+  fireEvent.click(step(/^fuzz$/));
+  expect(await screen.findByText("Started: fuzz.")).toBeTruthy();
 });
 
 test("Code quality says when an item exists already, and shows a failure", async () => {
