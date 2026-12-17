@@ -27,7 +27,9 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+  // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
+  waitingTotal: number;
   // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
   chatButton?: ReactNode;
   // An invited guest's way to the chat, where they pick a project, when no project is shown.
@@ -218,9 +220,12 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
   }
 
   // Rendered in the top bar (narrow windows and the phone) and on the project's title row (wide windows); CSS shows one.
+  const waitingSuffix = waitingTotal > 0 ? `, ${waitingTotal} waiting` : "";
+  const waitingBadge = waitingTotal > 0 && <span className="waiting">{waitingTotal}</span>;
   const sidebarOpenButton = (
-    <button className="sidebar-open-button" aria-label="Show sidebar" title="Show sidebar" onClick={() => setSidebarWidth(SIDEBAR_BREAKS.min)}>
+    <button className="sidebar-open-button" aria-label={`Show sidebar${waitingSuffix}`} title={`Show sidebar${waitingSuffix}`} onClick={() => setSidebarWidth(SIDEBAR_BREAKS.min)}>
       <SidebarIcon />
+      {waitingBadge}
     </button>
   );
   const queueOpenButton = context && !setupLocked && !metricsShown && (
@@ -236,12 +241,13 @@ export function MainPane({ openChat, chatButton, navButtonRef, navOpen, openNav,
           <button
             ref={navButtonRef}
             className="nav-open-button"
-            aria-label="Projects and sessions"
+            aria-label={`Projects and sessions${waitingSuffix}`}
             aria-controls="nav"
             aria-expanded={navOpen}
             onClick={openNav}
           >
             ☰
+            {waitingBadge}
           </button>
           {sidebarOpenButton}
           <h1 className="main-title">
