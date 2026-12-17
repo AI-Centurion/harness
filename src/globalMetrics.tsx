@@ -6,7 +6,7 @@ import { DayLine, Timeline } from "./dayCharts";
 
 // One UTC day of work (harness_core::global_metrics::GlobalDay): pull requests merged and the lines they changed,
 // items finished, and how many prompts the proxy relayed and their average size in bytes.
-export type GlobalDay = { day: string; prs: number; lines: number; tickets: number; prompts: number; prompt_bytes: number };
+export type GlobalDay = { day: string; prs: number; lines: number; tickets: number; prompts: number; avg_prompt_bytes: number };
 // Every day from the first with any work to the last, and the folders GitHub could not be asked about.
 export type GlobalMetrics = { days: GlobalDay[]; unread: string[] };
 
@@ -71,7 +71,7 @@ export function GlobalMetricsPane({ projects, onClose }: { projects: Project[]; 
           <div className="metrics-card wide">
             <h3>Average prompt size per day</h3>
             <p className="muted">Every prompt the proxy relayed, in all projects, before trimming.</p>
-            {days.some((d) => d.prompts > 0) ? <DayLine days={days} value={(d) => (d.prompts ? d.prompt_bytes : null)} text={(d) => `${num(Math.round(d.prompt_bytes))} bytes`} series={4} /> : none}
+            {days.some((d) => d.prompts > 0) ? <DayLine days={days} value={(d) => (d.prompts ? d.avg_prompt_bytes : null)} text={(d) => `${num(Math.round(d.avg_prompt_bytes))} bytes`} series={4} /> : none}
           </div>
         </div>
       )}

@@ -34,6 +34,6 @@ test("the mock answers nothing with no projects, and the same prompt sizes for a
   const all = globalMetrics(busy, null).days;
   const one = globalMetrics(busy, busy.projects[0].id).days;
   expect(all).toHaveLength(21);
-  expect(one.map((d) => d.prompt_bytes)).toEqual(all.map((d) => d.prompt_bytes));
+  expect(one.map((d) => d.avg_prompt_bytes)).toEqual(all.map((d) => d.avg_prompt_bytes));
   expect(one.reduce((a, d) => a + d.prs, 0)).toBeLessThan(all.reduce((a, d) => a + d.prs, 0));
 });

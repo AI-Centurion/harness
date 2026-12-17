@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::{db, git};
 
-/// One day's figures. `prompt_bytes` is the average size of the day's `prompts` as sessions sent them, before trimming.
+/// One day's figures. `avg_prompt_bytes` is the average size of the day's `prompts` as sessions sent them, before trimming.
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct GlobalDay {
     pub day: String,
@@ -18,7 +18,7 @@ pub struct GlobalDay {
     pub lines: i64,
     pub tickets: i64,
     pub prompts: i64,
-    pub prompt_bytes: f64,
+    pub avg_prompt_bytes: f64,
 }
 
 /// Every day from the first with any figure to the last, and the folders GitHub could not be asked about, each with why.
@@ -56,7 +56,7 @@ pub fn merged_in(folders: &[String], merged: impl Fn(&Path) -> Result<Vec<git::M
     for (folder, answer) in folders.iter().zip(answers) {
         match answer {
             Ok(found) => changes.extend(found.into_iter().filter(|c| seen.insert(c.url.clone()))),
-            Err(e) if e == "Not a git repository." || e == "No GitHub remote." || e == "This folder no longer exists." => {}
+            Err(e) if git::has_no_github_repository(&e) => {}
             Err(e) => unread.push(format!("{folder}: {e}")),
         }
     }
@@ -76,7 +76,7 @@ pub fn by_day(r: &Recorded, merged: &[git::MergedChange], days_between: impl FnO
     }
     for p in &r.prompts {
         let d = on(&mut days, &p.day);
-        (d.prompts, d.prompt_bytes) = (p.count, p.avg_in);
+        (d.prompts, d.avg_prompt_bytes) = (p.count, p.avg_in);
     }
     let (Some(first), Some(last)) = (days.keys().next().cloned(), days.keys().next_back().cloned()) else { return Ok(vec![]) };
     Ok(days_between(&first, &last)?.into_iter().map(|day| days.remove(&day).unwrap_or(GlobalDay { day, ..Default::default() })).collect())

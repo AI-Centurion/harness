@@ -16,7 +16,7 @@ export function globalMetrics(s: Scenario, project: unknown): GlobalMetrics {
     const day = new Date(NOW - (DAYS - 1 - i) * 86_400_000).toISOString().slice(0, 10);
     const prs = share ? Math.floor(wave(i, share) / 3) : wave(i, 0);
     const prompts = i % 9 === 4 ? 0 : 40 + wave(i, 2) * 6;
-    return { day, prs, lines: prs * (90 + wave(i, 5) * 23), tickets: prs + (i % 3), prompts, prompt_bytes: prompts ? 180_000 + i * 2_400 + wave(i, 1) * 3_100 : 0 };
+    return { day, prs, lines: prs * (90 + wave(i, 5) * 23), tickets: prs + (i % 3), prompts, avg_prompt_bytes: prompts ? 180_000 + i * 2_400 + wave(i, 1) * 3_100 : 0 };
   });
   return { days, unread: [] };
 }
