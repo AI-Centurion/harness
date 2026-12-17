@@ -9,7 +9,7 @@ use crate::git;
 /// How long `--wait` takes a pull request with no checks yet as checks still to come, as GitHub may not list them yet.
 pub const CHECKS_APPEAR: Duration = Duration::from_secs(90);
 
-/// The most lines of a failed job's log the report shows: its last ones, where the error usually is.
+/// The most lines of a failed job's log the report shows (`failing_lines`).
 pub const LOG_LINES: usize = 40;
 
 /// Everything the report shows, gathered by pr.rs.
@@ -54,7 +54,7 @@ pub fn report(f: &Facts) -> String {
     for (name, log) in f.logs {
         lines.push(format!("--- {name} failing log ---"));
         lines.push(match log {
-            Ok(log) => log_tail(log, LOG_LINES),
+            Ok(log) => failing_lines(log, LOG_LINES),
             Err(e) => format!("log unavailable: {e}"),
         });
     }
@@ -130,12 +130,19 @@ fn number_after(url: &str, marker: &str) -> Option<String> {
     (!digits.is_empty()).then_some(digits)
 }
 
-/// The last `max` lines of `gh run view --log-failed`'s output, each without the job name, step name and timestamp
-/// that start it and without colour codes, saying how many earlier lines were left out.
-pub fn log_tail(log: &str, max: usize) -> String {
+/// The failing lines of `gh run view --log-failed`'s output, each without the job name, step name and timestamp that
+/// start it and without colour codes: from the step that first reported an error (its `##[group]Run` line) to the last
+/// `##[error]` line, as `gh` prints a job's whole log when it cannot tell its steps apart; at most the last `max` of
+/// them, saying how many earlier lines were left out.
+pub fn failing_lines(log: &str, max: usize) -> String {
     let lines: Vec<String> = log.lines().map(log_text).collect();
-    let skipped = lines.len().saturating_sub(max);
-    let tail = lines[skipped..].join("\n");
+    let errors: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("##[error]")).map(|(i, _)| i).collect();
+    let (start, end) = match (errors.first(), errors.last()) {
+        (Some(&first), Some(&last)) => (lines[..first].iter().rposition(|l| l.starts_with("##[group]Run ")).unwrap_or(0), last + 1),
+        _ => (0, lines.len()),
+    };
+    let skipped = (end - start).saturating_sub(max);
+    let tail = lines[start + skipped..end].join("\n");
     if skipped == 0 { tail } else { format!("({skipped} earlier lines left out)\n{tail}") }
 }
 
@@ -149,8 +156,9 @@ fn log_text(line: &str) -> String {
     strip_colour(text)
 }
 
-/// `text` without ANSI escape sequences (`ESC [ … letter`).
+/// `text` without ANSI escape sequences (`ESC [ … letter`), ESC written as a byte or, as `gh` writes it in a log, `^[`.
 fn strip_colour(text: &str) -> String {
+    let text = text.replace("^[", "\u{1b}");
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {

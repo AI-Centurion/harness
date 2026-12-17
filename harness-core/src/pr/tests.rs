@@ -95,8 +95,17 @@ fn only_failed_actions_jobs_have_a_log_to_read() {
 #[test]
 fn a_long_log_keeps_its_last_lines_and_says_how_many_it_left_out() {
     let log: String = (1..=5).map(|i| format!("j\ts\t2025-12-01T10:00:00.0000000Z line {i}\n")).collect();
-    assert_eq!(log_tail(&log, 2), "(3 earlier lines left out)\nline 4\nline 5");
-    assert_eq!(log_tail("plain text", 2), "plain text");
+    assert_eq!(failing_lines(&log, 2), "(3 earlier lines left out)\nline 4\nline 5");
+    assert_eq!(failing_lines("plain text", 2), "plain text");
+    assert_eq!(failing_lines("j\ts\t2025-12-01T10:00:00.0000000Z ^[[36;1mnpx tsc^[[0m", 2), "npx tsc");
+}
+
+#[test]
+fn a_whole_job_log_is_cut_to_the_failing_step_up_to_its_last_error() {
+    let log = ["##[group]Run npm ci", "added 3 packages", "##[group]Run npx tsc", "x.ts(1,1): note", "##[error]x.ts(1,1): error TS1", "##[error]Process completed with exit code 1.", "Post job cleanup."]
+        .map(|l| format!("Type-check\tUNKNOWN STEP\t2026-12-17T02:30:04.3348905Z {l}\n"))
+        .concat();
+    assert_eq!(failing_lines(&log, 40), "##[group]Run npx tsc\nx.ts(1,1): note\n##[error]x.ts(1,1): error TS1\n##[error]Process completed with exit code 1.");
 }
 
 #[test]
