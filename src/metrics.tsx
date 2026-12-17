@@ -1,4 +1,5 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState } from "react";
+import { press, Timeline } from "./dayCharts";
 import { invoke } from "./transport";
 import { type ArchivedItem, itemTitle, plural, type Project, type ToolCount } from "./util";
 import { Markdown } from "./markdown";
@@ -43,14 +44,6 @@ const timeLabels: [string, string][] = [
 ];
 
 type Slice = { key: string; label: string; value: number };
-
-// A slice or bar that opens the archived items behind it, by click or by Enter or Space.
-const press = (go: () => void) => ({
-  role: "button",
-  tabIndex: 0,
-  onClick: go,
-  onKeyDown: (e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go()),
-});
 
 // A donut of `slices` in series colours, with a legend of buttons naming each slice and its value.
 function Donut({ slices, open, small }: { slices: Slice[]; open: (key: string, label: string) => void; small?: boolean }) {
@@ -121,35 +114,6 @@ function Bars({ rows, open }: { rows: (Slice & { text: string })[]; open: (key: 
         </li>
       ))}
     </ul>
-  );
-}
-
-// One vertical bar per day, sized to the largest value, with the first and last days under it; a bar opens that day's items.
-function Timeline({ days, value, text, series, open }: { days: Metrics["daily"]; value: (d: Metrics["daily"][number]) => number; text: (d: Metrics["daily"][number]) => string; series: number; open: (key: string, label: string) => void }) {
-  const top = days.reduce((a, d) => (value(d) > value(a) ? d : a));
-  const max = value(top);
-  return (
-    <div className="metrics-timeline">
-      <span className="metrics-timeline-max">{text(top)}</span>
-      {/* One unit of width per day; the bars stretch to the card. */}
-      <svg viewBox={`0 0 ${days.length} 100`} preserveAspectRatio="none">
-        {days.map((d, i) => {
-          const v = value(d);
-          const label = `${d.day}: ${text(d)}`;
-          return (
-            <g key={d.day} aria-label={label} {...press(() => open(`day:${d.day}`, `Finished ${d.day}`))}>
-              <rect x={i} y={0} width={1} height={100} className="metrics-timeline-hit" />
-              <rect x={i + 0.1} y={100 - (max ? (v / max) * 100 : 0)} width={0.8} height={max ? (v / max) * 100 : 0} style={{ fill: `var(--series-${series})` }} />
-              <title>{label}</title>
-            </g>
-          );
-        })}
-      </svg>
-      <div className="metrics-timeline-axis">
-        <span>{days[0].day}</span>
-        {days.length > 1 && <span>{days[days.length - 1].day}</span>}
-      </div>
-    </div>
   );
 }
 

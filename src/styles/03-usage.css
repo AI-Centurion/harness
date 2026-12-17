@@ -102,3 +102,13 @@
   overflow: auto;
 }
 
+
+.hands-on {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.hands-on:hover,
+.hands-on:focus-visible {
+  background: var(--hover);
+}

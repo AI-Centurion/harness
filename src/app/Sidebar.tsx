@@ -119,6 +119,13 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
   chatFocus?: { title: string; projects: string[] } | null;
 }) {
+  // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
+  function showMetrics(global: boolean) {
+    if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };
+    setView({ session: view?.session ?? "project", metrics: true, ...(global && { global }) });
+    closeNav();
+  }
+
   // Runs a command that changes a project, then loads the projects again; resolves to its error message, or null.
   async function callAndLoad(cmd: string, args: Record<string, unknown>) {
     try {
@@ -290,10 +297,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
                 onStopServer={(id) => callAndLoad("stop_server", { id })}
                 onSettings={() => setDialog({ kind: "settings", id: p.id })}
                 onMetrics={() => {
-                  if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };
+                  showMetrics(false);
                   setSelectedId(p.id);
-                  setView({ session: view?.session ?? "project", metrics: true });
-                  closeNav();
                 }}
                 worktreePrsOnly={relevantPrsOnly}
                 sessionsFetches={sessionsFetches}
@@ -360,7 +365,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
             }} />
         )}
         <AccountUsageRows />
-        {!isRemote && <HandsOnTime />}
+        {!isRemote && <HandsOnTime onOpen={() => showMetrics(true)} />}
         {!isRemote && <BreakAlert />}
         {!isRemote && <NewPluginAlert />}
         <Updates />

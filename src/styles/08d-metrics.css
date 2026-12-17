@@ -242,3 +242,11 @@
   display: flex;
   justify-content: space-between;
 }
+
+.metrics-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
