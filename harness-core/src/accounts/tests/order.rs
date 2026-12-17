@@ -18,14 +18,35 @@ fn a_paused_account_leaves_the_order_but_not_the_full_list() {
 fn automatic_moves_on_from_an_account_at_its_switch_threshold_95_by_default() {
     let c = db::open(":memory:").unwrap();
     save_names(&c, &["a".into(), "b".into()]).unwrap();
-    assert_eq!(pick(&c, Some(AUTO), &usage_at("below", &[(MAIN, 94.0)])).unwrap(), MAIN);
-    assert_eq!(pick(&c, Some(AUTO), &usage_at("above", &[(MAIN, 96.0)])).unwrap(), "a");
-    let custom = usage_at("custom", &[(MAIN, 96.0), ("a", 50.0)]);
+    usage_at(&c, &[(MAIN, 94.0)]);
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), MAIN);
+    assert!(!at_threshold(&c, MAIN, crate::usage::now()).unwrap());
+    usage_at(&c, &[(MAIN, 95.0)]);
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), "a");
+    assert!(at_threshold(&c, MAIN, crate::usage::now()).unwrap());
+    usage_at(&c, &[(MAIN, 96.0), ("a", 50.0)]);
     set_threshold(&c, MAIN, 98.0).unwrap();
-    assert_eq!(pick(&c, Some(AUTO), &custom).unwrap(), MAIN);
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), MAIN);
     set_threshold(&c, MAIN, 80.0).unwrap();
     set_threshold(&c, "a", 40.0).unwrap();
-    assert_eq!(pick(&c, Some(AUTO), &custom).unwrap(), "b");
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), "b");
+}
+
+#[test]
+fn automatic_skips_an_account_at_its_threshold_though_an_older_reading_was_saved_after() {
+    use crate::usage::{record, Window};
+    let c = db::open(":memory:").unwrap();
+    save_names(&c, &["nick".into(), "home".into()]).unwrap();
+    // The main login, first in the order, is at its threshold too.
+    set_threshold(&c, MAIN, 1.0).unwrap();
+    set_threshold(&c, "nick", 80.0).unwrap();
+    let later = crate::usage::now() + 1000;
+    let weekly = |percent| Window { percent: Some(percent), resets: Some(later) };
+    record(&c, MAIN, weekly(5.0), Window::default(), 1).unwrap();
+    record(&c, "nick", Window::default(), weekly(80.0), 2_000).unwrap();
+    record(&c, "nick", Window::default(), weekly(79.0), 1_000).unwrap();
+    assert!(at_threshold(&c, "nick", crate::usage::now()).unwrap());
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), "home");
 }
 
 #[test]
@@ -67,13 +88,14 @@ fn automatics_order_holds_every_unpaused_account_deepseek_included_in_settings_o
 #[test]
 fn automatic_moves_on_to_a_deepseek_account_which_never_reaches_a_threshold() {
     let c = with_deepseek();
-    let usage = usage_at("deepseek", &[(MAIN, 96.0), ("a", 99.0)]);
-    assert_eq!(pick(&c, Some(AUTO), &usage).unwrap(), "ds");
-    assert_eq!(pick(&c, Some(AUTO), &usage_at("deepseek-free", &[])).unwrap(), MAIN);
+    usage_at(&c, &[]);
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), MAIN);
+    usage_at(&c, &[(MAIN, 96.0), ("a", 99.0)]);
+    assert_eq!(pick(&c, Some(AUTO)).unwrap(), "ds");
     // Chosen for a project by name, it is the one the project runs on.
-    assert_eq!(pick(&c, Some("ds"), &usage).unwrap(), "ds");
+    assert_eq!(pick(&c, Some("ds")).unwrap(), "ds");
     set_paused(&c, "ds", true).unwrap();
-    assert_ne!(pick(&c, Some(AUTO), &usage).unwrap(), "ds");
+    assert_ne!(pick(&c, Some(AUTO)).unwrap(), "ds");
 }
 
 #[test]

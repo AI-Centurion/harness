@@ -30,15 +30,14 @@ fn missing_security() {
     FAKE_SECURITY.with(|f| *f.borrow_mut() = Some("/nonexistent/security".into()));
 }
 
-/// A usage folder of its own for test `name`, where `used` records each account's five-hour window as that percent used.
-fn usage_at(name: &str, used: &[(&str, f64)]) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("harness-thresholds-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+/// Replaces every account's usage in `c` by `used`: each account's five-hour window at that percent used.
+fn usage_at(c: &Connection, used: &[(&str, f64)]) {
+    c.execute("DELETE FROM account_usage", []).unwrap();
     let later = crate::usage::now() + 1000;
     for (account, percent) in used {
-        crate::usage::record(&dir, account, Some(serde_json::json!({"used_percentage": percent, "resets_at": later})), None);
+        let five = crate::usage::Window { percent: Some(*percent), resets: Some(later) };
+        crate::usage::record(c, account, five, crate::usage::Window::default(), 1).unwrap();
     }
-    dir
 }
 
 /// A database with saved accounts `a` (Claude, saved before kinds were) and `ds` (DeepSeek).

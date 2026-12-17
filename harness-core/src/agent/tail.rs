@@ -74,19 +74,21 @@ pub(super) fn tail(handle: &str) {
     record_usage(handle, limits);
 }
 
-/// Writes the account's usage from the last `rate_limit_event` of a read: `claude -p` never runs the status line that
-/// writes it in a terminal. The first read after the app starts reads the whole outbox, so an event whose five-hour
-/// window has reset already is old and left out, not to overwrite newer numbers another agent on the account wrote.
-/// A DeepSeek agent writes none: DeepSeek has no Claude usage windows.
-// shortcut: an old event whose window has not reset yet still overwrites until the next request; compare with the file if that shows.
-pub(super) fn record_usage(handle: &str, limits: Option<(Option<Value>, Option<Value>)>) {
-    let (Some((five, seven)), Some(dir), Some(account)) = (limits, USAGE.get(), account(handle)) else { return };
+/// Saves the account's usage from the last `rate_limit_event` of a read, timed by when Claude Code wrote it (when the
+/// read, for a Claude Code that does not say): `claude -p` never runs the status line that saves it in a terminal. An
+/// event older than the account's stored reading, read again after the app restarts for one, is not saved. A DeepSeek
+/// agent saves none: DeepSeek has no Claude usage windows.
+pub(super) fn record_usage(handle: &str, event: Option<crate::usage::RateLimitEvent>) {
+    let (Some(event), Some(db), Some(account)) = (event, DB.get(), account(handle)) else { return };
     if kind(handle) == Kind::DeepSeek {
         return;
     }
-    let ended = five.as_ref().and_then(|w| w["resets_at"].as_u64()).is_some_and(|t| t <= crate::usage::now());
-    if !ended {
-        crate::usage::record(dir, account.trim(), five, seven);
+    let saved = crate::db::open_existing(db).and_then(|conn| {
+        let written = event.written_at.as_deref().map(|w| crate::db::unix_millis(&conn, w)).transpose()?.flatten();
+        crate::usage::record(&conn, account.trim(), event.five, event.week, written.unwrap_or_else(crate::usage::now_ms))
+    });
+    if let Err(e) = saved {
+        eprintln!("agent: {handle}: could not save its account's usage: {e}");
     }
 }
 

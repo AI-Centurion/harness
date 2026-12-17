@@ -67,7 +67,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
             _ => {}
         }
         let stop = crate::usage::stop_failure(&usage, &dir, s);
-        let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, &usage, p.automatic, pane));
+        let moves = stop.as_deref() == Some("rate_limit") && item.worker_pane.as_deref().is_some_and(|pane| can_move(app, p.automatic, pane));
         let stopped = item.state == "working"
             && has_stopped(item.agent_working, item.agent_asking, report_path(app, item.id)?.exists(), || turn_stopped(&usage, &dir, s));
         item.agent_blocked = sessions::blocked_reason(item.agent_asking, stop.as_deref(), moves, stopped);

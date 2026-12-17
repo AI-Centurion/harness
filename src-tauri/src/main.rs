@@ -92,6 +92,9 @@ fn main() {
             agent::init(&dir);
             agent::watch();
             let conn = db::open(dir.join("harness.db"))?;
+            if let Err(e) = harness_core::usage::import_files(&conn, &dir.join("usage")) {
+                eprintln!("usage: {e}");
+            }
             db::forget_orchestrator_rules(&conn)?;
             awake::apply(awake::enabled(&conn).unwrap_or(true));
             // Best effort: a folder that cannot be made must not stop the app from starting.

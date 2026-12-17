@@ -36,14 +36,17 @@ pub const PREFIX: &str = "json:";
 const FLAGS: &str = "-p --verbose --input-format stream-json --output-format stream-json --permission-prompt-tool stdio";
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
-/// usage.rs's folder, which `tail` writes the accounts' usage into.
+/// usage.rs's folder, which `tail` writes each session's context window size into.
 static USAGE: OnceLock<PathBuf> = OnceLock::new();
+/// The app's database, which `tail` saves the accounts' usage readings in.
+static DB: OnceLock<PathBuf> = OnceLock::new();
 
-/// Sets the folder the agents' folders go in, `<app data>/agents`, and the usage folder, `<app data>/usage` (see
-/// `commands::settings::usage_dir`). Called once at app start.
+/// Sets the folder the agents' folders go in, `<app data>/agents`, the usage folder, `<app data>/usage` (see
+/// `commands::settings::usage_dir`), and the database. Called once at app start.
 pub fn init(data: &Path) {
     let _ = ROOT.set(data.join("agents"));
     let _ = USAGE.set(data.join("usage"));
+    let _ = DB.set(data.join("harness.db"));
 }
 
 pub fn is_json(handle: &str) -> bool {

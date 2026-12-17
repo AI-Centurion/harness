@@ -15,22 +15,22 @@ pub(crate) struct AccountUsage {
 /// Every Claude account in Automatic's order, paused ones too, the main login first, with its last reported usage.
 /// DeepSeek accounts have no Claude limits, so none is listed.
 #[tauri::command(async)]
-pub(crate) fn account_usage(app: AppHandle, db: State<Db>) -> Result<Vec<AccountUsage>, String> {
-    let usage = usage_dir(&app)?;
+pub(crate) fn account_usage(db: State<Db>) -> Result<Vec<AccountUsage>, String> {
     let now = usage::now();
-    let (order, active) =
-        with_db(&db, |c| Ok((accounts::claude_order(c)?, accounts::pick(c, Some(accounts::AUTO), &usage)?)))?;
-    Ok(order
-        .into_iter()
-        .map(|account| {
-            let w = usage::windows(&usage, &account);
-            let pick = |name: &str| w.iter().find(|x| x.2 == name && x.1 > now).map(|x| (x.0, x.1));
-            AccountUsage { windows: [pick("five-hour"), pick("weekly")], active: account == active, account }
-        })
-        .collect())
+    with_db(&db, |c| {
+        let active = accounts::pick(c, Some(accounts::AUTO))?;
+        accounts::claude_order(c)?
+            .into_iter()
+            .map(|account| {
+                let w = usage::windows(c, &account)?;
+                let pick = |name: &str| w.iter().find(|x| x.2 == name && x.1 > now).map(|x| (x.0, x.1));
+                Ok(AccountUsage { windows: [pick("five-hour"), pick("weekly")], active: account == active, account })
+            })
+            .collect()
+    })
 }
 
-/// Where usage.rs keeps each account's limits.
+/// usage.rs's folder of what each session's hooks record: failed turns, turn ends, compactions and context windows.
 pub(crate) fn usage_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("usage"))
 }
@@ -68,7 +68,8 @@ pub(super) fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashM
             (p.id.clone(), account.unwrap_or_else(|| accounts::MAIN.into()), folders)
         })
         .collect();
-    let shares = usage::shares(&usage_dir(app)?, scans, &list);
+    let windows = with_db(&app.state::<Db>(), |c| list.iter().map(|p| Ok((p.1.clone(), usage::windows(c, &p.1)?))).collect())?;
+    let shares = usage::shares(&windows, scans, &list);
     *usage::SHARES.lock().map_err(|e| e.to_string())? = shares;
     Ok(())
 }

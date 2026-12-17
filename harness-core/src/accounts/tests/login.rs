@@ -5,11 +5,10 @@ use super::*;
 #[test]
 fn a_cloud_session_takes_the_main_login_for_a_deepseek_choice() {
     let c = with_deepseek();
-    let usage = std::env::temp_dir().join(format!("harness-accounts-{}", std::process::id()));
-    assert_eq!(pick_claude(&c, Some("ds"), &usage).unwrap(), MAIN);
-    assert_eq!(pick_claude(&c, Some("a"), &usage).unwrap(), "a");
-    assert_eq!(pick_claude(&c, None, &usage).unwrap(), MAIN);
-    assert_eq!(pick_claude(&c, Some(AUTO), &usage).unwrap(), MAIN);
+    assert_eq!(pick_claude(&c, Some("ds")).unwrap(), MAIN);
+    assert_eq!(pick_claude(&c, Some("a")).unwrap(), "a");
+    assert_eq!(pick_claude(&c, None).unwrap(), MAIN);
+    assert_eq!(pick_claude(&c, Some(AUTO)).unwrap(), MAIN);
 }
 
 #[test]

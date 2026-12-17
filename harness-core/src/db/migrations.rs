@@ -382,4 +382,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // Queue workers and conversations share one pool of working trees, sized by `working_trees_total` alone: the
     // workers' share of it goes.
     "DELETE FROM settings WHERE key = 'worker_trees';",
+    // Each Claude account's newest usage reading (db/account_usage.rs), which was a file per account in the usage
+    // folder, and the time its last refusal holds it at its limit until, which was another. `read_at` is unix
+    // milliseconds, 0 for a row with a refusal and no reading yet. usage.rs `import_files` moves the files in.
+    "CREATE TABLE account_usage (account TEXT PRIMARY KEY, five_pct REAL, five_resets INTEGER, week_pct REAL,
+        week_resets INTEGER, read_at INTEGER NOT NULL, hit_until INTEGER);",
 ];

@@ -12,8 +12,6 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
     let db = app.state::<Db>();
     let usage = crate::commands::settings::usage_dir(app)?;
     let now = crate::usage::now();
-    let thresholds = with_db(&db, accounts::thresholds)?;
-    let at_threshold = |a: &str| crate::usage::limited_until(&usage, a, now, thresholds.of(a)).is_some();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     for item in with_db(&db, db::all_queue_items)? {
         let (Some(pane), Some(session_id)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref()) else { continue };
@@ -24,10 +22,7 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
             continue;
         }
         let Some(current) = pane_account(pane) else { continue };
-        let next = with_db(&db, |c| accounts::pick(c, Some(accounts::AUTO), &usage))?;
-        if !moves_off_limit(on_auto, at_threshold(&current), at_threshold(&next)) {
-            continue;
-        }
+        let Some(next) = with_db(&db, |c| move_to(c, &current, now))? else { continue };
         match resume(app, &projects, &item, pane, session_id, &next, None) {
             // Moved: its stop at the limit is dealt with.
             Ok(()) => crate::usage::clear_stop(&usage, session_id),
@@ -52,16 +47,17 @@ pub(crate) fn moves_off_limit(on_auto: bool, limited: bool, next_limited: bool) 
 
 /// Whether the agent in `pane`, of a project on Automatic when `on_auto`, is one `move_off_limits` moves (or is moving)
 /// off its switch threshold.
-pub(super) fn can_move(app: &AppHandle, usage: &Path, on_auto: bool, pane: &str) -> bool {
-    if !on_auto {
-        return false;
-    }
-    let now = crate::usage::now();
-    let Ok(thresholds) = with_db(&app.state::<Db>(), accounts::thresholds) else { return false };
-    let at_threshold = |a: &str| crate::usage::limited_until(usage, a, now, thresholds.of(a)).is_some();
-    let Some(current) = pane_account(pane) else { return false };
-    let next = with_db(&app.state::<Db>(), |c| accounts::pick(c, Some(accounts::AUTO), usage));
-    next.is_ok_and(|next| moves_off_limit(on_auto, at_threshold(&current), at_threshold(&next)))
+pub(super) fn can_move(app: &AppHandle, on_auto: bool, pane: &str) -> bool {
+    let Some(current) = pane_account(pane).filter(|_| on_auto) else { return false };
+    with_db(&app.state::<Db>(), |c| move_to(c, &current, crate::usage::now())).is_ok_and(|next| next.is_some())
+}
+
+/// The account Automatic would move an agent of a project on Automatic off `current` to at `now`: the one it picks,
+/// when `current` is at its switch threshold and that one is not.
+fn move_to(c: &rusqlite::Connection, current: &str, now: u64) -> Result<Option<String>, String> {
+    let next = accounts::pick(c, Some(accounts::AUTO))?;
+    let moves = moves_off_limit(true, accounts::at_threshold(c, current, now)?, accounts::at_threshold(c, &next, now)?);
+    Ok(moves.then_some(next))
 }
 
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`

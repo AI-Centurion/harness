@@ -16,10 +16,11 @@ pub struct Scan {
 
 /// Each project's estimated percent of its account's five-hour and weekly limits: the account's reported use, split in
 /// proportion to the weighted tokens in the transcripts of each project's folders. `projects` holds each project's id,
-/// account and Claude Code transcript folders; `scans` keeps what was read, so a call reads only what was written since.
+/// account and Claude Code transcript folders, `windows` each account's (see `windows`); `scans` keeps what was read, so
+/// a call reads only what was written since.
 // shortcut: the account's use outside Harness is spread over its projects; subtract it if the bars read high.
 // shortcut: a project that changed account mid-window is counted on its current one; split by record time if accounts change often.
-pub fn shares(dir: &Path, scans: &mut HashMap<PathBuf, Scan>, projects: &[(String, String, Vec<PathBuf>)]) -> Vec<(String, [f64; 2])> {
+pub fn shares(windows: &HashMap<String, Vec<(f64, u64, &'static str)>>, scans: &mut HashMap<PathBuf, Scan>, projects: &[(String, String, Vec<PathBuf>)]) -> Vec<(String, [f64; 2])> {
     let now = now();
     let files: Vec<Vec<PathBuf>> = projects.iter().map(|p| p.2.iter().flat_map(|f| transcripts(f, WEEK)).collect()).collect();
     // Files no longer listed are dropped.
@@ -39,7 +40,7 @@ pub fn shares(dir: &Path, scans: &mut HashMap<PathBuf, Scan>, projects: &[(Strin
         .iter()
         .enumerate()
         .map(|(i, (id, account, _))| {
-            let windows = windows(dir, account);
+            let windows = windows.get(account).map_or(&[][..], Vec::as_slice);
             let share = |name: &str, length: u64| {
                 let Some(&(percent, resets, _)) = windows.iter().find(|w| w.2 == name && w.1 > now) else { return 0.0 };
                 let start = resets.saturating_sub(length);

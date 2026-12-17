@@ -94,7 +94,7 @@ pub(super) fn judge(app: &AppHandle, project: &db::Project, folder: &str, number
         Err(no) => return Ok((false, no.into())),
     };
     let db = app.state::<Db>();
-    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::JUDGE))?;
     let home_dir = home(app)?;

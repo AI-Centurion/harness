@@ -78,10 +78,12 @@ fn a_deepseek_session_writes_no_usage_and_no_limit() {
     assert_eq!(harness_as(&folder, "statusline", Some("ds"), Some("deepseek"), limits.as_bytes()), 0);
     assert_eq!(harness_as(&folder, "limit-hit", Some("ds"), Some("deepseek"), b""), 0);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-    assert_eq!(limited_until(&dir, "ds", now(), HARD_LIMIT), None);
+    let c = db_of(&folder);
+    assert_eq!(limited_until(&c, "ds", now(), HARD_LIMIT).unwrap(), None);
+    assert_eq!(windows(&c, "ds").unwrap(), vec![]);
     // Any other kind is a Claude session's.
     assert_eq!(harness_as(&folder, "limit-hit", Some("ds"), Some("claude"), b""), 0);
-    assert!(dir.join("ds.hit").exists());
+    assert!(crate::db::limit_hit(&c, "ds").unwrap().is_some());
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
@@ -94,22 +96,26 @@ fn statusline_records_the_two_windows_and_runs_the_users_status_line() {
         "seven_day": {"used_percentage": 64, "resets_at": 200}, "other": {}}})
     .to_string();
     // With no status line of the user's, nothing runs and it succeeds.
+    let c = db_of(&folder);
+    let before = now_ms();
     assert_eq!(harness(&folder, "statusline", Some("work"), input.as_bytes()), 0);
-    let file: Value = serde_json::from_str(&read(dir.join("work.json")).unwrap()).unwrap();
-    assert_eq!(file, json!({"five_hour": {"used_percentage": 12.5, "resets_at": 100}, "seven_day": {"used_percentage": 64, "resets_at": 200}}));
-    // A window missing is written as null, a number missing too.
+    let reading = || crate::db::reading(&c, "work").unwrap();
+    assert_eq!(reading(), Some((window(12.5, 100), window(64.0, 200))));
+    let read_at = || -> i64 { c.query_row("SELECT read_at FROM account_usage WHERE account = 'work'", [], |r| r.get(0)).unwrap() };
+    assert!((before..=now_ms()).contains(&read_at()), "timed when the hook ran");
+    // A window missing is saved as nothing, a number missing too.
     let input = json!({"cwd": folder, "rate_limits": {"five_hour": {"resets_at": 7}}}).to_string();
     assert_eq!(harness(&folder, "statusline", Some("work"), input.as_bytes()), 0);
-    let file: Value = serde_json::from_str(&read(dir.join("work.json")).unwrap()).unwrap();
-    assert_eq!(file, json!({"five_hour": {"used_percentage": null, "resets_at": 7}, "seven_day": null}));
-    // No account, a name the app cannot have given, no `rate_limits` or input that is not JSON: no usage file.
+    assert_eq!(reading(), Some((Window { percent: None, resets: Some(7) }, Window::default())));
+    // No account, a name the app cannot have given, no `rate_limits` or input that is not JSON: no reading.
     let limits = json!({"cwd": folder, "rate_limits": {"five_hour": {"used_percentage": 1, "resets_at": 1}}}).to_string();
     assert_eq!(harness(&folder, "statusline", None, limits.as_bytes()), 0);
     assert_eq!(harness(&folder, "statusline", Some("../x"), limits.as_bytes()), 0);
     assert_eq!(harness(&folder, "statusline", Some("other"), json!({"cwd": folder}).to_string().as_bytes()), 0);
     assert_eq!(harness(&folder, "statusline", Some("other"), b"{not json"), 0);
-    assert_eq!(std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>(), ["work.json"]);
-    assert!(!folder.join("x.json").exists());
+    let accounts: Vec<String> = c.prepare("SELECT account FROM account_usage").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    assert_eq!(accounts, ["work"]);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "no usage files");
     // The user's status line gets the same input, whatever it is, and its exit code is the run's.
     std::fs::create_dir_all(folder.join("config")).unwrap();
     std::fs::write(folder.join("config/settings.json"), json!({"statusLine": {"type": "command", "command": "cat > got; exit 3"}}).to_string()).unwrap();

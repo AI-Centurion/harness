@@ -9,8 +9,8 @@ pub fn run(what: &str, dir: &Path) -> i32 {
     let account = account();
     match what {
         "limit-hit" => {
-            if let Some(a) = account {
-                mark_limit_hit(dir, &a);
+            if let (Some(a), Some(conn)) = (account, open_db(dir)) {
+                let _ = mark_limit_hit(&conn, &a);
             }
             0
         }
@@ -31,8 +31,10 @@ pub fn run(what: &str, dir: &Path) -> i32 {
             if let (Some(id), Some(size)) = (data["session_id"].as_str(), data["context_window"]["context_window_size"].as_u64()) {
                 record_context_window(dir, id, size);
             }
-            if let Some(a) = account {
-                record_status_line_usage(dir, &a, &data);
+            if let (Some(a), Some(limits)) = (account, data.get("rate_limits")) {
+                if let Some(conn) = open_db(dir) {
+                    let _ = record_status_line_usage(&conn, &a, limits, now_ms());
+                }
             }
             users_status_line(&data, &input)
         }
@@ -40,11 +42,11 @@ pub fn run(what: &str, dir: &Path) -> i32 {
 }
 
 /// Refused: `account` is at its limit until its most used open window resets, or for five hours when none is known.
-pub(super) fn mark_limit_hit(dir: &Path, account: &str) {
+pub(super) fn mark_limit_hit(conn: &Connection, account: &str) -> Result<(), String> {
     let now = now();
-    let open = windows(dir, account).into_iter().filter(|w| w.1 > now);
+    let open = windows(conn, account)?.into_iter().filter(|w| w.1 > now);
     let until = open.max_by(|x, y| x.0.total_cmp(&y.0)).map_or(now + UNKNOWN_RESET, |w| w.1);
-    write(&file(dir, account, "hit"), &until.to_string());
+    crate::db::save_limit_hit(conn, account, until)
 }
 
 /// Writes the time and error type of the failed turn the `StopFailure` hook's input `data` reports, for its session.
@@ -73,12 +75,10 @@ fn record_session_time(data: &Value, file: impl FnOnce(&str) -> PathBuf) {
     write(&file(id), &at.to_string());
 }
 
-/// Writes `account`'s usage from the status line's input `data`, when it has `rate_limits`: only the two windows'
-/// numbers are kept.
-pub(super) fn record_status_line_usage(dir: &Path, account: &str, data: &Value) {
-    let Some(limits) = data.get("rate_limits") else { return };
-    let pick = |w: &str| limits.get(w).map(|l| json!({ "used_percentage": l.get("used_percentage"), "resets_at": l.get("resets_at") }));
-    record(dir, account, pick("five_hour"), pick("seven_day"));
+/// Saves `account`'s usage from the `rate_limits` of the status line's input, as read at `read_at` (unix
+/// milliseconds): only the two windows' numbers are kept.
+pub(super) fn record_status_line_usage(conn: &Connection, account: &str, limits: &Value, read_at: i64) -> Result<(), String> {
+    record(conn, account, window_of(limits.get("five_hour")), window_of(limits.get("seven_day")), read_at)
 }
 
 /// Runs the status line the user configured, if any, with the same input, its output going straight to Claude Code:

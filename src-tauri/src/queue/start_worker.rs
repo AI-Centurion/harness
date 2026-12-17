@@ -22,7 +22,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     item.agent_name = Some(name.clone());
     let folder = main_folder(app, project)?;
     let data = data_dir(app)?;
-    let account = with_db(&db, |c| accounts::pick(c, project.choice(), &crate::commands::settings::usage_dir(app)?))?;
+    let account = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     let login = accounts::login(&db, &account)?;
 
     // A started item keeps its branch, so a worker that starts again continues the last one's work in whichever slot is
