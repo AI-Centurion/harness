@@ -3,15 +3,16 @@
 use super::*;
 
 /// Sets the session's own environment (never the global one, so other sessions do not get it): `HARNESS_ACCOUNT`, the
-/// compaction thresholds above, and the variables that sign in to `login`'s account. A variable the login unsets is
+/// `AGENT_ENV`, and the variables that sign in to `login`'s account. A variable the login unsets is
 /// marked with `-r`, so the session's next pane starts without it even when tmux's global environment has it.
 /// Sent on tmux's stdin, so the token or key is never on a command line. accounts.rs allows no `'` in a name, token
 /// or key.
 pub(super) fn set_account(session: &str, login: &Login) -> Result<(), String> {
     let account = &login.account;
     let mut commands = format!("set-environment -t '={session}' HARNESS_ACCOUNT '{account}'\n");
-    commands += &format!("set-environment -t '={session}' CLAUDE_CODE_AUTO_COMPACT_WINDOW {AUTO_COMPACT_WINDOW}\n");
-    commands += &format!("set-environment -t '={session}' CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS {IDLE_COMPACT_MIN_TOKENS}\n");
+    for (name, value) in AGENT_ENV {
+        commands += &format!("set-environment -t '={session}' {name} {value}\n");
+    }
     for (name, value) in &login.env {
         commands += &match value {
             Some(v) => format!("set-environment -t '={session}' {name} '{v}'\n"),

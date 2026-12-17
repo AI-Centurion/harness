@@ -53,7 +53,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
     let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
-    let prompt = worker_prompt(&item, &folder, &branch, &worktree, &report, resumed, &brief(app, id));
+    let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id));
     let prompts = data.join("queue-prompts");
     std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
     let prompt_file = prompts.join(format!("{id}.md"));

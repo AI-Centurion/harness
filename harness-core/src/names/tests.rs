@@ -33,5 +33,5 @@ fn once_every_pair_is_used_a_number_is_added() {
 
 #[test]
 fn rule_names_the_agent_and_its_trees() {
-    assert_eq!(rule("odd-yak"), "You are odd-yak. Only working trees ending in `-odd-yak` are yours; if your tree is gone or doesn't carry your name, run `harness-command worktree`.");
+    assert_eq!(rule("odd-yak"), "You are odd-yak. Only working trees ending in `-odd-yak` are yours: change files in no other.");
 }
