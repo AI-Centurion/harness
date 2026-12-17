@@ -1,7 +1,7 @@
 //! Adding the items that finish a pull request, unless another item already covers it.
 
 use super::*;
-use super::repo_copies::{copies_of, owner_in_copies, Copy};
+use super::repo_copies::{copies_of, owner_in_copies, with_items};
 
 /// Adds an item at the front of the queue of the project with folder `folder`, for pull request `number` there (a
 /// `change` goes through triage there first, which holds back the items below it: see `to_start`):
@@ -77,10 +77,7 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
     let triager = (kind == "change" || quality && !manual).then(|| uuid::Uuid::new_v4().to_string());
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
-        let copies = copies
-            .iter()
-            .map(|(p, f)| Ok(Copy { project: p.clone(), folder: f.clone(), items: if *p == project.id { items.clone() } else { db::queue_items(c, p)? } }))
-            .collect::<Result<Vec<_>, String>>()?;
+        let copies = with_items(c, &copies, &project.id, &items)?;
         let taken = owner_in_copies(&copies, kind, number, branch).map(|(_, i)| i);
         if let Some(i) = taken.filter(|i| start && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()) {
             return Ok(Err(i.id));

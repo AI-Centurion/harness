@@ -22,6 +22,12 @@ pub(super) fn copies_of(projects: &[db::Project], folder: &str) -> Vec<(String, 
     own.into_iter().chain(same).collect()
 }
 
+/// `copies` (`copies_of`) with each project's queue items; `own`, project `project`'s, are reused rather than read again.
+pub(super) fn with_items(c: &rusqlite::Connection, copies: &[(String, String)], project: &str, own: &[QueueItem]) -> Result<Vec<Copy>, String> {
+    let items = |p: &str| if p == project { Ok(own.to_vec()) } else { db::queue_items(c, p) };
+    copies.iter().map(|(p, f)| Ok(Copy { project: p.clone(), folder: f.clone(), items: items(p)? })).collect()
+}
+
 /// `owner/name` of the `origin` remote of `folder`, lower case.
 fn repo_of(folder: &str) -> Option<String> {
     harness_core::git::origin_owner_name(Path::new(folder)).map(|r| r.to_lowercase())
