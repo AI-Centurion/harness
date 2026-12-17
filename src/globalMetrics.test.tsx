@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { GlobalMetricsPane } from "./globalMetrics";
 import { backend, calls } from "./chat/chat.helpers";
@@ -27,15 +27,29 @@ test("the pane charts every project's days, and the dropdown asks again for one 
   expect(onClose).toHaveBeenCalled();
 });
 
-test("a pane with no days says none were recorded, and names the folders GitHub could not answer for", async () => {
-  backend({ global_metrics: () => ({ days: [], unread: ["/r: gh failed"] }) });
+test("a pane with no days says none were recorded, and names the repositories whose copy failed", async () => {
+  backend({ global_metrics: () => ({ days: [], unread: ["o/r: gh failed"], importing: [] }) });
   render(<GlobalMetricsPane projects={projects} onClose={() => {}} />);
-  expect(await screen.findByText("GitHub could not be asked about /r: gh failed.")).toBeTruthy();
+  expect(await screen.findByText("The last copy of merged pull requests from GitHub failed for o/r: gh failed.")).toBeTruthy();
   expect(screen.getAllByText("None recorded.")).toHaveLength(4);
 });
 
+test("while a repository's first copy runs, the pane says so and asks again until it has finished", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let importing = ["o/new"];
+  backend({ global_metrics: () => ({ days: [], unread: [], importing }) });
+  render(<GlobalMetricsPane projects={projects} onClose={() => {}} />);
+  expect(await screen.findByText("Copying the last year of merged pull requests from GitHub for o/new.")).toBeTruthy();
+  importing = [];
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(screen.queryByText(/^Copying/)).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(calls("global_metrics")).toHaveLength(2);
+  vi.useRealTimers();
+});
+
 test("the mock answers nothing with no projects, and the same prompt sizes for any project", () => {
-  expect(globalMetrics(scenarioFrom("?scenario=empty"), null)).toEqual({ days: [], unread: [] });
+  expect(globalMetrics(scenarioFrom("?scenario=empty"), null)).toEqual({ days: [], unread: [], importing: [] });
   const all = globalMetrics(busy, null).days;
   const one = globalMetrics(busy, busy.projects[0].id).days;
   expect(all).toHaveLength(21);

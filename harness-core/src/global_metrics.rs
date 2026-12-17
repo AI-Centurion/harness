@@ -1,8 +1,8 @@
-//! Work by day across projects, for the global metrics pane: pull requests merged and the lines they changed (from
-//! GitHub), queue items finished, and the average size of a prompt the proxy relayed. Days are UTC, as the project
-//! metrics' are.
+//! Work by day across projects, for the global metrics pane, all from the database: pull requests merged and the
+//! lines they changed (copied from GitHub by merged_sync.rs), queue items finished, and the average size of a prompt
+//! the proxy relayed. Days are UTC, as the project metrics' are.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use rusqlite::Connection;
@@ -23,55 +23,70 @@ pub struct GlobalDay {
     pub avg_trimmed_prompt_bytes: f64,
 }
 
-/// Every day from the first with any figure to the last, and the folders GitHub could not be asked about, each with why.
+/// Every day from the first with any figure to the last; the repositories whose last sync failed, each with why; and
+/// those whose merged pull requests have not been copied yet.
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct GlobalMetrics {
     pub days: Vec<GlobalDay>,
     pub unread: Vec<String>,
+    pub importing: Vec<String>,
 }
 
-/// What the database holds for the figures: the folders whose pull requests count, finished items by day, and prompt
-/// sizes by day, which belong to no project and so are the same for every filter.
-pub struct Recorded {
-    pub folders: Vec<String>,
-    pub tickets: Vec<(String, i64)>,
-    pub prompts: Vec<db::PromptSizeDay>,
-}
-
-/// The figures recorded for project `project`, or for every project, archived ones too.
-pub fn recorded(c: &Connection, project: Option<&str>) -> Result<Recorded, String> {
+/// The folders of project `project`, or of every project, archived ones too, each once.
+pub fn folders(c: &Connection, project: Option<&str>) -> Result<Vec<String>, String> {
     let projects = db::list_projects(c, true)?.into_iter().filter(|p| project.is_none_or(|id| p.id == id));
     let mut folders: Vec<String> = projects.flat_map(|p| p.project_contexts.into_iter().map(|f| f.path)).collect();
     folders.sort();
     folders.dedup();
-    Ok(Recorded { folders, tickets: db::finished_per_day(c, project)?, prompts: db::prompt_sizes_per_day(c)? })
+    Ok(folders)
 }
 
-/// The pull requests merged into the repositories of `folders`, each once however many folders share its repository,
-/// asking every folder at once through `merged`; and the folders that failed, except those with no GitHub repository.
-pub fn merged_in(folders: &[String], merged: impl Fn(&Path) -> Result<Vec<git::MergedChange>, String> + Sync) -> (Vec<git::MergedChange>, Vec<String>) {
-    let answers: Vec<_> = std::thread::scope(|s| {
-        let asks: Vec<_> = folders.iter().map(|f| s.spawn(|| merged(Path::new(f)))).collect();
-        asks.into_iter().map(|a| a.join().unwrap_or_else(|_| Err("Failed.".into()))).collect()
-    });
-    let (mut changes, mut unread, mut seen) = (Vec::new(), Vec::new(), HashSet::new());
-    for (folder, answer) in folders.iter().zip(answers) {
-        match answer {
-            Ok(found) => changes.extend(found.into_iter().filter(|c| seen.insert(c.url.clone()))),
-            Err(e) if git::has_no_github_repository(&e) => {}
-            Err(e) => unread.push(format!("{folder}: {e}")),
+/// The GitHub repositories (`owner/name`, lower case) of `folders`, each with one of its folders, read from each
+/// folder's `origin` remote without asking GitHub; a folder with no `origin` has none.
+pub fn repos_of(folders: &[String]) -> BTreeMap<String, String> {
+    let mut repos = BTreeMap::new();
+    for f in folders {
+        if let Some(repo) = git::origin_owner_name(Path::new(f)) {
+            repos.entry(repo.to_lowercase()).or_insert_with(|| f.clone());
         }
     }
-    (changes, unread)
+    repos
 }
 
-/// The figures by day, every day from the first to the last given by `days_between` (`db::days_between`).
-pub fn by_day(r: &Recorded, merged: &[git::MergedChange], days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>) -> Result<Vec<GlobalDay>, String> {
+/// What the database holds for the figures of `repos` and project `project` (None for all): merged pull requests by
+/// day, finished items by day, prompt sizes by day, which belong to no project and so are the same for every filter,
+/// and where each repository's sync stands.
+pub struct Recorded {
+    pub merged: Vec<db::MergedDay>,
+    pub tickets: Vec<(String, i64)>,
+    pub prompts: Vec<db::PromptSizeDay>,
+    pub syncs: Vec<db::MergedSync>,
+}
+
+/// Reads `Recorded` from the database.
+pub fn recorded(c: &Connection, project: Option<&str>, repos: &[String]) -> Result<Recorded, String> {
+    Ok(Recorded {
+        merged: db::merged_per_day(c, repos)?,
+        tickets: db::finished_per_day(c, project)?,
+        prompts: db::prompt_sizes_per_day(c)?,
+        syncs: db::merged_syncs(c, repos)?,
+    })
+}
+
+/// The pane's figures from `r`, with the days between filled in by `days_between` (`db::days_between`).
+pub fn metrics(r: Recorded, days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>) -> Result<GlobalMetrics, String> {
+    let days = by_day(&r, days_between)?;
+    let unread = r.syncs.iter().filter_map(|s| Some(format!("{}: {}", s.repo, s.error.as_deref()?))).collect();
+    let importing = r.syncs.into_iter().filter(|s| s.synced_day.is_none() && s.error.is_none()).map(|s| s.repo).collect();
+    Ok(GlobalMetrics { days, unread, importing })
+}
+
+/// The figures by day, every day from the first to the last given by `days_between`.
+fn by_day(r: &Recorded, days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>) -> Result<Vec<GlobalDay>, String> {
     let mut days: BTreeMap<String, GlobalDay> = BTreeMap::new();
-    for m in merged {
+    for m in &r.merged {
         let d = on(&mut days, &m.day);
-        d.prs += 1;
-        d.lines += m.lines;
+        (d.prs, d.lines) = (m.prs, m.lines);
     }
     for (day, n) in &r.tickets {
         on(&mut days, day).tickets = *n;
