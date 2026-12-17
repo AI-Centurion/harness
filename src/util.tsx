@@ -20,7 +20,7 @@ export type { Persona } from "./util/personas";
 export { plural } from "./util/plural";
 export type { ArchivedItem, ArchiveTarget, FullLimits, QueueBusy, QueueCall, QueueItem, Times, ToolCount, Usage, Worker } from "./util/queueTypes";
 export { useVerdicts } from "./util/useVerdicts";
-export { hasWorker, itemTitle } from "./util/queueItem";
+export { agentStep, COMPACTING, hasWorker, itemTitle } from "./util/queueItem";
 export { onDesktop, phoneLayout, QUEUE_BREAKS, SIDEBAR_BREAKS } from "./util/layout";
 export { dragDialog } from "./util/dragDialog";
 export { usePhone } from "./util/usePhone";

@@ -60,6 +60,11 @@
   grid-column: 2;
 }
 
+/* The working row while Claude Code compacts the conversation: the spinner, then what it does. */
+.log-compacting {
+  color: var(--muted);
+}
+
 .log-time {
   color: var(--muted);
   font-family: ui-monospace, Menlo, monospace;

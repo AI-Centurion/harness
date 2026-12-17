@@ -7,6 +7,8 @@ export type LogAgent = {
   // Its own name, as pesky-lory; none for an agent without one.
   agentName?: string | null;
   working: boolean;
+  // Whether Claude Code is compacting its conversation, which the working row then says.
+  compacting?: boolean;
   // The model of its last assistant turn, and the tokens that turn sent; null with no transcript.
   model?: string | null;
   tokens?: number | null;

@@ -73,6 +73,20 @@ test.each(OVERNIGHT_WAITING)("the brief of a %s item has the menus in Overnight 
   expect(container.querySelector(".queue-badges")).toBeNull();
 });
 
+test("a working row whose agent is compacting says so after its state, with a spinner", () => {
+  show({ items: [item({ id: 30, state: "working", agent_working: true, agent_compacting: true, step: "Running tests" })] });
+  const state = li(30).querySelector(".queue-state")!;
+  expect(state.textContent).toBe("T30 Working: Compacting…");
+  expect(state.querySelector(".spinner")).toBeTruthy();
+});
+
+test("a working row not compacting shows its state alone", () => {
+  show({ items: [item({ id: 31, state: "working", agent_working: true, step: "Running tests" })] });
+  const state = li(31).querySelector(".queue-state")!;
+  expect(state.textContent).toBe("T31 Working");
+  expect(state.querySelector(".spinner")).toBeNull();
+});
+
 test("a queued row waiting for running items says which", () => {
   const w1 = item({ id: 1, state: "working", description: "One" });
   const w2 = item({ id: 2, state: "working", text: "Two\nrest" });

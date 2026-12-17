@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useRefocus, type Worker } from "../util";
+import { agentStep, useRefocus, type Worker } from "../util";
 import { AgentIcon, ConversationIcon } from "../icons";
 import { AgentDot, Dot } from "../queue";
 import { AgentLine } from "./AgentLine";
@@ -52,7 +52,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
     <li className="agent-row">
       <AgentLine
         name={w.label}
-        intent={w.step ?? undefined}
+        intent={agentStep(w) ?? undefined}
         working={w.agent_working}
         kind={w.state === "talking" ? <ConversationIcon name={w.agent_name} /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
         waiting={!w.agent_working}
