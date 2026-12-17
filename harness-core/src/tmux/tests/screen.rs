@@ -79,12 +79,16 @@ fn the_input_box_at_the_usage_limit_is_not_a_prompt() {
 }
 
 #[test]
-fn trusting_the_worktrees_folder_keeps_the_rest_of_the_config() {
-    let config = serde_json::json!({"numStartups": 3, "projects": {"/w": {"allowedTools": ["Read"]}}});
-    let out = trusted(config, "/w").unwrap();
-    assert_eq!(out, serde_json::json!({"numStartups": 3, "projects": {"/w": {"allowedTools": ["Read"], "hasTrustDialogAccepted": true}}}));
-    assert_eq!(trusted(out, "/w"), None);
-    assert_eq!(trusted(serde_json::json!({}), "/w"), Some(serde_json::json!({"projects": {"/w": {"hasTrustDialogAccepted": true}}})));
+fn trusting_a_folder_keeps_the_rest_of_the_config() {
+    let mut config = serde_json::json!({"numStartups": 3, "projects": {"/w": {"allowedTools": ["Read"]}}});
+    assert!(trust(&mut config, "/w"));
+    assert_eq!(config, serde_json::json!({"numStartups": 3, "projects": {"/w": {"allowedTools": ["Read"], "hasTrustDialogAccepted": true}}}));
+    assert!(!trust(&mut config, "/w"));
+    assert!(trust(&mut config, "/c"));
+    assert_eq!(config["projects"]["/c"], serde_json::json!({"hasTrustDialogAccepted": true}));
+    let mut empty = serde_json::json!({});
+    assert!(trust(&mut empty, "/w"));
+    assert_eq!(empty, serde_json::json!({"projects": {"/w": {"hasTrustDialogAccepted": true}}}));
 }
 
 #[test]
