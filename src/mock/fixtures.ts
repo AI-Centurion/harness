@@ -30,7 +30,7 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   ...over,
 });
 
-// A server of project `project` an agent left running, in its folder under ~/harness-harness/servers (servers.rs).
+// A user-facing server of project `project` an agent left running, in its folder under ~/harness-harness/servers (servers.rs).
 export const makeServer = (id: number, project: string, name: string, url: string, over: Partial<Server> = {}): Server => ({
   id,
   project_id: project,
@@ -40,6 +40,8 @@ export const makeServer = (id: number, project: string, name: string, url: strin
   folder: `/Users/me/harness-harness/servers/${project}/${name}`,
   branch: null,
   started_at: "2026-12-01T11:00:00Z",
+  user_facing: true,
+  item_id: null,
   running: true,
   ...over,
 });

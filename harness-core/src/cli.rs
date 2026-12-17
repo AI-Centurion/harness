@@ -183,12 +183,12 @@ pub(crate) fn app_db() -> Result<Connection, String> {
 }
 
 /// The app's data folder under home folder `home`: `data_dir` on macOS.
-fn app_data(home: &str) -> std::path::PathBuf {
+pub(crate) fn app_data(home: &str) -> std::path::PathBuf {
     Path::new(home).join(format!("Library/Application Support/{}", identifier()))
 }
 
 /// The app's database under home folder `home`.
-fn app_db_in(home: &str) -> Result<Connection, String> {
+pub(crate) fn app_db_in(home: &str) -> Result<Connection, String> {
     let path = app_data(home).join("harness.db");
     db::open_existing(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
 }
