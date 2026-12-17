@@ -355,6 +355,7 @@ fn main() {
             commands::queue::queue_tool_counts,
             commands::queue::project_metrics,
             commands::queue::metric_items,
+            commands::queue::tickets_closed_today,
             commands::queue::add_finishing_item,
             commands::queue::queue_brief,
             commands::queue::queue_history,
