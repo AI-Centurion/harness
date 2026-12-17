@@ -2,12 +2,12 @@
 
 use super::*;
 
-/// The first message of `item`'s worker, starting with `tmux::HORSE` because Harness writes it: where it works, whether
-/// it resumes an earlier worker's tree, the open pull request it works on and the checks that failed there, then
-/// `brief`, the item's own text and its images.
-pub(super) fn worker_prompt(item: &QueueItem, folder: &str, branch: &str, worktree: &str, report: &Path, resumed: bool, brief: &str) -> String {
-    let id = item.id;
-    let mut prompt = format!("{}Main checkout: {folder}\nItem number: {id}\nBranch: {branch}\nWorking tree: {worktree}\nReport file: {}\n", tmux::HORSE, report.display());
+/// The first message of `item`'s worker, starting with `tmux::HORSE` because Harness writes it: its number, whether it
+/// resumes an earlier worker's tree, the open pull request on `branch` it works on and the checks that failed there,
+/// then `brief`, the item's own text and its images. Its folder, branch and report file come from `harness-command
+/// worktree` (harness-core cli.rs `worker_worktree`).
+pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief: &str) -> String {
+    let mut prompt = format!("{}Item number: {}\n", tmux::HORSE, item.id);
     if resumed {
         prompt.push_str("\nAn earlier worker on this item left the working tree; continue its work there.\n");
     }
@@ -20,9 +20,8 @@ pub(super) fn worker_prompt(item: &QueueItem, folder: &str, branch: &str, worktr
         prompt.push_str(&format!("\nThis item's pull request is open, and its checks failed after the last worker stopped. {failure}\nOnce pushed, report `done` with the number again.\n"));
     }
     prompt.push_str(&format!(
-        "\nThe brief:\n\nDescription: {}\nSize: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",
+        "\nThe brief:\n\nDescription: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",
         item.description.as_deref().unwrap_or_default(),
-        item.size.as_deref().unwrap_or_default(),
         brief.trim(),
         item.text.trim()
     ));
