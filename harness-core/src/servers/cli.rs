@@ -1,7 +1,7 @@
 //! `harness server [--user-facing] <name> <url> "<command>"`: reads its arguments, finds the agent that ran it, and
 //! starts the server (`start`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
@@ -28,11 +28,17 @@ pub struct Launch<'a> {
 pub fn server_cli(args: &[String]) -> Result<String, String> {
     let launch = parse(args)?;
     check_launch(&launch)?;
-    let conn = crate::cli::app_db()?;
-    let (project, item) = caller(&conn, crate::cli::caller_pane())?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let server = start(&conn, Path::new(&home), &project, item, &launch, &cwd)?;
+    start_for_caller(&launch, &home, crate::cli::caller_pane(), std::env::current_dir)
+}
+
+/// Starts `launch` for the item whose agent runs in tmux pane `pane`, from the folder `cwd` gives, with the app's
+/// database under home folder `home`, and says where it runs (`started_reply`).
+pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>, cwd: impl FnOnce() -> std::io::Result<PathBuf>) -> Result<String, String> {
+    let conn = crate::cli::app_db_in(home)?;
+    let (project, item) = caller(&conn, pane)?;
+    let cwd = cwd().map_err(|e| e.to_string())?;
+    let server = start(&conn, Path::new(home), &project, item, launch, &cwd)?;
     Ok(started_reply(&server))
 }
 
