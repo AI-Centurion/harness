@@ -126,6 +126,21 @@ test.describe("desktop", () => {
     await expect(page.locator("#nav .pr-status").first()).toBeInViewport();
   });
 
+  test("busy-queue's activity graph opens every project's metrics, which a project picked narrows, and Close shuts", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#nav .hands-on").click();
+    const pane = page.locator("main.main .metrics");
+    await expect(pane.getByRole("heading", { name: "Metrics", exact: true })).toBeVisible();
+    await expect(pane.locator(".metrics-card svg")).toHaveCount(4);
+    await expect(page).toHaveScreenshot("busy-queue-global-metrics.png");
+    await expect(pane.locator(".metrics-card").last()).toHaveScreenshot("busy-queue-global-metrics-prompts.png");
+    await checkLayout(page);
+    await pane.getByRole("combobox", { name: "Project" }).selectOption({ label: "Harness" });
+    await expect(pane.locator(".metrics-card svg")).toHaveCount(4);
+    await pane.getByRole("button", { name: "Close" }).click();
+    await expect(pane).toHaveCount(0);
+  });
+
   test("busy-queue's Pull requests heading fits on one line", async ({ page }) => {
     await open(page, "busy-queue");
     expect(await prHeadingLines(page)).toHaveLength(1);

@@ -1,6 +1,6 @@
 
 // What the main pane can show (useShowPane): Send to Claude types into the pane of a conversation's agent.
-export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics";
+export type PaneKind = "log" | "assistant" | "brief" | "archived" | "pr" | "branch-diff" | "file" | "artifact" | "metrics" | "global-metrics";
 // What a chat's Claude last showed everyone in the chat (tools/chat.rs `set_view`): a project's page or metrics by its
 // id, a queue item or archived item by its number, or a pull request as its repository folder, `#`, and its number.
 export type ChatView = { kind: "project" | "brief" | "archived" | "pr" | "metrics"; key: string };

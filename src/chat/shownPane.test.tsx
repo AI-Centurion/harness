@@ -6,6 +6,7 @@ import { OWNER_ME } from "../mock/shared";
 import { makeItem, makePr, makePrDiff, makeProject } from "../mock/fixtures";
 import { BriefView } from "../queue";
 import { ArchivedItemView, MetricsPane } from "../metrics";
+import { GlobalMetricsPane } from "../globalMetrics";
 import { BranchFileDiff, DiffView } from "../diff";
 import { ArtifactView, FileView } from "../files";
 import { LogView } from "../log";
@@ -34,7 +35,7 @@ test("with no provider there is no shown pane and showing one does nothing", () 
 
 // The pane each view tells the chat it shows, with the back end answering nothing.
 function shownBy(ui: ReactNode) {
-  backend(Object.fromEntries(["queue_brief", "project_metrics", "pull_request_diff", "saved_pull_request_diff", "branch_file_diff", "read_file", "read_markdown", "open_artifact"].map((c) => [c, () => new Promise(() => {})])));
+  backend(Object.fromEntries(["queue_brief", "project_metrics", "global_metrics", "pull_request_diff", "saved_pull_request_diff", "branch_file_diff", "read_file", "read_markdown", "open_artifact"].map((c) => [c, () => new Promise(() => {})])));
   const set = vi.fn();
   render(
     <MeContext.Provider value={OWNER_ME}>
@@ -53,6 +54,7 @@ test("each kind of pane tells the chat what it shows", () => {
   expect(shownBy(<BriefView item={item} error={null} personas={null} projects={[]} call={async () => true} running={undefined} chat={starter} onDelete={none} onArchive={none} onMoved={none} onPr={none} />)).toEqual(pane("brief", "7", itemTitle(item)));
   expect(shownBy(<ArchivedItemView item={archived} group={1} />)).toEqual(pane("archived", "7", itemTitle(item)));
   expect(shownBy(<MetricsPane project={makeProject("p1", "Widgets")} onClose={none} />)).toEqual(pane("metrics", "p1", "Widgets"));
+  expect(shownBy(<GlobalMetricsPane projects={[makeProject("p1", "Widgets")]} onClose={none} />)).toEqual(pane("global-metrics", "all", "All projects"));
   expect(shownBy(<DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} production={false} multi={false} chat={starter} onMerged={none} onOpenPr={none} onSent={none} onWorker={none} />)).toEqual(pane("pr", "/r#5", "#5"));
   expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="src/a.ts" from="src/b.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\nsrc/b.ts\nsrc/a.ts", "a.ts on feat"));
   expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="a.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\n\na.ts", "a.ts on feat"));

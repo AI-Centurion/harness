@@ -36,6 +36,8 @@ mod project_rows;
 mod servers;
 mod account_usage;
 mod finished_hours;
+mod finished_days;
+mod prompt_sizes;
 pub use projects::*;
 use migrations::*;
 pub use project_keys::*;
@@ -64,6 +66,8 @@ pub use queue_order::*;
 pub use servers::*;
 pub use account_usage::*;
 pub use finished_hours::*;
+pub use finished_days::*;
+pub use prompt_sizes::*;
 use project_rows::*;
 
 // ISO 8601 UTC with milliseconds, e.g. 2026-12-05T14:03:07.412Z.

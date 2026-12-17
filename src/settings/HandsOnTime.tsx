@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { plural, usePoll } from "../util";
 import { handsOn } from "./handsOn";
+import { press } from "../dayCharts";
 
 // Under the Claude usage rows on the Mac: how many minutes of each hour of today had input in this window, and beside
 // each hour's bar, how many queue items were finished in it across all projects, scaled to today's busiest hour.
+// A click, Enter or Space on it calls `onOpen`, which opens the metrics of every project.
 // shortcut: the figure updates only when a new minute of input arrives, so it can stay high while the Mac sits idle.
-export function HandsOnTime() {
+export function HandsOnTime({ onOpen }: { onOpen: () => void }) {
   const minutes = useSyncExternalStore(handsOn.subscribe, handsOn.get);
   const breaks = handsOn.breaks();
   const [answer] = usePoll<number[]>("tickets_closed_today", "", true, 60_000);
@@ -19,7 +21,7 @@ export function HandsOnTime() {
     return { start, count: minutes.filter(inHour).length, breaks: breaks.filter(inHour), closed: closedPerHour[i] ?? 0 };
   });
   return (
-    <div className="muted account-usage" title="Minutes in each hour of today with any mouse or keyboard input in Harness, and beside them the tickets closed in that hour">
+    <div className="muted account-usage hands-on" title="Minutes in each hour of today with any mouse or keyboard input in Harness, and beside them the tickets closed in that hour. Click for the metrics of every project." {...press(onOpen)}>
       <div className="hands-on-bars" role="img" aria-label="Share of each hour of today with input in Harness, and tickets closed in each hour">
         {hours.map(({ start, count, breaks, closed }) => (
           <div key={start} title={hourTitle(start, count, breaks, closed)}>
