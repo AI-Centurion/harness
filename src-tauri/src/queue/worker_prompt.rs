@@ -20,9 +20,8 @@ pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief
         prompt.push_str(&format!("\nThis item's pull request is open, and its checks failed after the last worker stopped. {failure}\nOnce pushed, report `done` with the number again.\n"));
     }
     prompt.push_str(&format!(
-        "\nThe brief:\n\nDescription: {}\nSize: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",
+        "\nThe brief:\n\nDescription: {}\n\n{}\n\nThe item as the user wrote it:\n\n{}\n",
         item.description.as_deref().unwrap_or_default(),
-        item.size.as_deref().unwrap_or_default(),
         brief.trim(),
         item.text.trim()
     ));

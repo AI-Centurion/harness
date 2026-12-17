@@ -81,7 +81,7 @@ fn worker_prompt_for_a_new_item_gives_its_number_then_the_brief() {
     let it = QueueItem { text: "  do the thing \n".into(), description: Some("Do it".into()), size: Some("small".into()), ..item(7, "p", "queued") };
     assert_eq!(
         worker_prompt(&it, "do-it", false, "\n## Files\n"),
-        "🐴 Item number: 7\n\nThe brief:\n\nDescription: Do it\nSize: small\n\n## Files\n\nThe item as the user wrote it:\n\ndo the thing\n"
+        "🐴 Item number: 7\n\nThe brief:\n\nDescription: Do it\n\n## Files\n\nThe item as the user wrote it:\n\ndo the thing\n"
     );
 }
 
@@ -89,7 +89,7 @@ fn worker_prompt_for_a_new_item_gives_its_number_then_the_brief() {
 fn worker_prompt_with_no_description_or_size_leaves_them_empty() {
     assert_eq!(
         worker_prompt(&item(7, "p", "queued"), "b", false, ""),
-        "🐴 Item number: 7\n\nThe brief:\n\nDescription: \nSize: \n\n\n\nThe item as the user wrote it:\n\n\n"
+        "🐴 Item number: 7\n\nThe brief:\n\nDescription: \n\n\n\nThe item as the user wrote it:\n\n\n"
     );
 }
 
@@ -107,7 +107,7 @@ fn worker_prompt_adds_the_resume_note_the_open_pull_request_the_failure_and_the_
     let resume = "\nAn earlier worker on this item left the working tree; continue its work there.\n";
     let pr = "\nThis item works on open pull request #12. Commit on top of `origin/fix-x` and push with `git push origin HEAD:fix-x`. Make no other branch and open no new pull request; report `done` with #12.\n";
     let failed = "\nThis item's pull request is open, and its checks failed after the last worker stopped. lint failed\nOnce pushed, report `done` with the number again.\n";
-    let brief = "\nThe brief:\n\nDescription: \nSize: \n\nbrief\n\nThe item as the user wrote it:\n\n\n";
+    let brief = "\nThe brief:\n\nDescription: \n\nbrief\n\nThe item as the user wrote it:\n\n\n";
     let images = "\nImages that come with it; Read each one:\n- /a.png\n- /b.png\n";
     assert_eq!(prompt, format!("{head}{resume}{pr}{failed}{brief}{images}"));
 }
