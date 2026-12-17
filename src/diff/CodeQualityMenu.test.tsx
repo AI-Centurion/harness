@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { CODE_QUALITY } from "../util";
 import { qualityStatus } from "../mock/codeQuality";
 import { backend, calls, fail, view } from "./DiffView.helpers";
 
@@ -52,4 +53,8 @@ test("no Code quality menu for a pull request whose ticket was made in Productio
   backend({ code_quality_status: fail("gh: not found") });
   view();
   expect(await screen.findByText("Code quality: gh: not found")).toBeTruthy();
+});
+
+test("the mock's steps are the menu's", () => {
+  expect(qualityStatus([]).steps.map((s) => s.step)).toEqual(CODE_QUALITY);
 });
