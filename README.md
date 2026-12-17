@@ -20,6 +20,7 @@ Every session Harness shows is a Claude Code session. These tables list only wha
 | Merge, Update and merge, Update branch and Ready for review on any pull request in that list | ✅ | 🟡 |
 | LGTM: approve a pull request on GitHub, adding yourself as a reviewer first if needed | ✅ | — |
 | A Resolve conflicts button that hands a pull request's conflicts to the worker on it, or to a new task at the front of the queue | ✅ | 🟡 |
+| A Code quality menu on a pull request made outside Production: Add unit test coverage, Split large files, Run mutation testing, Run clean code, or Run all, each adding a task that opens a pull request into its branch. A ✓ marks a step already run, which stays off until the branch gets a commit of its own | ✅ | — |
 | After a merge, including one made on GitHub, the branch deleted on GitHub and locally, its working tree removed and the local default branch brought up to date | ✅ | 🟡 |
 | After a merge, each clean-up step that failed and why, shown in the pull request view or the Pull requests list | ✅ | 🟡 |
 | The local branches and linked working trees of all of a project's repositories in one list under the project, leaving out the default branch and any branch already listed as a pull request | ✅ | — |
@@ -233,7 +234,7 @@ with "Add repository…" are cloned into the project folder.
 
 **Pull request view**
 - The diff with syntax colouring, the description, and an "Open on GitHub" button.
-- Merge, Update and merge, Update branch, Ready for review, LGTM, and Request changes.
+- Merge, Update and merge, Update branch, Ready for review, LGTM, Request changes, and the Code quality menu.
 
 ![A pull request in Harness: its title, branch, author and reviewers, a note that an agent is working on it, its description, and the diff with syntax colouring](docs/screenshots/pull-request.png)
 

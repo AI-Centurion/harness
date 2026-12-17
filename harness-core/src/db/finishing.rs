@@ -38,7 +38,7 @@ pub struct NewFinishing<'a> {
     pub folder: &'a str,
     /// Set for an item that goes through triage first, as its triager's session; None queues it as written.
     pub triager: Option<&'a str>,
-    /// For a `conflict` item, its pull request.
+    /// For a `conflict` or code-quality item, its pull request.
     pub merged: Option<&'a MergedPr>,
 }
 
@@ -52,9 +52,9 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
         .query_row(
             &format!(
                 "INSERT INTO queue_items (project_id, position, state, text, images, description, persona, model, size, overlaps,
-                    branch, worktree, kind, pr_number, pr_folder, triager_session_id, merged_prs, agent_written, created_at, updated_at)
+                    branch, worktree, kind, pr_number, pr_folder, triager_session_id, merged_prs, agent_written, production, created_at, updated_at)
                  VALUES (?1, ?2, CASE WHEN ?10 IS NULL THEN 'queued' ELSE 'triaging' END, ?3, '[]', ?12, 'coder', ?4, 'small', '[]',
-                    ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, {NOW}, {NOW}) RETURNING id"
+                    ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, {PRODUCTION_NOW}, {NOW}, {NOW}) RETURNING id"
             ),
             params![
                 n.project,
