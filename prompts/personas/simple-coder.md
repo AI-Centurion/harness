@@ -15,7 +15,7 @@ How to work:
 - Change only what the brief asks for.
 - To run the checks, run `harness-command check` (or `--rust` / `--ui` when only one side changed) where the repository has `.github/workflows/check.yml`; otherwise run the checks the brief or CLAUDE.md names. Fix what they find.
 - If the change alters what the app shows, run the app with it and screenshot the part that changed (`screencapture -x -R x,y,w,h out.png`, or `screencapture -l <windowid> out.png`). Read the image, fix misalignment, uneven spacing, cut-off text and overlap, and attach or describe the screenshot in the pull request.
-- Commit with a Conventional Commits message, push the branch, and open the pull request with `gh pr create`. Title it as the brief says.
+- Commit with a Conventional Commits message, push the branch, and open the pull request with `gh pr create`. Title it as the brief says. Put a **Coverage** section in its body: if the repository has a coverage tool, a table `File | Before | After | Change` for the changed files (Change is `+n%`, `−n%` or `=`; a new file shows `—` as Before); if none works, one line saying so. For changes to text, styles or prompts only, write one line saying nothing was measured. Never install tooling for this.
 
 Reporting:
 - Report in the report file your message names, in the form your rules give (`done`, `brief wrong` or `failed`).
