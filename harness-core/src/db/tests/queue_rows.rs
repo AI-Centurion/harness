@@ -17,7 +17,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
             spawn_kind = 'proposed', agent_kind = 'json', agent_folder = 'af', name = 'do the thing', agent_written = 1,
             waiting = 'all 4 are in use', waiting_since = 1700,
             clarify = '[\"Which?\", {\"question\":\"How?\",\"header\":\"H\",\"options\":[{\"label\":\"A\",\"description\":\"D\"}],\"multiSelect\":true}, \" \"]',
-            paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak', automerge = 1, automerge_reason = 'Tests cover it', brief_edited = 1
+            paused = 1, agent_number = 3, taken_tree = '/wt-2', agent_name = 'odd-yak', automerge = 1, automerge_reason = 'Tests cover it', brief_edited = 1, production = 1
          WHERE id = ?1",
         [id],
     )
@@ -88,6 +88,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         agent_tokens: None,
         agent_context_window: None,
         deklonk: None,
+        production: Some(true),
         clarify: vec![
             crate::sessions::Ask { question: "Which?".into(), header: String::new(), options: vec![], multi_select: false },
             crate::sessions::Ask { question: "How?".into(), header: "H".into(), options: vec![crate::sessions::Choice { label: "A".into(), description: "D".into() }], multi_select: true },

@@ -5,15 +5,16 @@ use super::*;
 /// Adds an item at the front of the queue of the project with folder `folder`, for pull request `number` there (a
 /// `change` goes through triage there first, which holds back the items below it: see `to_start`):
 /// `kind` is `checks` (fix its failed checks, `note` naming them), `conflict` (resolve its conflicts), `change` (make the
-/// change `note` asks for), `deklonk` (run `/harness:deklonk` on it, in a pull request into its branch; one per pull
-/// request ever, archived or not). `merged` is refused: Harness cleans up after a merge itself. Nothing is added when the folder is no
+/// change `note` asks for), or a code-quality step (queue.rs `CODE_QUALITY`: run it on it, in a pull request into its
+/// branch; refused while any code-quality item for the pull request is live). `merged` is refused: Harness cleans up after a merge itself. Nothing is added when the folder is no
 /// project's, when an item for the same pull request and event exists, or, for checks, when any item has the pull
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added. A
 /// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
 /// A repository has one conflict item: a new conflict joins the one queued or running there (`join_conflict`). A
 /// conflict also finds the rest: every other open pull request of the user's that conflicts joins the same item.
-/// `manual`: a deklonk the user asked for with the Deklonk button, which skips the triager and starts its worker at once,
-/// whatever the project's pause and the "Agents in parallel" limit.
+/// `manual`: a code-quality step the user pressed in the pull request's Code quality menu, which is recorded as a press
+/// (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
+/// "Agents in parallel" limit.
 /// Returns `added`, `started` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
@@ -56,29 +57,25 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         "change" => {
             (format!("Pull request #{number}: {note}"), change_brief(number, title, branch, note), "opus")
         }
-        "deklonk" => (format!("Run /harness:deklonk on pull request #{number}: {title}"), deklonk_brief(number, title, branch), "opus"),
-        _ => return Err(format!("No item is added for {kind}.")),
+        _ => match quality_brief(kind, number, title, branch) {
+            Some((text, md)) => (text, md, "opus"),
+            None => return Err(format!("No item is added for {kind}.")),
+        },
     };
+    let quality = is_code_quality(Some(kind));
     // Only a conflict item lists its pull requests apart from its title; the others describe themselves in their text.
     let description = if kind == "conflict" { prs_description(std::slice::from_ref(&pr)) } else { text.clone() };
-    // A change is follow-up work in the user's words, and a deklonk item needs a model picked for the code it cleans, so a
-    // triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and are queued as written.
-    // A deklonk the user asked for runs Harness's brief on Opus as written.
-    let triager = (matches!(kind, "change" | "deklonk") && !manual).then(|| uuid::Uuid::new_v4().to_string());
+    // A change is follow-up work in the user's words, and a code-quality item needs a model picked for the code it
+    // cleans, so a triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and
+    // are queued as written. A step the user pressed runs Harness's brief on Opus as written.
+    let triager = (kind == "change" || quality && !manual).then(|| uuid::Uuid::new_v4().to_string());
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
         let taken = taken_by(&items, kind, folder, number, branch);
         if let Some(i) = taken.filter(|i| start && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()) {
             return Ok(Err(i.id));
         }
-        // Its item reports with its own pull request's number, so it no longer covers this one: found by its parent.
-        let deklonked = || -> Result<bool, String> {
-            Ok(match db::item_for_pr(c, folder, number)? {
-                Some(ticket) => db::deklonk_of(c, ticket)?.is_some(),
-                None => false,
-            })
-        };
-        if taken.is_some() || kind == "deklonk" && deklonked()? {
+        if taken.is_some() {
             return Ok(Ok(None));
         }
         if kind == "conflict" {
@@ -99,11 +96,15 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
             number,
             folder,
             triager: triager.as_deref(),
-            // A deklonk item keeps the pull request it cleans, which waits for it (`busy_branches`): its own branch and
-            // number become its pull request's once it opens one.
-            merged: matches!(kind, "conflict" | "deklonk").then_some(&pr),
+            // A code-quality item keeps the pull request it works on, which waits for it (`busy_branches`): its own
+            // branch and number become its pull request's once it opens one.
+            merged: (kind == "conflict" || quality).then_some(&pr),
         };
-        db::add_finishing_item(c, &item).map(|id| Ok(Some((id, md.clone()))))
+        let id = db::add_finishing_item(c, &item)?;
+        if quality && manual {
+            db::add_quality_press(c, folder, number, kind)?;
+        }
+        Ok(Ok(Some((id, md.clone()))))
     })?;
     // Outside `with_db`: `force_start` takes its own locks.
     let added = match added {
@@ -129,16 +130,26 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
 }
 
 /// The item that keeps `add_finishing` from adding a `kind` item for pull request `number` in `folder`: one of the same
-/// kind for it, or, for checks, any item with the pull request or its branch `branch`. None for a `change`. A conflict
+/// kind for it, or, for checks, any item with the pull request or its branch `branch`, or, for a code-quality step, any
+/// code-quality item for it (`quality_item`). None for a `change`. A conflict
 /// is taken only by a conflict item that can still act on it (`acts`): one that finished, or waits on its checks or in
 /// review with no worker, is passed over, and a new item is added.
 pub(super) fn taken_by<'a>(items: &'a [QueueItem], kind: &str, folder: &str, number: i64, branch: &str) -> Option<&'a QueueItem> {
     if kind == "change" {
         return None;
     }
+    if is_code_quality(Some(kind)) {
+        return quality_item(items, folder, number);
+    }
     let same_pr = |i: &&QueueItem| covers(i, folder, number);
     items.iter().filter(same_pr).find(|i| i.kind.as_deref() == Some(kind) && (kind != "conflict" || acts(i)) || kind == "checks")
         .or_else(|| items.iter().find(|i| kind == "checks" && i.branch.as_deref() == Some(branch)))
+}
+
+/// The code-quality item among `items` (queue.rs `CODE_QUALITY`) for pull request `number` in `folder`: one that keeps
+/// it in its `merged_prs`, before and after it opens its own pull request.
+pub(crate) fn quality_item<'a>(items: &'a [QueueItem], folder: &str, number: i64) -> Option<&'a QueueItem> {
+    items.iter().find(|i| is_code_quality(i.kind.as_deref()) && i.pr_folder.as_deref() == Some(folder) && i.merged_prs.iter().any(|p| p.number == number))
 }
 
 /// Whether item `i` can still act on its pull requests: it has not started yet, or a worker is running on it.

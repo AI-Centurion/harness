@@ -1,4 +1,4 @@
-//! The briefs Harness writes itself: detached heads, failing checks, conflicts, changes and deklonk.
+//! The briefs Harness writes itself: detached heads, failing checks, conflicts, changes and the code-quality steps.
 
 use super::*;
 
@@ -11,6 +11,11 @@ pub(super) const CONFLICT_MERGE: &str = prompts::text(include_str!("../../../pro
 pub(super) const CHANGE: &str = prompts::text(include_str!("../../../prompts/briefs/change.md"));
 pub(super) const CHANGE_SAME_PR: &str = prompts::text(include_str!("../../../prompts/briefs/change-same-pr.md"));
 pub(super) const DEKLONK: &str = prompts::text(include_str!("../../../prompts/briefs/deklonk.md"));
+pub(super) const TESTS: &str = prompts::text(include_str!("../../../prompts/briefs/tests.md"));
+pub(super) const SPLIT: &str = prompts::text(include_str!("../../../prompts/briefs/split.md"));
+pub(super) const MUTATION: &str = prompts::text(include_str!("../../../prompts/briefs/mutation.md"));
+pub(super) const CLEAN: &str = prompts::text(include_str!("../../../prompts/briefs/clean.md"));
+pub(super) const QUALITY_PR: &str = prompts::text(include_str!("../../../prompts/briefs/quality-pr.md"));
 
 /// What a worker on an open pull request's branch is told of the working tree Harness took for it: detached, because git
 /// checks a branch out in only one tree and another tree (the user's, running the app) may have it.
@@ -60,8 +65,20 @@ pub(super) fn change_brief(number: i64, title: &str, branch: &str, instruction: 
     prompts::fill(CHANGE, &[("number", &number), ("title", title), ("instruction", instruction), ("detached", &detached(branch)), ("how", &how)])
 }
 
-/// What the item's worker does to run `/harness:deklonk` on the files pull request `number` changed, in a pull request
-/// into its branch `branch` (the Deklonk button adds it).
-pub(super) fn deklonk_brief(number: i64, title: &str, branch: &str) -> String {
-    prompts::fill(DEKLONK, &[("number", &number.to_string()), ("title", title), ("branch", branch), ("detached", &detached(branch))])
+/// The title and brief of a code-quality item of kind `kind` (queue.rs `CODE_QUALITY`) for pull request `number`, whose
+/// worker runs that step on the code it changed in a pull request into its branch `branch` (its Code quality menu adds
+/// it); None for any other kind.
+pub(super) fn quality_brief(kind: &str, number: i64, title: &str, branch: &str) -> Option<(String, String)> {
+    let (step, brief, nothing) = match kind {
+        "tests" => ("Add unit test coverage to", TESTS, "that pull request changed or added no function"),
+        "split" => ("Split the large files of", SPLIT, "no file it changed needs splitting"),
+        "mutation" => ("Run mutation testing on", MUTATION, "that pull request changed or added no function"),
+        "clean" => ("Run clean code on", CLEAN, "no function it changed or added scores CRAP 10 or more"),
+        "deklonk" => ("Run /harness:deklonk on", DEKLONK, "that pull request changed or added no function"),
+        _ => return None,
+    };
+    let pr = prompts::fill(QUALITY_PR, &[("prefix", kind), ("branch", branch), ("nothing", nothing)]);
+    let number = number.to_string();
+    let md = prompts::fill(brief, &[("number", &number), ("title", title), ("detached", &detached(branch)), ("pr", &pr)]);
+    Some((format!("{step} pull request #{number}: {title}"), md))
 }

@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason, brief_edited";
+pub(super) const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason, brief_edited, production";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 pub(super) fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -106,11 +106,12 @@ pub(super) fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()>
     Ok(())
 }
 
-/// Columns 53 to 55: whether the triager judged it safe to merge by itself and why, and whether the user edited its
-/// brief since.
+/// Columns 53 to 56: whether the triager judged it safe to merge by itself and why, whether the user edited its brief
+/// since, and whether its project was in Production when it was added.
 pub(super) fn read_automerge(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.automerge = r.get(53)?;
     item.automerge_reason = r.get(54)?;
     item.brief_edited = r.get(55)?;
+    item.production = r.get(56)?;
     Ok(())
 }

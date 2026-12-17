@@ -55,7 +55,7 @@ test("each kind of pane tells the chat what it shows", () => {
   expect(shownBy(<ArchivedItemView item={archived} group={1} />)).toEqual(pane("archived", "7", itemTitle(item)));
   expect(shownBy(<MetricsPane project={makeProject("p1", "Widgets")} onClose={none} />)).toEqual(pane("metrics", "p1", "Widgets"));
   expect(shownBy(<GlobalMetricsPane projects={[makeProject("p1", "Widgets")]} onClose={none} />)).toEqual(pane("global-metrics", "all", "All projects"));
-  expect(shownBy(<DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} production={false} multi={false} chat={starter} onMerged={none} onOpenPr={none} onSent={none} onWorker={none} />)).toEqual(pane("pr", "/r#5", "#5"));
+  expect(shownBy(<DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} multi={false} chat={starter} onMerged={none} onOpenPr={none} onSent={none} onWorker={none} />)).toEqual(pane("pr", "/r#5", "#5"));
   expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="src/a.ts" from="src/b.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\nsrc/b.ts\nsrc/a.ts", "a.ts on feat"));
   expect(shownBy(<BranchFileDiff cwd="/r" branch="feat" path="a.ts" />)).toEqual(pane("branch-diff", "/r\nfeat\n\na.ts", "a.ts on feat"));
   expect(shownBy(<FileView cwd="/r" path="src/a.ts" name="a.ts" project="p1" tree onSent={none} />)).toEqual(pane("file", "tree\np1\nsrc/a.ts", "a.ts"));
@@ -72,7 +72,7 @@ test("a pull request's pane is named by its title once it has loaded", async () 
   render(
     <MeContext.Provider value={OWNER_ME}>
       <ShownPaneContext.Provider value={[null, set]}>
-        <DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} production={false} multi={false} chat={{ error: null, onOpen: () => {}, onStart: async () => true }} onMerged={() => {}} onOpenPr={() => {}} onSent={() => {}} onWorker={() => {}} />
+        <DiffView project="p1" name="Widgets" cwd="/r" number={5} workers={[]} multi={false} chat={{ error: null, onOpen: () => {}, onStart: async () => true }} onMerged={() => {}} onOpenPr={() => {}} onSent={() => {}} onWorker={() => {}} />
       </ShownPaneContext.Provider>
     </MeContext.Provider>,
   );

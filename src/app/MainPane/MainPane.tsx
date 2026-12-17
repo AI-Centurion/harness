@@ -197,7 +197,6 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
           cwd={view.cwd}
           number={view.pr}
           workers={projectWorkers}
-          production={selected!.production}
           multi={viewRow.cwds.length > 1}
           chat={{ error: queueError, onOpen: () => setQueueError(null), onStart: (text, images, model) => startConversation(selected!, text, images, model) }}
           onMerged={showTerminal}

@@ -204,21 +204,6 @@ fn spawned_items_join_their_parents_group() {
 }
 
 #[test]
-fn deklonk_of_finds_the_tickets_deklonk_item_even_after_it_has_its_own_pull_request() {
-    let conn = open(":memory:").unwrap();
-    let p = create_project(&conn, "p").unwrap();
-    let ticket = add_queue_item(&conn, &p.id, "a", &[], "s", false).unwrap().id;
-    conn.execute("UPDATE queue_items SET pr_number = 7, pr_folder = '/f' WHERE id = ?1", [ticket]).unwrap();
-    assert_eq!(deklonk_of(&conn, ticket).unwrap(), None);
-    let n = NewFinishing { project: &p.id, position: 0, kind: "deklonk", text: "t", description: "t", model: "m", branch: Some("b"), worktree: None, number: 7, folder: "/f", triager: None, merged: None };
-    let d = add_finishing_item(&conn, &n).unwrap();
-    conn.execute("UPDATE queue_items SET pr_number = 8 WHERE id = ?1", [d]).unwrap();
-    assert_eq!((deklonk_of(&conn, ticket).unwrap(), deklonk_of(&conn, d).unwrap()), (Some(d), None));
-    archive_queue_item(&conn, d, false).unwrap();
-    assert_eq!(deklonk_of(&conn, ticket).unwrap(), Some(d));
-}
-
-#[test]
 fn metric_items_lists_the_items_behind_each_figure() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();

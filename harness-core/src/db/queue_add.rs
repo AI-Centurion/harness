@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Whether the project bound to `?1` in the insert that uses it is in Production now (`production_key`): 1 or 0, for an
+/// item's `production` column.
+pub(super) const PRODUCTION_NOW: &str = "(SELECT COUNT(*) FROM settings WHERE key = 'project_production:' || ?1 AND value = '1')";
+
 /// A project's queue in order, without its conversations (`talking`), which are not queue work.
 pub fn queue_items(conn: &Connection, project: &str) -> Result<Vec<QueueItem>, String> {
     let sql = format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL ORDER BY position");
@@ -29,8 +33,8 @@ pub fn archived_item(conn: &Connection, id: i64) -> Result<QueueItem, String> {
 pub fn add_queue_item(conn: &Connection, project: &str, text: &str, images: &[String], triager_session_id: &str, agent_written: bool) -> Result<QueueItem, String> {
     let images = serde_json::to_string(images).map_err(|e| e.to_string())?;
     let sql = format!(
-        "INSERT INTO queue_items (project_id, position, state, text, images, triager_session_id, agent_written, created_at, updated_at)
-         VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, ?3, ?4, ?5, {NOW}, {NOW})
+        "INSERT INTO queue_items (project_id, position, state, text, images, triager_session_id, agent_written, production, created_at, updated_at)
+         VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, ?3, ?4, ?5, {PRODUCTION_NOW}, {NOW}, {NOW})
          RETURNING {QUEUE_COLUMNS}"
     );
     conn.query_row(&sql, params![project, text, images, triager_session_id, agent_written], to_queue_item).map_err(err)
@@ -41,8 +45,8 @@ pub fn add_queue_item(conn: &Connection, project: &str, text: &str, images: &[St
 pub fn add_proposed_queue_item(conn: &Connection, project: &str, text: &str) -> Result<i64, String> {
     conn.query_row(
         &format!(
-            "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, created_at, updated_at)
-             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'proposed', ?2, '[]', 1, {NOW}, {NOW})
+            "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, production, created_at, updated_at)
+             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'proposed', ?2, '[]', 1, {PRODUCTION_NOW}, {NOW}, {NOW})
              RETURNING id"
         ),
         params![project, text],
@@ -76,8 +80,8 @@ pub fn cleanup_caller(conn: &Connection, pane: &str) -> Result<Option<(String, O
 pub fn add_cleanup_item(conn: &Connection, project: &str, text: &str, added_by: &str) -> Result<i64, String> {
     conn.query_row(
         &format!(
-            "INSERT INTO queue_items (project_id, position, state, text, images, category, added_by, agent_written, created_at, updated_at)
-             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, '[]', 'chore', ?3, 1, {NOW}, {NOW})
+            "INSERT INTO queue_items (project_id, position, state, text, images, category, added_by, agent_written, production, created_at, updated_at)
+             VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, '[]', 'chore', ?3, 1, {PRODUCTION_NOW}, {NOW}, {NOW})
              RETURNING id"
         ),
         params![project, text, added_by],
@@ -93,8 +97,8 @@ pub fn add_harness_item(conn: &Connection, project: &str, text: &str, model: Opt
     let id = conn
         .query_row(
             &format!(
-                "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, no_automerge, fixed_model, created_at, updated_at)
-                 VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, '[]', 1, 1, ?3, {NOW}, {NOW})
+                "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, no_automerge, fixed_model, production, created_at, updated_at)
+                 VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?1), 'triaging', ?2, '[]', 1, 1, ?3, {PRODUCTION_NOW}, {NOW}, {NOW})
                  RETURNING id"
             ),
             params![project, text, model],

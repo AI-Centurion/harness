@@ -219,7 +219,7 @@ fn an_idle_workers_tree_goes_to_the_waiting_item_unless_it_cannot_be_released() 
 
 #[test]
 fn follow_up_work_on_a_pull_request_has_its_branch_detached_and_new_work_its_own_branch() {
-    for kind in ["checks", "conflict", "change", "deklonk"] {
+    for kind in ["checks", "conflict", "change", "tests", "split", "mutation", "clean", "deklonk"] {
         let follow_up = QueueItem { kind: Some(kind.into()), ..Default::default() };
         assert!(matches!(worker_checkout(&follow_up, "b"), crate::git::Checkout::Detached("b")), "{kind}");
     }
