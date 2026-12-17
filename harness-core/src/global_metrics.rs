@@ -63,6 +63,7 @@ pub struct Recorded {
     pub syncs: Vec<db::MergedSync>,
 }
 
+/// Reads `Recorded` from the database.
 pub fn recorded(c: &Connection, project: Option<&str>, repos: &[String]) -> Result<Recorded, String> {
     Ok(Recorded {
         merged: db::merged_per_day(c, repos)?,
