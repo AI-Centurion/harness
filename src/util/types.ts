@@ -45,6 +45,7 @@ export type Server = {
   url: string;
   pid: number;
   folder: string;
+  branch: string | null;
   started_at: string;
   user_facing: boolean;
   item_id: number | null;

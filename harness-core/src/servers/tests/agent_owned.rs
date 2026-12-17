@@ -9,7 +9,7 @@ fn db_with_agent_servers(folder: &Path) -> (Db, i64, i64) {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let add = |name, item, folder: &Path| {
-        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing: false, pid: 0, folder: folder.to_str().unwrap() };
+        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing: false, pid: 0, folder: folder.to_str().unwrap(), branch: None };
         db::add_server(&conn, &new).unwrap().id
     };
     let live = add("live", 1, Path::new("/f"));

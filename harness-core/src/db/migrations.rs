@@ -407,4 +407,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // started it. Servers started before were all for the user, with no item recorded.
     "ALTER TABLE servers ADD COLUMN user_facing INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE servers ADD COLUMN item_id INTEGER;",
+    // The branch of the working tree each server was started from (servers.rs `branch_of`), which titles it in the
+    // project's server list. NULL for servers started before, or from a folder in no git working tree.
+    "ALTER TABLE servers ADD COLUMN branch TEXT;",
 ];

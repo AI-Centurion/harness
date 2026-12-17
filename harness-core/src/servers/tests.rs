@@ -71,7 +71,7 @@ fn the_user_facing_flag_may_come_anywhere() {
 fn the_reply_names_the_process_and_says_how_long_the_server_lasts() {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s" };
+    let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s", branch: None };
     let shown = started_reply(&db::add_server(&conn, &new).unwrap());
     assert!(shown.contains("as process 42") && shown.contains("until the user deletes it") && shown.ends_with("/f/s/server.log."), "{shown}");
     (new.name, new.user_facing) = ("t", false);
@@ -158,6 +158,20 @@ fn a_copy_of_a_folder_that_is_not_there_fails() {
 }
 
 #[test]
+fn a_server_is_titled_by_its_trees_branch_or_its_commit_when_detached() {
+    let home = scratch("branch");
+    let top = home.join("repo");
+    repo(&top);
+    crate::git::run("git", &top, &["checkout", "-qb", "feature"]).unwrap();
+    assert_eq!(branch_of(&top.join("web")).as_deref(), Some("feature"));
+    crate::git::run("git", &top, &["checkout", "-q", "--detach"]).unwrap();
+    let short = crate::git::run("git", &top, &["rev-parse", "--short", "HEAD"]).unwrap();
+    assert_eq!(branch_of(&top), Some(short.trim().to_string()));
+    assert_eq!(branch_of(&home), None);
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
 fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replaces_it() {
     let home = scratch("start");
     let conn = db::open(":memory:").unwrap();
@@ -169,6 +183,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let folder = servers_root(&home).join(&p.id).join("site");
     assert_eq!((first.name.as_str(), first.url.as_str(), first.folder.as_str()), ("site", "http://localhost:1", folder.to_str().unwrap()));
     assert!(is_running(first.pid));
+    assert!(first.branch.is_some());
     assert!(!folder.join("tree/.git").exists());
     // The working tree can go; the server's copy stays.
     std::fs::remove_dir_all(&top).unwrap();
@@ -185,6 +200,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let second = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap();
     assert!(!is_running(first.pid));
     assert!(is_running(second.pid));
+    assert_eq!(second.branch, None);
     assert_eq!(db::all_servers(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [second.id]);
 
     stop(&conn, &home, &second).unwrap();
@@ -281,7 +297,7 @@ fn only_user_facing_servers_are_listed_and_an_agents_own_stop_once_it_has_none()
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let add = |name, item, user_facing| {
-        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing, pid: 0, folder: "/f" };
+        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing, pid: 0, folder: "/f", branch: None };
         db::add_server(&conn, &new).unwrap().id
     };
     let shown = add("shown", 1, true);
