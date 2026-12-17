@@ -387,4 +387,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // milliseconds, 0 for a row with a refusal and no reading yet. usage.rs `import_files` moves the files in.
     "CREATE TABLE account_usage (account TEXT PRIMARY KEY, five_pct REAL, five_resets INTEGER, week_pct REAL,
         week_resets INTEGER, read_at INTEGER NOT NULL, hit_until INTEGER);",
+    // The body size in bytes of each Messages request the proxy relays (db/prompt_sizes.rs), as it came in and as
+    // it was sent on after trimming. The proxy cannot tell which project a request is for, so there is none.
+    "CREATE TABLE prompt_sizes (at TEXT NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL);",
 ];

@@ -7,6 +7,8 @@ use serde_json::json;
 
 use super::*;
 
+mod prompt_sizes;
+
 /// The JSON `body` after `trim`.
 fn trimmed_json(mut body: serde_json::Value) -> serde_json::Value {
     trim(&mut body);
@@ -316,9 +318,14 @@ fn a_port_is_bound_once_it_is_free_and_not_while_it_is_taken() {
 
 /// A proxy of build `build` serving on a free port, sending requests to `upstream`, trimming when `trims` says so.
 fn running_proxy(build: &str, upstream: Upstream, trims: bool) -> (u16, std::thread::JoinHandle<()>) {
+    running_proxy_sizing(build, upstream, trims, Box::new(|_, _| {}))
+}
+
+/// `running_proxy`, handing each prompt's size to `prompt_size`.
+fn running_proxy_sizing(build: &str, upstream: Upstream, trims: bool, prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>) -> (u16, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let proxy = Proxy { build: build.into(), upstream, trims: Box::new(move || trims) };
+    let proxy = Proxy { build: build.into(), upstream, trims: Box::new(move || trims), prompt_size };
     (port, std::thread::spawn(move || serve(listener, Arc::new(proxy))))
 }
 
@@ -409,7 +416,7 @@ fn ensure_replaces_a_proxy_of_another_build() {
     let url = ensure_with(port, "new", Duration::from_secs(5), || {
         old.join().unwrap();
         let listener = bind(port, Duration::from_secs(5))?;
-        let proxy = Proxy { build: "new".into(), upstream: nowhere(), trims: Box::new(|| true) };
+        let proxy = Proxy { build: "new".into(), upstream: nowhere(), trims: Box::new(|| true), prompt_size: Box::new(|_, _| {}) };
         new = Some(std::thread::spawn(move || serve(listener, Arc::new(proxy))));
         Some(())
     });
