@@ -14,6 +14,7 @@ mod migrations;
 mod harness_items;
 mod servers;
 mod global_days;
+mod quality;
 
 /// Reads item `id` through `to_queue_item`, archived or not.
 fn read_item(conn: &Connection, id: i64) -> rusqlite::Result<QueueItem> {
