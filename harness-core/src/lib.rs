@@ -110,7 +110,7 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "worktree",
         usage: "worktree <branch>",
-        about: "Take a working tree of this repository with <branch> checked out and print its path; a queue worker leaves out <branch> to get its own.",
+        about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file.",
         run: |a| print(cli::worktree_cli(a)),
     },
 ];

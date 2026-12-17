@@ -20,11 +20,16 @@ fn a_worker_keeps_the_tree_recorded_on_it_while_its_folder_is_there() {
 }
 
 #[test]
-fn a_worker_given_a_new_tree_is_told_its_path_branch_and_whether_its_files_came_back() {
-    let slot = Path::new("/h/wt-3-odd-yak");
-    assert_eq!(new_tree_answer(slot, "b", true), "/h/wt-3-odd-yak, with b checked out; your uncommitted files were restored. Work only there.");
-    assert_eq!(new_tree_answer(slot, "b", false), "/h/wt-3-odd-yak, with b checked out. Work only there.");
+fn a_worker_is_told_its_folder_branch_report_file_and_whether_its_files_came_back() {
+    let (slot, report) = (Path::new("/h/wt-3-odd-yak"), Path::new("/r/7.md"));
+    assert_eq!(worker_answer(slot, "b", report, true), "Folder: /h/wt-3-odd-yak\nBranch: b\nReport file: /r/7.md\nYour uncommitted files were restored.\nWork only in that folder.");
+    assert_eq!(worker_answer(slot, "b", report, false), "Folder: /h/wt-3-odd-yak\nBranch: b\nReport file: /r/7.md\nWork only in that folder.");
     assert_eq!(left_in("/h/wt-1-odd-yak"), "harness: left in /h/wt-1-odd-yak on ");
+}
+
+#[test]
+fn a_workers_report_file_is_in_the_apps_queue_reports_folder() {
+    assert_eq!(report_path("/u", 7), Path::new(&format!("/u/Library/Application Support/{}/queue-reports/7.md", identifier())));
 }
 
 fn waiting_item() -> (Connection, db::QueueItem) {
@@ -38,45 +43,57 @@ fn waiting_item() -> (Connection, db::QueueItem) {
 #[test]
 fn a_tree_got_at_once_ends_the_wait_without_recording_one() {
     let (conn, item) = waiting_item();
-    let got = try_for_tree(&conn, &item, &|| Ok(git::Take::Got("/h/wt-1".into())));
+    let got = try_for_tree(&conn, &item, &|| Ok(git::Take::Got("/h/wt-1".into())), &|_| panic!("no pause"));
     assert_eq!(got, Ok(std::path::PathBuf::from("/h/wt-1")));
     assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting, None);
 }
 
-/// `try_for_tree` with a take that always waits for `reason`: what it returned, how many times it called the take,
-/// and the item afterwards.
-fn try_full_pool(reason: &str) -> (Result<std::path::PathBuf, String>, i32, db::QueueItem) {
+/// `try_for_tree` with a take that waits for `reasons` in turn, then gets `/h/wt-1`: what it returned, how many times
+/// it called the take, the pauses it made, and the item afterwards.
+fn try_full_pool(reasons: &[&str]) -> (Result<std::path::PathBuf, String>, usize, Vec<std::time::Duration>, db::QueueItem) {
     let (conn, item) = waiting_item();
     let tries = std::cell::Cell::new(0);
+    let pauses = std::cell::RefCell::new(Vec::new());
     let take = || {
         tries.set(tries.get() + 1);
-        Ok(git::Take::Wait(reason.into()))
+        Ok(reasons.get(tries.get() - 1).map_or(git::Take::Got("/h/wt-1".into()), |r| git::Take::Wait(r.to_string())))
     };
-    let got = try_for_tree(&conn, &item, &take);
-    (got, tries.get(), db::queue_item(&conn, item.id).unwrap())
+    let got = try_for_tree(&conn, &item, &take, &|d| pauses.borrow_mut().push(d));
+    (got, tries.get(), pauses.into_inner(), db::queue_item(&conn, item.id).unwrap())
 }
 
 #[test]
-fn a_full_pool_says_so_after_one_try_and_records_why_on_the_item() {
-    let (got, tries, after) = try_full_pool("all 4 in use");
-    assert_eq!(got, Err("All working trees are in use. Wait 30 seconds and try again.".into()));
-    assert_eq!(tries, 1);
+fn a_full_pool_is_tried_every_10_seconds_for_2_minutes_then_says_so_and_records_why_on_the_item() {
+    let reasons = vec!["all 4 in use"; 13];
+    let (got, tries, pauses, after) = try_full_pool(&reasons);
+    assert_eq!(got, Err("All working trees stayed in use for 2 minutes. Run this command again to keep waiting; this item keeps its place in the line.".into()));
+    assert_eq!(tries, 13);
+    assert_eq!(pauses, vec![std::time::Duration::from_secs(10); 12]);
     assert_eq!(after.waiting.as_deref(), Some("all 4 in use"));
     assert!(after.waiting_since.is_some());
 }
 
 #[test]
+fn a_tree_freed_while_waiting_is_taken_on_the_next_try() {
+    let (got, tries, pauses, _) = try_full_pool(&["all 4 in use", "all 4 in use"]);
+    assert_eq!(got, Ok(std::path::PathBuf::from("/h/wt-1")));
+    assert_eq!(tries, 3);
+    assert_eq!(pauses.len(), 2);
+}
+
+#[test]
 fn a_full_disk_says_so_after_one_try() {
-    let (got, tries, after) = try_full_pool("the disk is too full: 3.0 GB free, 10 GB needed");
+    let (got, tries, pauses, after) = try_full_pool(&["the disk is too full: 3.0 GB free, 10 GB needed"]);
     assert_eq!(got, Err("No working tree: the disk is too full: 3.0 GB free, 10 GB needed. Free some disk space, then try again.".into()));
     assert_eq!(tries, 1);
+    assert!(pauses.is_empty());
     assert_eq!(after.waiting.as_deref(), Some("the disk is too full: 3.0 GB free, 10 GB needed"));
 }
 
 #[test]
 fn a_take_that_fails_ends_the_wait_with_its_error() {
     let (conn, item) = waiting_item();
-    let got = try_for_tree(&conn, &item, &|| Err("no queue".into()));
+    let got = try_for_tree(&conn, &item, &|| Err("no queue".into()), &|_| panic!("no pause"));
     assert_eq!(got, Err("no queue".into()));
     assert_eq!(db::queue_item(&conn, item.id).unwrap().waiting, None);
 }

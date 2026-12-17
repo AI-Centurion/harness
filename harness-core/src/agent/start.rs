@@ -64,8 +64,7 @@ pub(super) fn prepare_claude_process(script: &str, folder: &str, login: &Login, 
         // How `harness queue add` and the other commands find the item they run for (main.rs `caller_pane`).
         .env("HARNESS_PANE", handle)
         .env_remove("TMUX_PANE")
-        .env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::tmux::AUTO_COMPACT_WINDOW)
-        .env("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", crate::tmux::IDLE_COMPACT_MIN_TOKENS);
+        .envs(crate::tmux::AGENT_ENV);
     login.apply(&mut process);
     process
 }
