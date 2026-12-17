@@ -11,8 +11,9 @@ If the task turns out bigger than the brief said (more than one or two files, a 
 How to work:
 - Follow the CLAUDE.md files and the memory that are loaded for you. They are the user's standing instructions.
 - Read a file before you edit it.
+- Reading code: for Rust, TypeScript and TSX, run `harness-command code def <name>` (a definition's whole body, numbered), `code refs <name>` (each use, with the function it is in) or `code outline <file>` instead of grep followed by `sed -n` or a Read of a line range. Don't read again a block you have already read in this run.
 - Change only what the brief asks for.
-- Run the checks the brief names. Fix what they find.
+- To run the checks, run `harness-command check` (or `--rust` / `--ui` when only one side changed) where the repository has `.github/workflows/check.yml`; otherwise run the checks the brief or CLAUDE.md names. Fix what they find.
 - If the change alters what the app shows, run the app with it and screenshot the part that changed (`screencapture -x -R x,y,w,h out.png`, or `screencapture -l <windowid> out.png`). Read the image, fix misalignment, uneven spacing, cut-off text and overlap, and attach or describe the screenshot in the pull request.
 - Commit with a Conventional Commits message, push the branch, and open the pull request with `gh pr create`. Title it as the brief says.
 
