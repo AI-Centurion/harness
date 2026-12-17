@@ -166,6 +166,17 @@
     min-width: 44px;
   }
 
+  /* The red count of what waits, after the ☰. */
+  .nav-open-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .nav-open-button .waiting {
+    margin-left: 2px;
+  }
+
   .repo-options li,
   .session {
     display: flex;

@@ -122,3 +122,24 @@ test("an asking conversation about another item, or not about questions, leaves 
   render(<App />);
   await settle("Alpha", () => expect(countOf("Alpha")?.label).toBe("3 things waiting for you: 3 questions"));
 });
+
+test("the buttons that bring the sidebar back show the red count of every project added up", async () => {
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta")],
+    queue: [item(7, "p1", { agent_asking: true }), item(8, "p2", { agent_asking: true })],
+  });
+  select("p1");
+  render(<App />);
+  await settle("Alpha", () => expect(screen.getAllByRole("button", { name: "Show sidebar, 2 waiting" }).length).toBeGreaterThan(0));
+  for (const button of screen.getAllByRole("button", { name: "Show sidebar, 2 waiting" })) expect(button.querySelector(".waiting")!.textContent).toBe("2");
+  expect(screen.getByRole("button", { name: "Projects and sessions, 2 waiting" }).querySelector(".waiting")!.textContent).toBe("2");
+});
+
+test("the buttons that bring the sidebar back show no count while nothing waits", async () => {
+  serve({ projects: [project("p1", "Alpha")] });
+  select("p1");
+  render(<App />);
+  await settle("Alpha", () => expect(screen.getAllByRole("button", { name: "Show sidebar" }).length).toBeGreaterThan(0));
+  for (const button of screen.getAllByRole("button", { name: "Show sidebar" })) expect(button.querySelector(".waiting")).toBeNull();
+  expect(screen.getByRole("button", { name: "Projects and sessions" }).querySelector(".waiting")).toBeNull();
+});
