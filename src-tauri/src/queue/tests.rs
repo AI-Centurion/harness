@@ -19,6 +19,7 @@ mod slots;
 mod conflicts;
 mod conflict_items;
 mod quality_items;
+mod repo_copies;
 mod report;
 mod pr_outcome;
 mod blocked;

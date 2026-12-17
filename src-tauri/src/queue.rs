@@ -24,6 +24,7 @@ use crate::{accounts, home, personas, prompts, sessions, tmux, with_db, workspac
 
 mod briefs;
 mod finishing;
+mod repo_copies;
 mod conflicts;
 mod folders;
 mod brief_files;
