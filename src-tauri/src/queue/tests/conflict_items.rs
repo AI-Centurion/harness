@@ -96,7 +96,7 @@ fn a_conflict_item_takes_a_new_conflict_only_while_it_can_still_act_on_it() {
 fn a_conflict_brief_merges_each_pull_request_once_its_checks_pass_before_the_next() {
     let prs = [conflicting(1, "b1"), db::MergedPr { waits_for_user: true, ..conflicting(2, "b2") }];
     let brief = conflict_brief(&prs);
-    assert!(brief.contains("gh pr checks <number> --watch") && brief.contains("gh pr merge <number> --squash --match-head-commit"), "{brief}");
+    assert!(brief.contains("harness-command pr --wait") && brief.contains("gh pr merge <number> --squash --match-head-commit"), "{brief}");
     assert!(brief.contains("before you go on to the next"), "{brief}");
     // One whose item waits for the user is left open for them.
     assert!(brief.contains("- #1 (Title 1): branch `b1`, base branch `main`, in your working tree\n"), "{brief}");
