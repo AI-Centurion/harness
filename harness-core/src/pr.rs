@@ -31,17 +31,25 @@ pub fn pr_cli(args: &[String]) -> Result<String, String> {
     }
     let (pr, timed_out) = if wait { wait_for_checks(&cwd, &branch)? } else { (view(&cwd, &branch)?, false) };
     let base = pr.as_ref().and_then(|p| p["baseRefName"].as_str().map(String::from)).or_else(|| git::default_branch(&cwd)).unwrap_or_else(|| "main".into());
-    let counts = git::run("git", &cwd, &["fetch", "--quiet", "origin"])
-        .and_then(|_| git::run("git", &cwd, &["rev-list", "--left-right", "--count", &format!("origin/{base}...HEAD")]));
+    let counts = behind_ahead(&cwd, &base);
     let head = git::run("git", &cwd, &["rev-parse", "HEAD"]).map(|h| h.trim().to_string()).unwrap_or_default();
-    let logs: Vec<(String, Result<String, String>)> = pr
-        .as_ref()
-        .map(|p| report::failed_jobs(report::rollup(p)))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(name, args)| (name, git::run("gh", &cwd, &args.iter().map(String::as_str).collect::<Vec<_>>())))
-        .collect();
+    let logs = pr.as_ref().map(|p| failing_logs(&cwd, p)).unwrap_or_default();
     Ok(report::report(&report::Facts { branch: &branch, pr: pr.as_ref(), base: &base, counts, head: &head, logs: &logs, timed_out }))
+}
+
+/// Fetches `origin`, then counts the commits of `origin/<base>` HEAD lacks and those it has that the base lacks, as
+/// `git rev-list --left-right --count` prints them.
+fn behind_ahead(cwd: &Path, base: &str) -> Result<String, String> {
+    git::run("git", cwd, &["fetch", "--quiet", "origin"])?;
+    git::run("git", cwd, &["rev-list", "--left-right", "--count", &format!("origin/{base}...HEAD")])
+}
+
+/// Each failed Actions job of `pr` with its failing log as `gh run view --log-failed` prints it.
+fn failing_logs(cwd: &Path, pr: &Value) -> Vec<(String, Result<String, String>)> {
+    report::failed_jobs(report::rollup(pr))
+        .into_iter()
+        .map(|(name, args)| (name, git::run("gh", cwd, &args.iter().map(String::as_str).collect::<Vec<_>>())))
+        .collect()
 }
 
 /// The pull request of `branch`, read every `POLL` until no check is running or `WAIT_LIMIT` has passed, with whether
