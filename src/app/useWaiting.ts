@@ -27,7 +27,7 @@ export function useWaiting({ projects, projectRows, selectedId, swept, allQueue,
   // by an older sweep answer. Less the pull requests another project's queue items are on (`makePrHere`).
   const pageListFirst = (p: Project, c: string) => p.id === selectedId || (prCacheAt.get(c) ?? 0) > (swept[c]?.at ?? 0);
   const newestList = (p: Project, c: string) => (pageListFirst(p, c) ? prCache.get(c) : undefined) ?? swept[c]?.prs ?? prCache.get(c) ?? [];
-  const prHere = makePrHere(projects, allQueue);
+  const prHere = makePrHere(projects, allQueue, (c) => swept[c]?.github ?? undefined);
   const folderPrs = (p: Project, c: string): FolderPrs => ({
     list: newestList(p, c).filter((pr) => prHere(p.id, c, pr)),
     trees: worktreesOf[c] ?? swept[c]?.worktrees ?? [],

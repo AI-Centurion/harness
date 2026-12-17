@@ -2,9 +2,9 @@ import { type Dispatch, type SetStateAction, useEffect, useRef } from "react";
 import { invoke, shown } from "../transport";
 import { type Project, type PullRequest, PR_MERGED_EVENT, type QueueItem, type Repo, type Row } from "../util";
 
-// Each folder's open pull requests and working trees, as the sweep last found them, and when `prs` was asked for
-// (Date.now()): the open project's polls and Harness's own merges update it too.
-export type Swept = Record<string, { prs: PullRequest[]; worktrees: Repo["worktrees"]; at: number }>;
+// Each folder's open pull requests, working trees and GitHub repository, as the sweep last found them, and when `prs`
+// was asked for (Date.now()): the open project's polls and Harness's own merges update it too.
+export type Swept = Record<string, { prs: PullRequest[]; worktrees: Repo["worktrees"]; github?: Repo["github"]; at: number }>;
 
 // `swept` with `cwd`'s entry the answer to a sweep asked at `at`, or without it when the sweep found nothing. A list
 // newer than the answer (a poll's, or one a merge changed while the sweep ran) stays.
@@ -12,7 +12,7 @@ export function storeSweep(swept: Swept, cwd: string, at: number, found: [PullRe
   const { [cwd]: old, ...rest } = swept;
   if (!found) return rest;
   const prs = old && old.at > at ? { prs: old.prs, at: old.at } : { prs: found[0], at };
-  return { ...rest, [cwd]: { ...prs, worktrees: found[1].worktrees } };
+  return { ...rest, [cwd]: { ...prs, worktrees: found[1].worktrees, github: found[1].github } };
 }
 
 // `swept` without pull request `number` in `cwd`, which Harness has merged.
