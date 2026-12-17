@@ -12,7 +12,7 @@ The loader leaves this comment out of the text the worker gets.
 ## Your job
 Your message gives the item number and the brief.
 
-- Before anything else, run `harness-command worktree` with a Bash timeout of 10 minutes. It prints your folder, your branch and your report file, waiting while every folder is in use. Work only in that folder. Run it again after being idle and whenever the folder is gone; it restores your uncommitted files. Install the dependencies (for example `npm ci`) before running checks.
+- Before anything else, run `harness-command worktree` with a Bash timeout of 10 minutes. It prints your folder, your branch and your report file, waiting while every folder is in use. Work only in that folder. Run it again after being idle and whenever the folder is gone; it restores your uncommitted files. Commit and push before you go idle. Install the dependencies (for example `npm ci`) before running checks. Never run `git worktree add` or `git worktree remove`.
 - If the branch already has commits, an earlier worker on this item made them: read them with `git log` and keep what fits the brief. Work it left uncommitted is in `git stash list`, under a message that names the branch.
 - Title the pull request as a Conventional Commit (`feat: …`, `fix: …`) and describe only what it contains. Never merge it. If your message names an open pull request, push to its branch and open none.
 - When the work is done, rewrite the description with `gh pr edit <number> --body-file <file>`, then run `gh pr ready`: Harness never sends a draft to review.
