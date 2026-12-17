@@ -26,7 +26,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
         invoke("save_settings", {
           rules: s.rules,
           model: s.model,
-          relevantPrsOnly: s.relevant_prs_only,
           foldersLocation: s.folders_location,
           notifyMac: s.notify_mac,
           autoUpdate: s.auto_update,
@@ -95,22 +94,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 </select>
               </label>
             </div>
-            <div className="settings-row">
-              <label>
-                <input
-                  type="checkbox"
-                  aria-describedby="relevant-prs-help"
-                  disabled={!settings}
-                  checked={settings?.relevant_prs_only ?? true}
-                  onChange={(e) => settings && setSettings({ ...settings, relevant_prs_only: e.target.checked })}
-                />{" "}
-                Only relevant pull requests
-              </label>
-            </div>
-            <p id="relevant-prs-help" className="muted">
-              Pull request lists show only those you opened, reviewed, were asked to review or commented on, and those
-              whose branch is checked out in a working tree on this computer. "Show all" in a list shows the rest.
-            </p>
             {isRemote ? (
               <PhoneNotifications />
             ) : (

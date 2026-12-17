@@ -42,3 +42,8 @@ pub fn dependabot_prs_key(id: &str) -> String {
 pub fn dependabot_overrides_key(id: &str) -> String {
     format!("project_dependabot_overrides:{id}")
 }
+
+/// The settings key of a project's per-folder choice of which pull requests to show: a JSON map from folder path to `PrVisibility`.
+pub fn pr_visibility_key(id: &str) -> String {
+    format!("project_pr_visibility:{id}")
+}

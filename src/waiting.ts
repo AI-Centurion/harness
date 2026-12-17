@@ -1,5 +1,5 @@
 // What a project's red count in the sidebar counts, and what a click on the project opens.
-import { type Project, type PullRequest, type QueueItem, type Repo, type Row, type Session, showsDependabot, type View } from "./util";
+import { prVisibility, type Project, type PullRequest, type QueueItem, type Repo, type Row, type Session, showsDependabot, type View } from "./util";
 
 // What waits on the user in one project: each question as the view or queue item id that opens it, each pull request
 // ready to merge as the view that opens it, and whether an agent has stopped until the user acts (the count pulses).
@@ -35,8 +35,9 @@ function listUnaskedClarifies(p: Project, queue: QueueItem[], asking: QueueItem[
 }
 
 // The pull requests in folder `cwd` that are ready to merge and concern the user, as the views that open them. As
-// SessionPanel's `relevant`, less "commented on", which the sweep does not fetch.
+// SessionPanel's `relevant`, less "commented on", which the sweep does not fetch. None for a repository set to show none.
 function listReadyPrViews(p: Project, cwd: string, { list, trees }: FolderPrs): View[] {
+  if (prVisibility(p, cwd) === "none") return [];
   const involved = (pr: PullRequest) => pr.involved !== false || (showsDependabot(p, cwd) && !!pr.dependabot) || trees.some((w) => w.branch === pr.headRefName);
   return list.filter((pr) => involved(pr) && pr.readyToMerge).map((pr): View => ({ session: "project", pr: pr.number, cwd }));
 }

@@ -11,6 +11,11 @@
   font-weight: 600;
 }
 
+/* A section heading after other controls, in the project settings dialog. */
+#pr-visibility-title {
+  margin-top: 12px;
+}
+
 /* One spacing scale: 4px from a heading or control to its help, 12px between controls. */
 .settings p {
   margin: 4px 0 0;

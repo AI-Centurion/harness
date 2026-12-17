@@ -22,6 +22,8 @@ export type Project = {
   dependabot_prs: boolean;
   // Folder paths whose own choice overrides `dependabot_prs` for that repository.
   dependabot_overrides: Record<string, boolean>;
+  // Which of each repository's pull requests its list shows, by folder path; a folder not in it shows the relevant ones.
+  pr_visibility: Record<string, PrVisibility>;
   // Its estimated percent of its Claude account's 5-hour and weekly limits; null when it has used none.
   usage: [number, number] | null;
   // Items waiting in its queue: triaging or queued.
@@ -44,6 +46,13 @@ export type Account = { name: string; kind: AccountKind };
 
 // Whether Dependabot's pull requests in the repository at `cwd` count: that folder's override, else the project's switch.
 export const showsDependabot = (p: Project, cwd: string) => p.dependabot_overrides[cwd] ?? p.dependabot_prs;
+
+// Which of a repository's pull requests a project lists: the ones that concern the user (with "Show all" for the rest),
+// none of them, or all of them. Only relevant ones count as ready to merge, and none in a repository set to "none".
+export type PrVisibility = "relevant" | "none" | "all";
+
+// The choice for the repository at `cwd`; "relevant" when the project has none for it.
+export const prVisibility = (p: Project, cwd: string): PrVisibility => p.pr_visibility[cwd] ?? "relevant";
 
 // A folder added to a project, with the tmux session an older version of the app last started in it (it may have ended).
 export type Folder = { path: string; tmux_session: string | null };

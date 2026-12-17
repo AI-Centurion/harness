@@ -82,7 +82,7 @@ test("a session row's pull requests follow the project's Dependabot switch for i
   });
   backend({ pull_requests: () => [pr(1, true), pr(2, false)] });
   const rows: Row[] = [{ key: "a", session: session(), tmux: null, cwds: [cwd] }];
-  row({ selected: true, rows, view: { session: "a" }, worktreePrsOnly: true, project: project({ dependabot_overrides: { [cwd]: true } }) });
+  row({ selected: true, rows, view: { session: "a" }, project: project({ dependabot_overrides: { [cwd]: true } }) });
   await screen.findByText("#1 b1");
   expect(screen.queryByText("#2 b2")).toBeNull();
 });

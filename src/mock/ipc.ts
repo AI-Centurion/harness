@@ -50,7 +50,6 @@ function streamTerminal(output: Channel<ArrayBuffer>) {
 const settings = {
   rules: "",
   model: "opus",
-  relevant_prs_only: false,
   folders_location: "/Users/me/workspace",
   notify_mac: true,
   auto_update: true,

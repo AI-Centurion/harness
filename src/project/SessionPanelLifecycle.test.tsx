@@ -61,7 +61,7 @@ test("an answer that comes after the panel closed still updates the cache", asyn
 
 test("Show all keeps the marks' column when a row has a mark", async () => {
   backend({ pull_requests: () => [pr(1, { checks: { state: "passed", failing: [] } }), pr(2, { involved: false })] });
-  panel({ worktreePrsOnly: true });
+  panel();
   await screen.findByText("#1 b1");
   expect(screen.getByText("Show all").closest("button")!.querySelector("span.mark")).toBeTruthy();
 });

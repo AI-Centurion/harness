@@ -38,6 +38,17 @@ test("Dependabot's pull requests count where the project or folder shows them", 
   expect(countOf("Gamma")).toBeNull();
 });
 
+test("a repository set to show none counts none of its pull requests, and one set to show all counts only relevant ones", async () => {
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta", { pr_visibility: { "/p2": "none" } }), project("p3", "Gamma", { pr_visibility: { "/p3": "all" } })],
+    swept: { "/p2": [pr(1)], "/p3": [pr(1), pr(2, { involved: false })] },
+  });
+  select("p1");
+  render(<App />);
+  await settle("Gamma", () => expect(countOf("Gamma")?.text).toBe("1"));
+  expect(countOf("Beta")).toBeNull();
+});
+
 test("a pull request in a folder several projects share counts only where a queue item is on it", async () => {
   const shared = { project_contexts: [{ path: "/shared", tmux_session: null }] };
   serve({

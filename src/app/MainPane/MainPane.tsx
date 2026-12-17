@@ -28,7 +28,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
@@ -61,6 +61,7 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
   // The ids of projects with a command running, and the command; their controls are disabled until it ends.
   busyProjects: ReadonlyMap<string, string>;
   setAccount: (p: Project, account: string) => Promise<void>;
+  setPrVisibility: (p: Project, visibility: Project["pr_visibility"]) => Promise<void>;
   setDependabotPrs: (p: Project, on: boolean, overrides: Record<string, boolean>) => Promise<void>;
   metricsShown: boolean;
   beforeMetrics: Q["beforeMetrics"];
@@ -316,6 +317,7 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
             project={dialogProject}
             busy={busyProjects.has(dialogProject.id)}
             onAccount={(account) => setAccount(dialogProject, account)}
+            onPrVisibility={(visibility) => setPrVisibility(dialogProject, visibility)}
             onDependabotPrs={(on, overrides) => setDependabotPrs(dialogProject, on, overrides)}
             onClose={closeDialog}
           />

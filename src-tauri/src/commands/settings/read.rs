@@ -5,12 +5,11 @@ use super::*;
 pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
     let (ram_gb, free_disk_gb) = read_cached_sizes(c)?;
     let (agents_at_once, working_trees_total) = read_pool_sizes(c)?;
-    let (relevant_prs_only, notify_mac, auto_update, automatic) = read_switches(c)?;
+    let (notify_mac, auto_update, automatic) = read_switches(c)?;
     let (rules, model, permission_mode, agent_mode) = read_agent_options(c)?;
     Ok(Settings {
         rules,
         model,
-        relevant_prs_only,
         folders_location: folders_location(c)?,
         notify_mac,
         auto_update,
@@ -48,10 +47,9 @@ pub(super) fn read_pool_sizes(c: &Connection) -> Result<(usize, usize), String> 
     Ok((queue::agents_at_once(c)?, queue::pool_size(c)?))
 }
 
-/// The on and off settings: relevant pull requests only, Mac notifications, automatic updates and Automatic.
-pub(super) fn read_switches(c: &Connection) -> Result<(bool, bool, bool, bool), String> {
+/// The on and off settings: Mac notifications, automatic updates and Automatic.
+pub(super) fn read_switches(c: &Connection) -> Result<(bool, bool, bool), String> {
     Ok((
-        read_bool_setting(c, "relevant_prs_only", true)?,
         read_bool_setting(c, notify::MAC, true)?,
         read_bool_setting(c, update::AUTO, false)?,
         read_bool_setting(c, db::AUTOMATIC, true)?,

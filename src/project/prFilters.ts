@@ -1,3 +1,4 @@
+import { type PrVisibility } from "../util";
 import { type FolderPr } from "./folderPr";
 import { formatBranchKey } from "./nestPrs";
 import { type FolderRepo } from "./types";
@@ -15,10 +16,13 @@ export function makeRelevanceTest(repoList: FolderRepo[], commented: Record<stri
     p.involved !== false || (dependabotPrs(p.cwd) && !!p.dependabot) || isCommentedOn(commented, p) || trees.includes(formatBranchKey(p.cwd, p.headRefName));
 }
 
-// With the option on, only pull requests I am involved in, plus the open one, until "Show all" appends the others;
-// unfiltered until a repository loads. The Branches group still uses the full list.
-export function filterPrs(prs: FolderPr[] | undefined, filtered: boolean, keep: (p: FolderPr) => boolean, all: boolean) {
-  const involvedPrs = prs && filtered ? prs.filter(keep) : prs;
-  const otherPrs = prs && involvedPrs ? prs.filter((p) => !involvedPrs.includes(p)) : [];
-  return all && involvedPrs ? [...involvedPrs, ...otherPrs] : involvedPrs;
+// Per repository's `mode`: none of a "none" repository's pull requests, all of an "all" one's, and of a "relevant" one's
+// only those `keep` passes until "Show all" (`all`) appends the others. Each repository shows its own until a repository
+// loads (`loaded`). The Branches group still uses the full list.
+export function filterPrs(prs: FolderPr[] | undefined, mode: (cwd: string) => PrVisibility, loaded: boolean, keep: (p: FolderPr) => boolean, all: boolean) {
+  if (!prs) return prs;
+  const listed = prs.filter((p) => mode(p.cwd) !== "none");
+  if (!loaded) return listed;
+  const shown = listed.filter((p) => mode(p.cwd) === "all" || keep(p));
+  return all ? [...shown, ...listed.filter((p) => !shown.includes(p))] : shown;
 }

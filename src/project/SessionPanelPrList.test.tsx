@@ -41,7 +41,8 @@ test("lists pull requests that share no file first, with each row's marks", asyn
       { folder: cwd, number: 1, head: "x", yes: false, reason: "no" },
     ],
   });
-  const { onView, onPrs } = panel({ cwds: [cwd] });
+  // Set to show all, so #6, which does not concern the user, is listed too.
+  const { onView, onPrs } = panel({ cwds: [cwd], project: { pr_visibility: { [cwd]: "all" } } });
   await screen.findByText("#2 b2");
   await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
   expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3", "#6 b6"]);

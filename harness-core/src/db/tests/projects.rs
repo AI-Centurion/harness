@@ -8,7 +8,7 @@ fn a_new_project_has_no_links_and_follows_the_app_wide_switches() {
     let want = Project { name: "q".into(), updated_at: got.updated_at.clone(), automatic: true, ..p };
     assert_eq!(got, want);
     assert_eq!((got.session_ids.len(), got.project_contexts.len(), got.files.len(), got.cloud_sessions.len()), (0, 0, 0, 0));
-    assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len(), got.queue), (None, false, true, 0, 0));
+    assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len(), got.pr_visibility.len(), got.queue), (None, false, true, 0, 0, 0));
 }
 
 #[test]
@@ -33,6 +33,7 @@ fn a_project_reads_its_links_in_order_and_its_settings() {
     set_setting(&conn, &production_key(&p.id), "1").unwrap();
     set_setting(&conn, &dependabot_prs_key(&p.id), "0").unwrap();
     set_setting(&conn, &dependabot_overrides_key(&p.id), "{\"/a\":true,\"/b\":false}").unwrap();
+    set_setting(&conn, &pr_visibility_key(&p.id), "{\"/a\":\"none\",\"/b\":\"all\"}").unwrap();
     for t in ["one", "two", "three"] {
         add_queue_item(&conn, &p.id, t, &[], "s", false).unwrap();
     }
@@ -48,6 +49,7 @@ fn a_project_reads_its_links_in_order_and_its_settings() {
     assert_eq!(got.cloud_sessions, [folder("/c2", Some("t2")), folder("/c1", Some("t1"))]);
     assert_eq!((got.account.as_deref(), got.account_kind, got.production, got.dependabot_prs, got.queue), (Some("work"), crate::accounts::Kind::Claude, true, false, 3));
     assert_eq!(got.dependabot_overrides, HashMap::from([("/a".to_string(), true), ("/b".to_string(), false)]));
+    assert_eq!(got.pr_visibility, HashMap::from([("/a".to_string(), PrVisibility::None), ("/b".to_string(), PrVisibility::All)]));
 }
 
 #[test]
@@ -67,8 +69,9 @@ fn a_project_reads_an_empty_account_or_unreadable_overrides_as_none() {
     set_setting(&conn, &production_key(&p.id), "yes").unwrap();
     set_setting(&conn, &dependabot_prs_key(&p.id), "1").unwrap();
     set_setting(&conn, &dependabot_overrides_key(&p.id), "x").unwrap();
+    set_setting(&conn, &pr_visibility_key(&p.id), "{\"/a\":\"some\"}").unwrap();
     let got = archive_project(&conn, &p.id).unwrap();
-    assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len()), (None, false, true, 0));
+    assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len(), got.pr_visibility.len()), (None, false, true, 0, 0));
 }
 
 #[test]

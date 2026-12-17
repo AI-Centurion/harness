@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type View, type Worker } from "../util";
+import { type PrVisibility, type View, type Worker } from "../util";
 import { PullIcon } from "../icons";
 import { Group } from "./Group";
 import { type FolderPr } from "./folderPr";
@@ -24,7 +24,8 @@ type PullRequestsGroupProps = {
   onWorker?: (id: number) => void;
   workers: Worker[];
   verdicts: Verdicts;
-  worktreePrsOnly: boolean;
+  // Which of the repository at a folder's pull requests the list shows.
+  prVisibility: (cwd: string) => PrVisibility;
   prs: FolderPr[] | undefined;
   prHere: SharedRowProps["prHere"];
   repoList: FolderRepo[];
@@ -45,11 +46,10 @@ export function PullRequestsGroup(props: PullRequestsGroupProps) {
     setPrsAll(false);
   }, [open]);
   const isOpen = makeOpenPrTest(props.view, props.rowKey);
-  const filtered = props.worktreePrsOnly && repoList.length > 0;
   // A pull request another project's queue item is on is listed there, unless it is the one open here.
   const prs = props.prs?.filter((p) => props.prHere(p.cwd, p) || isOpen(p));
-  const arranged = arrangePrs({ prs, filtered, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, workers });
   const loaded = repoList.length > 0;
+  const arranged = arrangePrs({ prs, mode: props.prVisibility, loaded, relevant, isOpen, all: prsAll, grouping, cwds: props.cwds, workers });
   return (
     // Always rendered, so collapsing it also hides a folder's error or the loading note.
     <Group
