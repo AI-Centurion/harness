@@ -1,7 +1,11 @@
 //! Starting, listing and stopping servers, on temporary folders and an in-memory database.
 
+use super::cli::{caller, parse, started_reply, MAX_NAME_CHARS};
 use super::*;
 use std::os::unix::fs::symlink;
+
+mod agent_owned;
+mod start_for_caller;
 
 /// A fresh folder for test `name`, standing in for the home folder.
 fn scratch(name: &str) -> PathBuf {
@@ -12,7 +16,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
-    Launch { name, url, command }
+    Launch { name, url, command, user_facing: true }
 }
 
 fn strings(a: &[&str]) -> Vec<String> {
@@ -47,7 +51,32 @@ fn a_launch_needs_a_plain_name_a_web_address_and_a_command() {
 #[test]
 fn the_command_needs_three_arguments() {
     assert_eq!(server_cli(&strings(&["a", "http://localhost"])).unwrap_err(), crate::usage("server"));
+    assert_eq!(server_cli(&strings(&["--user-facing", "a", "http://localhost"])).unwrap_err(), crate::usage("server"));
     assert!(server_cli(&strings(&["a/b", "http://localhost", "x"])).unwrap_err().contains("is no server name"));
+}
+
+#[test]
+fn the_user_facing_flag_may_come_anywhere() {
+    let fields = |a: &[&str]| parse(&strings(a)).map(|l| (l.name.to_string(), l.url.to_string(), l.command.to_string(), l.user_facing)).unwrap();
+    let expect = |user_facing| ("s".to_string(), "http://localhost".to_string(), "npm run dev".to_string(), user_facing);
+    assert_eq!(fields(&["s", "http://localhost", "npm run dev"]), expect(false));
+    for at in 0..=3 {
+        let mut args = vec!["s", "http://localhost", "npm run dev"];
+        args.insert(at, "--user-facing");
+        assert_eq!(fields(&args), expect(true), "{at}");
+    }
+}
+
+#[test]
+fn the_reply_names_the_process_and_says_how_long_the_server_lasts() {
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s" };
+    let shown = started_reply(&db::add_server(&conn, &new).unwrap());
+    assert!(shown.contains("as process 42") && shown.contains("until the user deletes it") && shown.ends_with("/f/s/server.log."), "{shown}");
+    (new.name, new.user_facing) = ("t", false);
+    let own = started_reply(&db::add_server(&conn, &new).unwrap());
+    assert!(own.contains("as process 42") && own.contains("it stops when you end") && own.contains("`kill -TERM -42`"), "{own}");
 }
 
 #[test]
@@ -56,9 +85,9 @@ fn the_caller_is_found_by_its_pane() {
     let p = db::create_project(&conn, "p").unwrap();
     let item = db::add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap();
     conn.execute("UPDATE queue_items SET worker_pane = '%7' WHERE id = ?1", [item.id]).unwrap();
-    assert_eq!(caller_project(&conn, Some("%7".into())).unwrap(), p.id);
-    assert!(caller_project(&conn, Some("%8".into())).unwrap_err().starts_with("This pane is not a Harness worker"));
-    assert!(caller_project(&conn, None).unwrap_err().starts_with("Not run by Harness"));
+    assert_eq!(caller(&conn, Some("%7".into())).unwrap(), (p.id, item.id));
+    assert!(caller(&conn, Some("%8".into())).unwrap_err().starts_with("This pane is not a Harness worker"));
+    assert!(caller(&conn, None).unwrap_err().starts_with("Not run by Harness"));
 }
 
 #[test]
@@ -136,7 +165,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let top = home.join("repo");
     repo(&top);
 
-    let first = start(&conn, &home, &p.id, &launch("site", "http://localhost:1", "pwd; cat index.html; exec sleep 30"), &top.join("web")).unwrap();
+    let first = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:1", "pwd; cat index.html; exec sleep 30"), &top.join("web")).unwrap();
     let folder = servers_root(&home).join(&p.id).join("site");
     assert_eq!((first.name.as_str(), first.url.as_str(), first.folder.as_str()), ("site", "http://localhost:1", folder.to_str().unwrap()));
     assert!(is_running(first.pid));
@@ -153,7 +182,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
 
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let second = start(&conn, &home, &p.id, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap();
+    let second = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap();
     assert!(!is_running(first.pid));
     assert!(is_running(second.pid));
     assert_eq!(db::all_servers(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [second.id]);
@@ -172,7 +201,7 @@ fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder()
     let p = db::create_project(&conn, "p").unwrap();
     let tree = home.join("tree");
     std::fs::create_dir_all(&tree).unwrap();
-    let server = start(&conn, &home, &p.id, &launch("quick", "http://localhost:3", "true"), &tree).unwrap();
+    let server = start(&conn, &home, &p.id, 1, &launch("quick", "http://localhost:3", "true"), &tree).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     while is_running(server.pid) && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(20));
@@ -189,7 +218,7 @@ fn a_server_that_cannot_start_leaves_no_folder_and_no_row() {
     let home = scratch("no-start");
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let e = start(&conn, &home, &p.id, &launch("s", "http://localhost", "true"), &home.join("missing")).unwrap_err();
+    let e = start(&conn, &home, &p.id, 1, &launch("s", "http://localhost", "true"), &home.join("missing")).unwrap_err();
     assert!(e.starts_with("Could not copy"), "{e}");
     assert!(!servers_root(&home).join(&p.id).join("s").exists());
     assert!(db::all_servers(&conn).unwrap().is_empty());
@@ -205,7 +234,7 @@ fn a_folder_left_without_a_row_is_replaced() {
     std::fs::create_dir_all(folder.join("tree/old")).unwrap();
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let server = start(&conn, &home, &p.id, &launch("s", "http://localhost", "true"), &plain).unwrap();
+    let server = start(&conn, &home, &p.id, 1, &launch("s", "http://localhost", "true"), &plain).unwrap();
     assert!(!folder.join("tree/old").exists());
     stop(&conn, &home, &server).unwrap();
     std::fs::remove_dir_all(&home).unwrap();
@@ -245,4 +274,22 @@ fn checking_a_process_that_is_no_server_leaves_it_for_its_own_wait() {
     }
     assert!(!is_running(child.id()));
     assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn only_user_facing_servers_are_listed_and_an_agents_own_stop_once_it_has_none() {
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let add = |name, item, user_facing| {
+        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing, pid: 0, folder: "/f" };
+        db::add_server(&conn, &new).unwrap().id
+    };
+    let shown = add("shown", 1, true);
+    let (live, ended) = (add("live", 1, false), add("ended", 2, false));
+    conn.execute("INSERT INTO servers (project_id, name, url, pid, folder, started_at, user_facing) VALUES (?1, 'old', 'http://x', 0, '/f', '', 0)", [&p.id]).unwrap();
+    let unowned = conn.last_insert_rowid();
+    assert_eq!(listed(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [shown]);
+    let to_stop = agent_servers_to_stop(&conn, |item| item == 1).unwrap();
+    assert_eq!(to_stop.iter().map(|s| s.id).collect::<Vec<_>>(), [ended, unowned]);
+    assert!(!to_stop.iter().any(|s| s.id == live));
 }
