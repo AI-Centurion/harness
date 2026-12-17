@@ -18,6 +18,27 @@ describe("links", () => {
     expect(loc.href).toBe("http://example.com/a");
   });
 
+  it("to localhost open at the host the phone page came from, keeping port, path, query and hash", async () => {
+    await t.invoke("open_url", { url: "http://localhost:4321/docs?a=1#top" });
+    expect(tab?.location.href).toBe("http://mac.tail.ts.net:4321/docs?a=1#top");
+  });
+
+  it("to 127.0.0.1 open at the host the phone page came from", async () => {
+    await t.invoke("open_url", { url: "http://127.0.0.1:8767" });
+    expect(tab?.location.href).toBe("http://mac.tail.ts.net:8767/");
+  });
+
+  it("to localhost open at that host in this tab when the new tab is blocked", async () => {
+    win.open.mockReturnValue(null);
+    await t.invoke("open_url", { url: "http://[::1]:3000/x" });
+    expect(loc.href).toBe("http://mac.tail.ts.net:3000/x");
+  });
+
+  it("to other hosts are left unchanged", async () => {
+    await t.invoke("open_url", { url: "https://example.com:8443/a?b=1" });
+    expect(tab?.location.href).toBe("https://example.com:8443/a?b=1");
+  });
+
   it("are refused unless http or https", async () => {
     await expect(t.invoke("open_url", { url: "file:///etc/passwd" })).rejects.toBe("not an http(s) link: file:///etc/passwd");
     expect(win.open).not.toHaveBeenCalled();
