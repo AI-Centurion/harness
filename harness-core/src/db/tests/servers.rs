@@ -8,7 +8,7 @@ fn add_server(conn: &Connection, project: &str, name: &str, url: &str, pid: u32,
 fn a_server_is_added_found_by_id_and_name_listed_and_deleted() {
     let conn = open(":memory:").unwrap();
     let (p, q) = (create_project(&conn, "p").unwrap(), create_project(&conn, "q").unwrap());
-    let a = add_server(&conn, &p.id, "site", "http://localhost:1", 11, "/f/a", Some("feature")).unwrap();
+    let a = add_server(&conn, &p.id, "site", "http://localhost:1", 11, "/f/a").unwrap();
     assert_eq!((a.project_id.as_str(), a.name.as_str(), a.url.as_str(), a.pid, a.folder.as_str(), a.running), (p.id.as_str(), "site", "http://localhost:1", 11, "/f/a", false));
     assert!(a.started_at.ends_with('Z'));
     assert_eq!((a.user_facing, a.item_id, a.branch.as_deref()), (true, Some(7), Some("feature")));
