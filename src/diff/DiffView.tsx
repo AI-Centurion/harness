@@ -17,7 +17,6 @@ export type DiffViewProps = {
   cwd: string;
   number: number;
   workers: QueueItem[];
-  production: boolean;
   multi: boolean;
   chat: ChatStarter;
   onMerged: () => void;

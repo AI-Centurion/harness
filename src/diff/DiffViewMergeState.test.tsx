@@ -66,42 +66,15 @@ test.each([
   expect(screen.getByText(why)).toBeTruthy();
 });
 
-test("a deklonk item blocks Merge and links to its item, with no Deklonk button", async () => {
+test("a code-quality item blocks Merge and links to its item", async () => {
   const opened = vi.fn();
   addEventListener(QUEUE_LINK_EVENT, opened);
   view({ workers: [worker(9, { deklonk: 12, state: "queued" } as Partial<QueueItem>)] });
   expect(((await screen.findByRole("button", { name: "Merge" })) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByText("Waiting for its deklonk ticket")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Deklonk" })).toBeNull();
+  expect(screen.getByText("Waiting for its code quality ticket")).toBeTruthy();
   fireEvent.click(button("Open #12"));
   expect((opened.mock.calls[0][0] as CustomEvent).detail).toBe(`${QUEUE_LINK}12`);
   removeEventListener(QUEUE_LINK_EVENT, opened);
-});
-
-test("Deklonk adds a deklonk item and says so", async () => {
-  backend({ add_finishing_item: () => "added" });
-  view();
-  fireEvent.click(await screen.findByRole("button", { name: "Deklonk" }));
-  expect(await screen.findByText("Started a deklonk worker.")).toBeTruthy();
-  expect(calls("add_finishing_item")).toEqual([{ cwd: "/src/widgets", kind: "deklonk", number: 5, title: "Add things", branch: "feat-x", note: "", manual: true }]);
-});
-
-test("Deklonk says when the item exists already, and shows a failure", async () => {
-  backend({ add_finishing_item: () => "skipped" });
-  const { unmount } = view();
-  fireEvent.click(await screen.findByRole("button", { name: "Deklonk" }));
-  expect(await screen.findByText("This pull request already has a deklonk item.")).toBeTruthy();
-  unmount();
-  backend({ add_finishing_item: fail("queue is locked") });
-  view();
-  fireEvent.click(await screen.findByRole("button", { name: "Deklonk" }));
-  expect(await screen.findByText("queue is locked")).toBeTruthy();
-});
-
-test("no Deklonk button for a production project", async () => {
-  view({ production: true });
-  await screen.findByRole("button", { name: "Merge" });
-  expect(screen.queryByRole("button", { name: "Deklonk" })).toBeNull();
 });
 
 test("Ready for review marks a draft ready and reloads, showing a failure", async () => {

@@ -390,4 +390,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The body size in bytes of each Messages request the proxy relays (db/prompt_sizes.rs), as it came in and as
     // it was sent on after trimming. The proxy cannot tell which project a request is for, so there is none.
     "CREATE TABLE prompt_sizes (at TEXT NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL);",
+    // Whether the item's project was in Production when the item was added (db/queue_add.rs `PRODUCTION_NOW`): its pull
+    // request shows the Code quality menu only when it was not. Items added before stay NULL, made outside Production.
+    // And each press of a step of a pull request's Code quality menu (db/quality.rs), in the folder `gh` reads it in.
+    "ALTER TABLE queue_items ADD COLUMN production INTEGER;
+    CREATE TABLE code_quality_presses (folder TEXT NOT NULL, number INTEGER NOT NULL, step TEXT NOT NULL, pressed_at TEXT NOT NULL);",
 ];

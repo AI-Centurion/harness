@@ -110,6 +110,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   kind: null,
   merged_prs: [],
   deklonk: null,
+  production: null,
   archived_at: null,
   deleted: false,
   mode: null,

@@ -30,9 +30,9 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     let mut items = with_db(&db, db::all_queue_items)?;
     fill_overlaps(app, &mut items);
     mark_force_starting(&mut items);
-    let deklonks: Vec<(i64, i64)> = items.iter().filter(|i| i.kind.as_deref() == Some("deklonk")).filter_map(|i| Some((i.parent_id?, i.id))).collect();
+    let quality: Vec<(i64, i64)> = items.iter().filter(|i| is_code_quality(i.kind.as_deref())).filter_map(|i| Some((i.parent_id?, i.id))).collect();
     for item in &mut items {
-        item.deklonk = deklonks.iter().find(|(parent, _)| *parent == item.id).map(|(_, id)| *id);
+        item.deklonk = quality.iter().find(|(parent, _)| *parent == item.id).map(|(_, id)| *id);
     }
     if !items.iter().any(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
         return Ok(items);

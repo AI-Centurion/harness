@@ -84,8 +84,8 @@
 }
 
 /* Fable's work: an item a Fable conversation added, or a pull request the judge lets merge by itself. */
-/* App.tsx DeklonkMark: the deklonk item a pull request waits for, as a link to it. */
-.deklonk-mark {
+/* QualityMark: the code-quality item a pull request waits for, as a link to it. */
+.quality-mark {
   margin-right: 4px;
   font-size: 11px;
   color: var(--muted);

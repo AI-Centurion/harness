@@ -58,7 +58,7 @@ export const prd = (over: Record<string, unknown> = {}) => ({
 export const file = (over: Record<string, unknown> = {}) => ({ path: "a.txt", from: "a.txt", status: "", binary: false, add: 1, del: 2, lines: [], left: 0, ...over });
 
 export const worker = (id: number, over: Partial<QueueItem> = {}) =>
-  ({ id, text: `item ${id}`, description: null, state: "working", branch: "feat-x", worker_pane: `%${id}`, step: null, agent_working: false, deklonk: null, kind: null, merged_prs: [], ...over }) as unknown as QueueItem;
+  ({ id, text: `item ${id}`, description: null, state: "working", branch: "feat-x", worker_pane: `%${id}`, step: null, agent_working: false, deklonk: null, production: null, kind: null, merged_prs: [], ...over }) as unknown as QueueItem;
 
 export let on: { onMerged: Mock<() => void>; onOpenPr: Mock<(number: number) => void>; onSent: Mock<() => void>; onWorker: Mock<(id: number) => void> };
 
@@ -67,7 +67,7 @@ export let chat: { error: string | null; onOpen: Mock<() => void>; onStart: Mock
 export function view(props: Props = {}) {
   on = { onMerged: vi.fn(), onOpenPr: vi.fn(), onSent: vi.fn(), onWorker: vi.fn() };
   chat = { error: null, onOpen: vi.fn(), onStart: vi.fn(async () => true) };
-  return render(<DiffView project="p" name="widgets" cwd="/src/widgets" number={5} workers={[]} production={false} multi={false} chat={chat} {...on} {...props} />);
+  return render(<DiffView project="p" name="widgets" cwd="/src/widgets" number={5} workers={[]} multi={false} chat={chat} {...on} {...props} />);
 }
 
 export const button = (name: string | RegExp) => screen.getByRole("button", { name });

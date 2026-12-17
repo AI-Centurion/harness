@@ -74,6 +74,7 @@ export const worker = (wid: number, over: Partial<Worker> = {}): Worker =>
     step: null,
     waiting: null,
     deklonk: null,
+    production: null,
     kind: null,
     merged_prs: [],
     ...over,
