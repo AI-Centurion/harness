@@ -1,11 +1,14 @@
 import { type QueueItem } from "./queueTypes";
 import { agentStep, itemTitle } from "./queueItem";
 
-// The live deklonk item the pull request on `branch` waits for before it may merge: the one its ticket spawned
-// (queue.rs `list_all`), or one that cleans it (queue.rs `busy_branches`).
-export const deklonkOn = (workers: QueueItem[], branch: string) =>
+// The kinds of the items the Code quality menu adds, in its order (harness-core queue.rs `CODE_QUALITY`).
+export const CODE_QUALITY = ["tests", "split", "mutation", "clean", "deklonk"];
+
+// The live code-quality item the pull request on `branch` waits for before it may merge: the one its ticket spawned
+// (queue.rs `list_all`), or one that works on it (queue.rs `busy_branches`).
+export const qualityItemOn = (workers: QueueItem[], branch: string) =>
   workers.find((i) => i.branch === branch && i.deklonk)?.deklonk ??
-  workers.find((i) => i.kind === "deklonk" && i.merged_prs.some((p) => p.branch === branch))?.id ??
+  workers.find((i) => CODE_QUALITY.includes(i.kind ?? "") && i.merged_prs.some((p) => p.branch === branch))?.id ??
   null;
 
 // One row for each queue worker working on a pull request's branch: who (`item` is its item id) and `text`, what it is doing.

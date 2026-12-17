@@ -7,7 +7,7 @@ export { openLink, PR_LINK, PR_LINK_EVENT, QUEUE_LINK, QUEUE_LINK_EVENT } from "
 export { useSavedScroll } from "./util/useSavedScroll";
 export { useDraft } from "./util/useDraft";
 export { unreadKey } from "./util/unreadKey";
-export { deklonkOn, workOn } from "./util/branchWork";
+export { CODE_QUALITY, qualityItemOn, workOn } from "./util/branchWork";
 export { setWorktrees, worktreesOf } from "./util/worktrees";
 export { usePoll } from "./util/usePoll";
 export { collapsed, collapsedError, seedCollapsed, subscribeCollapsed, toggleCollapsed } from "./util/collapsed";

@@ -6,7 +6,7 @@ import { IdleActions } from "./IdleActions";
 import { MergeProgress } from "./MergeProgress";
 import { ConfirmMerge } from "./ConfirmMerge";
 
-export type MergeControlsProps = { pr: PullRequestDiff; flow: MergeFlow; deklonk: number | null; production: boolean; request: SendRequest; buttons: IdleButtons };
+export type MergeControlsProps = { pr: PullRequestDiff; flow: MergeFlow; quality: number | null; request: SendRequest; buttons: IdleButtons };
 
 export function MergeControls(props: MergeControlsProps) {
   const { pr, flow } = props;
