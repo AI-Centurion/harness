@@ -11,7 +11,7 @@ test("names the queue and adds an item from New item", () => {
   expect(aside.className).toBe("queue");
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Queue");
   const add = btn("New item");
-  expect(add.title).toBe("Add an item to the project's queue.");
+  expect(add.title).toMatch(/^Add an item to the project's queue\. \((⌘|Ctrl\+)N\)$/);
   fireEvent.click(add);
   expect(p.onNewItem).toHaveBeenCalledTimes(1);
 });
