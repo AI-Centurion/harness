@@ -1,7 +1,7 @@
 // Which project lists a pull request whose repository several projects hold.
 import { expect, test } from "vitest";
 import { makeItem, makePr, makeProject } from "./mock/fixtures";
-import { makePrHere } from "./prHere";
+import { makePrHere, type RepoOf } from "./prHere";
 import type { QueueItem } from "./util";
 
 const holding = (id: string, ...paths: string[]) => makeProject(id, id, { project_contexts: paths.map((path) => ({ path, tmux_session: null })) });
@@ -9,7 +9,7 @@ const holding = (id: string, ...paths: string[]) => makeProject(id, id, { projec
 const projects = [holding("a", "/shared"), holding("b", "/shared"), holding("c", "/elsewhere"), holding("d", "/clone")];
 const repos: Record<string, string> = { "/shared": "o/r", "/clone": "o/r", "/elsewhere": "o/other" };
 const pr = makePr(1, { headRefName: "fix", url: "https://github.com/O/R/pull/1" });
-const listedIn = (items: QueueItem[], cwd = "/shared", repoOf = (f: string) => repos[f]) => {
+const listedIn = (items: QueueItem[], cwd = "/shared", repoOf: RepoOf = (f) => repos[f]) => {
   const here = makePrHere(projects, items, repoOf);
   return ["a", "b", "c", "d"].filter((p) => here(p, cwd, pr));
 };

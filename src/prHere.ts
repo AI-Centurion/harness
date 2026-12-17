@@ -9,11 +9,18 @@ export type RepoOf = (folder: string) => string | undefined;
 // `owner/name`, lowercased, of a GitHub pull request URL; undefined for anything else.
 const urlRepo = (url: string | null | undefined) => url?.match(/github\.com\/([^/]+\/[^/]+)\/pull\//)?.[1].toLowerCase();
 
-// Whether queue item or conversation `item`, of a project with folders `folders`, is on pull request `pr` of repository
-// `repo` at folder `cwd`: the pull request it recorded, or its branch in a clone of that repository among its project's
-// folders. Clones of one repository count as one place; a folder whose repository is not known only as itself.
-function isOnPr(item: QueueItem, folders: string[], cwd: string, repo: string | undefined, pr: PullRequest, repoOf: RepoOf) {
-  const here = (folder: string | null | undefined) => !!folder && (folder === cwd || (!!repo && repoOf(folder) === repo));
+// Pull request `pr`, of GitHub repository `repo` when known, as seen from a folder; `here` tells whether another folder
+// is the same place: that folder, or a clone of the same repository. A folder whose repository is not known is only itself.
+type PrPlace = { pr: PullRequest; repo: string | undefined; here: (folder: string | null | undefined) => boolean };
+
+function placeOf(cwd: string, pr: PullRequest, repoOf: RepoOf): PrPlace {
+  const repo = repoOf(cwd) ?? urlRepo(pr.url);
+  return { pr, repo, here: (folder) => !!folder && (folder === cwd || (!!repo && repoOf(folder) === repo)) };
+}
+
+// Whether queue item or conversation `item`, of a project with folders `folders`, is on the pull request at `place`:
+// the pull request it recorded, or its branch in one of its project's folders there.
+function isOnPr(item: QueueItem, folders: string[], { pr, repo, here }: PrPlace) {
   const recorded = item.pr_number === pr.number && (here(item.pr_folder) || (!!repo && urlRepo(item.pr_url) === repo));
   return recorded || (item.branch === pr.headRefName && folders.some(here));
 }
@@ -24,8 +31,8 @@ function isOnPr(item: QueueItem, folders: string[], cwd: string, repo: string | 
 export function makePrHere(projects: Project[], items: QueueItem[], repoOf: RepoOf = () => undefined): PrHere {
   const folders = new Map(projects.map((p) => [p.id, p.project_contexts.map((f) => f.path)]));
   return (projectId, cwd, pr) => {
-    const repo = repoOf(cwd) ?? urlRepo(pr.url);
-    const owners = items.filter((i) => isOnPr(i, folders.get(i.project_id) ?? [], cwd, repo, pr, repoOf));
+    const place = placeOf(cwd, pr, repoOf);
+    const owners = items.filter((i) => isOnPr(i, folders.get(i.project_id) ?? [], place));
     return !owners.length || owners.some((i) => i.project_id === projectId);
   };
 }
