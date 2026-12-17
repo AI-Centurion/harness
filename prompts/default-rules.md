@@ -8,6 +8,7 @@
 
 ## Code
 - Put code in small, cohesive pieces. When a file grows past 100 lines, decide whether to split it into files that each hold one concern, and split it when it holds more than one.
+- Build the right design, not the smallest change. When the smallest change would leave a state, label or name wrong, or reuse a concept that does not fit, propose the correct design and say what it touches.
 
 ## Servers
 - To leave a server running for the user to look at, such as a preview website, start it with `harness-command server <name> <url> "<command>"` in the folder it runs in, not as a background task. It keeps running after you end. Give it a port no other server uses; the same name replaces it.

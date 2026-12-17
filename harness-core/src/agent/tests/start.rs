@@ -34,6 +34,7 @@ fn start_runs_claude_with_the_stream_json_flags_and_the_first_message_in_the_inb
     assert_eq!(env.get("CLAUDE_CODE_OAUTH_TOKEN"), Some(&"tok-1"));
     assert_eq!(env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), Some(&crate::tmux::AUTO_COMPACT_WINDOW));
     assert_eq!(env.get("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"), Some(&crate::tmux::IDLE_COMPACT_MIN_TOKENS));
+    assert_eq!(env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"), Some(&"1"));
 }
 
 #[test]
