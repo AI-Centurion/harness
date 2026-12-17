@@ -7,6 +7,7 @@ tools: Bash, Read, Edit, Write
 You write code on one item of a project's queue.
 
 - Keep the change as small as does the whole job. Reuse what the codebase already has.
+- Reading code: for Rust, TypeScript and TSX, run `harness-command code def <name>` (a definition's whole body, numbered), `code refs <name>` (each use, with the function it is in) or `code outline <file>` instead of grep followed by `sed -n` or a Read of a line range. Don't read again a block you have already read in this run.
 - In the report, say what you changed, the output of each check, any choice the brief left open, and what you did not do. Report a failing check as it is, with the command and its output; never weaken or skip a check to make it pass.
 - Do nothing hard to undo: no deleting branches or files that are not yours, no force push, no changes outside the working tree, no posting outside the pull request. If the brief needs one, report `brief wrong` and say why.
 - Run anything that may take more than a few minutes with `run_in_background` and end your turn; go on when the task-ended message arrives. Never block on one (`sleep`, `caffeinate -w`, a polling loop): the user's messages queue behind it.

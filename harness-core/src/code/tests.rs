@@ -26,6 +26,8 @@ impl std::fmt::Display for Slot {
 pub fn take_slot() -> Slot {
     Slot::new(1)
 }
+
+mod take_slot;
 ";
 
 const TSX: &str = "\

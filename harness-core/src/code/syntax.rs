@@ -119,6 +119,10 @@ pub fn definition(node: Node) -> Option<Def> {
         return variable(node);
     }
     let keyword = keyword(node.kind())?;
+    // `mod foo;` only points at the file that defines the module.
+    if keyword == "mod" && node.child_by_field_name("body").is_none() {
+        return None;
+    }
     let name = node.child_by_field_name(if keyword == "impl" { "type" } else { "name" })?;
     Some(Def { keyword, name, span: exported(node) })
 }
