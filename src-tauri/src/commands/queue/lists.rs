@@ -29,6 +29,23 @@ pub(crate) fn tickets_closed_today(db: State<Db>) -> Result<[i64; 24], String> {
     with_db(&db, db::finished_per_hour_today)
 }
 
+/// Work by day in project `project`, or in every project, for the global metrics pane: pull requests merged and their
+/// lines from GitHub, items finished, and prompt sizes (`harness_core::global_metrics`). GitHub is asked with the
+/// database let go.
+#[tauri::command]
+pub(crate) async fn global_metrics(app: AppHandle, project: Option<String>) -> Result<harness_core::global_metrics::GlobalMetrics, String> {
+    use harness_core::global_metrics::{by_day, merged_in, recorded, GlobalMetrics};
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let r = with_db(&db, |c| recorded(c, project.as_deref()))?;
+        let (merged, unread) = merged_in(&r.folders, git::merged_changes);
+        let days = with_db(&db, |c| by_day(&r, &merged, |a, b| db::days_between(c, a, b)))?;
+        Ok(GlobalMetrics { days, unread })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The archived items behind one figure of `project_metrics` (`db::metric_items`).
 #[tauri::command(async)]
 pub(crate) fn metric_items(db: State<Db>, project: String, filters: db::MetricFilters, figure: String) -> Result<Vec<db::Archived>, String> {

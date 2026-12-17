@@ -17,6 +17,7 @@ mod diff_parse;
 mod pr_files;
 mod branch_diff;
 mod pr_diff;
+mod merged_changes;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")

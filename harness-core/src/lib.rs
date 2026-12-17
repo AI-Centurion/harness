@@ -11,6 +11,7 @@ pub mod agent;
 pub mod cli;
 pub mod db;
 pub mod git;
+pub mod global_metrics;
 pub mod names;
 pub mod prompts;
 pub mod proxy;
