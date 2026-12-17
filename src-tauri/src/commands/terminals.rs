@@ -263,14 +263,27 @@ fn end_pane(app: &AppHandle, claude: &Path, pane: &str) -> Result<(), String> {
     tmux::kill_pane(pane)
 }
 
-/// Ends conversation `item`: archives it and closes its pane.
+/// Ends conversation `item`: records its end and usage, then archives it and closes its pane.
 pub(crate) fn end_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
-    let db = app.state::<Db>();
-    with_db(&db, |c| db::add_event(c, item.id, "action", Some("end")))?;
+    record_end(app, item)?;
+    archive_conversation(app, item)
+}
+
+/// Records conversation `item`'s end in its events, and the usage its agent spent.
+fn record_end(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
+    with_db(&app.state::<Db>(), |c| db::add_event(c, item.id, "action", Some("end")))?;
     queue::record_usage(app, item);
-    with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
+    Ok(())
+}
+
+/// Archives conversation `item`, deletes its worker files and closes its pane, then nudges the watcher.
+fn archive_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
+    with_db(&app.state::<Db>(), |c| db::archive_queue_item(c, item.id, false))?;
     queue::remove_worker_files(app, item.id);
-    item.worker_pane.as_deref().map_or(Ok(()), tmux::kill_pane)
+    let closed = item.worker_pane.as_deref().map_or(Ok(()), tmux::kill_pane);
+    // The watcher stops the servers the conversation started for itself.
+    queue::nudge();
+    closed
 }
 
 /// Brings an agent's tmux pane (`%<number>`) to the front of its session and returns the session's name, so the
@@ -427,15 +440,4 @@ pub(crate) fn cancel_secret(id: String) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::is_exit;
-
-    #[test]
-    fn only_a_bare_exit_ends_the_agent() {
-        assert!(is_exit("exit"));
-        assert!(is_exit(" exit\n"));
-        assert!(!is_exit("exit now"));
-        assert!(!is_exit("Exit"));
-        assert!(!is_exit(""));
-    }
-}
+mod tests;
