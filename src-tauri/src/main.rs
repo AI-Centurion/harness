@@ -9,6 +9,7 @@ mod commands;
 mod context_map;
 mod files;
 mod guest;
+mod merged_sync;
 mod notify;
 mod overnight;
 mod personas;
@@ -160,6 +161,7 @@ fn main() {
             queue::judge_prs(app.handle().clone());
             watch_usage(app.handle().clone());
             overnight::start(app.handle().clone());
+            merged_sync::start(app.handle().clone());
             notify::watch(app.handle().clone());
             secrets::start(app.handle().clone());
             if let (Some(project), Some(text)) = (talk_in, rules_talk) {

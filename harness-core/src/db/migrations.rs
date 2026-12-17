@@ -395,4 +395,11 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // And each press of a step of a pull request's Code quality menu (db/quality.rs), in the folder `gh` reads it in.
     "ALTER TABLE queue_items ADD COLUMN production INTEGER;
     CREATE TABLE code_quality_presses (folder TEXT NOT NULL, number INTEGER NOT NULL, step TEXT NOT NULL, pressed_at TEXT NOT NULL);",
+    // The pull requests merged into each GitHub repository of a project (db/merged_prs.rs), which merged_sync.rs
+    // copies from GitHub so the global metrics need not ask it: `repo` is `owner/name` in lower case, `merged_at` UTC,
+    // `lines` added plus deleted. `merged_pr_syncs` holds, per repository, the last UTC day a sync read up to, and the
+    // error of the last sync, which is NULL once one succeeds.
+    "CREATE TABLE merged_prs (url TEXT PRIMARY KEY, repo TEXT NOT NULL, merged_at TEXT NOT NULL, lines INTEGER NOT NULL);
+    CREATE INDEX merged_prs_repo ON merged_prs (repo);
+    CREATE TABLE merged_pr_syncs (repo TEXT PRIMARY KEY, synced_day TEXT, error TEXT);",
 ];

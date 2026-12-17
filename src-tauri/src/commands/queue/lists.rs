@@ -29,18 +29,17 @@ pub(crate) fn tickets_closed_today(db: State<Db>) -> Result<[i64; 24], String> {
     with_db(&db, db::finished_per_hour_today)
 }
 
-/// Work by day in project `project`, or in every project, for the global metrics pane: pull requests merged and their
-/// lines from GitHub, items finished, and prompt sizes (`harness_core::global_metrics`). GitHub is asked with the
-/// database let go.
+/// Work by day in project `project`, or in every project, for the global metrics pane, from the database alone: pull
+/// requests merged and their lines (copied by merged_sync.rs), items finished, and prompt sizes
+/// (`harness_core::global_metrics`). The folders' `origin` remotes are read with the database let go.
 #[tauri::command]
 pub(crate) async fn global_metrics(app: AppHandle, project: Option<String>) -> Result<harness_core::global_metrics::GlobalMetrics, String> {
-    use harness_core::global_metrics::{by_day, merged_in, recorded, GlobalMetrics};
+    use harness_core::global_metrics::{folders, metrics, recorded, repos_of};
     tauri::async_runtime::spawn_blocking(move || {
         let db = app.state::<Db>();
-        let r = with_db(&db, |c| recorded(c, project.as_deref()))?;
-        let (merged, unread) = merged_in(&r.folders, git::merged_changes);
-        let days = with_db(&db, |c| by_day(&r, &merged, |a, b| db::days_between(c, a, b)))?;
-        Ok(GlobalMetrics { days, unread })
+        let folders = with_db(&db, |c| folders(c, project.as_deref()))?;
+        let repos: Vec<String> = repos_of(&folders).into_keys().collect();
+        with_db(&db, |c| metrics(recorded(c, project.as_deref(), &repos)?, |a, b| db::days_between(c, a, b)))
     })
     .await
     .map_err(|e| e.to_string())?

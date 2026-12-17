@@ -38,6 +38,7 @@ mod account_usage;
 mod finished_hours;
 mod finished_days;
 mod prompt_sizes;
+mod merged_prs;
 mod quality;
 pub use projects::*;
 use migrations::*;
@@ -69,6 +70,7 @@ pub use account_usage::*;
 pub use finished_hours::*;
 pub use finished_days::*;
 pub use prompt_sizes::*;
+pub use merged_prs::*;
 pub use quality::*;
 use project_rows::*;
 

@@ -122,7 +122,12 @@ const DEFAULT_THRESHOLD = 95;
 // The percent of a usage window at which Automatic moves on from Claude account `name`, saved on blur or Enter.
 function SwitchAt({ name, label, percent, busy, run }: { name: string; label: string; percent: number; busy: boolean; run: Run }) {
   const [draft, setDraft] = useState(String(percent));
-  useEffect(() => setDraft(String(percent)), [percent]);
+  // A new saved percent replaces the draft in the same render, so no late effect can overwrite what is being typed.
+  const [shown, setShown] = useState(percent);
+  if (percent !== shown) {
+    setShown(percent);
+    setDraft(String(percent));
+  }
   function save() {
     const value = Math.min(100, Math.max(1, Number(draft)));
     const changed = draft.trim() !== "" && !Number.isNaN(value) && value !== percent;

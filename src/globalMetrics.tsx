@@ -7,8 +7,13 @@ import { DayLines, Timeline } from "./dayCharts";
 // One UTC day of work (harness_core::global_metrics::GlobalDay): pull requests merged and the lines they changed,
 // items finished, and how many prompts the proxy relayed and their average size in bytes before and after trimming.
 export type GlobalDay = { day: string; prs: number; lines: number; tickets: number; prompts: number; avg_prompt_bytes: number; avg_trimmed_prompt_bytes: number };
-// Every day from the first with any work to the last, and the folders GitHub could not be asked about.
-export type GlobalMetrics = { days: GlobalDay[]; unread: string[] };
+// Every day from the first with any work to the last, all from the database. Merged pull requests are copied from
+// GitHub in the background: `unread` names the repositories whose last copy failed, with why, and `importing` those
+// whose first copy has not finished.
+export type GlobalMetrics = { days: GlobalDay[]; unread: string[]; importing: string[] };
+
+// How often the pane asks again while a repository's first copy runs.
+const IMPORT_POLL_MS = 30_000;
 
 const num = (n: number) => n.toLocaleString();
 
@@ -28,12 +33,23 @@ export function GlobalMetricsPane({ projects, onClose }: { projects: Project[]; 
 
   useEffect(() => {
     let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      invoke<GlobalMetrics>("global_metrics", { project: project || null }).then(
+        (r) => {
+          if (!live) return;
+          setM(r);
+          setError(null);
+          if (r.importing.length) timer = setTimeout(load, IMPORT_POLL_MS);
+        },
+        (e) => live && setError(String(e)),
+      );
     setM(null);
-    invoke<GlobalMetrics>("global_metrics", { project: project || null }).then(
-      (r) => live && (setM(r), setError(null)),
-      (e) => live && setError(String(e)),
-    );
-    return () => void (live = false);
+    load();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [project]);
 
   const days = m?.days ?? [];
@@ -68,7 +84,8 @@ export function GlobalMetricsPane({ projects, onClose }: { projects: Project[]; 
           {error}
         </p>
       )}
-      {m && m.unread.length > 0 && <p className="muted">GitHub could not be asked about {m.unread.join("; ")}.</p>}
+      {m && m.importing.length > 0 && <p className="muted">Copying the last year of merged pull requests from GitHub for {m.importing.join(", ")}.</p>}
+      {m && m.unread.length > 0 && <p className="muted">The last copy of merged pull requests from GitHub failed for {m.unread.join("; ")}.</p>}
       {m && (
         <div className="metrics-grid">
           {bars("Pull requests merged per day", (d) => d.prs, 1)}
