@@ -8,6 +8,7 @@ compile_error!("Harness does not support Windows.");
 
 pub mod accounts;
 pub mod agent;
+pub mod check;
 pub mod cli;
 pub mod code;
 pub mod db;
@@ -107,6 +108,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "server <name> <url> \"<command>\"",
         about: "Copy this working tree and run <command> on the copy as a server for the user to look at at <url>, listed on the project's row until the user deletes it. Run it again with the same <name> to restart the server: the old one stops and is deleted, and a fresh copy of this working tree runs the new command.",
         run: |a| print(servers::server_cli(a)),
+    },
+    HarnessCommand {
+        name: "check",
+        usage: "check [--rust | --ui]",
+        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only.",
+        run: check::run_cli,
     },
     HarnessCommand {
         name: "worktree",
