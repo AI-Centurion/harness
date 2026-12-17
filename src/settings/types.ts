@@ -36,6 +36,8 @@ export type Settings = {
   agent_mode: string;
   // Saved at once by set_automatic, not with Save.
   automatic: boolean;
+  // Saved at once by set_trim_prompts, not with Save.
+  trim_prompts: boolean;
   default_rules: string;
   production_rules: string;
   personas: PersonaStore;

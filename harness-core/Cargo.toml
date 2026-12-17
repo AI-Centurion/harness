@@ -7,7 +7,8 @@ edition = "2021"
 # this package depends on is linked into harness-command.
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: the proxy (proxy.rs) writes a request back with its keys in the order Claude Code sent them.
+serde_json = { version = "1", features = ["preserve_order"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
@@ -15,3 +16,6 @@ libc = "0.2"
 ct-codecs = "1"
 # Typed Claude Code stream-json messages for agents run with `claude -p` (agent.rs); types only, no client.
 claude-codes = { version = "=2.1.346", default-features = false, features = ["types"] }
+# TLS for the prompt-trimming proxy (proxy.rs); the app already builds it for web-push. Vendored, as a Mac has no
+# OpenSSL library to link to.
+openssl = { version = "0.10", features = ["vendored"] }

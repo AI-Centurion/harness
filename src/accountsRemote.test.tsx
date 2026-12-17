@@ -17,6 +17,7 @@ test("the phone lists each account with its kind and pause, and offers no form",
   expect(await screen.findByText("(DeepSeek)")).toBeTruthy();
   expect(screen.getByText("(paused: Automatic skips it)")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add account" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Trim prompts" })).toBeTruthy();
 });
 
 test("the phone shows why the list is missing", async () => {

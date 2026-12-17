@@ -39,6 +39,7 @@ function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}
         permission_mode: "",
         agent_mode: "json",
         automatic: false,
+        trim_prompts: true,
         default_rules: "",
         production_rules: "",
         personas: { personas, newer },

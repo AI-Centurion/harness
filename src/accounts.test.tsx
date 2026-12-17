@@ -118,6 +118,32 @@ test("Automatic turns on and off from its box", async () => {
   expect(calls("set_automatic")).toEqual([{ on: false }]);
 });
 
+test("Trim prompts shows the saved switch and turns on and off from its box", async () => {
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+    if (cmd === "get_settings") return { automatic: true, trim_prompts: false };
+    return cmd.startsWith("list_") ? [] : null;
+  }) as typeof invoke);
+  render(<ClaudeAccounts />);
+  const box = (await screen.findByRole("checkbox", { name: "Trim prompts" })) as HTMLInputElement;
+  await waitFor(() => expect(box.disabled).toBe(false));
+  expect(box.checked).toBe(false);
+  expect(screen.getByText(/DeepSeek accounts and cloud sessions are never trimmed/)).toBeTruthy();
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(true));
+  expect(calls("set_trim_prompts")).toEqual([{ on: true }]);
+});
+
+test("Trim prompts cannot be changed until the settings load", async () => {
+  vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+    if (cmd === "get_settings") return new Promise(() => {});
+    return cmd.startsWith("list_") ? [] : null;
+  }) as typeof invoke);
+  render(<ClaudeAccounts />);
+  const box = (await screen.findByRole("checkbox", { name: "Trim prompts" })) as HTMLInputElement;
+  expect(box.disabled).toBe(true);
+  expect(box.checked).toBe(true);
+});
+
 test("Remove deletes the account, and the pause button pauses or resumes a Claude account", async () => {
   vi.mocked(invoke).mockImplementation((async (cmd: string) => {
     if (cmd === "list_claude_accounts") return [...ACCOUNTS, { name: "home", kind: "claude" }];

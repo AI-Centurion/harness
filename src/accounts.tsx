@@ -48,6 +48,37 @@ function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run:
   );
 }
 
+// The app-wide Trim prompts box and what it does.
+function TrimPromptsSwitch(props: { on: boolean | null; busy: boolean; run: Run; setOn: (on: boolean) => void }) {
+  const { on, busy, run, setOn } = props;
+  return (
+    <>
+      <div className="settings-row">
+        <label>
+          <input
+            type="checkbox"
+            aria-describedby="trim-prompts-help"
+            disabled={on === null || busy}
+            checked={on ?? true}
+            onChange={(e) => {
+              const next = e.target.checked;
+              run(() => invoke("set_trim_prompts", { on: next }).then(() => setOn(next)));
+            }}
+          />{" "}
+          Trim prompts
+        </label>
+      </div>
+      <p id="trim-prompts-help" className="muted">
+        Sessions on Claude accounts send their requests through Harness, which cuts what Claude Code adds to each one
+        that its agents do not use: the reminders of your email address and of commit attribution, Claude Code's memory
+        files, what session-start hooks print, the lists of agent types and skills, and the tools for sub-agents,
+        workflows and wake-ups. Switched off, running sessions send their next request whole; sessions started while it
+        is off go straight to Anthropic. DeepSeek accounts and cloud sessions are never trimmed.
+      </p>
+    </>
+  );
+}
+
 // The row's buttons while Remove waits for a yes.
 function ConfirmRemove({ account, busy, run, cancel }: { account: Account; busy: boolean; run: Run; cancel: () => void }) {
   return (
@@ -238,9 +269,21 @@ function ClaudeAccounts() {
     );
   const threshold = (name: string) => thresholds[name] ?? DEFAULT_THRESHOLD;
   useEffect(() => void reload(), []);
-  useEffect(() => void invoke<Settings>("get_settings").then((s) => setAutomatic(s.automatic), (e) => setError(String(e))), []);
+  const [trimPrompts, setTrimPrompts] = useState<boolean | null>(null);
+  useEffect(
+    () =>
+      void invoke<Settings>("get_settings").then(
+        (s) => {
+          setAutomatic(s.automatic);
+          setTrimPrompts(s.trim_prompts);
+        },
+        (e) => setError(String(e)),
+      ),
+    [],
+  );
 
   const automaticSwitch = <AutomaticSwitch automatic={automatic} busy={busy} run={run} setAutomatic={setAutomatic} />;
+  const trimSwitch = <TrimPromptsSwitch on={trimPrompts} busy={busy} run={run} setOn={setTrimPrompts} />;
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -268,6 +311,7 @@ function ClaudeAccounts() {
             </li>
           ))}
         </ul>
+        {trimSwitch}
         {error && <p className="error">{error}</p>}
         <p className="muted">For security reasons, you can only add or remove accounts in Harness on your Mac.</p>
       </div>
@@ -297,6 +341,7 @@ function ClaudeAccounts() {
         ))}
       </ul>
       <AddAccount busy={busy} run={run} />
+      {trimSwitch}
       {error && <p className="error">{error}</p>}
     </div>
   );

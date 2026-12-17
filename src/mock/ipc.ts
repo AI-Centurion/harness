@@ -72,6 +72,7 @@ const settings = {
   permission_mode: "",
   agent_mode: "terminal",
   automatic: true,
+  trim_prompts: true,
   default_rules: "",
   production_rules: "",
   personas: { personas: [], newer: {} },
