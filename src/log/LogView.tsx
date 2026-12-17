@@ -285,11 +285,13 @@ export function LogView({
     setSending(true);
     setSendError(null);
     try {
+      // Just `exit` ends the agent, so a prompt or a cold start does not hold it back.
+      const exiting = text.trim() === "exit" && !pictures.images.length;
       // Typed text and Enter would answer the prompt instead.
-      if (agent.asked) setSendError(`Not sent: ${who} is waiting for an answer to the question above. Answer it, then send again. Your text is kept.`);
-      else if (await invoke<boolean>("pane_prompting", { pane }))
+      if (!exiting && agent.asked) setSendError(`Not sent: ${who} is waiting for an answer to the question above. Answer it, then send again. Your text is kept.`);
+      else if (!exiting && (await invoke<boolean>("pane_prompting", { pane })))
         setSendError(`Not sent: ${who} is asking a question or for permission in its terminal. Answer it there, then send again. Your text is kept.`);
-      else if (await confirmCold(pane)) {
+      else if (exiting || (await confirmCold(pane))) {
         await invoke("send_to_pane", { pane, text: withImages(text, pictures.images) });
         setText("");
         setStopped(null);
