@@ -4,6 +4,7 @@ use super::cli::{caller, parse, started_reply, MAX_NAME_CHARS};
 use super::*;
 use std::os::unix::fs::symlink;
 
+mod agent_owned;
 mod start_for_caller;
 
 /// A fresh folder for test `name`, standing in for the home folder.
