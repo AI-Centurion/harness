@@ -3,8 +3,8 @@
 use super::*;
 
 /// The `--settings` JSON that makes `command_binary` the status line, the rate-limit hook, the hook of every other failed
-/// turn, the hook of every turn's end and the hook of every compaction's start, writing into `dir`, and lets sandboxed commands reach the secrets socket and
-/// write where builds write (`writable_paths`).
+/// turn, the hook of every turn's end and the hook of every compaction's start, writing into `dir`, and lets sandboxed
+/// commands reach the secrets socket and write where builds write (`writable_paths`).
 pub fn settings(dir: &Path) -> Result<String, String> {
     let exe = crate::command_binary(std::env::current_exe().map_err(|e| e.to_string())?);
     let run = |what: &str| {
