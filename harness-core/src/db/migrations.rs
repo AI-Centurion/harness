@@ -402,4 +402,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     "CREATE TABLE merged_prs (url TEXT PRIMARY KEY, repo TEXT NOT NULL, merged_at TEXT NOT NULL, lines INTEGER NOT NULL);
     CREATE INDEX merged_prs_repo ON merged_prs (repo);
     CREATE TABLE merged_pr_syncs (repo TEXT PRIMARY KEY, synced_day TEXT, error TEXT);",
+    // The branch of the working tree each server was started from (servers.rs `branch_of`), which titles it in the
+    // project's server list. NULL for servers started before, or from a folder in no git working tree.
+    "ALTER TABLE servers ADD COLUMN branch TEXT;",
 ];

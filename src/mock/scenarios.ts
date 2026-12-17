@@ -47,7 +47,10 @@ const projects: Project[] = [
     production: true,
     queue: 4,
     usage: [12, 30],
-    servers: [makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767"), makeServer(2, "harness", "docs", "http://localhost:4321/", { running: false })],
+    servers: [
+      makeServer(1, "harness", "mock-preview", "http://127.0.0.1:8767", { branch: "server-list-branch-titles" }),
+      makeServer(2, "harness", "docs", "http://localhost:4321/", { branch: "docs-redesign", running: false }),
+    ],
   }),
   makeProject("site", "Marketing site with a name long enough to need an ellipsis in the sidebar", {
     project_contexts: [{ path: SITE, tmux_session: null }],

@@ -129,6 +129,20 @@ fn a_copy_of_a_folder_that_is_not_there_fails() {
 }
 
 #[test]
+fn a_server_is_titled_by_its_trees_branch_or_its_commit_when_detached() {
+    let home = scratch("branch");
+    let top = home.join("repo");
+    repo(&top);
+    crate::git::run("git", &top, &["checkout", "-qb", "feature"]).unwrap();
+    assert_eq!(branch_of(&top.join("web")).as_deref(), Some("feature"));
+    crate::git::run("git", &top, &["checkout", "-q", "--detach"]).unwrap();
+    let short = crate::git::run("git", &top, &["rev-parse", "--short", "HEAD"]).unwrap();
+    assert_eq!(branch_of(&top), Some(short.trim().to_string()));
+    assert_eq!(branch_of(&home), None);
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
 fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replaces_it() {
     let home = scratch("start");
     let conn = db::open(":memory:").unwrap();
@@ -140,6 +154,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let folder = servers_root(&home).join(&p.id).join("site");
     assert_eq!((first.name.as_str(), first.url.as_str(), first.folder.as_str()), ("site", "http://localhost:1", folder.to_str().unwrap()));
     assert!(is_running(first.pid));
+    assert!(first.branch.is_some());
     assert!(!folder.join("tree/.git").exists());
     // The working tree can go; the server's copy stays.
     std::fs::remove_dir_all(&top).unwrap();
@@ -156,6 +171,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let second = start(&conn, &home, &p.id, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap();
     assert!(!is_running(first.pid));
     assert!(is_running(second.pid));
+    assert_eq!(second.branch, None);
     assert_eq!(db::all_servers(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [second.id]);
 
     stop(&conn, &home, &second).unwrap();

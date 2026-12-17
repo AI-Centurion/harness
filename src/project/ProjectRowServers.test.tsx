@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { makeServer } from "../mock/fixtures";
 import { project, row } from "./ProjectRow.helpers";
 
-const SERVERS = [makeServer(1, "p", "site", "http://127.0.0.1:8767"), makeServer(2, "p", "docs", "http://localhost:4321/", { running: false })];
+const SERVERS = [makeServer(1, "p", "site", "http://127.0.0.1:8767", { branch: "landing-page" }), makeServer(2, "p", "docs", "http://localhost:4321/", { running: false })];
 const button = () => screen.queryByRole("button", { name: /servers? of Proj$/ });
 const list = () => screen.queryByRole("dialog", { name: "Servers of Proj" });
 const open = (servers = SERVERS, over = {}) => {
@@ -28,7 +28,7 @@ test("the server button counts the project's servers and opens their list, the f
   expect(b.getAttribute("aria-expanded")).toBe("true");
   const rows = [...list()!.querySelectorAll("li")].map((li) => [li.querySelector(".server-name")!.textContent, li.querySelector(".server-url")!.textContent]);
   expect(rows).toEqual([
-    ["site", "http://127.0.0.1:8767"],
+    ["landing-page", "http://127.0.0.1:8767"],
     ["docs", "stopped"],
   ]);
   expect(document.activeElement).toBe(list()!.querySelector("button.server"));
@@ -39,10 +39,23 @@ test("one server is counted as one", () => {
   expect(button()!.title).toBe("1 server left running");
 });
 
+test("a server is titled by its branch, with its name in the hover text, or by its name when it has no branch", () => {
+  open();
+  const [site, docs] = list()!.querySelectorAll<HTMLButtonElement>("button.server");
+  expect([site.querySelector(".server-name")!.textContent, site.title]).toEqual(["landing-page", "Open http://127.0.0.1:8767 (server site)"]);
+  expect([docs.querySelector(".server-name")!.textContent, docs.title]).toEqual(["docs", "Its process has ended"]);
+  expect(screen.getByRole("button", { name: "Delete landing-page" })).toBeTruthy();
+});
+
+test("a server's hover text leaves out its name when its branch has the same one", () => {
+  open([makeServer(1, "p", "site", "http://127.0.0.1:8767", { branch: "site" })]);
+  expect(list()!.querySelector<HTMLButtonElement>("button.server")!.title).toBe("Open http://127.0.0.1:8767");
+});
+
 test("a running server opens in the browser; a stopped one cannot be opened", () => {
   open();
   const [site, docs] = list()!.querySelectorAll<HTMLButtonElement>("button.server");
-  expect([site.title, site.disabled]).toEqual(["Open http://127.0.0.1:8767", false]);
+  expect([site.title, site.disabled]).toEqual(["Open http://127.0.0.1:8767 (server site)", false]);
   expect([docs.title, docs.disabled]).toEqual(["Its process has ended", true]);
   fireEvent.click(site);
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_url").map(([, a]) => a)).toEqual([{ url: "http://127.0.0.1:8767" }]);

@@ -2,6 +2,7 @@ import { useRef, useState, type RefObject } from "react";
 import { openLink, plural, type Server } from "../util";
 import { ServerIcon, TrashIcon } from "../icons";
 import { MenuBackdrop } from "./MenuBackdrop";
+import { serverLabel, serverTitle } from "./serverLabel";
 import { useSidebarPopup } from "./useSidebarPopup";
 
 // The server icon and count on a project's heading, for the servers its agents left running (`harness server`). A click
@@ -76,11 +77,11 @@ function ServerList({
         <ul>
           {servers.map((s) => (
             <li key={s.id}>
-              <button className="server" disabled={!s.running} title={s.running ? `Open ${s.url}` : "Its process has ended"} onClick={() => openLink(s.url, true)}>
-                <span className="server-name">{s.name}</span>
+              <button className="server" disabled={!s.running} title={serverTitle(s)} onClick={() => openLink(s.url, true)}>
+                <span className="server-name">{serverLabel(s)}</span>
                 <span className="server-url">{s.running ? s.url : "stopped"}</span>
               </button>
-              <button className="remove" aria-label={`Delete ${s.name}`} title="Stop this server and delete its folder" onClick={() => onStop(s.id)}>
+              <button className="remove" aria-label={`Delete ${serverLabel(s)}`} title="Stop this server and delete its folder" onClick={() => onStop(s.id)}>
                 <TrashIcon />
               </button>
             </li>

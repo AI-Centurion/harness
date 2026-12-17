@@ -38,6 +38,7 @@ export const makeServer = (id: number, project: string, name: string, url: strin
   url,
   pid: 1000 + id,
   folder: `/Users/me/harness-harness/servers/${project}/${name}`,
+  branch: null,
   started_at: "2026-12-01T11:00:00Z",
   running: true,
   ...over,

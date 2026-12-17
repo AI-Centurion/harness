@@ -98,7 +98,17 @@ pub fn start(conn: &Connection, home: &Path, project: &str, launch: &Launch, cwd
     std::fs::create_dir_all(&folder).map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
     let started = copy_and_spawn(home, &folder, launch.command, cwd);
     let pid = started.inspect_err(|_| _ = std::fs::remove_dir_all(&folder))?;
-    db::add_server(conn, project, launch.name, launch.url, pid, &folder.to_string_lossy())
+    db::add_server(conn, project, launch.name, launch.url, pid, &folder.to_string_lossy(), branch_of(cwd).as_deref())
+}
+
+/// The branch checked out in the git working tree `cwd` is in, or its short commit hash on a detached HEAD; None when
+/// `cwd` is in no working tree or it has no commit.
+fn branch_of(cwd: &Path) -> Option<String> {
+    let git = |args: &[&str]| crate::git::run("git", cwd, args).ok().map(|out| out.trim().to_string());
+    match git(&["rev-parse", "--abbrev-ref", "HEAD"])? {
+        head if head == "HEAD" => git(&["rev-parse", "--short", "HEAD"]),
+        branch => Some(branch),
+    }
 }
 
 /// Copies the working tree `cwd` is in to `folder`/tree (`copy_tree`) and starts `command` in the copy's folder that
