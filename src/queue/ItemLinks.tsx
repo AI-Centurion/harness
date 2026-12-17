@@ -27,7 +27,7 @@ const LINK_ICONS: Record<CardTarget, ReactNode> = {
 // An item's brief, agent and pull request, stacked in this order down the right edge of its card. One it has none of is disabled; the one a click on
 // the card opens carries a green orb.
 export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
-  const target = cardTarget(item);
+  const target = cardTarget(item, env.unread);
   const links: { key: CardTarget; label: string; enabled: boolean; open: () => void }[] = [
     { key: "brief", label: "Ticket", enabled: item.state !== "triaging" && item.state !== "failed", open: () => env.onOpen(item.id, true) },
     { key: "agent", label: "Agent", enabled: hasWorker(item) || item.state === "clarify", open: () => env.onOpen(item.id) },
