@@ -7,6 +7,7 @@ import type { Entry } from "../log";
 import type { LogPage } from "../logPage";
 import type { Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
+import { globalMetrics } from "./globalMetrics";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -170,6 +171,7 @@ function answers(s: Scenario): Record<string, Answer> {
     health: none,
     account_usage: none,
     tickets_closed_today: () => s.closedPerHour,
+    global_metrics: (a) => globalMetrics(s, a.project),
     secret_requests: none,
     assistant_state: nothing,
     // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.

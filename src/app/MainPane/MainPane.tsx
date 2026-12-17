@@ -8,6 +8,7 @@ import { AssistantView, LogView } from "../../log";
 import { Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
+import { GlobalMetricsPane } from "../../globalMetrics";
 import { BriefView } from "../../queue";
 import { AddContextsDialog, ArchiveDialog, type ContextProgress, type ContextToAdd, DeleteDialog, FileDialog, ProjectSettingsDialog } from "../../dialogs";
 import { ArtifactView, FileView } from "../../files";
@@ -100,6 +101,14 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
   personas: Persona[] | null;
   startConversation: (p: Project, text: string, images: string[], model?: string) => Promise<boolean>;
 }) {
+  // Closes a metrics pane, back to the project and page shown before it opened.
+  function closeMetrics() {
+    const b = beforeMetrics.current;
+    beforeMetrics.current = null;
+    if (b) setSelectedId(b.project);
+    setView(b ? b.view : { session: view!.session });
+  }
+
   function paneContent() {
     // A working item shows its worker's page instead of its brief; an open brief switches when the worker starts.
     if (openWorker?.worker_session_id)
@@ -145,19 +154,8 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
         <p className="muted">This item is no longer in the queue.</p>
       );
     if (archivedItem) return <ArchivedItemView key={archivedItem.item.id} {...archivedItem} />;
-    if (metricsShown && selected)
-      return (
-        <MetricsPane
-          key={selected.id}
-          project={selected}
-          onClose={() => {
-            const b = beforeMetrics.current;
-            beforeMetrics.current = null;
-            if (b) setSelectedId(b.project);
-            setView(b ? b.view : { session: view!.session });
-          }}
-        />
-      );
+    if (metricsShown && view?.global) return <GlobalMetricsPane projects={projects} onClose={closeMetrics} />;
+    if (metricsShown && selected) return <MetricsPane key={selected.id} project={selected} onClose={closeMetrics} />;
     // Nothing in it: no folder and no session running.
     if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);

@@ -243,6 +243,7 @@ pub const LABELS: &[(&str, Label)] = &[
     // Reads for the owner only.
     ("account_usage", Private),
     ("tickets_closed_today", Private),
+    ("global_metrics", Private),
     ("device_requests", Private),
     ("folder_options", Private),
     ("get_plugins", Private),

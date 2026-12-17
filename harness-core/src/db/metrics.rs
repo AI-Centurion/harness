@@ -102,9 +102,7 @@ pub(super) fn daily_figures(conn: &Connection, kept: &[Archived]) -> Result<Vec<
         d.checks += a.times.checks;
     }
     let (Some(first), Some(last)) = (days.keys().next().cloned(), days.keys().next_back().cloned()) else { return Ok(vec![]) };
-    let mut stmt = conn.prepare("WITH RECURSIVE d(day) AS (SELECT ?1 UNION ALL SELECT date(day, '+1 day') FROM d WHERE day < ?2) SELECT day FROM d").map_err(err)?;
-    let all: Vec<String> = stmt.query_map([&first, &last], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
-    Ok(all
+    Ok(days_between(conn, &first, &last)?
         .into_iter()
         .map(|day| {
             let d = days.remove(&day).unwrap_or_default();
@@ -113,6 +111,13 @@ pub(super) fn daily_figures(conn: &Connection, kept: &[Archived]) -> Result<Vec<
             DayFigures { queued_text: span(queued), checks_text: span(checks), queued, checks, finished: d.finished, day }
         })
         .collect())
+}
+
+/// Every day (`YYYY-MM-DD`) from `first` to `last`, both included.
+pub fn days_between(conn: &Connection, first: &str, last: &str) -> Result<Vec<String>, String> {
+    let mut stmt = conn.prepare("WITH RECURSIVE d(day) AS (SELECT ?1 UNION ALL SELECT date(day, '+1 day') FROM d WHERE day < ?2) SELECT day FROM d").map_err(err)?;
+    let all = stmt.query_map([first, last], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err);
+    all
 }
 
 /// An archived item's times by figure: through the queue, working, total, agent, waiting for the user, questions

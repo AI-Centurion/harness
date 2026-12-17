@@ -17,9 +17,11 @@ use rusqlite::Connection;
 
 use crate::db;
 
+mod app_db;
 mod http;
 mod trim;
 pub use trim::trim;
+use app_db::*;
 use http::*;
 
 /// Settings key of the Trim prompts switch: "false" off; on when never saved.
@@ -116,8 +118,13 @@ pub fn serve_cli() -> i32 {
 /// `serve_cli` as the binary `exe` on `port`, waiting up to `wait` for the port to come free.
 fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
     let Some(build) = exe.and_then(|exe| build_of(&exe)) else { return 1 };
-    let settings = settings_db();
-    let proxy = Proxy { build, upstream: Upstream::anthropic(), trims: Box::new(move || trims(&settings)) };
+    let (settings, sizes) = (settings_db(), settings_db());
+    let proxy = Proxy {
+        build,
+        upstream: Upstream::anthropic(),
+        trims: Box::new(move || trims(&settings)),
+        prompt_size: Box::new(move |bytes_in, bytes_out| record_size(&sizes, bytes_in, bytes_out)),
+    };
     match bind(port, wait) {
         Some(listener) => {
             serve(listener, Arc::new(proxy));
@@ -125,21 +132,6 @@ fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
         }
         None => 1,
     }
-}
-
-/// The app's database file.
-fn settings_db() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_default();
-    Path::new(&home).join(format!("Library/Application Support/{}/harness.db", crate::identifier()))
-}
-
-/// Whether the switch in the database at `path` is on; on when it cannot be read.
-fn trims(path: &Path) -> bool {
-    let read = || {
-        let c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db::err)?;
-        enabled(&c)
-    };
-    read().unwrap_or(true)
 }
 
 /// Binds `port` on 127.0.0.1, trying again for up to `wait` while an older proxy lets it go.
@@ -154,11 +146,13 @@ fn bind(port: u16, wait: Duration) -> Option<TcpListener> {
     }
 }
 
-/// A running proxy: its build, where it sends requests, and whether to trim them now.
+/// A running proxy: its build, where it sends requests, whether to trim them now, and what it does with a Messages
+/// request's body size in bytes as it came in and as it was sent on.
 struct Proxy {
     build: String,
     upstream: Upstream,
     trims: Box<dyn Fn() -> bool + Send + Sync>,
+    prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
 }
 
 /// Serves each connection on a thread of its own until one asks to stop; then waits for the others to end.
@@ -211,9 +205,13 @@ fn handle(mut client: TcpStream, proxy: &Proxy) -> Handled {
             Handled::Quit
         }
         _ => {
+            let size_in = is_prompt(&request).then_some(request.body.len());
             let request = if (proxy.trims)() { trimmed(request) } else { request };
             if relay(&request, &proxy.upstream, &mut client).is_err() {
                 let _ = client.write_all(&plain_reply(502, "Bad Gateway", "The Harness proxy could not reach the API."));
+            }
+            if let Some(size_in) = size_in {
+                (proxy.prompt_size)(size_in, request.body.len());
             }
             Handled::Served
         }
@@ -238,8 +236,17 @@ fn trimmed(mut request: Request) -> Request {
 
 /// Whether `request` is one `trim` cuts: a Messages or token-count POST.
 fn is_trimmed(request: &Request) -> bool {
-    let path = request.target.split('?').next().unwrap_or_default();
-    request.method == "POST" && ["/v1/messages", "/v1/messages/count_tokens"].contains(&path)
+    request.method == "POST" && ["/v1/messages", "/v1/messages/count_tokens"].contains(&api_path(request))
+}
+
+/// Whether `request` sends a prompt to the model: a Messages POST, not a token count.
+fn is_prompt(request: &Request) -> bool {
+    request.method == "POST" && api_path(request) == "/v1/messages"
+}
+
+/// `request`'s path without its query.
+fn api_path(request: &Request) -> &str {
+    request.target.split('?').next().unwrap_or_default()
 }
 
 #[cfg(test)]
