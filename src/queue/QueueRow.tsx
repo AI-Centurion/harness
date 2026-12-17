@@ -33,7 +33,7 @@ export function QueueRow({ item, section, n, to, env }: { item: QueueItem; secti
     );
   const why = fableReason(item, env.verdicts);
   return (
-    <li {...liProps} title={showItemHint(item)} onClick={(e) => !(e.target as Element).closest(CONTROLS) && showItem(item, env)}>
+    <li {...liProps} title={showItemHint(item, env.unread)} onClick={(e) => !(e.target as Element).closest(CONTROLS) && showItem(item, env)}>
       <ItemOrbs item={item} unread={env.unread} />
       <div className="queue-body">
         <RowMeta item={item} env={env} />

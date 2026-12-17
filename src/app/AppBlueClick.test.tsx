@@ -113,3 +113,31 @@ test("a click on a project with two changed sessions restores its last view", as
   click("Beta");
   await waitFor(() => expect(restored("p2")).toBe(true));
 });
+
+// A Review item whose rank fell while unread is saved as unopened: blue until it is opened. Its pull request, which a
+// click on a read Review row opens, does not mark it read, so a click on the unread row opens its ticket instead.
+test("a click on an unread Review row opens its ticket and clears its blue dot for good; then it opens the pull request", async () => {
+  const backend: Backend = {
+    projects: [project("p1", "Alpha")],
+    queue: [item(12, "p1", { state: "review", agent_working: false, pr_number: 101, pr_folder: "/p1" })],
+    listed: true,
+    seen: { "q\n12": -1 },
+    more: { save_seen: ({ changed }) => void Object.assign(backend.seen!, changed) },
+  };
+  serve(backend);
+  select("p1");
+  render(<App />);
+  const row = () => document.querySelector('li[data-id="12"]') as HTMLElement;
+  await waitFor(() => expect(row()?.querySelector(".dot.unread")).toBeTruthy());
+  expect(row().querySelector("[data-target]")!.textContent).toBe("Ticket");
+  fireEvent.click(row());
+  await waitFor(() => expect(stored()?.brief).toBe(12));
+  await waitFor(() => expect(row().querySelector(".dot.unread")).toBeNull());
+  expect(backend.seen).toEqual({ "q\n12": 0 });
+  expect(row().querySelector("[data-target]")!.textContent).toBe("PR #101");
+  // Past the next read of the seen ranks, with the pull request open in place of the ticket.
+  fireEvent.click(row());
+  await new Promise((r) => setTimeout(r, 5500));
+  expect(stored()?.view).toEqual({ session: "project", pr: 101, cwd: "/p1" });
+  expect(row().querySelector(".dot.unread")).toBeNull();
+}, 10000);
