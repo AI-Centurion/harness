@@ -17,6 +17,11 @@ const COOLDOWN_MS = 10_000;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let held: 0 | 1 | 2 = 0;
 
+// No chime for the first QUIET_MS after the app starts (this module loads once, at launch): red things that show up
+// while the app loads are not new. They are still recorded as seen, so they stay silent after the quiet start too.
+const QUIET_MS = 15_000;
+let quietUntil = Date.now() + QUIET_MS;
+
 export function setChimesOn(on: boolean) {
   chimesOn = on;
   if (!on) held = 0;
@@ -45,11 +50,17 @@ function startCooldown() {
   }, COOLDOWN_MS);
 }
 
-// For tests: ends any cooldown and forgets what is held.
+// For tests: ends any cooldown, forgets what is held and ends the quiet start.
 export function resetChimesForTest() {
   clearTimeout(timer);
   timer = undefined;
   held = 0;
+  quietUntil = 0;
+}
+
+// For tests: begins a quiet start of QUIET_MS from now, as at launch.
+export function startQuietForTest() {
+  quietUntil = Date.now() + QUIET_MS;
 }
 
 function tone(ctx: AudioContext, hz: number, at: number) {
@@ -90,7 +101,8 @@ export function chimeKey(projectId: string, target: View | number): string {
 
 // Chimes once when a red key appears and twice when a project becomes blocked (both: only twice), each only the first
 // time it is seen since the app opened: a key that drops out for a poll (a pull request list switching source, checks
-// running again) and comes back stays silent. The first run only records what it sees, so opening the app is silent.
+// running again) and comes back stays silent. The first run and every run in the first 15 seconds after launch only
+// record what they see, so opening the app is silent and what was already showing never chimes later.
 // The first new thing chimes at once and starts a 10 second cooldown; what appears during it is held and plays as one
 // chime when it ends (two tones if any held thing was a project becoming blocked), which starts the next cooldown.
 export function useChimes(red: string[], blocked: string[]) {
@@ -100,7 +112,7 @@ export function useChimes(red: string[], blocked: string[]) {
     const ever = (seen.current ??= { red: new Set(), blocked: new Set() });
     const blockedIsNew = markSeen(ever.blocked, blocked);
     const redIsNew = markSeen(ever.red, red);
-    if (first) return;
+    if (first || Date.now() < quietUntil) return;
     if (blockedIsNew) chime(2);
     else if (redIsNew) chime(1);
   }, [JSON.stringify([red, blocked])]);
