@@ -2,14 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { DictatedTextarea } from "../dictation";
 import { MODELS, useDraft } from "../util";
 import { AddImageButton, ImageField, useImages } from "../images";
-import { isMac } from "../app/Sidebar";
+import { newShortcut } from "../app/newShortcut";
 import { TALK_HINT } from "./labels";
-
-// The keys that open the dialog, as App.tsx binds them.
-function shortcut(talk: boolean) {
-  if (isMac) return talk ? "⇧⌘N" : "⌘N";
-  return talk ? "Ctrl+Shift+N" : "Ctrl+N";
-}
 
 // Adds an item at the bottom of a project's queue, where a triager then writes its brief; with talk, starts a
 // chat instead.
@@ -41,7 +35,7 @@ export function NewItemDialog({ project, name, talk, subject, draft, error, onAd
       aria-labelledby="new-item-title"
       onClose={(e) => e.target === e.currentTarget && onClose()}
     >
-      <h2 id="new-item-title">{talk ? "New chat" : "New item"} for {name}{!subject && <span className="shortcut-hint" aria-hidden="true">{shortcut(!!talk)}</span>}</h2>
+      <h2 id="new-item-title">{talk ? "New chat" : "New item"} for {name}{!subject && <span className="shortcut-hint" aria-hidden="true">{newShortcut(!!talk)}</span>}</h2>
       {subject && <p className="chat-subject">{subject}</p>}
       <p className="muted">{talk ? `${TALK_HINT} It works in ${name}.` : `Added to the bottom of the queue of ${name}. Harness then reads a little of the code and writes a ticket for it.`}</p>
       <ImageField state={pictures} disabled={sending} />

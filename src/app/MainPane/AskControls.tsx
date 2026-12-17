@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { isMac } from "../Sidebar";
+import { newShortcut } from "../newShortcut";
 import { TALK_HINT } from "../../queue";
 import { isReadOnly, useMe } from "../../sharing";
 import { ReadOnlyChip } from "../../readonly";
@@ -19,7 +19,7 @@ export function AskControls({ name, onTalk, production, busy, onToggleProduction
       {start}
       <strong className="ask-project">{name}</strong>
       {readOnly && <ReadOnlyChip />}
-      <button className="ask-open" title={`${TALK_HINT} (${isMac ? "⌘⇧N" : "Ctrl+Shift+N"})`} onClick={onTalk}>
+      <button className="ask-open" title={`${TALK_HINT} (${newShortcut(true)})`} onClick={onTalk}>
         New chat
       </button>
       <div className="quality-row">

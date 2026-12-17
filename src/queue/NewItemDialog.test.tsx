@@ -30,7 +30,7 @@ test("the New item title is followed by the Mac shortcut", () => {
 
 test("the New chat title is followed by the Mac shortcut with Shift", () => {
   platform.mac = true;
-  expect(hint({ talk: true })).toBe("⇧⌘N");
+  expect(hint({ talk: true })).toBe("⌘⇧N");
 });
 
 test("off a Mac the shortcuts are written with Ctrl", () => {
