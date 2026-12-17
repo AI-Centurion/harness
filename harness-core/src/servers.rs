@@ -2,7 +2,7 @@
 //! runs in and starts the command on the copy, apart from the agent: a server never holds a working tree of the pools.
 //! A user-facing server is for the user to look at: the project's row lists it, where Delete stops it and deletes its
 //! copy (`stop`), and it keeps running when its agent ends. Any other is the agent's own, for its tests and builds:
-//! hidden, and stopped when its agent ends (the app's queue watcher, with `agent_servers_to_stop`).
+//! hidden, and stopped when its agent ends (the app's queue watcher, with `stop_agent_servers`).
 
 use std::fs::File;
 use std::os::unix::process::CommandExt;
@@ -15,7 +15,9 @@ use rusqlite::Connection;
 
 use crate::db;
 
+mod agent_owned;
 mod cli;
+pub use agent_owned::{agent_servers_to_stop, stop_agent_servers};
 pub use cli::{check_launch, server_cli, Launch};
 
 /// How long a server has to end after SIGTERM before its processes are killed.
@@ -216,12 +218,6 @@ pub fn listed(conn: &Connection) -> Result<Vec<db::Server>, String> {
         s.running = is_running(s.pid);
     }
     Ok(servers)
-}
-
-/// The servers agents started for themselves whose agent has ended: those whose item `has_agent` says has none, and
-/// those with no item recorded.
-pub fn agent_servers_to_stop(conn: &Connection, has_agent: impl Fn(i64) -> bool) -> Result<Vec<db::Server>, String> {
-    Ok(db::agent_servers(conn)?.into_iter().filter(|s| !s.item_id.is_some_and(&has_agent)).collect())
 }
 
 #[cfg(test)]

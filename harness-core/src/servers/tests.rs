@@ -4,6 +4,9 @@ use super::cli::{caller, parse, started_reply, MAX_NAME_CHARS};
 use super::*;
 use std::os::unix::fs::symlink;
 
+mod agent_owned;
+mod start_for_caller;
+
 /// A fresh folder for test `name`, standing in for the home folder.
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("harness-servers-{name}-{}", std::process::id()));
