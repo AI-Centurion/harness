@@ -2,7 +2,7 @@
 // removal or for anything blue.
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { chimeKey, playChime, resetChimesForTest, setChimesOn, useChimes } from "./useChimes";
+import { chimeKey, playChime, resetChimesForTest, setChimesOn, startQuietForTest, useChimes } from "./useChimes";
 
 const started: number[] = [];
 const resume = vi.fn(() => Promise.resolve());
@@ -248,6 +248,42 @@ describe("cooldown", () => {
     rerender({ red: ["a", "b"], blocked: [] });
     setChimesOn(false);
     await elapse(10_000);
+    expect(tones()).toEqual([880]);
+  });
+});
+
+describe("quiet start", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    startQuietForTest();
+  });
+  afterEach(() => vi.useRealTimers());
+  const elapse = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  test("a red key that appears before 15 s is silent", async () => {
+    const { rerender } = setup();
+    await elapse(14_000);
+    rerender({ red: ["a"], blocked: ["p"] });
+    await elapse(0);
+    expect(started).toEqual([]);
+  });
+
+  test("the same key is still silent after 15 s", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await elapse(16_000);
+    rerender({ red: [], blocked: [] });
+    rerender({ red: ["a"], blocked: [] });
+    await elapse(0);
+    expect(started).toEqual([]);
+  });
+
+  test("a key that first appears after 15 s chimes", async () => {
+    const { rerender } = setup();
+    rerender({ red: ["a"], blocked: [] });
+    await elapse(15_000);
+    rerender({ red: ["a", "b"], blocked: [] });
+    await elapse(0);
     expect(tones()).toEqual([880]);
   });
 });
