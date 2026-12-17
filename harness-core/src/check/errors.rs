@@ -9,24 +9,28 @@ const TAIL_LINES: usize = 40;
 /// The most lines `error_lines` gives, so a build with hundreds of errors stays readable.
 const MAX_LINES: usize = 150;
 
-/// Whether `line` reports an error in the output of tsc, cargo, clippy, vitest or oxlint.
+/// Whether `line` reports an error in the output of tsc, cargo, clippy, vitest or oxlint, and the lines after it say
+/// more about the error.
 fn is_error(line: &str) -> bool {
     let trimmed = line.trim_start();
-    trimmed.starts_with("error")
-        || line.contains("error TS")
-        || line.contains("FAIL")
-        || trimmed.starts_with('×')
-        || line.contains("panicked")
-        || (trimmed.starts_with("test ") && trimmed.ends_with("FAILED"))
+    trimmed.starts_with("error") || line.contains("error TS") || line.contains("FAIL") || trimmed.starts_with('×') || line.contains("panicked")
 }
 
-/// The error lines of `output` (`is_error`), each with the few lines after it, a `…` line between groups that are
-/// apart; the last `TAIL_LINES` lines when none matches. At most `MAX_LINES` lines.
+/// Whether `line` names a failed Rust test; the lines after it are other tests' results.
+fn is_failed_test(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.starts_with("test ") && trimmed.ends_with("FAILED")
+}
+
+/// The error lines of `output`: each `is_error` line with the few lines after it, each `is_failed_test` line alone,
+/// and a `…` line between groups that are apart; the last `TAIL_LINES` lines when none matches. At most `MAX_LINES`.
 pub fn error_lines(output: &str) -> String {
     let lines: Vec<&str> = output.lines().collect();
     let mut keep = vec![false; lines.len()];
     for (i, line) in lines.iter().enumerate() {
-        if is_error(line) {
+        if is_failed_test(line) {
+            keep[i] = true;
+        } else if is_error(line) {
             keep[i..(i + 1 + CONTEXT_AFTER).min(lines.len())].fill(true);
         }
     }

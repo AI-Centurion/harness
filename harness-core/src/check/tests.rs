@@ -83,11 +83,11 @@ fn a_cargo_error_keeps_the_lines_that_say_where_it_is() {
 
 #[test]
 fn a_failed_cargo_test_keeps_its_name_and_panic_but_not_the_tests_that_passed() {
-    let output = "running 3 tests\ntest a_usage_error_gives_the_usage ... ok\ntest b ... FAILED\ntest c ... ok\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/lib.rs:5:9:\nassertion `left == right` failed\n  left: 1\n right: 2\n";
+    let output = "running 3 tests\ntest a_usage_error_gives_the_usage ... ok\ntest b ... FAILED\ntest c ... ok\ntest d ... ok\n\nfailures:\n\n---- b stdout ----\nthread 'b' panicked at src/lib.rs:5:9:\nassertion `left == right` failed\n  left: 1\n right: 2\n";
     let lines = error_lines(output);
     assert!(lines.contains("test b ... FAILED"), "{lines}");
     assert!(lines.contains("panicked at src/lib.rs:5:9") && lines.contains(" right: 2"), "{lines}");
-    assert!(!lines.contains("a_usage_error") && !lines.contains("running 3 tests"), "{lines}");
+    assert!(!lines.contains("a_usage_error") && !lines.contains("test c") && !lines.contains("running 3 tests"), "{lines}");
 }
 
 #[test]
