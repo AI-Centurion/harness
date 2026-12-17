@@ -12,7 +12,7 @@ type Q = ReturnType<typeof useQueueState>;
 type W = ReturnType<typeof useWaiting>;
 
 // The queue column at the right, a drawer in narrow windows: its backdrop, its resize handle and the column.
-export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
+export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, openBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem, chat }: {
   context: Project;
   queueOpen: boolean;
   closeQueue: D["closeQueue"];
@@ -24,8 +24,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
   queueListError: Q["queueListError"];
   personas: Persona[] | null;
   briefId: Q["briefId"];
-  setBriefId: Q["setBriefId"];
-  setShowBrief: Q["setShowBrief"];
+  openBrief: (id: number, brief?: boolean) => void;
   queueAhead: Q["queueAhead"];
   queuePaused: Q["queuePaused"];
   queueLimit: Q["queueLimit"];
@@ -67,11 +66,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
         call={queueCall}
         busy={queueBusy}
         added={queueAdded}
-        onOpen={(id, brief = false) => {
-          setBriefId(id);
-          setShowBrief(brief);
-          closeQueue();
-        }}
+        onOpen={(id, brief) => (openBrief(id, brief), closeQueue())}
         onDelete={(item) => (setQueueError(null), setDeleteItem(item))}
         onPr={(pr, cwd) => (setSelectedId(context.id), setView({ session: "project", pr, cwd }), closeQueue())}
         unread={unread(context)}
