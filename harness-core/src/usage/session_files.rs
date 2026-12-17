@@ -1,4 +1,4 @@
-//! Each session's last failed turn, last turn end and context window size.
+//! Each session's last failed turn, last turn end, compaction start and context window size.
 
 use super::*;
 
@@ -14,6 +14,13 @@ pub(super) fn stop_file(dir: &Path, session: &str) -> PathBuf {
 pub(super) fn end_file(dir: &Path, session: &str) -> PathBuf {
     dir.join("ends").join(session)
 }
+
+pub(super) fn compact_file(dir: &Path, session: &str) -> PathBuf {
+    dir.join("compacts").join(session)
+}
+
+/// How long a compaction shows as running at most, so one whose process died does not show forever.
+pub const COMPACT_LIMIT: f64 = 600.0;
 
 pub(super) fn window_file(dir: &Path, session: &str) -> PathBuf {
     dir.join("windows").join(session)
@@ -63,6 +70,23 @@ pub fn turn_ended(dir: &Path, records: &Path, session: &str) -> bool {
     let path = end_file(dir, session);
     let Some(at) = std::fs::read_to_string(&path).ok().and_then(|t| t.trim().parse::<f64>().ok()) else { return false };
     if crate::sessions::active_since(&records.join(format!("{session}.jsonl")), at) {
+        let _ = std::fs::remove_file(&path);
+        return false;
+    }
+    true
+}
+
+/// Whether Claude Code is compacting session `session`'s conversation: the `PreCompact` hook recorded a start less
+/// than `COMPACT_LIMIT` ago, and its transcript in `records` (`sessions::records_dir`) shows no end of it since
+/// (`sessions::compaction_over`). One that ended is forgotten.
+pub fn compacting(dir: &Path, records: &Path, session: &str) -> bool {
+    if !is_session_id(session) {
+        return false;
+    }
+    let path = compact_file(dir, session);
+    let Some(at) = std::fs::read_to_string(&path).ok().and_then(|t| t.trim().parse::<f64>().ok()) else { return false };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    if now - at > COMPACT_LIMIT || crate::sessions::compaction_over(&records.join(format!("{session}.jsonl")), at) {
         let _ = std::fs::remove_file(&path);
         return false;
     }

@@ -22,6 +22,25 @@ fn turn_end_writes_the_time_the_sessions_turn_ended_apart_from_its_failures() {
 }
 
 #[test]
+fn compact_start_writes_the_time_the_sessions_compaction_started() {
+    let folder = case("compact-start");
+    let usage = folder.join("usage");
+    let start = |input: &[u8]| harness(&folder, "compact-start", None, input);
+    let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+    assert_eq!(start(json!({"session_id": "abc-123", "trigger": "auto"}).to_string().as_bytes()), 0);
+    let after = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+    let at: f64 = read(usage.join("compacts/abc-123")).unwrap().parse().unwrap();
+    assert!(before <= at && at <= after, "{at}");
+    assert!(!usage.join("ends").exists(), "a compaction is no turn's end");
+    // A session id that cannot be Claude Code's, or input that is not JSON: nothing is written.
+    assert_eq!(start(json!({"session_id": "../x"}).to_string().as_bytes()), 0);
+    assert_eq!(start(b"{not json"), 0);
+    let files: Vec<_> = std::fs::read_dir(usage.join("compacts")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(files, ["abc-123"]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn stop_failure_writes_the_time_and_error_type_of_the_sessions_failed_turn() {
     let folder = case("stop-failure");
     let stops = folder.join("usage/stops");

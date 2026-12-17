@@ -1,9 +1,10 @@
 //! Each Claude account's usage limits, as Claude Code reports them, in one file per account in a folder of the app's
-//! data folder. The app binary itself is the status line and the `StopFailure` and `Stop` hook of every Claude session it
-//! starts (`harness statusline <folder>`, `harness limit-hit <folder>`, `harness stop-failure <folder>` and
-//! `harness turn-end <folder>`, see `settings`); the account comes from the session's `HARNESS_ACCOUNT` (see
-//! `tmux::set_account`). The files hold percentages and times only, in `stops` the time and error type of each session's
-//! last failed turn (see `stop_failure`), and in `ends` the time each session's last turn ended (see `turn_ended`).
+//! data folder. The app binary itself is the status line and the `StopFailure`, `Stop` and `PreCompact` hook of every
+//! Claude session it starts (`harness statusline <folder>`, `harness limit-hit <folder>`, `harness stop-failure <folder>`,
+//! `harness turn-end <folder>` and `harness compact-start <folder>`, see `settings`); the account comes from the
+//! session's `HARNESS_ACCOUNT` (see `tmux::set_account`). The files hold percentages and times only, in `stops` the time
+//! and error type of each session's last failed turn (see `stop_failure`), in `ends` the time each session's last turn
+//! ended (see `turn_ended`), and in `compacts` the time each session's last compaction started (see `compacting`).
 //! No Tauri.
 
 use std::collections::{HashMap, HashSet};

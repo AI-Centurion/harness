@@ -3,7 +3,7 @@
 use super::*;
 
 /// The `--settings` JSON that makes `command_binary` the status line, the rate-limit hook, the hook of every other failed
-/// turn and the hook of every turn's end, writing into `dir`, and lets sandboxed commands reach the secrets socket and
+/// turn, the hook of every turn's end and the hook of every compaction's start, writing into `dir`, and lets sandboxed commands reach the secrets socket and
 /// write where builds write (`writable_paths`).
 pub fn settings(dir: &Path) -> Result<String, String> {
     let exe = crate::command_binary(std::env::current_exe().map_err(|e| e.to_string())?);
@@ -23,6 +23,9 @@ pub fn settings(dir: &Path) -> Result<String, String> {
         ], "Stop": [
             // The end of every turn that did not fail.
             { "hooks": [{ "type": "command", "command": run("turn-end") }] }
+        ], "PreCompact": [
+            // No matcher: `auto` and `manual` alike.
+            { "hooks": [{ "type": "command", "command": run("compact-start") }] }
         ] },
         "sandbox": {
             // So `harness secret request` reaches the app from a sandboxed Bash command.
