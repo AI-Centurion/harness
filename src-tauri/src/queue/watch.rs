@@ -59,6 +59,11 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
                 record_usage(app, &item);
                 with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
             }
+            "talking" => {
+                if let Err(e) = note_conversation_branch(app, &item) {
+                    eprintln!("queue: conversation {}: {e}", item.id);
+                }
+            }
             "checks" | "review" => {
                 if let Err(e) = check_pr(app, &projects, &item, &live) {
                     eprintln!("queue: item {}: {e}", item.id);

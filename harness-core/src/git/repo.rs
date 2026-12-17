@@ -19,6 +19,8 @@ pub struct Branch {
 pub struct Repo {
     pub worktrees: Vec<Worktree>,
     branches: Vec<Branch>,
+    /// `owner/name` of its `origin` remote on GitHub, lowercased; None without one. Equal in two clones of a repository.
+    github: Option<String>,
 }
 
 /// The default branch is the one `origin/HEAD` points at; without that ref (no remote, or never set),
@@ -36,17 +38,27 @@ pub fn repo(cwd: &Path) -> Result<Repo, String> {
         .skip(1)
         .collect();
     let default = default_branch(cwd);
-    let is_default = |l: &str| match &default {
-        Some(d) => l == d,
-        None => l == "main" || l == "master",
-    };
     let branches = run("git", cwd, &["branch", "--format=%(refname:short)"])?
         .lines()
         // Skips the "(HEAD detached at …)" line git adds when no branch is checked out.
-        .filter(|l| !l.is_empty() && !l.starts_with('(') && !is_default(l))
+        .filter(|l| !l.is_empty() && !l.starts_with('(') && !is_default(&default, l))
         .map(|l| Branch { name: l.into() })
         .collect();
-    Ok(Repo { worktrees, branches })
+    Ok(Repo { worktrees, branches, github: origin_owner_name(cwd).map(|o| o.to_lowercase()) })
+}
+
+/// The branch checked out at `path`, unless it is the default branch or none is.
+pub fn feature_branch(path: &Path) -> Option<String> {
+    let branch = run("git", path, &["branch", "--show-current"]).ok()?.trim().to_string();
+    (!branch.is_empty() && !is_default(&default_branch(path), &branch)).then_some(branch)
+}
+
+/// Whether `branch` is the default branch `default`, or `main` or `master` when that is not known.
+fn is_default(default: &Option<String>, branch: &str) -> bool {
+    match default {
+        Some(d) => branch == d,
+        None => branch == "main" || branch == "master",
+    }
 }
 
 /// The branch `origin/HEAD` points at, if that ref is set.

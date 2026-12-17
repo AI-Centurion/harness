@@ -21,3 +21,16 @@ fn repo_names() {
         assert!(repo_name(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn repo_names_its_github_repository_and_feature_branch_skips_the_default() {
+    let dir = repo("repo-github");
+    git(&dir, &["branch", "-M", "main"]);
+    assert_eq!(feature_branch(&dir), None);
+    git(&dir, &["checkout", "-qb", "fix"]);
+    assert_eq!(feature_branch(&dir).as_deref(), Some("fix"));
+    let unnamed = serde_json::to_value(crate::git::repo(&dir).unwrap()).unwrap();
+    assert_eq!(unnamed["github"], Value::Null);
+    git(&dir, &["remote", "add", "origin", "https://github.com/Acme/Widgets.git"]);
+    assert_eq!(serde_json::to_value(crate::git::repo(&dir).unwrap()).unwrap()["github"], "acme/widgets");
+}
