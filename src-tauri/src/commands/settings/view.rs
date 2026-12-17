@@ -40,6 +40,8 @@ pub(crate) struct Settings {
     pub(crate) agent_mode: String,
     /// The app-wide Automatic switch (`db::AUTOMATIC`), saved by `set_automatic`, not `save_settings`.
     pub(super) automatic: bool,
+    /// The Trim prompts switch (proxy.rs), saved by `set_trim_prompts`, not `save_settings`.
+    pub(super) trim_prompts: bool,
     pub(super) default_rules: &'static str,
     pub(super) production_rules: &'static str,
     pub(super) personas: personas::Store,

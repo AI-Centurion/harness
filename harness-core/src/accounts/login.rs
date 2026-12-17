@@ -24,6 +24,17 @@ impl Login {
         Login { account: account.into(), kind, env: env(kind, secret) }
     }
 
+    /// This login with its API requests sent to the prompt-trimming proxy at the URL `proxy` gives (proxy.rs): a
+    /// Claude login's, when `proxy` gives one; a DeepSeek login as it is.
+    pub fn through_proxy(mut self, proxy: impl FnOnce() -> Option<String>) -> Login {
+        if self.kind == Kind::Claude {
+            if let Some(url) = proxy() {
+                self.env.iter_mut().filter(|(name, _)| *name == "ANTHROPIC_BASE_URL").for_each(|(_, value)| *value = Some(url.clone()));
+            }
+        }
+        self
+    }
+
     /// Sets and unsets `env` on `cmd`.
     pub fn apply(&self, cmd: &mut Command) {
         for (name, value) in &self.env {
@@ -78,9 +89,17 @@ pub(super) fn env(kind: Kind, secret: Option<&str>) -> Env {
     }
 }
 
-/// The login of `account`: the main login's for `MAIN`, else the saved account's, its kind read from the database and
-/// its secret from the Keychain. The database is let go first, as the Keychain can wait on the user.
+/// The login a session on this Mac starts on: `direct_login`'s, through the prompt-trimming proxy when its switch is
+/// on (proxy.rs).
 pub fn login(db: &crate::Db, account: &str) -> Result<Login, String> {
+    let login = direct_login(db, account)?;
+    Ok(if crate::with_db(db, crate::proxy::enabled)? { login.through_proxy(crate::proxy::ensure) } else { login })
+}
+
+/// The login of `account`, straight to the API: the main login's for `MAIN`, else the saved account's, its kind read
+/// from the database and its secret from the Keychain. The database is let go first, as the Keychain can wait on the
+/// user. A cloud session takes it, as it does not run on this Mac.
+pub fn direct_login(db: &crate::Db, account: &str) -> Result<Login, String> {
     let kind = crate::with_db(db, |c| kind(c, account))?;
     login_as(account, kind)
 }

@@ -65,6 +65,12 @@ pub(crate) fn set_automatic(db: State<Db>, on: bool) -> Result<(), String> {
     with_db(&db, |c| db::set_setting(c, db::AUTOMATIC, &on.to_string()))
 }
 
+/// The Trim prompts switch: whether Claude sessions send their requests through the prompt-trimming proxy (proxy.rs).
+#[tauri::command(async)]
+pub(crate) fn set_trim_prompts(db: State<Db>, on: bool) -> Result<(), String> {
+    with_db(&db, |c| harness_core::proxy::set_enabled(c, on))
+}
+
 /// Saves with `save` the account settings `project` already holds, once the account that now applies has its token or
 /// API key.
 /// Workers and conversations take the account when they start; on Automatic, `queue::move_off_limits` moves them
@@ -74,6 +80,6 @@ pub(super) fn apply_account(app: &AppHandle, project: &db::Project, save: impl F
     let usage = usage_dir(app)?;
     let now_on = with_db(&db, |c| accounts::pick(c, project.choice(), &usage))?;
     // Read before anything changes, so a missing token leaves the project as it was.
-    accounts::login(&db, &now_on)?;
+    accounts::direct_login(&db, &now_on)?;
     with_db(&db, save)
 }
