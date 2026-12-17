@@ -44,18 +44,20 @@ pub(crate) async fn code_quality_status(app: AppHandle, cwd: String, number: i64
     let commits = if presses.is_empty() {
         Vec::new()
     } else {
-        tauri::async_runtime::spawn_blocking(move || later_commits(Path::new(&cwd), number, &quality_prs)).await.map_err(|e| e.to_string())??
+        tauri::async_runtime::spawn_blocking(move || later_commits(number, &quality_prs, |n| view_pr(Path::new(&cwd), n))).await.map_err(|e| e.to_string())??
     };
     Ok(Status { production, live, steps: steps(&presses, &commits, live.is_some()) })
 }
 
-/// The commit dates of pull request `number` in `cwd`, without the commits of pull requests `quality_prs` or the
-/// commits that merged them.
-fn later_commits(cwd: &Path, number: i64, quality_prs: &[i64]) -> Result<Vec<String>, String> {
-    let view = |n: i64| -> Result<Value, String> {
-        let out = git::run("gh", cwd, &["pr", "view", &n.to_string(), "--json", "commits,mergeCommit"])?;
-        serde_json::from_str(&out).map_err(|e| e.to_string())
-    };
+/// `gh pr view n --json commits,mergeCommit` in `cwd`.
+fn view_pr(cwd: &Path, n: i64) -> Result<Value, String> {
+    let out = git::run("gh", cwd, &["pr", "view", &n.to_string(), "--json", "commits,mergeCommit"])?;
+    serde_json::from_str(&out).map_err(|e| e.to_string())
+}
+
+/// The commit dates of pull request `number`, read with `view`, without the commits of pull requests `quality_prs` or
+/// the commits that merged them.
+fn later_commits(number: i64, quality_prs: &[i64], view: impl Fn(i64) -> Result<Value, String>) -> Result<Vec<String>, String> {
     let mut skip = HashSet::new();
     for pr in quality_prs {
         let v = view(*pr)?;
