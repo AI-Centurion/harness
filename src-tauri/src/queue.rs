@@ -60,6 +60,7 @@ mod disk;
 mod terminal_switch;
 mod claude_command;
 mod conversations;
+mod conversation_branch;
 mod judge;
 use briefs::*;
 pub use finishing::*;
@@ -99,6 +100,7 @@ use disk::*;
 pub use terminal_switch::*;
 use claude_command::*;
 pub use conversations::*;
+use conversation_branch::*;
 pub use judge::*;
 
 pub(crate) use harness_core::queue::{

@@ -92,7 +92,8 @@ export type Row = { key: string; project?: true; old?: Folder; cloud?: Folder; s
 // started, so the app can run it only after a restart.
 export type SetupCheck = { items: { name: string; found: boolean }[]; restart: boolean };
 
-export type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[] };
+// `github`: `owner/name` of its `origin` remote, lowercased; null without one, missing from an older back end.
+export type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[]; github?: string | null };
 
 export type PullRequest = {
   number: number;
