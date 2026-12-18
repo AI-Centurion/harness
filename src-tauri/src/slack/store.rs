@@ -21,19 +21,28 @@ pub struct Workspace {
     pub user: String,
     /// When the user token runs out, in seconds since 1970; 0 when it does not.
     pub expires_at: i64,
+    /// The user scopes the token was granted; none for a sign-in from before Harness kept them.
+    #[serde(default)]
+    pub scopes: Vec<String>,
 }
 
-/// What the Slack tab shows. `mentions` is only true while signed in.
+/// The scope Send to Slack posts as the user with, which sign-ins before it was asked for lack.
+pub const POST_SCOPE: &str = "chat:write";
+
+/// What the Slack tab shows. `mentions` is only true while signed in; `needs_resign_in` while the signed-in token
+/// cannot post as the user.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
     pub workspace: Option<Workspace>,
     pub mentions: bool,
+    pub needs_resign_in: bool,
 }
 
 pub fn status(c: &Connection) -> Result<Status, String> {
     let workspace = db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
     let mentions = workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
-    Ok(Status { workspace, mentions })
+    let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| !w.scopes.iter().any(|s| s == POST_SCOPE));
+    Ok(Status { workspace, mentions, needs_resign_in })
 }
 
 /// Keeps `workspace` after a sign-in, with mentions switched on.

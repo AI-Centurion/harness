@@ -54,6 +54,7 @@ fn workspace(tokens: api::Tokens, who: api::Who) -> Workspace {
         user_id: tokens.user_id,
         user: who.user,
         expires_at: token::expires_at(tokens.expires_in),
+        scopes: tokens.scopes,
     }
 }
 

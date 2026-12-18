@@ -56,12 +56,13 @@ fn the_code_is_taken_only_with_this_sign_ins_state() {
 fn tokens_come_from_the_authed_user() {
     let v = json!({
         "ok": true,
-        "authed_user": { "id": "U1", "access_token": "xoxe.xoxp-1-a", "refresh_token": "xoxe-1-r", "expires_in": 43200 },
+        "authed_user": { "id": "U1", "access_token": "xoxe.xoxp-1-a", "refresh_token": "xoxe-1-r", "expires_in": 43200, "scope": "search:read,chat:write" },
         "team": { "id": "T1", "name": "Acme" }
     });
     let t = api::tokens(&v).unwrap();
     assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expires_in), ("xoxe.xoxp-1-a", "xoxe-1-r", 43200));
     assert_eq!((t.user_id.as_str(), t.team_id.as_str(), t.team.as_str()), ("U1", "T1", "Acme"));
+    assert_eq!(t.scopes, ["search:read", "chat:write"]);
     assert!(api::tokens(&json!({ "ok": true, "authed_user": { "id": "U1" } })).is_err());
 }
 
@@ -75,18 +76,28 @@ fn the_curl_config_quotes_values_and_sends_the_token_as_a_header() {
 }
 
 fn workspace() -> Workspace {
-    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0 }
+    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0, scopes: vec!["search:read".into(), "chat:write".into()] }
 }
 
 #[test]
 fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
     let c = crate::db::open(":memory:").unwrap();
-    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false });
+    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false });
     assert!(store::set_mentions(&c, true).is_err());
-    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true });
+    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true, needs_resign_in: false });
     store::set_mentions(&c, false).unwrap();
     assert!(!store::status(&c).unwrap().mentions);
-    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false });
+    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false });
+}
+
+#[test]
+fn a_sign_in_without_chat_write_or_from_before_scopes_were_kept_needs_signing_in_again() {
+    let c = crate::db::open(":memory:").unwrap();
+    store::save(&c, &Workspace { scopes: vec!["search:read".into()], ..workspace() }).unwrap();
+    assert!(store::status(&c).unwrap().needs_resign_in);
+    let old = serde_json::json!({ "team_id": "T1", "team": "Acme", "url": "", "user_id": "U1", "user": "will", "expires_at": 0 });
+    crate::db::set_setting(&c, "slack_workspace", &old.to_string()).unwrap();
+    assert!(store::status(&c).unwrap().needs_resign_in);
 }
 
 mod agent;
