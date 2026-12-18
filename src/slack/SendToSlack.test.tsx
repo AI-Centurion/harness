@@ -9,6 +9,9 @@ import { SlackReplyContext } from "./SendToSlack";
 import { SignInAgainNotice } from "./SignInAgain";
 import { useSlackReply } from "./useSlackReply";
 
+// The real mermaid takes seconds to load, which slowed the tests after the diagram one; this one never draws.
+vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: () => new Promise(() => {}) } }));
+
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
 const backEnd = (answers: Record<string, (a: Record<string, unknown>) => unknown>) =>
   vi.mocked(invoke).mockImplementation((async (cmd: string, args: Record<string, unknown>) => answers[cmd]?.(args)) as typeof invoke);
