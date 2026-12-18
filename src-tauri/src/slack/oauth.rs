@@ -36,7 +36,9 @@ pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
     let redirect = listener.redirect_uri();
     let (state, verifier) = (pkce::random_token()?, pkce::random_token()?);
     let url = authorize_url(&redirect, &state, &pkce::challenge(&verifier)?);
-    app.opener().open_url(url, None::<&str>).map_err(|e| format!("Could not open the browser: {e}"))?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Could not open the browser: {e}"))?;
     let query = listener.wait(Instant::now() + WAIT, || CANCEL.load(Ordering::SeqCst))?;
     let tokens = api::exchange(&code(&query, &state)?, &verifier, &redirect)?;
     let who = api::auth_test(&tokens.access)?;
@@ -83,18 +85,25 @@ pub fn authorize_url(redirect: &str, state: &str, challenge: &str) -> String {
         ("code_challenge", challenge),
         ("code_challenge_method", "S256"),
     ];
-    let query: Vec<String> = params.iter().map(|(k, v)| format!("{k}={}", encode(v))).collect();
+    let query: Vec<String> = params
+        .iter()
+        .map(|(k, v)| format!("{k}={}", encode(v)))
+        .collect();
     format!("https://slack.com/oauth/v2/authorize?{}", query.join("&"))
 }
 
 /// The code in Slack's answer, once its state is this sign-in's.
 pub fn code(query: &HashMap<String, String>, state: &str) -> Result<String, String> {
     if query.get("state").map(String::as_str) != Some(state) {
-        return Err("Slack's answer did not belong to this sign-in, so it was ignored. Try again.".into());
+        return Err(
+            "Slack's answer did not belong to this sign-in, so it was ignored. Try again.".into(),
+        );
     }
     match (query.get("code"), query.get("error")) {
         (Some(code), _) if !code.is_empty() => Ok(code.clone()),
-        (_, Some(e)) if e == "access_denied" => Err("Slack sign-in was cancelled on Slack's page.".into()),
+        (_, Some(e)) if e == "access_denied" => {
+            Err("Slack sign-in was cancelled on Slack's page.".into())
+        }
         (_, Some(e)) => Err(format!("Slack did not sign you in: {e}")),
         _ => Err("Slack sent the browser back without a code.".into()),
     }
@@ -103,6 +112,12 @@ pub fn code(query: &HashMap<String, String>, state: &str) -> Result<String, Stri
 /// Percent-encodes everything but letters, digits and `-._~`.
 fn encode(s: &str) -> String {
     s.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect()
 }

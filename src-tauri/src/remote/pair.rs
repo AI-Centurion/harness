@@ -14,10 +14,22 @@ use super::*;
 /// An empty body takes the token from the cookie instead: the pairing page sends one when it loads, since a cookie
 /// held back from the page load still goes with the page's own requests. That pairs a phone whose cookie was set
 /// before it was Lax without asking for the token, and gives it the cookie as it is now.
-pub(super) async fn pair(State(s): State<Server>, Extension(who): Extension<Who>, headers: HeaderMap, body: String) -> Response {
+pub(super) async fn pair(
+    State(s): State<Server>,
+    Extension(who): Extension<Who>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
     let token = match with_db(&s.app.state::<Db>(), read) {
-        Ok(Switches { phone: true, token, .. }) => token,
-        Ok(_) => return reply(StatusCode::SERVICE_UNAVAILABLE, "Phone access is switched off on the Mac."),
+        Ok(Switches {
+            phone: true, token, ..
+        }) => token,
+        Ok(_) => {
+            return reply(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Phone access is switched off on the Mac.",
+            )
+        }
         Err(e) => return reply(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
     let typed = match body.trim() {
@@ -35,8 +47,13 @@ pub(super) async fn pair(State(s): State<Server>, Extension(who): Extension<Who>
             return reply(status, &e);
         }
     }
-    let secure = if s.origin.starts_with("https:") { "; Secure" } else { "" };
-    let cookie = format!("{COOKIE_NAME}={typed}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000{secure}");
+    let secure = if s.origin.starts_with("https:") {
+        "; Secure"
+    } else {
+        ""
+    };
+    let cookie =
+        format!("{COOKIE_NAME}={typed}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000{secure}");
     (StatusCode::NO_CONTENT, [(SET_COOKIE, cookie)]).into_response()
 }
 
@@ -44,7 +61,8 @@ pub(super) async fn pair(State(s): State<Server>, Extension(who): Extension<Who>
 /// gets full access there with the token (see `access::decide`).
 pub(super) fn pin(app: &AppHandle, who: &Who) -> Result<(), (StatusCode, String)> {
     let peer = pairable(who).map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
-    with_db(&app.state::<Db>(), |c| shared::pin_device(c, &peer.device)).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
+    with_db(&app.state::<Db>(), |c| shared::pin_device(c, &peer.device))
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
 }
 
 /// The device to pair: the caller's, if signed in to Tailscale as the owner.

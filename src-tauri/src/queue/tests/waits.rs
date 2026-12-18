@@ -96,7 +96,10 @@ fn only_unpaused_projects_above_the_agent_work_line_get_agents() {
     assert_eq!(agent_projects(&c, &projects(&c)).unwrap(), p);
     db::reorder_projects(&c, &p, &[p[2].clone()]).unwrap();
     super::set_paused(&c, &p[0], true).unwrap();
-    assert_eq!(agent_projects(&c, &projects(&c)).unwrap(), vec![p[1].clone()]);
+    assert_eq!(
+        agent_projects(&c, &projects(&c)).unwrap(),
+        vec![p[1].clone()]
+    );
     assert_eq!(super::below_line(&c).unwrap(), vec![p[2].clone()]);
 }
 
@@ -106,10 +109,16 @@ fn a_project_below_the_line_never_gets_an_item_even_with_free_agents() {
     let items = vec![item(1, &p[0], "queued"), item(2, &p[1], "queued")];
     db::reorder_projects(&c, &p, &[p[1].clone()]).unwrap();
     let ids = agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap();
-    assert_eq!(to_start(&ids, &items, &|_| usize::MAX, 8, false, &|_| Vec::new()).0, vec![1]);
+    assert_eq!(
+        to_start(&ids, &items, &|_| usize::MAX, 8, false, &|_| Vec::new()).0,
+        vec![1]
+    );
     // Nor at night with an overnight item.
     let night = vec![overnight(3, &p[1], "queued")];
-    assert_eq!(to_start(&ids, &night, &|_| usize::MAX, 8, true, &|_| Vec::new()).0, Vec::<i64>::new());
+    assert_eq!(
+        to_start(&ids, &night, &|_| usize::MAX, 8, true, &|_| Vec::new()).0,
+        Vec::<i64>::new()
+    );
 }
 
 #[test]
@@ -118,7 +127,10 @@ fn a_paused_project_above_the_line_gets_no_item() {
     let items = vec![item(1, &p[0], "queued"), item(2, &p[1], "queued")];
     super::set_paused(&c, &p[0], true).unwrap();
     let ids = agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap();
-    assert_eq!(to_start(&ids, &items, &|_| usize::MAX, 8, false, &|_| Vec::new()).0, vec![2]);
+    assert_eq!(
+        to_start(&ids, &items, &|_| usize::MAX, 8, false, &|_| Vec::new()).0,
+        vec![2]
+    );
 }
 
 #[test]
@@ -126,9 +138,16 @@ fn saving_the_order_puts_the_projects_below_the_line_last() {
     let (c, p) = projects_db(&["A", "B", "C"]);
     // B is dragged below the line though the order names it second.
     db::reorder_projects(&c, &p, &[p[1].clone()]).unwrap();
-    let order: Vec<String> = db::list_projects(&c, false).unwrap().into_iter().map(|x| x.id).collect();
+    let order: Vec<String> = db::list_projects(&c, false)
+        .unwrap()
+        .into_iter()
+        .map(|x| x.id)
+        .collect();
     assert_eq!(order, vec![p[0].clone(), p[2].clone(), p[1].clone()]);
     // A new project goes first, above the line, and the line stays above B.
     let d = db::create_project(&c, "D").unwrap().id;
-    assert_eq!(agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap(), vec![d, p[0].clone(), p[2].clone()]);
+    assert_eq!(
+        agent_projects(&c, &db::list_projects(&c, false).unwrap()).unwrap(),
+        vec![d, p[0].clone(), p[2].clone()]
+    );
 }

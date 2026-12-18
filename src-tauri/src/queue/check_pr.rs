@@ -4,12 +4,19 @@ use super::*;
 
 /// Reads `item`'s pull request every `CHECKS_EVERY` and acts on it: fetch (`current_pr_folder`, `view_pr`), record
 /// (`note_pr_changes`, `add_pr_follow_ups`), decide (`pr_outcome`), act.
-pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
+pub(super) fn check_pr(
+    app: &AppHandle,
+    projects: &[db::Project],
+    item: &QueueItem,
+    live: &std::collections::HashSet<String>,
+) -> Result<(), String> {
     if !due_for_check(item.id) {
         return Ok(());
     }
     // In review without a pull request: nothing to read.
-    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else { return Ok(()) };
+    let (Some(number), Some(folder)) = (item.pr_number, item.pr_folder.as_deref()) else {
+        return Ok(());
+    };
     let folder = current_pr_folder(app, projects, item, number, folder)?;
     let pr = view_pr(&folder, number)?;
     let checks = pr_checks(&pr);
@@ -22,7 +29,10 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
         PrOutcome::Archive => return archive_checked_item(app, item, pane),
         PrOutcome::Stop => {
             close_worker(app, item, pane);
-            CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
+            CHECKED
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&item.id);
             note_closed_pr(app, item.id, number, &pr)?;
             return with_db(&db, |c| db::stop_checks(c, item.id));
         }
@@ -30,7 +40,9 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
             close_worker(app, item, pane);
             with_db(&db, |c| db::review_checks(c, item.id))?;
         }
-        PrOutcome::Wait if item.state == "review" => with_db(&db, |c| db::rerun_checks(c, item.id))?,
+        PrOutcome::Wait if item.state == "review" => {
+            with_db(&db, |c| db::rerun_checks(c, item.id))?
+        }
         _ => {}
     }
     // A pull request just opened: save its view now, so it opens at once when clicked.
@@ -42,7 +54,14 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
     }
     let url = pr["url"].as_str().unwrap_or_default();
     if item.pr_url.as_deref() != Some(url) {
-        with_db(&app.state::<Db>(), |c| db::saw_checks(c, item.id, url, item.checks_head.as_deref().unwrap_or_default()))?;
+        with_db(&app.state::<Db>(), |c| {
+            db::saw_checks(
+                c,
+                item.id,
+                url,
+                item.checks_head.as_deref().unwrap_or_default(),
+            )
+        })?;
     }
     Ok(())
 }
@@ -59,16 +78,30 @@ pub(super) fn due_for_check(id: i64) -> bool {
 
 /// The folder `gh` reads `item`'s pull request `number` in, stored as `folder`. Corrects a folder stored before
 /// `check_worker` read it from the working tree or the report's link.
-pub(super) fn current_pr_folder(app: &AppHandle, projects: &[db::Project], item: &QueueItem, number: i64, folder: &str) -> Result<String, String> {
+pub(super) fn current_pr_folder(
+    app: &AppHandle,
+    projects: &[db::Project],
+    item: &QueueItem,
+    number: i64,
+    folder: &str,
+) -> Result<String, String> {
     let report = item.worker_report.as_deref().unwrap_or_default();
-    let Some(moved) = pr_folder(projects, item, report, number).filter(|f| f != folder) else { return Ok(folder.to_string()) };
-    with_db(&app.state::<Db>(), |c| db::set_pr_folder(c, item.id, &moved))?;
+    let Some(moved) = pr_folder(projects, item, report, number).filter(|f| f != folder) else {
+        return Ok(folder.to_string());
+    };
+    with_db(&app.state::<Db>(), |c| {
+        db::set_pr_folder(c, item.id, &moved)
+    })?;
     Ok(moved)
 }
 
 /// Pull request `number` in `folder`, with the fields `check_pr` reads, as `gh pr view` gives it.
 pub(super) fn view_pr(folder: &str, number: i64) -> Result<Value, String> {
     let fields = "state,url,title,body,headRefName,headRefOid,statusCheckRollup,mergeable,isDraft";
-    let out = crate::git::run("gh", Path::new(folder), &["pr", "view", &number.to_string(), "--json", fields])?;
+    let out = crate::git::run(
+        "gh",
+        Path::new(folder),
+        &["pr", "view", &number.to_string(), "--json", fields],
+    )?;
     serde_json::from_str(&out).map_err(|e| e.to_string())
 }

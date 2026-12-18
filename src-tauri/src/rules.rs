@@ -43,7 +43,9 @@ const TALK_FOR: &str = "rules_talk_for";
 /// writes it); for rules the user changed, returns the first message of a conversation about the new default, once
 /// per default. With `talk` false (no project to talk in) it returns None and leaves that for a later start.
 pub fn sync(c: &Connection, dir: &Path, talk: bool) -> Result<Option<String>, String> {
-    let Some(saved) = db::get_setting(c, "rules")? else { return Ok(None) };
+    let Some(saved) = db::get_setting(c, "rules")? else {
+        return Ok(None);
+    };
     // Settings may save the text with or without its last newline.
     let saved = saved.trim_end();
     if saved == tmux::DEFAULT_RULES.trim_end() {
@@ -84,24 +86,39 @@ fn start_talk_once(c: &Connection, saved: &str) -> Result<Option<String>, String
 /// The rules conversation's first message, showing the diff from `saved` to the current default.
 fn talk_message(saved: &str) -> Result<String, String> {
     let changes = diff(saved, tmux::DEFAULT_RULES.trim_end())?;
-    Ok(prompts::fill(prompts::text(include_str!("../../prompts/rules-talk.md")), &[("diff", changes.trim_end())]))
+    Ok(prompts::fill(
+        prompts::text(include_str!("../../prompts/rules-talk.md")),
+        &[("diff", changes.trim_end())],
+    ))
 }
 
 /// A unified diff from `old` (the user's rules) to `new` (the new default), by `diff -u`.
 fn diff(old: &str, new: &str) -> Result<String, String> {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("harness-rules-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!(
+        "harness-rules-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let (a, b) = (dir.join("yours.md"), dir.join("default.md"));
-    let wrote = std::fs::write(&a, format!("{old}\n")).and_then(|_| std::fs::write(&b, format!("{new}\n")));
+    let wrote =
+        std::fs::write(&a, format!("{old}\n")).and_then(|_| std::fs::write(&b, format!("{new}\n")));
     let out = wrote.and_then(|_| {
-        std::process::Command::new("diff").args(["-u", "--label", "Your rules", "--label", "New default"]).arg(&a).arg(&b).output()
+        std::process::Command::new("diff")
+            .args(["-u", "--label", "Your rules", "--label", "New default"])
+            .arg(&a)
+            .arg(&b)
+            .output()
     });
     let _ = std::fs::remove_dir_all(&dir);
     let out = out.map_err(|e| format!("Could not compare the rules: {e}"))?;
     // diff exits 1 when the files differ, 2 on trouble.
     if out.status.code() == Some(2) {
-        return Err(format!("Could not compare the rules: {}", String::from_utf8_lossy(&out.stderr)));
+        return Err(format!(
+            "Could not compare the rules: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

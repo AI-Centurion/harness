@@ -9,7 +9,14 @@ pub(super) const CUT_OFF: &str = "Your last turn was cut off: Harness stopped wh
 /// file, the usage settings, the Harness tools for a conversation (`tools`), its rules, its persona (if it still exists;
 /// always CONVERSATION_PERSONA for a conversation, so one saved as `researcher` or `actor` resumes as it), its model
 /// and the permission mode from Settings.
-pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Option<&str>, model: Option<&str>, tools: bool) -> Result<String, String> {
+pub(super) fn claude_command(
+    app: &AppHandle,
+    session_id: &str,
+    rules: &Path,
+    persona: Option<&str>,
+    model: Option<&str>,
+    tools: bool,
+) -> Result<String, String> {
     let db = app.state::<Db>();
     let data = data_dir(app)?;
     let q = |p: &std::path::Path| tmux::shell_quote(&p.to_string_lossy());
@@ -18,14 +25,20 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     // An absolute path in a rule starts with `//`. The build caches a tree's `target` links to are a working directory,
     // so a command naming a path under `target` passes Claude Code's path check, which follows the link and which auto
     // mode cannot approve; tmux trust.rs `trust_worktrees` marks them trusted.
-    let mut settings: serde_json::Value = serde_json::from_str(&crate::usage::settings(&data.join("usage"))?).map_err(|e| e.to_string())?;
+    let mut settings: serde_json::Value =
+        serde_json::from_str(&crate::usage::settings(&data.join("usage"))?)
+            .map_err(|e| e.to_string())?;
     settings["permissions"] = serde_json::json!({
         "allow": [format!("Read(/{}/**)", data.join("attachments").to_string_lossy())],
         "additionalDirectories": [crate::git::caches_root(&home_dir).to_string_lossy()],
     });
     // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them. So are the user's
     // skills named as the harness plugin's, which `--plugin-dir` loads.
-    let runs_as = if tools { CONVERSATION_PERSONA } else { persona.unwrap_or_default() };
+    let runs_as = if tools {
+        CONVERSATION_PERSONA
+    } else {
+        persona.unwrap_or_default()
+    };
     let mut plugins = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?;
     settings["enabledPlugins"] = plugins["enabledPlugins"].take();
     settings["skillOverrides"] = plugins["skillOverrides"].take();
@@ -38,8 +51,15 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
         if tools { crate::tools::flags(app)? } else { String::new() },
         q(rules),
     );
-    let persona = if tools { Some(CONVERSATION_PERSONA) } else { persona };
-    if let Some(p) = persona.filter(|p| !p.is_empty() && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p))) {
+    let persona = if tools {
+        Some(CONVERSATION_PERSONA)
+    } else {
+        persona
+    };
+    if let Some(p) = persona.filter(|p| {
+        !p.is_empty()
+            && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p))
+    }) {
         command += &format!(" --agent {}", tmux::shell_quote(p));
     }
     if let Some(m) = model {
@@ -58,10 +78,16 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
 /// (`harness message`, main.rs `message_cli`). With `tools`, how to operate Harness for project `project` through the
 /// Harness tools (tools.rs).
 pub(super) fn conversation_rules(id: i64, fable: bool, tools: bool, project: &str) -> String {
-    let mut rules = prompts::fill(prompts::text(include_str!("../../../prompts/conversation.md")), &[("exe", &prompts::exe()), ("id", &id.to_string())]);
+    let mut rules = prompts::fill(
+        prompts::text(include_str!("../../../prompts/conversation.md")),
+        &[("exe", &prompts::exe()), ("id", &id.to_string())],
+    );
     if tools {
         rules += "\n\n";
-        rules += &prompts::fill(prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", project)]);
+        rules += &prompts::fill(
+            prompts::text(include_str!("../../../prompts/conversation-harness.md")),
+            &[("project", project)],
+        );
     }
     if fable {
         rules += "\n\n";

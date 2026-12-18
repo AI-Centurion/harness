@@ -31,26 +31,26 @@ use tauri::{AppHandle, Manager};
 
 use crate::{db, git, remote, with_db, Db};
 
+mod args;
 mod chat_config;
 mod config;
-mod server;
-mod rpc;
-mod args;
-mod run;
-mod projects;
-mod tasks;
-mod task_status;
 mod github;
+mod projects;
+mod rpc;
+mod run;
+mod server;
+mod task_status;
+mod tasks;
+use args::*;
 pub use chat_config::*;
 pub use config::*;
-use server::*;
-use rpc::*;
-use args::*;
-use run::*;
-use projects::*;
-use tasks::*;
-use task_status::*;
 use github::*;
+use projects::*;
+use rpc::*;
+use run::*;
+use server::*;
+use task_status::*;
+use tasks::*;
 
 /// Kept as app state; absent when the server could not start.
 pub struct Tools {
