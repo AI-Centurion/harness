@@ -19,3 +19,11 @@ fn a_shown_project_named_slack_is_not_taken_for_the_hidden_one() {
     assert!(!mine.hidden);
     assert_ne!(slack_project(&conn).unwrap().id, mine.id);
 }
+
+#[test]
+fn a_project_row_reads_as_not_automatic_and_above_the_line_before_its_settings_are_read() {
+    let conn = open(":memory:").unwrap();
+    let id = create_project(&conn, "p").unwrap().id;
+    let row = conn.query_row(&format!("SELECT {COLUMNS} FROM projects WHERE id = ?1"), [&id], to_project).unwrap();
+    assert_eq!((row.hidden, row.automatic, row.below_line), (false, false, false));
+}
