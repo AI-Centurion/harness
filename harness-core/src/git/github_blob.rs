@@ -14,9 +14,9 @@ pub fn github_remote(url: &str) -> Option<(&str, &str)> {
 
 /// The GitHub page of `file`: `https://github.com/OWNER/REPO/blob/REF/PATH` for the repository holding it, whose `origin`
 /// remote is on GitHub. REF is the checked-out branch when its upstream is on `origin`, else the branch `origin/HEAD`
-/// points at. None when the file is in no repository, `origin` is not GitHub, or neither branch is known.
+/// points at. None when the file does not exist or is in no repository, `origin` is not GitHub, or neither branch is known.
 pub fn github_blob_url(file: &Path) -> Option<String> {
-    let file = real(file);
+    let file = file.canonicalize().ok()?;
     let dir = file.parent()?;
     let root = real(Path::new(run("git", dir, &["rev-parse", "--show-toplevel"]).ok()?.trim()));
     let relative = file.strip_prefix(&root).ok()?.to_str()?;
