@@ -135,6 +135,16 @@ const prs: Record<string, PullRequest[]> = {
       checks: { state: "failed", failing: ["test"], running: [] },
       readyToMerge: false,
     }),
+    // Opened in this repository by the marketing site's agent, under my login: hidden under "Only relevant" here.
+    makePr(44, {
+      title: "feat: link the landing page from the docs",
+      headRefName: "new-landing-page",
+      baseRefName: "main",
+      url: "https://github.com/me/harness/pull/44",
+      mine: true,
+      agentProject: "site",
+      state: "OPEN",
+    }),
   ],
   [API]: [
     makePr(7, { title: "chore(deps): bump serde from 1.0.1 to 1.0.2", headRefName: "dependabot/cargo/serde-1.0.2", url: "https://github.com/me/billing-api/pull/7", dependabot: true, state: "OPEN" }),

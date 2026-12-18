@@ -17,6 +17,18 @@ test("a pull request counts when it is ready to merge and concerns the user", as
   await settle("Beta", () => expect(countOf("Beta")?.label).toBe("2 things waiting for you: 2 pull requests ready to merge"));
 });
 
+test("a pull request a Harness agent opened counts in its own project, elsewhere only when I review it", async () => {
+  serve({
+    projects: [project("p1", "Alpha"), project("p2", "Beta")],
+    swept: {
+      "/p2": [pr(1, { agentProject: "p2" }), pr(2, { agentProject: "p3" }), pr(3, { agentProject: "p3", reviewer: true })],
+    },
+  });
+  select("p1");
+  render(<App />);
+  await settle("Beta", () => expect(countOf("Beta")?.label).toBe("2 things waiting for you: 2 pull requests ready to merge"));
+});
+
 test("Dependabot's pull requests count where the project or folder shows them", async () => {
   serve({
     projects: [
