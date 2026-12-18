@@ -6,20 +6,21 @@ import { type AgentRowProps, AgentWithTree } from "./AgentWithTree";
 const FLIGHT_MS = 600;
 
 const idsOf = (ws: Worker[]) => ws.map((w) => w.id).join(" ");
+const isIn = (ws: Worker[]) => (w: Worker) => ws.some((x) => x.id === w.id);
 
 // The agents that have just left a pull request's row because they stopped working (`homeward` gives each such
 // agent as it is now), until `land` takes each away. One that works again comes back among `agents`, so it is
 // dropped here.
 export function useLeavingAgents(agents: Worker[], homeward: (id: number) => Worker | undefined) {
-  const [last, setLast] = useState(agents);
+  const [shownBefore, setShownBefore] = useState(agents);
   const [leaving, setLeaving] = useState<Worker[]>([]);
-  if (idsOf(last) !== idsOf(agents)) {
-    setLast(agents);
-    const gone = last.flatMap((w) => (agents.some((a) => a.id === w.id) ? [] : (homeward(w.id) ?? [])));
-    if (gone.length) setLeaving((ws) => [...ws.filter((w) => !gone.some((g) => g.id === w.id)), ...gone]);
+  if (idsOf(shownBefore) !== idsOf(agents)) {
+    setShownBefore(agents);
+    const gone = shownBefore.flatMap((w) => (isIn(agents)(w) ? [] : (homeward(w.id) ?? [])));
+    if (gone.length) setLeaving((ws) => [...ws.filter((w) => !isIn(gone)(w)), ...gone]);
   }
   const land = (id: number) => setLeaving((ws) => ws.filter((w) => w.id !== id));
-  return { leaving: leaving.filter((w) => !agents.some((a) => a.id === w.id)), land };
+  return { leaving: leaving.filter((w) => !isIn(agents)(w)), land };
 }
 
 // A copy of an agent and its tree, flying from where it sat to the Agents group's header (`home`) while it fades,
