@@ -18,8 +18,8 @@ pub struct Tokens {
     pub user_id: String,
     pub team_id: String,
     pub team: String,
-    /// The scopes Slack granted, comma-separated.
-    pub scope: String,
+    /// The user scopes the token was granted.
+    pub scopes: Vec<String>,
 }
 
 /// The user's name and the workspace's address, from `auth.test`.
@@ -46,6 +46,13 @@ pub fn auth_test(token: &str) -> Result<Who, String> {
     Ok(Who { user: text(&v["user"]), url: text(&v["url"]) })
 }
 
+/// Posts `text` as the user to `channel`, as a reply under `thread_ts` when given.
+pub fn post_message(token: &str, channel: &str, text: &str, thread_ts: Option<&str>) -> Result<(), String> {
+    let mut fields = vec![("channel", channel), ("text", text)];
+    fields.extend(thread_ts.map(|ts| ("thread_ts", ts)));
+    call("chat.postMessage", Some(token), &fields).map(|_| ())
+}
+
 /// Tells Slack to drop `token`; best effort, as signing out goes on either way.
 pub fn revoke(token: &str) {
     let _ = call("auth.revoke", Some(token), &[]);
@@ -65,7 +72,7 @@ pub fn tokens(v: &Value) -> Result<Tokens, String> {
         user_id: [&user["id"], &v["user_id"]].into_iter().map(text).find(|t| !t.is_empty()).unwrap_or_default(),
         team_id: text(&v["team"]["id"]),
         team: text(&v["team"]["name"]),
-        scope: text(&user["scope"]),
+        scopes: text(&user["scope"]).split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
     })
 }
 

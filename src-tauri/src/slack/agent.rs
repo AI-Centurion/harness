@@ -2,14 +2,15 @@
 //! before any agent with tools does. Bring in Claude starts a conversation in the thread's first project, given the
 //! projects, the user's voice and every message so far (only the mentions, when the triager found the projects from
 //! them alone); Update with unseen messages gives it the messages since, each with the paths of its downloaded images.
-//! Only those two buttons hand Slack text to it, and nothing here posts to Slack.
+//! Only those two buttons hand Slack text to it. Claude never posts: the user's Send to Slack button under a block of
+//! its conversation posts that block as the user.
 
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
 use super::agent_prompt::{first_message, unseen, unseen_message, Project};
-use super::{images, store};
-use crate::db::{self, SlackMessage, SlackThread};
+use super::{api, images, store, token};
+use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL};
 use crate::{queue, with_db, Db};
 
 /// Starts the thread's Claude, unless one already runs; returns the thread.
@@ -52,6 +53,17 @@ pub fn update(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
     with_db(&db, |c| db::add_pending_message(c, item, &unseen_message(new, &images::paths(app, new)), false))?;
     with_db(&db, |c| db::set_slack_seen(c, id, &last.ts))?;
     with_db(&db, |c| db::slack_thread(c, id))
+}
+
+/// Posts `text`, as it is, as the user, where the replies of the thread whose Claude is conversation `item` go: the
+/// channel, or the thread.
+pub fn send(db: &Db, item: i64, text: &str) -> Result<(), String> {
+    let thread = with_db(db, |c| db::slack_thread_of_agent(c, item))?.ok_or("This conversation is not a Slack thread's Claude.")?;
+    if with_db(db, store::status)?.needs_resign_in {
+        return Err("Sign in to Slack again to send.".into());
+    }
+    let reply_ts = (thread.reply_to != REPLY_CHANNEL).then_some(thread.thread_ts.as_str());
+    api::post_message(&token::access(db)?, &thread.channel, text, reply_ts)
 }
 
 /// The thread's projects, in the triager's order, each with the folders of its contexts.

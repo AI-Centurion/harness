@@ -4,7 +4,7 @@
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::NEWEST_SCOPE;
+use super::NEEDED_SCOPES;
 use crate::db;
 
 const WORKSPACE_KEY: &str = "slack_workspace";
@@ -22,25 +22,25 @@ pub struct Workspace {
     pub user: String,
     /// When the user token runs out, in seconds since 1970; 0 when it does not.
     pub expires_at: i64,
-    /// The scopes the sign-in granted, comma-separated; empty for a sign-in saved before they were kept.
+    /// The user scopes the token was granted; none for a sign-in from before Harness kept them.
     #[serde(default)]
-    pub scopes: String,
+    pub scopes: Vec<String>,
 }
 
-/// What the Slack tab shows. `mentions` is only true while signed in. `needs_sign_in`: signed in without the newest
-/// scope, so the Slack tab asks the user to sign in again.
+/// What the Slack tab shows. `mentions` is only true while signed in; `needs_resign_in` while the signed-in token
+/// lacks one of the scopes that post as the user and read images.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
     pub workspace: Option<Workspace>,
     pub mentions: bool,
-    pub needs_sign_in: bool,
+    pub needs_resign_in: bool,
 }
 
 pub fn status(c: &Connection) -> Result<Status, String> {
     let workspace: Option<Workspace> = db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
     let mentions = workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
-    let needs_sign_in = workspace.as_ref().is_some_and(|w| !w.scopes.split(',').any(|s| s == NEWEST_SCOPE));
-    Ok(Status { workspace, mentions, needs_sign_in })
+    let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| NEEDED_SCOPES.iter().any(|n| !w.scopes.iter().any(|s| s == n)));
+    Ok(Status { workspace, mentions, needs_resign_in })
 }
 
 /// Keeps `workspace` after a sign-in, with mentions switched on.

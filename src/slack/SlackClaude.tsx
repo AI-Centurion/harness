@@ -3,11 +3,14 @@ import { openAgent } from "../util";
 import { SlackReply } from "./SlackReply";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
+import { SignInAgainNotice } from "./SignInAgain";
 
-// The foot of a Slack tab: the reply box, and the buttons that hand the conversation to Claude.
+// The foot of a Slack tab: a notice while the Slack sign-in needs renewing, the reply box, and the buttons that hand the
+// conversation to Claude.
 export function SlackClaude(props: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void }) {
   return (
     <>
+      <SignInAgainNotice />
       <SlackReply thread={props.thread} />
       <ClaudeButtons {...props} />
     </>

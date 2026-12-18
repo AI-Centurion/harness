@@ -27,7 +27,7 @@ mod triage;
 mod triage_prompt;
 mod voice;
 
-pub use agent::{bring_in as bring_in_claude, update as update_claude};
+pub use agent::{bring_in as bring_in_claude, send as send_to_slack, update as update_claude};
 pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
@@ -47,8 +47,9 @@ const PORTS: [u16; 3] = [53682, 53683, 53684];
 const USER_SCOPES: &str = "search:read,channels:history,groups:history,im:history,mpim:history,channels:read,groups:read,\
 im:read,mpim:read,users:read,usergroups:read,chat:write,files:read,files:write";
 
-/// The scope a sign-in from before images needs, so the Slack tab asks for one more (store.rs `Status`).
-const NEWEST_SCOPE: &str = "files:read";
+/// The scopes the Slack tab posts and reads images with, which sign-ins from before they were asked for lack, so the
+/// tab asks the user to sign in again (store.rs `Status`).
+const NEEDED_SCOPES: [&str; 3] = ["chat:write", "files:read", "files:write"];
 
 #[cfg(test)]
 mod tests;

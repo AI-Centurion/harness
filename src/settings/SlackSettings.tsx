@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { SlackVoiceSection } from "./SlackVoice";
+import { SignInAgain } from "../slack/SignInAgain";
 
 // The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
-// `scopes`: what Slack granted, comma-separated.
-type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes: string };
-// `needs_sign_in`: the sign-in is from before Harness read images, so it lacks their permission.
-export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_sign_in: boolean };
+type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes?: string[] };
+// `needs_resign_in`: signed in with a token that cannot post as the user, so Send to Slack needs a new sign-in.
+export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean };
 
 // The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, and the guide
 // to the user's voice. Signing in and out and the box work on the Mac only; the phone shows the state.
@@ -37,19 +37,11 @@ export function SlackSettings() {
     <div className="slack-settings">
       <h3>Slack</h3>
       {workspace ? (
-        <div className="settings-row">
-          <span>
-            Signed in to <strong>{workspace.team}</strong> as {workspace.user}
-          </span>
-          {!isRemote && (
-            <button className="close" onClick={() => run(() => invoke<SlackStatus>("slack_sign_out"))}>
-              Sign out
-            </button>
-          )}
-        </div>
+        <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       ) : (
         <SignIn loaded={status !== null} waiting={waiting} signIn={signIn} />
       )}
+      {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (
         <MentionsBox
           on={status.mentions}
@@ -58,6 +50,22 @@ export function SlackSettings() {
       )}
       {error && <p className="error">{error}</p>}
       {workspace && <SlackVoiceSection />}
+    </div>
+  );
+}
+
+// Signed in: the workspace and the user, and on the Mac the Sign out button.
+function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () => void }) {
+  return (
+    <div className="settings-row">
+      <span>
+        Signed in to <strong>{workspace.team}</strong> as {workspace.user}
+      </span>
+      {!isRemote && (
+        <button className="close" onClick={signOut}>
+          Sign out
+        </button>
+      )}
     </div>
   );
 }

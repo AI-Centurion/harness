@@ -3,7 +3,6 @@ import { hhmm } from "../chat/format";
 import { type ChatProject } from "../chat/types";
 import { openLink } from "../util";
 import { channelName } from "./channelName";
-import { SignInAgain } from "./SignInAgain";
 import { SlackImages } from "./SlackImages";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
@@ -19,7 +18,6 @@ export function SlackView({ thread, messages, projects }: { thread: SlackThread;
   const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
   return (
     <>
-      <SignInAgain />
       <p className="slack-about muted">
         Replies go to {thread.reply_to === "channel" ? `the channel, ${channelName(thread)}` : "the thread"}. {about(thread, projects)}{" "}
         <a href={thread.permalink} onClick={(e) => (e.preventDefault(), openLink(thread.permalink, true))}>

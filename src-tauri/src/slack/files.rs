@@ -40,9 +40,7 @@ pub struct Upload<'a> {
 /// Posts `text` as the user at `place`, with `images` attached when there are any.
 pub fn post(token: &str, place: &Place, text: &str, images: &[Upload]) -> Result<(), String> {
     if images.is_empty() {
-        let mut fields = vec![("channel", place.channel), ("text", text)];
-        fields.extend(place.thread_ts.map(|ts| ("thread_ts", ts)));
-        return call("chat.postMessage", Some(token), &fields).map(|_| ());
+        return api::post_message(token, place.channel, text, place.thread_ts);
     }
     let ids = images.iter().map(|image| upload(token, image)).collect::<Result<Vec<_>, _>>()?;
     let files = Value::from(ids.iter().zip(images).map(|(id, image)| json!({"id": id, "title": image.name})).collect::<Vec<_>>()).to_string();

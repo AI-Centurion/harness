@@ -56,33 +56,33 @@ test("a DM still being triaged says so and that replies go to it; with sharing o
 
 const slackRow = (over: Partial<Parameters<typeof SlackRow>[0]> = {}) => <SlackRow threads={SLACK_THREADS} current={ANN_DM} filtered={false} openItem={null} onOpen={vi.fn()} onAgent={vi.fn()} {...over} />;
 
-test("the sidebar's Slack row lists the conversations, marks the open one and opens one on a click; none, no row", () => {
+test("the sidebar's Slack row is only its heading, which opens the tab while the conversation has no Claude; none, no row", () => {
   const open = vi.fn();
-  const { rerender } = render(slackRow({ onOpen: open }));
+  const agent = vi.fn();
+  const { rerender } = render(slackRow({ onOpen: open, onAgent: agent }));
   const row = screen.getByRole("navigation", { name: "Slack" });
-  expect(within(row).getByRole("img", { name: "2 unread" })).toBeTruthy();
-  expect(within(row).getByRole("button", { name: "DM with ann" }).getAttribute("aria-current")).toBe("true");
-  fireEvent.click(within(row).getByRole("button", { name: /billing/ }));
-  expect(open).toHaveBeenCalledWith(1);
+  expect(within(row).getAllByRole("button")).toHaveLength(1);
+  expect(within(row).queryByText("DM with ann")).toBeNull();
+  fireEvent.click(within(row).getByRole("button", { name: "Slack" }));
+  expect(open).toHaveBeenCalledWith(ANN_DM.id);
+  expect(agent).not.toHaveBeenCalled();
   rerender(slackRow({ threads: [], current: null, onOpen: open }));
   expect(screen.queryByRole("navigation", { name: "Slack" })).toBeNull();
 });
 
-test("a conversation with Claude in lists it under its row; it and the heading open Claude, and the heading says when the sidebar is filtered", () => {
+test("with Claude in the conversation, the heading opens it, is current while it is open, and says when the sidebar is filtered", () => {
   const withClaude = { ...BILLING_THREAD, agent_item: 117 };
   const open = vi.fn();
   const agent = vi.fn();
   const opened = vi.fn();
   render(slackRow({ threads: [withClaude, ANN_DM], current: withClaude, filtered: true, openItem: 117, onOpen: open, onAgent: agent }));
-  const nav = screen.getByRole("navigation", { name: "Slack" });
-  const claude = within(nav).getByRole("button", { name: /^Chat ?Claude$/ });
-  expect(claude.getAttribute("aria-current")).toBe("true");
+  const heading = within(screen.getByRole("navigation", { name: "Slack" })).getByRole("button", { name: "Slack filtered by chat context" });
+  expect(heading.getAttribute("aria-current")).toBe("true");
   addEventListener(AGENT_LINK_EVENT, opened);
-  fireEvent.click(claude);
-  fireEvent.click(within(nav).getByRole("button", { name: "Slack filtered by chat context" }));
+  fireEvent.click(heading);
   removeEventListener(AGENT_LINK_EVENT, opened);
-  expect(opened.mock.calls.map(([e]) => (e as CustomEvent).detail)).toEqual([{ item: 117, project: "api" }, { item: 117, project: "api" }]);
-  expect(agent).toHaveBeenCalledTimes(2);
+  expect(opened.mock.calls.map(([e]) => (e as CustomEvent).detail)).toEqual([{ item: 117, project: "api" }]);
+  expect(agent).toHaveBeenCalledTimes(1);
   expect(open).not.toHaveBeenCalled();
 });
 

@@ -207,6 +207,26 @@
   display: none;
 }
 
+/* Send to Slack under a block of a Slack thread Claude's log (SendToSlackButton), on the right, with its error to the
+   left; the bottom copy button sits above it. */
+.slack-send {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.slack-send .error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.copy-box:has(> .slack-send) > .log-copy.bottom {
+  bottom: 34px;
+}
+
 .copy-box:focus-within > .log-copy {
   opacity: 1;
   pointer-events: auto;

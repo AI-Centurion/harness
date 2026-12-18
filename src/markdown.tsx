@@ -12,6 +12,7 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { openLink } from "./util";
 import { ZoomImage } from "./images";
 import { MermaidDiagram } from "./mermaid";
+import { SendToSlackButton } from "./slack/SendToSlack";
 
 // Files and transcripts keep raw HTML as text (react-markdown's default without rehype-raw). A pull
 // request description renders its HTML through rehype-sanitize's GitHub allow-list. An image shows
@@ -34,13 +35,14 @@ const MD_COMPONENTS: Components = {
       </code>
     );
   },
-  // A code block gets its own copy buttons, holding only its code; a ```mermaid block is drawn as its diagram.
+  // A code block gets its own copy buttons, holding only its code, and a Send to Slack button in a Slack thread
+  // Claude's log; a ```mermaid block is drawn as its diagram.
   pre: ({ node, children }) => {
     const code = node?.children[0];
     const element = code?.type === "element" ? code : undefined;
     const text = (element?.children[0]?.type === "text" ? element.children[0].value : "").replace(/\n$/, "");
     const mermaid = ([element?.properties.className].flat() as unknown[]).includes("language-mermaid");
-    return <CopyBox text={text}>{mermaid ? <MermaidDiagram source={text} /> : <pre>{children}</pre>}</CopyBox>;
+    return <CopyBox text={text} sendable={!mermaid}>{mermaid ? <MermaidDiagram source={text} /> : <pre>{children}</pre>}</CopyBox>;
   },
   img: ({ alt }) => <>{alt}</>,
   a: ({ href, children }) =>
@@ -211,7 +213,8 @@ function CopyButton({ text, pos }: { text: string; pos: "top" | "bottom" }) {
 const TALL_BOX_PX = 120;
 
 // One transcript entry or code block with its copy buttons; `tall` follows the rendered height, which changes as the entry grows or the pane resizes.
-function CopyBox({ text, children }: { text?: string | null; children: ReactNode }) {
+// `sendable`: a block of Claude's that gets a Send to Slack button in a Slack thread Claude's log.
+function CopyBox({ text, sendable = false, children }: { text?: string | null; sendable?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -224,6 +227,7 @@ function CopyBox({ text, children }: { text?: string | null; children: ReactNode
       {text != null && <CopyButton text={text} pos="top" />}
       {text != null && <CopyButton text={text} pos="bottom" />}
       {children}
+      {sendable && text && <SendToSlackButton text={text} />}
     </div>
   );
 }
