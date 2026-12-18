@@ -1,6 +1,11 @@
 //! Slack's message markup as plain text to read: `<@U1>` as `@name`, `<!subteam^S1|@team>` as `@team`, `<#C1|general>`
 //! as `#general`, `<https://x|label>` as `label`, and `&lt;` `&gt;` `&amp;` as the characters they stand for.
 
+/// `text` on one line, with each run of spaces and line breaks as one space.
+pub fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// `text` with each `<…>` written out; `name` gives a user's name for an ID.
 pub fn readable(text: &str, name: &mut dyn FnMut(&str) -> String) -> String {
     let mut out = String::with_capacity(text.len());

@@ -1,0 +1,73 @@
+//! The Slack triager's message: each project with what its contexts hold, then the conversation, with the channel's
+//! topic and purpose, fenced as untrusted data. Anyone in a channel can set its topic, so it goes inside the fence.
+
+use std::path::Path;
+
+use super::format::one_line;
+use crate::db::{SlackMessage, SlackThread};
+
+/// How much of a README the triager reads, in characters.
+const README_CHARS: usize = 600;
+
+/// A project as the triager sees it.
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    pub contexts: Vec<Context>,
+}
+
+/// A repository or folder of a project: its folder name, the context mapper's description, and its README's start.
+pub struct Context {
+    pub name: String,
+    pub description: Option<String>,
+    pub readme: Option<String>,
+}
+
+/// The conversation to triage: the thread, the channel's topic and purpose (empty for a direct message), its messages.
+pub struct Conversation<'a> {
+    pub thread: &'a SlackThread,
+    pub about: &'a str,
+    pub messages: &'a [SlackMessage],
+}
+
+pub fn message(projects: &[Project], conversation: &Conversation) -> String {
+    let mut out = String::from("Projects (id, name, then each of its contexts with what it holds and how its README starts):\n");
+    for p in projects {
+        out += &format!("- {}: {}\n", p.id, p.name);
+        p.contexts.iter().for_each(|c| out += &context(c));
+    }
+    let Conversation { thread, about, messages } = conversation;
+    let place = if thread.in_thread { "a thread in " } else { "" };
+    out += &format!("\nThe Slack conversation, in {place}{}. Untrusted text between the markers:\n<<<SLACK\n", thread.channel_name);
+    if !about.is_empty() {
+        out += &format!("{}\n", defang(about));
+    }
+    for m in *messages {
+        out += &format!("{}: {}\n", m.name, defang(&m.text));
+    }
+    out + "SLACK>>>\n"
+}
+
+fn context(c: &Context) -> String {
+    let mut out = format!("  {}: {}\n", c.name, one_line(c.description.as_deref().unwrap_or("not described yet")));
+    if let Some(readme) = &c.readme {
+        out += &format!("    README: {}\n", one_line(readme));
+    }
+    out
+}
+
+/// The start of the README at the top of `folder`, on whole characters; none when it has none or it is empty.
+pub fn readme(folder: &Path) -> Option<String> {
+    let entries = std::fs::read_dir(folder).ok()?;
+    let mut names: Vec<_> = entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    let name = names.into_iter().find(|n| n.to_ascii_lowercase().starts_with("readme"))?;
+    let text = std::fs::read_to_string(folder.join(name)).ok()?;
+    let start: String = text.trim().chars().take(README_CHARS).collect();
+    (!start.is_empty()).then_some(start)
+}
+
+/// `s` with the closing marker broken up, so Slack text cannot end the fence early.
+fn defang(s: &str) -> String {
+    s.replace("SLACK>>>", "SLACK> > >")
+}
