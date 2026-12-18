@@ -11,6 +11,7 @@ import { clampTrees, WorkingTrees } from "./WorkingTrees";
 import { OvernightSetting } from "./OvernightSetting";
 import { type SettingsTab, SettingsTabs } from "./SettingsTabs";
 import { Personas } from "./Personas";
+import { SlackSettings } from "./SlackSettings";
 
 // `onSaved` gets the values once they are stored, so the app applies them without a restart.
 export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
@@ -250,6 +251,9 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           </div>
           <div role="tabpanel" id={`${tabsId}-Personas`} aria-labelledby={`${tabsId}-Personas-tab`} hidden={tab !== "Personas"}>
             <Personas settings={settings} setSettings={setSettings} />
+          </div>
+          <div role="tabpanel" id={`${tabsId}-Slack`} aria-labelledby={`${tabsId}-Slack-tab`} hidden={tab !== "Slack"}>
+            <SlackSettings />
           </div>
         </>
       )}

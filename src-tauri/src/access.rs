@@ -250,6 +250,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("get_plugins", Private),
     ("get_settings", Private),
     ("list_claude_accounts", Private),
+    ("slack_status", Private),
     ("list_paused_claude_accounts", Private),
     ("list_claude_account_thresholds", Private),
     ("pending_plugins", Private),
@@ -375,6 +376,11 @@ pub const LABELS: &[(&str, Label)] = &[
     ("remove_claude_account", Mac),
     ("set_claude_account_paused", Mac),
     ("set_claude_account_threshold", Mac),
+    // Slack sign-in opens the Mac's browser and its token is the owner's; both are managed at the Mac only.
+    ("slack_sign_in", Mac),
+    ("slack_cancel_sign_in", Mac),
+    ("slack_sign_out", Mac),
+    ("set_slack_mentions", Mac),
     // The phone does these another way: the terminal WebSocket.
     ("close_terminal", Mac),
     ("open_terminal", Mac),

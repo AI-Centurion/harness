@@ -21,6 +21,7 @@ mod rules;
 mod secrets;
 mod setup;
 mod shell_path;
+mod slack;
 mod terminal;
 mod tools;
 mod update;
@@ -227,6 +228,11 @@ fn main() {
             commands::settings::get_pr_pins,
             commands::settings::set_pr_pins,
             commands::settings::list_claude_accounts,
+            commands::settings::slack_status,
+            commands::settings::slack_sign_in,
+            commands::settings::slack_cancel_sign_in,
+            commands::settings::slack_sign_out,
+            commands::settings::set_slack_mentions,
             commands::settings::list_paused_claude_accounts,
             commands::settings::set_claude_account_paused,
             commands::settings::list_claude_account_thresholds,

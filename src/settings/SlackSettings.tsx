@@ -1,0 +1,103 @@
+import { useEffect, useState } from "react";
+import { invoke, isRemote } from "../transport";
+
+// The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
+type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number };
+export type SlackStatus = { workspace: Workspace | null; mentions: boolean };
+
+// The Settings tab for Slack: signing in to a workspace in the browser, signing out, and the mentions box. Signing in
+// and out and the box work on the Mac only; the phone shows the state.
+export function SlackSettings() {
+  const [status, setStatus] = useState<SlackStatus | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => void invoke<SlackStatus>("slack_status").then(setStatus, (e) => setError(String(e))), []);
+
+  async function run(call: () => Promise<SlackStatus>) {
+    setError(null);
+    try {
+      setStatus(await call());
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function signIn() {
+    setWaiting(true);
+    await run(() => invoke<SlackStatus>("slack_sign_in"));
+    setWaiting(false);
+  }
+
+  const workspace = status?.workspace;
+  return (
+    <div className="slack-settings">
+      <h3>Slack</h3>
+      {workspace ? (
+        <div className="settings-row">
+          <span>
+            Signed in to <strong>{workspace.team}</strong> as {workspace.user}
+          </span>
+          {!isRemote && (
+            <button className="close" onClick={() => run(() => invoke<SlackStatus>("slack_sign_out"))}>
+              Sign out
+            </button>
+          )}
+        </div>
+      ) : (
+        <SignIn loaded={status !== null} waiting={waiting} signIn={signIn} />
+      )}
+      {workspace && (
+        <MentionsBox
+          on={status.mentions}
+          set={(on) => run(() => invoke("set_slack_mentions", { on }).then(() => ({ ...status, mentions: on })))}
+        />
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+// Signed out: what signing in does, and its button; while the browser is open, a Cancel button instead.
+function SignIn({ loaded, waiting, signIn }: { loaded: boolean; waiting: boolean; signIn: () => void }) {
+  if (isRemote) return <p className="muted">Not signed in. You can sign in to Slack in Harness on your Mac.</p>;
+  return (
+    <>
+      <p className="muted">
+        Harness opens Slack in your browser, where you allow it for your workspace. It then reads and sends messages
+        as you. The token stays in this Mac's Keychain.
+      </p>
+      <div className="settings-row">
+        {waiting ? (
+          <>
+            <span className="muted">Waiting for you to answer on Slack's page in your browser…</span>
+            <button className="close" onClick={() => void invoke("slack_cancel_sign_in")}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button className="primary" disabled={!loaded} onClick={signIn}>
+            Authorize with Slack
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function MentionsBox({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+  return (
+    <>
+      <div className="settings-row">
+        <label>
+          <input type="checkbox" aria-describedby="slack-mentions-help" disabled={isRemote} checked={on} onChange={(e) => set(e.target.checked)} />{" "}
+          Process new mentions and integrate with Collaborate
+        </label>
+      </div>
+      <p id="slack-mentions-help" className="muted">
+        When someone mentions you or one of your user groups, or sends you a direct message, Harness opens a Collaborate
+        tab for that thread.
+      </p>
+    </>
+  );
+}

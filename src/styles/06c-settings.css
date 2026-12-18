@@ -251,3 +251,9 @@
   width: auto;
   margin: 0;
 }
+
+/* Settings → Slack's sign-in: the accent as an outline, as the tab's one action. */
+.slack-settings button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
