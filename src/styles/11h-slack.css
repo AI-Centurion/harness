@@ -74,3 +74,14 @@
   font: inherit;
   text-align: left;
 }
+
+/* The notice that Send to Slack needs a new sign-in, above the Slack Claude buttons and in the Slack settings. */
+.slack-sign-in-again {
+  flex-wrap: wrap;
+}
+
+.slack-claude-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}

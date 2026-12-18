@@ -99,6 +99,11 @@ pub fn find_slack_thread(conn: &Connection, channel: &str, thread_ts: &str) -> R
     Ok(threads_where(conn, "channel = ?1 AND thread_ts = ?2", params![channel, thread_ts])?.pop())
 }
 
+/// The thread the user brought Claude in as conversation `item`, ended or not.
+pub fn slack_thread_of_agent(conn: &Connection, item: i64) -> Result<Option<SlackThread>, String> {
+    Ok(threads_where(conn, "slack_threads.agent_item = ?1", [item])?.pop())
+}
+
 /// The open thread of `channel` whose replies go to the channel, which follows every new message there.
 pub fn channel_slack_thread(conn: &Connection, channel: &str) -> Result<Option<SlackThread>, String> {
     Ok(threads_where(conn, "channel = ?1 AND ended_at IS NULL AND reply_to = ?2", params![channel, REPLY_CHANNEL])?.pop())

@@ -22,6 +22,8 @@ test("signed out, Authorize with Slack signs in and shows the workspace with men
   const box = screen.getByRole("checkbox", { name: "Process new mentions and integrate with Collaborate" }) as HTMLInputElement;
   expect(box.checked).toBe(true);
   expect(screen.queryByRole("button", { name: "Authorize with Slack" })).toBeNull();
+  expect(screen.queryByText(/Sign in to Slack again/)).toBeNull();
+  expect(document.querySelector(".slack-settings .error")).toBeNull();
 });
 
 test("while the browser is open the tab waits, and Cancel stops the sign-in", async () => {

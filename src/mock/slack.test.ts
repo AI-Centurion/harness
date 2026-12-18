@@ -1,0 +1,61 @@
+// The mock back end's Slack commands, as the browser mock (npm run mock) answers them.
+import { afterEach, expect, test, vi } from "vitest";
+import { slackAnswers, SLACK_THREADS } from "./slack";
+
+afterEach(() => void vi.useRealTimers());
+
+test("Send to Slack fails until the busy queue signs in again, then answers after a second", async () => {
+  vi.useFakeTimers();
+  const slack = slackAnswers(true);
+  await expect(slack.send_to_slack()).rejects.toBe("Sign in to Slack again to send.");
+  expect(slack.slack_sign_in().needs_resign_in).toBe(false);
+  let answered = false;
+  const sending = slack.send_to_slack().then(() => (answered = true));
+  await vi.advanceTimersByTimeAsync(999);
+  expect(answered).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await sending;
+  expect(answered).toBe(true);
+  expect(slack.slack_sign_out()).toEqual({ workspace: null, mentions: false, needs_resign_in: false });
+});
+
+test("signed out, the mock has no conversations and needs no new sign-in", () => {
+  const slack = slackAnswers(false);
+  expect(slack.slack_status()).toEqual({ workspace: null, mentions: false, needs_resign_in: false });
+  expect(slack.slack_threads()).toEqual([]);
+});
+
+test("a conversation's projects are set on it alone, and bringing in Claude marks only it seen", () => {
+  const slack = slackAnswers(true);
+  expect(slack.set_slack_projects({ id: 2, projects: ["web"] })?.projects).toEqual(["web"]);
+  const claude = slack.bring_claude_into_slack_thread({ id: 1 });
+  expect([claude?.agent_item, claude?.seen_ts]).toEqual([117, expect.any(String)]);
+  expect(slack.slack_threads().map((t) => [t.id, t.projects, t.agent_item])).toEqual([
+    [1, SLACK_THREADS[0].projects, 117],
+    [2, ["web"], null],
+  ]);
+});
+
+test("a voice guide of only spaces forgets the voice", () => {
+  const slack = slackAnswers(true);
+  expect(slack.learn_slack_voice().guide).toBeTruthy();
+  expect(slack.set_slack_voice({ guide: "  short and lower case  " })?.guide).toBe("short and lower case");
+  expect(slack.set_slack_voice({ guide: "   " })).toBeNull();
+  expect(slack.set_slack_voice({ guide: "brief" })).toEqual({ messages: 0, learned_at: 0, guide: "brief" });
+});
+
+test("reading, ending and updating a conversation, and switching mentions, change only what they name", () => {
+  const slack = slackAnswers(true);
+  expect(slack.slack_cancel_sign_in()).toBeNull();
+  expect(slack.slack_voice()).toBeNull();
+  slack.set_slack_mentions({ on: false });
+  expect(slack.slack_status().mentions).toBe(false);
+  expect(slack.slack_thread_messages({ id: 1 }).length).toBeGreaterThan(0);
+  slack.read_slack_thread({ id: 1 });
+  expect(slack.slack_threads().map((t) => t.unread)).toEqual([0, SLACK_THREADS[1].unread]);
+  const updated = slack.update_slack_claude({ id: 2 });
+  expect([updated?.agent_item, updated?.seen_ts]).toEqual([null, expect.any(String)]);
+  slack.end_slack_thread({ id: 1 });
+  expect(slack.slack_threads().map((t) => t.id)).toEqual([2]);
+  expect(slack.slack_thread_messages({ id: 1 })).toEqual([]);
+});

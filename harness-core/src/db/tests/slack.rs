@@ -70,6 +70,8 @@ fn a_thread_shows_its_claude_while_that_conversation_runs_and_keeps_the_unseen_l
     set_slack_agent(&conn, id, talk, Some("1700000001.000000")).unwrap();
     let t = slack_thread(&conn, id).unwrap();
     assert_eq!((t.agent_item, t.seen_ts.as_deref()), (Some(talk), Some("1700000001.000000")));
+    assert_eq!(slack_thread_of_agent(&conn, talk).unwrap().map(|t| t.id), Some(id));
+    assert_eq!(slack_thread_of_agent(&conn, talk + 1).unwrap(), None);
     set_slack_seen(&conn, id, "1700000002.000000").unwrap();
     assert_eq!(slack_thread(&conn, id).unwrap().seen_ts.as_deref(), Some("1700000002.000000"));
     archive_queue_item(&conn, talk, false).unwrap();

@@ -1,10 +1,12 @@
 // The Slack commands: busy-queue starts signed in to a workspace with two open Slack conversations, the other scenarios
 // signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
 // at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
-// its Claude, which has then seen every message.
+// its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
+// signing in again; until then Send to Slack fails as the Mac would, and after it, it answers after a second.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
+import type { Entry } from "../log/types";
 
 export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0 };
 
@@ -27,37 +29,58 @@ const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
   2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist?", mention: true }],
 };
 
+// The log of SLACK_CLAUDE's conversation: Claude's reply in its own block, which Send to Slack posts.
+export const SLACK_CLAUDE_LOG: Entry[] = [
+  { key: "sc1:0", time: "2026-12-01T09:00:00Z", kind: "task", text: "I've read a Slack conversation in a thread in #billing and want your help with it." },
+  { key: "sc2:0", time: "2026-12-01T09:00:30Z", kind: "text", text: "The retry job ran twice because its lock expired before the first run finished. A reply for the thread:\n\n```\nyep, the retry job ran twice: its lock ran out mid-run. fixing it now\n```" },
+];
+
 const LEARNED_VOICE: SlackVoice = {
   guide: "You write short, lower-case replies, one or two lines.\n\n- You skip greetings and sign-offs.\n- You answer first, then give the reason.\n\nExample: yep, merged it. the retry job was running twice",
   messages: 200,
   learned_at: 1765900000,
 };
 
+const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false };
+
+// `threads` with thread `id` changed by `over`, and Claude given every message of it.
+function markSeen(threads: SlackThread[], id: number, over: Partial<SlackThread>) {
+  return threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
+}
+
+// `voice` with its guide set to `guide`, trimmed; no voice when `guide` is blank.
+function replaceGuide(voice: SlackVoice | null, guide: string): SlackVoice | null {
+  return guide.trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: guide.trim() } : null;
+}
+
 export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
   let voice: SlackVoice | null = null;
-  // Claude has been given every message of thread `id`.
   const seeAll = (id: number, over: Partial<SlackThread>) => {
-    threads = threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
+    threads = markSeen(threads, id, over);
     return threads.find((t) => t.id === id);
   };
-  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true } : { workspace: null, mentions: false };
+  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : SIGNED_OUT;
   return {
     slack_status: () => status,
-    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true }),
+    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
     slack_cancel_sign_in: () => null,
-    slack_sign_out: () => (status = { workspace: null, mentions: false }),
+    slack_sign_out: () => (status = SIGNED_OUT),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
-    set_slack_voice: (a: Record<string, unknown>) => (voice = (a.guide as string).trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: (a.guide as string).trim() } : null),
+    set_slack_voice: (a: Record<string, unknown>) => (voice = replaceGuide(voice, a.guide as string)),
     slack_threads: () => threads,
     slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? SLACK_MESSAGES[a.id as number] : []),
     read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
     bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
     update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
+    send_to_slack: async () => {
+      if (status.needs_resign_in) throw "Sign in to Slack again to send.";
+      await new Promise((done) => setTimeout(done, 1000));
+    },
     set_slack_projects: (a: Record<string, unknown>) => ((threads = threads.map((t) => (t.id === a.id ? { ...t, projects: a.projects as string[] } : t))), find(a)),
   };
 }

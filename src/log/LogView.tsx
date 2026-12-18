@@ -19,6 +19,8 @@ import { touch } from "./touch";
 import { useTrail } from "./useTrail";
 import { useUserScroll } from "./useUserScroll";
 import { useImagesBlocked } from "./useImagesBlocked";
+import { SlackReplyContext } from "../slack/SendToSlack";
+import { useSlackReply } from "../slack/useSlackReply";
 
 const TIMESTAMPS_KEY = "logTimestamps";
 
@@ -62,6 +64,7 @@ export function LogView({
   const el = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const readOnly = isReadOnly(useMe());
+  const slackReply = useSlackReply(itemId, !readOnly);
   useShowPane(assistant && !transcript ? null : { kind: assistant ? "assistant" : "log", key: logKey(sessionId, transcript), name: agent.name, pane: agent.pane ?? null });
   const [text, setText] = useDraft(project, `log:${sessionId}`);
   const [sending, setSending] = useState(false);
@@ -430,6 +433,7 @@ export function LogView({
         >
           {/* The content, watched for growing as new lines arrive. */}
           <div ref={rows}>
+            <SlackReplyContext.Provider value={slackReply}>
             {items.length
               ? items.map((e, i) => {
                 if (Array.isArray(e))
@@ -450,16 +454,18 @@ export function LogView({
                   : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
                   : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
                   : e.text;
+                // A reply of Claude's gets Send to Slack in a Slack thread's log; one with code blocks gets it on each block instead.
                 return (
                   <div key={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
-                    <CopyBox text={copy}>
+                    <CopyBox text={copy} sendable={e.kind === "text" && !e.text.includes("```")}>
                       {research && !assistant && !conversation && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
                     </CopyBox>
                   </div>
                 );
               })
               : (assistant?.intro ?? "No messages yet.")}
+            </SlackReplyContext.Provider>
             {agent.asked && (
               <div className="log-row">
                 <AskCard key={agent.asked.time || agent.asked.questions[0]?.question} asked={agent.asked} pane={agent.pane} />

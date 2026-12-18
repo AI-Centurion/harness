@@ -1,5 +1,6 @@
-//! The Slack tabs in Collaborate: the conversations that called on the user, their messages, reading and ending them.
-//! Slack text is the owner's alone: reads are Private and changes Write in access.rs (bringing Claude in and updating it too), so no guest or reader sees them.
+//! The Slack tabs in Collaborate: the conversations that called on the user, their messages, reading and ending them,
+//! and sending a block of their Claude's conversation. Slack text is the owner's alone: reads are Private and changes
+//! Write in access.rs (bringing Claude in, updating it and sending too), so no guest or reader sees them.
 
 use tauri::{AppHandle, State};
 
@@ -45,4 +46,11 @@ pub(crate) fn set_slack_projects(db: State<Db>, id: i64, projects: Vec<String>) 
 #[tauri::command(async)]
 pub(crate) fn update_slack_claude(app: AppHandle, id: i64) -> Result<SlackThread, String> {
     slack::update_claude(&app, id)
+}
+
+/// Posts `text`, a block of the Slack thread Claude's conversation `conversation_id`, as the user, where the thread's
+/// replies go; the user's Send to Slack button.
+#[tauri::command(async)]
+pub(crate) fn send_to_slack(db: State<Db>, conversation_id: i64, text: String) -> Result<(), String> {
+    slack::send_to_slack(&db, conversation_id, &text)
 }

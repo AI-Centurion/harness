@@ -24,7 +24,7 @@ mod triage;
 mod triage_prompt;
 mod voice;
 
-pub use agent::{bring_in as bring_in_claude, update as update_claude};
+pub use agent::{bring_in as bring_in_claude, send as send_to_slack, update as update_claude};
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
 pub use store::{edit_voice, set_mentions, status, voice, Status, Voice};
