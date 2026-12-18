@@ -1,0 +1,28 @@
+//! Slack: signing in to one workspace as the user, with OAuth and PKCE (no client secret, so the client ID ships in
+//! Harness). The browser goes to Slack's consent page; Slack sends it back to a listener on localhost (callback.rs),
+//! and the code it carries is traded for a user token (api.rs). The tokens go to the Keychain (keychain.rs); the
+//! workspace's name, the user's and whether mentions are processed go to the settings table (store.rs).
+
+mod api;
+mod callback;
+mod keychain;
+mod oauth;
+mod pkce;
+mod store;
+
+pub use oauth::{cancel_sign_in, sign_in, sign_out};
+pub use store::{set_mentions, status, Status};
+
+/// The Harness Slack app's client ID. Not a secret: every sign-in link carries it.
+const CLIENT_ID: &str = "92743494643.12943569636338";
+
+/// The localhost ports registered as redirect URLs in the Slack app, tried in order until one is free.
+const PORTS: [u16; 3] = [53682, 53683, 53684];
+
+/// The user scopes asked for: finding mentions and your messages (search), reading threads and the messages around a
+/// mention (history), telling channels from DMs (read), names and your user groups, and sending text and images as you.
+const USER_SCOPES: &str = "search:read,channels:history,groups:history,im:history,mpim:history,channels:read,groups:read,\
+im:read,mpim:read,users:read,usergroups:read,chat:write,files:write";
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,50 @@
+// Settings → Slack: signing in through the browser, signing out, and the mentions box.
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { beforeEach, expect, test, vi } from "vitest";
+import { SlackSettings } from "./SlackSettings";
+import { slackAnswers } from "../mock/slack";
+
+const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
+
+function backEnd(signedIn: boolean, overrides: Record<string, () => unknown> = {}) {
+  const answers: Record<string, (a: Record<string, unknown>) => unknown> = { ...slackAnswers(signedIn), ...overrides };
+  vi.mocked(invoke).mockImplementation((async (cmd: string, args: Record<string, unknown>) => answers[cmd]?.(args)) as typeof invoke);
+}
+
+beforeEach(() => backEnd(false));
+
+test("signed out, Authorize with Slack signs in and shows the workspace with mentions checked", async () => {
+  render(<SlackSettings />);
+  fireEvent.click(await screen.findByRole("button", { name: "Authorize with Slack" }));
+  expect(await screen.findByText("Acme")).toBeTruthy();
+  expect(screen.getByText(/as me/)).toBeTruthy();
+  const box = screen.getByRole("checkbox", { name: "Process new mentions and integrate with Collaborate" }) as HTMLInputElement;
+  expect(box.checked).toBe(true);
+  expect(screen.queryByRole("button", { name: "Authorize with Slack" })).toBeNull();
+});
+
+test("while the browser is open the tab waits, and Cancel stops the sign-in", async () => {
+  let fail: (e: string) => void = () => {};
+  backEnd(false, { slack_sign_in: () => new Promise((_, reject) => (fail = reject)) });
+  render(<SlackSettings />);
+  fireEvent.click(await screen.findByRole("button", { name: "Authorize with Slack" }));
+  expect(screen.getByText(/Waiting for you to answer on Slack's page/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(calls("slack_cancel_sign_in")).toHaveLength(1);
+  fail("Slack sign-in was cancelled.");
+  expect(await screen.findByText("Slack sign-in was cancelled.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Authorize with Slack" })).toBeTruthy();
+});
+
+test("the mentions box is saved as it changes, and Sign out forgets the workspace", async () => {
+  backEnd(true);
+  render(<SlackSettings />);
+  const box = (await screen.findByRole("checkbox", { name: "Process new mentions and integrate with Collaborate" })) as HTMLInputElement;
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(false));
+  expect(calls("set_slack_mentions")).toEqual([{ on: false }]);
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByRole("button", { name: "Authorize with Slack" })).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});

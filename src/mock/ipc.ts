@@ -9,6 +9,7 @@ import type { Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
+import { slackAnswers } from "./slack";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -224,6 +225,7 @@ function answers(s: Scenario): Record<string, Answer> {
     clone_repo: (a) => `${settings.folders_location}/${(a.repo as string).split("/").pop()}`,
     add_project_context: (a) => addProjectContext(s, a),
     ...qualityAnswers(),
+    ...slackAnswers(s.name === "busy-queue"),
     ...sharedAnswers(s.shared),
   };
 }

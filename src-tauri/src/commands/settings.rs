@@ -25,6 +25,7 @@ mod usage_watch;
 mod account_list;
 mod project_account;
 mod sidebar_state;
+mod slack;
 pub(crate) use view::*;
 pub(crate) use read::*;
 pub(crate) use save::*;
@@ -38,6 +39,7 @@ pub(crate) use version::*;
 pub(crate) use health::*;
 pub(crate) use usage_watch::*;
 pub(crate) use account_list::*;
+pub(crate) use slack::*;
 pub(crate) use project_account::*;
 pub(crate) use sidebar_state::*;
 
