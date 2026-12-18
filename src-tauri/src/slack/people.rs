@@ -22,10 +22,15 @@ fn keep(user: &str, name: Option<String>) {
 /// The name the workspace shows for `user`: their display name, else their full name, else the ID. When Slack
 /// refuses, the refusal is logged once and the ID kept; when Slack cannot be reached, the next read asks again.
 pub fn name(token: &str, user: &str) -> String {
+    name_from(user, |user| api::call("users.info", Some(token), &[("user", user)]))
+}
+
+/// `name`, with `users_info` answering Slack's `users.info` for a user.
+pub fn name_from(user: &str, users_info: impl FnOnce(&str) -> Result<Value, String>) -> String {
     if let Some(found) = known(user) {
         return found.unwrap_or_else(|| user.to_string());
     }
-    let found = match api::call("users.info", Some(token), &[("user", user)]) {
+    let found = match users_info(user) {
         Ok(v) => shown_name(&v["user"]),
         Err(e) if e.starts_with("Slack refused") => {
             eprintln!("Slack: no name for {user}: {e}");

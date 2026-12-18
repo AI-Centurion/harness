@@ -26,7 +26,7 @@ pub fn run(app: &AppHandle, role: &str, schema: &Value, message: &str, folders: 
 }
 
 /// What `cmd` prints when given `message` on its standard input.
-fn output(mut cmd: Command, message: &str) -> Result<Vec<u8>, String> {
+pub fn output(mut cmd: Command, message: &str) -> Result<Vec<u8>, String> {
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(message.as_bytes());
