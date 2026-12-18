@@ -151,3 +151,17 @@ fn the_mentions_are_read_alone_only_when_there_are_other_messages_too() {
     let c = message(&[], &Conversation { thread: &thread(false), about: "", messages: &[m("2", true)], mention_only: true });
     assert!(c.contains("Only the messages that mention the user, from the Slack conversation, in #general."));
 }
+
+#[test]
+fn a_locked_down_run_is_given_the_message_on_its_input_and_answers_with_what_it_prints() {
+    let piped = |program: &str| {
+        let mut cmd = std::process::Command::new(program);
+        cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+        cmd
+    };
+    assert_eq!(locked::output(piped("cat"), "{\"a\":1}").unwrap(), b"{\"a\":1}");
+    let mut no_input = std::process::Command::new("echo");
+    no_input.arg("hi").stdout(std::process::Stdio::piped());
+    assert_eq!(locked::output(no_input, "ignored").unwrap(), b"hi\n");
+    assert!(locked::output(piped("/no/such/claude"), "").unwrap_err().starts_with("Could not start Claude Code: "));
+}
