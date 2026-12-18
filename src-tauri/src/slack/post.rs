@@ -27,7 +27,7 @@ pub fn reply(app: &AppHandle, thread: i64, text: &str, images: &[String]) -> Res
 }
 
 /// The file name Slack shows for a saved image.
-fn name(path: &str) -> &str {
+pub(super) fn name(path: &str) -> &str {
     Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("image")
 }
 
