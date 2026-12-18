@@ -153,7 +153,7 @@ export const compactedLog: Entry[] = [
   { key: "r1:0", time: "2026-12-01T10:00:06Z", kind: "tool", name: "Read", arg: "src/settings.tsx" },
   { key: "s2:0", time: "2026-12-01T10:40:00Z", kind: "text", text: "The switch is in; the theme follows it on every page." },
   { key: "m1:0", time: "2026-12-01T10:41:00Z", kind: "message", text: "Make the switch remember its setting." },
-  { key: "m2:0", time: "2026-12-01T10:50:00Z", kind: "message", text: "Your pull request's checks failed: lint. Fix them on the same branch and push.", auto: true },
+  { key: "m2:0", time: "2026-12-01T10:50:00Z", kind: "message", text: "Checks failed: lint.\n\nYour pull request's lint job failed. Fix it on the same branch and push.", auto: true },
   { key: "boundary", time: "2026-12-01T11:20:00Z", kind: "compacted" },
   { key: "s3:0", time: "2026-12-01T11:20:10Z", kind: "text", text: "Running the tests again after the compaction." },
   { key: "b1:0", time: "2026-12-01T11:20:12Z", kind: "tool", name: "Bash", arg: "npm test" },

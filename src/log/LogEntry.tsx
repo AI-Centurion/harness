@@ -27,12 +27,15 @@ export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: En
           {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
         </>
       );
+      const summary = firstLine(text);
+      // Folding a message its summary already shows whole would only repeat it.
+      const folded = e.auto && (summary !== text.trim() || images.length > 0);
       return (
         <div className={e.auto ? "log-message auto" : "log-message"}>
           <div className="log-from">{e.kind === "task" ? "Task" : "Message"}{e.auto && " from Harness"}</div>
-          {e.auto ? (
+          {folded ? (
             <details className="log-folded">
-              <summary>{firstLine(text)}</summary>
+              <summary>{summary}</summary>
               {body}
             </details>
           ) : body}

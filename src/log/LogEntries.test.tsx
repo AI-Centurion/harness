@@ -27,13 +27,16 @@ test("a message Harness wrote shows purple and says so; one the user typed does 
   expect(messages[2].querySelector("details")).toBeNull();
 });
 
-test("a message Harness wrote is folded to its first line, with the whole text inside", async () => {
+test("a message Harness wrote is folded to its first line, with the whole text inside, unless that line is all of it", async () => {
   const long = "x".repeat(100);
   await logOf([
     { key: "w", time: null, kind: "message", text: "\nWoken by waker.sh\n\nCheck the **servers**.", auto: true },
     { key: "l", time: null, kind: "message", text: long, auto: true },
+    { key: "s", time: null, kind: "message", text: "Checks failed", auto: true },
   ]);
   const [woken, cut] = [...document.querySelectorAll<HTMLDetailsElement>(".log-message.auto details")];
+  expect(document.querySelectorAll(".log-message.auto details")).toHaveLength(2);
+  expect(document.querySelectorAll(".log-message.auto")[2].textContent).toBe("Message from HarnessChecks failed");
   expect(woken.open).toBe(false);
   expect(woken.querySelector("summary")!.textContent).toBe("Woken by waker.sh");
   expect(woken.querySelector("strong")!.textContent).toBe("servers");
