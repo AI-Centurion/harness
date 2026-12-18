@@ -9,5 +9,9 @@ export function useChatOpen() {
     localStorage.setItem(OPEN_KEY, open ? "0" : "1");
     setOpen(!open);
   };
-  return { open, toggle };
+  const show = () => {
+    localStorage.setItem(OPEN_KEY, "1");
+    setOpen(true);
+  };
+  return { open, toggle, show };
 }

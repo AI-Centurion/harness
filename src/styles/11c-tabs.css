@@ -54,8 +54,9 @@
   color: var(--warn);
 }
 
-/* The red dot on a tab whose chat has lines not yet read. */
-.chat-tab-pick .chat-tab-dot {
+/* The red dot on a tab whose chat has lines not yet read, and on a Slack conversation's row in the sidebar. */
+.chat-tab-pick .chat-tab-dot,
+.slack-row-thread .chat-tab-dot {
   flex: none;
   width: 7px;
   height: 7px;

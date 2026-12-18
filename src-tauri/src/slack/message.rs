@@ -1,0 +1,52 @@
+//! A Slack message, from a search hit, a thread or a channel's history, as Harness keeps it: readable text, the
+//! sender's name, and whether it calls on the signed-in user.
+
+use serde_json::Value;
+
+use super::{api, format, people};
+use crate::db::SlackMessage;
+
+/// The signed-in user and the user groups they are in: what makes a message a mention.
+pub struct Me {
+    pub id: String,
+    pub groups: Vec<String>,
+}
+
+impl Me {
+    /// Whether `text`, in Slack's markup, names the user or one of their groups. `@here` and `@channel` do not count.
+    pub fn is_named_in(&self, text: &str) -> bool {
+        text.contains(&format!("<@{}>", self.id)) || text.contains(&format!("<@{}|", self.id)) || self.groups.iter().any(|g| names_group(text, g))
+    }
+}
+
+fn names_group(text: &str, group: &str) -> bool {
+    text.contains(&format!("<!subteam^{group}>")) || text.contains(&format!("<!subteam^{group}|")) || text.contains(&format!("<@{group}>"))
+}
+
+/// The messages of a `conversations.replies` or `conversations.history` answer that carry text, as Harness keeps them.
+/// In a direct message every message from someone else calls on the user.
+pub fn from_answer(v: &Value, token: &str, me: &Me, direct: bool) -> Vec<SlackMessage> {
+    let messages = v["messages"].as_array().map(Vec::as_slice).unwrap_or_default();
+    messages.iter().filter_map(|m| kept(m, &mut |user| people::name(token, user), me, direct)).collect()
+}
+
+/// `m` as Harness keeps it, or None for a message without text, such as someone joining.
+pub fn kept(m: &Value, name: &mut dyn FnMut(&str) -> String, me: &Me, direct: bool) -> Option<SlackMessage> {
+    let raw = api::text(&m["text"]);
+    let ts = api::text(&m["ts"]);
+    if raw.trim().is_empty() || ts.is_empty() || joined_or_left(m) {
+        return None;
+    }
+    let user = api::text(&m["user"]);
+    let sender = if user.is_empty() { bot_name(m) } else { name(&user) };
+    let mention = user != me.id && (direct || me.is_named_in(&raw));
+    Some(SlackMessage { ts, name: sender, text: format::readable(&raw, name), mention, user })
+}
+
+fn joined_or_left(m: &Value) -> bool {
+    matches!(m["subtype"].as_str(), Some("channel_join" | "channel_leave" | "group_join" | "group_leave"))
+}
+
+fn bot_name(m: &Value) -> String {
+    [&m["username"], &m["bot_profile"]["name"]].into_iter().map(api::text).find(|n| !n.is_empty()).unwrap_or_else(|| "A bot".into())
+}

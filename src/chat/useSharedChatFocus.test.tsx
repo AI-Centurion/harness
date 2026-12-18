@@ -44,7 +44,7 @@ test("in a drawer, leaving for an item opens the queue and leaves Back to chat, 
   act(() => result.current.setOpen(true));
   expect(result.current.unreadBy).toEqual({ 1: 0, 2: 3 });
   expect(result.current.unread).toBe(3);
-  expect(result.current.focus?.id).toBe(1);
+  expect(result.current.focus?.title).toBe("Queue jump");
   act(() => result.current.leave("queue"));
   expect(result.current.open).toBe(false);
   expect(result.current.back).toBe(true);
@@ -60,7 +60,7 @@ test("under the queue, the chat is open until minimised, which is kept; while op
   await waitFor(() => expect(result.current.chat?.chat.id).toBe(1));
   // The owner's open Queue jump is read; Billing launch has three lines from others.
   await waitFor(() => expect(result.current.unreadBy).toEqual({ 1: 0, 2: 3, 3: 0, 4: 0 }));
-  expect(result.current.focus?.id).toBe(1);
+  expect(result.current.focus?.title).toBe("Queue jump");
   act(() => result.current.fold.toggle());
   expect(result.current.fold.open).toBe(false);
   expect(result.current.focus).toBeNull();

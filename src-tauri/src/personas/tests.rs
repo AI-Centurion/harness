@@ -12,7 +12,7 @@ fn with_harness(tools: &[&str]) -> serde_json::Value {
 #[test]
 fn defaults_parse_and_validate() {
     let all = defaults();
-    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "assistant"]);
+    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "assistant", "slack-triager"]);
     validate(&all, crate::tmux::MODELS).unwrap();
 }
 
