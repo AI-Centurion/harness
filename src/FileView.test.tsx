@@ -33,7 +33,9 @@ test("a file from a file tree is read with read_file, shown as text, with Copy a
   view({ tree: true });
   expect(screen.getByText("Loading…")).toBeTruthy();
   expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("notes.txt");
-  expect(screen.getByLabelText("Contents of notes.txt").querySelector("pre.file-text")!.textContent).toBe("plain words");
+  const contents = screen.getByLabelText("Contents of notes.txt");
+  expect(contents.querySelector("pre.file-text")!.textContent).toBe("plain words");
+  expect(contents.getAttribute("tabindex")).toBe("0");
   expect(calls("read_file")[0]).toEqual({ cwd: "/w", number: undefined, path: "/w/notes.txt", id: "p1" });
   expect(calls("read_markdown")).toEqual([]);
   const actions = () => [...document.querySelectorAll(".actions button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
@@ -65,7 +67,9 @@ test("Request changes adds a queue item naming the file, and closing the dialog 
   const onSent = vi.fn();
   backend({ read_file: file("x"), add_queue_item: () => 7 });
   view({ tree: true, onSent });
-  fireEvent.click(await screen.findByRole("button", { name: "Request changes" }));
+  const request = await screen.findByRole("button", { name: "Request changes" });
+  expect(screen.queryByText("What should change in notes.txt?")).toBeNull();
+  fireEvent.click(request);
   expect(screen.getByText("What should change in notes.txt?")).toBeTruthy();
   expect(screen.getByText("Added to the bottom of the project's queue.")).toBeTruthy();
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Fix the typo." } });
