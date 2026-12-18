@@ -76,7 +76,7 @@ fn a_token_slack_gave_no_expiry_or_scopes_never_expires_and_has_no_scopes() {
 
 #[test]
 fn a_sign_in_keeps_the_team_the_user_and_the_scopes_but_never_a_token() {
-    let tokens = api::Tokens { access: "xoxp-a".into(), refresh: "xoxe-r".into(), expires_in: 0, user_id: "U1".into(), team_id: "T1".into(), team: "Acme".into(), scopes: vec!["search:read".into(), "chat:write".into()] };
+    let tokens = api::Tokens { access: "xoxp-a".into(), refresh: "xoxe-r".into(), expires_in: 0, user_id: "U1".into(), team_id: "T1".into(), team: "Acme".into(), scopes: workspace().scopes };
     let who = api::Who { user: "will".into(), url: "https://acme.slack.com/".into() };
     assert_eq!(oauth::workspace(tokens, who), workspace());
 }

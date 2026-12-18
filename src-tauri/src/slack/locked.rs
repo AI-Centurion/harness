@@ -51,8 +51,8 @@ pub fn user_message(message: &str, images: &[Image]) -> String {
 /// The structured answer in the result line of `claude`'s stream-json output, or why there is none.
 pub fn answer(stdout: &[u8], persona: &str) -> Result<Value, String> {
     let none = || format!("The {persona} persona gave no answer.");
-    let lines = stdout.split(|b| *b == b'\n').filter_map(|line| serde_json::from_slice::<Value>(line).ok());
-    let v = lines.filter(|v| v["type"] == "result").last().ok_or_else(none)?;
+    let mut lines = stdout.rsplit(|b| *b == b'\n').filter_map(|line| serde_json::from_slice::<Value>(line).ok());
+    let v = lines.find(|v| v["type"] == "result").ok_or_else(none)?;
     match &v["structured_output"] {
         answer @ Value::Object(_) if v["is_error"] != true => Ok(answer.clone()),
         _ => Err(v["result"].as_str().filter(|r| !r.is_empty()).map(String::from).unwrap_or_else(none)),

@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 
-use super::api::{call, curl, quote, text};
+use super::api::{self, call, curl, quote, text};
 
 /// The bytes of a file Slack keeps at `url` (a message file's `url_private`), fetched with the user token. Only Slack's
 /// file host gets the token.
