@@ -13,35 +13,39 @@ function firstLine(text: string): string {
   return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 1).trimEnd()}…` : line;
 }
 
+// A task or message posted to the agent: the user's in blue, Harness's in purple and folded to its first line when there
+// is more to show, so a long one Harness posts takes one row until opened.
+function MessageEntry({ e }: { e: Extract<Entry, { kind: "task" | "message" }> }) {
+  const { text, images } = splitImages(e.text);
+  const body = (
+    <>
+      {text && <Markdown text={text} />}
+      {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
+    </>
+  );
+  const summary = firstLine(text);
+  const folded = e.auto && (summary !== text.trim() || images.length > 0);
+  return (
+    <div className={e.auto ? "log-message auto" : "log-message"}>
+      <div className="log-from">{e.kind === "task" ? "Task" : "Message"}{e.auto && " from Harness"}</div>
+      {folded ? (
+        <details className="log-folded">
+          <summary>{summary}</summary>
+          {body}
+        </details>
+      ) : body}
+    </div>
+  );
+}
+
 // An entry is a new object only when its row changes (logPage.ts), so a refresh re-parses only those. `newest`: the log's last
 // tool call, the only one whose edit shows its diff; earlier edits stay one line. `agentName`: the agent's own name,
 // shown above each of its replies when it has one.
 export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: Entry; newest?: boolean; agentName?: string | null }) {
   switch (e.kind) {
     case "task":
-    case "message": {
-      const { text, images } = splitImages(e.text);
-      const body = (
-        <>
-          {text && <Markdown text={text} />}
-          {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
-        </>
-      );
-      const summary = firstLine(text);
-      // Folding a message its summary already shows whole would only repeat it.
-      const folded = e.auto && (summary !== text.trim() || images.length > 0);
-      return (
-        <div className={e.auto ? "log-message auto" : "log-message"}>
-          <div className="log-from">{e.kind === "task" ? "Task" : "Message"}{e.auto && " from Harness"}</div>
-          {folded ? (
-            <details className="log-folded">
-              <summary>{summary}</summary>
-              {body}
-            </details>
-          ) : body}
-        </div>
-      );
-    }
+    case "message":
+      return <MessageEntry e={e} />;
     case "text":
       return (
         <div className="log-text">
