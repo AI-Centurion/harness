@@ -72,6 +72,11 @@ pub fn read_inside(path: &Path, contexts: &[String]) -> Result<File, String> {
     read_capped(&real)
 }
 
+/// The GitHub page of `path` (git.rs `github_blob_url`) if it is inside one of `contexts`; None when its repository is not on GitHub.
+pub fn github_url_inside(path: &Path, contexts: &[String]) -> Result<Option<String>, String> {
+    Ok(crate::git::github_blob_url(&inside(path, contexts)?))
+}
+
 fn read_capped(path: &Path) -> Result<File, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
