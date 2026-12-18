@@ -27,13 +27,14 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
     if (id === picked) setPicked(null);
     setTick((t) => t + 1);
   };
-  // Brings Claude in, or gives it the unseen messages: only ever on the user's button.
+  // Runs a command that changes a thread and returns it, then reads the threads again.
   const changed = async (command: string, args: Record<string, unknown>) => {
     const thread = await invoke<SlackThread>(command, args);
     setTick((t) => t + 1);
     return thread;
   };
-  // Opens Claude's conversation once it starts.
+  // Bring in Claude and Update hand Slack text to Claude: only ever on the user's button. Bring in opens Claude's
+  // conversation once it starts.
   const bringIn = async (id: number) => {
     const t = await changed("bring_claude_into_slack_thread", { id });
     if (t.agent_item !== null) openAgent(t.agent_item, t.projects[0]);

@@ -1,8 +1,8 @@
 //! A Slack thread's Claude. A Slack tab starts without one, so the user reads the Slack text, which other people wrote,
 //! before any agent with tools does. Bring in Claude starts a conversation in the thread's first project, given the
 //! projects, the user's voice and every message so far (only the mentions, when the triager found the projects from
-//! them alone); Update with unseen messages gives it the messages since. Only
-//! those two buttons hand Slack text to it, and nothing here posts to Slack.
+//! them alone); Update with unseen messages gives it the messages since. Only those two buttons hand Slack text to it,
+//! and nothing here posts to Slack.
 
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};

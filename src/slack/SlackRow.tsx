@@ -9,7 +9,7 @@ import { type SlackThread } from "./types";
 // conversation's Claude, or its tab while it has none. `openItem`: the queue item the middle pane shows.
 export function SlackRow({ threads, current, filtered, openItem, onOpen, onAgent }: { threads: SlackThread[]; current: SlackThread | null; filtered: boolean; openItem: number | null; onOpen: (id: number) => void; onAgent: () => void }) {
   if (threads.length === 0) return null;
-  const openClaude = (t: SlackThread) => {
+  const openClaudeOrTab = (t: SlackThread) => {
     if (t.agent_item === null) return onOpen(t.id);
     openAgent(t.agent_item, t.projects[0]);
     onAgent();
@@ -17,7 +17,7 @@ export function SlackRow({ threads, current, filtered, openItem, onOpen, onAgent
   return (
     <nav className="slack-row" aria-label="Slack">
       <h3 className="slack-row-title">
-        <button onClick={() => openClaude(current ?? threads[0])}>
+        <button onClick={() => openClaudeOrTab(current ?? threads[0])}>
           <SlackIcon /> {filtered ? "Slack filtered by chat context" : "Slack"}
         </button>
       </h3>
@@ -29,7 +29,7 @@ export function SlackRow({ threads, current, filtered, openItem, onOpen, onAgent
               {t.unread > 0 && <span className="chat-tab-dot" role="img" aria-label={`${t.unread} unread`} />}
             </button>
             {t.agent_item !== null && (
-              <button className="slack-row-thread slack-row-agent" aria-current={t.agent_item === openItem} onClick={() => openClaude(t)}>
+              <button className="slack-row-thread slack-row-agent" aria-current={t.agent_item === openItem} onClick={() => openClaudeOrTab(t)}>
                 <ConversationIcon />
                 <span>Claude</span>
               </button>
