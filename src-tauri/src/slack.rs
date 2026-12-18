@@ -3,6 +3,8 @@
 //! and the code it carries is traded for a user token (api.rs). The tokens go to the Keychain (keychain.rs); the
 //! workspace's name, the user's and whether mentions are processed go to the settings table (store.rs).
 
+mod agent;
+mod agent_prompt;
 mod api;
 mod callback;
 mod channel;
@@ -22,6 +24,7 @@ mod triage;
 mod triage_prompt;
 mod voice;
 
+pub use agent::{bring_in as bring_in_claude, update as update_claude};
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
 pub use store::{edit_voice, set_mentions, status, voice, Status, Voice};

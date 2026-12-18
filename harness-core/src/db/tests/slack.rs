@@ -58,3 +58,20 @@ fn an_ended_thread_leaves_the_open_list_until_reopened() {
     reopen_slack_thread(&conn, id).unwrap();
     assert_eq!(open_slack_threads(&conn).unwrap().len(), 1);
 }
+
+#[test]
+fn a_thread_shows_its_claude_while_that_conversation_runs_and_keeps_the_unseen_line() {
+    let conn = open(":memory:").unwrap();
+    let id = new(&conn, "C1", "1700000000.000100");
+    let t = slack_thread(&conn, id).unwrap();
+    assert_eq!((t.agent_item, t.seen_ts), (None, None));
+    let p = create_project(&conn, "p").unwrap();
+    let talk = add_conversation(&conn, &p.id, "hi", &[], "").unwrap().id;
+    set_slack_agent(&conn, id, talk, Some("1700000001.000000")).unwrap();
+    let t = slack_thread(&conn, id).unwrap();
+    assert_eq!((t.agent_item, t.seen_ts.as_deref()), (Some(talk), Some("1700000001.000000")));
+    set_slack_seen(&conn, id, "1700000002.000000").unwrap();
+    assert_eq!(slack_thread(&conn, id).unwrap().seen_ts.as_deref(), Some("1700000002.000000"));
+    archive_queue_item(&conn, talk, false).unwrap();
+    assert_eq!(slack_thread(&conn, id).unwrap().agent_item, None, "an ended conversation is no longer its Claude");
+}

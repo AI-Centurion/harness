@@ -21,7 +21,14 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
     if (id === picked) setPicked(null);
     setTick((t) => t + 1);
   };
-  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end };
+  // Brings Claude in, or gives it the unseen messages: only ever on the user's button.
+  const tellClaude = async (command: "bring_claude_into_slack_thread" | "update_slack_claude", id: number) => {
+    await invoke(command, { id });
+    setTick((t) => t + 1);
+  };
+  const bringIn = (id: number) => tellClaude("bring_claude_into_slack_thread", id);
+  const update = (id: number) => tellClaude("update_slack_claude", id);
+  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update };
 }
 
 export type SlackThreadsState = ReturnType<typeof useSlackThreads>;

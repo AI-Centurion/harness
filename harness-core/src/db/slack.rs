@@ -1,4 +1,4 @@
-//! Slack threads that mention the user, their projects and their messages (src-tauri/src/slack/poll.rs). Only the
+//! Slack threads that mention the user and their projects (src-tauri/src/slack/poll.rs). Only the
 //! owner reads them: they are never part of a chat, so no guest sees them and no chat's Claude reads them.
 
 use super::*;
@@ -23,16 +23,10 @@ pub struct SlackThread {
     pub triage_error: Option<String>,
     pub unread: i64,
     pub projects: Vec<String>,
-}
-
-/// A message in a thread. `mention`: the one that mentioned the user.
-#[derive(Serialize, Debug, Clone, PartialEq)]
-pub struct SlackMessage {
-    pub ts: String,
-    pub user: String,
-    pub name: String,
-    pub text: String,
-    pub mention: bool,
+    /// The conversation the user brought Claude into it as, while that conversation runs.
+    pub agent_item: Option<i64>,
+    /// The newest message Claude has been given; the messages after it are unseen.
+    pub seen_ts: Option<String>,
 }
 
 /// What a new thread starts from.
@@ -45,7 +39,8 @@ pub struct NewSlackThread<'a> {
     pub permalink: &'a str,
 }
 
-const COLUMNS: &str = "id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, triaged, triage_error, unread";
+const COLUMNS: &str = "id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, triaged, triage_error, unread,
+    (SELECT q.id FROM queue_items q WHERE q.id = slack_threads.agent_item AND q.archived_at IS NULL AND q.state = 'talking'), seen_ts";
 
 fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
     Ok(SlackThread {
@@ -61,6 +56,8 @@ fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
         triage_error: r.get(9)?,
         unread: r.get(10)?,
         projects: vec![],
+        agent_item: r.get(11)?,
+        seen_ts: r.get(12)?,
     })
 }
 
@@ -142,43 +139,12 @@ pub fn set_slack_triage_error(conn: &Connection, id: i64, error: &str) -> Result
     conn.execute("UPDATE slack_threads SET triaged = 1, triage_error = ?2 WHERE id = ?1", params![id, error]).map(|_| ()).map_err(err)
 }
 
-/// Saves the messages not saved yet, counting each new one as unread; returns how many were new.
-pub fn add_slack_messages(conn: &Connection, thread: i64, messages: &[SlackMessage]) -> Result<usize, String> {
-    let tx = conn.unchecked_transaction().map_err(err)?;
-    let mut added = 0;
-    for m in messages {
-        added += tx
-            .execute(
-                "INSERT OR IGNORE INTO slack_messages (thread_id, ts, user, name, text, mention) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![thread, m.ts, m.user, m.name, m.text, m.mention],
-            )
-            .map_err(err)?;
-    }
-    tx.execute("UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1", params![thread, added as i64]).map_err(err)?;
-    tx.commit().map_err(err)?;
-    Ok(added)
+/// Records the conversation the user brought Claude in as, which has been given every message up to `seen_ts`.
+pub fn set_slack_agent(conn: &Connection, id: i64, item: i64, seen_ts: Option<&str>) -> Result<(), String> {
+    conn.execute("UPDATE slack_threads SET agent_item = ?2, seen_ts = ?3 WHERE id = ?1", params![id, item, seen_ts]).map(|_| ()).map_err(err)
 }
 
-/// Whether any thread of `channel` holds the message at `ts`, so a search that finds it again opens nothing.
-pub fn slack_message_seen(conn: &Connection, channel: &str, ts: &str) -> Result<bool, String> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM slack_messages m JOIN slack_threads t ON t.id = m.thread_id WHERE t.channel = ?1 AND m.ts = ?2)",
-        params![channel, ts],
-        |r| r.get(0),
-    )
-    .map_err(err)
-}
-
-/// The newest message's ts, which the next read of the thread starts after. Slack's ts are all ten digits, a dot and six
-/// digits, so they sort as text.
-pub fn latest_slack_ts(conn: &Connection, thread: i64) -> Result<Option<String>, String> {
-    conn.query_row("SELECT MAX(ts) FROM slack_messages WHERE thread_id = ?1", [thread], |r| r.get(0)).map_err(err)
-}
-
-/// The thread's messages, oldest first.
-pub fn slack_messages(conn: &Connection, thread: i64) -> Result<Vec<SlackMessage>, String> {
-    let mut stmt = conn.prepare("SELECT ts, user, name, text, mention FROM slack_messages WHERE thread_id = ?1 ORDER BY ts").map_err(err)?;
-    let rows = stmt.query_map([thread], |r| Ok(SlackMessage { ts: r.get(0)?, user: r.get(1)?, name: r.get(2)?, text: r.get(3)?, mention: r.get(4)? }));
-    let messages = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err);
-    messages
+/// Moves the unseen line under the message at `ts`, which Claude has now been given.
+pub fn set_slack_seen(conn: &Connection, id: i64, ts: &str) -> Result<(), String> {
+    conn.execute("UPDATE slack_threads SET seen_ts = ?2 WHERE id = ?1", params![id, ts]).map(|_| ()).map_err(err)
 }

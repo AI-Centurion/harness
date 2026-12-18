@@ -1,13 +1,17 @@
 // The Slack commands: busy-queue starts signed in to a workspace with two open Slack conversations, the other scenarios
 // signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
-// at once with a made-up guide.
+// at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
+// its Claude, which has then seen every message.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
 
 export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0 };
 
-const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], ...over });
+const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, ...over });
+
+// The busy queue's invoice-rounding conversation (scenarios.ts), which stands in for a conversation's Claude.
+const SLACK_CLAUDE = 117;
 
 export const SLACK_THREADS: SlackThread[] = [
   thread({ unread: 2, projects: ["api"] }),
@@ -33,6 +37,11 @@ export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
   let voice: SlackVoice | null = null;
+  // Claude has been given every message of thread `id`.
+  const seeAll = (id: number, over: Partial<SlackThread>) => {
+    threads = threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
+    return threads.find((t) => t.id === id);
+  };
   let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true } : { workspace: null, mentions: false };
   return {
     slack_status: () => status,
@@ -47,5 +56,7 @@ export function slackAnswers(signedIn: boolean) {
     slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? SLACK_MESSAGES[a.id as number] : []),
     read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
+    bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
+    update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
   };
 }

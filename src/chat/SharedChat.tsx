@@ -27,6 +27,7 @@ import { VotePopup } from "./VotePopup";
 import { ChatLine } from "./ChatLine";
 import { SlackTabs } from "../slack/SlackTabs";
 import { SlackView } from "../slack/SlackView";
+import { SlackClaude } from "../slack/SlackClaude";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
 // context and pick a new one. `selected`: the project shown, the context a new chat starts with. `onProject` opens a
@@ -173,6 +174,9 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
               />
             ))}
           </ol>
+        )}
+        {slack && (
+          <SlackClaude thread={slack} messages={shared.slack.messages} busy={busy} onBringIn={() => run(() => shared.slack.bringIn(slack.id))} onUpdate={() => run(() => shared.slack.update(slack.id))} />
         )}
         {current && (
           <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>

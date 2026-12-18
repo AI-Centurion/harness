@@ -1,6 +1,7 @@
 // A Slack conversation that called on the user, open as a Collaborate tab (db/slack.rs). `reply_to`: where the user's
 // replies go, which the Slack triager picked; a mention in a thread always goes to the thread. `triaged`: the triager
-// has answered (or failed, with `triage_error`). `projects`: the ids it picked, most relevant first.
+// has answered (or failed, with `triage_error`). `projects`: the ids it picked, most relevant first. `agent_item`: the
+// conversation the user brought Claude in as, while it runs; `seen_ts`: the newest message Claude has been given.
 export type SlackThread = {
   id: number;
   channel: string;
@@ -14,6 +15,8 @@ export type SlackThread = {
   triage_error: string | null;
   unread: number;
   projects: string[];
+  agent_item: number | null;
+  seen_ts: string | null;
 };
 
 // `mention`: the message calls on the user.

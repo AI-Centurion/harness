@@ -1,0 +1,53 @@
+//! A Slack thread's Claude. A Slack tab starts without one, so the user reads the Slack text, which other people wrote,
+//! before any agent with tools does. Bring in Claude starts a conversation in the thread's first project, given the
+//! projects, the user's voice and every message so far; Update with unseen messages gives it the messages since. Only
+//! those two buttons hand Slack text to it, and nothing here posts to Slack.
+
+use tauri::{AppHandle, Manager};
+
+use super::agent_prompt::{first_message, unseen, unseen_message, Project};
+use super::store;
+use crate::db::{self, SlackThread};
+use crate::{queue, with_db, Db};
+
+/// Starts the thread's Claude, unless one already runs; returns the thread.
+pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
+    let db = app.state::<Db>();
+    let thread = with_db(&db, |c| db::slack_thread(c, id))?;
+    if thread.agent_item.is_some() {
+        return Err("Claude is already in this conversation.".into());
+    }
+    let Some(first) = thread.projects.first() else {
+        return Err("No project matches this conversation, so Claude has no folder to work in.".into());
+    };
+    let messages = with_db(&db, |c| db::slack_messages(c, id))?;
+    let all = with_db(&db, |c| db::list_projects(c, false))?;
+    let projects: Vec<Project> = thread.projects.iter().filter_map(|id| all.iter().find(|p| &p.id == id)).map(seen_by_claude).collect();
+    let voice = with_db(&db, store::voice)?.map(|v| v.guide);
+    let text = first_message(&thread, &projects, voice.as_deref(), &messages);
+    let item = queue::start_conversation(app, first, &text, &[], None, None)?;
+    with_db(&db, |c| db::rename_queue_item(c, item.id, &format!("Slack: {}", thread.channel_name)))?;
+    with_db(&db, |c| db::set_slack_agent(c, id, item.id, messages.last().map(|m| m.ts.as_str())))?;
+    with_db(&db, |c| db::slack_thread(c, id))
+}
+
+/// Gives the thread's Claude the messages after the unseen line, and moves the line under them; returns the thread.
+pub fn update(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
+    let db = app.state::<Db>();
+    let thread = with_db(&db, |c| db::slack_thread(c, id))?;
+    let Some(item) = thread.agent_item else {
+        return Err("Claude is not in this conversation. Bring Claude in first.".into());
+    };
+    let messages = with_db(&db, |c| db::slack_messages(c, id))?;
+    let new = unseen(&messages, thread.seen_ts.as_deref());
+    let Some(last) = new.last() else {
+        return Err("Claude has seen every message.".into());
+    };
+    with_db(&db, |c| db::add_pending_message(c, item, &unseen_message(new), false))?;
+    with_db(&db, |c| db::set_slack_seen(c, id, &last.ts))?;
+    with_db(&db, |c| db::slack_thread(c, id))
+}
+
+fn seen_by_claude(project: &db::Project) -> Project {
+    Project { name: project.name.clone(), folders: project.project_contexts.iter().map(|f| f.path.clone()).collect() }
+}
