@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::super::message::{kept, Me};
 use super::super::format::readable;
-use super::super::people::{member_of, profile_name, shown_name};
+use super::super::people::{learn, member_of, name, profile_name, shown_name};
 use super::super::poll::since;
 use super::super::search::{group_members, hits, queries, thread_of, Test};
 
@@ -138,4 +138,12 @@ fn a_bare_user_id_after_an_at_sign_is_a_mention_too() {
     assert_eq!(readable("cc: @U067DTF46VD, and <@U2>", &mut names), "cc: @Akshar, and @ann");
     assert_eq!(readable("@U067DTF46VD", &mut names), "@Akshar");
     assert_eq!(readable("ann@U067DTF46VD.com @USA @UNITEDSTATES @here", &mut names), "ann@U067DTF46VD.com @USA @UNITEDSTATES @here");
+}
+
+#[test]
+fn a_sender_named_in_a_message_is_known_by_that_name_without_asking_slack() {
+    learn(&json!({ "user": "UL3ARN3D1", "user_profile": { "display_name_normalized": "Nick DeFeo" } }));
+    learn(&json!({ "user": "UL3ARN3D1", "user_profile": { "real_name": "Someone Else" } }));
+    learn(&json!({ "user_profile": { "real_name": "No Id" } }));
+    assert_eq!(name("no token: Slack is never asked", "UL3ARN3D1"), "Nick DeFeo");
 }
