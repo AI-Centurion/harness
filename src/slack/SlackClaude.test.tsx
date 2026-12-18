@@ -2,7 +2,7 @@ import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/re
 import { expect, test, vi } from "vitest";
 import { backend, button, calls, chat, stub } from "../chat/chat.helpers";
 import { SLACK_THREADS, slackAnswers } from "../mock/slack";
-import { QUEUE_LINK, QUEUE_LINK_EVENT } from "../util";
+import { AGENT_LINK_EVENT } from "../util";
 import { useSlackThreads } from "./useSlackThreads";
 
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
@@ -14,7 +14,7 @@ const MESSAGES = [
 ];
 
 function show(over: Partial<typeof BILLING_THREAD>) {
-  const slack = { threads: SLACK_THREADS, current: { ...BILLING_THREAD, ...over }, messages: MESSAGES, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => {}) };
+  const slack = { threads: SLACK_THREADS, current: { ...BILLING_THREAD, ...over }, messages: MESSAGES, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD) };
   chat(stub({ slack }));
   return slack;
 }
@@ -31,7 +31,7 @@ test("before Claude is in there is no unseen line, and Bring in Claude starts it
 });
 
 test("Claude cannot be brought in before the triager has found a project for it", () => {
-  chat(stub({ slack: { threads: SLACK_THREADS, current: ANN_DM, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => {}) } }));
+  chat(stub({ slack: { threads: SLACK_THREADS, current: ANN_DM, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD) } }));
   expect(button("Bring in Claude").hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Waiting for its projects…")).toBeTruthy();
 });
@@ -56,17 +56,21 @@ test("once Claude has seen every message the line is at the bottom, Update is gr
   expect(lines()).toEqual(["Invoices went out twice.", "@me can you check?", "Here's the list.", "---"]);
   expect(button("Update with unseen messages").hasAttribute("disabled")).toBe(true);
   const opened = vi.fn();
-  addEventListener(QUEUE_LINK_EVENT, opened);
-  fireEvent.click(button("Open Claude"));
-  removeEventListener(QUEUE_LINK_EVENT, opened);
-  expect((opened.mock.calls[0][0] as CustomEvent).detail).toBe(`${QUEUE_LINK}117`);
+  addEventListener(AGENT_LINK_EVENT, opened);
+  fireEvent.click(button("Chat Open Claude"));
+  removeEventListener(AGENT_LINK_EVENT, opened);
+  expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ item: 117, project: "api" });
 });
 
-test("bringing Claude in and updating it ask the Mac, then read the conversation again", async () => {
+test("bringing Claude in and updating it ask the Mac, then read the conversation again; Claude's conversation opens once in", async () => {
   backend(slackAnswers(true));
   const { result } = renderHook(() => useSlackThreads(true, false, true));
   await waitFor(() => expect(result.current.current?.id).toBe(1));
+  const opened = vi.fn();
+  addEventListener(AGENT_LINK_EVENT, opened);
   await act(() => result.current.bringIn(1));
+  removeEventListener(AGENT_LINK_EVENT, opened);
+  expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ item: 117, project: "api" });
   await waitFor(() => expect(result.current.current?.agent_item).toBe(117));
   expect(result.current.current?.seen_ts).toBe("1765900120.000300");
   await act(() => result.current.update(1));

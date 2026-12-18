@@ -227,19 +227,20 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(chat.getByRole("tab")).toHaveText(["#billing", "DM with ann", "Billing launch", "Site copy", "Weekly review"]);
+    await expect(chat.getByRole("tab")).toHaveText(["billing", "DM with ann", "Billing launch", "Site copy", "Weekly review"]);
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });
 
   test("busy-queue's Slack conversation opens from the sidebar's Slack row, read only, and narrows the sidebar", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: /#billing/ }).click();
+    await page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: /^billing/ }).click();
     const chat = page.locator("#chat");
-    await expect(chat.getByRole("tab", { name: /#billing/ })).toHaveAttribute("aria-selected", "true");
+    await expect(chat.getByRole("tab", { name: /billing/ })).toHaveAttribute("aria-selected", "true");
     await expect(chat.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeInViewport();
     await expect(chat.getByRole("textbox", { name: "Message" })).toHaveCount(0);
-    await expect(page.getByText("Projects in #billing. Minimise the chat to see them all.")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: "Slack filtered by chat context" })).toBeVisible();
+    await expect(chat.getByRole("button", { name: "Chat context: Billing API" })).toBeVisible();
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-slack.png");
   });

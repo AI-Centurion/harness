@@ -1,7 +1,7 @@
 import { CHAT_VIEW_EVENT, type ChatView } from "../chat";
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useRef, useState } from "react";
 import { invoke, isRemote } from "../transport";
-import { type ArchivedItem, type ArchiveTarget, phoneLayout, PR_LINK, PR_LINK_EVENT, type Project, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem, type Row, type View } from "../util";
+import { AGENT_LINK_EVENT, type AgentLink, type ArchivedItem, type ArchiveTarget, phoneLayout, PR_LINK, PR_LINK_EVENT, type Project, QUEUE_LINK, QUEUE_LINK_EVENT, type QueueItem, type Row, type View } from "../util";
 
 // What a tapped phone notification is about (public/sw.js): "project=…", plus "pr=…&repo=owner/name" for a pull
 // request or "item=…" for the queue worker that asked; in the address of a page it opened, or in a message to a page
@@ -100,6 +100,21 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
   const terminals = [...new Set(active.flatMap((p) => projectRows(p).flatMap((r) => (r.tmux ? [r.tmux] : []))))];
   const viewRow = selected && view ? projectRows(selected).find((r) => r.key === view.session) : undefined;
   const viewSession = viewRow?.session;
+  // Opens item `id` of `project` in the middle pane: its brief, or with `brief` false its agent.
+  function openItem(id: number, project: string, brief: boolean) {
+    setShowBrief(brief);
+    if (project === selectedId) setBriefId(id);
+    else {
+      briefNext.current = id;
+      setSelectedId(project);
+      setView(null);
+    }
+  }
+  // An agent link (openAgent) opens the item's agent; its `project` stands in while the queue has not listed the item.
+  function openAgentLink({ item, project }: AgentLink) {
+    const home = allQueue.find((i) => i.id === item)?.project_id ?? project;
+    if (home) openItem(item, home, false);
+  }
   // A link clicked in the shown terminal: a GitHub pull request opens in the pull request view when a folder of the
   // terminal's row, or else of its project, is a checkout of that repository; a queue item link opens the item's brief
   // in its project, nothing when the item is gone; anything else opens in the browser.
@@ -111,13 +126,7 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
       void openArchived(Number(id));
       return true;
     }
-    setShowBrief(true);
-    if (item.project_id === selectedId) setBriefId(item.id);
-    else {
-      briefNext.current = item.id;
-      setSelectedId(item.project_id);
-      setView(null);
-    }
+    openItem(item.id, item.project_id, true);
     return true;
   }
   // An item not in any live queue: its project's archive, opened on it; nothing when no project has it. The selected
@@ -184,6 +193,8 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
   // and the chat's views.
   const queueLink = useRef(openQueueLink);
   queueLink.current = openQueueLink;
+  const agentLink = useRef(openAgentLink);
+  agentLink.current = openAgentLink;
   const prLink = useRef(openPrLink);
   prLink.current = openPrLink;
   const chatView = useRef(followChatView);
@@ -191,13 +202,16 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
   useEffect(() => {
     const viewChanged = (e: Event) => chatView.current((e as CustomEvent<ChatView>).detail);
     const queueClicked = (e: Event) => queueLink.current((e as CustomEvent<string>).detail);
+    const agentClicked = (e: Event) => agentLink.current((e as CustomEvent<AgentLink>).detail);
     const prClicked = (e: Event) => void prLink.current((e as CustomEvent<string>).detail);
     addEventListener(QUEUE_LINK_EVENT, queueClicked);
+    addEventListener(AGENT_LINK_EVENT, agentClicked);
     addEventListener(PR_LINK_EVENT, prClicked);
     addEventListener(CHAT_VIEW_EVENT, viewChanged);
     return () => {
       removeEventListener(CHAT_VIEW_EVENT, viewChanged);
       removeEventListener(QUEUE_LINK_EVENT, queueClicked);
+      removeEventListener(AGENT_LINK_EVENT, agentClicked);
       removeEventListener(PR_LINK_EVENT, prClicked);
     };
   }, []);

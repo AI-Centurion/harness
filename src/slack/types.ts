@@ -2,6 +2,8 @@
 // replies go, which the Slack triager picked; a mention in a thread always goes to the thread. `triaged`: the triager
 // has answered (or failed, with `triage_error`). `projects`: the ids it picked, most relevant first. `agent_item`: the
 // conversation the user brought Claude in as, while it runs; `seen_ts`: the newest message Claude has been given.
+// `mention_only`: the triager found the projects from the mentions alone, so Claude is given only those. `mentions`:
+// how many messages call on the user.
 export type SlackThread = {
   id: number;
   channel: string;
@@ -17,6 +19,8 @@ export type SlackThread = {
   projects: string[];
   agent_item: number | null;
   seen_ts: string | null;
+  mention_only: boolean;
+  mentions: number;
 };
 
 // `mention`: the message calls on the user.

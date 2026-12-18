@@ -4,6 +4,7 @@ import { useSharedChat } from "../chat";
 import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
 import { SLACK_THREADS, slackAnswers } from "../mock/slack";
 import { CHATS, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shared";
+import { AGENT_LINK_EVENT } from "../util";
 import { SlackRow } from "./SlackRow";
 import { useSlackThreads } from "./useSlackThreads";
 
@@ -21,43 +22,80 @@ function owned(sharing: boolean) {
   return s;
 }
 
-const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => {}), ...over });
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), ...over });
 
-const billingTab = () => screen.getByRole("tab", { name: /#billing/ });
+const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
 test("the Slack tabs come before the chats', and picking one shows its messages read only, with no send box", () => {
   const slack = slackState({ current: BILLING_THREAD, messages: MESSAGES });
   chat(stub({ slack }));
-  expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["#billing", "DM with ann"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["billing", "DM with ann"]);
   expect(billingTab().getAttribute("aria-selected")).toBe("true");
   expect(tab("Queue jump").getAttribute("aria-selected")).toBe("false");
   expect(screen.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Open in Slack" }).getAttribute("href")).toBe(BILLING_THREAD.permalink);
+  fireEvent.click(screen.getByRole("link", { name: "Open in Slack" }));
+  expect(calls("open_url")).toEqual([{ url: BILLING_THREAD.permalink }]);
   expect(screen.getByText("@me can you check?").closest("li")?.getAttribute("data-mention")).toBe("true");
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   fireEvent.click(tab("DM with ann"));
   expect(slack.pick).toHaveBeenCalledWith(2);
-  fireEvent.click(button("End #billing"));
+  fireEvent.click(button("End billing"));
   expect(slack.end).toHaveBeenCalledWith(1);
 });
 
 test("a DM still being triaged says so and that replies go to it; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["#billing", "DM with ann"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "DM with ann"]);
   expect(screen.getByText(/Replies go to the channel, DM with ann\. Finding its projects…/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /New chat/ })).toBeNull();
 });
 
+const slackRow = (over: Partial<Parameters<typeof SlackRow>[0]> = {}) => <SlackRow threads={SLACK_THREADS} current={ANN_DM} filtered={false} openItem={null} onOpen={vi.fn()} onAgent={vi.fn()} {...over} />;
+
 test("the sidebar's Slack row lists the conversations, marks the open one and opens one on a click; none, no row", () => {
   const open = vi.fn();
-  const { rerender } = render(<SlackRow threads={SLACK_THREADS} current={ANN_DM} onOpen={open} />);
+  const { rerender } = render(slackRow({ onOpen: open }));
   const row = screen.getByRole("navigation", { name: "Slack" });
   expect(within(row).getByRole("img", { name: "2 unread" })).toBeTruthy();
   expect(within(row).getByRole("button", { name: "DM with ann" }).getAttribute("aria-current")).toBe("true");
-  fireEvent.click(within(row).getByRole("button", { name: /#billing/ }));
+  fireEvent.click(within(row).getByRole("button", { name: /billing/ }));
   expect(open).toHaveBeenCalledWith(1);
-  rerender(<SlackRow threads={[]} current={null} onOpen={open} />);
+  rerender(slackRow({ threads: [], current: null, onOpen: open }));
   expect(screen.queryByRole("navigation", { name: "Slack" })).toBeNull();
+});
+
+test("a conversation with Claude in lists it under its row; it and the heading open Claude, and the heading says when the sidebar is filtered", () => {
+  const withClaude = { ...BILLING_THREAD, agent_item: 117 };
+  const open = vi.fn();
+  const agent = vi.fn();
+  const opened = vi.fn();
+  render(slackRow({ threads: [withClaude, ANN_DM], current: withClaude, filtered: true, openItem: 117, onOpen: open, onAgent: agent }));
+  const nav = screen.getByRole("navigation", { name: "Slack" });
+  const claude = within(nav).getByRole("button", { name: /^Chat ?Claude$/ });
+  expect(claude.getAttribute("aria-current")).toBe("true");
+  addEventListener(AGENT_LINK_EVENT, opened);
+  fireEvent.click(claude);
+  fireEvent.click(within(nav).getByRole("button", { name: "Slack filtered by chat context" }));
+  removeEventListener(AGENT_LINK_EVENT, opened);
+  expect(opened.mock.calls.map(([e]) => (e as CustomEvent).detail)).toEqual([{ item: 117, project: "api" }, { item: 117, project: "api" }]);
+  expect(agent).toHaveBeenCalledTimes(2);
+  expect(open).not.toHaveBeenCalled();
+});
+
+test("the picked Slack tab's book shows its projects, and saving the dialog sends the projects ticked, a new one last", async () => {
+  const slack = slackState({ current: BILLING_THREAD, messages: MESSAGES });
+  chat(stub({ slack }));
+  fireEvent.click(button("Chat context: Billing API"));
+  const dialog = screen.getByRole("dialog", { name: "Projects in billing" });
+  const boxes = within(dialog).getAllByRole("checkbox") as HTMLInputElement[];
+  expect(boxes.filter((b) => b.checked)).toHaveLength(1);
+  fireEvent.click(boxes.find((b) => !b.checked)!);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(slack.setProjects).toHaveBeenCalledTimes(1));
+  const [id, picked] = slack.setProjects.mock.calls[0] as unknown as [number, string[]];
+  expect(id).toBe(1);
+  expect(picked[0]).toBe("api");
+  expect(picked).toHaveLength(2);
 });
 
 test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read", async () => {
@@ -91,7 +129,7 @@ test("opening a Slack conversation under the queue opens the queue and Collabora
   act(() => result.current.openSlack(1));
   expect(openQueue).toHaveBeenCalled();
   expect(result.current.fold.open).toBe(true);
-  expect(result.current.focus).toEqual({ title: "#billing", projects: ["api"] });
+  expect(result.current.focus).toEqual({ title: "billing", projects: ["api"] });
   act(() => result.current.pick(1));
   expect(result.current.slack.current).toBeNull();
 });

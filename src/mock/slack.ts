@@ -8,7 +8,7 @@ import type { SlackMessage, SlackThread } from "../slack/types";
 
 export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0 };
 
-const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, ...over });
+const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, mention_only: false, mentions: 1, ...over });
 
 // The busy queue's invoice-rounding conversation (scenarios.ts), which stands in for a conversation's Claude.
 const SLACK_CLAUDE = 117;
@@ -58,5 +58,6 @@ export function slackAnswers(signedIn: boolean) {
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
     bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
     update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
+    set_slack_projects: (a: Record<string, unknown>) => ((threads = threads.map((t) => (t.id === a.id ? { ...t, projects: a.projects as string[] } : t))), find(a)),
   };
 }

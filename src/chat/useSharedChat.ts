@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { isReadOnly, type Whoami } from "../sharing";
+import { channelName } from "../slack/channelName";
 import { useSlackThreads } from "../slack/useSlackThreads";
 import { chatShown, useChats } from "./useChats";
 import { useFollowView } from "./followView";
@@ -48,7 +49,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
     openQueue();
     fold.show();
   };
-  const focused = slack.current ? { title: slack.current.channel_name, projects: slack.current.projects } : chatsOn && !chats.current?.all ? chats.current : null;
+  const focused = slack.current ? { title: channelName(slack.current), projects: slack.current.projects } : chatsOn && !chats.current?.all ? chats.current : null;
   const focus: ChatFocus | null = showing && focused ? { title: focused.title, projects: focused.projects } : null;
   return { ...chats, pick, slack, openSlack, fold, chatsOn, on, showing, open, setOpen, back, unread, unreadBy, leave, reopen, focus };
 }

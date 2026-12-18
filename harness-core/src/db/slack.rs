@@ -27,6 +27,10 @@ pub struct SlackThread {
     pub agent_item: Option<i64>,
     /// The newest message Claude has been given; the messages after it are unseen.
     pub seen_ts: Option<String>,
+    /// The triager found its projects from the mention alone, so Claude is given only the mention.
+    pub mention_only: bool,
+    /// How many of its messages call on the user; a new one chimes.
+    pub mentions: i64,
 }
 
 /// What a new thread starts from.
@@ -40,7 +44,8 @@ pub struct NewSlackThread<'a> {
 }
 
 const COLUMNS: &str = "id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, triaged, triage_error, unread,
-    (SELECT q.id FROM queue_items q WHERE q.id = slack_threads.agent_item AND q.archived_at IS NULL AND q.state = 'talking'), seen_ts";
+    (SELECT q.id FROM queue_items q WHERE q.id = slack_threads.agent_item AND q.archived_at IS NULL AND q.state = 'talking'), seen_ts, mention_only,
+    (SELECT COUNT(*) FROM slack_messages m WHERE m.thread_id = slack_threads.id AND m.mention = 1)";
 
 fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
     Ok(SlackThread {
@@ -58,6 +63,8 @@ fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
         projects: vec![],
         agent_item: r.get(11)?,
         seen_ts: r.get(12)?,
+        mention_only: r.get(13)?,
+        mentions: r.get(14)?,
     })
 }
 
@@ -123,15 +130,28 @@ pub fn read_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute("UPDATE slack_threads SET unread = 0 WHERE id = ?1", [id]).map(|_| ()).map_err(err)
 }
 
-/// Saves the triager's answer: the thread's projects, in order, and where replies go.
-pub fn set_slack_triage(conn: &Connection, id: i64, projects: &[String], reply_to: &str) -> Result<(), String> {
+/// Saves the triager's answer: the thread's projects, in order, where replies go, and whether it found them from the
+/// mention alone.
+pub fn set_slack_triage(conn: &Connection, id: i64, projects: &[String], reply_to: &str, mention_only: bool) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
-    tx.execute("DELETE FROM slack_thread_projects WHERE thread_id = ?1", [id]).map_err(err)?;
-    for p in projects {
-        tx.execute("INSERT OR IGNORE INTO slack_thread_projects (thread_id, project) VALUES (?1, ?2)", params![id, p]).map_err(err)?;
-    }
-    tx.execute("UPDATE slack_threads SET triaged = 1, triage_error = NULL, reply_to = ?2 WHERE id = ?1", params![id, reply_to]).map_err(err)?;
+    replace_projects(&tx, id, projects)?;
+    tx.execute("UPDATE slack_threads SET triaged = 1, triage_error = NULL, reply_to = ?2, mention_only = ?3 WHERE id = ?1", params![id, reply_to, mention_only]).map_err(err)?;
     tx.commit().map_err(err)
+}
+
+/// The user's pick of the thread's projects, in order, in place of the triager's.
+pub fn set_slack_projects(conn: &Connection, id: i64, projects: &[String]) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    replace_projects(&tx, id, projects)?;
+    tx.commit().map_err(err)
+}
+
+fn replace_projects(conn: &Connection, id: i64, projects: &[String]) -> Result<(), String> {
+    conn.execute("DELETE FROM slack_thread_projects WHERE thread_id = ?1", [id]).map_err(err)?;
+    for p in projects {
+        conn.execute("INSERT OR IGNORE INTO slack_thread_projects (thread_id, project) VALUES (?1, ?2)", params![id, p]).map_err(err)?;
+    }
+    Ok(())
 }
 
 /// Notes that the triager failed; the thread keeps no projects and replies go where they went.

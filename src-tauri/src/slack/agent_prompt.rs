@@ -17,7 +17,8 @@ pub fn first_message(thread: &SlackThread, projects: &[Project], voice: Option<&
     let place = if thread.in_thread { format!("a thread in {}", thread.channel_name) } else { thread.channel_name.clone() };
     let reply_to = if thread.reply_to == REPLY_CHANNEL { "the channel" } else { "the thread" };
     let voice = voice.filter(|v| !v.trim().is_empty()).unwrap_or("No guide to my voice yet: keep replies short and plain.");
-    let vars = [("place", place.as_str()), ("reply_to", reply_to), ("projects", &project_lines(projects)), ("voice", voice), ("conversation", &fenced(messages))];
+    let what = if thread.mention_only { "the message that mentions me in a Slack conversation" } else { "a Slack conversation" };
+    let vars = [("what", what), ("place", place.as_str()), ("reply_to", reply_to), ("projects", &project_lines(projects)), ("voice", voice), ("conversation", &fenced(messages))];
     prompts::fill(FIRST, &vars)
 }
 

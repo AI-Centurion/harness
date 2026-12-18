@@ -3,7 +3,7 @@ export type { Account, AccountKind, Asked, Cold, Conflict, Folder, PrVisibility,
 export { readView } from "./util/view";
 export type { View } from "./util/view";
 export { baseName } from "./util/baseName";
-export { openLink, PR_LINK, PR_LINK_EVENT, QUEUE_LINK, QUEUE_LINK_EVENT } from "./util/links";
+export { AGENT_LINK_EVENT, type AgentLink, openAgent, openLink, PR_LINK, PR_LINK_EVENT, QUEUE_LINK, QUEUE_LINK_EVENT } from "./util/links";
 export { useSavedScroll } from "./util/useSavedScroll";
 export { useDraft } from "./util/useDraft";
 export { unreadKey } from "./util/unreadKey";

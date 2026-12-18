@@ -1,6 +1,7 @@
 //! A Slack thread's Claude. A Slack tab starts without one, so the user reads the Slack text, which other people wrote,
 //! before any agent with tools does. Bring in Claude starts a conversation in the thread's first project, given the
-//! projects, the user's voice and every message so far; Update with unseen messages gives it the messages since. Only
+//! projects, the user's voice and every message so far (only the mentions, when the triager found the projects from
+//! them alone); Update with unseen messages gives it the messages since. Only
 //! those two buttons hand Slack text to it, and nothing here posts to Slack.
 
 use rusqlite::Connection;
@@ -8,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use super::agent_prompt::{first_message, unseen, unseen_message, Project};
 use super::store;
-use crate::db::{self, SlackThread};
+use crate::db::{self, SlackMessage, SlackThread};
 use crate::{queue, with_db, Db};
 
 /// Starts the thread's Claude, unless one already runs; returns the thread.
@@ -21,14 +22,19 @@ pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
     let Some(first) = thread.projects.first() else {
         return Err("No project matches this conversation, so Claude has no folder to work in.".into());
     };
-    let messages = with_db(&db, |c| db::slack_messages(c, id))?;
+    let messages = given(&thread, with_db(&db, |c| db::slack_messages(c, id))?);
     let projects = with_db(&db, |c| projects_of(c, &thread))?;
     let voice = with_db(&db, store::voice)?.map(|v| v.guide);
     let text = first_message(&thread, &projects, voice.as_deref(), &messages);
     let item = queue::start_conversation(app, first, &text, &[], None, None)?;
-    with_db(&db, |c| db::rename_queue_item(c, item.id, &format!("Slack: {}", thread.channel_name)))?;
+    with_db(&db, |c| db::rename_queue_item(c, item.id, &format!("Slack: {}", thread.channel_name.trim_start_matches('#'))))?;
     with_db(&db, |c| db::set_slack_agent(c, id, item.id, messages.last().map(|m| m.ts.as_str())))?;
     with_db(&db, |c| db::slack_thread(c, id))
+}
+
+/// The messages Bring in Claude gives: only the mentions when the triager found the projects from them alone.
+pub(super) fn given(thread: &SlackThread, messages: Vec<SlackMessage>) -> Vec<SlackMessage> {
+    if thread.mention_only { messages.into_iter().filter(|m| m.mention).collect() } else { messages }
 }
 
 /// Gives the thread's Claude the messages after the unseen line, and moves the line under them; returns the thread.

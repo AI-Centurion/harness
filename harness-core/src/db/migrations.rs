@@ -426,4 +426,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // newest message it has been given, under which the tab draws the unseen line. Both NULL until Claude is brought in.
     "ALTER TABLE slack_threads ADD COLUMN agent_item INTEGER;
     ALTER TABLE slack_threads ADD COLUMN seen_ts TEXT;",
+    // Whether the Slack triager found the projects from the message that mentions the user alone, so Bring in Claude
+    // gives Claude only that message (src-tauri/src/slack/triage.rs). 0 for threads triaged before.
+    "ALTER TABLE slack_threads ADD COLUMN mention_only INTEGER NOT NULL DEFAULT 0;",
 ];

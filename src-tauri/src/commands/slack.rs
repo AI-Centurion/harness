@@ -35,6 +35,12 @@ pub(crate) fn bring_claude_into_slack_thread(app: AppHandle, id: i64) -> Result<
     slack::bring_in_claude(&app, id)
 }
 
+/// The user's pick of the tab's projects, in place of the triager's: the ones Bring in Claude gives Claude.
+#[tauri::command(async)]
+pub(crate) fn set_slack_projects(db: State<Db>, id: i64, projects: Vec<String>) -> Result<SlackThread, String> {
+    with_db(&db, |c| db::set_slack_projects(c, id, &projects).and_then(|_| db::slack_thread(c, id)))
+}
+
 /// Gives the tab's Claude the messages it has not seen.
 #[tauri::command(async)]
 pub(crate) fn update_slack_claude(app: AppHandle, id: i64) -> Result<SlackThread, String> {

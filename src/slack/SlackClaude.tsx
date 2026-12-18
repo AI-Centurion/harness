@@ -1,10 +1,11 @@
-import { openLink, QUEUE_LINK } from "../util";
+import { ConversationIcon } from "../icons";
+import { openAgent } from "../util";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
 
-// The foot of a Slack tab, where the user hands the conversation to Claude: Bring in Claude starts it with every message
-// so far, once the triager has found a project for it to work in; after that, Update with unseen messages gives it the
-// ones under the unseen line (greyed out while there are none), and Open Claude shows its conversation.
+// The foot of a Slack tab, where the user hands the conversation to Claude: Bring in Claude starts it, once the triager
+// has found a project for it to work in; after that, Update with unseen messages gives it the ones under the unseen
+// line (greyed out while there are none), and Open Claude shows its conversation.
 export function SlackClaude({ thread, messages, busy, onBringIn, onUpdate }: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void }) {
   if (thread.agent_item === null) {
     const ready = thread.triaged && thread.projects.length > 0;
@@ -24,7 +25,9 @@ export function SlackClaude({ thread, messages, busy, onBringIn, onUpdate }: { t
       <button disabled={busy || unseen === 0} onClick={onUpdate}>
         Update with unseen messages{unseen > 0 && ` (${unseen})`}
       </button>
-      <button onClick={() => openLink(QUEUE_LINK + item)}>Open Claude</button>
+      <button onClick={() => openAgent(item, thread.projects[0])}>
+        <ConversationIcon /> Open Claude
+      </button>
     </div>
   );
 }

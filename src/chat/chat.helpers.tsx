@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { ChatDrawer, SharedChat, ShownPaneContext, type Chat, type ChatInfo, type ChatList, type SharedChatState, type OpenVote, type ShownPane } from "../chat";
+import { SLACK_THREADS } from "../mock/slack";
 import { CHATS, GUEST_ME, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shared";
 import { MeContext, type Whoami } from "../sharing";
 import { phoneLayout } from "../util";
@@ -80,7 +81,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     rename: vi.fn(async () => null),
     reload: vi.fn(),
     fold: { open: true, toggle: vi.fn(), show: vi.fn() },
-    slack: { threads: [], current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => {}) },
+    slack: { threads: [], current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => SLACK_THREADS[0]), setProjects: vi.fn(async () => SLACK_THREADS[0]) },
     openSlack: vi.fn(),
     chatsOn: true,
     on: true,

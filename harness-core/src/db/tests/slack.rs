@@ -23,9 +23,9 @@ fn a_thread_starts_untriaged_with_replies_into_the_thread() {
 fn the_triage_sets_projects_in_order_and_where_replies_go() {
     let conn = open(":memory:").unwrap();
     let id = new(&conn, "D1", "1700000000.000100");
-    set_slack_triage(&conn, id, &["b".into(), "a".into(), "b".into()], REPLY_CHANNEL).unwrap();
+    set_slack_triage(&conn, id, &["b".into(), "a".into(), "b".into()], REPLY_CHANNEL, true).unwrap();
     let t = slack_thread(&conn, id).unwrap();
-    assert_eq!((t.projects, t.reply_to.as_str(), t.triaged), (vec!["b".to_string(), "a".to_string()], REPLY_CHANNEL, true));
+    assert_eq!((t.projects, t.reply_to.as_str(), t.triaged, t.mention_only), (vec!["b".to_string(), "a".to_string()], REPLY_CHANNEL, true, true));
     assert_eq!(channel_slack_thread(&conn, "D1").unwrap().map(|t| t.id), Some(id));
     assert!(untriaged_slack_threads(&conn).unwrap().is_empty());
     set_slack_triage_error(&conn, id, "no answer").unwrap();
@@ -43,7 +43,7 @@ fn messages_are_saved_once_in_ts_order_and_counted_unread() {
     assert_eq!(latest_slack_ts(&conn, id).unwrap().as_deref(), Some("1700000003.000000"));
     assert!(slack_message_seen(&conn, "C1", "1700000001.000000").unwrap());
     assert!(!slack_message_seen(&conn, "C2", "1700000001.000000").unwrap());
-    assert_eq!(slack_thread(&conn, id).unwrap().unread, 3);
+    assert_eq!((slack_thread(&conn, id).unwrap().unread, slack_thread(&conn, id).unwrap().mentions), (3, 1));
     read_slack_thread(&conn, id).unwrap();
     assert_eq!(slack_thread(&conn, id).unwrap().unread, 0);
 }
@@ -74,4 +74,14 @@ fn a_thread_shows_its_claude_while_that_conversation_runs_and_keeps_the_unseen_l
     assert_eq!(slack_thread(&conn, id).unwrap().seen_ts.as_deref(), Some("1700000002.000000"));
     archive_queue_item(&conn, talk, false).unwrap();
     assert_eq!(slack_thread(&conn, id).unwrap().agent_item, None, "an ended conversation is no longer its Claude");
+}
+
+#[test]
+fn the_users_pick_of_projects_replaces_the_triagers_and_keeps_its_answer() {
+    let conn = open(":memory:").unwrap();
+    let id = new(&conn, "C1", "1700000000.000100");
+    set_slack_triage(&conn, id, &["a".into()], REPLY_CHANNEL, true).unwrap();
+    set_slack_projects(&conn, id, &["c".into(), "b".into()]).unwrap();
+    let t = slack_thread(&conn, id).unwrap();
+    assert_eq!((t.projects, t.reply_to.as_str(), t.mention_only), (vec!["c".to_string(), "b".to_string()], REPLY_CHANNEL, true));
 }

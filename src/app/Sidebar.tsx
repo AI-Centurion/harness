@@ -114,7 +114,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   setSettingsOpen: Setter<boolean>;
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
   chatFocus?: ChatFocus | null;
-  // The owner's open Slack conversations, pinned above the projects; `open` opens one's tab.
+  // The owner's open Slack conversations, pinned above the projects while Collaborate shows; `open` opens one's tab.
   slack?: { threads: SlackThread[]; current: SlackThread | null; open: (id: number) => void };
 }) {
   // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
@@ -177,8 +177,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         {projectError && <p className="error">{projectError}</p>}
         {collapsedFailed && <p className="error">{collapsedFailed}</p>}
         {seenError && <p className="error">{seenError}</p>}
-        {slack && <SlackRow threads={slack.threads} current={slack.current} onOpen={slack.open} />}
-        {chatFocus && <p className="chat-focus muted">Projects in {chatFocus.title}. Minimise the chat to see them all.</p>}
+        {slack && <SlackRow threads={slack.threads} current={slack.current} filtered={!!chatFocus} openItem={briefId} onOpen={slack.open} onAgent={closeNav} />}
+        {chatFocus && !slack?.threads.length && <p className="chat-focus muted">Projects in {chatFocus.title}. Minimise the chat to see them all.</p>}
         <ul
           ref={projectList}
           className="list"
