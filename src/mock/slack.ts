@@ -24,7 +24,7 @@ const SLACK_CLAUDE = 117;
 
 export const SLACK_THREADS: SlackThread[] = [
   thread({ unread: 2, projects: ["api"] }),
-  thread({ id: 2, channel: "D2", channel_name: "DM with ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false }),
+  thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false }),
 ];
 
 const SLACK_MESSAGES: Record<number, SlackMessage[]> = {

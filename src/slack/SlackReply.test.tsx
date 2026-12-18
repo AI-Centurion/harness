@@ -23,7 +23,7 @@ test("a reply that Slack refuses stays in the box with why", async () => {
   backend({ slack_post_reply: () => Promise.reject("Slack refused chat.postMessage: not_in_channel") });
   render(<SlackReply thread={ANN_DM} />);
   const box = screen.getByRole("textbox", { name: "Reply" }) as HTMLInputElement;
-  expect(box.placeholder).toBe("Reply in DM with ann");
+  expect(box.placeholder).toBe("Reply to ann");
   fireEvent.change(box, { target: { value: "yes" } });
   fireEvent.click(button("Send"));
   expect((await screen.findByRole("alert")).textContent).toBe("Slack refused chat.postMessage: not_in_channel");
