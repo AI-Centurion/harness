@@ -1,13 +1,15 @@
 //! Adding the items that finish a pull request, unless another item already covers it.
 
 use super::*;
+use super::repo_copies::{copies_of, owner_in_copies, with_items};
 
 /// Adds an item at the front of the queue of the project with folder `folder`, for pull request `number` there (a
 /// `change` goes through triage there first, which holds back the items below it: see `to_start`):
 /// `kind` is `checks` (fix its failed checks, `note` naming them), `conflict` (resolve its conflicts), `change` (make the
 /// change `note` asks for), or a code-quality step (queue.rs `CODE_QUALITY`: run it on it, in a pull request into its
 /// branch; refused while any code-quality item for the pull request is live). `merged` is refused: Harness cleans up after a merge itself. Nothing is added when the folder is no
-/// project's, when an item for the same pull request and event exists, or, for checks, when any item has the pull
+/// project's, when an item for the same pull request and event exists in any project's copy of its GitHub repository
+/// (`owner_in_copies`), or, for checks, when any item has the pull
 /// request or its branch (a worker kept for it gets a checks failure from `check_pr`). Every `change` is added. A
 /// conflict item that exists already and has no worker is started at once instead, whatever the project's pause.
 /// A repository has one conflict item: a new conflict joins the one queued or running there (`join_conflict`). A
@@ -37,11 +39,15 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
 }
 
 /// `add_finishing` for the one pull request `number`; a conflict item that has it already is started only when `start`.
+/// Every project's copy of `folder`'s repository is checked for an item that owns the pull request; with none, the item
+/// is added to the project of `folder`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool, manual: bool) -> Result<&'static str, String> {
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
+    // A change is never taken (`taken_by`), so its copies need no `origin` read.
+    let copies = if kind == "change" { Vec::new() } else { copies_of(&projects, folder) };
     // The working tree is a slot taken when the worker starts (`start_worker`).
     let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None, waits_for_user: false };
     let pr = if kind == "conflict" { conflict_pr(app, &project.id, folder, pr)? } else { pr };
@@ -71,7 +77,8 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
     let triager = (kind == "change" || quality && !manual).then(|| uuid::Uuid::new_v4().to_string());
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
-        let taken = taken_by(&items, kind, folder, number, branch);
+        let copies = with_items(c, &copies, &project.id, &items)?;
+        let taken = owner_in_copies(&copies, kind, number, branch).map(|(_, i)| i);
         if let Some(i) = taken.filter(|i| start && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()) {
             return Ok(Err(i.id));
         }
@@ -127,36 +134,4 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         None => nudge(),
     }
     Ok("added")
-}
-
-/// The item that keeps `add_finishing` from adding a `kind` item for pull request `number` in `folder`: one of the same
-/// kind for it, or, for checks, any item with the pull request or its branch `branch`, or, for a code-quality step, any
-/// code-quality item for it (`quality_item`). None for a `change`. A conflict
-/// is taken only by a conflict item that can still act on it (`acts`): one that finished, or waits on its checks or in
-/// review with no worker, is passed over, and a new item is added.
-pub(super) fn taken_by<'a>(items: &'a [QueueItem], kind: &str, folder: &str, number: i64, branch: &str) -> Option<&'a QueueItem> {
-    if kind == "change" {
-        return None;
-    }
-    if is_code_quality(Some(kind)) {
-        return quality_item(items, folder, number);
-    }
-    let same_pr = |i: &&QueueItem| covers(i, folder, number);
-    items.iter().filter(same_pr).find(|i| i.kind.as_deref() == Some(kind) && (kind != "conflict" || acts(i)) || kind == "checks")
-        .or_else(|| items.iter().find(|i| kind == "checks" && i.branch.as_deref() == Some(branch)))
-}
-
-/// The code-quality item among `items` (queue.rs `CODE_QUALITY`) for pull request `number` in `folder`: one that keeps
-/// it in its `merged_prs`, before and after it opens its own pull request.
-pub(crate) fn quality_item<'a>(items: &'a [QueueItem], folder: &str, number: i64) -> Option<&'a QueueItem> {
-    items.iter().find(|i| is_code_quality(i.kind.as_deref()) && i.pr_folder.as_deref() == Some(folder) && i.merged_prs.iter().any(|p| p.number == number))
-}
-
-/// Whether item `i` can still act on its pull requests: it has not started yet, or a worker is running on it.
-pub(super) fn acts(i: &QueueItem) -> bool {
-    match i.state.as_str() {
-        "queued" | "triaging" | "hold" | "clarify" => true,
-        "working" | "checks" | "review" | "talking" => i.worker_pane.is_some(),
-        _ => false,
-    }
 }
