@@ -26,6 +26,7 @@ type PullRequestsGroupProps = {
   commented: Record<string, number[] | string>;
   // What sits under a pull request's row: its agents while Agents is collapsed.
   below: (p: FolderPr, depth: number) => ReactNode;
+  under: Map<string, Worker[]>;
 };
 
 // The Pull requests group: the folders' pull requests, grouped as chosen on its heading.
