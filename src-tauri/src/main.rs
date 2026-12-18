@@ -114,7 +114,7 @@ fn main() {
                 let _ = std::fs::write(dir.join(AGENTS_FILE), personas::agents_json(&s.personas));
             }
             // Best effort too. The conversation about a new default opens in the harness-harness project, else the first.
-            let projects = db::list_projects(&conn, false).unwrap_or_default();
+            let projects = db::visible_projects(&conn, false).unwrap_or_default();
             let talk_in = projects
                 .iter()
                 .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))

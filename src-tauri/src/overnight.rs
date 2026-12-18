@@ -92,7 +92,7 @@ type OpenPrs<'a> = &'a dyn Fn(&Path) -> Result<Vec<Value>, String>;
 /// Goes through the projects in the left-hand list's order and adds each eligible one's items. A project that fails a
 /// check or whose items cannot be added is skipped, and the others still go ahead. Returns the items added.
 fn run(db: &Db, open_prs: OpenPrs) -> Vec<i64> {
-    let (projects, threshold) = match with_db(db, |c| Ok((db::list_projects(c, false)?, threshold(c)?))) {
+    let (projects, threshold) = match with_db(db, |c| Ok((db::visible_projects(c, false)?, threshold(c)?))) {
         Ok(read) => read,
         Err(e) => {
             eprintln!("overnight: {e}");
