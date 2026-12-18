@@ -56,6 +56,19 @@ test("a message with only an image shows the image and no empty text", async () 
   expect(line.querySelector(".chat-name")?.textContent).toBe("bob");
 });
 
+test("the messages scroll to the newest, and Open in Slack goes to the browser whatever the link looks like", () => {
+  const scrollTo = vi.fn();
+  HTMLElement.prototype.scrollTo = scrollTo;
+  backend({});
+  const thread = { ...BILLING_THREAD, permalink: "https://harness.invalid/queue/7" };
+  chat(stub({ slack: slackState({ current: thread, messages: [MESSAGES[0]] }) }));
+  const list = document.querySelector(".slack-messages")!;
+  expect(scrollTo).toHaveBeenCalledWith(0, list.scrollHeight);
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+  fireEvent.click(screen.getByRole("link", { name: "Open in Slack" }));
+  expect(calls("open_url")).toEqual([{ url: "https://harness.invalid/queue/7" }]);
+});
+
 test("a DM still being triaged says so and that replies go to it; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "DM with ann"]);
