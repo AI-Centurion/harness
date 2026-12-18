@@ -46,7 +46,7 @@ pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
 }
 
 /// What the Slack tab shows about the sign-in; never a token.
-fn workspace(tokens: api::Tokens, who: api::Who) -> Workspace {
+pub fn workspace(tokens: api::Tokens, who: api::Who) -> Workspace {
     Workspace {
         team_id: tokens.team_id,
         team: tokens.team,
