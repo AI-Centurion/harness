@@ -39,7 +39,7 @@ fn a_message_for_a_missing_ended_or_other_item_is_dropped() {
     assert_eq!(delivery(None, &live, false, true), Delivery::Drop);
     assert_eq!(delivery(Some(&ended), &live, false, true), Delivery::Drop);
     assert_eq!(delivery(Some(&review), &live, false, true), Delivery::Drop);
-    // `harness message` is for conversations alone.
+    // A message Harness did not write is for conversations alone.
     assert_eq!(delivery(Some(&worker), &live, false, false), Delivery::Drop);
     // A worker whose pane is gone has ended.
     assert_eq!(delivery(Some(&QueueItem { worker_pane: None, ..worker }), &live, false, true), Delivery::Drop);

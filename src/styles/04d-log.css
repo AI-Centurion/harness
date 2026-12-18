@@ -8,6 +8,14 @@
   color: var(--harness-say);
 }
 
+/* Folded to its first line until clicked, so Harness's messages take one row in the log, however narrow. */
+.log-folded > summary {
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The agent's own name above each of its replies. */
 .log-text .log-from {
   color: var(--agent-say);

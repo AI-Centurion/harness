@@ -20,7 +20,8 @@ pub(super) fn runs_agent(item: &QueueItem) -> bool {
 
 /// What to do with a message for item `item` (None when the item is gone), given the panes and agents that run
 /// (`live`), whether the queue leaves the item alone for now (`settling`: `left_alone`), and whether Harness wrote the
-/// message (`harness`): only those go to a queue worker; one from `harness message` goes to a conversation alone. An
+/// message (`harness`): only those go to a queue worker; any other goes to a conversation alone. A `harness message` is
+/// flagged as Harness's, but main.rs `message_cli` leaves it only for a conversation. An
 /// agent that died is not live until `restart_agents`, which runs first in every `step`, has resumed it; the message
 /// waits until then. A worker with no pane has ended; a conversation with none is starting.
 pub(super) fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, settling: bool, harness: bool) -> Delivery<'a> {
@@ -32,9 +33,9 @@ pub(super) fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, 
     }
 }
 
-/// Posts each message left for an item's agent into it: one `harness message` left for a conversation (main.rs) as the
-/// user's own message, the way the app sends one typed in it, without Harness's horse; one Harness wrote
-/// (`announce_commands`) after the horse. A message that cannot be posted yet, or whose posting failed, stays for the
+/// Posts each message left for an item's agent into it: one Harness wrote (`announce_commands`, or a `harness message`
+/// left for a conversation by main.rs) after Harness's horse, so the log shows it as Harness's; any other as the user's
+/// own message, the way the app sends one typed in it. A message that cannot be posted yet, or whose posting failed, stays for the
 /// next step; one for an agent that has ended is dropped.
 pub(super) fn deliver_messages(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
