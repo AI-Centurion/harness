@@ -90,3 +90,22 @@
   background: none;
   cursor: default;
 }
+
+/* The heading opens the picked conversation's Claude. */
+.slack-row-title button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* A conversation's Claude, a step in under its conversation. */
+.slack-row-agent {
+  padding-left: 44px;
+}

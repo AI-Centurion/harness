@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
 import { usePolled } from "../chat/useChats";
+import { useChimes } from "../app/useChimes";
 import { invoke } from "../transport";
+import { openAgent } from "../util";
 import { type SlackMessage, type SlackThread } from "./types";
 
 // The open Slack tabs, read every 3 seconds while `owner` (never for a guest or a reader: Slack text is the owner's
 // alone), the one picked (null while a chat's tab is; the first when `first` and none is), and its messages. A picked
-// tab that is `showing` is marked read.
+// tab that is `showing` is marked read. A new tab, or a new mention in one, chimes.
 export function useSlackThreads(owner: boolean, showing: boolean, first: boolean) {
   const [tick, setTick] = useState(0);
   const threads = usePolled<SlackThread[]>("slack_threads", owner ? {} : null, tick).value ?? [];
   const [picked, setPicked] = useState<number | null>(null);
   const current = threads.find((t) => t.id === picked) ?? (first ? (threads[0] ?? null) : null);
+  useChimes(
+    threads.map((t) => `slack\n${t.id}\n${t.mentions}`),
+    [],
+  );
   const read = usePolled<SlackMessage[]>("slack_thread_messages", current && { id: current.id }, tick).value;
   const unread = current && showing ? current.unread : 0;
   useEffect(() => {
@@ -21,14 +27,21 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
     if (id === picked) setPicked(null);
     setTick((t) => t + 1);
   };
-  // Brings Claude in, or gives it the unseen messages: only ever on the user's button.
-  const tellClaude = async (command: "bring_claude_into_slack_thread" | "update_slack_claude", id: number) => {
-    await invoke(command, { id });
+  // Runs a command that changes a thread and returns it, then reads the threads again.
+  const changed = async (command: string, args: Record<string, unknown>) => {
+    const thread = await invoke<SlackThread>(command, args);
     setTick((t) => t + 1);
+    return thread;
   };
-  const bringIn = (id: number) => tellClaude("bring_claude_into_slack_thread", id);
-  const update = (id: number) => tellClaude("update_slack_claude", id);
-  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update };
+  // Bring in Claude and Update hand Slack text to Claude: only ever on the user's button. Bring in opens Claude's
+  // conversation once it starts.
+  const bringIn = async (id: number) => {
+    const t = await changed("bring_claude_into_slack_thread", { id });
+    if (t.agent_item !== null) openAgent(t.agent_item, t.projects[0]);
+  };
+  const update = (id: number) => changed("update_slack_claude", { id });
+  const setProjects = (id: number, projects: string[]) => changed("set_slack_projects", { id, projects });
+  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update, setProjects };
 }
 
 export type SlackThreadsState = ReturnType<typeof useSlackThreads>;

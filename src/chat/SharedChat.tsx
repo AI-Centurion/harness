@@ -133,12 +133,12 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           unread={shared.unreadBy}
           onPick={shared.pick}
           onRename={owner ? shared.rename : undefined}
-          before={<SlackTabs threads={shared.slack.threads} current={slack} onPick={shared.slack.pick} onEnd={(id) => run(() => shared.slack.end(id))} />}
+          before={<SlackTabs threads={shared.slack.threads} current={slack} projects={projects} onPick={shared.slack.pick} onEnd={(id) => run(() => shared.slack.end(id))} onProjects={shared.slack.setProjects} />}
         >
           {current && (
             <>
               <PeopleButton chat={current} count={people.length + 1} onClick={() => setPeopleDialog("list")} />
-              <ContextButton chat={current} named={contextProjects(current, projects)} onClick={owner ? () => setChoosing("edit") : () => setListing(true)} />
+              <ContextButton all={current.all} named={contextProjects(current, projects)} onClick={owner ? () => setChoosing("edit") : () => setListing(true)} />
               {owner && (
                 <button ref={ending.button} className="chat-tab-icon chat-end" aria-label={`End ${current.title}`} title="End chat" disabled={busy} onClick={ending.show}>
                   ×

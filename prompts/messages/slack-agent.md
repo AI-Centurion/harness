@@ -1,8 +1,9 @@
 <!-- The first message of a Slack thread's Claude (src-tauri/src/slack/agent_prompt.rs `first_message`), sent when the
-user presses Bring in Claude in the thread's Slack tab. `{{place}}` is the channel or thread, `{{reply_to}}` where the
+user presses Bring in Claude in the thread's Slack tab. `{{what}}` says whether it is the whole conversation or only the
+message that mentions the user, `{{place}}` is the channel or thread, `{{reply_to}}` where the
 user's replies go, `{{projects}}` one line per project the Slack triager picked with its folders, `{{voice}}` the user's
 voice guide or a line saying there is none, and `{{conversation}}` the messages, fenced. -->
-I've read a Slack conversation in {{place}} and want your help with it. My replies there go to {{reply_to}}.
+I've read {{what}} in {{place}} and want your help with it. My replies there go to {{reply_to}}.
 
 The projects it is about, with their folders:
 {{projects}}

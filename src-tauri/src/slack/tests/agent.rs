@@ -1,4 +1,4 @@
-use super::super::agent::projects_of;
+use super::super::agent::{given, projects_of};
 use super::super::agent_prompt::{first_message, unseen, unseen_message, Project};
 use crate::db::{SlackMessage, SlackThread};
 
@@ -18,6 +18,8 @@ fn thread(reply_to: &str) -> SlackThread {
         projects: vec!["api".into()],
         agent_item: None,
         seen_ts: None,
+        mention_only: false,
+        mentions: 0,
     }
 }
 
@@ -63,4 +65,13 @@ fn claude_is_told_the_thread_s_projects_in_the_triager_s_order_with_their_folder
     let t = SlackThread { projects: vec![web.id.clone(), api.id.clone(), "gone".into()], ..thread("thread") };
     let named: Vec<(String, Vec<String>)> = projects_of(&c, &t).unwrap().into_iter().map(|p| (p.name, p.folders)).collect();
     assert_eq!(named, [("Website".to_string(), vec![]), ("Billing API".to_string(), vec!["/code/billing-api".to_string()])]);
+}
+
+#[test]
+fn claude_is_given_only_the_mentions_when_the_triager_found_the_projects_from_them() {
+    let all = vec![msg("1.1", "before"), SlackMessage { mention: true, ..msg("1.2", "@me look") }, msg("1.3", "after")];
+    assert_eq!(given(&thread("thread"), all.clone()).len(), 3);
+    let alone = SlackThread { mention_only: true, ..thread("thread") };
+    assert_eq!(given(&alone, all).iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["@me look"]);
+    assert!(first_message(&alone, &[], None, &[]).starts_with("I've read the message that mentions me in a Slack conversation in a thread in #billing"));
 }

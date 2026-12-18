@@ -2,6 +2,9 @@
 //! go in its thread or the channel. Slack text comes from other people, so the triager runs locked down (locked.rs)
 //! and can only answer in the shape below; ids it makes up are dropped. A mention inside a thread is always answered
 //! in the thread.
+//!
+//! The triager first reads only the messages that mention the user. When it is sure of the projects from those, that
+//! answer stands and Claude is later given only them; otherwise it reads the whole conversation.
 
 use std::path::Path;
 
@@ -13,11 +16,12 @@ use super::triage_prompt::{message, readme, Context, Conversation, Project};
 use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL, REPLY_THREAD};
 use crate::{personas, with_db, Db};
 
-/// What the triager decided.
+/// What the triager decided, and whether from the mentions alone.
 #[derive(Debug, PartialEq)]
 pub struct Answer {
     pub projects: Vec<String>,
     pub reply_to: String,
+    pub mention_only: bool,
 }
 
 /// Triages each open thread the triager has not answered for, saving its answer or why it failed.
@@ -26,7 +30,7 @@ pub fn pending(app: &AppHandle, token: &str) -> Result<(), String> {
     for thread in with_db(&db, db::untriaged_slack_threads)? {
         let result = with_db(&db, |c| db::slack_messages(c, thread.id)).and_then(|messages| ask(app, token, &thread, &messages));
         with_db(&db, |c| match &result {
-            Ok(answer) => db::set_slack_triage(c, thread.id, &answer.projects, &answer.reply_to),
+            Ok(answer) => db::set_slack_triage(c, thread.id, &answer.projects, &answer.reply_to, answer.mention_only),
             Err(e) => db::set_slack_triage_error(c, thread.id, e),
         })?;
     }
@@ -37,17 +41,33 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
     let listed = projects.iter().map(|p| seen_by_triager(app, p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
-    let v = locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &Conversation { thread, about: &about, messages }))?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
-    Ok(answer(&v, &ids, thread.in_thread))
+    let run = |messages: &[SlackMessage], mention_only| {
+        let conversation = Conversation { thread, about: &about, messages, mention_only };
+        locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &conversation)).map(|v| answer(&v, &ids, thread.in_thread, mention_only))
+    };
+    if let Some(mentions) = mentions_alone(messages) {
+        let first = run(&mentions, true)?;
+        if first.mention_only {
+            return Ok(first);
+        }
+    }
+    run(messages, false)
+}
+
+/// The messages that mention the user, when there are some and others besides them.
+pub fn mentions_alone(messages: &[SlackMessage]) -> Option<Vec<SlackMessage>> {
+    let mentions: Vec<SlackMessage> = messages.iter().filter(|m| m.mention).cloned().collect();
+    (!mentions.is_empty() && mentions.len() < messages.len()).then_some(mentions)
 }
 
 /// The triager's answer, keeping only ids of real projects, and the thread as the target for a mention in a thread.
-pub fn answer(v: &Value, ids: &[&str], in_thread: bool) -> Answer {
+/// `mention_only`: it read only the mentions, so the answer counts as from them alone only when it was sure.
+pub fn answer(v: &Value, ids: &[&str], in_thread: bool, mention_only: bool) -> Answer {
     let picked = v["projects"].as_array().map(Vec::as_slice).unwrap_or_default();
     let projects = picked.iter().filter_map(Value::as_str).filter(|id| ids.contains(id)).map(String::from).collect();
     let channel = !in_thread && v["reply_to"] == REPLY_CHANNEL;
-    Answer { projects, reply_to: if channel { REPLY_CHANNEL } else { REPLY_THREAD }.into() }
+    Answer { projects, reply_to: if channel { REPLY_CHANNEL } else { REPLY_THREAD }.into(), mention_only: mention_only && v["sure"] == true }
 }
 
 /// `project` as the triager sees it: each context with the context mapper's description of it and its README's start.
@@ -71,8 +91,9 @@ fn schema() -> Value {
         "properties": {
             "projects": { "type": "array", "items": { "type": "string" } },
             "reply_to": { "type": "string", "enum": [REPLY_THREAD, REPLY_CHANNEL] },
+            "sure": { "type": "boolean" },
         },
-        "required": ["projects", "reply_to"],
+        "required": ["projects", "reply_to", "sure"],
         "additionalProperties": false,
     })
 }
