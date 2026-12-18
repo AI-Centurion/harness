@@ -13,14 +13,9 @@ pub fn sweep_pools(app: &AppHandle) {
         Ok(items) => holder(&items, -1, p),
         Err(e) => Some(e),
     };
-    let Ok(size) = with_db(&db, pool_size) else {
-        return;
-    };
+    let Ok(size) = with_db(&db, pool_size) else { return };
     let mut removed = crate::git::sweep_pools(&crate::git::pool(&home), size, &held);
-    removed.extend(crate::git::retire_pool(
-        &crate::git::old_conversation_pool(&home),
-        &held,
-    ));
+    removed.extend(crate::git::retire_pool(&crate::git::old_conversation_pool(&home), &held));
     removed.iter().for_each(|l| eprintln!("{l}"));
     forget_removed_slots(&db);
 }
@@ -37,25 +32,12 @@ pub(super) fn forget_removed_slots(db: &Db) {
 /// is a slot that no longer exists.
 pub(super) fn removed_slot_holders(items: &[QueueItem]) -> Vec<i64> {
     let gone = |w: &str| crate::git::is_slot(Path::new(w)) && !Path::new(w).exists();
-    items
-        .iter()
-        .filter(|i| {
-            !matches!(
-                i.state.as_str(),
-                "queued" | "working" | "checks" | "review" | "talking"
-            ) && i.worktree.as_deref().is_some_and(gone)
-        })
-        .map(|i| i.id)
-        .collect()
+    items.iter().filter(|i| !matches!(i.state.as_str(), "queued" | "working" | "checks" | "review" | "talking") && i.worktree.as_deref().is_some_and(gone)).map(|i| i.id).collect()
 }
 
 /// Gives back `item`'s working tree when it is a slot of a pool (`release_slot`).
 pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
-    match item
-        .worktree
-        .as_deref()
-        .filter(|w| crate::git::is_slot(Path::new(w)))
-    {
+    match item.worktree.as_deref().filter(|w| crate::git::is_slot(Path::new(w))) {
         Some(slot) => release_slot(app, item, slot),
         None => Ok(()),
     }
@@ -65,8 +47,7 @@ pub fn give_back_slot(app: &AppHandle, item: &QueueItem) -> Result<(), String> {
 /// program runs in it and its commits are on a branch (uncommitted files are stashed). The item then holds none.
 pub(super) fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Result<(), String> {
     let db = app.state::<Db>();
-    let in_use =
-        crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
+    let in_use = crate::git::process_folders().map_or(true, |f| crate::git::runs_in(&f, Path::new(slot)));
     let root = crate::git::pool(&home(app)?);
     let size = with_db(&db, pool_size)?;
     match crate::git::release_slot(&root, size, Path::new(slot), in_use) {
@@ -83,19 +64,8 @@ pub(super) fn release_slot(app: &AppHandle, item: &QueueItem, slot: &str) -> Res
 /// The items to try to start, in the order they get a free slot: those that have waited for one longest first, then
 /// the rest in `ids`' order. `forced` ("do it now") items that still wait are tried too.
 pub(super) fn oldest_first(ids: &[i64], forced: &[i64], items: &[QueueItem]) -> Vec<i64> {
-    let since = |id: &i64| {
-        items
-            .iter()
-            .find(|i| i.id == *id)
-            .and_then(|i| i.waiting_since)
-            .unwrap_or(i64::MAX)
-    };
-    let mut all: Vec<i64> = forced
-        .iter()
-        .filter(|f| !ids.contains(f))
-        .chain(ids)
-        .copied()
-        .collect();
+    let since = |id: &i64| items.iter().find(|i| i.id == *id).and_then(|i| i.waiting_since).unwrap_or(i64::MAX);
+    let mut all: Vec<i64> = forced.iter().filter(|f| !ids.contains(f)).chain(ids).copied().collect();
     all.sort_by_key(since);
     all
 }

@@ -23,17 +23,12 @@ pub(crate) struct Snapshot {
 pub(crate) fn snapshot(app: &AppHandle, kind: &str, key: &str) -> Result<Snapshot, String> {
     let db = app.state::<Db>();
     let snap = match kind {
-        "brief" | "archived" => with_db(&db, |c| {
-            item_snapshot(c, kind, key, &|id| crate::queue::brief(app, id))
-        }),
+        "brief" | "archived" => with_db(&db, |c| item_snapshot(c, kind, key, &|id| crate::queue::brief(app, id))),
         "pr" => pr_snapshot(app, key),
         "metrics" => with_db(&db, |c| metrics_snapshot(c, key)),
         _ => Err(format!("Harness cannot read a {kind} pane.")),
     }?;
-    Ok(Snapshot {
-        text: capped(snap.text),
-        ..snap
-    })
+    Ok(Snapshot { text: capped(snap.text), ..snap })
 }
 
 /// `text`, cut at `MAX_SNAPSHOT` bytes with a line saying so.
@@ -50,34 +45,16 @@ pub(crate) fn capped(mut text: String) -> String {
 }
 
 /// The queue item a `brief` (in the queue) or `archived` key names, with its ticket from `brief`.
-fn item_snapshot(
-    c: &rusqlite::Connection,
-    kind: &str,
-    key: &str,
-    brief: &dyn Fn(i64) -> String,
-) -> Result<Snapshot, String> {
-    let id: i64 = key
-        .parse()
-        .map_err(|_| format!("{key} is not a queue item."))?;
-    let item = if kind == "archived" {
-        db::archived_item(c, id)?
-    } else {
-        db::queue_item(c, id)?
-    };
-    Ok(Snapshot {
-        text: item_text(&item, &brief(id)),
-        link: Some(format!("{}{id}", crate::queue::QUEUE_LINK)),
-    })
+fn item_snapshot(c: &rusqlite::Connection, kind: &str, key: &str, brief: &dyn Fn(i64) -> String) -> Result<Snapshot, String> {
+    let id: i64 = key.parse().map_err(|_| format!("{key} is not a queue item."))?;
+    let item = if kind == "archived" { db::archived_item(c, id)? } else { db::queue_item(c, id)? };
+    Ok(Snapshot { text: item_text(&item, &brief(id)), link: Some(format!("{}{id}", crate::queue::QUEUE_LINK)) })
 }
 
 /// A queue item as its pane shows it: its title and state, what was asked for, the changes asked for, the worker's
 /// report and the ticket, each where there is one.
 pub(super) fn item_text(item: &QueueItem, brief: &str) -> String {
-    let mut out = format!(
-        "# {}\n\nState: {}",
-        db::item_title(item.description.as_deref(), &item.text),
-        item.state
-    );
+    let mut out = format!("# {}\n\nState: {}", db::item_title(item.description.as_deref(), &item.text), item.state);
     let parts = [
         ("What was asked for", Some(item.text.as_str())),
         ("Changes asked for", item.note.as_deref()),
@@ -94,9 +71,7 @@ pub(super) fn item_text(item: &QueueItem, brief: &str) -> String {
 
 /// A `pr` key: the folder `gh` reads the pull request in, then `#` and its number.
 fn pr_key(key: &str) -> Result<(&str, u32), String> {
-    key.rsplit_once('#')
-        .and_then(|(cwd, n)| Some((cwd, n.parse().ok()?)))
-        .ok_or_else(|| format!("{key} is not a pull request."))
+    key.rsplit_once('#').and_then(|(cwd, n)| Some((cwd, n.parse().ok()?))).ok_or_else(|| format!("{key} is not a pull request."))
 }
 
 /// The pull request a `pr` key names: its saved view, as the pane opens with, else fetched from GitHub.
@@ -106,22 +81,13 @@ fn pr_snapshot(app: &AppHandle, key: &str) -> Result<Snapshot, String> {
         Some(pr) => pr,
         None => prs::fetch_pr_view(app, cwd, number)?,
     };
-    Ok(Snapshot {
-        text: pr_text(&pr),
-        link: pr["url"].as_str().map(String::from),
-    })
+    Ok(Snapshot { text: pr_text(&pr), link: pr["url"].as_str().map(String::from) })
 }
 
 /// A pull request's view as text: its title, address, state, branches and description, then its diff.
 pub(super) fn pr_text(pr: &Value) -> String {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
-    let mut out = format!(
-        "# {} (#{})\n\n{}\n\nState: {}",
-        s("title"),
-        pr["number"],
-        s("url"),
-        s("state")
-    );
+    let mut out = format!("# {} (#{})\n\n{}\n\nState: {}", s("title"), pr["number"], s("url"), s("state"));
     out += &format!("\nMerges {} into {}", s("headRefName"), s("baseRefName"));
     if !s("body").trim().is_empty() {
         out += &format!("\n\n## Description\n\n{}", s("body").trim());
@@ -140,10 +106,7 @@ pub(super) fn files_text(files: &Value) -> String {
 
 /// One file of a diff, as `git::parse_diff` gives it: its header, then its lines.
 fn file_text(f: &Value) -> String {
-    let (path, from) = (
-        f["path"].as_str().unwrap_or_default(),
-        f["from"].as_str().unwrap_or_default(),
-    );
+    let (path, from) = (f["path"].as_str().unwrap_or_default(), f["from"].as_str().unwrap_or_default());
     let mut out = match f["status"].as_str().unwrap_or_default() {
         "renamed" => format!("### {from} → {path}"),
         "" => format!("### {path}"),
@@ -152,12 +115,7 @@ fn file_text(f: &Value) -> String {
     if f["binary"] == true {
         return out + "\n\nA binary file.";
     }
-    let lines: Vec<&str> = f["lines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|l| l["text"].as_str())
-        .collect();
+    let lines: Vec<&str> = f["lines"].as_array().into_iter().flatten().filter_map(|l| l["text"].as_str()).collect();
     out += &format!("\n\n```diff\n{}\n```", lines.join("\n"));
     match f["left"].as_u64().unwrap_or(0) {
         0 => out,
@@ -168,18 +126,12 @@ fn file_text(f: &Value) -> String {
 /// A project's metrics, with no filters: every archived item's figures.
 fn metrics_snapshot(c: &rusqlite::Connection, project: &str) -> Result<Snapshot, String> {
     let metrics = db::project_metrics(c, project, &db::MetricFilters::default())?;
-    Ok(Snapshot {
-        text: metrics_text(&metrics),
-        link: None,
-    })
+    Ok(Snapshot { text: metrics_text(&metrics), link: None })
 }
 
 /// `metrics` as JSON, said to cover every archived item.
 pub(super) fn metrics_text(metrics: &db::Metrics) -> String {
-    format!(
-        "The project's metrics, over every archived item, as JSON:\n\n```json\n{}\n```",
-        serde_json::to_string_pretty(metrics).unwrap_or_default()
-    )
+    format!("The project's metrics, over every archived item, as JSON:\n\n```json\n{}\n```", serde_json::to_string_pretty(metrics).unwrap_or_default())
 }
 
 #[cfg(test)]

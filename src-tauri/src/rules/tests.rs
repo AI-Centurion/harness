@@ -1,13 +1,7 @@
 use super::*;
 
 fn setup() -> (Connection, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!(
-        "harness-rules-test-{}",
-        std::thread::current()
-            .name()
-            .unwrap_or("t")
-            .replace("::", "-")
-    ));
+    let dir = std::env::temp_dir().join(format!("harness-rules-test-{}", std::thread::current().name().unwrap_or("t").replace("::", "-")));
     std::fs::create_dir_all(&dir).unwrap();
     (db::open(":memory:").unwrap(), dir)
 }
@@ -38,10 +32,7 @@ fn a_past_default_is_replaced() {
     db::set_setting(&c, "rules", &format!("{}\n", PAST[0])).unwrap();
     assert_eq!(sync(&c, &dir, true).unwrap(), None);
     assert_eq!(rules(&c).as_deref(), Some(tmux::DEFAULT_RULES));
-    assert_eq!(
-        std::fs::read_to_string(dir.join("rules.md")).unwrap(),
-        tmux::DEFAULT_RULES
-    );
+    assert_eq!(std::fs::read_to_string(dir.join("rules.md")).unwrap(), tmux::DEFAULT_RULES);
 }
 
 #[test]
@@ -84,7 +75,5 @@ fn no_project_leaves_the_talk_for_later() {
 
 #[test]
 fn past_defaults_are_distinct_from_the_current_one() {
-    assert!(PAST
-        .iter()
-        .all(|p| p.trim_end() != tmux::DEFAULT_RULES.trim_end() && !p.starts_with("<!--")));
+    assert!(PAST.iter().all(|p| p.trim_end() != tmux::DEFAULT_RULES.trim_end() && !p.starts_with("<!--")));
 }

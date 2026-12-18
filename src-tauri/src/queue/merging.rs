@@ -4,24 +4,10 @@ use super::*;
 
 /// Merges open code-quality pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has
 /// none); a conflict goes to the front of the queue instead (`add_finishing` adds one item per pull request).
-pub(super) fn merge_when_ready(
-    app: &AppHandle,
-    folder: &str,
-    number: i64,
-    pr: &Value,
-) -> Result<(), String> {
+pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value) -> Result<(), String> {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if pr["mergeable"] == "CONFLICTING" {
-        add_finishing(
-            app,
-            folder,
-            "conflict",
-            number,
-            s("title"),
-            s("headRefName"),
-            "",
-            false,
-        )?;
+        add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
     } else if matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
         merge_quality_pr(app, folder, number, s("headRefOid"));
     }
@@ -33,62 +19,34 @@ pub(super) fn merge_when_ready(
 pub(super) fn merge_quality_pr(app: &AppHandle, folder: &str, number: i64, head: &str) {
     let merged = match crate::git::merge_pull_request(Path::new(folder), number as u32, head) {
         Ok(r) => r,
-        Err(e) => {
-            return eprintln!("queue: code-quality pull request #{number}: could not merge: {e}")
-        }
+        Err(e) => return eprintln!("queue: code-quality pull request #{number}: could not merge: {e}"),
     };
-    if let Err(e) = with_db(&app.state::<Db>(), |c| {
-        db::delete_pr_view(c, folder, number)
-    }) {
+    if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, folder, number)) {
         eprintln!("queue: pull request #{number}: could not delete its saved view: {e}");
     }
     if let Some(note) = merged["note"].as_str().filter(|n| !n.is_empty()) {
         eprintln!("queue: code-quality pull request #{number} merged: {note}");
     }
     for c in merged["conflicts"].as_array().into_iter().flatten() {
-        let (Some(n), s) = (c["number"].as_i64(), |k: &str| {
-            c[k].as_str().unwrap_or_default()
-        }) else {
-            continue;
-        };
-        if let Err(e) = add_finishing(
-            app,
-            folder,
-            "conflict",
-            n,
-            s("title"),
-            s("headRefName"),
-            "",
-            false,
-        ) {
+        let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
+        if let Err(e) = add_finishing(app, folder, "conflict", n, s("title"), s("headRefName"), "", false) {
             eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
         }
     }
 }
 
 /// Records, once per head commit, the GitHub check runs on `head` of item `id`'s pull request in `folder`.
-pub(super) fn record_checks_run(
-    app: &AppHandle,
-    folder: &str,
-    id: i64,
-    head: &str,
-) -> Result<(), String> {
+pub(super) fn record_checks_run(app: &AppHandle, folder: &str, id: i64, head: &str) -> Result<(), String> {
     let db = app.state::<Db>();
     if head.is_empty() || with_db(&db, |c| db::has_checks_run(c, id, head))? {
         return Ok(());
     }
     // `gh api`, not `gh pr checks`, which exits non-zero when a check failed.
     let api = format!("repos/{{owner}}/{{repo}}/commits/{head}/check-runs?per_page=100");
-    let out = crate::git::run(
-        "gh",
-        Path::new(folder),
-        &["api", &api, "--jq", ".check_runs"],
-    )?;
+    let out = crate::git::run("gh", Path::new(folder), &["api", &api, "--jq", ".check_runs"])?;
     let runs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     if let Some(run) = checks_run(head, &runs) {
-        with_db(&db, |c| {
-            db::add_event(c, id, "checks_run", Some(&run.to_string()))
-        })?;
+        with_db(&db, |c| db::add_event(c, id, "checks_run", Some(&run.to_string())))?;
     }
     Ok(())
 }
@@ -96,19 +54,8 @@ pub(super) fn record_checks_run(
 /// A head commit's check runs as one `{head, started, finished, passed}`: the first start, the last finish, and
 /// whether every run passed. None while any run is unfinished, or with none.
 pub(super) fn checks_run(head: &str, runs: &[Value]) -> Option<Value> {
-    let times = |k: &str| {
-        runs.iter()
-            .map(|r| r[k].as_str())
-            .collect::<Option<Vec<_>>>()
-    };
+    let times = |k: &str| runs.iter().map(|r| r[k].as_str()).collect::<Option<Vec<_>>>();
     let (started, finished) = (times("started_at")?, times("completed_at")?);
-    let passed = runs.iter().all(|r| {
-        matches!(
-            r["conclusion"].as_str(),
-            Some("success" | "neutral" | "skipped")
-        )
-    });
-    Some(
-        serde_json::json!({ "head": head, "started": started.iter().min()?, "finished": finished.iter().max()?, "passed": passed }),
-    )
+    let passed = runs.iter().all(|r| matches!(r["conclusion"].as_str(), Some("success" | "neutral" | "skipped")));
+    Some(serde_json::json!({ "head": head, "started": started.iter().min()?, "finished": finished.iter().max()?, "passed": passed }))
 }

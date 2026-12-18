@@ -11,9 +11,7 @@ pub fn readable(text: &str, name: &mut dyn FnMut(&str) -> String) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('<') {
-        let Some(len) = rest[start..].find('>') else {
-            break;
-        };
+        let Some(len) = rest[start..].find('>') else { break };
         out += &rest[..start];
         out += &tag(&rest[start + 1..start + len], name);
         rest = &rest[start + len + 1..];
@@ -26,14 +24,7 @@ pub fn readable(text: &str, name: &mut dyn FnMut(&str) -> String) -> String {
 fn tag(inner: &str, name: &mut dyn FnMut(&str) -> String) -> String {
     let (target, label) = inner.split_once('|').unwrap_or((inner, ""));
     if let Some(user) = target.strip_prefix('@') {
-        return format!(
-            "@{}",
-            if label.is_empty() {
-                name(user)
-            } else {
-                label.to_string()
-            }
-        );
+        return format!("@{}", if label.is_empty() { name(user) } else { label.to_string() });
     }
     if let Some(channel) = target.strip_prefix('#') {
         return format!("#{}", if label.is_empty() { channel } else { label });
@@ -41,11 +32,7 @@ fn tag(inner: &str, name: &mut dyn FnMut(&str) -> String) -> String {
     if let Some(special) = target.strip_prefix('!') {
         return special_mention(special, label);
     }
-    if label.is_empty() {
-        target.to_string()
-    } else {
-        label.to_string()
-    }
+    if label.is_empty() { target.to_string() } else { label.to_string() }
 }
 
 /// `<!here>`, `<!channel>`, `<!subteam^S1|@team>`, `<!date^…|fallback>`.
@@ -60,7 +47,5 @@ fn special_mention(special: &str, label: &str) -> String {
 }
 
 fn unescape(s: &str) -> String {
-    s.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 }

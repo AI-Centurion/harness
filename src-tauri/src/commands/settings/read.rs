@@ -38,8 +38,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
 
 /// The installed memory and the free disk space in GB as last cached (`get_settings`); None for one never cached.
 pub(super) fn read_cached_sizes(c: &Connection) -> Result<(Option<u64>, Option<u64>), String> {
-    let cached =
-        |key| Ok::<_, String>(db::get_setting(c, key)?.and_then(|v| v.parse::<u64>().ok()));
+    let cached = |key| Ok::<_, String>(db::get_setting(c, key)?.and_then(|v| v.parse::<u64>().ok()));
     Ok((cached(RAM_GB)?, cached(FREE_DISK_GB)?))
 }
 
@@ -67,9 +66,7 @@ pub(super) fn read_bool_setting(c: &Connection, key: &str, default: bool) -> Res
 }
 
 /// What new agents start with: the rules, the model, the permission mode and how they run.
-pub(super) fn read_agent_options(
-    c: &Connection,
-) -> Result<(String, String, String, String), String> {
+pub(super) fn read_agent_options(c: &Connection) -> Result<(String, String, String, String), String> {
     Ok((
         db::get_setting(c, "rules")?.unwrap_or_else(|| tmux::DEFAULT_RULES.into()),
         // Never saved: opus. Saved empty ("Claude Code's default"): no --model.
@@ -77,9 +74,7 @@ pub(super) fn read_agent_options(
         // Never saved: empty, Claude Code's default.
         db::get_setting(c, PERMISSION_MODE)?.unwrap_or_default(),
         // Never saved: as JSON.
-        db::get_setting(c, AGENT_MODE)?
-            .filter(|m| AGENT_MODES.contains(&m.as_str()))
-            .unwrap_or_else(|| "json".into()),
+        db::get_setting(c, AGENT_MODE)?.filter(|m| AGENT_MODES.contains(&m.as_str())).unwrap_or_else(|| "json".into()),
     ))
 }
 
@@ -98,8 +93,5 @@ pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, St
         }
         read_settings(c)
     })?;
-    Ok(Settings {
-        build_caches: Some(crate::git::cache_sizes(&home)),
-        ..settings
-    })
+    Ok(Settings { build_caches: Some(crate::git::cache_sizes(&home)), ..settings })
 }

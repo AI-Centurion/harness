@@ -14,17 +14,15 @@ pub fn nudge() {
 /// Looks at every queue when Harness starts, when nudged, and every few seconds, which also catches a reordered
 /// project list and a worker's pane closing: reads workers' reports, then starts what `to_start` says.
 pub fn watch(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        if let Err(e) = step(&app) {
-            eprintln!("queue: {e}");
+    std::thread::spawn(move || {
+        loop {
+            if let Err(e) = step(&app) {
+                eprintln!("queue: {e}");
+            }
+            let woken = WAKE.0.lock().unwrap_or_else(|e| e.into_inner());
+            let mut woken = WAKE.1.wait_timeout_while(woken, Duration::from_secs(5), |w| !*w).map(|(w, _)| w).unwrap_or_else(|e| e.into_inner().0);
+            *woken = false;
         }
-        let woken = WAKE.0.lock().unwrap_or_else(|e| e.into_inner());
-        let mut woken = WAKE
-            .1
-            .wait_timeout_while(woken, Duration::from_secs(5), |w| !*w)
-            .map(|(w, _)| w)
-            .unwrap_or_else(|e| e.into_inner().0);
-        *woken = false;
     });
 }
 
@@ -34,9 +32,7 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
     // Without tmux's list, every worker would look gone.
-    let Some(mut live) = sessions::live_panes() else {
-        return Ok(());
-    };
+    let Some(mut live) = sessions::live_panes() else { return Ok(()) };
     live.extend(crate::agent::live());
     let db = app.state::<Db>();
     // Cleanup items a conversation added from outside the app (main.rs `queue_cleanup`) wait here for a triager.
@@ -58,13 +54,7 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
         match item.state.as_str() {
             "working" => check_worker(app, &projects, &item, &live)?,
             // A conversation whose pane closed has ended.
-            "talking"
-                if !item.worker_pane.as_ref().is_some_and(|p| live.contains(p))
-                    && !STARTING_TALKS
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .contains(&item.id) =>
-            {
+            "talking" if !item.worker_pane.as_ref().is_some_and(|p| live.contains(p)) && !STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id) => {
                 remove_worker_files(app, item.id);
                 record_usage(app, &item);
                 with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
@@ -100,20 +90,8 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
         f.iter().copied().collect()
     };
-    let picked = to_start(
-        &ids,
-        &items,
-        &|p| limits.get(p).copied().unwrap_or(total),
-        total,
-        night(),
-        &|id| files(app, id),
-    )
-    .0;
-    let gate = memory_gate(
-        &oldest_first(&picked, &forced, &items),
-        &items,
-        memory_short(memory_pressure()),
-    );
+    let picked = to_start(&ids, &items, &|p| limits.get(p).copied().unwrap_or(total), total, night(), &|id| files(app, id)).0;
+    let gate = memory_gate(&oldest_first(&picked, &forced, &items), &items, memory_short(memory_pressure()));
     for id in gate.mark {
         with_db(&db, |c| db::set_waiting(c, id, Some(MEMORY_SHORT)))?;
     }

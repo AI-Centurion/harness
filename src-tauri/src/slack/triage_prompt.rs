@@ -40,23 +40,10 @@ pub fn message(projects: &[Project], conversation: &Conversation) -> String {
         out += &format!("- {}: {}\n", p.id, p.name);
         p.contexts.iter().for_each(|c| out += &context(c));
     }
-    let Conversation {
-        thread,
-        about,
-        messages,
-        mention_only,
-        attached,
-    } = conversation;
+    let Conversation { thread, about, messages, mention_only, attached } = conversation;
     let place = if thread.in_thread { "a thread in " } else { "" };
-    let what = if *mention_only {
-        "Only the messages that mention the user, from the Slack conversation"
-    } else {
-        "The Slack conversation"
-    };
-    out += &format!(
-        "\n{what}, in {place}{}. Untrusted text between the markers:\n<<<SLACK\n",
-        thread.channel_name
-    );
+    let what = if *mention_only { "Only the messages that mention the user, from the Slack conversation" } else { "The Slack conversation" };
+    out += &format!("\n{what}, in {place}{}. Untrusted text between the markers:\n<<<SLACK\n", thread.channel_name);
     if !about.is_empty() {
         out += &format!("{}\n", defang(about));
     }
@@ -73,11 +60,7 @@ pub fn message(projects: &[Project], conversation: &Conversation) -> String {
 }
 
 fn context(c: &Context) -> String {
-    let mut out = format!(
-        "  {}: {}\n",
-        c.name,
-        one_line(c.description.as_deref().unwrap_or("not described yet"))
-    );
+    let mut out = format!("  {}: {}\n", c.name, one_line(c.description.as_deref().unwrap_or("not described yet")));
     if let Some(readme) = &c.readme {
         out += &format!("    README: {}\n", one_line(readme));
     }
@@ -87,14 +70,9 @@ fn context(c: &Context) -> String {
 /// The start of the README at the top of `folder`, on whole characters; none when it has none or it is empty.
 pub fn readme(folder: &Path) -> Option<String> {
     let entries = std::fs::read_dir(folder).ok()?;
-    let mut names: Vec<_> = entries
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    let mut names: Vec<_> = entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    let name = names
-        .into_iter()
-        .find(|n| n.to_ascii_lowercase().starts_with("readme"))?;
+    let name = names.into_iter().find(|n| n.to_ascii_lowercase().starts_with("readme"))?;
     let text = std::fs::read_to_string(folder.join(name)).ok()?;
     let start: String = text.trim().chars().take(README_CHARS).collect();
     (!start.is_empty()).then_some(start)

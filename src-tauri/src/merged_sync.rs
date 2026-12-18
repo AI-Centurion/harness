@@ -34,9 +34,7 @@ fn sync_all(app: &AppHandle) {
 /// a failure is saved for the pane to show, and the next sync reads the same days again.
 fn sync(db: &Db, repo: &str, folder: &str) -> Result<(), String> {
     let days = with_db(db, |c| db::merged_sync_days(c, repo))?;
-    let Some(last) = days.last() else {
-        return Ok(());
-    };
+    let Some(last) = days.last() else { return Ok(()) };
     match git::merged_changes(Path::new(folder), repo, &days) {
         Ok(found) => with_db(db, |c| db::record_merged_prs(c, repo, &found, last)),
         Err(e) => with_db(db, |c| db::record_merged_sync_error(c, repo, &e)),
