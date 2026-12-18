@@ -1,5 +1,5 @@
 //! Posting the user's reply from a Slack tab, as the user: into the thread, or to the channel or direct message when
-//! the tab's replies go there. Only the user's Send and Post to Slack buttons call this; Claude never posts.
+//! the tab's replies go there. Only the reply box's Send button calls this; Claude never posts.
 
 use std::path::Path;
 
