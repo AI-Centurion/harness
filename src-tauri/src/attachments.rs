@@ -54,8 +54,9 @@ fn write(dir: &Path, stem: &str, bytes: &[u8]) -> Result<String, String> {
     // `mode` applies only to a folder it creates.
     std::fs::set_permissions(dir, Permissions::from_mode(0o700)).map_err(fail)?;
     let path = dir.join(format!("{stem}.{ext}"));
-    let written = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).and_then(|mut f| f.write_all(bytes));
-    if let Err(e) = written {
+    // A file already there is another download's, so only a file this call created is removed after a failed write.
+    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).map_err(fail)?;
+    if let Err(e) = file.write_all(bytes) {
         let _ = std::fs::remove_file(&path);
         return Err(fail(e));
     }
