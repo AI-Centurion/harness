@@ -47,6 +47,15 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   expect(slack.end).toHaveBeenCalledWith(1);
 });
 
+test("a message with only an image shows the image and no empty text", async () => {
+  backend({ slack_image: () => "data:image/png;base64,iVBORw0KGgo=" });
+  const onlyImage = { ...MESSAGES[1], text: "", mention: false };
+  chat(stub({ slack: slackState({ current: BILLING_THREAD, messages: [onlyImage] }) }));
+  const line = (await screen.findByRole("img", { name: "chart.png" })).closest("li")!;
+  expect(line.querySelector(".slack-text")).toBeNull();
+  expect(line.querySelector(".chat-name")?.textContent).toBe("bob");
+});
+
 test("a DM still being triaged says so and that replies go to it; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "DM with ann"]);
