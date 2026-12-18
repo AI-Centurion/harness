@@ -20,7 +20,7 @@ import { BranchRows, listBranches } from "./BranchRows";
 import { countOnceKnown, listShownTrees, makeHeldTreeTest, renderTreeRows } from "./treeRows";
 import { type SharedRowProps } from "./ProjectSessions";
 import { useShownPrs } from "./useShownPrs";
-import { placeAgents } from "./agentPrs";
+import { usePlacedAgents } from "./agentPrs";
 import { PrAgents } from "./PrAgents";
 
 type SessionPanelProps = {
@@ -90,11 +90,8 @@ export function SessionPanel(props: SessionPanelProps) {
   // While Working trees is collapsed, each held tree shows under its agent instead.
   const treesShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Working trees`));
   const shown = useShownPrs({ ...props, prs, workers, repoList, relevant });
-  // While Agents is collapsed, each agent shows under its pull request's row instead, when the list shows that row.
-  const agentsShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Agents`));
-  const prsShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Pull requests`));
-  const prRows = agentsShut && !prsShut && shown.loaded ? (shown.arranged.visible ?? []).map((r) => r.pr) : [];
-  const { under, left } = placeAgents(running, prRows, repoList);
+  const shownRows = shown.loaded ? shown.arranged.visible?.map((r) => r.pr) : undefined;
+  const { under, left } = usePlacedAgents(project, running, shownRows, repoList);
   const agentRow = {
     unread: props.unread,
     openWorker: props.openWorker,
