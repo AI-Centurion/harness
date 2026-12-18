@@ -84,14 +84,14 @@ pub fn thread_of(permalink: &str) -> Option<String> {
     query.split('&').find_map(|pair| pair.strip_prefix("thread_ts=")).filter(|ts| !ts.is_empty()).map(str::to_string)
 }
 
-/// `#general`, `DM with ann`, or `Group DM with ann, bob`.
+/// `#general`, the other person for a direct message (`ann`), or everyone in a group message (`ann, bob`).
 fn channel_name(channel: &Value, name: &mut dyn FnMut(&str) -> String) -> String {
     let slug = api::text(&channel["name"]);
     if channel["is_mpim"] == true {
-        return format!("Group DM with {}", group_members(&slug).join(", "));
+        return group_members(&slug).join(", ");
     }
     if channel["is_im"] == true {
-        return format!("DM with {}", name(&other_person(channel)));
+        return name(&other_person(channel));
     }
     format!("#{slug}")
 }

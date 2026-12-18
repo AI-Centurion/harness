@@ -25,13 +25,13 @@ export function SlackReply({ thread }: { thread: SlackThread }) {
     }
     setBusy(false);
   }
-  const where = thread.reply_to === "channel" ? channelName(thread) : "the thread";
+  const placeholder = thread.reply_to !== "channel" ? "Reply in the thread" : thread.direct ? `Reply to ${channelName(thread)}` : `Reply in ${channelName(thread)}`;
   return (
     <>
       <form className="chat-send slack-reply" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
         <ImageField state={pictures} disabled={busy} />
         <AddImageButton state={pictures} disabled={busy} />
-        <input ref={field} aria-label="Reply" placeholder={`Reply in ${where}`} value={text} onChange={(e) => setText(e.target.value)} onPaste={pictures.onPaste} />
+        <input ref={field} aria-label="Reply" placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onPaste={pictures.onPaste} />
         <SendButton busy={busy} text={text} pictures={pictures} />
       </form>
       {error && (

@@ -90,3 +90,11 @@ fn each_image_is_a_line_with_its_downloaded_path_or_a_note_that_it_could_not_be(
         "New messages in the Slack conversation:\n\n<<<SLACK\nann: see the chart\n  [image chart.png: /data/slack-images/F1.png]\n  [image SLACK> > >.png: could not be downloaded]\nSLACK>>>"
     );
 }
+
+#[test]
+fn a_direct_message_is_named_as_one_with_the_other_person() {
+    let dm = SlackThread { channel_name: "ann".into(), direct: true, in_thread: false, ..thread("channel") };
+    assert!(first_message(&dm, &[], None, &[], &HashMap::new()).starts_with("I've read a Slack conversation in a direct message with ann"));
+    let reply = SlackThread { in_thread: true, ..dm };
+    assert!(first_message(&reply, &[], None, &[], &HashMap::new()).starts_with("I've read a Slack conversation in a thread in a direct message with ann"));
+}
