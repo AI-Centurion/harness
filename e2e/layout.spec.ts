@@ -234,7 +234,7 @@ test.describe("desktop", () => {
 
   test("busy-queue's Slack conversation opens from the sidebar's Slack row, read only, and narrows the sidebar", async ({ page }) => {
     await open(page, "busy-queue");
-    await page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: /^billing/ }).click();
+    await page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: "Slack" }).click();
     const chat = page.locator("#chat");
     await expect(chat.getByRole("tab", { name: /billing/ })).toHaveAttribute("aria-selected", "true");
     await expect(chat.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeInViewport();
