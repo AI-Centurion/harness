@@ -17,9 +17,10 @@ test("a conversation goes by the branch of its tree in that tree's repository, e
   expect(findAgentPr(worker(1, { state: "talking" }), prs, repos)).toBeUndefined();
 });
 
-test("agents with no listed pull request are left, in order", () => {
-  const ws = [worker(1, { branch: "b1" }), worker(2), worker(3, { branch: "b1" }), worker(4)];
+test("agents that wait, finish or have no listed pull request are left, in order", () => {
+  const working = { agent_working: true };
+  const ws = [worker(1, { branch: "b1", ...working }), worker(2, working), worker(3, { branch: "b1", ...working }), worker(4, { branch: "b1" }), worker(5, { branch: "b1", state: "checks" })];
   const { under, left } = placeAgents(ws, prs, []);
   expect(under.get("/a#1")!.map((w) => w.id)).toEqual([1, 3]);
-  expect(left.map((w) => w.id)).toEqual([2, 4]);
+  expect(left.map((w) => w.id)).toEqual([2, 4, 5]);
 });

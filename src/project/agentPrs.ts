@@ -26,12 +26,13 @@ export function findAgentPr(w: Worker, prs: FolderPr[], repoList: FolderRepo[]) 
   return w.branch ? prs.find((p) => p.headRefName === w.branch) : undefined;
 }
 
-// Each agent under the row of its pull request (by `prKey`) when `shown` lists it; `left` holds the rest, in order.
+// Each working agent under the row of its pull request (by `prKey`) when `shown` lists it; `left` holds the rest, in
+// order, with every agent that waits or has finished.
 export function placeAgents(running: Worker[], shown: FolderPr[], repoList: FolderRepo[]) {
   const under = new Map<string, Worker[]>();
   const left: Worker[] = [];
   for (const w of running) {
-    const p = findAgentPr(w, shown, repoList);
+    const p = w.agent_working ? findAgentPr(w, shown, repoList) : undefined;
     if (p) under.set(prKey(p), [...(under.get(prKey(p)) ?? []), w]);
     else left.push(w);
   }
@@ -40,10 +41,13 @@ export function placeAgents(running: Worker[], shown: FolderPr[], repoList: Fold
 
 const useShut = (key: string) => useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(key));
 
-// While Agents is collapsed, each agent goes under its pull request's row when the Pull requests group shows that row
-// (`rows`, undefined while not loaded); otherwise every agent is left in the Agents group.
+// While Agents is collapsed, each working agent goes under its pull request's row when the Pull requests group shows
+// that row (`rows`, undefined while not loaded); otherwise every agent is left in the Agents group. `homeward` gives
+// the agent with an id when it has stopped working with its pane open and Agents still collapsed: one that leaves its
+// pull request's row for that reason flies back to the Agents group.
 export function usePlacedAgents(project: string, running: Worker[], rows: FolderPr[] | undefined, repoList: FolderRepo[]) {
   const agentsShut = useShut(`${project}/Agents`);
   const prsShut = useShut(`${project}/Pull requests`);
-  return placeAgents(running, agentsShut && !prsShut ? (rows ?? []) : [], repoList);
+  const homeward = (id: number) => (agentsShut ? running.find((w) => w.id === id && !w.agent_working) : undefined);
+  return { ...placeAgents(running, agentsShut && !prsShut ? (rows ?? []) : [], repoList), homeward };
 }
