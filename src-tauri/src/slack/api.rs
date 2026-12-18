@@ -33,6 +33,12 @@ pub fn exchange(code: &str, verifier: &str, redirect_uri: &str) -> Result<Tokens
     tokens(&call("oauth.v2.access", None, &fields)?)
 }
 
+/// Renews the user token with the refresh token, which Slack replaces too: with the client ID, and no client secret.
+pub fn refresh(refresh_token: &str) -> Result<Tokens, String> {
+    let fields = [("client_id", CLIENT_ID), ("grant_type", "refresh_token"), ("refresh_token", refresh_token)];
+    tokens(&call("oauth.v2.access", None, &fields)?)
+}
+
 pub fn auth_test(token: &str) -> Result<Who, String> {
     let v = call("auth.test", Some(token), &[])?;
     Ok(Who { user: text(&v["user"]), url: text(&v["url"]) })
@@ -43,9 +49,9 @@ pub fn revoke(token: &str) {
     let _ = call("auth.revoke", Some(token), &[]);
 }
 
-/// The tokens in an `oauth.v2.access` answer.
+/// The tokens in an `oauth.v2.access` answer: under `authed_user` after a sign-in, at the top after a refresh.
 pub fn tokens(v: &Value) -> Result<Tokens, String> {
-    let user = &v["authed_user"];
+    let user = if v["authed_user"]["access_token"].is_string() { &v["authed_user"] } else { v };
     let access = text(&user["access_token"]);
     if access.is_empty() {
         return Err("Slack did not send a user token.".into());
@@ -54,18 +60,18 @@ pub fn tokens(v: &Value) -> Result<Tokens, String> {
         access,
         refresh: text(&user["refresh_token"]),
         expires_in: user["expires_in"].as_i64().unwrap_or(0),
-        user_id: text(&user["id"]),
+        user_id: [&user["id"], &v["user_id"]].into_iter().map(text).find(|t| !t.is_empty()).unwrap_or_default(),
         team_id: text(&v["team"]["id"]),
         team: text(&v["team"]["name"]),
     })
 }
 
-fn text(v: &Value) -> String {
+pub fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
 /// Posts `fields` to Slack's `method`, with `token` as the bearer when given; its answer, or what Slack said was wrong.
-fn call(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Result<Value, String> {
+pub fn call(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Result<Value, String> {
     let out = curl(&config(method, token, fields))?;
     let v: Value = serde_json::from_str(&out).map_err(|_| format!("Slack's answer to {method} could not be read."))?;
     if v["ok"] != true {

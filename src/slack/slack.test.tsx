@@ -1,0 +1,105 @@
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { useSharedChat } from "../chat";
+import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
+import { SLACK_THREADS, slackAnswers } from "../mock/slack";
+import { CHATS, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shared";
+import { SlackRow } from "./SlackRow";
+import { useSlackThreads } from "./useSlackThreads";
+
+const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
+
+const MESSAGES = [
+  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false },
+  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true },
+];
+
+// The owner's chats in the mock back end, with sharing on or off.
+function owned(sharing: boolean) {
+  const s = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
+  s.sharing = sharing;
+  return s;
+}
+
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), ...over });
+
+const billingTab = () => screen.getByRole("tab", { name: /#billing/ });
+
+test("the Slack tabs come before the chats', and picking one shows its messages read only, with no send box", () => {
+  const slack = slackState({ current: BILLING_THREAD, messages: MESSAGES });
+  chat(stub({ slack }));
+  expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["#billing", "DM with ann"]);
+  expect(billingTab().getAttribute("aria-selected")).toBe("true");
+  expect(tab("Queue jump").getAttribute("aria-selected")).toBe("false");
+  expect(screen.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open in Slack" }).getAttribute("href")).toBe(BILLING_THREAD.permalink);
+  expect(screen.getByText("@me can you check?").closest("li")?.getAttribute("data-mention")).toBe("true");
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  fireEvent.click(tab("DM with ann"));
+  expect(slack.pick).toHaveBeenCalledWith(2);
+  fireEvent.click(button("End #billing"));
+  expect(slack.end).toHaveBeenCalledWith(1);
+});
+
+test("a DM still being triaged says so and that replies go to it; with sharing off only the Slack tabs show", () => {
+  chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["#billing", "DM with ann"]);
+  expect(screen.getByText(/Replies go to the channel, DM with ann\. Finding its projects…/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /New chat/ })).toBeNull();
+});
+
+test("the sidebar's Slack row lists the conversations, marks the open one and opens one on a click; none, no row", () => {
+  const open = vi.fn();
+  const { rerender } = render(<SlackRow threads={SLACK_THREADS} current={ANN_DM} onOpen={open} />);
+  const row = screen.getByRole("navigation", { name: "Slack" });
+  expect(within(row).getByRole("img", { name: "2 unread" })).toBeTruthy();
+  expect(within(row).getByRole("button", { name: "DM with ann" }).getAttribute("aria-current")).toBe("true");
+  fireEvent.click(within(row).getByRole("button", { name: /#billing/ }));
+  expect(open).toHaveBeenCalledWith(1);
+  rerender(<SlackRow threads={[]} current={null} onOpen={open} />);
+  expect(screen.queryByRole("navigation", { name: "Slack" })).toBeNull();
+});
+
+test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read", async () => {
+  backend(slackAnswers(true));
+  const { result, rerender } = renderHook(({ showing }) => useSlackThreads(true, showing, true), { initialProps: { showing: false } });
+  await waitFor(() => expect(result.current.current?.id).toBe(1));
+  await waitFor(() => expect(result.current.messages).toHaveLength(3));
+  expect(calls("read_slack_thread")).toEqual([]);
+  rerender({ showing: true });
+  await waitFor(() => expect(calls("read_slack_thread")).toEqual([{ id: 1 }]));
+  await waitFor(() => expect(result.current.current?.unread).toBe(0));
+  await act(() => result.current.end(1));
+  await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2]));
+});
+
+test("a guest's Collaborate never asks for Slack conversations", async () => {
+  backend(slackAnswers(true));
+  const { result } = renderHook(() => useSlackThreads(false, true, true));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(result.current.threads).toEqual([]);
+  expect(calls("slack_threads")).toEqual([]);
+});
+
+test("opening a Slack conversation under the queue opens the queue and Collaborate, and narrows the sidebar to it", async () => {
+  backend({ ...sharedAnswers(owned(true)), ...slackAnswers(true) });
+  const openQueue = vi.fn();
+  localStorage.setItem("chatOpen", "0");
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, true, openQueue, vi.fn()));
+  await waitFor(() => expect(result.current.slack.threads).toHaveLength(2));
+  expect(result.current.unread).toBeGreaterThanOrEqual(2);
+  act(() => result.current.openSlack(1));
+  expect(openQueue).toHaveBeenCalled();
+  expect(result.current.fold.open).toBe(true);
+  expect(result.current.focus).toEqual({ title: "#billing", projects: ["api"] });
+  act(() => result.current.pick(1));
+  expect(result.current.slack.current).toBeNull();
+});
+
+test("with sharing off, Collaborate still shows for the owner's Slack conversations, the first one picked", async () => {
+  backend({ ...sharedAnswers(owned(false)), ...slackAnswers(true) });
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, false, vi.fn(), vi.fn()));
+  await waitFor(() => expect(result.current.on).toBe(true));
+  expect(result.current.chatsOn).toBe(false);
+  expect(result.current.slack.current?.id).toBe(1);
+});

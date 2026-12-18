@@ -7,7 +7,7 @@ import { type Chat, CHAT_POLL_MS, type ChatInfo, type ChatList, NO_CHATS } from 
 const TAB_KEY = "chatTab";
 // `cmd`'s answer, read at once, every 3 seconds and on each new `tick`; null while `args` is null. A failed read keeps
 // the last answer. `set` changes it until the next read.
-function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
+export function usePolled<T>(cmd: string, args: Record<string, unknown> | null, tick: number) {
   const [value, setValue] = useState<T | null>(null);
   const key = args && JSON.stringify(args);
   useEffect(() => {

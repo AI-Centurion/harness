@@ -48,7 +48,7 @@ test("a dragged height stays between 120 pixels and the window less 120", () => 
 });
 
 test("dragging the folded header up opens the chat at the dragged height; dragging it down does nothing", () => {
-  const shared = stub({ fold: { open: false, toggle: vi.fn() } });
+  const shared = stub({ fold: { open: false, toggle: vi.fn(), show: vi.fn() } });
   const head = header(shared, 24);
   fireEvent.pointerDown(head, { button: 0, clientY: 500 });
   fireEvent.pointerMove(head, { clientY: 520 });
@@ -98,7 +98,7 @@ test("the drawer's header neither folds nor drags", () => {
 
 test("the drawer's heading is plain text, its body always open, with no handle and no kept height; on a desktop its people can still be added", () => {
   localStorage.setItem("chatHeight", "300");
-  chat(stub({ fold: { open: false, toggle: vi.fn() } }), OWNER_ME, { drawer: true });
+  chat(stub({ fold: { open: false, toggle: vi.fn(), show: vi.fn() } }), OWNER_ME, { drawer: true });
   expect(screen.getByRole("heading", { name: "Collaborate" }).querySelector("button")).toBeNull();
   expect(document.getElementById("chat-body")!.getAttribute("data-open")).toBe("true");
   expect(screen.queryByRole("separator")).toBeNull();
