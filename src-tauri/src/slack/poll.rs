@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
 use super::message::{self, Me};
@@ -71,18 +72,28 @@ pub fn since(mut hits: Vec<Hit>, seen: &str) -> Vec<Hit> {
     hits
 }
 
-/// Puts `hit` in its tab: the tab of its thread, opened again if ended; else for a message outside a thread, the
-/// channel's tab that follows the channel; else a new tab.
+/// Puts `hit` in its tab, opened again if ended: a direct message's one tab; else the tab of its thread; else for a
+/// message outside a thread, the channel's tab that follows the channel; else a new tab.
 fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     if with_db(db, |c| db::slack_message_seen(c, &hit.channel, &hit.ts))? {
         return Ok(());
     }
-    let existing = with_db(db, |c| db::find_slack_thread(c, &hit.channel, &hit.thread_ts))?;
-    let following = if hit.in_thread { None } else { with_db(db, |c| db::channel_slack_thread(c, &hit.channel))? };
-    match existing.or(following) {
+    match with_db(db, |c| find_tab(c, hit))? {
         Some(thread) => add_to(db, token, me, &thread, hit),
         None => open(db, token, me, hit),
     }
+}
+
+/// The tab `hit` belongs in, if it has one.
+pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>, String> {
+    if hit.direct {
+        return db::direct_slack_thread(c, &hit.channel);
+    }
+    let existing = db::find_slack_thread(c, &hit.channel, &hit.thread_ts)?;
+    if existing.is_some() || hit.in_thread {
+        return Ok(existing);
+    }
+    db::channel_slack_thread(c, &hit.channel)
 }
 
 /// Opens `thread` if ended, brings it up to date, and adds `hit`, which a channel's history leaves out when it is a
@@ -113,6 +124,16 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 /// Saves the messages `thread` gained since its newest saved one.
 fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), String> {
     let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
-    let messages = read::newer(token, me, thread, &after)?;
+    let follows = with_db(db, |c| follows_conversation(c, thread))?;
+    let messages = read::newer(token, me, thread, &after, follows)?;
     with_db(db, |c| db::add_slack_messages(c, thread.id, &messages)).map(|_| ())
+}
+
+/// Whether `thread` follows its whole conversation: its replies go to the channel, or it is its direct message's one
+/// tab. A direct message's later tabs, from before it had one, keep to their thread so they do not chime again.
+pub(super) fn follows_conversation(c: &Connection, thread: &SlackThread) -> Result<bool, String> {
+    if thread.reply_to == db::REPLY_CHANNEL {
+        return Ok(true);
+    }
+    Ok(thread.direct && db::direct_slack_thread(c, &thread.channel)?.is_some_and(|t| t.id == thread.id))
 }
