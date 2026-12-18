@@ -78,14 +78,14 @@ fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     if with_db(db, |c| db::slack_message_seen(c, &hit.channel, &hit.ts))? {
         return Ok(());
     }
-    match with_db(db, |c| tab_of(c, hit))? {
+    match with_db(db, |c| find_tab(c, hit))? {
         Some(thread) => add_to(db, token, me, &thread, hit),
         None => open(db, token, me, hit),
     }
 }
 
 /// The tab `hit` belongs in, if it has one.
-pub(super) fn tab_of(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>, String> {
+pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>, String> {
     if hit.direct {
         return db::direct_slack_thread(c, &hit.channel);
     }

@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::super::poll::{follows_conversation, tab_of};
+use super::super::poll::{follows_conversation, find_tab};
 use super::super::search::Hit;
 use crate::db::{self, NewSlackThread, REPLY_CHANNEL};
 
@@ -25,24 +25,24 @@ fn add(c: &rusqlite::Connection, h: &Hit) -> i64 {
 #[test]
 fn every_message_of_a_direct_message_goes_to_its_one_tab_even_once_ended() {
     let c = db::open(":memory:").unwrap();
-    assert!(tab_of(&c, &hit("D1", "1.0", "1.0", true)).unwrap().is_none());
+    assert!(find_tab(&c, &hit("D1", "1.0", "1.0", true)).unwrap().is_none());
     let id = add(&c, &hit("D1", "1.0", "1.0", true));
     for h in [hit("D1", "2.0", "2.0", true), hit("D1", "3.0", "2.0", true)] {
-        assert_eq!(tab_of(&c, &h).unwrap().map(|t| t.id), Some(id));
+        assert_eq!(find_tab(&c, &h).unwrap().map(|t| t.id), Some(id));
     }
     db::end_slack_thread(&c, id).unwrap();
-    assert_eq!(tab_of(&c, &hit("D1", "4.0", "4.0", true)).unwrap().map(|t| t.id), Some(id));
+    assert_eq!(find_tab(&c, &hit("D1", "4.0", "4.0", true)).unwrap().map(|t| t.id), Some(id));
 }
 
 #[test]
 fn a_channel_message_goes_to_its_thread_or_the_tab_that_follows_the_channel() {
     let c = db::open(":memory:").unwrap();
     let thread = add(&c, &hit("C1", "1.0", "1.0", false));
-    assert_eq!(tab_of(&c, &hit("C1", "1.5", "1.0", false)).unwrap().map(|t| t.id), Some(thread));
-    assert!(tab_of(&c, &hit("C1", "2.0", "2.0", false)).unwrap().is_none());
+    assert_eq!(find_tab(&c, &hit("C1", "1.5", "1.0", false)).unwrap().map(|t| t.id), Some(thread));
+    assert!(find_tab(&c, &hit("C1", "2.0", "2.0", false)).unwrap().is_none());
     db::set_slack_triage(&c, thread, &[], REPLY_CHANNEL, false).unwrap();
-    assert_eq!(tab_of(&c, &hit("C1", "2.0", "2.0", false)).unwrap().map(|t| t.id), Some(thread));
-    assert!(tab_of(&c, &hit("C1", "3.5", "3.0", false)).unwrap().is_none());
+    assert_eq!(find_tab(&c, &hit("C1", "2.0", "2.0", false)).unwrap().map(|t| t.id), Some(thread));
+    assert!(find_tab(&c, &hit("C1", "3.5", "3.0", false)).unwrap().is_none());
 }
 
 #[test]
