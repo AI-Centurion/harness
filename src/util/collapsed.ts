@@ -38,8 +38,9 @@ const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
 export async function toggleCollapsed(name: string) {
   if (!(await collapsedReady)) return;
   const change = () => setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
-  // Working tree rows move between their group and their agents; the shared view-transition-name animates the move.
-  if (name.endsWith("/Working trees") && document.startViewTransition) document.startViewTransition(() => flushSync(change));
+  // Working tree rows move between their group and their agents, and agent rows between theirs and their pull
+  // requests; the shared view-transition-name animates the move.
+  if ((name.endsWith("/Working trees") || name.endsWith("/Agents")) && document.startViewTransition) document.startViewTransition(() => flushSync(change));
   else change();
   saveCollapsed();
 }

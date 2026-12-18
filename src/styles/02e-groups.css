@@ -187,6 +187,16 @@
   padding-left: 39px;
 }
 
+/* An agent under its pull request's row while Agents is collapsed, one step further in than the row, and its tree
+   one step further again. */
+.pr-agents .agent-row .line {
+  padding-left: calc(40px + var(--depth) * 14px);
+}
+
+.pr-agents .item.nested-tree {
+  padding-left: calc(53px + var(--depth) * 14px);
+}
+
 /* A working tree row sliding between its group and its agent. */
 ::view-transition-group(*) {
   animation-duration: 0.25s;

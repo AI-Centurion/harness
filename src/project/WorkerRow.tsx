@@ -9,6 +9,9 @@ import { NameField } from "./NameField";
 const describeWorkerWait = (w: Worker) =>
   w.state === "talking" || w.agent_asking ? "Waiting for your reply" : w.state === "checks" ? "Waiting for checks" : "Waiting";
 
+// An agent row's view-transition-name, the same in its group and under its pull request.
+const agentMoveName = (w: Worker) => `agent-${w.id}`;
+
 export type RenameWorker = (w: Worker, name: string) => Promise<string | null>;
 
 type WorkerRowProps = {
@@ -33,7 +36,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
 
   if (renaming)
     return (
-      <li className="agent-row">
+      <li className="agent-row" style={{ viewTransitionName: agentMoveName(w) }}>
         <NameField
           id={`rename-worker-${w.id}`}
           label="Conversation name"

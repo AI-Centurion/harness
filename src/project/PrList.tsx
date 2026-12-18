@@ -29,10 +29,11 @@ type PrListProps = {
   workers: Worker[];
   verdicts: Verdicts;
   commented: Record<string, number[] | string>;
+  below: (p: FolderPr, depth: number) => ReactNode;
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, children }: PrListProps) {
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, children }: PrListProps) {
   return (
     <ul>
       {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
@@ -66,6 +67,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
           <PrBadges p={p} workers={workers} verdicts={verdicts} commented={isCommentedOn(commented, p)} />
         </PrRow>,
+        below(p, depth),
       ])}
       {children}
     </ul>

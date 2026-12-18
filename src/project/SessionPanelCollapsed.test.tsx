@@ -55,3 +55,40 @@ test("counts wait for every folder to answer", async () => {
   expect(screen.getByRole("button", { name: /^Working trees/, expanded: false }).getAttribute("aria-label")).toBe("Working trees");
   expect(screen.getByRole("button", { name: /^Important files/, expanded: false }).getAttribute("aria-label")).toBe("Important files");
 });
+
+test("collapsed Agents puts each agent and its held tree under its pull request's row", async () => {
+  const cwd = folder("r");
+  const chatTree = folder("chat");
+  backend({
+    git_repo: () => ({ worktrees: [{ path: cwd, branch: "main" }, { path: chatTree, branch: "b2" }], branches: [] }),
+    pull_requests: () => [pr(1), pr(2), pr(3)],
+  });
+  const workers = [
+    worker(1, { pr_number: 1, pr_folder: cwd }),
+    worker(2, { state: "talking", worktree: chatTree }),
+    worker(3, { agent_asking: true }),
+  ];
+  panel({ cwds: [cwd], workers });
+  await screen.findByText("#1 b1");
+  // The agents' list right after a pull request's row, if any.
+  const underPr = (label: string) => {
+    const next = screen.getByText(label).closest("li")!.nextElementSibling;
+    return next?.classList.contains("pr-agents") ? next : null;
+  };
+  expect(document.querySelector(".pr-agents")).toBeNull();
+  fireEvent.click(heading("Working trees"));
+  fireEvent.click(heading("Agents"));
+  await screen.findByRole("button", { name: /^Agents/, expanded: false });
+  expect(underPr("#1 b1")!.textContent).toContain("Worker 1");
+  const second = underPr("#2 b2")!;
+  expect(second.textContent).toContain("Worker 2");
+  expect(second.querySelector(".nested-tree")!.getAttribute("title")).toBe(chatTree);
+  expect(underPr("#3 b3")).toBeNull();
+  expect(screen.queryByText("Worker 3")).toBeNull();
+  // The heading covers only the agent left under it.
+  expect(screen.getByRole("button", { name: /^Agents/, expanded: false }).getAttribute("aria-label")).toBe("Agents, 1 hidden, something here is waiting for you");
+  // With Pull requests collapsed too, no row is there to go to: every agent stays under Agents.
+  fireEvent.click(heading("Pull requests"));
+  expect(await screen.findByRole("button", { name: "Agents, 3 hidden, something here is waiting for you", expanded: false })).toBeTruthy();
+  expect(document.querySelector(".pr-agents")).toBeNull();
+});
