@@ -20,6 +20,8 @@ fn thread(in_thread: bool) -> SlackThread {
         triage_error: None,
         unread: 0,
         projects: vec![],
+        agent_item: None,
+        seen_ts: None,
     }
 }
 

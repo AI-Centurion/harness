@@ -422,4 +422,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     CREATE TABLE slack_thread_projects (thread_id INTEGER NOT NULL, project TEXT NOT NULL, PRIMARY KEY (thread_id, project));
     CREATE TABLE slack_messages (thread_id INTEGER NOT NULL, ts TEXT NOT NULL, user TEXT NOT NULL, name TEXT NOT NULL,
         text TEXT NOT NULL, mention INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (thread_id, ts));",
+    // A Slack thread's Claude (src-tauri/src/slack/agent.rs): the conversation the user brought in, and the ts of the
+    // newest message it has been given, under which the tab draws the unseen line. Both NULL until Claude is brought in.
+    "ALTER TABLE slack_threads ADD COLUMN agent_item INTEGER;
+    ALTER TABLE slack_threads ADD COLUMN seen_ts TEXT;",
 ];

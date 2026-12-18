@@ -241,6 +241,8 @@ fn main() {
             commands::slack::slack_thread_messages,
             commands::slack::read_slack_thread,
             commands::slack::end_slack_thread,
+            commands::slack::bring_claude_into_slack_thread,
+            commands::slack::update_slack_claude,
             commands::settings::list_paused_claude_accounts,
             commands::settings::set_claude_account_paused,
             commands::settings::list_claude_account_thresholds,

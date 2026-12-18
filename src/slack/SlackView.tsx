@@ -1,13 +1,16 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { hhmm } from "../chat/format";
 import { type ChatProject } from "../chat/types";
 import { type SlackMessage, type SlackThread } from "./types";
+import { unseenFrom } from "./unseen";
 
 // A Slack conversation, read only: where replies go, the projects the Slack triager picked, and the messages as plain
-// text (other people's words: no links, no pictures), each mention of the user marked. Claude does not see it.
+// text (other people's words: no links, no pictures), each mention of the user marked. Claude sees none of it until the
+// user brings Claude in; once in, a line marks where the messages Claude has not been given start.
 export function SlackView({ thread, messages, projects }: { thread: SlackThread; messages: SlackMessage[]; projects: ChatProject[] }) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => void list.current?.scrollTo?.(0, list.current.scrollHeight), [messages.length]);
+  const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
   return (
     <>
       <p className="slack-about muted">
@@ -17,14 +20,18 @@ export function SlackView({ thread, messages, projects }: { thread: SlackThread;
         </a>
       </p>
       <ol className="chat-messages slack-messages" ref={list}>
-        {messages.map((m) => (
-          <li key={m.ts} className="chat-line" data-mention={m.mention}>
-            <div className="chat-meta">
-              <span className="chat-name">{m.name}</span> <time>{hhmm(slackTime(m.ts))}</time>
-            </div>
-            <div className="chat-text slack-text">{m.text}</div>
-          </li>
+        {messages.map((m, i) => (
+          <Fragment key={m.ts}>
+            {line === i && <UnseenLine />}
+            <li className="chat-line" data-mention={m.mention}>
+              <div className="chat-meta">
+                <span className="chat-name">{m.name}</span> <time>{hhmm(slackTime(m.ts))}</time>
+              </div>
+              <div className="chat-text slack-text">{m.text}</div>
+            </li>
+          </Fragment>
         ))}
+        {line === messages.length && <UnseenLine />}
       </ol>
     </>
   );
@@ -40,3 +47,9 @@ function about(thread: SlackThread, projects: ChatProject[]) {
 
 // A Slack ts, seconds since 1970, as the ISO time `hhmm` reads.
 const slackTime = (ts: string) => new Date(Number(ts) * 1000).toISOString();
+
+const UnseenLine = () => (
+  <li className="slack-unseen" role="separator">
+    claude unseen from this point
+  </li>
+);

@@ -65,3 +65,28 @@
   border-left: 3px solid var(--warn);
   padding-left: 6px;
 }
+
+/* The line under the last message Claude has been given, drawn as ------ claude unseen from this point ------. */
+.slack-unseen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 11px;
+  list-style: none;
+}
+
+.slack-unseen::before,
+.slack-unseen::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border);
+}
+
+/* Bring in Claude before the triager has a project, and Update while Claude has seen every message. */
+.slack-claude button:disabled {
+  color: var(--muted);
+  background: none;
+  cursor: default;
+}

@@ -1,0 +1,54 @@
+//! The messages of each Slack thread (db/slack.rs), saved as the poller reads them. Owner only, like their threads.
+
+use super::*;
+
+/// A message in a thread. `mention`: the one that mentioned the user.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct SlackMessage {
+    pub ts: String,
+    pub user: String,
+    pub name: String,
+    pub text: String,
+    pub mention: bool,
+}
+
+/// Saves the messages not saved yet, counting each new one as unread; returns how many were new.
+pub fn add_slack_messages(conn: &Connection, thread: i64, messages: &[SlackMessage]) -> Result<usize, String> {
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let mut added = 0;
+    for m in messages {
+        added += tx
+            .execute(
+                "INSERT OR IGNORE INTO slack_messages (thread_id, ts, user, name, text, mention) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![thread, m.ts, m.user, m.name, m.text, m.mention],
+            )
+            .map_err(err)?;
+    }
+    tx.execute("UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1", params![thread, added as i64]).map_err(err)?;
+    tx.commit().map_err(err)?;
+    Ok(added)
+}
+
+/// Whether any thread of `channel` holds the message at `ts`, so a search that finds it again opens nothing.
+pub fn slack_message_seen(conn: &Connection, channel: &str, ts: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM slack_messages m JOIN slack_threads t ON t.id = m.thread_id WHERE t.channel = ?1 AND m.ts = ?2)",
+        params![channel, ts],
+        |r| r.get(0),
+    )
+    .map_err(err)
+}
+
+/// The newest message's ts, which the next read of the thread starts after. Slack's ts are all ten digits, a dot and six
+/// digits, so they sort as text.
+pub fn latest_slack_ts(conn: &Connection, thread: i64) -> Result<Option<String>, String> {
+    conn.query_row("SELECT MAX(ts) FROM slack_messages WHERE thread_id = ?1", [thread], |r| r.get(0)).map_err(err)
+}
+
+/// The thread's messages, oldest first.
+pub fn slack_messages(conn: &Connection, thread: i64) -> Result<Vec<SlackMessage>, String> {
+    let mut stmt = conn.prepare("SELECT ts, user, name, text, mention FROM slack_messages WHERE thread_id = ?1 ORDER BY ts").map_err(err)?;
+    let rows = stmt.query_map([thread], |r| Ok(SlackMessage { ts: r.get(0)?, user: r.get(1)?, name: r.get(2)?, text: r.get(3)?, mention: r.get(4)? }));
+    let messages = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err);
+    messages
+}

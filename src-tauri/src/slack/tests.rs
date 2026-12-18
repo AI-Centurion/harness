@@ -89,6 +89,7 @@ fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
     assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false });
 }
 
+mod agent;
 mod format;
 mod mentions;
 mod triage;

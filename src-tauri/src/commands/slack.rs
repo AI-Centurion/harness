@@ -1,10 +1,10 @@
 //! The Slack tabs in Collaborate: the conversations that called on the user, their messages, reading and ending them.
-//! Slack text is the owner's alone: reads are Private and changes Write in access.rs, so no guest or reader sees them.
+//! Slack text is the owner's alone: reads are Private and changes Write in access.rs (bringing Claude in and updating it too), so no guest or reader sees them.
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::db::{self, SlackMessage, SlackThread};
-use crate::{with_db, Db};
+use crate::{slack, with_db, Db};
 
 /// The open tabs, oldest first.
 #[tauri::command(async)]
@@ -27,4 +27,16 @@ pub(crate) fn read_slack_thread(db: State<Db>, id: i64) -> Result<(), String> {
 #[tauri::command(async)]
 pub(crate) fn end_slack_thread(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::end_slack_thread(c, id))
+}
+
+/// Starts the tab's Claude, given every message so far; the user's button, after reading them.
+#[tauri::command(async)]
+pub(crate) fn bring_claude_into_slack_thread(app: AppHandle, id: i64) -> Result<SlackThread, String> {
+    slack::bring_in_claude(&app, id)
+}
+
+/// Gives the tab's Claude the messages it has not seen.
+#[tauri::command(async)]
+pub(crate) fn update_slack_claude(app: AppHandle, id: i64) -> Result<SlackThread, String> {
+    slack::update_claude(&app, id)
 }

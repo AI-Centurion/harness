@@ -256,6 +256,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_thread_messages", Private),
     ("read_slack_thread", Write),
     ("end_slack_thread", Write),
+    ("bring_claude_into_slack_thread", Write),
+    ("update_slack_claude", Write),
     ("list_paused_claude_accounts", Private),
     ("list_claude_account_thresholds", Private),
     ("pending_plugins", Private),
