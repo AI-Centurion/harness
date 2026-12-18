@@ -41,10 +41,9 @@ pub fn name(token: &str, user: &str) -> String {
 /// organizations too, whom `users.info` may not know.
 pub fn learn(m: &Value) {
     let user = api::text(&m["user"]);
-    if let Some(name) = profile_name(&m["user_profile"]).filter(|_| !user.is_empty()) {
-        if known(&user).flatten().is_none() {
-            keep(&user, Some(name));
-        }
+    let Some(name) = profile_name(&m["user_profile"]) else { return };
+    if !user.is_empty() && known(&user).flatten().is_none() {
+        keep(&user, Some(name));
     }
 }
 

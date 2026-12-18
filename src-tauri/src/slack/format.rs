@@ -77,7 +77,8 @@ fn bare_mentions(text: &str, name: &mut dyn FnMut(&str) -> String) -> String {
     out + rest
 }
 
-/// Whether `s` looks like a Slack user ID: `U` or `W` then at least eight capitals or digits.
+/// Whether `s`, a run of capitals and digits, looks like a Slack user ID: `U` or `W` then at least eight more, one
+/// of them a digit, so a shouted word such as `@UNITEDSTATES` is left alone.
 fn is_user_id(s: &str) -> bool {
     s.len() >= 9 && (s.starts_with('U') || s.starts_with('W')) && s[1..].bytes().any(|b| b.is_ascii_digit())
 }

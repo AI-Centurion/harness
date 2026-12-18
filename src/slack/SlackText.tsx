@@ -23,7 +23,7 @@ export function pieces(text: string): Piece[] {
   let at = 0;
   for (const match of text.matchAll(/https?:\/\/\S+/g)) {
     const url = match[0].replace(TRAILING, "");
-    if (url.length <= "https://".length) continue;
+    if (url.endsWith("//")) continue; // only punctuation followed the scheme
     if (match.index > at) out.push({ text: text.slice(at, match.index) });
     out.push({ text: url, url });
     at = match.index + url.length;
