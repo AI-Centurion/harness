@@ -102,16 +102,11 @@ fn cache_in(dir: &Path, id: &str, download: impl FnOnce() -> Result<Vec<u8>, Str
     Ok((path, bytes))
 }
 
-/// An image's bytes as a `data:` URL, for the Slack tab.
-pub fn image_url(bytes: &[u8]) -> Result<String, String> {
-    data_url(bytes)
-}
-
 const GONE: &str = "This image is no longer on the Mac.";
 const NOT_CLAUDE_IMAGE: &str = "Not an image Claude Code saved.";
 
 /// An image file's bytes as a `data:` URL, if they are an image Claude Code reads.
-fn data_url(bytes: &[u8]) -> Result<String, String> {
+pub fn data_url(bytes: &[u8]) -> Result<String, String> {
     let mime = match extension(bytes).ok_or(NOT_IMAGE)? {
         "jpg" => "jpeg",
         ext => ext,

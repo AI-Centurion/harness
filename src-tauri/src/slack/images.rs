@@ -25,7 +25,7 @@ pub fn paths(app: &AppHandle, messages: &[SlackMessage]) -> HashMap<String, Stri
 pub fn data_url(app: &AppHandle, thread: i64, file: &str) -> Result<String, String> {
     let messages = with_db(&app.state::<Db>(), |c| db::slack_messages(c, thread))?;
     let found = messages.iter().flat_map(|m| &m.files).find(|f| f.id == file).ok_or("This image is not in the conversation.")?;
-    attachments::image_url(&fetch(app, found)?.1)
+    attachments::data_url(&fetch(app, found)?.1)
 }
 
 /// The media type of a cached image, from the extension the cache gave it.
