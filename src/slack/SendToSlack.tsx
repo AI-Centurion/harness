@@ -21,6 +21,8 @@ export function SendToSlackButton({ text }: { text: string }) {
   const key = reply && `${reply.conversationId}\n${text}`;
   const [state, setState] = useState<State>(() => stateOf(key));
   const [error, setError] = useState<string | null>(null);
+  // Counts presses of Send, so the effect follows each new post.
+  const [tries, setTries] = useState(0);
   // Shows how `posting` ends, until the returned function is called.
   function follow(posting: Promise<unknown>) {
     let live = true;
@@ -31,7 +33,7 @@ export function SendToSlackButton({ text }: { text: string }) {
     setState(stateOf(key));
     const posting = key && sends.get(key);
     return posting ? follow(posting) : undefined;
-  }, [key]);
+  }, [key, tries]);
   if (!reply || !key) return null;
 
   function send(conversationId: number, key: string) {
@@ -39,8 +41,7 @@ export function SendToSlackButton({ text }: { text: string }) {
     sends.set(key, posting);
     posting.then(() => sent.add(key), () => sends.delete(key));
     setError(null);
-    setState("sending");
-    follow(posting);
+    setTries((n) => n + 1);
   }
 
   return (
