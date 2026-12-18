@@ -15,7 +15,7 @@ type State = "idle" | "sending" | "sent";
 const stateOf = (key: string | null): State => (key === null ? "idle" : sent.has(key) ? "sent" : sends.has(key) ? "sending" : "idle");
 
 // The button's words: what it is doing, or what pressing it does.
-function labelFor(state: State, failed: boolean) {
+function labelButton(state: State, failed: boolean) {
   if (state === "sending") return "Sending…";
   if (state === "sent") return "Sent";
   return failed ? "Retry" : "Send to Slack";
@@ -55,7 +55,7 @@ export function SendToSlackButton({ text }: { text: string }) {
     <div className="slack-send">
       {error && <span className="error">{error}</span>}
       <button disabled={state !== "idle"} onClick={() => send(reply.conversationId, key)} title={`Post this as you to ${reply.where}`}>
-        {labelFor(state, error !== null)}
+        {labelButton(state, error !== null)}
       </button>
     </div>
   );

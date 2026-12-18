@@ -49,7 +49,7 @@ function markSeen(threads: SlackThread[], id: number, over: Partial<SlackThread>
 }
 
 // `voice` with its guide set to `guide`, trimmed; no voice when `guide` is blank.
-function withGuide(voice: SlackVoice | null, guide: string): SlackVoice | null {
+function replaceGuide(voice: SlackVoice | null, guide: string): SlackVoice | null {
   return guide.trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: guide.trim() } : null;
 }
 
@@ -70,7 +70,7 @@ export function slackAnswers(signedIn: boolean) {
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
-    set_slack_voice: (a: Record<string, unknown>) => (voice = withGuide(voice, a.guide as string)),
+    set_slack_voice: (a: Record<string, unknown>) => (voice = replaceGuide(voice, a.guide as string)),
     slack_threads: () => threads,
     slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? SLACK_MESSAGES[a.id as number] : []),
     read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),
