@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { type SlackStatus } from "../settings/SlackSettings";
 
-// Shown while the Slack token was granted without chat:write (a sign-in from before Send to Slack asked for it), with
-// the button that signs in again; signing in works on the Mac only.
+// Shown while the Slack token lacks a scope Harness now asks for (chat:write to post, files:read and files:write for
+// images), as a sign-in from before them does, with the button that signs in again; signing in works on the Mac only.
 // `place`: an extra class for where it shows.
 export function SignInAgain({ waiting, signIn, place = "" }: { waiting: boolean; signIn: () => void; place?: string }) {
   return (
     <div className={`settings-row slack-sign-in-again ${place}`}>
-      <span>Sign in to Slack again so Send to Slack can post as you.</span>
+      <span>Sign in to Slack again so Harness can show images and post as you.</span>
       {!isRemote && (
         <button className="primary" disabled={waiting} onClick={signIn}>
           {waiting ? "Waiting for Slack…" : "Sign in again"}

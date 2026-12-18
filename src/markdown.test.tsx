@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { AttachmentImage, CopyBox, Markdown, RepoImage, repoImagePath, splitImages } from "./markdown";
+import { AttachmentImage, CopyBox, LoadedImage, Markdown, RepoImage, repoImagePath, splitImages } from "./markdown";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(async () => ({ svg: "<svg><text>drawn</text></svg>" })) }));
 vi.mock("mermaid", () => ({ default: mermaid }));
@@ -12,6 +12,13 @@ let repos = 0;
 const repo = () => `/src/repo-${++repos}`;
 function answer(over: Record<string, (args: Record<string, string>) => unknown>) {
   vi.mocked(invoke).mockImplementation((async (cmd: string, args?: Record<string, string>) => over[cmd]?.(args!)) as typeof invoke);
+}
+// A load the test finishes when it chooses.
+type Late = { promise: Promise<string>; resolve: (url: string) => void; reject: (why: string) => void };
+function later(): Late {
+  const late = {} as Late;
+  late.promise = new Promise((resolve, reject) => Object.assign(late, { resolve, reject }));
+  return late;
 }
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([c]) => c === cmd).map(([, a]) => a);
 
@@ -125,6 +132,27 @@ test("a sent image given by path is read from Claude Code's folder", async () =>
   render(<AttachmentImage source={CLAUDE_PATH} />);
   expect(((await screen.findByAltText("Sent image")) as HTMLImageElement).src).toBe("data:image/png;base64,SENT");
   expect(calls("read_claude_image")).toEqual([{ path: CLAUDE_PATH }]);
+});
+
+test.each([
+  ["succeeds", (late: Late) => late.resolve("data:image/png;base64,OLD")],
+  ["fails", (late: Late) => late.reject("gone")],
+])("an image's earlier load that %s after the image changed does not replace it", async (_, finish) => {
+  const late = later();
+  const page = render(<LoadedImage cacheKey={`${repo()}/old`} load={() => late.promise} alt="Slack image" />);
+  page.rerender(<LoadedImage cacheKey={`${repo()}/new`} load={async () => "data:image/png;base64,NEW"} alt="Slack image" />);
+  expect(((await screen.findByAltText("Slack image")) as HTMLImageElement).src).toBe("data:image/png;base64,NEW");
+  await act(async () => {
+    finish(late);
+    await late.promise.catch(() => {});
+  });
+  expect((screen.getByAltText("Slack image") as HTMLImageElement).src).toBe("data:image/png;base64,NEW");
+  expect(screen.queryByText(/Image not shown/)).toBeNull();
+});
+
+test("an image that cannot be loaded says why", async () => {
+  render(<LoadedImage cacheKey={`${repo()}/broken`} load={() => Promise.reject("Slack refused it")} alt="Slack image" />);
+  expect(await screen.findByText("Image not shown: Slack refused it")).toBeTruthy();
 });
 
 test("a box with text gets a copy button at its top and bottom, one without text none", () => {
