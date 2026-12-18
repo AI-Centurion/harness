@@ -121,6 +121,7 @@ mod agent;
 mod files;
 mod format;
 mod mentions;
+mod tabs;
 mod triage;
 mod voice;
 

@@ -87,3 +87,18 @@ fn the_users_pick_of_projects_replaces_the_triagers_and_keeps_its_answer() {
     let t = slack_thread(&conn, id).unwrap();
     assert_eq!((t.projects, t.reply_to.as_str(), t.mention_only), (vec!["c".to_string(), "b".to_string()], REPLY_CHANNEL, true));
 }
+
+#[test]
+fn a_direct_message_has_one_tab_the_oldest_open_else_the_oldest_ended() {
+    let conn = open(":memory:").unwrap();
+    let direct = |ts| add_slack_thread(&conn, &NewSlackThread { channel: "D1", channel_name: "ann", thread_ts: ts, in_thread: false, direct: true, permalink: "" }).unwrap();
+    assert!(direct_slack_thread(&conn, "D1").unwrap().is_none());
+    let (first, second) = (direct("1700000001.000000"), direct("1700000002.000000"));
+    new(&conn, "D1", "1700000000.000000");
+    assert_eq!(direct_slack_thread(&conn, "D1").unwrap().map(|t| t.id), Some(first));
+    end_slack_thread(&conn, first).unwrap();
+    assert_eq!(direct_slack_thread(&conn, "D1").unwrap().map(|t| t.id), Some(second));
+    end_slack_thread(&conn, second).unwrap();
+    assert_eq!(direct_slack_thread(&conn, "D1").unwrap().map(|t| t.id), Some(first));
+    assert!(direct_slack_thread(&conn, "D2").unwrap().is_none());
+}

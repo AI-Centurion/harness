@@ -109,6 +109,13 @@ pub fn channel_slack_thread(conn: &Connection, channel: &str) -> Result<Option<S
     Ok(threads_where(conn, "channel = ?1 AND ended_at IS NULL AND reply_to = ?2", params![channel, REPLY_CHANNEL])?.pop())
 }
 
+/// The tab of direct or group message `channel`, which holds the whole conversation: the oldest open one, else the
+/// oldest ended one.
+pub fn direct_slack_thread(conn: &Connection, channel: &str) -> Result<Option<SlackThread>, String> {
+    let open = threads_where(conn, "channel = ?1 AND direct = 1 AND ended_at IS NULL", [channel])?;
+    Ok(open.into_iter().next().or(threads_where(conn, "channel = ?1 AND direct = 1", [channel])?.into_iter().next()))
+}
+
 /// Adds a thread, its replies going into the thread until the triager says otherwise; returns its id.
 pub fn add_slack_thread(conn: &Connection, t: &NewSlackThread) -> Result<i64, String> {
     conn.execute(
