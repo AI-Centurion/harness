@@ -1,6 +1,7 @@
-//! The Slack tabs in Collaborate: the conversations that called on the user, their messages, reading and ending them,
-//! and sending a block of their Claude's conversation. Slack text is the owner's alone: reads are Private and changes
-//! Write in access.rs (bringing Claude in, updating it and sending too), so no guest or reader sees them.
+//! The Slack tabs in Collaborate: the conversations that called on the user, their messages and images, reading,
+//! replying to and ending them, and sending a block of their Claude's conversation. Slack text is the owner's alone:
+//! reads are Private and changes Write in access.rs (bringing Claude in, updating it, replying and sending too), so no
+//! guest or reader sees them.
 
 use tauri::{AppHandle, State};
 
@@ -46,6 +47,18 @@ pub(crate) fn set_slack_projects(db: State<Db>, id: i64, projects: Vec<String>) 
 #[tauri::command(async)]
 pub(crate) fn update_slack_claude(app: AppHandle, id: i64) -> Result<SlackThread, String> {
     slack::update_claude(&app, id)
+}
+
+/// An image in one of the tab's messages, as a `data:` URL, downloaded from Slack the first time.
+#[tauri::command(async)]
+pub(crate) fn slack_image(app: AppHandle, id: i64, file: String) -> Result<String, String> {
+    slack::image_url(&app, id, &file)
+}
+
+/// Posts the user's reply, with the saved images at `images`, where the tab's replies go; the user's Send button.
+#[tauri::command(async)]
+pub(crate) fn slack_post_reply(app: AppHandle, id: i64, text: String, images: Vec<String>) -> Result<(), String> {
+    slack::post_reply(&app, id, &text, &images)
 }
 
 /// Posts `text`, a block of the Slack thread Claude's conversation `conversation_id`, as the user, where the thread's

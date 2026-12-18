@@ -3,6 +3,8 @@
 //! and can only answer in the shape below; ids it makes up are dropped. A mention inside a thread is always answered
 //! in the thread.
 //!
+//! It is shown the images in the messages it reads, up to `MAX_IMAGES` of them.
+//!
 //! The triager first reads only the messages that mention the user. When it is sure of the projects from those, that
 //! answer stands and Claude is later given only them; otherwise it reads the whole conversation.
 
@@ -11,10 +13,15 @@ use std::path::Path;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
-use super::{channel, locked};
+use super::locked::{self, Image};
+use super::{channel, images};
 use super::triage_prompt::{message, readme, Context, Conversation, Project};
 use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL, REPLY_THREAD};
 use crate::{personas, with_db, Db};
+
+/// The most images one triage is shown, and the largest, in bytes, that the model takes.
+const MAX_IMAGES: usize = 8;
+const MAX_IMAGE: usize = 5 * 1024 * 1024;
 
 /// What the triager decided, and whether from the mentions alone.
 #[derive(Debug, PartialEq)]
@@ -43,8 +50,9 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let run = |messages: &[SlackMessage], mention_only| {
-        let conversation = Conversation { thread, about: &about, messages, mention_only };
-        locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &conversation)).map(|v| answer(&v, &ids, thread.in_thread, mention_only))
+        let (attached, images) = shown(app, messages);
+        let conversation = Conversation { thread, about: &about, messages, mention_only, attached: &attached };
+        locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &conversation), &images).map(|v| answer(&v, &ids, thread.in_thread, mention_only))
     };
     if let Some(mentions) = mentions_alone(messages) {
         let first = run(&mentions, true)?;
@@ -53,6 +61,14 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
         }
     }
     run(messages, false)
+}
+
+/// The images in `messages` the triager is shown, in order, with their Slack file ids; one that could not be
+/// downloaded or is too large is left out.
+fn shown(app: &AppHandle, messages: &[SlackMessage]) -> (Vec<String>, Vec<Image>) {
+    let fetched = messages.iter().flat_map(|m| &m.files).filter_map(|f| images::fetch(app, f).ok().map(|(path, bytes)| (f, path, bytes)));
+    let small = fetched.filter(|(_, _, bytes)| bytes.len() <= MAX_IMAGE).take(MAX_IMAGES);
+    small.map(|(f, path, bytes)| (f.id.clone(), Image { media_type: images::media_type(&path), bytes })).unzip()
 }
 
 /// The messages that mention the user, when there are some and others besides them.

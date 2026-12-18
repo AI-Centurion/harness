@@ -1,10 +1,10 @@
 //! A Slack message, from a search hit, a thread or a channel's history, as Harness keeps it: readable text, the
-//! sender's name, and whether it calls on the signed-in user.
+//! sender's name, whether it calls on the signed-in user, and the images attached to it.
 
 use serde_json::Value;
 
 use super::{api, format, people};
-use crate::db::SlackMessage;
+use crate::db::{SlackFile, SlackMessage};
 
 /// The signed-in user and the user groups they are in: what makes a message a mention.
 pub struct Me {
@@ -30,17 +30,25 @@ pub fn from_answer(v: &Value, token: &str, me: &Me, direct: bool) -> Vec<SlackMe
     messages.iter().filter_map(|m| kept(m, &mut |user| people::name(token, user), me, direct)).collect()
 }
 
-/// `m` as Harness keeps it, or None for a message without text, such as someone joining.
+/// `m` as Harness keeps it, or None for a message with neither text nor images, such as someone joining.
 pub fn kept(m: &Value, name: &mut dyn FnMut(&str) -> String, me: &Me, direct: bool) -> Option<SlackMessage> {
     let raw = api::text(&m["text"]);
     let ts = api::text(&m["ts"]);
-    if raw.trim().is_empty() || ts.is_empty() || joined_or_left(m) {
+    let files = images(m);
+    if (raw.trim().is_empty() && files.is_empty()) || ts.is_empty() || joined_or_left(m) {
         return None;
     }
     let user = api::text(&m["user"]);
     let sender = if user.is_empty() { bot_name(m) } else { name(&user) };
     let mention = user != me.id && (direct || me.is_named_in(&raw));
-    Some(SlackMessage { ts, name: sender, text: format::readable(&raw, name), mention, user })
+    Some(SlackMessage { ts, name: sender, text: format::readable(&raw, name), mention, user, files })
+}
+
+/// The images attached to `m` that can be downloaded; other files, and files Slack hides, are left out.
+pub fn images(m: &Value) -> Vec<SlackFile> {
+    let files = m["files"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let file = |f: &Value| SlackFile { id: api::text(&f["id"]), name: api::text(&f["name"]), mimetype: api::text(&f["mimetype"]), url: api::text(&f["url_private"]) };
+    files.iter().map(file).filter(|f| f.mimetype.starts_with("image/") && !f.id.is_empty() && !f.url.is_empty()).collect()
 }
 
 fn joined_or_left(m: &Value) -> bool {
