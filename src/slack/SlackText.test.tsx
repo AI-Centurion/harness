@@ -19,5 +19,5 @@ test("a link opens in the browser and the rest stays text", () => {
   expect(container.querySelector("b")).toBeNull();
   expect(container.textContent).toBe("<b>hi</b> see the doc (https://x.dev/a)");
   fireEvent.click(screen.getByRole("link", { name: "https://x.dev/a" }));
-  expect(calls("open_url")).toEqual([["open_url", { url: "https://x.dev/a" }]]);
+  expect(calls("open_url")).toEqual([{ url: "https://x.dev/a" }]);
 });
