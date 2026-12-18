@@ -64,7 +64,7 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
     pull_requests: () => [pr(1), pr(2), pr(3)],
   });
   const workers = [
-    worker(1, { pr_number: 1, pr_folder: cwd }),
+    worker(1, { pr_number: 1, pr_folder: cwd, branch: "b1", agent_working: true, step: "Running git status" }),
     worker(2, { state: "talking", worktree: chatTree }),
     worker(3, { agent_asking: true }),
   ];
@@ -76,10 +76,12 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
     return next?.classList.contains("pr-agents") ? next : null;
   };
   expect(document.querySelector(".pr-agents")).toBeNull();
+  expect(document.querySelector(".pr-status")).not.toBeNull();
   fireEvent.click(heading("Working trees"));
   fireEvent.click(heading("Agents"));
   await screen.findByRole("button", { name: /^Agents/, expanded: false });
   expect(underPr("#1 b1")!.textContent).toContain("Worker 1");
+  expect(document.querySelector(".pr-status")).toBeNull();
   const second = underPr("#2 b2")!;
   expect(second.textContent).toContain("Worker 2");
   expect(second.querySelector(".nested-tree")!.getAttribute("title")).toBe(chatTree);

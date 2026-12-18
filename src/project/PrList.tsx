@@ -30,10 +30,16 @@ type PrListProps = {
   verdicts: Verdicts;
   commented: Record<string, number[] | string>;
   below: (p: FolderPr, depth: number) => ReactNode;
+  // The agents shown under each pull request's row (by `prKey`); an agent there is not repeated in the row's status line.
+  under: Map<string, Worker[]>;
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, children }: PrListProps) {
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, under, children }: PrListProps) {
+  const statusOf = (p: FolderPr) => {
+    const status = prStatus(p, workOn(workers, p.headRefName));
+    return status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
+  };
   return (
     <ul>
       {rows.flatMap(({ pr: p, depth, heading, repo }, i) => [
@@ -58,7 +64,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           stripe={i % 2 === 1}
           relevant={relevant(p)}
           current={isOpen(p)}
-          status={prStatus(p, workOn(workers, p.headRefName))}
+          status={statusOf(p)}
           ready={arranged.ready(p)}
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
           onOpenAgent={(item) => onWorker?.(item)}
