@@ -9,8 +9,7 @@ pub fn github_remote(url: &str) -> Option<(&str, &str)> {
     let path = ["git@github.com:", "ssh://git@github.com/", "https://github.com/"].iter().find_map(|p| url.strip_prefix(p))?;
     let path = path.strip_suffix(".git").unwrap_or(path);
     let (owner, repo) = path.split_once('/')?;
-    let word = |s: &str| !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    (word(owner) && word(repo)).then_some((owner, repo))
+    (name_part(owner) && name_part(repo)).then_some((owner, repo))
 }
 
 /// The GitHub page of `file`: `https://github.com/OWNER/REPO/blob/REF/PATH` for the repository holding it, whose `origin`
