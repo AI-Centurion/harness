@@ -29,3 +29,15 @@ test("shows nothing for a file that is not on GitHub, or when asking fails", asy
     unmount();
   }
 });
+
+test("an answer for a file the viewer has left shows nothing", async () => {
+  let reply: (url: string) => void = () => {};
+  vi.mocked(invoke).mockImplementation(((_cmd: string, a: { path: string }) =>
+    a.path === "/r/README.md" ? new Promise<string>((resolve) => (reply = resolve)) : Promise.resolve(null)) as typeof invoke);
+  const { container, rerender } = render(<FileGitHubButton project="p1" path="/r/README.md" />);
+  rerender(<FileGitHubButton project="p1" path="/r/notes.txt" />);
+  await vi.waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("file_github_url", { id: "p1", path: "/r/notes.txt" }));
+  reply(URL);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(container.innerHTML).toBe("");
+});
