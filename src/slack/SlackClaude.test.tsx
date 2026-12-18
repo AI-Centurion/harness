@@ -51,6 +51,11 @@ test("with Claude in, the line sits under the last message it has seen and Updat
   expect(screen.queryByRole("button", { name: "Bring in Claude" })).toBeNull();
 });
 
+test("with one message Claude has not seen, Update counts it", () => {
+  show({ agent_item: 117, seen_ts: MESSAGES[1].ts });
+  expect(button("Update with unseen messages (1)").hasAttribute("disabled")).toBe(false);
+});
+
 test("once Claude has seen every message the line is at the bottom, Update is greyed out, and Open Claude opens its conversation", () => {
   show({ agent_item: 117, seen_ts: MESSAGES[2].ts });
   expect(lines()).toEqual(["Invoices went out twice.", "@me can you check?", "Here's the list.", "---"]);

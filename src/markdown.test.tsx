@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { AttachmentImage, Markdown, RepoImage, repoImagePath, splitImages } from "./markdown";
+import { AttachmentImage, CopyBox, Markdown, RepoImage, repoImagePath, splitImages } from "./markdown";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(async () => ({ svg: "<svg><text>drawn</text></svg>" })) }));
 vi.mock("mermaid", () => ({ default: mermaid }));
@@ -125,4 +125,22 @@ test("a sent image given by path is read from Claude Code's folder", async () =>
   render(<AttachmentImage source={CLAUDE_PATH} />);
   expect(((await screen.findByAltText("Sent image")) as HTMLImageElement).src).toBe("data:image/png;base64,SENT");
   expect(calls("read_claude_image")).toEqual([{ path: CLAUDE_PATH }]);
+});
+
+test("a box with text gets a copy button at its top and bottom, one without text none", () => {
+  const page = render(<CopyBox text="hello">hello</CopyBox>);
+  expect([...page.container.querySelectorAll(".log-copy")].map((b) => b.className)).toEqual(["log-copy top", "log-copy bottom"]);
+  page.rerender(<CopyBox text={null}>a tool line</CopyBox>);
+  expect(page.container.querySelectorAll(".log-copy")).toHaveLength(0);
+});
+
+test("a box exactly the tall height is tall, one a pixel shorter is not", () => {
+  let height = 120;
+  const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.stubGlobal("ResizeObserver", class { constructor(private fire: () => void) {} observe() { this.fire(); } disconnect() {} });
+  expect(render(<CopyBox text="a">a</CopyBox>).container.querySelector(".copy-box")!.classList.contains("tall")).toBe(true);
+  height = 119;
+  expect(render(<CopyBox text="b">b</CopyBox>).container.querySelectorAll(".copy-box")[0].classList.contains("tall")).toBe(false);
+  tall.mockRestore();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 });
