@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// A message in a thread. `mention`: the one that mentioned the user.
+/// A message in a thread. `mention`: the one that mentioned the user. `files`: the images attached to it.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct SlackMessage {
     pub ts: String,
@@ -10,6 +10,17 @@ pub struct SlackMessage {
     pub name: String,
     pub text: String,
     pub mention: bool,
+    pub files: Vec<SlackFile>,
+}
+
+/// An image attached to a Slack message: Slack's file id, its name and type, and `url_private`, which only the
+/// signed-in user's token downloads (src-tauri/src/slack/images.rs).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SlackFile {
+    pub id: String,
+    pub name: String,
+    pub mimetype: String,
+    pub url: String,
 }
 
 /// Saves the messages not saved yet, counting each new one as unread; returns how many were new.
@@ -19,8 +30,8 @@ pub fn add_slack_messages(conn: &Connection, thread: i64, messages: &[SlackMessa
     for m in messages {
         added += tx
             .execute(
-                "INSERT OR IGNORE INTO slack_messages (thread_id, ts, user, name, text, mention) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![thread, m.ts, m.user, m.name, m.text, m.mention],
+                "INSERT OR IGNORE INTO slack_messages (thread_id, ts, user, name, text, mention, files) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![thread, m.ts, m.user, m.name, m.text, m.mention, serde_json::to_string(&m.files).map_err(|e| e.to_string())?],
             )
             .map_err(err)?;
     }
@@ -47,8 +58,9 @@ pub fn latest_slack_ts(conn: &Connection, thread: i64) -> Result<Option<String>,
 
 /// The thread's messages, oldest first.
 pub fn slack_messages(conn: &Connection, thread: i64) -> Result<Vec<SlackMessage>, String> {
-    let mut stmt = conn.prepare("SELECT ts, user, name, text, mention FROM slack_messages WHERE thread_id = ?1 ORDER BY ts").map_err(err)?;
-    let rows = stmt.query_map([thread], |r| Ok(SlackMessage { ts: r.get(0)?, user: r.get(1)?, name: r.get(2)?, text: r.get(3)?, mention: r.get(4)? }));
+    let mut stmt = conn.prepare("SELECT ts, user, name, text, mention, files FROM slack_messages WHERE thread_id = ?1 ORDER BY ts").map_err(err)?;
+    let files = |json: String| serde_json::from_str(&json).unwrap_or_default();
+    let rows = stmt.query_map([thread], |r| Ok(SlackMessage { ts: r.get(0)?, user: r.get(1)?, name: r.get(2)?, text: r.get(3)?, mention: r.get(4)?, files: files(r.get(5)?) }));
     let messages = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err);
     messages
 }

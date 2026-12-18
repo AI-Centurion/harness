@@ -4,6 +4,7 @@
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use super::NEEDED_SCOPES;
 use crate::db;
 
 const WORKSPACE_KEY: &str = "slack_workspace";
@@ -26,11 +27,8 @@ pub struct Workspace {
     pub scopes: Vec<String>,
 }
 
-/// The scope Send to Slack posts as the user with, which sign-ins before it was asked for lack.
-pub const POST_SCOPE: &str = "chat:write";
-
 /// What the Slack tab shows. `mentions` is only true while signed in; `needs_resign_in` while the signed-in token
-/// cannot post as the user.
+/// lacks one of the scopes that post as the user and read images.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
     pub workspace: Option<Workspace>,
@@ -39,9 +37,9 @@ pub struct Status {
 }
 
 pub fn status(c: &Connection) -> Result<Status, String> {
-    let workspace = db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
+    let workspace: Option<Workspace> = db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
     let mentions = workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
-    let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| !w.scopes.iter().any(|s| s == POST_SCOPE));
+    let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| NEEDED_SCOPES.iter().any(|n| !w.scopes.iter().any(|s| s == n)));
     Ok(Status { workspace, mentions, needs_resign_in })
 }
 
