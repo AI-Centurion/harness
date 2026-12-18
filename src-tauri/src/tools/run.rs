@@ -9,16 +9,24 @@ pub(super) async fn command(app: &AppHandle, cmd: &str, mut args: Value) -> Resu
         map.remove("caller");
     }
     match remote::invoke(app, cmd.to_string(), args).await {
-        Ok(InvokeResponse::Ok(InvokeResponseBody::Json(j))) => serde_json::from_str(&j).map_err(|e| e.to_string()),
+        Ok(InvokeResponse::Ok(InvokeResponseBody::Json(j))) => {
+            serde_json::from_str(&j).map_err(|e| e.to_string())
+        }
         Ok(InvokeResponse::Ok(InvokeResponseBody::Raw(_))) => Ok(Value::Null),
-        Ok(InvokeResponse::Err(e)) => Err(e.0.as_str().map_or_else(|| e.0.to_string(), String::from)),
+        Ok(InvokeResponse::Err(e)) => {
+            Err(e.0.as_str().map_or_else(|| e.0.to_string(), String::from))
+        }
         Err((_, e)) => Err(e),
     }
 }
 
 /// Runs `f` off the async runtime, as `git`, `gh` and tmux block.
-pub(super) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+pub(super) async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 pub(super) async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {

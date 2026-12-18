@@ -7,7 +7,11 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
     let switches = with_db(&app.state::<Db>(), read)?;
     let remote = app.state::<Remote>();
     let mut server = remote.server.lock().map_err(|e| e.to_string())?;
-    let (ip, ip_error) = match if switches.listening() { tailscale_ip(server.ip) } else { Ok(None) } {
+    let (ip, ip_error) = match if switches.listening() {
+        tailscale_ip(server.ip)
+    } else {
+        Ok(None)
+    } {
         Ok(ip) => (ip, None),
         Err(e) => (None, Some(e)),
     };
@@ -26,7 +30,13 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
             match listen((ip, PORT)) {
                 Ok(listener) => {
                     let origin = format!("http://{host}");
-                    server.task = Some(tauri::async_runtime::spawn(serve(app.clone(), Listener::Tailnet, host.clone(), origin, listener)));
+                    server.task = Some(tauri::async_runtime::spawn(serve(
+                        app.clone(),
+                        Listener::Tailnet,
+                        host.clone(),
+                        origin,
+                        listener,
+                    )));
                     server.ip = Some(ip);
                 }
                 // `ip` stays None, so the next refresh tries again.
@@ -41,17 +51,36 @@ pub fn refresh(app: &AppHandle) -> Result<Status, String> {
     Ok(Status {
         on: switches.phone,
         url: server.ip.map(|ip| format!("http://{ip}:{PORT}/")),
-        https_url: server.https.as_ref().map(|(name, _)| format!("https://{name}:{HTTPS_PORT}/")),
+        https_url: server
+            .https
+            .as_ref()
+            .map(|(name, _)| format!("https://{name}:{HTTPS_PORT}/")),
         https_error: server.https_error.clone(),
-        token: if switches.phone { switches.token } else { String::new() },
+        token: if switches.phone {
+            switches.token
+        } else {
+            String::new()
+        },
         error: server.error.clone(),
     })
 }
 
 /// Sets up the HTTPS address, which only a phone uses, as the server starts or phone access is switched on, and takes
 /// it down and closes the phones' terminals as phone access is switched off.
-pub(super) fn apply_phone(app: &AppHandle, remote: &Remote, server: &mut Running, phone: bool, restarted: bool) {
-    match https_step(phone, server.phone, restarted, server.ip.is_some(), server.https.is_some()) {
+pub(super) fn apply_phone(
+    app: &AppHandle,
+    remote: &Remote,
+    server: &mut Running,
+    phone: bool,
+    restarted: bool,
+) {
+    match https_step(
+        phone,
+        server.phone,
+        restarted,
+        server.ip.is_some(),
+        server.https.is_some(),
+    ) {
         HttpsStep::Start => match start_https(app) {
             Ok(https) => server.https = Some(https),
             Err(e) => server.https_error = Some(e),
@@ -76,7 +105,13 @@ pub(super) enum HttpsStep {
 /// What `apply_phone` does. `was`: phone access as last applied.
 // shortcut: started only as the server starts or phone access goes on; a fix made in Tailscale needs phone access
 // switched off and on, as the message says. Retry on each refresh if that proves a nuisance.
-pub(super) fn https_step(phone: bool, was: bool, restarted: bool, listening: bool, https: bool) -> HttpsStep {
+pub(super) fn https_step(
+    phone: bool,
+    was: bool,
+    restarted: bool,
+    listening: bool,
+    https: bool,
+) -> HttpsStep {
     match (phone, was) {
         (true, _) if listening && !https && (restarted || !was) => HttpsStep::Start,
         (false, true) => HttpsStep::Stop,

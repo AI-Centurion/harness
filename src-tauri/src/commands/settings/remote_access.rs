@@ -10,7 +10,11 @@ pub(crate) fn remote_access(app: AppHandle) -> Result<remote::Status, String> {
 
 /// Saved and applied at once, not with the rest of Settings. The first switch on makes the pairing token.
 #[tauri::command(async)]
-pub(crate) fn set_remote_access(app: AppHandle, db: State<Db>, on: bool) -> Result<remote::Status, String> {
+pub(crate) fn set_remote_access(
+    app: AppHandle,
+    db: State<Db>,
+    on: bool,
+) -> Result<remote::Status, String> {
     with_db(&db, |c| {
         if on && db::get_setting(c, remote::TOKEN)?.is_none() {
             db::set_setting(c, remote::TOKEN, &remote::new_token()?)?;

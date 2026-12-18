@@ -21,8 +21,8 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::rejection::BytesRejection;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, Request, State};
 use axum::http::header::{CONTENT_TYPE, COOKIE, HOST, ORIGIN, SET_COOKIE};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
@@ -42,32 +42,32 @@ use crate::db::shared;
 use crate::terminal::Terminals;
 use crate::{db, with_db, Db};
 
-mod switches;
-mod refresh;
-mod tailscale_cli;
-mod https;
 mod address;
-mod server;
 mod admit;
-mod guard;
-mod pair;
 mod call;
+mod guard;
+mod https;
 mod invoke;
-mod terminal;
 mod page;
-pub use switches::*;
-pub use refresh::*;
-pub(crate) use tailscale_cli::*;
-use https::*;
+mod pair;
+mod refresh;
+mod server;
+mod switches;
+mod tailscale_cli;
+mod terminal;
 pub use address::*;
-use server::*;
 pub use admit::*;
-use guard::*;
-use pair::*;
 use call::*;
+use guard::*;
+use https::*;
 pub(crate) use invoke::*;
-use terminal::*;
 use page::*;
+use pair::*;
+pub use refresh::*;
+use server::*;
+pub use switches::*;
+pub(crate) use tailscale_cli::*;
+use terminal::*;
 
 pub const PORT: u16 = 47615;
 /// The port of the HTTPS address on the tailnet name: not 443, which the user may serve something else on.
@@ -77,7 +77,13 @@ const BACKEND: &str = "http://127.0.0.1:47615";
 /// Where the Tailscale app keeps its command-line tool, for when `tailscale` is not on the PATH.
 const TAILSCALE_APP: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 /// Served without the token: Chrome fetches the web app manifest, and the icons it and notifications name, without cookies.
-const PUBLIC: &[&str] = &["/manifest.json", "/icon-192.png", "/icon-512.png", "/icon-maskable.png", "/badge-96.png"];
+const PUBLIC: &[&str] = &[
+    "/manifest.json",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable.png",
+    "/badge-96.png",
+];
 /// How often the Tailscale address is looked up again, so the server follows Tailscale starting, stopping or
 /// changing address. The Pair phone dialog also looks it up when it opens and every few seconds while open.
 const RECHECK: Duration = Duration::from_secs(10);
@@ -96,7 +102,10 @@ pub struct Remote {
 
 impl Default for Remote {
     fn default() -> Self {
-        Remote { server: Mutex::default(), epoch: watch::channel(()).0 }
+        Remote {
+            server: Mutex::default(),
+            epoch: watch::channel(()).0,
+        }
     }
 }
 

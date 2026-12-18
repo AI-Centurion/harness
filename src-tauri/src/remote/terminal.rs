@@ -23,7 +23,12 @@ pub(super) struct Input {
 pub(super) fn allowed(input: Input, access: Access) -> Input {
     match access {
         Access::Full => input,
-        _ => Input { data: None, rows: None, cols: None, ..input },
+        _ => Input {
+            data: None,
+            rows: None,
+            cols: None,
+            ..input
+        },
     }
 }
 
@@ -36,7 +41,12 @@ pub(super) fn may_watch_terminals(access: Access) -> Result<(), &'static str> {
     }
 }
 
-pub(super) async fn terminal(State(s): State<Server>, Extension(who): Extension<Who>, Query(open): Query<Open>, ws: WebSocketUpgrade) -> Response {
+pub(super) async fn terminal(
+    State(s): State<Server>,
+    Extension(who): Extension<Who>,
+    Query(open): Query<Open>,
+    ws: WebSocketUpgrade,
+) -> Response {
     if let Err(e) = may_watch_terminals(who.access) {
         return reply(StatusCode::FORBIDDEN, e);
     }
@@ -48,18 +58,30 @@ pub(super) async fn terminal(State(s): State<Server>, Extension(who): Extension<
 /// as JSON text. The terminal closes with the socket. With Read access typed text and new sizes are dropped: the
 /// terminal is shown, not used.
 // shortcut: write and resize errors after opening are dropped, where the window shows them; send them back if missed.
-pub(super) async fn run_terminal(app: AppHandle, access: Access, open: Open, mut socket: WebSocket) {
+pub(super) async fn run_terminal(
+    app: AppHandle,
+    access: Access,
+    open: Open,
+    mut socket: WebSocket,
+) {
     // An id of its own, so a phone can never reach a terminal the window opened.
     let id = format!("remote-{}", uuid::Uuid::new_v4());
     let terms = app.state::<Terminals>();
     let (tx, mut output) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-    let opened = terms.open(&id, &open.session, open.rows, open.cols, move |bytes| drop(tx.send(bytes)));
+    let opened = terms.open(&id, &open.session, open.rows, open.cols, move |bytes| {
+        drop(tx.send(bytes))
+    });
     let first = match &opened {
         Ok(()) => serde_json::json!({}),
         Err(e) => serde_json::json!({ "error": e }),
     };
     let mut epoch = app.state::<Remote>().epoch.subscribe();
-    if socket.send(Message::Text(first.to_string().into())).await.is_ok() && opened.is_ok() {
+    if socket
+        .send(Message::Text(first.to_string().into()))
+        .await
+        .is_ok()
+        && opened.is_ok()
+    {
         loop {
             tokio::select! {
                 bytes = output.recv() => match bytes {

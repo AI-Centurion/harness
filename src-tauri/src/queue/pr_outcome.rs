@@ -17,24 +17,34 @@ pub(super) static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::ne
 /// review goes back to waiting on its checks.
 ///
 /// What a worker kept for its pull request is told when the checks fail (`report_failure`).
-pub(super) const CHECKS_FAILED: &str = prompts::text(include_str!("../../../prompts/messages/checks-failed.md"));
+pub(super) const CHECKS_FAILED: &str =
+    prompts::text(include_str!("../../../prompts/messages/checks-failed.md"));
 
 /// The state of the checks on pull request `pr`, as `gh pr view` or `gh pr list` gives it (`crate::git::checks`).
 pub(super) fn pr_checks(pr: &Value) -> Value {
-    crate::git::checks(pr["statusCheckRollup"].as_array().map_or(&[][..], |v| v), &pr["headRefOid"])
+    crate::git::checks(
+        pr["statusCheckRollup"].as_array().map_or(&[][..], |v| v),
+        &pr["headRefOid"],
+    )
 }
 
 /// The event to add when whether pull request `pr` conflicts differs from what the `last` conflict event said:
 /// `conflict` or `conflict_cleared`.
 pub(super) fn conflict_event(pr: &Value, last: Option<&str>) -> Option<&'static str> {
     let conflict = pr["mergeable"] == "CONFLICTING";
-    (conflict != (last == Some("conflict"))).then_some(if conflict { "conflict" } else { "conflict_cleared" })
+    (conflict != (last == Some("conflict"))).then_some(if conflict {
+        "conflict"
+    } else {
+        "conflict_cleared"
+    })
 }
 
 /// Pull request `pr`'s head branch when it is not `item`'s: a worker that opened a pull request of its own from
 /// another's branch has it from now on.
 pub(super) fn changed_head_branch<'a>(pr: &'a Value, item: &QueueItem) -> Option<&'a str> {
-    pr["headRefName"].as_str().filter(|b| !b.is_empty() && item.branch.as_deref() != Some(b))
+    pr["headRefName"]
+        .as_str()
+        .filter(|b| !b.is_empty() && item.branch.as_deref() != Some(b))
 }
 
 /// What `check_pr` does with an item once it has read its pull request.
@@ -63,10 +73,22 @@ pub(super) fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutc
     match pr["state"].as_str() {
         Some("MERGED") => PrOutcome::Archive,
         Some("CLOSED") => PrOutcome::Stop,
-        _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => {
-            if archives_when_ready(item) { PrOutcome::Archive } else { PrOutcome::Review }
+        _ if matches!(checks["state"].as_str(), Some("passed" | "none"))
+            && pr["isDraft"] != true
+            && pr["mergeable"] != "CONFLICTING" =>
+        {
+            if archives_when_ready(item) {
+                PrOutcome::Archive
+            } else {
+                PrOutcome::Review
+            }
         }
-        _ if checks["state"] == "failed" && item.checks_head.as_deref() != Some(pr["headRefOid"].as_str().unwrap_or_default()) => PrOutcome::Failed,
+        _ if checks["state"] == "failed"
+            && item.checks_head.as_deref()
+                != Some(pr["headRefOid"].as_str().unwrap_or_default()) =>
+        {
+            PrOutcome::Failed
+        }
         _ => PrOutcome::Wait,
     }
 }

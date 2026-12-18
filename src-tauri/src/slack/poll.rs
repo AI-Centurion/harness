@@ -34,18 +34,30 @@ pub fn start(app: AppHandle) {
 fn once(app: &AppHandle) -> Result<(), String> {
     let db = app.state::<Db>();
     let status = with_db(&db, store::status)?;
-    let (Some(workspace), true) = (status.workspace, status.mentions) else { return Ok(()) };
+    let (Some(workspace), true) = (status.workspace, status.mentions) else {
+        return Ok(());
+    };
     let token = token::access(&db)?;
-    let me = Me { groups: people::groups(&token, &workspace.user_id)?, id: workspace.user_id };
+    let me = Me {
+        groups: people::groups(&token, &workspace.user_id)?,
+        id: workspace.user_id,
+    };
     let Some(seen) = with_db(&db, |c| db::get_setting(c, SEEN_KEY))? else {
         // The first poll: only what comes from now on.
-        return with_db(&db, |c| db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now())));
+        return with_db(&db, |c| {
+            db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now()))
+        });
     };
     let hits = new_hits(&token, &me, &seen)?;
     for hit in &hits {
         take(&db, &token, &me, hit)?;
     }
-    if let Some(newest) = hits.iter().map(|h| h.ts.as_str()).max().filter(|ts| *ts > seen.as_str()) {
+    if let Some(newest) = hits
+        .iter()
+        .map(|h| h.ts.as_str())
+        .max()
+        .filter(|ts| *ts > seen.as_str())
+    {
         with_db(&db, |c| db::set_setting(c, SEEN_KEY, newest))?;
     }
     for thread in with_db(&db, db::open_slack_threads)? {
@@ -77,8 +89,14 @@ fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     if with_db(db, |c| db::slack_message_seen(c, &hit.channel, &hit.ts))? {
         return Ok(());
     }
-    let existing = with_db(db, |c| db::find_slack_thread(c, &hit.channel, &hit.thread_ts))?;
-    let following = if hit.in_thread { None } else { with_db(db, |c| db::channel_slack_thread(c, &hit.channel))? };
+    let existing = with_db(db, |c| {
+        db::find_slack_thread(c, &hit.channel, &hit.thread_ts)
+    })?;
+    let following = if hit.in_thread {
+        None
+    } else {
+        with_db(db, |c| db::channel_slack_thread(c, &hit.channel))?
+    };
     match existing.or(following) {
         Some(thread) => add_to(db, token, me, &thread, hit),
         None => open(db, token, me, hit),
@@ -90,8 +108,16 @@ fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
     with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
     catch_up(db, token, me, thread)?;
-    let found = message::kept(&hit.raw, &mut |user| people::name(token, user), me, hit.direct);
-    with_db(db, |c| db::add_slack_messages(c, thread.id, found.as_slice())).map(|_| ())
+    let found = message::kept(
+        &hit.raw,
+        &mut |user| people::name(token, user),
+        me,
+        hit.direct,
+    );
+    with_db(db, |c| {
+        db::add_slack_messages(c, thread.id, found.as_slice())
+    })
+    .map(|_| ())
 }
 
 fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
@@ -112,7 +138,8 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 
 /// Saves the messages `thread` gained since its newest saved one.
 fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), String> {
-    let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
+    let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?
+        .unwrap_or_else(|| thread.thread_ts.clone());
     let messages = read::newer(token, me, thread, &after)?;
     with_db(db, |c| db::add_slack_messages(c, thread.id, &messages)).map(|_| ())
 }

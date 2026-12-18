@@ -74,7 +74,10 @@ fn set_project_account_finds_an_archived_project() {
 fn set_project_account_refuses_an_account_not_saved() {
     let (db, id) = with_project();
     let (result, applied) = set_account(&db, &id, "home");
-    assert_eq!(result.err().unwrap(), "There is no saved account named home.");
+    assert_eq!(
+        result.err().unwrap(),
+        "There is no saved account named home."
+    );
     assert_eq!(applied, None);
     assert_eq!(setting(&db.lock().unwrap(), &db::automatic_key(&id)), None);
 }
@@ -90,7 +93,13 @@ fn set_project_account_refuses_an_unknown_project() {
 #[test]
 fn set_project_account_leaves_the_project_as_it_was_when_apply_fails() {
     let (db, id) = with_project();
-    let result = set_project_account_in(&db, id.clone(), "work".into(), |_, _| Err("no token".into()));
+    let result =
+        set_project_account_in(
+            &db,
+            id.clone(),
+            "work".into(),
+            |_, _| Err("no token".into()),
+        );
     assert_eq!(result.err().unwrap(), "no token");
     assert_eq!(setting(&db.lock().unwrap(), &db::automatic_key(&id)), None);
 }
@@ -98,6 +107,12 @@ fn set_project_account_leaves_the_project_as_it_was_when_apply_fails() {
 #[test]
 fn set_project_account_fails_when_the_database_cannot_be_read() {
     let db = Mutex::new(Connection::open_in_memory().unwrap());
-    assert_eq!(set_account(&db, "x", "work").0.err().unwrap(), "Database error: no such table: settings");
-    assert_eq!(set_account(&db, "x", "").0.err().unwrap(), "Database error: no such table: projects");
+    assert_eq!(
+        set_account(&db, "x", "work").0.err().unwrap(),
+        "Database error: no such table: settings"
+    );
+    assert_eq!(
+        set_account(&db, "x", "").0.err().unwrap(),
+        "Database error: no such table: projects"
+    );
 }

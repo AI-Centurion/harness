@@ -20,30 +20,33 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 mod check;
-mod install;
-mod steps;
 mod download;
-mod swap;
+mod install;
 mod notes;
-mod versions;
+mod steps;
+mod swap;
 mod system;
+mod versions;
 pub use check::*;
-pub use install::*;
-use steps::*;
 use download::*;
-use swap::*;
+pub use install::*;
 pub use notes::*;
-pub use versions::*;
+use steps::*;
+use swap::*;
 use system::*;
+pub use versions::*;
 
 /// Followed by a version: that release, as GitHub's API describes it.
-const RELEASE_TAGS: &str = "https://api.github.com/repos/codeallthethingz/harness-harness/releases/tags/v";
+const RELEASE_TAGS: &str =
+    "https://api.github.com/repos/codeallthethingz/harness-harness/releases/tags/v";
 /// The web page, not the API: it redirects to the latest release's tag and has no 60-an-hour limit.
 const LATEST_PAGE: &str = "https://github.com/codeallthethingz/harness-harness/releases/latest";
 const TAGS: &str = "https://github.com/codeallthethingz/harness-harness/releases/tag/";
-const RELEASES: &str = "https://api.github.com/repos/codeallthethingz/harness-harness/releases?per_page=30";
+const RELEASES: &str =
+    "https://api.github.com/repos/codeallthethingz/harness-harness/releases?per_page=30";
 /// shortcut: GitHub's largest page, so the About dialog lists only the 100 newest releases; page through once there are more.
-const ALL_RELEASES: &str = "https://api.github.com/repos/codeallthethingz/harness-harness/releases?per_page=100";
+const ALL_RELEASES: &str =
+    "https://api.github.com/repos/codeallthethingz/harness-harness/releases?per_page=100";
 /// The heading release.yml writes above each release's list of merged pull requests.
 const NOTES_HEADING: &str = "## What's new";
 const MAX_ITEMS: usize = 50;
@@ -76,12 +79,23 @@ pub enum State {
     /// Newer than the running version, not downloaded. `notes` lists what is new since the running version, newest
     /// first; `failed` is why the last click could not finish; `waiting` is why it could not start yet, which another
     /// click or the automatic update may get past.
-    Available { version: String, notes: Vec<Notes>, failed: Option<String>, waiting: Option<String> },
+    Available {
+        version: String,
+        notes: Vec<Notes>,
+        failed: Option<String>,
+        waiting: Option<String>,
+    },
     /// Downloading and installing, after a click on the upgrade button. `downloaded` of `size` bytes; `size` is None
     /// when GitHub does not list it.
-    Updating { version: String, downloaded: u64, size: Option<u64> },
+    Updating {
+        version: String,
+        downloaded: u64,
+        size: Option<u64>,
+    },
     /// Installed; quitting to open it.
-    Restarting { version: String },
+    Restarting {
+        version: String,
+    },
     Dev,
 }
 

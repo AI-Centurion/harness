@@ -1,15 +1,15 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use super::*;
 
-mod sidebar_state;
-mod read;
-mod save;
 mod checks;
 mod project_account;
+mod read;
+mod save;
+mod sidebar_state;
 
 fn memory_db() -> Connection {
     db::open(":memory:").unwrap()
@@ -28,7 +28,11 @@ fn setting(c: &Connection, key: &str) -> Option<String> {
 /// A new empty folder under the system's temporary folder.
 fn temp_dir(label: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("harness-settings-{label}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!(
+        "harness-settings-{label}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -79,11 +83,19 @@ impl Form {
             agent_mode: "terminal".into(),
             personas: personas::defaults(),
             newer_pending: vec![],
-            plugin_allowed: BTreeMap::from([("writer".to_string(), vec!["p@market".to_string()]), ("empty".to_string(), vec![])]),
+            plugin_allowed: BTreeMap::from([
+                ("writer".to_string(), vec!["p@market".to_string()]),
+                ("empty".to_string(), vec![]),
+            ]),
         }
     }
 
-    fn save_to(self, data: Result<PathBuf, String>, home: Result<PathBuf, String>, db: &Db) -> Result<(), String> {
+    fn save_to(
+        self,
+        data: Result<PathBuf, String>,
+        home: Result<PathBuf, String>,
+        db: &Db,
+    ) -> Result<(), String> {
         save_settings_in(
             data,
             home,

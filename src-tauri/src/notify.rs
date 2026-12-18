@@ -28,8 +28,15 @@ pub fn send(app: &AppHandle, title: &str, body: &str, open: serde_json::Value) {
 }
 
 fn mac(app: &AppHandle, title: &str, body: &str) {
-    let on = with_db(&app.state::<Db>(), |c| db::get_setting(c, MAC)).ok().flatten().as_deref() != Some("false");
-    let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+    let on = with_db(&app.state::<Db>(), |c| db::get_setting(c, MAC))
+        .ok()
+        .flatten()
+        .as_deref()
+        != Some("false");
+    let focused = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
     if on && !focused {
         let _ = app.notification().builder().title(title).body(body).show();
     }
@@ -73,7 +80,10 @@ fn starts_asking(old: Option<bool>, asking: bool) -> bool {
 /// `text` as one notification's body: control characters and runs of whitespace as one space, trimmed, at most 200
 /// characters (Unicode scalar values) with "…" when cut. "" when nothing is left.
 fn one_line(text: &str) -> String {
-    let spaced: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let spaced: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let flat = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= 200 {
         return flat;
@@ -83,13 +93,27 @@ fn one_line(text: &str) -> String {
 
 /// Compares each running queue worker and conversation (working, checks or talking, with a pane) with `seen` (by item
 /// id and pane: whether its screen showed a question or permission prompt) and returns what it saw now.
-fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashMap<(i64, String), bool> {
+fn check_sessions(
+    app: &AppHandle,
+    seen: &HashMap<(i64, String), bool>,
+) -> HashMap<(i64, String), bool> {
     let mut now = HashMap::new();
-    let (Ok(projects), Ok(items)) = (with_db(&app.state::<Db>(), |c| db::list_projects(c, false)), with_db(&app.state::<Db>(), db::all_queue_items)) else {
+    let (Ok(projects), Ok(items)) = (
+        with_db(&app.state::<Db>(), |c| db::list_projects(c, false)),
+        with_db(&app.state::<Db>(), db::all_queue_items),
+    ) else {
         return seen.clone();
     };
-    for item in items.iter().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
-        let (Some(pane), Some(p)) = (&item.worker_pane, projects.iter().find(|p| p.id == item.project_id)) else { continue };
+    for item in items
+        .iter()
+        .filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking"))
+    {
+        let (Some(pane), Some(p)) = (
+            &item.worker_pane,
+            projects.iter().find(|p| p.id == item.project_id),
+        ) else {
+            continue;
+        };
         let asking = if crate::agent::is_json(pane) {
             with_db(&app.state::<Db>(), |c| crate::agent::pending(c, pane)).map(|r| !r.is_empty())
         } else {
@@ -99,7 +123,12 @@ fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashM
         let key = (item.id, pane.clone());
         if starts_asking(seen.get(&key).copied(), asking) {
             let what = one_line(item.description.as_deref().unwrap_or(&item.text));
-            send(app, &p.name, &format!("Waiting for an answer: {what}"), serde_json::json!({ "project": p.id, "item": item.id }));
+            send(
+                app,
+                &p.name,
+                &format!("Waiting for an answer: {what}"),
+                serde_json::json!({ "project": p.id, "item": item.id }),
+            );
         }
         now.insert(key, asking);
     }
@@ -121,7 +150,9 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
     let mut repos: Vec<(String, &str, &db::Project)> = Vec::new();
     for p in &projects {
         for f in &p.project_contexts {
-            let Some(repo) = origin(&f.path).filter(|r| r.contains("github.com")) else { continue };
+            let Some(repo) = origin(&f.path).filter(|r| r.contains("github.com")) else {
+                continue;
+            };
             if !repos.iter().any(|r| r.0 == repo) {
                 repos.push((repo, f.path.as_str(), p));
             }
@@ -137,16 +168,37 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
                 let _ = crate::queue::mark_agent_projects_in(&app.state::<Db>(), folder, &mut prs);
                 let first = !seen.contains_key(repo);
                 let known = seen.entry(repo.clone()).or_default();
-                let trees = git::repo(Path::new(folder)).map(|r| r.worktrees).unwrap_or_default();
+                let trees = git::repo(Path::new(folder))
+                    .map(|r| r.worktrees)
+                    .unwrap_or_default();
                 // Read per repository, not per pass: the pass spreads over `PR_PASS`.
                 let items = with_db(&app.state::<Db>(), db::all_queue_items).unwrap_or_default();
-                let checked_out = |pr: &serde_json::Value| trees.iter().any(|w| w.branch.is_some() && w.branch.as_deref() == pr["headRefName"].as_str());
+                let checked_out = |pr: &serde_json::Value| {
+                    trees.iter().any(|w| {
+                        w.branch.is_some() && w.branch.as_deref() == pr["headRefName"].as_str()
+                    })
+                };
                 // A pull request a Harness agent opened belongs to that agent's project, which may not be the first to hold the repository.
-                let owner = |pr: &serde_json::Value| pr["agentProject"].as_str().and_then(|id| projects.iter().find(|p| p.id == id)).unwrap_or(*project);
-                for pr in prs.as_array().into_iter().flatten().filter(|pr| pr["involved"] == true || checked_out(pr)) {
-                    let Some(n) = pr["number"].as_u64() else { continue };
+                let owner = |pr: &serde_json::Value| {
+                    pr["agentProject"]
+                        .as_str()
+                        .and_then(|id| projects.iter().find(|p| p.id == id))
+                        .unwrap_or(*project)
+                };
+                for pr in prs
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|pr| pr["involved"] == true || checked_out(pr))
+                {
+                    let Some(n) = pr["number"].as_u64() else {
+                        continue;
+                    };
                     let project = owner(pr);
-                    let ready = crate::queue::ready_to_merge(pr, &crate::queue::busy_branches(&items, &project.id));
+                    let ready = crate::queue::ready_to_merge(
+                        pr,
+                        &crate::queue::busy_branches(&items, &project.id),
+                    );
                     let was = known.insert(n, ready);
                     // New since the app started: save its view now, so it opens at once when clicked.
                     if !first && was.is_none() {
@@ -175,7 +227,13 @@ fn pull_requests(folder: &str) -> Result<serde_json::Value, String> {
 
 /// The folder's `origin` remote URL; None when it is not a git repository or has no `origin`.
 fn origin(folder: &str) -> Option<String> {
-    let out = Command::new("git").args(["remote", "get-url", "origin"]).current_dir(folder).stdin(Stdio::null()).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let out = Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(folder)
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
-

@@ -11,7 +11,10 @@ pub(super) async fn page(State(s): State<Server>, uri: Uri) -> Response {
     if let Some((bytes, mime)) = dev_file(uri.path()) {
         return ([(CONTENT_TYPE, mime)], bytes).into_response();
     }
-    reply(StatusCode::NOT_FOUND, "No such page. In a development build, run `npm run build` so there is a page to serve.")
+    reply(
+        StatusCode::NOT_FOUND,
+        "No such page. In a development build, run `npm run build` so there is a page to serve.",
+    )
 }
 
 /// A development build embeds no UI (the window loads it from the Vite dev server), so it serves what
@@ -24,7 +27,9 @@ pub(super) fn dev_file(path: &str) -> Option<(Vec<u8>, String)> {
         p => p,
     };
     // The path comes from the network: canonicalize resolves `..` and symlinks, so anything outside dist/ fails here.
-    let file = std::fs::canonicalize(root.join(relative)).ok().filter(|f| f.starts_with(&root) && f.is_file())?;
+    let file = std::fs::canonicalize(root.join(relative))
+        .ok()
+        .filter(|f| f.starts_with(&root) && f.is_file())?;
     let bytes = std::fs::read(&file).ok()?;
     let mime = tauri::utils::mime_type::MimeType::parse(&bytes, &file.to_string_lossy());
     Some((bytes, mime))

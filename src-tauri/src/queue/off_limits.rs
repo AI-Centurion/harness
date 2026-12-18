@@ -3,7 +3,8 @@
 use super::*;
 
 /// The first message a worker restarted mid-work by `move_off_limits` gets.
-pub(super) const CONTINUE: &str = prompts::text(include_str!("../../../prompts/messages/continue.md"));
+pub(super) const CONTINUE: &str =
+    prompts::text(include_str!("../../../prompts/messages/continue.md"));
 
 /// Moves each running worker and conversation of a project on Automatic off an account at its switch threshold, to the
 /// one `accounts::pick` gives: restarts its Claude in the same pane, resuming the same session. Run every minute (main.rs
@@ -14,15 +15,31 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
     let now = crate::usage::now();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
     for item in with_db(&db, db::all_queue_items)? {
-        let (Some(pane), Some(session_id)) = (item.worker_pane.as_deref(), item.worker_session_id.as_deref()) else { continue };
-        let on_auto = projects.iter().any(|p| p.id == item.project_id && p.automatic);
+        let (Some(pane), Some(session_id)) = (
+            item.worker_pane.as_deref(),
+            item.worker_session_id.as_deref(),
+        ) else {
+            continue;
+        };
+        let on_auto = projects
+            .iter()
+            .any(|p| p.id == item.project_id && p.automatic);
         // A conversation's first seconds belong to `watch_start`.
-        let starting = STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id) || switching(item.id);
-        if !on_auto || starting || !matches!(item.state.as_str(), "working" | "checks" | "talking") {
+        let starting = STARTING_TALKS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&item.id)
+            || switching(item.id);
+        if !on_auto || starting || !matches!(item.state.as_str(), "working" | "checks" | "talking")
+        {
             continue;
         }
-        let Some(current) = pane_account(pane) else { continue };
-        let Some(next) = with_db(&db, |c| move_to(c, &current, now))? else { continue };
+        let Some(current) = pane_account(pane) else {
+            continue;
+        };
+        let Some(next) = with_db(&db, |c| move_to(c, &current, now))? else {
+            continue;
+        };
         match resume(app, &projects, &item, pane, session_id, &next, None) {
             // Moved: its stop at the limit is dealt with.
             Ok(()) => crate::usage::clear_stop(&usage, session_id),
@@ -35,7 +52,11 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
 /// The account the agent in `pane` (a tmux pane or a `json:` agent) runs on, the main login when none was given;
 /// None when its tmux pane is gone.
 pub(crate) fn pane_account(pane: &str) -> Option<String> {
-    let current = if crate::agent::is_json(pane) { crate::agent::account(pane) } else { tmux::account(&tmux::pane_session(pane)?) };
+    let current = if crate::agent::is_json(pane) {
+        crate::agent::account(pane)
+    } else {
+        tmux::account(&tmux::pane_session(pane)?)
+    };
     Some(current.unwrap_or_else(|| accounts::MAIN.into()))
 }
 
@@ -48,21 +69,38 @@ pub(crate) fn moves_off_limit(on_auto: bool, limited: bool, next_limited: bool) 
 /// Whether the agent in `pane`, of a project on Automatic when `on_auto`, is one `move_off_limits` moves (or is moving)
 /// off its switch threshold.
 pub(super) fn can_move(app: &AppHandle, on_auto: bool, pane: &str) -> bool {
-    let Some(current) = pane_account(pane).filter(|_| on_auto) else { return false };
-    with_db(&app.state::<Db>(), |c| move_to(c, &current, crate::usage::now())).is_ok_and(|next| next.is_some())
+    let Some(current) = pane_account(pane).filter(|_| on_auto) else {
+        return false;
+    };
+    with_db(&app.state::<Db>(), |c| {
+        move_to(c, &current, crate::usage::now())
+    })
+    .is_ok_and(|next| next.is_some())
 }
 
 /// The account Automatic would move an agent of a project on Automatic off `current` to at `now`: the one it picks,
 /// when `current` is at its switch threshold and that one is not.
 fn move_to(c: &rusqlite::Connection, current: &str, now: u64) -> Result<Option<String>, String> {
     let next = accounts::pick(c, Some(accounts::AUTO))?;
-    let moves = moves_off_limit(true, accounts::at_threshold(c, current, now)?, accounts::at_threshold(c, &next, now)?);
+    let moves = moves_off_limit(
+        true,
+        accounts::at_threshold(c, current, now)?,
+        accounts::at_threshold(c, &next, now)?,
+    );
     Ok(moves.then_some(next))
 }
 
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`
 /// agent. A worker cut off mid-work is told to go on; `note`, given only for an agent without a terminal, is said instead.
-pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem, pane: &str, session_id: &str, account: &str, note: Option<Option<&str>>) -> Result<(), String> {
+pub(super) fn resume(
+    app: &AppHandle,
+    projects: &[db::Project],
+    item: &QueueItem,
+    pane: &str,
+    session_id: &str,
+    account: &str,
+    note: Option<Option<&str>>,
+) -> Result<(), String> {
     let login = accounts::login(&app.state::<Db>(), account)?;
     let mut command = resume_command(app, item, session_id)?;
     // Only a worker cut off mid-work is told to go on; one waiting for its checks or for the user waits on.
@@ -76,7 +114,10 @@ pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem
         let session = tmux::pane_session(pane).ok_or("Its tmux pane is gone.")?;
         return tmux::restart(&session, pane, &login, &command);
     }
-    let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
+    let project = projects
+        .iter()
+        .find(|p| p.id == item.project_id)
+        .ok_or("This item's project no longer exists.")?;
     let first = note.unwrap_or(go_on.then_some(CONTINUE));
     crate::agent::stop(pane)?;
     with_db(&app.state::<Db>(), |c| crate::agent::reset(c, pane))?;
@@ -85,14 +126,42 @@ pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem
 }
 
 /// The `claude --resume` command that goes on with `item`'s session `session_id`, before any first message.
-pub(super) fn resume_command(app: &AppHandle, item: &QueueItem, session_id: &str) -> Result<String, String> {
+pub(super) fn resume_command(
+    app: &AppHandle,
+    item: &QueueItem,
+    session_id: &str,
+) -> Result<String, String> {
     let rules = data_dir(app)?.join(format!("worker-rules-{}.md", item.id));
     let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
-    let mut command = claude_command(app, session_id, &rules, item.persona.as_deref(), model, item.state == "talking")?.replacen("--session-id", "--resume", 1);
-    let own = item.merged_prs.iter().filter_map(|pr| pr.worktree.as_deref());
-    let trees: Vec<&str> = item.worktree.as_deref().into_iter().chain(own).filter(|w| !w.is_empty()).collect();
+    let mut command = claude_command(
+        app,
+        session_id,
+        &rules,
+        item.persona.as_deref(),
+        model,
+        item.state == "talking",
+    )?
+    .replacen("--session-id", "--resume", 1);
+    let own = item
+        .merged_prs
+        .iter()
+        .filter_map(|pr| pr.worktree.as_deref());
+    let trees: Vec<&str> = item
+        .worktree
+        .as_deref()
+        .into_iter()
+        .chain(own)
+        .filter(|w| !w.is_empty())
+        .collect();
     if !trees.is_empty() {
-        command += &format!(" --add-dir {}", trees.iter().map(|w| tmux::shell_quote(w)).collect::<Vec<_>>().join(" "));
+        command += &format!(
+            " --add-dir {}",
+            trees
+                .iter()
+                .map(|w| tmux::shell_quote(w))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
     }
     Ok(command)
 }
