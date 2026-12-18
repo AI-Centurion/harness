@@ -3,11 +3,14 @@ import { hhmm } from "../chat/format";
 import { type ChatProject } from "../chat/types";
 import { openLink } from "../util";
 import { channelName } from "./channelName";
+import { SignInAgain } from "./SignInAgain";
+import { SlackImages } from "./SlackImages";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
 
-// A Slack conversation, read only: where replies go, the projects the Slack triager picked, and the messages as plain
-// text (other people's words: no links, no pictures), each mention of the user marked. Claude sees none of it until the
+// A Slack conversation: where replies go, the projects the Slack triager picked, and the messages as plain text (other
+// people's words: no links) with their images, each mention of the user marked. A notice asks for a new sign-in while
+// the one saved lacks the permission to download images. Claude sees none of it until the
 // user brings Claude in; once in, a line marks where the messages Claude has not been given start. Open in Slack opens
 // the message's link in the browser, which hands it to the Slack app.
 export function SlackView({ thread, messages, projects }: { thread: SlackThread; messages: SlackMessage[]; projects: ChatProject[] }) {
@@ -16,6 +19,7 @@ export function SlackView({ thread, messages, projects }: { thread: SlackThread;
   const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
   return (
     <>
+      <SignInAgain />
       <p className="slack-about muted">
         Replies go to {thread.reply_to === "channel" ? `the channel, ${channelName(thread)}` : "the thread"}. {about(thread, projects)}{" "}
         <a href={thread.permalink} onClick={(e) => (e.preventDefault(), openLink(thread.permalink, true))}>
@@ -30,7 +34,8 @@ export function SlackView({ thread, messages, projects }: { thread: SlackThread;
               <div className="chat-meta">
                 <span className="chat-name">{m.name}</span> <time>{hhmm(slackTime(m.ts))}</time>
               </div>
-              <div className="chat-text slack-text">{m.text}</div>
+              {m.text && <div className="chat-text slack-text">{m.text}</div>}
+              <SlackImages thread={thread.id} files={m.files ?? []} />
             </li>
           </Fragment>
         ))}

@@ -18,6 +18,8 @@ pub struct Tokens {
     pub user_id: String,
     pub team_id: String,
     pub team: String,
+    /// The scopes Slack granted, comma-separated.
+    pub scope: String,
 }
 
 /// The user's name and the workspace's address, from `auth.test`.
@@ -63,6 +65,7 @@ pub fn tokens(v: &Value) -> Result<Tokens, String> {
         user_id: [&user["id"], &v["user_id"]].into_iter().map(text).find(|t| !t.is_empty()).unwrap_or_default(),
         team_id: text(&v["team"]["id"]),
         team: text(&v["team"]["name"]),
+        scope: text(&user["scope"]),
     })
 }
 
@@ -73,7 +76,7 @@ pub fn text(v: &Value) -> String {
 /// Posts `fields` to Slack's `method`, with `token` as the bearer when given; its answer, or what Slack said was wrong.
 pub fn call(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Result<Value, String> {
     let out = curl(&config(method, token, fields))?;
-    let v: Value = serde_json::from_str(&out).map_err(|_| format!("Slack's answer to {method} could not be read."))?;
+    let v: Value = serde_json::from_slice(&out).map_err(|_| format!("Slack's answer to {method} could not be read."))?;
     if v["ok"] != true {
         return Err(format!("Slack refused {method}: {}", v["error"].as_str().unwrap_or("no reason given")));
     }
@@ -93,11 +96,12 @@ pub fn config(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Str
 }
 
 /// A value in curl's config syntax: in double quotes, with backslashes, quotes and line breaks escaped.
-fn quote(s: &str) -> String {
+pub(super) fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r"))
 }
 
-fn curl(config: &str) -> Result<String, String> {
+/// Runs curl with `config` on its standard input; what it wrote out.
+pub(super) fn curl(config: &str) -> Result<Vec<u8>, String> {
     let mut child = Command::new("/usr/bin/curl")
         .args(["--config", "-"])
         .stdin(Stdio::piped())
@@ -112,5 +116,5 @@ fn curl(config: &str) -> Result<String, String> {
     if !out.status.success() {
         return Err("Could not reach Slack.".into());
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(out.stdout)
 }

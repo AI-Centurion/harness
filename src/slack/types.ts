@@ -23,5 +23,8 @@ export type SlackThread = {
   mentions: number;
 };
 
-// `mention`: the message calls on the user.
-export type SlackMessage = { ts: string; user: string; name: string; text: string; mention: boolean };
+// `mention`: the message calls on the user. `files`: the images attached to it.
+export type SlackMessage = { ts: string; user: string; name: string; text: string; mention: boolean; files: SlackFile[] };
+
+// An image attached to a Slack message; `slack_image` downloads it with the user's sign-in.
+export type SlackFile = { id: string; name: string; mimetype: string; url: string };

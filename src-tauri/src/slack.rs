@@ -8,7 +8,9 @@ mod agent_prompt;
 mod api;
 mod callback;
 mod channel;
+mod files;
 mod format;
+mod images;
 mod keychain;
 mod locked;
 mod message;
@@ -16,6 +18,7 @@ mod oauth;
 mod people;
 mod pkce;
 mod poll;
+mod post;
 mod read;
 mod search;
 mod store;
@@ -25,8 +28,10 @@ mod triage_prompt;
 mod voice;
 
 pub use agent::{bring_in as bring_in_claude, update as update_claude};
+pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
+pub use post::reply as post_reply;
 pub use store::{edit_voice, set_mentions, status, voice, Status, Voice};
 pub use voice::learn as learn_voice;
 
@@ -37,9 +42,13 @@ const CLIENT_ID: &str = "92743494643.12943569636338";
 const PORTS: [u16; 3] = [53682, 53683, 53684];
 
 /// The user scopes asked for: finding mentions and your messages (search), reading threads and the messages around a
-/// mention (history), telling channels from DMs (read), names and your user groups, and sending text and images as you.
+/// mention (history), telling channels from DMs (read), names and your user groups, downloading the images in messages
+/// (files:read), and sending text and images as you.
 const USER_SCOPES: &str = "search:read,channels:history,groups:history,im:history,mpim:history,channels:read,groups:read,\
-im:read,mpim:read,users:read,usergroups:read,chat:write,files:write";
+im:read,mpim:read,users:read,usergroups:read,chat:write,files:read,files:write";
+
+/// The scope a sign-in from before images needs, so the Slack tab asks for one more (store.rs `Status`).
+const NEWEST_SCOPE: &str = "files:read";
 
 #[cfg(test)]
 mod tests;

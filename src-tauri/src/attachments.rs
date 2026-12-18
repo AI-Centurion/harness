@@ -1,7 +1,8 @@
 //! Images added to a message, on the phone or at the Mac: each is saved here as a file, and the message carries the
 //! file's path, which Claude Code reads as an image. The bytes come from the network (remote.rs `attach`) or the
 //! window (`save_attachment` in main.rs); both end in `save`, which decides the type from the leading bytes and
-//! names the file itself, never from anything the sender says.
+//! names the file itself, never from anything the sender says. Images attached to Slack messages are kept the same
+//! way in a folder of their own, each named after Slack's file id (`cache_slack`).
 
 use std::fs::{DirBuilder, OpenOptions, Permissions};
 use std::io::Write;
@@ -39,16 +40,20 @@ fn extension(b: &[u8]) -> Option<&'static str> {
 
 /// Saves an image as `<uuid>.<extension>`, readable only by this user, and returns its absolute path.
 pub fn save(app: &AppHandle, bytes: &[u8]) -> Result<String, String> {
+    write(&dir(app)?, &uuid::Uuid::new_v4().to_string(), bytes)
+}
+
+/// Writes an image to `dir` as `<stem>.<extension>`, readable only by this user, and returns its absolute path.
+fn write(dir: &Path, stem: &str, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > MAX {
         return Err(TOO_LARGE.into());
     }
     let ext = extension(bytes).ok_or(NOT_IMAGE)?;
-    let dir = dir(app)?;
     let fail = |e: std::io::Error| format!("Could not save the image on the Mac: {e}");
-    DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(fail)?;
+    DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(fail)?;
     // `mode` applies only to a folder it creates.
-    std::fs::set_permissions(&dir, Permissions::from_mode(0o700)).map_err(fail)?;
-    let path = dir.join(format!("{}.{ext}", uuid::Uuid::new_v4()));
+    std::fs::set_permissions(dir, Permissions::from_mode(0o700)).map_err(fail)?;
+    let path = dir.join(format!("{stem}.{ext}"));
     let written = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).and_then(|mut f| f.write_all(bytes));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&path);
@@ -69,6 +74,37 @@ fn read_in(dir: &Path, name: &str) -> Result<String, String> {
         return Err("Not a saved image's name.".into());
     }
     data_url(&std::fs::read(dir.join(name)).map_err(|_| GONE.to_string())?)
+}
+
+/// The image attached to a Slack message whose file id is `id`, from the cache, after `download` has fetched it when it
+/// is not there yet; its absolute path, which the Slack Claude reads, and its bytes.
+pub fn cache_slack(app: &AppHandle, id: &str, download: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<(String, Vec<u8>), String> {
+    cache_in(&slack_dir(app)?, id, download)
+}
+
+fn slack_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::commands::settings::data_dir(app)?.join("slack-images"))
+}
+
+/// `cache_slack` with the cache folder given.
+fn cache_in(dir: &Path, id: &str, download: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<(String, Vec<u8>), String> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("Not a Slack file id.".into());
+    }
+    let cached = || ["png", "jpg", "gif", "webp"].iter().map(|e| dir.join(format!("{id}.{e}"))).find(|p| p.is_file());
+    if let Some(path) = cached() {
+        let bytes = std::fs::read(&path).map_err(|_| GONE)?;
+        return Ok((path.to_string_lossy().into_owned(), bytes));
+    }
+    let bytes = download()?;
+    // Another download of the same image may have written it first.
+    let path = write(dir, id, &bytes).or_else(|e| cached().map(|p| p.to_string_lossy().into_owned()).ok_or(e))?;
+    Ok((path, bytes))
+}
+
+/// An image's bytes as a `data:` URL, for the Slack tab.
+pub fn image_url(bytes: &[u8]) -> Result<String, String> {
+    data_url(bytes)
 }
 
 const GONE: &str = "This image is no longer on the Mac.";
@@ -138,10 +174,21 @@ pub fn is_saved(app: &AppHandle, path: &str) -> bool {
     dir(app).is_ok_and(|d| p.parent() == Some(d.as_path()) && p.is_file())
 }
 
-/// Deletes saved images older than `KEEP`, except those a queue item holds; best effort.
+/// Deletes saved images older than `KEEP`, except those a queue item holds, and Slack images older than `KEEP`, which
+/// Slack still has; best effort.
 pub fn clean(app: &AppHandle) {
     let Ok(keep) = crate::with_db(&app.state::<crate::Db>(), crate::db::queue_images) else { return };
-    let Ok(entries) = dir(app).and_then(|d| std::fs::read_dir(d).map_err(|e| e.to_string())) else { return };
+    if let Ok(d) = dir(app) {
+        remove_old(&d, &keep);
+    }
+    if let Ok(d) = slack_dir(app) {
+        remove_old(&d, &[]);
+    }
+}
+
+/// Deletes the files in `dir` older than `KEEP`, except those in `keep`.
+fn remove_old(dir: &Path, keep: &[String]) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
     let old = |m: std::fs::Metadata| m.is_file() && m.modified().is_ok_and(|t| SystemTime::now().duration_since(t).is_ok_and(|age| age > KEEP));
     for entry in entries.flatten() {
         if entry.metadata().is_ok_and(old) && !keep.iter().any(|k| Path::new(k) == entry.path()) {
@@ -209,6 +256,25 @@ mod tests {
         std::fs::write(images.join("1.png"), b"\x89PNG\r\n\x1a\n").unwrap();
         let path = images.join("1.png").to_string_lossy().into_owned();
         (tmp, path)
+    }
+
+    #[test]
+    fn cache_in_downloads_a_slack_image_once_then_reads_it_from_the_folder() {
+        let dir = scratch().join("slack-images");
+        let (path, bytes) = cache_in(&dir, "F123", || Ok(b"GIF89a".to_vec())).unwrap();
+        assert_eq!((path.as_str(), bytes.as_slice()), (dir.join("F123.gif").to_str().unwrap(), &b"GIF89a"[..]));
+        let again = cache_in(&dir, "F123", || panic!("downloaded twice")).unwrap();
+        assert_eq!(again, (path, bytes));
+    }
+
+    #[test]
+    fn cache_in_refuses_an_id_that_could_leave_the_folder_and_a_download_that_is_not_an_image() {
+        let dir = scratch();
+        for id in ["", "../F1", "F1/x", "F 1"] {
+            assert_eq!(cache_in(&dir, id, || Ok(b"GIF89a".to_vec())).unwrap_err(), "Not a Slack file id.", "{id:?}");
+        }
+        assert_eq!(cache_in(&dir, "F2", || Ok(b"<html>sign in</html>".to_vec())).unwrap_err(), NOT_IMAGE);
+        assert_eq!(cache_in(&dir, "F3", || Err("Could not reach Slack.".into())).unwrap_err(), "Could not reach Slack.");
     }
 
     #[test]

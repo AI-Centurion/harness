@@ -3,8 +3,10 @@ import { invoke, isRemote } from "../transport";
 import { SlackVoiceSection } from "./SlackVoice";
 
 // The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
-type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number };
-export type SlackStatus = { workspace: Workspace | null; mentions: boolean };
+// `scopes`: what Slack granted, comma-separated.
+type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes: string };
+// `needs_sign_in`: the sign-in is from before Harness read images, so it lacks their permission.
+export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_sign_in: boolean };
 
 // The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, and the guide
 // to the user's voice. Signing in and out and the box work on the Mac only; the phone shows the state.

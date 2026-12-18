@@ -147,19 +147,25 @@ const attachmentImages = new Map<string, Promise<string>>();
 // One image sent with a message (a `splitImages` entry), read back from the Mac: a file name from the attachments folder
 // (src-tauri/src/attachments.rs `read`), or a path in Claude Code's temporary folder (`read_claude_image`).
 function AttachmentImage({ source }: { source: string }) {
+  const load = () => (source.startsWith("/") ? invoke<string>("read_claude_image", { path: source }) : invoke<string>("read_attachment", { name: source }));
+  return <LoadedImage cacheKey={source} load={load} alt="Sent image" />;
+}
+
+// An image whose data: URL `load` fetches once for `cacheKey`, shown in the chat's image style, or why it is not shown.
+function LoadedImage({ cacheKey, load, alt }: { cacheKey: string; load: () => Promise<string>; alt: string }) {
   const [shown, setShown] = useState<{ url?: string; error?: string }>({});
   useEffect(() => {
-    let image = attachmentImages.get(source);
+    let image = attachmentImages.get(cacheKey);
     if (!image) {
-      image = source.startsWith("/") ? invoke<string>("read_claude_image", { path: source }) : invoke<string>("read_attachment", { name: source });
-      image.catch(() => attachmentImages.delete(source));
-      attachmentImages.set(source, image);
+      image = load();
+      image.catch(() => attachmentImages.delete(cacheKey));
+      attachmentImages.set(cacheKey, image);
     }
     let live = true;
     image.then((url) => live && setShown({ url }), (e) => live && setShown({ error: String(e) }));
     return () => void (live = false);
-  }, [source]);
-  if (shown.url) return <ZoomImage className="log-image" src={shown.url} alt="Sent image" />;
+  }, [cacheKey]);
+  if (shown.url) return <ZoomImage className="log-image" src={shown.url} alt={alt} />;
   return <span className="muted">{shown.error ? `Image not shown: ${shown.error}` : "Image"}</span>;
 }
 
@@ -222,4 +228,4 @@ function CopyBox({ text, children }: { text?: string | null; children: ReactNode
   );
 }
 
-export { AttachmentImage, CopyBox, highlight, lowlight, Markdown, RepoImage, repoImagePath, splitImages };
+export { AttachmentImage, CopyBox, highlight, LoadedImage, lowlight, Markdown, RepoImage, repoImagePath, splitImages };

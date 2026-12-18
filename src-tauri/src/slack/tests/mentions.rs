@@ -105,6 +105,19 @@ fn a_kept_message_is_readable_and_marks_a_mention() {
 }
 
 #[test]
+fn a_kept_message_keeps_its_images_and_one_with_only_an_image_is_kept() {
+    let files = json!([
+        { "id": "F1", "name": "chart.png", "mimetype": "image/png", "url_private": "https://files.slack.com/files-pri/T1-F1/chart.png" },
+        { "id": "F2", "name": "notes.pdf", "mimetype": "application/pdf", "url_private": "https://files.slack.com/files-pri/T1-F2/notes.pdf" },
+        { "id": "F3", "mode": "hidden_by_limit" },
+    ]);
+    let m = kept(&json!({ "ts": "1.8", "user": "U2", "text": "", "files": files }), &mut names, &me(), false).unwrap();
+    assert_eq!(m.files.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.mimetype.as_str())).collect::<Vec<_>>(), [("F1", "chart.png", "image/png")]);
+    assert_eq!(m.files[0].url, "https://files.slack.com/files-pri/T1-F1/chart.png");
+    assert!(kept(&json!({ "ts": "1.9", "user": "U2", "text": "", "files": [files[1]] }), &mut names, &me(), false).is_none());
+}
+
+#[test]
 fn my_groups_are_those_that_list_me() {
     let v = json!({ "usergroups": [{ "id": "S1", "users": ["U1", "U2"] }, { "id": "S2", "users": ["U2"] }, { "id": "S3" }] });
     assert_eq!(member_of(&v, "U1"), ["S1"]);

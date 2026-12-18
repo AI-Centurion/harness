@@ -1,12 +1,20 @@
 // The Slack commands: busy-queue starts signed in to a workspace with two open Slack conversations, the other scenarios
-// signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
+// signed out with none. Its sign-in is from before Harness read images, so the tab asks for a new one; the message
+// images show from fixtures either way. A posted reply is kept in `posted`. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
 // at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
 // its Claude, which has then seen every message.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
 
-export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0 };
+export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0, scopes: "search:read,chat:write,files:read,files:write" };
+const OLD_WORKSPACE = { ...SLACK_WORKSPACE, scopes: "" };
+
+// A chart of invoices sent per hour, the double run at 02:00 standing out, as Slack would send a screenshot.
+const CHART = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160"><rect width="320" height="160" fill="#f4f4f5"/><g fill="#6366f1"><rect x="30" y="110" width="30" height="30"/><rect x="80" y="30" width="30" height="110" fill="#ef4444"/><rect x="130" y="105" width="30" height="35"/><rect x="180" y="112" width="30" height="28"/><rect x="230" y="108" width="30" height="32"/></g><text x="20" y="24" font-family="sans-serif" font-size="14" fill="#27272a">Invoices sent per hour</text></svg>`,
+)}`;
+const CHART_FILE = { id: "F0CHART", name: "invoices-per-hour.png", mimetype: "image/png", url: "https://files.slack.com/files-pri/T0ACME-F0CHART/invoices-per-hour.png" };
 
 const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, mention_only: false, mentions: 1, ...over });
 
@@ -20,11 +28,12 @@ export const SLACK_THREADS: SlackThread[] = [
 
 const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
   1: [
-    { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices for December went out twice for some customers.", mention: false },
-    { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check the billing retry job?\nIt ran at 02:00 and again at 02:05.", mention: true },
-    { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list: https://acme.example/invoices", mention: false },
+    { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices for December went out twice for some customers.", mention: false, files: [] },
+    { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check the billing retry job?\nIt ran at 02:00 and again at 02:05.", mention: true, files: [] },
+    { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list: https://acme.example/invoices", mention: false, files: [] },
+    { ts: "1765900180.000400", user: "U1", name: "ann", text: "", mention: false, files: [CHART_FILE] },
   ],
-  2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist?", mention: true }],
+  2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist?", mention: true, files: [] }],
 };
 
 const LEARNED_VOICE: SlackVoice = {
@@ -42,12 +51,14 @@ export function slackAnswers(signedIn: boolean) {
     threads = threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
     return threads.find((t) => t.id === id);
   };
-  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true } : { workspace: null, mentions: false };
+  const signedOut: SlackStatus = { workspace: null, mentions: false, needs_sign_in: false };
+  let status: SlackStatus = signedIn ? { workspace: OLD_WORKSPACE, mentions: true, needs_sign_in: true } : signedOut;
+  const posted: unknown[] = [];
   return {
     slack_status: () => status,
-    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true }),
+    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true, needs_sign_in: false }),
     slack_cancel_sign_in: () => null,
-    slack_sign_out: () => (status = { workspace: null, mentions: false }),
+    slack_sign_out: () => (status = signedOut),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
@@ -58,6 +69,8 @@ export function slackAnswers(signedIn: boolean) {
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
     bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
     update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
+    slack_image: (a: Record<string, unknown>) => (a.file === CHART_FILE.id ? CHART : Promise.reject(`No image ${a.file}.`)),
+    slack_post_reply: (a: Record<string, unknown>) => void posted.push(a),
     set_slack_projects: (a: Record<string, unknown>) => ((threads = threads.map((t) => (t.id === a.id ? { ...t, projects: a.projects as string[] } : t))), find(a)),
   };
 }

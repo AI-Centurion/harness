@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { LogView } from "../log";
 import { transcriptLog, backend, settle, logOf } from "./log.helpers";
@@ -55,4 +55,21 @@ test("a named agent's replies show its name; an unnamed agent's show none", asyn
   await logOf([reply]);
   expect(document.querySelector(".log-text")!.textContent).toBe("Done.");
   expect(document.querySelector(".log-text .log-from")).toBeNull();
+});
+
+test("a Slack conversation's Claude has Post to Slack under each reply, which posts it there; other conversations have none", async () => {
+  const reply = { key: "r", time: null, kind: "text", text: "Fixed: the retry job ran twice." };
+  const thread = { id: 1, agent_item: 117, reply_to: "thread" };
+  const posted: unknown[] = [];
+  localStorage.setItem("trail:log:s1", "false");
+  backend({ transcript_log: transcriptLog(() => [reply]), slack_threads: () => [thread], slack_post_reply: (a: unknown) => void posted.push(a) });
+  const agent = { name: "Slack: billing", agentName: "", working: false, pane: "%7" };
+  const page = render(<LogView sessionId="s1" transcript="s1" agent={agent} conversation itemId={117} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Post to Slack" }));
+  await screen.findByRole("button", { name: "Posted to Slack" });
+  expect(posted).toEqual([{ id: 1, text: "Fixed: the retry job ran twice.", images: [] }]);
+  page.unmount();
+  render(<LogView sessionId="s1" transcript="s1" agent={agent} conversation itemId={118} />);
+  await settle();
+  expect(screen.queryByRole("button", { name: "Post to Slack" })).toBeNull();
 });

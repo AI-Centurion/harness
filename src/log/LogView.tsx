@@ -6,6 +6,7 @@ import { CopyBox } from "../markdown";
 import { AskCard } from "../ask";
 import { AgentIcon, ConversationIcon } from "../icons";
 import { isReadOnly, useMe } from "../sharing";
+import { PostToSlack, useSlackThreadOf } from "../slack/PostToSlack";
 import { ReadOnlyNote } from "../readonly";
 import { MicButton, useDictation } from "../dictation";
 import { logKey, useShowPane } from "../chat";
@@ -62,6 +63,8 @@ export function LogView({
   const el = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const readOnly = isReadOnly(useMe());
+  // The Slack conversation this conversation is the Claude of: each of its replies gets a Post to Slack button.
+  const slackThread = useSlackThreadOf(conversation && !readOnly ? itemId : undefined);
   useShowPane(assistant && !transcript ? null : { kind: assistant ? "assistant" : "log", key: logKey(sessionId, transcript), name: agent.name, pane: agent.pane ?? null });
   const [text, setText] = useDraft(project, `log:${sessionId}`);
   const [sending, setSending] = useState(false);
@@ -456,6 +459,7 @@ export function LogView({
                     <CopyBox text={copy}>
                       {research && !assistant && !conversation && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
                     </CopyBox>
+                    {slackThread && e.kind === "text" && <PostToSlack thread={slackThread} text={e.text} />}
                   </div>
                 );
               })

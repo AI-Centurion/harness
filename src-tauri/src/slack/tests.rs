@@ -24,6 +24,7 @@ fn the_authorize_url_asks_for_user_scopes_with_s256() {
     let url = oauth::authorize_url("http://localhost:53682/slack", "st", "ch");
     assert!(url.starts_with("https://slack.com/oauth/v2/authorize?client_id=92743494643.12943569636338&user_scope=search%3Aread%2C"));
     assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53682%2Fslack&state=st&code_challenge=ch&code_challenge_method=S256"));
+    assert!(url.contains("%2Cchat%3Awrite%2Cfiles%3Aread%2Cfiles%3Awrite&redirect_uri="));
     assert!(!url.contains("&scope="));
 }
 
@@ -56,12 +57,12 @@ fn the_code_is_taken_only_with_this_sign_ins_state() {
 fn tokens_come_from_the_authed_user() {
     let v = json!({
         "ok": true,
-        "authed_user": { "id": "U1", "access_token": "xoxe.xoxp-1-a", "refresh_token": "xoxe-1-r", "expires_in": 43200 },
+        "authed_user": { "id": "U1", "access_token": "xoxe.xoxp-1-a", "refresh_token": "xoxe-1-r", "expires_in": 43200, "scope": "search:read,files:read" },
         "team": { "id": "T1", "name": "Acme" }
     });
     let t = api::tokens(&v).unwrap();
     assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expires_in), ("xoxe.xoxp-1-a", "xoxe-1-r", 43200));
-    assert_eq!((t.user_id.as_str(), t.team_id.as_str(), t.team.as_str()), ("U1", "T1", "Acme"));
+    assert_eq!((t.user_id.as_str(), t.team_id.as_str(), t.team.as_str(), t.scope.as_str()), ("U1", "T1", "Acme", "search:read,files:read"));
     assert!(api::tokens(&json!({ "ok": true, "authed_user": { "id": "U1" } })).is_err());
 }
 
@@ -75,18 +76,30 @@ fn the_curl_config_quotes_values_and_sends_the_token_as_a_header() {
 }
 
 fn workspace() -> Workspace {
-    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0 }
+    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0, scopes: "search:read,files:read,files:write".into() }
 }
 
 #[test]
 fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
     let c = crate::db::open(":memory:").unwrap();
-    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false });
+    let signed_out = store::Status { workspace: None, mentions: false, needs_sign_in: false };
+    assert_eq!(store::status(&c).unwrap(), signed_out);
     assert!(store::set_mentions(&c, true).is_err());
-    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true });
+    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true, needs_sign_in: false });
     store::set_mentions(&c, false).unwrap();
     assert!(!store::status(&c).unwrap().mentions);
-    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false });
+    assert_eq!(store::clear(&c).unwrap(), signed_out);
+}
+
+#[test]
+fn a_sign_in_without_files_read_or_saved_before_scopes_were_kept_needs_signing_in_again() {
+    let c = crate::db::open(":memory:").unwrap();
+    store::save(&c, &Workspace { scopes: "search:read,files:write".into(), ..workspace() }).unwrap();
+    assert!(store::status(&c).unwrap().needs_sign_in);
+    let old = r#"{"team_id":"T1","team":"Acme","url":"https://acme.slack.com/","user_id":"U1","user":"will","expires_at":0}"#;
+    crate::db::set_setting(&c, "slack_workspace", old).unwrap();
+    let status = store::status(&c).unwrap();
+    assert_eq!((status.workspace.map(|w| w.scopes), status.needs_sign_in), (Some(String::new()), true));
 }
 
 mod agent;

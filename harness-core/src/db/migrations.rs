@@ -429,4 +429,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // Whether the Slack triager found the projects from the message that mentions the user alone, so Bring in Claude
     // gives Claude only that message (src-tauri/src/slack/triage.rs). 0 for threads triaged before.
     "ALTER TABLE slack_threads ADD COLUMN mention_only INTEGER NOT NULL DEFAULT 0;",
+    // The images attached to each Slack message (db/slack_messages.rs `SlackFile`), as a JSON array. Messages saved
+    // before keep none.
+    "ALTER TABLE slack_messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
 ];

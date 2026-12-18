@@ -11,8 +11,8 @@ import { useSlackThreads } from "./useSlackThreads";
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
 
 const MESSAGES = [
-  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false },
-  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true },
+  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false, files: [] },
+  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true, files: [{ id: "F1", name: "chart.png", mimetype: "image/png", url: "https://files.slack.com/F1" }] },
 ];
 
 // The owner's chats in the mock back end, with sharing on or off.
@@ -26,7 +26,8 @@ const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, mess
 
 const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
-test("the Slack tabs come before the chats', and picking one shows its messages read only, with no send box", () => {
+test("the Slack tabs come before the chats', and picking one shows its messages and images, with a reply box in place of the chat's", async () => {
+  backend({ slack_image: () => "data:image/png;base64,iVBORw0KGgo=" });
   const slack = slackState({ current: BILLING_THREAD, messages: MESSAGES });
   chat(stub({ slack }));
   expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["billing", "DM with ann"]);
@@ -37,6 +38,9 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   expect(calls("open_url")).toEqual([{ url: BILLING_THREAD.permalink }]);
   expect(screen.getByText("@me can you check?").closest("li")?.getAttribute("data-mention")).toBe("true");
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLInputElement).placeholder).toBe("Reply in the thread");
+  expect((await screen.findByRole("img", { name: "chart.png" })).getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+  expect(calls("slack_image")).toEqual([{ id: 1, file: "F1" }]);
   fireEvent.click(tab("DM with ann"));
   expect(slack.pick).toHaveBeenCalledWith(2);
   fireEvent.click(button("End billing"));
@@ -102,7 +106,7 @@ test("the owner's Slack conversations are read, the first picked when asked, and
   backend(slackAnswers(true));
   const { result, rerender } = renderHook(({ showing }) => useSlackThreads(true, showing, true), { initialProps: { showing: false } });
   await waitFor(() => expect(result.current.current?.id).toBe(1));
-  await waitFor(() => expect(result.current.messages).toHaveLength(3));
+  await waitFor(() => expect(result.current.messages).toHaveLength(4));
   expect(calls("read_slack_thread")).toEqual([]);
   rerender({ showing: true });
   await waitFor(() => expect(calls("read_slack_thread")).toEqual([{ id: 1 }]));

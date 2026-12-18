@@ -1,12 +1,23 @@
 import { ConversationIcon } from "../icons";
 import { openAgent } from "../util";
+import { SlackReply } from "./SlackReply";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
 
-// The foot of a Slack tab, where the user hands the conversation to Claude: Bring in Claude starts it, once the triager
-// has found a project for it to work in; after that, Update with unseen messages gives it the ones under the unseen
-// line (greyed out while there are none), and Open Claude shows its conversation.
-export function SlackClaude({ thread, messages, busy, onBringIn, onUpdate }: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void }) {
+// The foot of a Slack tab: the reply box, and the buttons that hand the conversation to Claude.
+export function SlackClaude(props: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void }) {
+  return (
+    <>
+      <SlackReply thread={props.thread} />
+      <ClaudeButtons {...props} />
+    </>
+  );
+}
+
+// Bring in Claude starts it, once the triager has found a project for it to work in; after that, Update with unseen
+// messages gives it the ones under the unseen line (greyed out while there are none), and Open Claude shows its
+// conversation.
+function ClaudeButtons({ thread, messages, busy, onBringIn, onUpdate }: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void }) {
   if (thread.agent_item === null) {
     const ready = thread.triaged && thread.projects.length > 0;
     return (

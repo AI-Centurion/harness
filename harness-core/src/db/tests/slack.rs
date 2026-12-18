@@ -5,7 +5,7 @@ fn new(conn: &Connection, channel: &str, ts: &str) -> i64 {
 }
 
 fn msg(ts: &str, mention: bool) -> SlackMessage {
-    SlackMessage { ts: ts.into(), user: "U1".into(), name: "Ann".into(), text: format!("at {ts}"), mention }
+    SlackMessage { ts: ts.into(), user: "U1".into(), name: "Ann".into(), text: format!("at {ts}"), mention, files: vec![] }
 }
 
 #[test]

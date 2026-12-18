@@ -1,4 +1,4 @@
-/* Slack conversations: the pinned row at the top of the sidebar, and a tab's read-only view in Collaborate. */
+/* Slack conversations: the pinned row at the top of the sidebar, and a tab's view in Collaborate with its reply box. */
 .slack-row {
   margin: 4px 0 6px;
   padding-bottom: 6px;
@@ -108,4 +108,38 @@
 /* A conversation's Claude, a step in under its conversation. */
 .slack-row-agent {
   padding-left: 44px;
+}
+
+/* Asks for a new sign-in while the saved one cannot download images. */
+.slack-sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 6px 12px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+/* The Claude buttons sit right under the reply box, with no second rule between them. */
+.slack-reply + .slack-claude,
+.slack-reply-error + .slack-claude {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.slack-reply-error {
+  margin: 0 12px 6px;
+}
+
+/* Under each of a Slack conversation's Claude replies in its log. */
+.post-to-slack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  font-size: 12px;
 }
