@@ -9,6 +9,6 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"], // e2e/ holds Playwright's browser tests
     setupFiles: ["src/test/setup.ts"],
-    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.ts"] },
+    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.{ts,tsx}"] },
   },
 });
