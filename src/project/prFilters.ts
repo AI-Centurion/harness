@@ -1,4 +1,4 @@
-import { type PrVisibility } from "../util";
+import { type PrVisibility, type PullRequest } from "../util";
 import { type FolderPr } from "./folderPr";
 import { formatBranchKey } from "./nestPrs";
 import { type FolderRepo } from "./types";
@@ -8,12 +8,22 @@ export const isCommentedOn = (commented: Record<string, number[] | string>, p: F
   return Array.isArray(c) && c.includes(p.number);
 };
 
-// Whether I am involved in a pull request: author, reviewer, commenter, branch checked out in a linked working tree,
-// or Dependabot's when the project's setting is on.
-export function makeRelevanceTest(repoList: FolderRepo[], commented: Record<string, number[] | string>, dependabotPrs: (cwd: string) => boolean) {
+// Whether a pull request concerns me in project `project` by its own fields: I reviewed it or was asked to, or I opened
+// it, unless a Harness agent of another project did (`agentProject`). A list from before `involved` counts every one.
+const isInvolvedIn = (p: PullRequest, project: string) => p.involved !== false && (!!p.reviewer || !p.agentProject || p.agentProject === project);
+
+// Whether a pull request is relevant in project `project`: involved (`isInvolvedIn`), Dependabot's when the
+// repository shows those, commented on, or its branch checked out in a working tree. The list and the count beside
+// the project's name both use it.
+export function isRelevantPr(p: PullRequest, project: string, { dependabot, commented, checkedOut }: { dependabot: boolean; commented: boolean; checkedOut: boolean }) {
+  return isInvolvedIn(p, project) || (dependabot && !!p.dependabot) || commented || checkedOut;
+}
+
+// `isRelevantPr` for the pull requests of `repoList`'s repositories, with the ones I commented on (`commented`).
+export function makeRelevanceTest(project: string, repoList: FolderRepo[], commented: Record<string, number[] | string>, dependabotPrs: (cwd: string) => boolean) {
   const trees = repoList.flatMap((r) => r.worktrees.map((w) => formatBranchKey(r.cwd, w.branch)));
   return (p: FolderPr) =>
-    p.involved !== false || (dependabotPrs(p.cwd) && !!p.dependabot) || isCommentedOn(commented, p) || trees.includes(formatBranchKey(p.cwd, p.headRefName));
+    isRelevantPr(p, project, { dependabot: dependabotPrs(p.cwd), commented: isCommentedOn(commented, p), checkedOut: trees.includes(formatBranchKey(p.cwd, p.headRefName)) });
 }
 
 // Per repository's `mode`: none of a "none" repository's pull requests, all of an "all" one's, and of a "relevant" one's
