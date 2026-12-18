@@ -1,7 +1,7 @@
 //! An item that owns a pull request in another project's copy of the same repository.
 
 use super::*;
-use crate::queue::repo_copies::{copies_of, owner_in_copies, Copy};
+use crate::queue::repo_copies::{copies_of, owner_in_copies, with_items, Copy};
 
 fn copy(project: &str, folder: &str, items: Vec<QueueItem>) -> Copy {
     Copy { project: project.into(), folder: folder.into(), items }
@@ -70,4 +70,25 @@ fn the_folders_own_copy_is_first_and_a_copy_of_another_repository_is_left_out() 
     assert_eq!(copies_of(&projects, &dlp), [(ids[1].clone(), dlp.clone()), (ids[0].clone(), demo.clone())]);
     assert_eq!(copies_of(&projects, &bare), [(ids[1].clone(), bare.clone())]);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn each_copy_gets_its_projects_items_and_the_folders_own_are_not_read_again() {
+    let (c, ids) = projects_db(&["Demo Publisher", "Auto DLP"]);
+    let theirs = add_item(&c, &ids[0], "queued");
+    add_item(&c, &ids[1], "queued");
+    // The folder's own project passes its items in; the one in its database is not read.
+    let own = [item(9, &ids[1], "working")];
+    let copies = [(ids[1].clone(), "/dlp/demos".to_string()), (ids[0].clone(), "/demo/demos".to_string())];
+    let found = with_items(&c, &copies, &ids[1], &own).unwrap();
+    let seen: Vec<_> = found.iter().map(|k| (k.project.as_str(), k.folder.as_str(), k.items.iter().map(|i| i.id).collect::<Vec<_>>())).collect();
+    assert_eq!(seen, [(ids[1].as_str(), "/dlp/demos", vec![9]), (ids[0].as_str(), "/demo/demos", vec![theirs])]);
+}
+
+#[test]
+fn a_failed_read_of_another_projects_items_is_an_error() {
+    let (c, ids) = projects_db(&["Demo Publisher", "Auto DLP"]);
+    c.execute_batch("DROP TABLE queue_items").unwrap();
+    let copies = [(ids[1].clone(), "/dlp/demos".to_string()), (ids[0].clone(), "/demo/demos".to_string())];
+    assert!(with_items(&c, &copies, &ids[1], &[]).is_err());
 }
