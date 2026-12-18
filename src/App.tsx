@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { invoke, isRemote, shown } from "./transport";
-import { collapsedError, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
+import { collapsedError, focusMessageBox, type Persona, type Project, type PullRequest, QUEUE_BREAKS, type QueueItem, readView, type Row, type Session, type SetupCheck, SIDEBAR_BREAKS, subscribeCollapsed, usePhone, useRefocus, type View, workPersonas } from "./util";
 import { type Settings } from "./settings";
 import { ArchiveItemDialog, DeleteItemDialog, NewItemDialog } from "./queue";
 import { type ContextProgress, type ContextTab, type ContextToAdd, DevicePrompt } from "./dialogs";
@@ -25,6 +25,7 @@ import { QueuePane } from "./app/QueuePane";
 import { FindBar } from "./app/FindBar";
 import { PRODUCTION_QUALITY_KEY, readIds, readSelection, SELECTION_KEY } from "./app/storedSelection";
 import { accountChange, patchProject } from "./app/projectChange";
+import { pickSoleTarget } from "./waiting";
 
 export default function App() {
   // The projects as last loaded; `projects` shows them with the changes of the project commands still running.
@@ -419,6 +420,32 @@ export default function App() {
     setView(null);
     restoreView(id);
   };
+  // Selecting another project replaces the old one's page, brief and terminal with its own last view, or opens the one
+  // question, PR or brief waiting in it.
+  const selectProject = (p: Project) => {
+    if (p.id === selectedId) return;
+    const target = pickSoleTarget(waitingTargets(p), [...unread(p)]);
+    setSelectedId(p.id);
+    if (target === null) {
+      setView(null);
+      restoreView(p.id);
+      closeNav();
+      return;
+    }
+    // Not the project's last view: a restore still loading would replace the target.
+    viewLoading.current = null;
+    if (typeof target === "number") {
+      // The selection change closes the brief unless it is the next one.
+      briefNext.current = target;
+      setBriefId(target);
+      setShowBrief(false);
+      setView(null);
+    } else {
+      setView(target);
+      if (target.pr === undefined) focusMessageBox();
+    }
+    closeNav();
+  };
   // The owner's pane keeps to the chat only while it shows; a guest reads only the chat's projects, minimised or not.
   useChatSwitch({ chat: shared.chatsOn && !shared.slack.current && (guest || shared.showing) ? shared.current : null, chats: shared.list.chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
   const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
@@ -490,7 +517,7 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} slack={{ threads: shared.slack.threads, current: shared.showing ? shared.slack.current : null, open: shared.openSlack }} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
+      {!guest && <Sidebar chatFocus={shared.focus} slack={{ threads: shared.slack.threads, current: shared.showing ? shared.slack.current : null, open: shared.openSlack }} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
@@ -546,8 +573,8 @@ export default function App() {
             return { actions: questions + prs, unread: unread(p).size };
           }}
           onPick={(id) => {
-            openChatProject(id);
-            if (phone) closeNav();
+            const p = active.find((p) => p.id === id);
+            if (p) selectProject(p);
           }}
           onClose={() => setSwitcherOpen(false)}
         />
