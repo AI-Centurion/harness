@@ -108,7 +108,8 @@ fn check_sessions(app: &AppHandle, seen: &HashMap<(i64, String), bool>) -> HashM
 
 /// One pass, taking `PR_PASS`: compares each pull request in each project context's GitHub repository that is marked
 /// `involved` or has its branch checked out in a linked working tree (as the page's count) with `seen` (by `origin`
-/// URL, then number: whether it was ready to merge), records the new state there, and notifies when it became ready. A
+/// URL, then number: whether it was ready to merge), records the new state there, and notifies when it became ready,
+/// under the project whose agent opened it (`agentProject`), else the first project that holds the repository. A
 /// repository missing from `seen` has not been read yet. Each repository is read once, the reads spread across the
 /// pass. A repository whose list cannot be read keeps its old entries; when GitHub reports its rate limit, the rest of
 /// the pass reads nothing.
@@ -132,17 +133,20 @@ fn check_pull_requests(app: &AppHandle, seen: &mut HashMap<String, HashMap<u64, 
             // git.rs's sentence while GitHub's limit for this login is used up.
             Err(e) if e.contains("hourly limit") => break,
             Err(_) => {}
-            Ok(prs) => {
+            Ok(mut prs) => {
+                let _ = crate::queue::mark_agent_projects_in(&app.state::<Db>(), folder, &mut prs);
                 let first = !seen.contains_key(repo);
                 let known = seen.entry(repo.clone()).or_default();
                 let trees = git::repo(Path::new(folder)).map(|r| r.worktrees).unwrap_or_default();
                 // Read per repository, not per pass: the pass spreads over `PR_PASS`.
                 let items = with_db(&app.state::<Db>(), db::all_queue_items).unwrap_or_default();
-                let busy = crate::queue::busy_branches(&items, &project.id);
                 let checked_out = |pr: &serde_json::Value| trees.iter().any(|w| w.branch.is_some() && w.branch.as_deref() == pr["headRefName"].as_str());
+                // A pull request a Harness agent opened belongs to that agent's project, which may not be the first to hold the repository.
+                let owner = |pr: &serde_json::Value| pr["agentProject"].as_str().and_then(|id| projects.iter().find(|p| p.id == id)).unwrap_or(*project);
                 for pr in prs.as_array().into_iter().flatten().filter(|pr| pr["involved"] == true || checked_out(pr)) {
                     let Some(n) = pr["number"].as_u64() else { continue };
-                    let ready = crate::queue::ready_to_merge(pr, &busy);
+                    let project = owner(pr);
+                    let ready = crate::queue::ready_to_merge(pr, &crate::queue::busy_branches(&items, &project.id));
                     let was = known.insert(n, ready);
                     // New since the app started: save its view now, so it opens at once when clicked.
                     if !first && was.is_none() {

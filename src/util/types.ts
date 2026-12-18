@@ -136,6 +136,9 @@ export type PullRequest = {
   involved?: boolean;
   // Whether Dependabot opened it; missing from lists stored by an older version of the app.
   dependabot?: boolean;
+  // The id of the project whose Harness agent opened it; missing when none did. Agents open pull requests under my
+  // login, so `mine` alone cannot tell them from those I opened.
+  agentProject?: string;
   // Whether a review is asked of me or I have reviewed it; missing like `involved`, then no icon shows.
   reviewer?: boolean;
   // Whether a review is asked of someone but me and not given yet; missing from older lists.

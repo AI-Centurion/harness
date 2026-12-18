@@ -76,7 +76,7 @@ export function SessionPanel(props: SessionPanelProps) {
   // GraphQL budget, and that list already polls every 5 s.
   const [commented] = usePolls<number[]>("commented_pull_requests", cwds, open, 60000);
   // Also in a repository that shows all, a relevant pull request's title wraps instead of being cut off.
-  const relevant = makeRelevanceTest(repoList, commented, props.dependabotPrs);
+  const relevant = makeRelevanceTest(project, repoList, commented, props.dependabotPrs);
   relevantRef.current = relevant;
   const verdicts = useVerdicts();
   useEffect(() => repoList.forEach((r) => setWorktrees(r.cwd, r.worktrees)), [repos]);

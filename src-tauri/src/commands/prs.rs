@@ -61,12 +61,14 @@ pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serd
 }
 
 /// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
-/// hold `cwd`. `prs` is a copy of git.rs's cached list, so the cache never keeps a mark that the queue has since changed.
+/// hold `cwd`, and `agentProject` on those a Harness agent opened (queue.rs `mark_agent_projects`). `prs` is a copy of
+/// git.rs's cached list, so the cache never keeps a mark that the queue has since changed.
 fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
     let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
     queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
+    queue::mark_agent_projects_in(db, cwd, &mut prs)?;
     Ok(prs)
 }
 
