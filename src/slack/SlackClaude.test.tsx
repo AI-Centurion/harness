@@ -8,9 +8,9 @@ import { useSlackThreads } from "./useSlackThreads";
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
 
 const MESSAGES = [
-  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false },
-  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true },
-  { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list.", mention: false },
+  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false, files: [] },
+  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true, files: [] },
+  { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list.", mention: false, files: [] },
 ];
 
 function show(over: Partial<typeof BILLING_THREAD>) {
@@ -77,7 +77,7 @@ test("bringing Claude in and updating it ask the Mac, then read the conversation
   removeEventListener(AGENT_LINK_EVENT, opened);
   expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ item: 117, project: "api" });
   await waitFor(() => expect(result.current.current?.agent_item).toBe(117));
-  expect(result.current.current?.seen_ts).toBe("1765900120.000300");
+  expect(result.current.current?.seen_ts).toBe("1765900180.000400");
   await act(() => result.current.update(1));
   expect(calls("bring_claude_into_slack_thread")).toEqual([{ id: 1 }]);
   expect(calls("update_slack_claude")).toEqual([{ id: 1 }]);
