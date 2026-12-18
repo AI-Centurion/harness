@@ -2,6 +2,7 @@
 // address of /mock.html: busy-queue (the default), empty, offline, or guest: busy-queue as someone invited to two of its chats.
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
+import { SLACK_CLAUDE_LOG } from "./slack";
 import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
@@ -163,7 +164,7 @@ const sessions: Session[] = [
 ];
 
 const closedPerHour = [0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 4, ...Array<number>(12).fill(0)];
-const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog };
+const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog, "sid-invoice-rounding": SLACK_CLAUDE_LOG };
 
 const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS), closedPerHour };
 const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME), closedPerHour: Array<number>(24).fill(0) };

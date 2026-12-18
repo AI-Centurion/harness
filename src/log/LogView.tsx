@@ -454,10 +454,11 @@ export function LogView({
                   : e.kind === "tool" ? `${toolName(e.name)} ${e.arg}`
                   : e.kind === "answered" ? e.questions.map((q) => `${q.question}\n${q.answer}`).join("\n\n")
                   : e.text;
+                // A reply of Claude's gets Send to Slack in a Slack thread's log; one with code blocks gets it on each block instead.
                 return (
                   <div key={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
-                    <CopyBox text={copy} sendable={e.kind === "text"}>
+                    <CopyBox text={copy} sendable={e.kind === "text" && !e.text.includes("```")}>
                       {research && !assistant && !conversation && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
                     </CopyBox>
                   </div>

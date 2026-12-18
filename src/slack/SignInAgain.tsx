@@ -4,9 +4,10 @@ import { type SlackStatus } from "../settings/SlackSettings";
 
 // Shown while the Slack token was granted without chat:write (a sign-in from before Send to Slack asked for it), with
 // the button that signs in again; signing in works on the Mac only.
-export function SignInAgain({ waiting, signIn }: { waiting: boolean; signIn: () => void }) {
+// `place`: an extra class for where it shows.
+export function SignInAgain({ waiting, signIn, place = "" }: { waiting: boolean; signIn: () => void; place?: string }) {
   return (
-    <div className="settings-row slack-sign-in-again">
+    <div className={`settings-row slack-sign-in-again ${place}`}>
       <span>Sign in to Slack again so Send to Slack can post as you.</span>
       {!isRemote && (
         <button className="primary" disabled={waiting} onClick={signIn}>
@@ -32,7 +33,7 @@ export function SignInAgainNotice() {
   }
   return (
     <>
-      <SignInAgain waiting={waiting} signIn={signIn} />
+      <SignInAgain waiting={waiting} signIn={signIn} place="slack-claude-notice" />
       {error && <p className="error">{error}</p>}
     </>
   );
