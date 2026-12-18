@@ -24,9 +24,11 @@ fn names_group(text: &str, group: &str) -> bool {
 }
 
 /// The messages of a `conversations.replies` or `conversations.history` answer that carry text, as Harness keeps them.
-/// In a direct message every message from someone else calls on the user.
+/// In a direct message every message from someone else calls on the user. Senders' names come with the messages first,
+/// so a mention of someone who wrote in the conversation reads by name even when `users.info` does not know them.
 pub fn from_answer(v: &Value, token: &str, me: &Me, direct: bool) -> Vec<SlackMessage> {
     let messages = v["messages"].as_array().map(Vec::as_slice).unwrap_or_default();
+    messages.iter().for_each(people::learn);
     messages.iter().filter_map(|m| kept(m, &mut |user| people::name(token, user), me, direct)).collect()
 }
 
