@@ -229,6 +229,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("save_attachment", Read),
     ("read_claude_image", Read),
     ("read_file", Read),
+    ("file_github_url", Read),
     ("read_markdown", Read),
     ("release_history", Read),
     ("repo_folder", Read),

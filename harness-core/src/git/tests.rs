@@ -18,6 +18,7 @@ mod pr_files;
 mod branch_diff;
 mod pr_diff;
 mod merged_changes;
+mod github_blob;
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")

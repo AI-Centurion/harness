@@ -133,6 +133,19 @@ pub(crate) async fn read_file(db: State<'_, Db>, id: String, path: String) -> Re
     tauri::async_runtime::spawn_blocking(move || files::read_inside(Path::new(&path), &with_worktrees(contexts))).await.map_err(|e| e.to_string())?
 }
 
+/// The GitHub page of a file the file viewer shows, if it is inside one of the project's folders or their working trees
+/// and its repository's `origin` is on GitHub; None otherwise.
+#[tauri::command]
+pub(crate) async fn file_github_url(db: State<'_, Db>, id: String, path: String) -> Result<Option<String>, String> {
+    let contexts = project_contexts(&db, &id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let real = files::inside(Path::new(&path), &with_worktrees(contexts))?;
+        Ok(git::github_blob_url(&real))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// False if the file was already added. Only a file inside one of the project's folders can be added.
 #[tauri::command(async)]
 pub(crate) fn add_important_file(db: State<Db>, id: String, path: String) -> Result<bool, String> {
