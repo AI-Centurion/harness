@@ -1,0 +1,90 @@
+use std::collections::HashMap;
+
+use serde_json::json;
+
+use super::store::{self, Workspace};
+use super::{api, callback, oauth, pkce};
+
+#[test]
+fn the_challenge_is_the_rfc_7636_example() {
+    // RFC 7636 appendix B.
+    assert_eq!(pkce::challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").unwrap(), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+}
+
+#[test]
+fn random_tokens_are_43_url_safe_characters_and_differ() {
+    let (a, b) = (pkce::random_token().unwrap(), pkce::random_token().unwrap());
+    assert_eq!(a.len(), 43);
+    assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+    assert_ne!(a, b);
+}
+
+#[test]
+fn the_authorize_url_asks_for_user_scopes_with_s256() {
+    let url = oauth::authorize_url("http://localhost:53682/slack", "st", "ch");
+    assert!(url.starts_with("https://slack.com/oauth/v2/authorize?client_id=92743494643.12943569636338&user_scope=search%3Aread%2C"));
+    assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53682%2Fslack&state=st&code_challenge=ch&code_challenge_method=S256"));
+    assert!(!url.contains("&scope="));
+}
+
+#[test]
+fn only_a_get_of_slash_slack_carries_a_query() {
+    let q = callback::query("GET /slack?code=1.2%2B3&state=a+b HTTP/1.1").unwrap();
+    assert_eq!(q["code"], "1.2+3");
+    assert_eq!(q["state"], "a b");
+    assert_eq!(callback::query("GET /slack HTTP/1.1"), Some(HashMap::new()));
+    assert_eq!(callback::query("GET /favicon.ico HTTP/1.1"), None);
+    assert_eq!(callback::query("POST /slack?code=1 HTTP/1.1"), None);
+    assert_eq!(callback::query(""), None);
+}
+
+fn answer(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+#[test]
+fn the_code_is_taken_only_with_this_sign_ins_state() {
+    assert_eq!(oauth::code(&answer(&[("code", "c"), ("state", "s")]), "s"), Ok("c".into()));
+    assert!(oauth::code(&answer(&[("code", "c"), ("state", "other")]), "s").unwrap_err().contains("did not belong"));
+    assert!(oauth::code(&answer(&[("code", "c")]), "s").is_err());
+    assert!(oauth::code(&answer(&[("error", "access_denied"), ("state", "s")]), "s").unwrap_err().contains("cancelled"));
+    assert!(oauth::code(&answer(&[("error", "invalid_scope"), ("state", "s")]), "s").unwrap_err().contains("invalid_scope"));
+    assert!(oauth::code(&answer(&[("state", "s")]), "s").unwrap_err().contains("without a code"));
+}
+
+#[test]
+fn tokens_come_from_the_authed_user() {
+    let v = json!({
+        "ok": true,
+        "authed_user": { "id": "U1", "access_token": "xoxe.xoxp-1-a", "refresh_token": "xoxe-1-r", "expires_in": 43200 },
+        "team": { "id": "T1", "name": "Acme" }
+    });
+    let t = api::tokens(&v).unwrap();
+    assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expires_in), ("xoxe.xoxp-1-a", "xoxe-1-r", 43200));
+    assert_eq!((t.user_id.as_str(), t.team_id.as_str(), t.team.as_str()), ("U1", "T1", "Acme"));
+    assert!(api::tokens(&json!({ "ok": true, "authed_user": { "id": "U1" } })).is_err());
+}
+
+#[test]
+fn the_curl_config_quotes_values_and_sends_the_token_as_a_header() {
+    let config = api::config("auth.test", Some("xoxp-1"), &[("text", "say \"hi\"\nnow")]);
+    assert!(config.starts_with("url = \"https://slack.com/api/auth.test\"\nproto = \"=https\"\n"));
+    assert!(config.contains("header = \"Authorization: Bearer xoxp-1\"\n"));
+    assert!(config.contains("data-urlencode = \"text=say \\\"hi\\\"\\nnow\"\n"));
+    assert!(!api::config("oauth.v2.access", None, &[]).contains("Authorization"));
+}
+
+fn workspace() -> Workspace {
+    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0 }
+}
+
+#[test]
+fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
+    let c = crate::db::open(":memory:").unwrap();
+    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false });
+    assert!(store::set_mentions(&c, true).is_err());
+    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true });
+    store::set_mentions(&c, false).unwrap();
+    assert!(!store::status(&c).unwrap().mentions);
+    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false });
+}
