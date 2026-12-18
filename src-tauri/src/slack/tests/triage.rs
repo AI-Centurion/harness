@@ -1,7 +1,8 @@
 use serde_json::json;
 
 use super::super::channel::described;
-use super::super::triage::{answer, locked_down_args};
+use super::super::locked;
+use super::super::triage::answer;
 use super::super::triage_prompt::{message, readme, Context, Conversation, Project};
 use crate::db::{SlackMessage, SlackThread};
 
@@ -79,8 +80,8 @@ fn the_channel_is_described_by_its_topic_and_purpose() {
 }
 
 #[test]
-fn the_triager_runs_with_no_tools_settings_mcp_or_slash_commands() {
-    let args = locked_down_args("haiku", "Decide.");
+fn a_locked_down_run_has_no_tools_settings_mcp_or_slash_commands() {
+    let args = locked::args("haiku", "Decide.", "{\"additionalProperties\":false}");
     let after = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].as_str());
     assert_eq!(after("--tools"), Some(""));
     assert_eq!(after("--setting-sources"), Some(""));
@@ -88,5 +89,13 @@ fn the_triager_runs_with_no_tools_settings_mcp_or_slash_commands() {
     assert_eq!(after("--system-prompt"), Some("Decide."));
     assert!(args.iter().any(|a| a == "--strict-mcp-config") && args.iter().any(|a| a == "--disable-slash-commands"));
     assert!(!args.iter().any(|a| a == "--plugin-dir" || a == "--mcp-config" || a == "--allowedTools" || a == "--settings"));
-    assert!(after("--json-schema").unwrap().contains("\"additionalProperties\":false"));
+    assert_eq!(after("--json-schema"), Some("{\"additionalProperties\":false}"));
+}
+
+#[test]
+fn a_locked_down_run_answers_with_its_structured_output_or_why_not() {
+    let ok = br#"{"is_error":false,"result":"","structured_output":{"guide":"Short."}}"#;
+    assert_eq!(locked::answer(ok, "slack-voice").unwrap(), json!({ "guide": "Short." }));
+    assert_eq!(locked::answer(br#"{"is_error":true,"result":"Credit balance is too low"}"#, "slack-voice").unwrap_err(), "Credit balance is too low");
+    assert_eq!(locked::answer(b"not json", "slack-voice").unwrap_err(), "The slack-voice persona gave no answer.");
 }

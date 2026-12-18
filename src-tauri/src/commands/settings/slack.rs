@@ -1,4 +1,4 @@
-//! The Slack tab: the sign-in's state, signing in and out, and the mentions box.
+//! The Slack tab: the sign-in's state, signing in and out, the mentions box, and the guide to the user's voice.
 
 use super::*;
 use crate::slack;
@@ -31,4 +31,22 @@ pub(crate) fn slack_sign_out(db: State<Db>) -> Result<slack::Status, String> {
 #[tauri::command(async)]
 pub(crate) fn set_slack_mentions(db: State<Db>, on: bool) -> Result<(), String> {
     with_db(&db, |c| slack::set_mentions(c, on))
+}
+
+#[tauri::command(async)]
+pub(crate) fn slack_voice(db: State<Db>) -> Result<Option<slack::Voice>, String> {
+    with_db(&db, slack::voice)
+}
+
+/// Reads the user's messages in public channels and has Claude write the guide; takes a minute or so. Desktop window
+/// only: labelled Mac in access.rs.
+#[tauri::command(async)]
+pub(crate) fn learn_slack_voice(app: AppHandle) -> Result<slack::Voice, String> {
+    slack::learn_voice(&app)
+}
+
+/// Desktop window only: labelled Mac in access.rs.
+#[tauri::command(async)]
+pub(crate) fn set_slack_voice(db: State<Db>, guide: String) -> Result<Option<slack::Voice>, String> {
+    with_db(&db, |c| slack::edit_voice(c, &guide))
 }

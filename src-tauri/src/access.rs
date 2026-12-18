@@ -251,6 +251,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("get_settings", Private),
     ("list_claude_accounts", Private),
     ("slack_status", Private),
+    ("slack_voice", Private),
     ("slack_threads", Private),
     ("slack_thread_messages", Private),
     ("read_slack_thread", Write),
@@ -385,6 +386,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_cancel_sign_in", Mac),
     ("slack_sign_out", Mac),
     ("set_slack_mentions", Mac),
+    ("learn_slack_voice", Mac),
+    ("set_slack_voice", Mac),
     // The phone does these another way: the terminal WebSocket.
     ("close_terminal", Mac),
     ("open_terminal", Mac),

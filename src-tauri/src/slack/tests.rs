@@ -92,6 +92,7 @@ fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
 mod format;
 mod mentions;
 mod triage;
+mod voice;
 
 #[test]
 fn a_refresh_answer_has_its_tokens_at_the_top() {

@@ -1,5 +1,5 @@
-//! What Harness keeps about the Slack sign-in in its settings table: the workspace and the user, never a token, and
-//! whether new mentions are processed.
+//! What Harness keeps about the Slack sign-in in its settings table: the workspace and the user, never a token,
+//! whether new mentions are processed, and the guide to the user's voice, which signing out keeps.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use crate::db;
 
 const WORKSPACE_KEY: &str = "slack_workspace";
 const MENTIONS_KEY: &str = "slack_mentions";
+const VOICE_KEY: &str = "slack_voice";
 
 /// The workspace signed in to, and as whom.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -59,4 +60,35 @@ pub fn set_mentions(c: &Connection, on: bool) -> Result<(), String> {
         return Err("Sign in to Slack first.".into());
     }
     db::set_setting(c, MENTIONS_KEY, if on { "true" } else { "false" })
+}
+
+/// The guide to how the user writes, and what it was learned from.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Voice {
+    pub guide: String,
+    /// How many of the user's messages it was learned from; 0 when the user wrote it.
+    pub messages: usize,
+    /// When it was learned, in seconds since 1970; 0 when the user wrote it.
+    pub learned_at: i64,
+}
+
+pub fn voice(c: &Connection) -> Result<Option<Voice>, String> {
+    Ok(db::get_setting(c, VOICE_KEY)?.and_then(|s| serde_json::from_str(&s).ok()))
+}
+
+pub fn save_voice(c: &Connection, voice: &Voice) -> Result<(), String> {
+    db::set_setting(c, VOICE_KEY, &serde_json::to_string(voice).map_err(|e| e.to_string())?)
+}
+
+/// Keeps the user's edit of the guide, with what it was learned from; an empty guide forgets it.
+pub fn edit_voice(c: &Connection, guide: &str) -> Result<Option<Voice>, String> {
+    let guide = guide.trim();
+    if guide.is_empty() {
+        c.execute("DELETE FROM settings WHERE key = ?1", [VOICE_KEY]).map_err(|e| e.to_string())?;
+        return Ok(None);
+    }
+    let learned = voice(c)?.unwrap_or(Voice { guide: String::new(), messages: 0, learned_at: 0 });
+    let edited = Voice { guide: guide.to_string(), ..learned };
+    save_voice(c, &edited)?;
+    Ok(Some(edited))
 }
