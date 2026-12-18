@@ -21,36 +21,6 @@
   padding-left: 0;
 }
 
-.slack-row ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.slack-row-thread {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  padding: 3px 12px 3px 32px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  text-align: left;
-}
-
-.slack-row-thread:hover,
-.slack-row-thread[aria-current="true"] {
-  color: var(--fg);
-}
-
-.slack-row-thread span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .slack-about {
   margin: 6px 12px 0;
   font-size: 12px;
@@ -103,11 +73,6 @@
   color: inherit;
   font: inherit;
   text-align: left;
-}
-
-/* A conversation's Claude, a step in under its conversation. */
-.slack-row-agent {
-  padding-left: 44px;
 }
 
 /* The notice that Send to Slack needs a new sign-in, above the Slack Claude buttons and in the Slack settings. */
