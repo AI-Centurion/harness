@@ -8,6 +8,7 @@ mod callback;
 mod channel;
 mod format;
 mod keychain;
+mod locked;
 mod message;
 mod oauth;
 mod people;
@@ -19,10 +20,12 @@ mod store;
 mod token;
 mod triage;
 mod triage_prompt;
+mod voice;
 
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
-pub use store::{set_mentions, status, Status};
+pub use store::{edit_voice, set_mentions, status, voice, Status, Voice};
+pub use voice::learn as learn_voice;
 
 /// The Harness Slack app's client ID. Not a secret: every sign-in link carries it.
 const CLIENT_ID: &str = "92743494643.12943569636338";

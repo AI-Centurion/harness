@@ -1,19 +1,17 @@
 //! The Slack triager (personas::SLACK_TRIAGER): which projects a new Slack conversation is about, and whether replies
-//! go in its thread or the channel. Slack text comes from other people, so the triager runs with no tools, no
-//! settings, no MCP servers, no plugins and no slash commands, in an empty folder, and can only answer in the shape
-//! below; ids it makes up are dropped. A mention inside a thread is always answered in the thread.
+//! go in its thread or the channel. Slack text comes from other people, so the triager runs locked down (locked.rs)
+//! and can only answer in the shape below; ids it makes up are dropped. A mention inside a thread is always answered
+//! in the thread.
 
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
-use super::channel;
+use super::{channel, locked};
 use super::triage_prompt::{message, readme, Context, Conversation, Project};
 use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL, REPLY_THREAD};
-use crate::{accounts, personas, with_db, Db};
+use crate::{personas, with_db, Db};
 
 /// What the triager decided.
 #[derive(Debug, PartialEq)]
@@ -39,7 +37,7 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
     let listed = projects.iter().map(|p| seen_by_triager(app, p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
-    let v = run(app, &message(&listed, &Conversation { thread, about: &about, messages }))?;
+    let v = locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &Conversation { thread, about: &about, messages }))?;
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     Ok(answer(&v, &ids, thread.in_thread))
 }
@@ -66,33 +64,9 @@ fn seen_by_triager(app: &AppHandle, project: &db::Project) -> Result<Project, St
     Ok(Project { id: project.id.clone(), name: project.name.clone(), contexts })
 }
 
-/// Runs the triager on `message`; its structured answer.
-fn run(app: &AppHandle, message: &str) -> Result<Value, String> {
-    let db = app.state::<Db>();
-    let me = with_db(&db, |c| personas::role(c, personas::SLACK_TRIAGER))?;
-    let login = accounts::login(&db, &with_db(&db, |c| accounts::pick_claude(c, Some(accounts::AUTO)))?)?;
-    let folder = crate::commands::settings::data_dir(app)?.join("slack-triager");
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let model = if me.model.is_empty() { "haiku" } else { me.model.as_str() };
-    let mut cmd = Command::new("claude");
-    cmd.current_dir(&folder).args(locked_down_args(model, &me.body)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    login.apply(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(message.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "The Slack triager gave no answer.".to_string())?;
-    match &v["structured_output"] {
-        answer @ Value::Object(_) if v["is_error"] != true => Ok(answer.clone()),
-        _ => Err(v["result"].as_str().filter(|r| !r.is_empty()).unwrap_or("The Slack triager gave no answer.").to_string()),
-    }
-}
-
-/// `claude`'s arguments: print mode with no tools whatever the persona says, no settings files, no MCP servers, no
-/// slash commands, nothing saved, and an answer that must match the schema.
-pub fn locked_down_args(model: &str, instructions: &str) -> Vec<String> {
-    let schema = json!({
+/// The shape of the triager's answer.
+fn schema() -> Value {
+    json!({
         "type": "object",
         "properties": {
             "projects": { "type": "array", "items": { "type": "string" } },
@@ -101,9 +75,4 @@ pub fn locked_down_args(model: &str, instructions: &str) -> Vec<String> {
         "required": ["projects", "reply_to"],
         "additionalProperties": false,
     })
-    .to_string();
-    let args = ["-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"];
-    let args = args.into_iter().chain(["--no-session-persistence", "--permission-mode", "dontAsk", "--output-format", "json"]);
-    let args = args.chain(["--json-schema", &schema, "--system-prompt", instructions]);
-    args.map(String::from).collect()
 }

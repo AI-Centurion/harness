@@ -1,7 +1,7 @@
 //! Personas: every kind of agent Harness starts. Most are the agent types queue workers and conversations run as
 //! (queue.rs): each a Claude Code agent definition (name, description, model, a short tool list, and instructions that
 //! replace the default system prompt), so an agent starts with a much smaller context than one with every tool. The
-//! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge, the assistant and the Slack triager, whose
+//! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge, the assistant, the Slack triager and the Slack voice writer, whose
 //! instructions and model the user can change, but whose name and tools Harness fixes, since their answers must keep
 //! the shape Harness reads. The defaults are the files in `prompts/personas/` in this repository, copied into the
 //! settings table at first start; the table holds the user's edits. The JSON for `claude --agents` is written to the
@@ -25,6 +25,7 @@ const DEFAULTS: &[&str] = &[
     include_str!("../../prompts/personas/judge.md"),
     include_str!("../../prompts/personas/assistant.md"),
     include_str!("../../prompts/personas/slack-triager.md"),
+    include_str!("../../prompts/personas/slack-voice.md"),
 ];
 
 /// The roles of Harness's own agents, each the `role` of one shipped default.
@@ -33,7 +34,8 @@ pub const MAPPER: &str = "context-mapper";
 pub const JUDGE: &str = "judge";
 pub const ASSISTANT: &str = "assistant";
 pub const SLACK_TRIAGER: &str = "slack-triager";
-pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, ASSISTANT, SLACK_TRIAGER];
+pub const SLACK_VOICE: &str = "slack-voice";
+pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, ASSISTANT, SLACK_TRIAGER, SLACK_VOICE];
 
 /// Defaults no longer shipped: the conversation personas that `chat` replaced.
 const RETIRED: &[&str] = &["researcher", "actor"];

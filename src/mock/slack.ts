@@ -1,6 +1,8 @@
 // The Slack commands: busy-queue starts signed in to a workspace with two open Slack conversations, the other scenarios
-// signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page.
+// signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
+// at once with a made-up guide.
 import type { SlackStatus } from "../settings/SlackSettings";
+import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
 
 export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://acme.slack.com/", user_id: "U0ME", user: "me", expires_at: 0 };
@@ -21,9 +23,16 @@ const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
   2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist?", mention: true }],
 };
 
+const LEARNED_VOICE: SlackVoice = {
+  guide: "You write short, lower-case replies, one or two lines.\n\n- You skip greetings and sign-offs.\n- You answer first, then give the reason.\n\nExample: yep, merged it. the retry job was running twice",
+  messages: 200,
+  learned_at: 1765900000,
+};
+
 export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
+  let voice: SlackVoice | null = null;
   let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true } : { workspace: null, mentions: false };
   return {
     slack_status: () => status,
@@ -31,6 +40,9 @@ export function slackAnswers(signedIn: boolean) {
     slack_cancel_sign_in: () => null,
     slack_sign_out: () => (status = { workspace: null, mentions: false }),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
+    slack_voice: () => voice,
+    learn_slack_voice: () => (voice = LEARNED_VOICE),
+    set_slack_voice: (a: Record<string, unknown>) => (voice = (a.guide as string).trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: (a.guide as string).trim() } : null),
     slack_threads: () => threads,
     slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? SLACK_MESSAGES[a.id as number] : []),
     read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),
