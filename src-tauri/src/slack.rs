@@ -5,6 +5,7 @@
 
 mod api;
 mod callback;
+mod channel;
 mod format;
 mod keychain;
 mod message;
@@ -17,6 +18,7 @@ mod search;
 mod store;
 mod token;
 mod triage;
+mod triage_prompt;
 
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;

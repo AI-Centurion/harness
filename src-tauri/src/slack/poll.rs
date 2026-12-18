@@ -51,7 +51,7 @@ fn once(app: &AppHandle) -> Result<(), String> {
     for thread in with_db(&db, db::open_slack_threads)? {
         catch_up(&db, &token, &me, &thread)?;
     }
-    triage::pending(app)
+    triage::pending(app, &token)
 }
 
 /// Every search's hits since `seen`, less the overlap, oldest first, each once.
