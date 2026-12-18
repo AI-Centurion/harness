@@ -1,7 +1,8 @@
 use serde_json::{json, Value};
 
 use super::super::message::{kept, Me};
-use super::super::people::{member_of, shown_name};
+use super::super::format::readable;
+use super::super::people::{member_of, profile_name, shown_name};
 use super::super::poll::since;
 use super::super::search::{group_members, hits, queries, thread_of, Test};
 
@@ -13,6 +14,7 @@ fn names(id: &str) -> String {
     match id {
         "U2" => "ann".into(),
         "U3" => "bob".into(),
+        "U067DTF46VD" => "Akshar".into(),
         other => other.into(),
     }
 }
@@ -115,4 +117,25 @@ fn a_name_is_the_display_name_else_the_full_name() {
     assert_eq!(shown_name(&json!({ "profile": { "display_name": "ann", "real_name": "Ann Lee" } })), Some("ann".into()));
     assert_eq!(shown_name(&json!({ "profile": { "display_name": " ", "real_name": "Ann Lee" } })), Some("Ann Lee".into()));
     assert_eq!(shown_name(&json!({})), None);
+}
+
+#[test]
+fn a_name_may_be_only_in_the_normalized_fields() {
+    assert_eq!(shown_name(&json!({ "profile": { "display_name": "", "real_name_normalized": "Ann Lee" } })), Some("Ann Lee".into()));
+    assert_eq!(shown_name(&json!({ "profile": { "display_name_normalized": "ann" }, "real_name": "Ann Lee" })), Some("ann".into()));
+    assert_eq!(shown_name(&json!({ "profile": {}, "name": "ann.lee" })), Some("ann.lee".into()));
+}
+
+#[test]
+fn a_messages_own_copy_of_its_senders_profile_has_their_name() {
+    let m = json!({ "user": "U9", "user_profile": { "real_name": "Nick DeFeo", "display_name": "" } });
+    assert_eq!(profile_name(&m["user_profile"]), Some("Nick DeFeo".into()));
+    assert_eq!(profile_name(&json!(null)), None);
+}
+
+#[test]
+fn a_bare_user_id_after_an_at_sign_is_a_mention_too() {
+    assert_eq!(readable("cc: @U067DTF46VD, and <@U2>", &mut names), "cc: @Akshar, and @ann");
+    assert_eq!(readable("@U067DTF46VD", &mut names), "@Akshar");
+    assert_eq!(readable("ann@U067DTF46VD.com @USA @UNITEDSTATES @here", &mut names), "ann@U067DTF46VD.com @USA @UNITEDSTATES @here");
 }

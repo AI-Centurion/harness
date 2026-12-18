@@ -5,6 +5,9 @@
 //!
 //! The triager first reads only the messages that mention the user. When it is sure of the projects from those, that
 //! answer stands and Claude is later given only them; otherwise it reads the whole conversation.
+//!
+//! It can read, and only read, the folders of every project's contexts, to check a project's code for what the
+//! conversation names before picking it.
 
 use std::path::Path;
 
@@ -42,9 +45,10 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
     let listed = projects.iter().map(|p| seen_by_triager(app, p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
+    let folders = readable_folders(&listed);
     let run = |messages: &[SlackMessage], mention_only| {
         let conversation = Conversation { thread, about: &about, messages, mention_only };
-        locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &conversation)).map(|v| answer(&v, &ids, thread.in_thread, mention_only))
+        locked::run(app, personas::SLACK_TRIAGER, &schema(), &message(&listed, &conversation), &folders).map(|v| answer(&v, &ids, thread.in_thread, mention_only))
     };
     if let Some(mentions) = mentions_alone(messages) {
         let first = run(&mentions, true)?;
@@ -70,7 +74,15 @@ pub fn answer(v: &Value, ids: &[&str], in_thread: bool, mention_only: bool) -> A
     Answer { projects, reply_to: if channel { REPLY_CHANNEL } else { REPLY_THREAD }.into(), mention_only: mention_only && v["sure"] == true }
 }
 
-/// `project` as the triager sees it: each context with the context mapper's description of it and its README's start.
+/// The folders of the projects' contexts that exist, each once: what the triager may read.
+pub fn readable_folders(projects: &[Project]) -> Vec<String> {
+    let mut folders: Vec<String> = projects.iter().flat_map(|p| &p.contexts).map(|c| c.path.clone()).filter(|f| Path::new(f).is_dir()).collect();
+    folders.sort();
+    folders.dedup();
+    folders
+}
+
+/// `project` as the triager sees it: each context with its folder, the context mapper's description of it and its README's start.
 fn seen_by_triager(app: &AppHandle, project: &db::Project) -> Result<Project, String> {
     let db = app.state::<Db>();
     let mut contexts = Vec::new();
@@ -79,7 +91,7 @@ fn seen_by_triager(app: &AppHandle, project: &db::Project) -> Result<Project, St
         let description = entries.into_iter().find(|e| e.path == "./").and_then(|e| e.description);
         let folder = Path::new(&f.path);
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.path.clone());
-        contexts.push(Context { name, description, readme: readme(folder) });
+        contexts.push(Context { name, path: f.path.clone(), description, readme: readme(folder) });
     }
     Ok(Project { id: project.id.clone(), name: project.name.clone(), contexts })
 }

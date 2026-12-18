@@ -1,5 +1,5 @@
-//! Names for the user IDs in messages, from `users.info`, kept for as long as Harness runs; and the user groups the
-//! signed-in user belongs to, from `usergroups.list`.
+//! Names for the user IDs in messages, from `users.info` or a message's own copy of its sender's profile, kept for as
+//! long as Harness runs; and the user groups the signed-in user belongs to, from `usergroups.list`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -8,25 +8,58 @@ use serde_json::Value;
 
 use super::api;
 
-static NAMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+/// Each user ID asked about, with its name, or None when Slack had no name for it, so it is not asked for again.
+static NAMES: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
 
-/// The name the workspace shows for `user`: their display name, else their full name, else the ID.
+fn known(user: &str) -> Option<Option<String>> {
+    NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(user).cloned()
+}
+
+fn keep(user: &str, name: Option<String>) {
+    NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(user.to_string(), name);
+}
+
+/// The name the workspace shows for `user`: their display name, else their full name, else the ID. When Slack
+/// refuses, the refusal is logged once and the ID kept; when Slack cannot be reached, the next read asks again.
 pub fn name(token: &str, user: &str) -> String {
-    if let Some(known) = NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(user) {
-        return known.clone();
+    if let Some(found) = known(user) {
+        return found.unwrap_or_else(|| user.to_string());
     }
-    let Ok(v) = api::call("users.info", Some(token), &[("user", user)]) else { return user.to_string() };
-    let found = shown_name(&v["user"]).unwrap_or_else(|| user.to_string());
-    NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(user.to_string(), found.clone());
-    found
+    let found = match api::call("users.info", Some(token), &[("user", user)]) {
+        Ok(v) => shown_name(&v["user"]),
+        Err(e) if e.starts_with("Slack refused") => {
+            eprintln!("Slack: no name for {user}: {e}");
+            None
+        }
+        Err(_) => return user.to_string(),
+    };
+    keep(user, found.clone());
+    found.unwrap_or_else(|| user.to_string())
+}
+
+/// Keeps the name in `m`'s copy of its sender's profile, which Slack sends with messages from people in other
+/// organizations too, whom `users.info` may not know.
+pub fn learn(m: &Value) {
+    let user = api::text(&m["user"]);
+    if let Some(name) = profile_name(&m["user_profile"]).filter(|_| !user.is_empty()) {
+        if known(&user).flatten().is_none() {
+            keep(&user, Some(name));
+        }
+    }
 }
 
 /// The display name, else the full name, else the account name of a `users.info` user.
 pub fn shown_name(user: &Value) -> Option<String> {
-    [&user["profile"]["display_name"], &user["profile"]["real_name"], &user["real_name"], &user["name"]]
-        .into_iter()
-        .map(api::text)
-        .find(|n| !n.trim().is_empty())
+    profile_name(&user["profile"]).or_else(|| first([&user["real_name"], &user["name"]]))
+}
+
+/// The display name, else the full name, of a profile, in the forms Slack sends them.
+pub fn profile_name(profile: &Value) -> Option<String> {
+    first([&profile["display_name"], &profile["display_name_normalized"], &profile["real_name"], &profile["real_name_normalized"]])
+}
+
+fn first<const N: usize>(fields: [&Value; N]) -> Option<String> {
+    fields.into_iter().map(api::text).find(|n| !n.trim().is_empty())
 }
 
 /// The IDs of the user groups `me` is in.
