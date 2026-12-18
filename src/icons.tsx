@@ -258,6 +258,13 @@ const PlusIcon = () => (
   </Icon>
 );
 
+// Slack's mark as four rounded bars crossing like a #.
+const SlackIcon = () => (
+  <Icon>
+    <path d="M4.5 1.5v9M7.5 1.5v9M1.5 4.5h9M1.5 7.5h9" />
+  </Icon>
+);
+
 const TalkIcon = () => (
   <Icon>
     <BubbleShape />
@@ -317,4 +324,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };

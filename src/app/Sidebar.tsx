@@ -14,6 +14,9 @@ import type { usePhoneDrawers } from "./usePhoneDrawers";
 import { AGENT_LINE, type useProjectDrag } from "./useProjectDrag";
 import type { useWaiting } from "./useWaiting";
 import type { useSessions } from "./useSessions";
+import { SlackRow } from "../slack/SlackRow";
+import type { SlackThread } from "../slack/types";
+import type { ChatFocus } from "../chat/useSharedChat";
 
 type D = ReturnType<typeof usePhoneDrawers>;
 type Q = ReturnType<typeof useQueueState>;
@@ -45,7 +48,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, waitingTargets, selectedId, setSelectedId, view, setView, restoreView, viewLoading, briefId, setBriefId, setShowBrief, briefNext, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null, slack }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -116,7 +119,9 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   settingsOpen: boolean;
   setSettingsOpen: Setter<boolean>;
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
-  chatFocus?: { title: string; projects: string[] } | null;
+  chatFocus?: ChatFocus | null;
+  // The owner's open Slack conversations, pinned above the projects; `open` opens one's tab.
+  slack?: { threads: SlackThread[]; current: SlackThread | null; open: (id: number) => void };
 }) {
   // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
   function showMetrics(global: boolean) {
@@ -178,6 +183,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
         {projectError && <p className="error">{projectError}</p>}
         {collapsedFailed && <p className="error">{collapsedFailed}</p>}
         {seenError && <p className="error">{seenError}</p>}
+        {slack && <SlackRow threads={slack.threads} current={slack.current} onOpen={slack.open} />}
         {chatFocus && <p className="chat-focus muted">Projects in {chatFocus.title}. Minimise the chat to see them all.</p>}
         <ul
           ref={projectList}

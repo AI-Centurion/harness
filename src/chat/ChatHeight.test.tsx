@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { button, stub, chat } from "./chat.helpers";
 
 test("a minimised chat's heading shows the unread total in red, and an open one shows none", () => {
-  const folded = chat(stub({ unread: 3, fold: { open: false, toggle: vi.fn() } }));
+  const folded = chat(stub({ unread: 3, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
   const heading = button("Collaborate, 3 unread");
   expect(heading.querySelector(".chat-unread")!.textContent).toBe("3");
   folded.unmount();
@@ -12,7 +12,7 @@ test("a minimised chat's heading shows the unread total in red, and an open one 
 });
 
 test("a minimised chat shows only its Collaborate heading, with no New chat, and a click opens it again", () => {
-  const shared = stub({ fold: { open: false, toggle: vi.fn() } });
+  const shared = stub({ fold: { open: false, toggle: vi.fn(), show: vi.fn() } });
   chat(shared);
   expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
   expect(document.getElementById("chat")!.getAttribute("data-open")).toBe("false");
@@ -45,7 +45,7 @@ test("a kept height is used while the chat is open, and not while it is minimise
 
 test("a minimised chat keeps no height", () => {
   localStorage.setItem("chatHeight", "250");
-  chat(stub({ fold: { open: false, toggle: vi.fn() } }));
+  chat(stub({ fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
   expect(document.getElementById("chat")!.style.height).toBe("");
 });
 
