@@ -71,12 +71,13 @@ test("a code block of Claude's in a Slack thread Claude's log gets its own Send 
 test("only the conversation a Slack thread brought Claude in as gets a reply target, and only for the owner", async () => {
   backEnd({ slack_threads: () => [{ ...SLACK_THREADS[0], agent_item: 117 }, { ...SLACK_THREADS[1], agent_item: 118 }] });
   const thread = renderHook(() => useSlackReply(117, true));
-  await waitFor(() => expect(thread.result.current).toEqual({ conversationId: 117, where: "the thread in #billing" }));
   const channel = renderHook(() => useSlackReply(118, true));
-  await waitFor(() => expect(channel.result.current).toEqual({ conversationId: 118, where: "DM with ann" }));
   const other = renderHook(() => useSlackReply(5, true));
   const guest = renderHook(() => useSlackReply(117, false));
+  // Inside act, so React renders the answer at once rather than on a timer a busy test run can starve.
   await act(async () => {});
+  expect(thread.result.current).toEqual({ conversationId: 117, where: "the thread in #billing" });
+  expect(channel.result.current).toEqual({ conversationId: 118, where: "DM with ann" });
   expect([other.result.current, guest.result.current]).toEqual([null, null]);
 });
 
