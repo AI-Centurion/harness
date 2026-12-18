@@ -41,25 +41,36 @@ const LEARNED_VOICE: SlackVoice = {
   learned_at: 1765900000,
 };
 
+const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false };
+
+// `threads` with thread `id` changed by `over`, and Claude given every message of it.
+function markSeen(threads: SlackThread[], id: number, over: Partial<SlackThread>) {
+  return threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
+}
+
+// `voice` with its guide set to `guide`, trimmed; no voice when `guide` is blank.
+function withGuide(voice: SlackVoice | null, guide: string): SlackVoice | null {
+  return guide.trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: guide.trim() } : null;
+}
+
 export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
   let voice: SlackVoice | null = null;
-  // Claude has been given every message of thread `id`.
   const seeAll = (id: number, over: Partial<SlackThread>) => {
-    threads = threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
+    threads = markSeen(threads, id, over);
     return threads.find((t) => t.id === id);
   };
-  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : { workspace: null, mentions: false, needs_resign_in: false };
+  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : SIGNED_OUT;
   return {
     slack_status: () => status,
     slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
     slack_cancel_sign_in: () => null,
-    slack_sign_out: () => (status = { workspace: null, mentions: false, needs_resign_in: false }),
+    slack_sign_out: () => (status = SIGNED_OUT),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
-    set_slack_voice: (a: Record<string, unknown>) => (voice = (a.guide as string).trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: (a.guide as string).trim() } : null),
+    set_slack_voice: (a: Record<string, unknown>) => (voice = withGuide(voice, a.guide as string)),
     slack_threads: () => threads,
     slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? SLACK_MESSAGES[a.id as number] : []),
     read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),

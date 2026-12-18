@@ -37,16 +37,7 @@ export function SlackSettings() {
     <div className="slack-settings">
       <h3>Slack</h3>
       {workspace ? (
-        <div className="settings-row">
-          <span>
-            Signed in to <strong>{workspace.team}</strong> as {workspace.user}
-          </span>
-          {!isRemote && (
-            <button className="close" onClick={() => run(() => invoke<SlackStatus>("slack_sign_out"))}>
-              Sign out
-            </button>
-          )}
-        </div>
+        <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       ) : (
         <SignIn loaded={status !== null} waiting={waiting} signIn={signIn} />
       )}
@@ -59,6 +50,22 @@ export function SlackSettings() {
       )}
       {error && <p className="error">{error}</p>}
       {workspace && <SlackVoiceSection />}
+    </div>
+  );
+}
+
+// Signed in: the workspace and the user, and on the Mac the Sign out button.
+function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () => void }) {
+  return (
+    <div className="settings-row">
+      <span>
+        Signed in to <strong>{workspace.team}</strong> as {workspace.user}
+      </span>
+      {!isRemote && (
+        <button className="close" onClick={signOut}>
+          Sign out
+        </button>
+      )}
     </div>
   );
 }
