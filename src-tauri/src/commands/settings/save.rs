@@ -101,22 +101,15 @@ pub(super) fn save_settings_in(
         (PERMISSION_MODE, permission_mode),
         (AGENT_MODE, agent_mode),
     ];
-    with_db(db, |c| {
-        store_in_database(c, &home, plugin_allowed, personas, &newer_pending, &values)
-    })?;
+    with_db(db, |c| store_in_database(c, &home, plugin_allowed, personas, &newer_pending, &values))?;
     apply_awake(keep_awake);
     queue::nudge();
     Ok(())
 }
 
 /// Writes the personas file (AGENTS_FILE) and the rules file, which agents read when they start, into `data_dir`.
-pub(super) fn write_agent_files(
-    data_dir: &std::path::Path,
-    personas: &[personas::Persona],
-    rules: &str,
-) -> Result<(), String> {
-    std::fs::write(data_dir.join(AGENTS_FILE), personas::agents_json(personas))
-        .map_err(|e| format!("Could not save the personas file: {e}"))?;
+pub(super) fn write_agent_files(data_dir: &std::path::Path, personas: &[personas::Persona], rules: &str) -> Result<(), String> {
+    std::fs::write(data_dir.join(AGENTS_FILE), personas::agents_json(personas)).map_err(|e| format!("Could not save the personas file: {e}"))?;
     tmux::write_rules(data_dir, "rules.md", rules)?;
     Ok(())
 }

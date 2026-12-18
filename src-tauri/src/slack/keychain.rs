@@ -13,14 +13,8 @@ pub const REFRESH: &str = "refresh";
 /// Saves `token` under `account`. A token holds only letters, digits, `.`, `-` and `_`, so it cannot break out of the
 /// quotes of the command `security -i` reads.
 pub fn save(account: &str, token: &str) -> Result<(), String> {
-    if token.is_empty()
-        || !token
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-    {
-        return Err(
-            "Slack sent a token in a form Harness does not expect, so it was not saved.".into(),
-        );
+    if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
+        return Err("Slack sent a token in a form Harness does not expect, so it was not saved.".into());
     }
     // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
     let mut child = Command::new(SECURITY)
@@ -31,8 +25,7 @@ pub fn save(account: &str, token: &str) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
     // -U replaces the token of an earlier sign-in.
-    let line =
-        format!("add-generic-password -U -s \"{SERVICE}\" -a \"{account}\" -w \"{token}\"\n");
+    let line = format!("add-generic-password -U -s \"{SERVICE}\" -a \"{account}\" -w \"{token}\"\n");
     let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
     let ok = child.wait().map(|s| s.success()).unwrap_or(false);
     if !ok || !matches!(written, Some(Ok(()))) {

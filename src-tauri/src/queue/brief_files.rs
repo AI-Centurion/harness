@@ -12,9 +12,7 @@ pub(crate) fn brief_path(app: &AppHandle, id: i64) -> Result<PathBuf, String> {
 
 /// The brief's long text: its files and approach, in markdown. Empty before the triager has written one.
 pub fn brief(app: &AppHandle, id: i64) -> String {
-    brief_path(app, id)
-        .and_then(|p| std::fs::read_to_string(p).map_err(|e| e.to_string()))
-        .unwrap_or_default()
+    brief_path(app, id).and_then(|p| std::fs::read_to_string(p).map_err(|e| e.to_string())).unwrap_or_default()
 }
 
 pub fn remove_brief(app: &AppHandle, id: i64) {
@@ -34,10 +32,7 @@ pub(super) fn brief_files(brief: &str) -> Vec<&str> {
 
 /// The files listed in item `id`'s brief.
 pub(super) fn files(app: &AppHandle, id: i64) -> Vec<String> {
-    brief_files(&brief(app, id))
-        .into_iter()
-        .map(String::from)
-        .collect()
+    brief_files(&brief(app, id)).into_iter().map(String::from).collect()
 }
 
 /// Whether two briefs' file lines (`path (part, part)`) change the same part of a file: both name one path, and
@@ -49,39 +44,25 @@ pub(super) fn same_part(a: &[String], b: &[String]) -> bool {
         match l.split_once(" (") {
             Some((path, rest)) => (
                 path.trim().trim_matches('`').to_string(),
-                rest.trim_end_matches(')')
-                    .split(',')
-                    .map(|p| p.trim().trim_matches('`').to_string())
-                    .filter(|p| !p.is_empty())
-                    .collect(),
+                rest.trim_end_matches(')').split(',').map(|p| p.trim().trim_matches('`').to_string()).filter(|p| !p.is_empty()).collect(),
             ),
             None => (l.to_string(), Vec::new()),
         }
     };
     a.iter().map(|l| split(l)).any(|(pa, xa)| {
-        b.iter().map(|l| split(l)).any(|(pb, xb)| {
-            pa == pb && (xa.is_empty() || xb.is_empty() || xa.iter().any(|x| xb.contains(x)))
-        })
+        b.iter().map(|l| split(l)).any(|(pb, xb)| pa == pb && (xa.is_empty() || xb.is_empty() || xa.iter().any(|x| xb.contains(x))))
     })
 }
 
 /// Sets each queued item's `overlaps` to the running items whose briefs change the same part of a file, as
 /// `to_start` decides it now; nothing about blocking is stored.
 pub(super) fn fill_overlaps(app: &AppHandle, items: &mut [QueueItem]) {
-    let working: Vec<(i64, Vec<String>)> = items
-        .iter()
-        .filter(|i| i.state == "working")
-        .map(|i| (i.id, files(app, i.id)))
-        .collect();
+    let working: Vec<(i64, Vec<String>)> = items.iter().filter(|i| i.state == "working").map(|i| (i.id, files(app, i.id))).collect();
     if working.is_empty() {
         return;
     }
     for item in items.iter_mut().filter(|i| i.state == "queued") {
         let mine = files(app, item.id);
-        item.overlaps = working
-            .iter()
-            .filter(|(_, f)| same_part(&mine, f))
-            .map(|(id, _)| *id)
-            .collect();
+        item.overlaps = working.iter().filter(|(_, f)| same_part(&mine, f)).map(|(id, _)| *id).collect();
     }
 }

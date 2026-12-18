@@ -18,11 +18,7 @@ pub(super) const NEAR_LIMIT: f64 = 90.0;
 #[tauri::command(async)]
 pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     let mut out = Vec::new();
-    let warn = |title: String, description: String, resets_at| Warning {
-        title,
-        description,
-        resets_at,
-    };
+    let warn = |title: String, description: String, resets_at| Warning { title, description, resets_at };
     if let Some(free) = crate::git::free_space(&home(&app)?).filter(|&f| f < crate::git::LOW_DISK) {
         out.push(warn(
             "The Mac's disk is nearly full".into(),
@@ -44,25 +40,13 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
         ));
     }
     // The accounts in use: those of the running tmux sessions, the main login for a session started without one.
-    let mut in_use: Vec<String> = tmux::sessions()
-        .iter()
-        .map(|s| tmux::account(s).unwrap_or_else(|| accounts::MAIN.into()))
-        .collect();
+    let mut in_use: Vec<String> = tmux::sessions().iter().map(|s| tmux::account(s).unwrap_or_else(|| accounts::MAIN.into())).collect();
     in_use.sort();
     in_use.dedup();
     let now = usage::now();
     for account in in_use {
-        let name = if account == accounts::MAIN {
-            "Main login"
-        } else {
-            account.as_str()
-        };
-        let (limited, windows) = with_db(&app.state::<Db>(), |c| {
-            Ok((
-                usage::limited_until(c, &account, now, usage::HARD_LIMIT)?,
-                usage::windows(c, &account)?,
-            ))
-        })?;
+        let name = if account == accounts::MAIN { "Main login" } else { account.as_str() };
+        let (limited, windows) = with_db(&app.state::<Db>(), |c| Ok((usage::limited_until(c, &account, now, usage::HARD_LIMIT)?, usage::windows(c, &account)?)))?;
         if let Some(until) = limited {
             out.push(warn(
                 format!("{name} has reached its Claude usage limit"),

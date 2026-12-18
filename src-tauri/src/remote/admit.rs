@@ -3,12 +3,7 @@
 use super::*;
 
 pub(super) fn reply(status: StatusCode, message: &str) -> Response {
-    (
-        status,
-        [(CONTENT_TYPE, "application/json")],
-        serde_json::Value::from(message).to_string(),
-    )
-        .into_response()
+    (status, [(CONTENT_TYPE, "application/json")], serde_json::Value::from(message).to_string()).into_response()
 }
 
 /// Constant time for equal lengths; the length is not secret.
@@ -47,13 +42,7 @@ pub(super) enum Admit {
 
 /// `/pair` and `PUBLIC` pass with no access: `pair` checks the token itself. `stranger`: Tailscale names someone
 /// who is not the owner.
-pub(super) fn admit(
-    decision: &Decision,
-    get: bool,
-    path: &str,
-    sent: Option<bool>,
-    stranger: bool,
-) -> Admit {
+pub(super) fn admit(decision: &Decision, get: bool, path: &str, sent: Option<bool>, stranger: bool) -> Admit {
     if let Decision::Grant(access) = decision {
         return Admit::Pass(*access);
     }
@@ -78,24 +67,15 @@ pub(super) const WHOIS_FOR: Duration = Duration::from_secs(60);
 /// Who Tailscale says is at `ip`, kept for `WHOIS_FOR`. None when nobody is signed in there, or Tailscale did not
 /// answer (not kept, so the next request asks again).
 pub(super) async fn whois(ip: IpAddr) -> Option<Peer> {
-    static KNOWN: LazyLock<Mutex<HashMap<IpAddr, (Instant, Option<Peer>)>>> =
-        LazyLock::new(Default::default);
+    static KNOWN: LazyLock<Mutex<HashMap<IpAddr, (Instant, Option<Peer>)>>> = LazyLock::new(Default::default);
     if let Some((at, peer)) = KNOWN.lock().ok()?.get(&ip) {
         if at.elapsed() < WHOIS_FOR {
             return peer.clone();
         }
     }
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        tailscale(&["whois", "--json", &ip.to_string()])
-    })
-    .await
-    .ok()?
-    .ok()?;
+    let out = tauri::async_runtime::spawn_blocking(move || tailscale(&["whois", "--json", &ip.to_string()])).await.ok()?.ok()?;
     let peer = access::parse_whois(&out);
-    KNOWN
-        .lock()
-        .ok()?
-        .insert(ip, (Instant::now(), peer.clone()));
+    KNOWN.lock().ok()?.insert(ip, (Instant::now(), peer.clone()));
     peer
 }
 

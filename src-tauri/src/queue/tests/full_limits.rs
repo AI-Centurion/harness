@@ -4,25 +4,12 @@ use super::*;
 
 fn queue_git(d: &Path, args: &[&str]) {
     let out = std::process::Command::new("git")
-        .args([
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
         .args(args)
         .current_dir(d)
         .output()
         .unwrap();
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
 }
 
 /// A queued item of project `project`, changed by `set`.
@@ -32,100 +19,44 @@ fn queued_with(id: i64, project: &str, set: impl FnOnce(&mut QueueItem)) -> Queu
     i
 }
 
-const ROOMY: Allowed = Allowed {
-    agents: 4,
-    wip: 2,
-    trees: 4,
-};
+const ROOMY: Allowed = Allowed { agents: 4, wip: 2, trees: 4 };
 
 #[test]
 fn no_limit_is_full_while_there_is_room() {
     let items = vec![item(1, "a", "working"), item(2, "a", "queued")];
-    assert_eq!(
-        full_limits(&items, "a", false, &ROOMY, &|| Ok(3)),
-        Ok(FullLimits::default())
-    );
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Ok(3)), Ok(FullLimits::default()));
 }
 
 #[test]
 fn every_worker_busy_fills_the_agents_limit() {
-    let items = vec![
-        item(1, "a", "working"),
-        item(2, "b", "working"),
-        item(3, "b", "checks"),
-        item(4, "a", "queued"),
-    ];
+    let items = vec![item(1, "a", "working"), item(2, "b", "working"), item(3, "b", "checks"), item(4, "a", "queued")];
     let two = Allowed { agents: 2, ..ROOMY };
     // Workers waiting on their checks take no place.
-    assert_eq!(
-        full_limits(&items, "a", false, &two, &|| Ok(0)),
-        Ok(FullLimits {
-            agents: Some((2, 2)),
-            ..Default::default()
-        })
-    );
+    assert_eq!(full_limits(&items, "a", false, &two, &|| Ok(0)), Ok(FullLimits { agents: Some((2, 2)), ..Default::default() }));
 }
 
 #[test]
 fn this_project_s_workers_fill_its_work_in_progress_limit() {
-    let items = vec![
-        item(1, "a", "working"),
-        item(2, "a", "working"),
-        item(3, "b", "working"),
-        item(4, "a", "queued"),
-    ];
-    assert_eq!(
-        full_limits(&items, "a", false, &ROOMY, &|| Ok(0)),
-        Ok(FullLimits {
-            wip: Some((2, 2)),
-            ..Default::default()
-        })
-    );
+    let items = vec![item(1, "a", "working"), item(2, "a", "working"), item(3, "b", "working"), item(4, "a", "queued")];
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Ok(0)), Ok(FullLimits { wip: Some((2, 2)), ..Default::default() }));
     // Another project's workers do not count toward it.
-    let b = vec![
-        item(1, "a", "working"),
-        item(2, "a", "working"),
-        item(4, "b", "queued"),
-    ];
-    assert_eq!(
-        full_limits(&b, "b", false, &ROOMY, &|| Ok(0)),
-        Ok(FullLimits::default())
-    );
+    let b = vec![item(1, "a", "working"), item(2, "a", "working"), item(4, "b", "queued")];
+    assert_eq!(full_limits(&b, "b", false, &ROOMY, &|| Ok(0)), Ok(FullLimits::default()));
 }
 
 #[test]
 fn every_queue_working_tree_in_use_fills_the_trees_limit() {
     let items = vec![item(1, "a", "queued")];
-    assert_eq!(
-        full_limits(&items, "a", false, &ROOMY, &|| Ok(4)),
-        Ok(FullLimits {
-            trees: Some((4, 4)),
-            ..Default::default()
-        })
-    );
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Ok(4)), Ok(FullLimits { trees: Some((4, 4)), ..Default::default() }));
     // A pool that cannot be read is an error.
-    assert_eq!(
-        full_limits(&items, "a", false, &ROOMY, &|| Err("no lsof".into())),
-        Err("no lsof".into())
-    );
+    assert_eq!(full_limits(&items, "a", false, &ROOMY, &|| Err("no lsof".into())), Err("no lsof".into()));
 }
 
 #[test]
 fn no_limit_shows_full_unless_an_item_could_start() {
-    let none = Allowed {
-        agents: 0,
-        wip: 0,
-        trees: 0,
-    };
-    let full = FullLimits {
-        agents: Some((0, 0)),
-        wip: Some((0, 0)),
-        trees: Some((0, 0)),
-    };
-    assert_eq!(
-        full_limits(&[item(1, "a", "queued")], "a", false, &none, &|| Ok(0)),
-        Ok(full)
-    );
+    let none = Allowed { agents: 0, wip: 0, trees: 0 };
+    let full = FullLimits { agents: Some((0, 0)), wip: Some((0, 0)), trees: Some((0, 0)) };
+    assert_eq!(full_limits(&[item(1, "a", "queued")], "a", false, &none, &|| Ok(0)), Ok(full));
     let not_waiting = [
         item(1, "a", "triaging"),
         item(2, "b", "queued"),
@@ -134,28 +65,15 @@ fn no_limit_shows_full_unless_an_item_could_start() {
         queued_with(5, "a", |i| i.kind = Some("merged".into())),
     ];
     for i in not_waiting {
-        assert_eq!(
-            full_limits(std::slice::from_ref(&i), "a", false, &none, &|| panic!(
-                "the pool is read only when an item waits"
-            )),
-            Ok(FullLimits::default()),
-            "{}",
-            i.id
-        );
+        assert_eq!(full_limits(std::slice::from_ref(&i), "a", false, &none, &|| panic!("the pool is read only when an item waits")), Ok(FullLimits::default()), "{}", i.id);
     }
     // A paused queue starts nothing, so nothing waits on a limit.
-    assert_eq!(
-        full_limits(&[item(1, "a", "queued")], "a", true, &none, &|| Ok(0)),
-        Ok(FullLimits::default())
-    );
+    assert_eq!(full_limits(&[item(1, "a", "queued")], "a", true, &none, &|| Ok(0)), Ok(FullLimits::default()));
 }
 
 #[test]
 fn queue_workers_and_conversations_both_count_toward_the_trees_in_use() {
-    let home = std::env::temp_dir().join(format!(
-        "harness-queue-test-{}-trees-in-use",
-        std::process::id()
-    ));
+    let home = std::env::temp_dir().join(format!("harness-queue-test-{}-trees-in-use", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     let pool = crate::git::pool(&home);
     let repo = home.join("repo");
@@ -164,23 +82,10 @@ fn queue_workers_and_conversations_both_count_toward_the_trees_in_use() {
     queue_git(&repo, &["commit", "-q", "--allow-empty", "-m", "a"]);
     let slot = |name: &str, branch: &str| {
         let path = pool.join(name);
-        queue_git(
-            &repo,
-            &[
-                "worktree",
-                "add",
-                "-q",
-                "-b",
-                branch,
-                path.to_str().unwrap(),
-            ],
-        );
+        queue_git(&repo, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
         path.to_string_lossy().into_owned()
     };
-    let holding = |id: i64, state: &str, tree: String| QueueItem {
-        worktree: Some(tree),
-        ..item(id, "a", state)
-    };
+    let holding = |id: i64, state: &str, tree: String| QueueItem { worktree: Some(tree), ..item(id, "a", state) };
     let items = vec![
         holding(1, "working", slot("wt-1-odd-yak", "one")),
         holding(2, "review", slot("wt-2-shy-owl", "two")),
@@ -204,17 +109,9 @@ fn full_limits_read_a_paused_project_or_one_below_the_agent_work_line_as_stopped
     let (items, stopped, allowed) = super::full_limits_inputs(&c, &p[0]).unwrap();
     assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![item]);
     assert!(!stopped);
-    assert_eq!(
-        (allowed.agents, allowed.wip, allowed.trees),
-        (agents, 1, super::pool_size(&c).unwrap())
-    );
+    assert_eq!((allowed.agents, allowed.wip, allowed.trees), (agents, 1, super::pool_size(&c).unwrap()));
     super::set_paused(&c, &p[1], true).unwrap();
-    db::set_setting(
-        &c,
-        db::AGENT_LINE_BELOW,
-        &serde_json::to_string(&[&p[2]]).unwrap(),
-    )
-    .unwrap();
+    db::set_setting(&c, db::AGENT_LINE_BELOW, &serde_json::to_string(&[&p[2]]).unwrap()).unwrap();
     assert!(!super::full_limits_inputs(&c, &p[0]).unwrap().1);
     assert!(super::full_limits_inputs(&c, &p[1]).unwrap().1);
     assert!(super::full_limits_inputs(&c, &p[2]).unwrap().1);

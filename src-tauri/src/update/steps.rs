@@ -26,15 +26,8 @@ pub(super) fn update(app: &AppHandle, shown: &str) -> Result<(), Stop> {
 
 /// Release `version`, as GitHub's API describes it.
 pub(super) fn fetch_release(version: &str) -> Result<serde_json::Value, String> {
-    let answer = curl(&[
-        "--max-time",
-        "30",
-        "--header",
-        "Accept: application/vnd.github+json",
-        &release_url(version),
-    ])?;
-    serde_json::from_slice(&answer)
-        .map_err(|e| format!("GitHub's answer about version {version} could not be read: {e}"))
+    let answer = curl(&["--max-time", "30", "--header", "Accept: application/vnd.github+json", &release_url(version)])?;
+    serde_json::from_slice(&answer).map_err(|e| format!("GitHub's answer about version {version} could not be read: {e}"))
 }
 
 pub(super) fn release_url(version: &str) -> String {
@@ -42,24 +35,15 @@ pub(super) fn release_url(version: &str) -> String {
 }
 
 /// The release's version, without its "v", when it is `shown` and newer than `running`.
-pub(super) fn shown_version<'a>(
-    release: &'a serde_json::Value,
-    shown: &str,
-    running: [u64; 3],
-) -> Result<&'a str, String> {
+pub(super) fn shown_version<'a>(release: &'a serde_json::Value, shown: &str, running: [u64; 3]) -> Result<&'a str, String> {
     let tag = release["tag_name"].as_str().unwrap_or_default();
     let version = tag.strip_prefix('v').unwrap_or(tag);
     if version != shown {
-        return Err(format!(
-            "GitHub answered with release \"{tag}\" when asked for version {shown}."
-        ));
+        return Err(format!("GitHub answered with release \"{tag}\" when asked for version {shown}."));
     }
-    let parsed = parse(version)
-        .ok_or_else(|| format!("The release \"{tag}\" is not named as a version."))?;
+    let parsed = parse(version).ok_or_else(|| format!("The release \"{tag}\" is not named as a version."))?;
     if parsed <= running {
-        return Err(format!(
-            "Version {version} is not newer than the running one."
-        ));
+        return Err(format!("Version {version} is not newer than the running one."));
     }
     Ok(version)
 }
@@ -78,10 +62,7 @@ pub(super) fn writable_parent(installed: &Path) -> Result<&Path, String> {
 
 /// The URL, size and checksum of the release's Apple silicon .dmg, which must be on this project's release page. A
 /// release without one is waited for, as its .dmg may still be uploading.
-pub(super) fn dmg_asset<'a>(
-    release: &'a serde_json::Value,
-    version: &str,
-) -> Result<(&'a str, Option<u64>, Option<&'a str>), Stop> {
+pub(super) fn dmg_asset<'a>(release: &'a serde_json::Value, version: &str) -> Result<(&'a str, Option<u64>, Option<&'a str>), Stop> {
     let asset = release["assets"]
         .as_array()
         .into_iter()
@@ -91,10 +72,6 @@ pub(super) fn dmg_asset<'a>(
     let url = asset["browser_download_url"]
         .as_str()
         .filter(|u| u.starts_with(DOWNLOADS))
-        .ok_or_else(|| {
-            Stop::Failed(format!(
-                "Version {version}'s download is not on this project's release page."
-            ))
-        })?;
+        .ok_or_else(|| Stop::Failed(format!("Version {version}'s download is not on this project's release page.")))?;
     Ok((url, asset["size"].as_u64(), asset["digest"].as_str()))
 }

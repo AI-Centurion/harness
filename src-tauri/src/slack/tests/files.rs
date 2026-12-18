@@ -8,16 +8,8 @@ fn a_download_sends_the_token_only_to_slacks_file_host_over_https_within_the_att
         download_config("xoxp-1", "https://files.slack.com/files-pri/T1-F1/chart.png"),
         "url = \"https://files.slack.com/files-pri/T1-F1/chart.png\"\nproto = \"=https\"\nmax-time = 60\nmax-filesize = 10485760\nsilent\nfail\nheader = \"Authorization: Bearer xoxp-1\"\n"
     );
-    for url in [
-        "https://evil.example/files.slack.com/",
-        "http://files.slack.com/F1",
-        "https://files.slack.com.evil.example/F1",
-    ] {
-        assert_eq!(
-            download("xoxp-1", url).unwrap_err(),
-            "This image is not on Slack's file host.",
-            "{url}"
-        );
+    for url in ["https://evil.example/files.slack.com/", "http://files.slack.com/F1", "https://files.slack.com.evil.example/F1"] {
+        assert_eq!(download("xoxp-1", url).unwrap_err(), "This image is not on Slack's file host.", "{url}");
     }
 }
 
@@ -43,19 +35,7 @@ fn a_posted_image_is_named_after_its_saved_file() {
 
 #[test]
 fn a_cached_images_media_type_comes_from_its_extension() {
-    let types: Vec<_> = ["a.png", "a.gif", "a.webp", "a.jpg", "png"]
-        .iter()
-        .map(|p| media_type(p))
-        .collect();
-    assert_eq!(
-        types,
-        [
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "image/jpeg",
-            "image/png"
-        ]
-    );
+    let types: Vec<_> = ["a.png", "a.gif", "a.webp", "a.jpg", "png"].iter().map(|p| media_type(p)).collect();
+    assert_eq!(types, ["image/png", "image/gif", "image/webp", "image/jpeg", "image/png"]);
     assert_eq!(media_type("a.png.jpg"), "image/jpeg");
 }

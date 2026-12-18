@@ -4,8 +4,8 @@
 
 use serde_json::Value;
 
-use super::message::Me;
 use super::{api, people};
+use super::message::Me;
 
 /// A message that calls on the user, and the thread it belongs to.
 #[derive(Debug, PartialEq, Clone)]
@@ -25,10 +25,7 @@ pub struct Hit {
 
 /// The searches to run, each with the test a hit has to pass.
 pub fn queries(me: &Me) -> Vec<(String, Test)> {
-    let mut queries = vec![
-        (format!("<@{}>", me.id), Test::Named),
-        ("to:me".to_string(), Test::Direct),
-    ];
+    let mut queries = vec![(format!("<@{}>", me.id), Test::Named), ("to:me".to_string(), Test::Direct)];
     queries.extend(me.groups.iter().map(|g| (format!("<@{g}>"), Test::Named)));
     queries
 }
@@ -43,30 +40,14 @@ pub enum Test {
 
 /// The newest hits for `query`, newest first, that pass `test` and are not the user's own.
 pub fn run(token: &str, me: &Me, query: &str, test: Test) -> Result<Vec<Hit>, String> {
-    let v = api::call(
-        "search.messages",
-        Some(token),
-        &[
-            ("query", query),
-            ("sort", "timestamp"),
-            ("sort_dir", "desc"),
-            ("count", "40"),
-        ],
-    )?;
+    let v = api::call("search.messages", Some(token), &[("query", query), ("sort", "timestamp"), ("sort_dir", "desc"), ("count", "40")])?;
     Ok(hits(&v, me, test, &mut |user| people::name(token, user)))
 }
 
 /// The hits in a `search.messages` answer; `name` names the other person in a direct message.
 pub fn hits(v: &Value, me: &Me, test: Test, name: &mut dyn FnMut(&str) -> String) -> Vec<Hit> {
-    let matches = v["messages"]["matches"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    matches
-        .iter()
-        .filter_map(|m| hit(m, name))
-        .filter(|h| passes(h, me, test))
-        .collect()
+    let matches = v["messages"]["matches"].as_array().map(Vec::as_slice).unwrap_or_default();
+    matches.iter().filter_map(|m| hit(m, name)).filter(|h| passes(h, me, test)).collect()
 }
 
 fn passes(h: &Hit, me: &Me, test: Test) -> bool {
@@ -79,11 +60,7 @@ fn passes(h: &Hit, me: &Me, test: Test) -> bool {
 
 fn hit(m: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
     let channel = &m["channel"];
-    let (id, ts, permalink) = (
-        api::text(&channel["id"]),
-        api::text(&m["ts"]),
-        api::text(&m["permalink"]),
-    );
+    let (id, ts, permalink) = (api::text(&channel["id"]), api::text(&m["ts"]), api::text(&m["permalink"]));
     if id.is_empty() || ts.is_empty() {
         return None;
     }
@@ -104,11 +81,7 @@ fn hit(m: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
 /// A search hit carries no thread, but its link does: `…/p1700000002000200?thread_ts=1700000001.000100&cid=C1`.
 pub fn thread_of(permalink: &str) -> Option<String> {
     let query = permalink.split_once('?')?.1;
-    query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("thread_ts="))
-        .filter(|ts| !ts.is_empty())
-        .map(str::to_string)
+    query.split('&').find_map(|pair| pair.strip_prefix("thread_ts=")).filter(|ts| !ts.is_empty()).map(str::to_string)
 }
 
 /// `#general`, `DM with ann`, or `Group DM with ann, bob`.
@@ -125,22 +98,12 @@ fn channel_name(channel: &Value, name: &mut dyn FnMut(&str) -> String) -> String
 
 /// A direct message's channel is named after the other person's ID; `user` holds it when the name does not.
 fn other_person(channel: &Value) -> String {
-    [&channel["user"], &channel["name"]]
-        .into_iter()
-        .map(api::text)
-        .find(|u| !u.is_empty())
-        .unwrap_or_default()
+    [&channel["user"], &channel["name"]].into_iter().map(api::text).find(|u| !u.is_empty()).unwrap_or_default()
 }
 
 /// `mpdm-ann--bob--cy-1` as `[ann, bob, cy]`.
 pub fn group_members(name: &str) -> Vec<&str> {
     let inner = name.strip_prefix("mpdm-").unwrap_or(name);
-    let inner = inner.rsplit_once('-').map_or(inner, |(head, n)| {
-        if n.chars().all(|c| c.is_ascii_digit()) {
-            head
-        } else {
-            inner
-        }
-    });
+    let inner = inner.rsplit_once('-').map_or(inner, |(head, n)| if n.chars().all(|c| c.is_ascii_digit()) { head } else { inner });
     inner.split("--").collect()
 }

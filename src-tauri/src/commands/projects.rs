@@ -4,36 +4,21 @@ use rusqlite::Connection;
 use tauri::{AppHandle, Manager, State};
 
 use crate::db::{self, Project};
+use crate::{Db, with_db, home};
 use crate::{accounts, git, queue, servers, tmux, usage, workspace};
-use crate::{home, with_db, Db};
 
 #[tauri::command]
-pub(crate) async fn list_projects(
-    app: AppHandle,
-    include_archived: bool,
-) -> Result<Vec<Project>, String> {
+pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (mut projects, paused, below, servers) = with_db(&app.state::<Db>(), |c| {
-            Ok((
-                db::list_projects(c, include_archived)?,
-                queue::paused(c)?,
-                queue::below_line(c)?,
-                servers::listed(c)?,
-            ))
+            Ok((db::list_projects(c, include_archived)?, queue::paused(c)?, queue::below_line(c)?, servers::listed(c)?))
         })?;
         let shares = usage::SHARES.lock().map_err(|e| e.to_string())?;
         for p in &mut projects {
-            p.usage = shares
-                .iter()
-                .find(|s| s.0 == p.id && s.1.iter().any(|&u| u > 0.0))
-                .map(|s| s.1);
+            p.usage = shares.iter().find(|s| s.0 == p.id && s.1.iter().any(|&u| u > 0.0)).map(|s| s.1);
             p.paused = paused.contains(&p.id);
             p.below_line = below.contains(&p.id);
-            p.servers = servers
-                .iter()
-                .filter(|s| s.project_id == p.id)
-                .cloned()
-                .collect();
+            p.servers = servers.iter().filter(|s| s.project_id == p.id).cloned().collect();
         }
         Ok(projects)
     })
@@ -42,11 +27,7 @@ pub(crate) async fn list_projects(
 }
 
 #[tauri::command(async)]
-pub(crate) fn create_project(
-    app: AppHandle,
-    db: State<Db>,
-    name: String,
-) -> Result<Project, String> {
+pub(crate) fn create_project(app: AppHandle, db: State<Db>, name: String) -> Result<Project, String> {
     let project = with_db(&db, |c| db::create_project(c, &name))?;
     // Best effort, as at startup: the project is saved either way, and the next launch retries.
     if let Ok(home) = home(&app) {
@@ -62,11 +43,7 @@ pub(crate) fn rename_project(db: State<Db>, id: String, name: String) -> Result<
 
 /// Saves the sidebar order of projects and which of them are below the agent work line, as dragged, in one write.
 #[tauri::command(async)]
-pub(crate) fn reorder_projects(
-    db: State<Db>,
-    ids: Vec<String>,
-    below: Vec<String>,
-) -> Result<(), String> {
+pub(crate) fn reorder_projects(db: State<Db>, ids: Vec<String>, below: Vec<String>) -> Result<(), String> {
     with_db(&db, |c| db::reorder_projects(c, &ids, &below))?;
     crate::queue::nudge();
     Ok(())
@@ -78,16 +55,8 @@ pub(crate) fn reorder_projects(
 pub(crate) fn archive_project(db: State<Db>, id: String) -> Result<Project, String> {
     let project = with_db(&db, |c| db::archive_project(c, &id))?;
     let items = with_db(&db, db::all_queue_items)?;
-    items
-        .iter()
-        .filter(|i| i.project_id == id)
-        .filter_map(|i| i.worker_pane.as_deref())
-        .for_each(|p| drop(tmux::kill_pane(p)));
-    project
-        .cloud_sessions
-        .iter()
-        .filter_map(|f| f.tmux_session.as_ref())
-        .for_each(|t| tmux::kill(t));
+    items.iter().filter(|i| i.project_id == id).filter_map(|i| i.worker_pane.as_deref()).for_each(|p| drop(tmux::kill_pane(p)));
+    project.cloud_sessions.iter().filter_map(|f| f.tmux_session.as_ref()).for_each(|t| tmux::kill(t));
     Ok(project)
 }
 
@@ -98,9 +67,7 @@ pub(crate) async fn stop_server(app: AppHandle, id: i64) -> Result<(), String> {
     let home = home(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let db = app.state::<Db>();
-        let Some(server) = with_db(&db, |c| db::server(c, id))? else {
-            return Ok(());
-        };
+        let Some(server) = with_db(&db, |c| db::server(c, id))? else { return Ok(()) };
         servers::end(&home, &server)?;
         with_db(&db, |c| db::delete_server(c, id))
     })
@@ -127,9 +94,7 @@ pub(crate) fn set_project_session(
     session_id: String,
     connected: bool,
 ) -> Result<Project, String> {
-    with_db(&db, |c| {
-        db::set_project_session(c, &id, &session_id, connected)
-    })
+    with_db(&db, |c| db::set_project_session(c, &id, &session_id, connected))
 }
 
 // The plugin is called from Rust only, so the webview needs no dialog permission. Async and on a
@@ -137,10 +102,9 @@ pub(crate) fn set_project_session(
 #[tauri::command]
 pub(crate) async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let picked =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-            .await
-            .map_err(|e| e.to_string())?;
+    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(picked.map(|p| p.to_string()))
 }
 
@@ -154,20 +118,14 @@ pub(crate) fn add_project_context(db: State<Db>, id: String, path: String) -> Re
 
 /// False if the folder was not one of the project's project contexts. Only the database row goes; the folder stays on disk.
 #[tauri::command(async)]
-pub(crate) fn remove_project_context(
-    db: State<Db>,
-    id: String,
-    path: String,
-) -> Result<bool, String> {
+pub(crate) fn remove_project_context(db: State<Db>, id: String, path: String) -> Result<bool, String> {
     with_db(&db, |c| db::remove_project_context(c, &id, &path))
 }
 
 #[tauri::command]
 pub(crate) async fn repo_suggestions(app: AppHandle) -> Result<Vec<String>, String> {
     let home = home(&app)?;
-    tauri::async_runtime::spawn_blocking(move || git::repo_suggestions(&home))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::repo_suggestions(&home)).await.map_err(|e| e.to_string())?
 }
 
 /// The repositories in `repos` that match what was typed, best first, for the clone dialog.
@@ -188,10 +146,7 @@ pub(crate) async fn clone_repo(app: AppHandle, id: String, repo: String) -> Resu
         let dest = workspace::ensure(&home, &id)?.join(git::repo_name(repo)?);
         if !dest.join(".git").exists() {
             if dest.exists() {
-                return Err(format!(
-                    "{} already exists and is not a git repository.",
-                    dest.display()
-                ));
+                return Err(format!("{} already exists and is not a git repository.", dest.display()));
             }
             git::clone(repo, &dest)?;
         }
@@ -228,10 +183,7 @@ pub(crate) fn folders_location(c: &Connection) -> Result<String, String> {
 /// The folders directly inside the folders location saved in Settings, for adding a folder from the phone. It takes
 /// no path: it lists only the saved location.
 #[tauri::command]
-pub(crate) async fn folder_options(
-    app: AppHandle,
-    db: State<'_, Db>,
-) -> Result<FolderOptions, String> {
+pub(crate) async fn folder_options(app: AppHandle, db: State<'_, Db>) -> Result<FolderOptions, String> {
     let location = with_db(&db, folders_location)?;
     let home = home(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -264,23 +216,10 @@ pub(crate) async fn folder_options(
 /// Turns the project's production quality switch on or off; queue workers start with the Production rules when on.
 /// shortcut: running workers are not told; tell them if a switch mid-task matters.
 #[tauri::command(async)]
-pub(crate) fn set_project_production(
-    db: State<Db>,
-    id: String,
-    production: bool,
-) -> Result<Project, String> {
+pub(crate) fn set_project_production(db: State<Db>, id: String, production: bool) -> Result<Project, String> {
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
-    let mut project = projects
-        .into_iter()
-        .find(|p| p.id == id)
-        .ok_or_else(|| format!("No project with id {id}."))?;
-    with_db(&db, |c| {
-        db::set_setting(
-            c,
-            &db::production_key(&id),
-            if production { "1" } else { "0" },
-        )
-    })?;
+    let mut project = projects.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
+    with_db(&db, |c| db::set_setting(c, &db::production_key(&id), if production { "1" } else { "0" }))?;
     project.production = production;
     Ok(project)
 }
@@ -297,30 +236,14 @@ pub(crate) struct CloudStarted {
 /// in a new tmux session, remembers it as one of the project's cloud sessions with `path` as given
 /// and returns its name.
 #[tauri::command(async)]
-pub(crate) fn start_cloud(
-    app: AppHandle,
-    db: State<Db>,
-    id: String,
-    path: String,
-    text: String,
-) -> Result<CloudStarted, String> {
-    let dir = if path.is_empty() {
-        home(&app)?.to_string_lossy().into_owned()
-    } else {
-        path.clone()
-    };
-    let project = with_db(&db, |c| db::list_projects(c, true))?
-        .into_iter()
-        .find(|p| p.id == id)
-        .ok_or_else(|| format!("No project with id {id}."))?;
+pub(crate) fn start_cloud(app: AppHandle, db: State<Db>, id: String, path: String, text: String) -> Result<CloudStarted, String> {
+    let dir = if path.is_empty() { home(&app)?.to_string_lossy().into_owned() } else { path.clone() };
+    let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
     let account = with_db(&db, |c| accounts::pick_claude(c, project.choice()))?;
     let login = accounts::direct_login(&db, &account)?;
     let name = tmux::start_cloud(&dir, &text, &login)?;
     with_db(&db, |c| db::add_cloud_session(c, &id, &path, &name))?;
-    Ok(CloudStarted {
-        name,
-        teleport: tmux::cloud_session_id(text.trim()).is_some(),
-    })
+    Ok(CloudStarted { name, teleport: tmux::cloud_session_id(text.trim()).is_some() })
 }
 
 /// Ends one of the project's cloud sessions and forgets it.
@@ -338,51 +261,27 @@ pub(crate) fn teleport_repo(name: String) -> Result<Option<(String, String)>, St
 
 /// The first of the project's folders whose `origin` is GitHub's `repo`, if any.
 #[tauri::command]
-pub(crate) async fn repo_folder(
-    db: State<'_, Db>,
-    id: String,
-    repo: String,
-) -> Result<Option<String>, String> {
-    let project = with_db(&db, |c| db::list_projects(c, true))?
-        .into_iter()
-        .find(|p| p.id == id);
-    let paths: Vec<String> = project
-        .map(|p| p.project_contexts.into_iter().map(|f| f.path).collect())
-        .unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .into_iter()
-            .find(|p| git::origin_is(Path::new(p), &repo))
-    })
-    .await
-    .map_err(|e| e.to_string())
+pub(crate) async fn repo_folder(db: State<'_, Db>, id: String, repo: String) -> Result<Option<String>, String> {
+    let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id);
+    let paths: Vec<String> = project.map(|p| p.project_contexts.into_iter().map(|f| f.path).collect()).unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || paths.into_iter().find(|p| git::origin_is(Path::new(p), &repo)))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// `owner/name` of each folder's `origin` remote, in order; `None` for a folder without one.
 #[tauri::command]
 pub(crate) async fn folder_repos(paths: Vec<String>) -> Result<Vec<Option<String>>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .iter()
-            .map(|p| git::origin_owner_name(Path::new(p)))
-            .collect()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || paths.iter().map(|p| git::origin_owner_name(Path::new(p))).collect())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 // The first of `paths` that is a checkout of the GitHub repository `repo` ("owner/name"), for a pull request
 // link clicked in a terminal.
 #[tauri::command]
-pub(crate) async fn checkout_folder(
-    paths: Vec<String>,
-    repo: String,
-) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        paths
-            .into_iter()
-            .find(|p| git::origin_is(Path::new(p), &repo))
-    })
-    .await
-    .map_err(|e| e.to_string())
+pub(crate) async fn checkout_folder(paths: Vec<String>, repo: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || paths.into_iter().find(|p| git::origin_is(Path::new(p), &repo)))
+        .await
+        .map_err(|e| e.to_string())
 }

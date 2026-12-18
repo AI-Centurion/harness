@@ -4,15 +4,7 @@ use super::*;
 
 /// The pull request numbers a `done` report gives, as `#123`, in order: the first is the item's.
 pub(super) fn report_prs(report: &str) -> Vec<i64> {
-    report
-        .split(|c: char| c.is_whitespace())
-        .filter_map(|w| {
-            w.trim_end_matches(['.', ',', ':', ')'])
-                .strip_prefix('#')?
-                .parse()
-                .ok()
-        })
-        .collect()
+    report.split(|c: char| c.is_whitespace()).filter_map(|w| w.trim_end_matches(['.', ',', ':', ')']).strip_prefix('#')?.parse().ok()).collect()
 }
 
 /// Whether a pull request's description has the deklonk "Before and after" table (a header with Function, Branches,
@@ -28,11 +20,7 @@ pub(super) fn deklonk_ready(body: &str) -> bool {
             cols = None;
             continue;
         }
-        let row: Vec<String> = line
-            .trim_matches('|')
-            .split('|')
-            .map(|c| c.trim().to_lowercase())
-            .collect();
+        let row: Vec<String> = line.trim_matches('|').split('|').map(|c| c.trim().to_lowercase()).collect();
         let Some((function, coverage, crap)) = cols else {
             cols = find_table_columns(&row);
             continue;
@@ -40,9 +28,7 @@ pub(super) fn deklonk_ready(body: &str) -> bool {
         if skips_row(&row, function) {
             continue;
         }
-        if read_after_value(&row, coverage) != Some(100.0)
-            || !read_after_value(&row, crap).is_some_and(|c| c < 10.0)
-        {
+        if read_after_value(&row, coverage) != Some(100.0) || !read_after_value(&row, crap).is_some_and(|c| c < 10.0) {
             return false;
         }
         rows += 1;
@@ -54,44 +40,30 @@ pub(super) fn deklonk_ready(body: &str) -> bool {
 /// any other row.
 pub(super) fn find_table_columns(row: &[String]) -> Option<(usize, usize, usize)> {
     find_column(row, "branches")?;
-    find_column(row, "function")
-        .zip(find_column(row, "coverage"))
-        .zip(find_column(row, "crap"))
-        .map(|((f, c), r)| (f, c, r))
+    find_column(row, "function").zip(find_column(row, "coverage")).zip(find_column(row, "crap")).map(|((f, c), r)| (f, c, r))
 }
 
 /// The header cell of `row` that names `name`: one also marked "after", else the first not marked "before".
 pub(super) fn find_column(row: &[String], name: &str) -> Option<usize> {
     let named: Vec<usize> = (0..row.len()).filter(|&i| row[i].contains(name)).collect();
-    named
-        .iter()
-        .find(|&&i| row[i].contains("after"))
-        .or_else(|| named.iter().find(|&&i| !row[i].contains("before")))
-        .copied()
+    named.iter().find(|&&i| row[i].contains("after")).or_else(|| named.iter().find(|&&i| !row[i].contains("before"))).copied()
 }
 
 /// Whether table row `row` is the header's separator or a function marked `(before)`.
 pub(super) fn skips_row(row: &[String], function: usize) -> bool {
-    row.iter()
-        .all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')))
-        || row.get(function).is_some_and(|f| f.contains("(before)"))
+    row.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) || row.get(function).is_some_and(|f| f.contains("(before)"))
 }
 
 /// The number in cell `i` of `row` after the change: the last of a `before → after` cell, without `*`, `` ` `` or `%`.
 pub(super) fn read_after_value(row: &[String], i: usize) -> Option<f64> {
     let cell = row.get(i)?;
     let cell = cell.rsplit("->").next()?.rsplit('→').next()?;
-    cell.trim_matches(|c: char| c.is_whitespace() || matches!(c, '*' | '`' | '%'))
-        .parse()
-        .ok()
+    cell.trim_matches(|c: char| c.is_whitespace() || matches!(c, '*' | '`' | '%')).parse().ok()
 }
 
 /// The main checkout of the repository that holds the item's working tree: where its pull request is.
 pub(super) fn repo_folder(item: &QueueItem) -> Option<String> {
-    item.worktree
-        .as_deref()
-        .filter(|w| !w.is_empty())
-        .and_then(|w| crate::git::main_checkout(Path::new(w)))
+    item.worktree.as_deref().filter(|w| !w.is_empty()).and_then(|w| crate::git::main_checkout(Path::new(w)))
 }
 
 /// The `owner/repo` of the first `github.com/OWNER/REPO/pull/NUMBER` link in `report`.
@@ -106,22 +78,9 @@ pub(super) fn report_repo(report: &str, number: i64) -> Option<String> {
 
 /// Where `gh` finds the item's pull request `number`: the project context whose `origin` is the repository a link in the
 /// report names, since a worker can open it in a repository other than its working tree's; else `repo_folder`.
-pub(super) fn pr_folder(
-    projects: &[db::Project],
-    item: &QueueItem,
-    report: &str,
-    number: i64,
-) -> Option<String> {
-    let folders = projects
-        .iter()
-        .filter(|p| p.id == item.project_id)
-        .flat_map(|p| &p.project_contexts);
+pub(super) fn pr_folder(projects: &[db::Project], item: &QueueItem, report: &str, number: i64) -> Option<String> {
+    let folders = projects.iter().filter(|p| p.id == item.project_id).flat_map(|p| &p.project_contexts);
     report_repo(report, number)
-        .and_then(|repo| {
-            folders
-                .map(|f| &f.path)
-                .find(|f| crate::git::origin_is(Path::new(f), &repo))
-                .cloned()
-        })
+        .and_then(|repo| folders.map(|f| &f.path).find(|f| crate::git::origin_is(Path::new(f), &repo)).cloned())
         .or_else(|| repo_folder(item))
 }

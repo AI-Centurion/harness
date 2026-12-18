@@ -17,19 +17,12 @@ static RENEWING: Mutex<()> = Mutex::new(());
 /// The user token, renewed when it is about to run out; an error when signed out.
 pub fn access(db: &Db) -> Result<String, String> {
     let _one = RENEWING.lock().unwrap_or_else(|e| e.into_inner());
-    let workspace = with_db(db, store::status)?
-        .workspace
-        .ok_or("Not signed in to Slack.")?;
+    let workspace = with_db(db, store::status)?.workspace.ok_or("Not signed in to Slack.")?;
     if !needs_renewal(&workspace, now()) {
-        return keychain::read(keychain::ACCESS).ok_or_else(|| {
-            "The Slack token is not in the Keychain. Sign in to Slack again.".into()
-        });
+        return keychain::read(keychain::ACCESS).ok_or_else(|| "The Slack token is not in the Keychain. Sign in to Slack again.".into());
     }
-    let refresh = keychain::read(keychain::REFRESH)
-        .ok_or("The Slack sign-in ran out. Sign in to Slack again.")?;
-    let tokens = api::refresh(&refresh).map_err(|e| {
-        format!("The Slack sign-in could not be renewed ({e}). Sign in to Slack again.")
-    })?;
+    let refresh = keychain::read(keychain::REFRESH).ok_or("The Slack sign-in ran out. Sign in to Slack again.")?;
+    let tokens = api::refresh(&refresh).map_err(|e| format!("The Slack sign-in could not be renewed ({e}). Sign in to Slack again."))?;
     save(&tokens)?;
     with_db(db, |c| store::renewed(c, expires_at(tokens.expires_in)))?;
     Ok(tokens.access)
@@ -58,8 +51,5 @@ pub fn expires_at(expires_in: i64) -> i64 {
 }
 
 pub fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }

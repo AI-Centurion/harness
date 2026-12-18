@@ -31,11 +31,7 @@ impl Switches {
 }
 
 pub(super) fn read(c: &Connection) -> Result<Switches, String> {
-    Ok(Switches {
-        phone: db::get_setting(c, ON)?.as_deref() == Some("true"),
-        sharing: sharing_on(c)?,
-        token: db::get_setting(c, TOKEN)?.unwrap_or_default(),
-    })
+    Ok(Switches { phone: db::get_setting(c, ON)?.as_deref() == Some("true"), sharing: sharing_on(c)?, token: db::get_setting(c, TOKEN)?.unwrap_or_default() })
 }
 
 /// Sharing with the people invited: on unless switched off in Settings.
@@ -45,20 +41,13 @@ pub fn sharing_on(c: &Connection) -> Result<bool, String> {
 
 /// Phone access is switched on but the server is not listening, so the phone cannot connect (the status orb).
 pub fn phone_cut_off(app: &AppHandle) -> bool {
-    with_db(&app.state::<Db>(), read).is_ok_and(|s| s.phone)
-        && app
-            .state::<Remote>()
-            .server
-            .lock()
-            .is_ok_and(|s| s.ip.is_none())
+    with_db(&app.state::<Db>(), read).is_ok_and(|s| s.phone) && app.state::<Remote>().server.lock().is_ok_and(|s| s.ip.is_none())
 }
 
 /// 128 bits from the OS random source, as hex.
 // The token is the phone server's only access control: never make it shorter.
 pub fn new_token() -> Result<String, String> {
     let mut bytes = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes))
-        .map_err(|e| e.to_string())?;
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).map_err(|e| e.to_string())?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }

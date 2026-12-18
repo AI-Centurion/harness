@@ -8,13 +8,7 @@ use super::*;
 /// code-quality item for it (`quality_item`). None for a `change`. A conflict
 /// is taken only by a conflict item that can still act on it (`acts`): one that finished, or waits on its checks or in
 /// review with no worker, is passed over, and a new item is added.
-pub(super) fn taken_by<'a>(
-    items: &'a [QueueItem],
-    kind: &str,
-    folder: &str,
-    number: i64,
-    branch: &str,
-) -> Option<&'a QueueItem> {
+pub(super) fn taken_by<'a>(items: &'a [QueueItem], kind: &str, folder: &str, number: i64, branch: &str) -> Option<&'a QueueItem> {
     if kind == "change" {
         return None;
     }
@@ -22,31 +16,14 @@ pub(super) fn taken_by<'a>(
         return quality_item(items, folder, number);
     }
     let same_pr = |i: &&QueueItem| covers(i, folder, number);
-    items
-        .iter()
-        .filter(same_pr)
-        .find(|i| {
-            i.kind.as_deref() == Some(kind) && (kind != "conflict" || acts(i)) || kind == "checks"
-        })
-        .or_else(|| {
-            items
-                .iter()
-                .find(|i| kind == "checks" && i.branch.as_deref() == Some(branch))
-        })
+    items.iter().filter(same_pr).find(|i| i.kind.as_deref() == Some(kind) && (kind != "conflict" || acts(i)) || kind == "checks")
+        .or_else(|| items.iter().find(|i| kind == "checks" && i.branch.as_deref() == Some(branch)))
 }
 
 /// The code-quality item among `items` (queue.rs `CODE_QUALITY`) for pull request `number` in `folder`: one that keeps
 /// it in its `merged_prs`, before and after it opens its own pull request.
-pub(crate) fn quality_item<'a>(
-    items: &'a [QueueItem],
-    folder: &str,
-    number: i64,
-) -> Option<&'a QueueItem> {
-    items.iter().find(|i| {
-        is_code_quality(i.kind.as_deref())
-            && i.pr_folder.as_deref() == Some(folder)
-            && i.merged_prs.iter().any(|p| p.number == number)
-    })
+pub(crate) fn quality_item<'a>(items: &'a [QueueItem], folder: &str, number: i64) -> Option<&'a QueueItem> {
+    items.iter().find(|i| is_code_quality(i.kind.as_deref()) && i.pr_folder.as_deref() == Some(folder) && i.merged_prs.iter().any(|p| p.number == number))
 }
 
 /// Whether item `i` can still act on its pull requests: it has not started yet, or a worker is running on it.

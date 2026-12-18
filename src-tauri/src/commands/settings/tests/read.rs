@@ -20,15 +20,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(s.tailnet_sharing);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
-    assert_eq!(
-        (
-            s.ram_gb,
-            s.free_disk_gb,
-            s.recommended_agents,
-            s.recommended_trees
-        ),
-        (None, None, None, None)
-    );
+    assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
     assert_eq!(s.build_caches, None, "measured by get_settings only");
     assert_eq!(s.permission_mode, "");
     assert_eq!(s.agent_mode, "json");
@@ -66,10 +58,7 @@ fn read_settings_gives_the_saved_values() {
             (harness_core::proxy::TRIM_PROMPTS, "false"),
         ],
     );
-    let saved: Vec<personas::Persona> = personas::defaults()
-        .into_iter()
-        .filter(|p| !p.role.is_empty())
-        .collect();
+    let saved: Vec<personas::Persona> = personas::defaults().into_iter().filter(|p| !p.role.is_empty()).collect();
     personas::save(&c, saved.clone(), &[]).unwrap();
     let s = read_settings(&c).unwrap();
     assert_eq!(s.rules, "Be brief.");
@@ -85,10 +74,7 @@ fn read_settings_gives_the_saved_values() {
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
     assert_eq!((s.ram_gb, s.free_disk_gb), (Some(17), Some(101)));
-    assert_eq!(
-        (s.recommended_agents, s.recommended_trees),
-        (Some(4), Some(25))
-    );
+    assert_eq!((s.recommended_agents, s.recommended_trees), (Some(4), Some(25)));
     assert_eq!(s.permission_mode, "plan");
     assert_eq!(s.agent_mode, "terminal");
     assert!(!s.automatic);
@@ -121,33 +107,14 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
 #[test]
 fn read_settings_drops_an_unknown_agent_mode_and_unreadable_sizes() {
     let c = memory_db();
-    set(
-        &c,
-        &[
-            (AGENT_MODE, "tmux"),
-            (RAM_GB, "lots"),
-            (FREE_DISK_GB, "-1"),
-            (queue::AGENTS_AT_ONCE, "2"),
-        ],
-    );
+    set(&c, &[(AGENT_MODE, "tmux"), (RAM_GB, "lots"), (FREE_DISK_GB, "-1"), (queue::AGENTS_AT_ONCE, "2")]);
     let s = read_settings(&c).unwrap();
     assert_eq!(s.agent_mode, "json");
-    assert_eq!(
-        (
-            s.ram_gb,
-            s.free_disk_gb,
-            s.recommended_agents,
-            s.recommended_trees
-        ),
-        (None, None, None, None)
-    );
+    assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
 }
 
 #[test]
 fn read_settings_fails_when_the_database_cannot_be_read() {
     let c = Connection::open_in_memory().unwrap();
-    assert_eq!(
-        read_settings(&c).err().unwrap(),
-        "Database error: no such table: settings"
-    );
+    assert_eq!(read_settings(&c).err().unwrap(), "Database error: no such table: settings");
 }

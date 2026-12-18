@@ -11,11 +11,7 @@ pub(crate) fn tailscale(args: &[&str]) -> Result<String, String> {
     // The Tailscale app's binary starts its GUI instead of answering unless it sees a terminal variable, and an app
     // started by macOS has none.
     let run = |program| {
-        std::process::Command::new(program)
-            .args(args)
-            .env("TERM", "dumb")
-            .stdin(std::process::Stdio::null())
-            .output()
+        std::process::Command::new(program).args(args).env("TERM", "dumb").stdin(std::process::Stdio::null()).output()
     };
     let out = match run("tailscale") {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => run(TAILSCALE_APP),
@@ -30,10 +26,7 @@ pub(crate) fn tailscale(args: &[&str]) -> Result<String, String> {
         _ => format!("Could not run Tailscale's command-line tool: {e}"),
     })?;
     if !out.status.success() {
-        return Err(format!(
-            "Tailscale answered: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        return Err(format!("Tailscale answered: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -41,14 +34,10 @@ pub(crate) fn tailscale(args: &[&str]) -> Result<String, String> {
 /// Whether the HTTPS port of `name` is set up in `tailscale serve`: None when free, Some(true) when as Harness sets
 /// it up, Some(false) when the user has put something else there.
 pub(super) fn serve_entry(name: &str) -> Result<Option<bool>, String> {
-    let status: serde_json::Value =
-        serde_json::from_str(&tailscale(&["serve", "status", "--json"])?)
-            .map_err(|e| e.to_string())?;
+    let status: serde_json::Value = serde_json::from_str(&tailscale(&["serve", "status", "--json"])?).map_err(|e| e.to_string())?;
     if status["TCP"][HTTPS_PORT.to_string()].is_null() {
         return Ok(None);
     }
     let handlers = &status["Web"][format!("{name}:{HTTPS_PORT}")]["Handlers"];
-    Ok(Some(
-        handlers.as_object().is_some_and(|h| h.len() == 1) && handlers["/"]["Proxy"] == BACKEND,
-    ))
+    Ok(Some(handlers.as_object().is_some_and(|h| h.len() == 1) && handlers["/"]["Proxy"] == BACKEND))
 }

@@ -8,10 +8,7 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
     let db = app.state::<Db>();
     with_db(&db, |c| {
         let item = db::queue_item(c, id)?;
-        let first = db::queue_items(c, &item.project_id)?
-            .first()
-            .map(|i| i.id)
-            .filter(|&f| f != id);
+        let first = db::queue_items(c, &item.project_id)?.first().map(|i| i.id).filter(|&f| f != id);
         db::set_queue_overnight(c, id, false)?;
         db::set_queue_paused(c, id, false)?;
         db::move_queue_item(c, id, first)
@@ -28,18 +25,11 @@ pub fn force_start(app: &AppHandle, id: i64) {
     // Until it starts: one that waits for a working tree is tried again at each `step`, still free to grow the pool.
     FORCED.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     // Before it returns, so the queue's next load lists the item under Working.
-    FORCE_STARTING
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id);
+    FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     let app = app.clone();
     std::thread::spawn(move || {
-        let started = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))
-            .and_then(|projects| start_worker(&app, &projects, id, true));
-        FORCE_STARTING
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
+        let started = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).and_then(|projects| start_worker(&app, &projects, id, true));
+        FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         if let Err(e) = started.or_else(|e| fail_start(&app, id, &e)) {
             eprintln!("queue: item {id}: {e}");
         }
@@ -59,24 +49,14 @@ pub(super) fn mark_starting(items: &mut [QueueItem], starting: &HashSet<i64>) {
 
 /// `mark_starting` with the items `force_start` is starting now.
 pub(super) fn mark_force_starting(items: &mut [QueueItem]) {
-    mark_starting(
-        items,
-        &FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()),
-    );
+    mark_starting(items, &FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()));
 }
 
 /// Records that item `id`'s worker could not start because of `error`: queued again for another try, or failed after
 /// the last one (`db::fail_work`).
 pub(super) fn fail_start(app: &AppHandle, id: i64, error: &str) -> Result<(), String> {
     remove_worker_files(app, id);
-    with_db(&app.state::<Db>(), |c| {
-        db::fail_work(
-            c,
-            id,
-            "queued",
-            &format!("The worker could not start: {error}"),
-        )
-    })
+    with_db(&app.state::<Db>(), |c| db::fail_work(c, id, "queued", &format!("The worker could not start: {error}")))
 }
 
 /// The "do it now" items not started yet (`force_start`).
