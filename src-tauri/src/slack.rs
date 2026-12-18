@@ -5,12 +5,21 @@
 
 mod api;
 mod callback;
+mod format;
 mod keychain;
+mod message;
 mod oauth;
+mod people;
 mod pkce;
+mod poll;
+mod read;
+mod search;
 mod store;
+mod token;
+mod triage;
 
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
+pub use poll::start as start_polling;
 pub use store::{set_mentions, status, Status};
 
 /// The Harness Slack app's client ID. Not a secret: every sign-in link carries it.

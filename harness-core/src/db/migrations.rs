@@ -410,4 +410,16 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The branch of the working tree each server was started from (servers.rs `branch_of`), which titles it in the
     // project's server list. NULL for servers started before, or from a folder in no git working tree.
     "ALTER TABLE servers ADD COLUMN branch TEXT;",
+    // Slack threads that mention the user (src-tauri/src/slack/poll.rs), each shown in its own tab beside the chats and
+    // never to guests: the conversation and the thread's first message, keyed so a thread has one tab; where replies
+    // go (`thread` or `channel`); its projects, which the Slack Triager picks; and its messages, by Slack ts. `triaged`
+    // is 0 while the triager runs; `unread` counts messages since the tab was last read; an ended thread opens again
+    // when a later message mentions the user.
+    "CREATE TABLE slack_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, channel_name TEXT NOT NULL,
+        thread_ts TEXT NOT NULL, reply_to TEXT NOT NULL, in_thread INTEGER NOT NULL, direct INTEGER NOT NULL, permalink TEXT NOT NULL,
+        created_at TEXT NOT NULL, ended_at TEXT, triaged INTEGER NOT NULL DEFAULT 0, triage_error TEXT,
+        unread INTEGER NOT NULL DEFAULT 0, UNIQUE (channel, thread_ts));
+    CREATE TABLE slack_thread_projects (thread_id INTEGER NOT NULL, project TEXT NOT NULL, PRIMARY KEY (thread_id, project));
+    CREATE TABLE slack_messages (thread_id INTEGER NOT NULL, ts TEXT NOT NULL, user TEXT NOT NULL, name TEXT NOT NULL,
+        text TEXT NOT NULL, mention INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (thread_id, ts));",
 ];

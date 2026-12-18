@@ -42,6 +42,13 @@ pub fn save(c: &Connection, workspace: &Workspace) -> Result<Status, String> {
     status(c)
 }
 
+/// Notes when the renewed token runs out.
+pub fn renewed(c: &Connection, expires_at: i64) -> Result<(), String> {
+    let Some(mut workspace) = status(c)?.workspace else { return Err("Not signed in to Slack.".into()) };
+    workspace.expires_at = expires_at;
+    db::set_setting(c, WORKSPACE_KEY, &serde_json::to_string(&workspace).map_err(|e| e.to_string())?)
+}
+
 pub fn clear(c: &Connection) -> Result<Status, String> {
     c.execute("DELETE FROM settings WHERE key IN (?1, ?2)", [WORKSPACE_KEY, MENTIONS_KEY]).map_err(|e| e.to_string())?;
     status(c)

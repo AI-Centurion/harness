@@ -16,6 +16,7 @@ mod servers;
 mod global_days;
 mod merged_prs;
 mod quality;
+mod slack;
 
 /// Reads item `id` through `to_queue_item`, archived or not.
 fn read_item(conn: &Connection, id: i64) -> rusqlite::Result<QueueItem> {

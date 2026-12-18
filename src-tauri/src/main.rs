@@ -151,6 +151,7 @@ fn main() {
             remote::watch(app.handle().clone());
             let handle = app.handle().clone();
             std::thread::spawn(move || attachments::clean(&handle));
+            slack::start_polling(app.handle().clone());
             // Without it the app still runs; `start_assistant` says the tools did not start.
             if let Ok(tools) = tools::start(app.handle()) {
                 app.manage(tools);
@@ -233,6 +234,10 @@ fn main() {
             commands::settings::slack_cancel_sign_in,
             commands::settings::slack_sign_out,
             commands::settings::set_slack_mentions,
+            commands::slack::slack_threads,
+            commands::slack::slack_thread_messages,
+            commands::slack::read_slack_thread,
+            commands::slack::end_slack_thread,
             commands::settings::list_paused_claude_accounts,
             commands::settings::set_claude_account_paused,
             commands::settings::list_claude_account_thresholds,
