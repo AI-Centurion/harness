@@ -25,6 +25,8 @@ import { ChatProjectsDialog } from "./ChatProjectsDialog";
 import { EndChatDialog } from "./EndChatDialog";
 import { VotePopup } from "./VotePopup";
 import { ChatLine } from "./ChatLine";
+import { SlackTabs } from "../slack/SlackTabs";
+import { SlackView } from "../slack/SlackView";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
 // context and pick a new one. `selected`: the project shown, the context a new chat starts with. `onProject` opens a
@@ -34,7 +36,10 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const phone = usePhone();
   const owner = !isReadOnly(me);
   const shown = useShownPane();
-  const { current, chat, reload } = shared;
+  const { chat, reload } = shared;
+  // A picked Slack tab takes the place of the chat's.
+  const slack = shared.slack.current;
+  const current = slack || !shared.chatsOn ? null : shared.current;
   const invites = chat?.invites ?? [];
   const people = chatPeople(me, invites);
   const [text, setText] = useState("");
@@ -61,7 +66,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const count = messages.length;
   const toBottom = () => void list.current?.scrollTo?.(0, list.current.scrollHeight);
   useEffect(toBottom, [count]);
-  const hint = emptyHint(current, owner, phone, invites.length > 0 || count > 0);
+  const hint = slack ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
     setBusy(true);
@@ -114,14 +119,21 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
             </button>
           )}
         </h2>
-        {open && owner && (
+        {open && owner && shared.chatsOn && (
           <button className="chat-new" onClick={(e) => (e.stopPropagation(), setChoosing("new"))}>
             <PlusIcon /> New chat
           </button>
         )}
       </header>
       <Fold open={open} id="chat-body">
-        <ChatTabs chats={shared.list.chats} current={current} unread={shared.unreadBy} onPick={shared.pick} onRename={owner ? shared.rename : undefined}>
+        <ChatTabs
+          chats={shared.chatsOn ? shared.list.chats : []}
+          current={current}
+          unread={shared.unreadBy}
+          onPick={shared.pick}
+          onRename={owner ? shared.rename : undefined}
+          before={<SlackTabs threads={shared.slack.threads} current={slack} onPick={shared.slack.pick} onEnd={(id) => run(() => shared.slack.end(id))} />}
+        >
           {current && (
             <>
               <PeopleButton chat={current} count={people.length + 1} onClick={() => setPeopleDialog("list")} />
@@ -140,24 +152,28 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           </p>
         )}
         {hint && <p className="chat-empty muted">{hint}</p>}
-        {/* Again once a message's image has loaded, as it makes the list taller. */}
-        <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
-          {messages.map((m) => (
-            <ChatLine
-              key={m.id}
-              m={m}
-              tone={tone(m.author, invites)}
-              owner={owner}
-              ownerName={ownerName(me)}
-              shown={shown}
-              busy={busy}
-              vote={chat?.votes.find((v) => v.message_id === m.id)}
-              login={me.login}
-              onForward={() => forward(m)}
-              onStartVote={() => setVoting(m)}
-            />
-          ))}
-        </ol>
+        {slack ? (
+          <SlackView thread={slack} messages={shared.slack.messages} projects={projects} />
+        ) : (
+          // Again once a message's image has loaded, as it makes the list taller.
+          <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
+            {messages.map((m) => (
+              <ChatLine
+                key={m.id}
+                m={m}
+                tone={tone(m.author, invites)}
+                owner={owner}
+                ownerName={ownerName(me)}
+                shown={shown}
+                busy={busy}
+                vote={chat?.votes.find((v) => v.message_id === m.id)}
+                login={me.login}
+                onForward={() => forward(m)}
+                onStartVote={() => setVoting(m)}
+              />
+            ))}
+          </ol>
+        )}
         {current && (
           <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>
             <ImageField state={pictures} disabled={busy} />

@@ -88,3 +88,23 @@ fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
     assert!(!store::status(&c).unwrap().mentions);
     assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false });
 }
+
+mod format;
+mod mentions;
+mod triage;
+
+#[test]
+fn a_refresh_answer_has_its_tokens_at_the_top() {
+    let v = json!({ "ok": true, "access_token": "xoxe.xoxp-2", "refresh_token": "xoxe-2", "expires_in": 43200, "user_id": "U1", "team": { "id": "T1", "name": "Acme" } });
+    let t = api::tokens(&v).unwrap();
+    assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expires_in, t.user_id.as_str()), ("xoxe.xoxp-2", "xoxe-2", 43200, "U1"));
+}
+
+#[test]
+fn a_token_is_renewed_in_its_last_five_minutes_and_one_that_never_runs_out_is_not() {
+    let at = |expires_at| Workspace { expires_at, ..workspace() };
+    assert!(!super::token::needs_renewal(&at(0), 1_000_000));
+    assert!(!super::token::needs_renewal(&at(1_000_301), 1_000_000));
+    assert!(super::token::needs_renewal(&at(1_000_299), 1_000_000));
+    assert!(super::token::needs_renewal(&at(999_000), 1_000_000));
+}

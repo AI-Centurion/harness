@@ -3,13 +3,13 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
 use super::store::{self, Status, Workspace};
-use super::{api, callback, keychain, pkce, CLIENT_ID, USER_SCOPES};
+use super::{api, callback, keychain, pkce, token, CLIENT_ID, USER_SCOPES};
 use crate::{with_db, Db};
 
 /// How long a sign-in waits for the user to answer on Slack's page.
@@ -40,17 +40,9 @@ pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
     let query = listener.wait(Instant::now() + WAIT, || CANCEL.load(Ordering::SeqCst))?;
     let tokens = api::exchange(&code(&query, &state)?, &verifier, &redirect)?;
     let who = api::auth_test(&tokens.access)?;
-    save_tokens(&tokens)?;
+    token::save(&tokens)?;
     let workspace = workspace(tokens, who);
     with_db(db, |c| store::save(c, &workspace))
-}
-
-fn save_tokens(tokens: &api::Tokens) -> Result<(), String> {
-    keychain::save(keychain::ACCESS, &tokens.access)?;
-    if !tokens.refresh.is_empty() {
-        keychain::save(keychain::REFRESH, &tokens.refresh)?;
-    }
-    Ok(())
 }
 
 /// What the Slack tab shows about the sign-in; never a token.
@@ -61,7 +53,7 @@ fn workspace(tokens: api::Tokens, who: api::Who) -> Workspace {
         url: who.url,
         user_id: tokens.user_id,
         user: who.user,
-        expires_at: if tokens.expires_in > 0 { now() + tokens.expires_in } else { 0 },
+        expires_at: token::expires_at(tokens.expires_in),
     }
 }
 
@@ -112,8 +104,4 @@ fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
-}
-
-fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }

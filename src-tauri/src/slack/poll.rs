@@ -1,0 +1,118 @@
+//! Every 45 seconds while signed in with mentions on: searches for what calls on the user, opens a tab for each new
+//! conversation (or adds to the one it belongs to), reads the newer messages of every open tab, and triages new tabs.
+//!
+//! Only messages newer than when mentions were first polled count, less ten minutes, since search can lag behind;
+//! a message any tab already holds is skipped, so a tab the user ended opens again only for a new mention.
+
+use std::time::Duration;
+
+use tauri::{AppHandle, Manager};
+
+use super::message::{self, Me};
+use super::search::{self, Hit};
+use super::{people, read, store, token, triage};
+use crate::db::{self, NewSlackThread, SlackThread};
+use crate::{with_db, Db};
+
+const EVERY: Duration = Duration::from_secs(45);
+
+/// Seconds before the newest message seen that a search still looks at, for messages search found late.
+const OVERLAP: f64 = 600.0;
+
+/// The settings key of the newest message seen, as a Slack ts.
+const SEEN_KEY: &str = "slack_seen_ts";
+
+pub fn start(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        if let Err(e) = once(&app) {
+            eprintln!("Slack: {e}");
+        }
+        std::thread::sleep(EVERY);
+    });
+}
+
+fn once(app: &AppHandle) -> Result<(), String> {
+    let db = app.state::<Db>();
+    let status = with_db(&db, store::status)?;
+    let (Some(workspace), true) = (status.workspace, status.mentions) else { return Ok(()) };
+    let token = token::access(&db)?;
+    let me = Me { groups: people::groups(&token, &workspace.user_id)?, id: workspace.user_id };
+    let Some(seen) = with_db(&db, |c| db::get_setting(c, SEEN_KEY))? else {
+        // The first poll: only what comes from now on.
+        return with_db(&db, |c| db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now())));
+    };
+    let hits = new_hits(&token, &me, &seen)?;
+    for hit in &hits {
+        take(&db, &token, &me, hit)?;
+    }
+    if let Some(newest) = hits.iter().map(|h| h.ts.as_str()).max().filter(|ts| *ts > seen.as_str()) {
+        with_db(&db, |c| db::set_setting(c, SEEN_KEY, newest))?;
+    }
+    for thread in with_db(&db, db::open_slack_threads)? {
+        catch_up(&db, &token, &me, &thread)?;
+    }
+    triage::pending(app)
+}
+
+/// Every search's hits since `seen`, less the overlap, oldest first, each once.
+fn new_hits(token: &str, me: &Me, seen: &str) -> Result<Vec<Hit>, String> {
+    let mut hits = Vec::new();
+    for (query, test) in search::queries(me) {
+        hits.extend(search::run(token, me, &query, test)?);
+    }
+    Ok(since(hits, seen))
+}
+
+pub fn since(mut hits: Vec<Hit>, seen: &str) -> Vec<Hit> {
+    let floor = seen.parse::<f64>().unwrap_or(0.0) - OVERLAP;
+    hits.retain(|h| h.ts.parse::<f64>().is_ok_and(|ts| ts > floor));
+    hits.sort_by(|a, b| a.ts.cmp(&b.ts));
+    hits.dedup_by(|a, b| a.channel == b.channel && a.ts == b.ts);
+    hits
+}
+
+/// Puts `hit` in its tab: the tab of its thread, opened again if ended; else for a message outside a thread, the
+/// channel's tab that follows the channel; else a new tab.
+fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
+    if with_db(db, |c| db::slack_message_seen(c, &hit.channel, &hit.ts))? {
+        return Ok(());
+    }
+    let existing = with_db(db, |c| db::find_slack_thread(c, &hit.channel, &hit.thread_ts))?;
+    let following = if hit.in_thread { None } else { with_db(db, |c| db::channel_slack_thread(c, &hit.channel))? };
+    match existing.or(following) {
+        Some(thread) => add_to(db, token, me, &thread, hit),
+        None => open(db, token, me, hit),
+    }
+}
+
+/// Opens `thread` if ended, brings it up to date, and adds `hit`, which a channel's history leaves out when it is a
+/// thread reply.
+fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
+    with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
+    catch_up(db, token, me, thread)?;
+    let found = message::kept(&hit.raw, &mut |user| people::name(token, user), me, hit.direct);
+    with_db(db, |c| db::add_slack_messages(c, thread.id, found.as_slice())).map(|_| ())
+}
+
+fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
+    let messages = read::first(token, me, hit)?;
+    let new = NewSlackThread {
+        channel: &hit.channel,
+        channel_name: &hit.channel_name,
+        thread_ts: &hit.thread_ts,
+        in_thread: hit.in_thread,
+        direct: hit.direct,
+        permalink: &hit.permalink,
+    };
+    with_db(db, |c| {
+        let id = db::add_slack_thread(c, &new)?;
+        db::add_slack_messages(c, id, &messages).map(|_| ())
+    })
+}
+
+/// Saves the messages `thread` gained since its newest saved one.
+fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), String> {
+    let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
+    let messages = read::newer(token, me, thread, &after)?;
+    with_db(db, |c| db::add_slack_messages(c, thread.id, &messages)).map(|_| ())
+}
