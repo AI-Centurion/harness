@@ -279,3 +279,18 @@ fn the_tickets_ask_for_one_deklonk_pull_request_and_a_review_that_stops_when_not
     assert!(SECURITY.contains("harness-command queue cleanup"));
     assert!(SECURITY.contains("Open no pull request"));
 }
+
+#[test]
+fn a_pull_request_another_projects_agent_opened_does_not_count_unless_the_user_reviews_it() {
+    let db = memory_db();
+    let (id, other) = (project(&db, "p"), project(&db, "q"));
+    {
+        let c = db.lock().unwrap();
+        let item = db::add_queue_item(&c, &other, "t", &[], "s", false).unwrap().id;
+        c.execute("UPDATE queue_items SET pr_folder = '/r/p', pr_number = 1 WHERE id = ?1", [item]).unwrap();
+    }
+    let with = |pr: Value| prs_from(HashMap::from([("/r/p", vec![pr])]));
+    assert!(is_eligible(&db, &id, &with(json!({"number": 1, "involved": true}))));
+    assert!(!is_eligible(&db, &id, &with(json!({"number": 1, "involved": true, "reviewer": true}))));
+    assert!(!is_eligible(&db, &id, &with(json!({"number": 2, "involved": true}))), "one no agent opened");
+}

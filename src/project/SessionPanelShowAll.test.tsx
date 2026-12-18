@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { backend, calls, folder, pr, panel, prList, prButton, settle } from "./SessionPanel.helpers";
+import { backend, calls, folder, id, pr, panel, prList, prButton, settle } from "./SessionPanel.helpers";
 
 test("every involved pull request is listed with no more… button; Show all adds the others and Show fewer hides them", async () => {
   backend({
@@ -126,4 +126,17 @@ test("a repository set to show none lists none of its pull requests; the others 
   fireEvent.click(screen.getByText("Show all"));
   expect(screen.getByText(/#4 b4/)).toBeTruthy();
   expect(screen.queryByText(/#2 b2/)).toBeNull();
+});
+
+test("a pull request another project's agent opened comes after Show all unless I review it or have its branch here", async () => {
+  const cwd = folder("r");
+  backend({
+    git_repo: () => ({ worktrees: [{ path: folder("wt"), branch: "b4" }], branches: [] }),
+    pull_requests: () => [pr(1, { agentProject: id }), pr(2, { agentProject: "other" }), pr(3, { agentProject: "other", reviewer: true }), pr(4, { agentProject: "other" })],
+  });
+  panel({ cwds: [cwd] });
+  await screen.findByText("#1 b1");
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#3 b3", "#4 b4"]);
+  fireEvent.click(screen.getByText("Show all"));
+  expect(prList()).toEqual(["[No shared files]", "#1 b1", "#3 b3", "#4 b4", "#2 b2"]);
 });
