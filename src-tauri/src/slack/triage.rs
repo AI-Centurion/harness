@@ -49,7 +49,7 @@ pub fn pending(app: &AppHandle, token: &str) -> Result<(), String> {
 
 fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMessage]) -> Result<Answer, String> {
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
-    let listed = projects.iter().map(|p| seen_by_triager(app, p)).collect::<Result<Vec<_>, String>>()?;
+    let listed = projects.iter().map(|p| seen_by_triager(&app.state::<Db>(), p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let folders = readable_folders(&listed);
@@ -102,11 +102,10 @@ pub fn readable_folders(projects: &[Project]) -> Vec<String> {
 }
 
 /// `project` as the triager sees it: each context with its folder, the context mapper's description of it and its README's start.
-fn seen_by_triager(app: &AppHandle, project: &db::Project) -> Result<Project, String> {
-    let db = app.state::<Db>();
+pub fn seen_by_triager(db: &Db, project: &db::Project) -> Result<Project, String> {
     let mut contexts = Vec::new();
     for f in &project.project_contexts {
-        let entries = with_db(&db, |c| db::context_entries(c, &project.id, &f.path))?;
+        let entries = with_db(db, |c| db::context_entries(c, &project.id, &f.path))?;
         let folder = Path::new(&f.path);
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.path.clone());
         contexts.push(Context { name, path: f.path.clone(), description: description(&entries), readme: readme(folder) });
