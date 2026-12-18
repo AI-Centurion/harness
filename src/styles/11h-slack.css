@@ -1,4 +1,4 @@
-/* Slack conversations: the pinned row at the top of the sidebar, and a tab's read-only view in Collaborate. */
+/* Slack conversations: the pinned row at the top of the sidebar, and a tab's view in Collaborate with its reply box. */
 .slack-row {
   margin: 4px 0 6px;
   padding-bottom: 6px;
@@ -75,7 +75,7 @@
   text-align: left;
 }
 
-/* The notice that Send to Slack needs a new sign-in, above the Slack Claude buttons and in the Slack settings. */
+/* The notice that posting and images need a new sign-in, above the Slack Claude buttons and in the Slack settings. */
 .slack-sign-in-again {
   flex-wrap: wrap;
 }
@@ -84,4 +84,15 @@
   margin: 0;
   padding: 8px 12px;
   border-top: 1px solid var(--border);
+}
+
+/* The Claude buttons sit right under the reply box, with no second rule between them. */
+.slack-reply + .slack-claude,
+.slack-reply-error + .slack-claude {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.slack-reply-error {
+  margin: 0 12px 6px;
 }
