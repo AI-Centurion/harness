@@ -128,3 +128,36 @@ test("the notice stays hidden when the sign-in's state can't be read, and shows 
   expect(screen.getByRole("button", { name: "Sign in again" }).hasAttribute("disabled")).toBe(false);
   expect(screen.getByText("Sign in to Slack again so Send to Slack can post as you.")).toBeTruthy();
 });
+
+test("a block whose text changes while its send is on its way offers to send the new text, with no error shown", async () => {
+  let done: () => void = () => {};
+  backEnd({ send_to_slack: () => new Promise<void>((r) => (done = r)) });
+  const page = render(inSlackLog("draft one"));
+  expect(page.container.querySelector(".error")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Send to Slack" }));
+  page.rerender(inSlackLog("draft two"));
+  await act(async () => done());
+  expect(screen.getByRole("button", { name: "Send to Slack" }).hasAttribute("disabled")).toBe(false);
+  expect(page.container.querySelector(".error")).toBeNull();
+});
+
+test("a conversation that changes before Slack's threads arrive gets no reply target from the old one", async () => {
+  const answers: ((t: unknown) => void)[] = [];
+  backEnd({ slack_threads: () => new Promise((r) => answers.push(r)) });
+  const hook = renderHook(({ id }) => useSlackReply(id, true), { initialProps: { id: 117 } });
+  hook.rerender({ id: 5 });
+  await act(async () => answers.forEach((answer) => answer([{ ...SLACK_THREADS[0], agent_item: 117 }])));
+  expect(hook.result.current).toBeNull();
+});
+
+test("the notice shows no error until a sign-in fails, and waits for Slack while signing in", async () => {
+  let finish: () => void = () => {};
+  const signedIn = { workspace: { team_id: "T", team: "Acme", url: "", user_id: "U", user: "me", expires_at: 0 }, mentions: true, needs_resign_in: true };
+  backEnd({ slack_status: () => signedIn, slack_sign_in: () => new Promise((_, fail) => (finish = () => fail("The sign-in was cancelled."))) });
+  const page = render(<SignInAgainNotice />);
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
+  expect(page.container.querySelector(".error")).toBeNull();
+  expect(screen.getByRole("button", { name: "Waiting for Slack…" }).hasAttribute("disabled")).toBe(true);
+  await act(async () => finish());
+  expect(screen.getByRole("button", { name: "Sign in again" }).hasAttribute("disabled")).toBe(false);
+});
