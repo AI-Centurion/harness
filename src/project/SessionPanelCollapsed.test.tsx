@@ -65,8 +65,10 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
   });
   const workers = [
     worker(1, { pr_number: 1, pr_folder: cwd, branch: "b1", agent_working: true, step: "Running git status" }),
-    worker(2, { state: "talking", worktree: chatTree }),
+    worker(2, { state: "talking", worktree: chatTree, agent_working: true }),
     worker(3, { agent_asking: true }),
+    // Waiting, so it stays under Agents though it has a pull request.
+    worker(4, { pr_number: 3, pr_folder: cwd }),
   ];
   panel({ cwds: [cwd], workers });
   await screen.findByText("#1 b1");
@@ -87,10 +89,11 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
   expect(second.querySelector(".nested-tree")!.getAttribute("title")).toBe(chatTree);
   expect(underPr("#3 b3")).toBeNull();
   expect(screen.queryByText("Worker 3")).toBeNull();
+  expect(screen.queryByText("Worker 4")).toBeNull();
   // The heading covers only the agent left under it.
-  expect(screen.getByRole("button", { name: /^Agents/, expanded: false }).getAttribute("aria-label")).toBe("Agents, 1 hidden, something here is waiting for you");
+  expect(screen.getByRole("button", { name: /^Agents/, expanded: false }).getAttribute("aria-label")).toBe("Agents, 2 hidden, something here is waiting for you");
   // With Pull requests collapsed too, no row is there to go to: every agent stays under Agents.
   fireEvent.click(heading("Pull requests"));
-  expect(await screen.findByRole("button", { name: "Agents, 3 hidden, something here is waiting for you", expanded: false })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Agents, 4 hidden, something here is waiting for you", expanded: false })).toBeTruthy();
   expect(document.querySelector(".pr-agents")).toBeNull();
 });

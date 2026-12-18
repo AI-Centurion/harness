@@ -91,7 +91,8 @@ export function SessionPanel(props: SessionPanelProps) {
   const treesShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Working trees`));
   const shown = useShownPrs({ ...props, prs, workers, repoList, relevant });
   const shownRows = shown.loaded ? shown.arranged.visible?.map((r) => r.pr) : undefined;
-  const { under, left } = usePlacedAgents(project, running, shownRows, repoList);
+  const agentsHead = useRef<HTMLElement>(null);
+  const { under, left, homeward } = usePlacedAgents(project, running, shownRows, repoList);
   const agentRow = {
     unread: props.unread,
     openWorker: props.openWorker,
@@ -120,13 +121,14 @@ export function SessionPanel(props: SessionPanelProps) {
           relevant={relevant}
           commented={commented}
           under={under}
-          below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} {...agentRow} />}
+          below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
         />
         <AgentsGroup
           project={project}
           running={left}
           fetches={props.sessionsFetches}
           busy={props.sessionsBusy}
+          headRef={agentsHead}
           {...agentRow}
         />
         {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}

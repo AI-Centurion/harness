@@ -1,3 +1,4 @@
+import { type Ref } from "react";
 import { unreadKey, type Worker } from "../util";
 import { AgentIcon } from "../icons";
 import { Group } from "./Group";
@@ -19,12 +20,14 @@ type AgentsGroupProps = AgentRowProps & {
   running: Worker[];
   fetches: number;
   busy: boolean;
+  // Gets the group's header, where an agent leaving a pull request's row flies to.
+  headRef: Ref<HTMLElement>;
 };
 
-export function AgentsGroup({ project, running, fetches, busy, ...row }: AgentsGroupProps) {
+export function AgentsGroup({ project, running, fetches, busy, headRef, ...row }: AgentsGroupProps) {
   const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
-    <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} count={running.length} dot={pickAgentsDot(running, row.unread)}>
+    <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} headRef={headRef} count={running.length} dot={pickAgentsDot(running, row.unread)}>
       <ul>
         {ordered.map((w) => (
           <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />

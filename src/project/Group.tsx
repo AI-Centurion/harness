@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { type Ref, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { collapsed, subscribeCollapsed, toggleCollapsed } from "../util";
 import { Dot } from "../queue";
 
@@ -14,7 +14,8 @@ const WAVE_STEP = 25;
 // `busy` 2 s after the wave ends, a spinner shows until it finishes. Collapsed, neither plays, and
 // expanding plays one pass. Screen readers get the words from the label. Collapsed, the group is only a
 // small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
-// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses.
+// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses. `headRef` gets the
+// heading, or the small button while collapsed.
 export function Group({
   project,
   text,
@@ -24,6 +25,7 @@ export function Group({
   count,
   dot,
   action,
+  headRef,
   children,
 }: {
   project: string;
@@ -35,6 +37,7 @@ export function Group({
   dot?: "asking" | "blocked" | "ready" | "unread";
   // A button right after the heading's words, such as Important files' +.
   action?: ReactNode;
+  headRef?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   const key = `${project}/${text}`;
@@ -49,7 +52,7 @@ export function Group({
   if (shut) {
     const label = [text, count !== undefined && `${count} hidden`, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
     return (
-      <button className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
+      <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
         {icon}
         {(count !== undefined || dot) && (
           <span aria-hidden="true">
@@ -62,7 +65,7 @@ export function Group({
   }
   return (
     <>
-      <h3>
+      <h3 ref={headRef as Ref<HTMLHeadingElement>}>
         <button aria-label={text} aria-expanded onClick={() => toggleCollapsed(key)}>
           <span key={fetches} className="wave" aria-hidden="true">
             {[...text].map((c, i) => (
