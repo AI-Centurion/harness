@@ -55,7 +55,7 @@ fn direct_hits_are_dms_and_group_dms_named_after_the_people() {
     ]));
     let found = hits(&v, &me(), Test::Direct, &mut names);
     let names: Vec<&str> = found.iter().map(|h| h.channel_name.as_str()).collect();
-    assert_eq!(names, ["DM with ann", "Group DM with ann, bob, will"]);
+    assert_eq!(names, ["ann", "ann, bob, will"]);
     assert!(found.iter().all(|h| h.direct));
 }
 

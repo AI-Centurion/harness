@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../transport";
+import { conversationName } from "./channelName";
 import { type SlackReply } from "./SendToSlack";
 import { type SlackThread } from "./types";
 
@@ -14,7 +15,7 @@ export function useSlackReply(itemId: number | undefined, owner: boolean): Slack
     invoke<SlackThread[]>("slack_threads")
       .then((threads) => {
         const t = threads.find((t) => t.agent_item === itemId);
-        if (live && t) setReply({ conversationId: itemId, where: t.reply_to === "channel" ? t.channel_name : `the thread in ${t.channel_name}` });
+        if (live && t) setReply({ conversationId: itemId, where: t.reply_to === "channel" ? conversationName(t) : `the thread in ${conversationName(t)}` });
       })
       .catch(() => {});
     return () => void (live = false);

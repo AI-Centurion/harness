@@ -4,7 +4,7 @@
 use super::api;
 use super::message::{self, Me};
 use super::search::Hit;
-use crate::db::{SlackMessage, SlackThread, REPLY_CHANNEL};
+use crate::db::{SlackMessage, SlackThread};
 
 /// How many messages either side of a mention outside a thread to show with it.
 const AROUND: usize = 5;
@@ -22,10 +22,9 @@ pub fn first(token: &str, me: &Me, hit: &Hit) -> Result<Vec<SlackMessage>, Strin
     Ok(messages)
 }
 
-/// The messages after `after`: the channel's when replies go there, which the tab follows until it ends; the
-/// thread's otherwise.
-pub fn newer(token: &str, me: &Me, thread: &SlackThread, after: &str) -> Result<Vec<SlackMessage>, String> {
-    if thread.reply_to == REPLY_CHANNEL {
+/// The messages after `after`: the whole conversation's when the tab follows it, the thread's otherwise.
+pub fn newer(token: &str, me: &Me, thread: &SlackThread, after: &str, follows: bool) -> Result<Vec<SlackMessage>, String> {
+    if follows {
         let v = api::call("conversations.history", Some(token), &[("channel", &thread.channel), ("oldest", after), ("limit", "100")])?;
         return Ok(message::from_answer(&v, token, me, thread.direct));
     }

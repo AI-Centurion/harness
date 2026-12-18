@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { hhmm } from "../chat/format";
 import { type ChatProject } from "../chat/types";
 import { openLink } from "../util";
-import { channelName } from "./channelName";
+import { channelName, conversationName } from "./channelName";
 import { SlackImages } from "./SlackImages";
 import { SlackText } from "./SlackText";
 import { type SlackMessage, type SlackThread } from "./types";
@@ -20,7 +20,7 @@ export function SlackView({ thread, messages, projects }: { thread: SlackThread;
   return (
     <>
       <p className="slack-about muted">
-        Replies go to {thread.reply_to === "channel" ? `the channel, ${channelName(thread)}` : "the thread"}. {about(thread, projects)}{" "}
+        Replies go to {thread.reply_to !== "channel" ? "the thread" : thread.direct ? conversationName(thread) : `the channel, ${channelName(thread)}`}. {about(thread, projects)}{" "}
         <a href={thread.permalink} onClick={(e) => (e.preventDefault(), openLink(thread.permalink, true))}>
           Open in Slack
         </a>
