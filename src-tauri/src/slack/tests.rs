@@ -67,6 +67,13 @@ fn tokens_come_from_the_authed_user() {
 }
 
 #[test]
+fn a_sign_in_keeps_the_team_the_user_and_the_scopes_but_never_a_token() {
+    let tokens = api::Tokens { access: "xoxp-a".into(), refresh: "xoxe-r".into(), expires_in: 0, user_id: "U1".into(), team_id: "T1".into(), team: "Acme".into(), scopes: vec!["search:read".into(), "chat:write".into()] };
+    let who = api::Who { user: "will".into(), url: "https://acme.slack.com/".into() };
+    assert_eq!(oauth::workspace(tokens, who), workspace());
+}
+
+#[test]
 fn the_curl_config_quotes_values_and_sends_the_token_as_a_header() {
     let config = api::config("auth.test", Some("xoxp-1"), &[("text", "say \"hi\"\nnow")]);
     assert!(config.starts_with("url = \"https://slack.com/api/auth.test\"\nproto = \"=https\"\n"));
