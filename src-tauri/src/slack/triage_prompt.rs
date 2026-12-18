@@ -82,12 +82,12 @@ fn context(c: &Context) -> String {
 /// What the context mapper says a context holds: its description of the top folder (`./`), or, when it has none, its
 /// descriptions of the files and folders at the top, each after its path.
 pub fn description(entries: &[ContextEntry]) -> Option<String> {
-    let described = |path: &str| entries.iter().find(|e| e.path == path).and_then(|e| e.description.clone()).filter(|d| !d.trim().is_empty());
-    if let Some(d) = described("./") {
-        return Some(d);
+    let described = |e: &&ContextEntry| e.description.as_deref().map(str::trim).is_some_and(|d| !d.is_empty());
+    let at_top = |e: &&ContextEntry| e.path != "./" && !e.path.trim_end_matches('/').contains('/');
+    if let Some(root) = entries.iter().filter(described).find(|e| e.path == "./") {
+        return root.description.clone();
     }
-    let top = entries.iter().filter(|e| e.path != "./" && !e.path.trim_end_matches('/').contains('/'));
-    let parts: Vec<String> = top.filter_map(|e| described(&e.path).map(|d| format!("{}: {d}", e.path))).collect();
+    let parts: Vec<String> = entries.iter().filter(described).filter(at_top).map(|e| format!("{}: {}", e.path, e.description.as_deref().unwrap_or_default())).collect();
     (!parts.is_empty()).then(|| parts.join("; "))
 }
 
