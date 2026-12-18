@@ -5,10 +5,10 @@
 use std::path::Path;
 
 use super::format::one_line;
-use crate::db::{SlackMessage, SlackThread};
+use crate::db::{ContextEntry, SlackMessage, SlackThread};
 
-/// How much of a README the triager reads, in characters.
-const README_CHARS: usize = 600;
+/// How much of a README the triager reads, in characters: enough to reach a usage section after the opening paragraph.
+const README_CHARS: usize = 1500;
 
 /// A project as the triager sees it.
 pub struct Project {
@@ -65,7 +65,8 @@ pub fn message(projects: &[Project], conversation: &Conversation) -> String {
 
 /// How the triager checks a project before picking it.
 const CHECK: &str = "Before you pick a project, search its folders with Grep and Glob for the specific terms the \
-conversation uses: client and company names, sites and domains, services, repositories, error messages. Pick it only \
+conversation uses: client and company names, sites and domains, services, repositories, commands, error messages, and \
+the actions people ask about, such as publish or deploy. Pick it only \
 when they turn up there or its description plainly covers the work; leave out a project whose folders have none of \
 them. You can read those folders and nothing else.";
 
@@ -76,6 +77,18 @@ fn context(c: &Context) -> String {
         out += &format!("    README: {}\n", one_line(readme));
     }
     out
+}
+
+/// What the context mapper says a context holds: its description of the top folder (`./`), or, when it has none, its
+/// descriptions of the files and folders at the top, each after its path.
+pub fn description(entries: &[ContextEntry]) -> Option<String> {
+    let described = |path: &str| entries.iter().find(|e| e.path == path).and_then(|e| e.description.clone()).filter(|d| !d.trim().is_empty());
+    if let Some(d) = described("./") {
+        return Some(d);
+    }
+    let top = entries.iter().filter(|e| e.path != "./" && !e.path.trim_end_matches('/').contains('/'));
+    let parts: Vec<String> = top.filter_map(|e| described(&e.path).map(|d| format!("{}: {d}", e.path))).collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// The start of the README at the top of `folder`, on whole characters; none when it has none or it is empty.

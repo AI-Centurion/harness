@@ -5,8 +5,8 @@ use serde_json::json;
 use super::super::channel::described;
 use super::super::locked;
 use super::super::triage::{answer, mentions_alone, readable_folders};
-use super::super::triage_prompt::{message, readme, Context, Conversation, Project};
-use crate::db::{SlackFile, SlackMessage, SlackThread};
+use super::super::triage_prompt::{description, message, readme, Context, Conversation, Project};
+use crate::db::{ContextEntry, SlackFile, SlackMessage, SlackThread};
 
 fn thread(in_thread: bool) -> SlackThread {
     SlackThread {
@@ -69,10 +69,10 @@ fn the_readme_is_the_start_of_the_folders_readme() {
     let folder = std::env::temp_dir().join(format!("harness-slack-readme-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     assert_eq!(readme(&folder), None);
-    std::fs::write(folder.join("Readme.md"), format!("\n# Api\n{}", "é".repeat(700))).unwrap();
+    std::fs::write(folder.join("Readme.md"), format!("\n# Api\n{}", "é".repeat(1600))).unwrap();
     let start = readme(&folder).unwrap();
     assert!(start.starts_with("# Api\n"));
-    assert_eq!(start.chars().count(), 600);
+    assert_eq!(start.chars().count(), 1500);
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(readme(&folder), None);
 }
@@ -190,6 +190,22 @@ fn an_answer_is_from_the_mentions_alone_only_when_it_read_only_them_and_was_sure
     assert!(answer(&sure, &["p1"], false, true).mention_only);
     assert!(!answer(&sure, &["p1"], false, false).mention_only);
     assert!(!answer(&json!({ "projects": ["p1"], "reply_to": "thread", "sure": false }), &["p1"], false, true).mention_only);
+    assert!(!answer(&json!({ "projects": [], "reply_to": "thread", "sure": true }), &["p1"], false, true).mention_only);
+    assert!(!answer(&json!({ "projects": ["gone"], "reply_to": "thread", "sure": true }), &["p1"], false, true).mention_only);
+}
+
+fn entry(path: &str, description: Option<&str>) -> ContextEntry {
+    ContextEntry { path: path.into(), lines: None, description: description.map(String::from) }
+}
+
+#[test]
+fn a_context_is_described_by_its_top_folder_or_else_by_what_is_at_the_top() {
+    let top = [entry("./", Some("Demo pages")), entry("devops/", Some("Scripts"))];
+    assert_eq!(description(&top).as_deref(), Some("Demo pages"));
+    let children = [entry("./", None), entry("README.md", None), entry("devops/", Some("Scripts")), entry("devops/x.sh", Some("one script")), entry("publish-demo/", Some("Publishes a Claude artifact"))];
+    assert_eq!(description(&children).as_deref(), Some("devops/: Scripts; publish-demo/: Publishes a Claude artifact"));
+    assert_eq!(description(&[entry("./", Some(" ")), entry("a/b/", Some("deep"))]), None);
+    assert_eq!(description(&[]), None);
 }
 
 #[test]
