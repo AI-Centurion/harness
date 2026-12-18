@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { hhmm } from "../chat/format";
 import { type ChatProject } from "../chat/types";
 import { type SlackMessage, type SlackThread } from "./types";
+import { unseenFrom } from "./unseen";
 
 // A Slack conversation, read only: where replies go, the projects the Slack triager picked, and the messages as plain
 // text (other people's words: no links, no pictures), each mention of the user marked. Claude sees none of it until the
@@ -52,11 +53,3 @@ const UnseenLine = () => (
     claude unseen from this point
   </li>
 );
-
-// The index of the first message Claude has not been given: the first after `seenTs`, every one when it has none. Slack's
-// ts sort as text.
-export function unseenFrom(messages: SlackMessage[], seenTs: string | null) {
-  if (seenTs === null) return 0;
-  const i = messages.findIndex((m) => m.ts > seenTs);
-  return i < 0 ? messages.length : i;
-}

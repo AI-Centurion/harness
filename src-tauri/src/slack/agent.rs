@@ -3,6 +3,7 @@
 //! projects, the user's voice and every message so far; Update with unseen messages gives it the messages since. Only
 //! those two buttons hand Slack text to it, and nothing here posts to Slack.
 
+use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
 use super::agent_prompt::{first_message, unseen, unseen_message, Project};
@@ -21,8 +22,7 @@ pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
         return Err("No project matches this conversation, so Claude has no folder to work in.".into());
     };
     let messages = with_db(&db, |c| db::slack_messages(c, id))?;
-    let all = with_db(&db, |c| db::list_projects(c, false))?;
-    let projects: Vec<Project> = thread.projects.iter().filter_map(|id| all.iter().find(|p| &p.id == id)).map(seen_by_claude).collect();
+    let projects = with_db(&db, |c| projects_of(c, &thread))?;
     let voice = with_db(&db, store::voice)?.map(|v| v.guide);
     let text = first_message(&thread, &projects, voice.as_deref(), &messages);
     let item = queue::start_conversation(app, first, &text, &[], None, None)?;
@@ -48,6 +48,9 @@ pub fn update(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
     with_db(&db, |c| db::slack_thread(c, id))
 }
 
-fn seen_by_claude(project: &db::Project) -> Project {
-    Project { name: project.name.clone(), folders: project.project_contexts.iter().map(|f| f.path.clone()).collect() }
+/// The thread's projects, in the triager's order, each with the folders of its contexts.
+pub(super) fn projects_of(conn: &Connection, thread: &SlackThread) -> Result<Vec<Project>, String> {
+    let all = db::list_projects(conn, false)?;
+    let project = |p: &db::Project| Project { name: p.name.clone(), folders: p.project_contexts.iter().map(|f| f.path.clone()).collect() };
+    Ok(thread.projects.iter().filter_map(|wanted| all.iter().find(|p| &p.id == wanted)).map(project).collect())
 }

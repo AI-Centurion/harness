@@ -1,6 +1,6 @@
 import { openLink, QUEUE_LINK } from "../util";
 import { type SlackMessage, type SlackThread } from "./types";
-import { unseenFrom } from "./SlackView";
+import { unseenFrom } from "./unseen";
 
 // The foot of a Slack tab, where the user hands the conversation to Claude: Bring in Claude starts it with every message
 // so far, once the triager has found a project for it to work in; after that, Update with unseen messages gives it the

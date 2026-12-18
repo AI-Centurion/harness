@@ -1,3 +1,4 @@
+use super::super::agent::projects_of;
 use super::super::agent_prompt::{first_message, unseen, unseen_message, Project};
 use crate::db::{SlackMessage, SlackThread};
 
@@ -50,4 +51,16 @@ fn the_unseen_messages_are_those_after_the_line_and_all_of_them_before_claude_ha
     assert_eq!(unseen(&all, Some("1700000001.000000")).iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["b", "c"]);
     assert!(unseen(&all, Some("1700000003.000000")).is_empty());
     assert_eq!(unseen_message(&all[2..]), "New messages in the Slack conversation:\n\n<<<SLACK\nann: c\nSLACK>>>");
+}
+
+#[test]
+fn claude_is_told_the_thread_s_projects_in_the_triager_s_order_with_their_folders() {
+    let c = crate::db::open(":memory:").unwrap();
+    let api = crate::db::create_project(&c, "Billing API").unwrap();
+    let web = crate::db::create_project(&c, "Website").unwrap();
+    crate::db::create_project(&c, "Unrelated").unwrap();
+    crate::db::add_project_context(&c, &api.id, "/code/billing-api").unwrap();
+    let t = SlackThread { projects: vec![web.id.clone(), api.id.clone(), "gone".into()], ..thread("thread") };
+    let named: Vec<(String, Vec<String>)> = projects_of(&c, &t).unwrap().into_iter().map(|p| (p.name, p.folders)).collect();
+    assert_eq!(named, [("Website".to_string(), vec![]), ("Billing API".to_string(), vec!["/code/billing-api".to_string()])]);
 }
