@@ -1,5 +1,5 @@
 // Send to Slack under the blocks of a Slack thread Claude's log, and the notice that the sign-in needs renewing.
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { CopyBox, Markdown } from "../markdown";
@@ -92,4 +92,39 @@ test("a sign-in without chat:write shows the notice, and signing in again clears
   await waitFor(() => expect(screen.getAllByText("Sign in to Slack again so Send to Slack can post as you.")).toHaveLength(2));
   fireEvent.click(screen.getAllByRole("button", { name: "Sign in again" })[0]);
   await waitFor(() => expect(screen.getAllByText("Sign in to Slack again so Send to Slack can post as you.")).toHaveLength(1));
+});
+
+test("a block that mounts again while its send is on its way says Sending…, then how the send ended", async () => {
+  const answers: { ok: () => void; fail: (e: string) => void }[] = [];
+  backEnd({ send_to_slack: () => new Promise<void>((ok, fail) => answers.push({ ok, fail })) });
+  render(inSlackLog("first")).unmount();
+  render(inSlackLog("second")).unmount();
+  for (const text of ["first", "second"]) fireEvent.click((render(inSlackLog(text)), screen.getByRole("button", { name: "Send to Slack" })));
+  expect(calls("send_to_slack")).toHaveLength(2);
+  cleanup();
+  render(inSlackLog("first"));
+  render(inSlackLog("second"));
+  expect(screen.getAllByRole("button", { name: "Sending…" })).toHaveLength(2);
+  await act(async () => {
+    answers[0].ok();
+    answers[1].fail("Slack refused chat.postMessage: channel_not_found");
+  });
+  expect(screen.getByRole("button", { name: "Sent" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText("Slack refused chat.postMessage: channel_not_found")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retry" }).hasAttribute("disabled")).toBe(false);
+});
+
+test("the notice stays hidden when the sign-in's state can't be read, and shows why a new sign-in failed", async () => {
+  backEnd({ slack_status: async () => { throw "no database"; } });
+  const hidden = render(<SignInAgainNotice />);
+  await act(async () => {});
+  expect(hidden.container.innerHTML).toBe("");
+  hidden.unmount();
+  const signedIn = { workspace: { team_id: "T", team: "Acme", url: "", user_id: "U", user: "me", expires_at: 0 }, mentions: true, needs_resign_in: true };
+  backEnd({ slack_status: () => signedIn, slack_sign_in: async () => { throw "The sign-in was cancelled."; } });
+  render(<SignInAgainNotice />);
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
+  expect(await screen.findByText("The sign-in was cancelled.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Sign in again" }).hasAttribute("disabled")).toBe(false);
+  expect(screen.getByText("Sign in to Slack again so Send to Slack can post as you.")).toBeTruthy();
 });
