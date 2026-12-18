@@ -1,6 +1,7 @@
 //! The Slack triager (personas::SLACK_TRIAGER): which projects a new Slack conversation is about, and whether replies
-//! go in its thread or the channel. Slack text comes from other people, so the triager runs locked down
-//! (locked.rs) and can only answer in the shape below; ids it makes up are dropped. A mention inside a thread is always answered in the thread.
+//! go in its thread or the channel. Slack text comes from other people, so the triager runs locked down (locked.rs)
+//! and can only answer in the shape below; ids it makes up are dropped. A mention inside a thread is always answered
+//! in the thread.
 
 use std::path::Path;
 

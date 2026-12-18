@@ -35,6 +35,8 @@ export function SlackVoiceSection() {
     setLearning(false);
   }
 
+  const save = () => run(() => invoke<SlackVoice | null>("set_slack_voice", { guide: draft }));
+
   const edited = draft.trim() !== (voice?.guide ?? "");
   return (
     <section className="slack-voice">
@@ -57,7 +59,7 @@ export function SlackVoiceSection() {
       )}
       <div className="settings-row">
         <span className="muted">{learnedFrom(voice)}</span>
-        {!isRemote && edited && <button onClick={() => run(() => invoke<SlackVoice | null>("set_slack_voice", { guide: draft }))}>Save guide</button>}
+        {!isRemote && edited && <button onClick={save}>Save guide</button>}
       </div>
       {error && <p className="error">{error}</p>}
     </section>

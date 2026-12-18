@@ -21,12 +21,16 @@ pub fn run(app: &AppHandle, role: &str, schema: &Value, message: &str) -> Result
     let mut cmd = Command::new("claude");
     cmd.current_dir(&folder).args(args(model, &me.body, &schema.to_string())).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     login.apply(&mut cmd);
+    answer(&output(cmd, message)?, &me.name)
+}
+
+/// What `cmd` prints when given `message` on its standard input.
+fn output(mut cmd: Command, message: &str) -> Result<Vec<u8>, String> {
     let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(message.as_bytes());
     }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    answer(&out.stdout, &me.name)
+    Ok(child.wait_with_output().map_err(|e| e.to_string())?.stdout)
 }
 
 /// The structured answer in `claude`'s JSON output, or why there is none.

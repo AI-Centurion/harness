@@ -62,7 +62,8 @@ pub fn in_public_channel(m: &Value) -> bool {
     channel["is_private"] == false && !direct && !matches!(m["type"].as_str(), Some("im" | "mpim" | "group"))
 }
 
-fn is_last_page(v: &Value) -> bool {
+/// Whether a `search.messages` answer is its last page.
+pub fn is_last_page(v: &Value) -> bool {
     let paging = &v["messages"]["paging"];
     paging["page"].as_i64().unwrap_or(1) >= paging["pages"].as_i64().unwrap_or(1)
 }
@@ -76,6 +77,7 @@ pub fn message(samples: &[String]) -> String {
     out + "MESSAGES>>>\n"
 }
 
+/// The shape of the voice writer's answer.
 fn schema() -> Value {
     json!({
         "type": "object",

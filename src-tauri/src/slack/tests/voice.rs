@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use super::super::store::{self, Voice};
-use super::super::voice::{in_public_channel, message, public_texts};
+use super::super::voice::{in_public_channel, is_last_page, message, public_texts};
 
 fn hit(channel: Value, text: &str) -> Value {
     json!({ "type": "message", "channel": channel, "text": text })
@@ -27,6 +27,13 @@ fn the_learned_text_is_readable_and_never_empty() {
         hit(public, "  "),
     ] } });
     assert_eq!(public_texts(&v, &mut |_| "ann".into()), ["thanks @ann & see #ops"]);
+}
+
+#[test]
+fn searching_stops_at_the_last_page() {
+    assert!(!is_last_page(&json!({ "messages": { "paging": { "page": 1, "pages": 3 } } })));
+    assert!(is_last_page(&json!({ "messages": { "paging": { "page": 3, "pages": 3 } } })));
+    assert!(is_last_page(&json!({ "messages": {} })), "no paging: one page");
 }
 
 #[test]
