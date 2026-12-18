@@ -255,10 +255,10 @@ fn message_home(label: &str) -> (std::path::PathBuf, [i64; 3]) {
     (home, [talking, ended, queued])
 }
 
-/// The messages waiting in `home`'s database, as (item, text).
-fn pending_in(home: &Path) -> Vec<(i64, String)> {
+/// The messages waiting in `home`'s database, as (item, text, whether Harness posts it as its own message).
+fn pending_in(home: &Path) -> Vec<(i64, String, bool)> {
     let conn = db::open_existing(home.join(format!("Library/Application Support/{}/harness.db", identifier()))).unwrap();
-    db::pending_messages(&conn).unwrap().into_iter().map(|m| (m.item_id, m.text)).collect()
+    db::pending_messages(&conn).unwrap().into_iter().map(|m| (m.item_id, m.text, m.harness)).collect()
 }
 
 #[test]
@@ -266,7 +266,7 @@ fn message_leaves_the_trimmed_text_for_a_running_conversation() {
     let (home, [talking, ..]) = message_home("ok");
     let said = message_in(home.to_str(), &args(&[&format!("T{talking}"), "  check the logs \n"])).unwrap();
     assert_eq!(said, format!("Left the message for conversation {talking}; Harness posts it there within a few seconds while it runs."));
-    assert_eq!(pending_in(&home), [(talking, "check the logs".to_string())]);
+    assert_eq!(pending_in(&home), [(talking, "check the logs".to_string(), true)]);
 }
 
 #[test]

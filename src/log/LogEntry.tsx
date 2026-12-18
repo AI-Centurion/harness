@@ -4,6 +4,15 @@ import { type Entry } from "./types";
 import { LogDiff } from "./LogDiff";
 import { TOOL_FAMILY, toolName } from "./toolFamily";
 
+const SUMMARY_LENGTH = 80;
+
+// The first line of `text` with words in it, cut to SUMMARY_LENGTH characters: the one line a folded Harness message
+// shows, so an agent that starts its message with "Woken by waker.sh" is folded to exactly that.
+function firstLine(text: string): string {
+  const line = text.split("\n").map((l) => l.trim()).find((l) => l) ?? "Image";
+  return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 1).trimEnd()}…` : line;
+}
+
 // An entry is a new object only when its row changes (logPage.ts), so a refresh re-parses only those. `newest`: the log's last
 // tool call, the only one whose edit shows its diff; earlier edits stay one line. `agentName`: the agent's own name,
 // shown above each of its replies when it has one.
@@ -12,11 +21,21 @@ export const LogEntry = memo(function LogEntry({ e, newest, agentName }: { e: En
     case "task":
     case "message": {
       const { text, images } = splitImages(e.text);
+      const body = (
+        <>
+          {text && <Markdown text={text} />}
+          {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
+        </>
+      );
       return (
         <div className={e.auto ? "log-message auto" : "log-message"}>
           <div className="log-from">{e.kind === "task" ? "Task" : "Message"}{e.auto && " from Harness"}</div>
-          {text && <Markdown text={text} />}
-          {images.length > 0 && <div className="log-images">{images.map((i) => <AttachmentImage key={i} source={i} />)}</div>}
+          {e.auto ? (
+            <details className="log-folded">
+              <summary>{firstLine(text)}</summary>
+              {body}
+            </details>
+          ) : body}
         </div>
       );
     }

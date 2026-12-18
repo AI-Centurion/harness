@@ -113,7 +113,7 @@ fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
     if item.state != "talking" {
         return Err(format!("Item {number} is not a conversation."));
     }
-    db::add_pending_message(&conn, number, text, false)?;
+    db::add_pending_message(&conn, number, text, true)?;
     Ok(format!("Left the message for conversation {number}; Harness posts it there within a few seconds while it runs."))
 }
 
