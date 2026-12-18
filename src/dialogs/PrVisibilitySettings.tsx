@@ -52,7 +52,9 @@ export function PrVisibilitySettings({ folders, choices, disabled, onChange }: {
       })}
       <p id="pr-visibility-help" className="muted">
         Only relevant lists the pull requests you opened, reviewed, were asked to review or commented on, and those whose
-        branch is checked out in a working tree on this computer; "Show all" in the list shows the rest. The count beside the
+        branch is checked out in a working tree on this computer; "Show all" in the list shows the rest. A pull request a
+        Harness agent opened counts as yours only in the project whose agent opened it; in other projects it is listed only if
+        you reviewed it, were asked to review it, commented on it, or have its branch checked out here. The count beside the
         project's name counts only relevant ones that are ready to merge, and none from a repository set to None.
       </p>
     </>

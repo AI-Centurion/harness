@@ -41,6 +41,7 @@ mod prompt_sizes;
 mod merged_prs;
 mod quality;
 mod slack;
+mod agent_prs;
 pub use projects::*;
 pub use slack::*;
 use migrations::*;
@@ -74,6 +75,7 @@ pub use finished_days::*;
 pub use prompt_sizes::*;
 pub use merged_prs::*;
 pub use quality::*;
+pub use agent_prs::*;
 use project_rows::*;
 
 // ISO 8601 UTC with milliseconds, e.g. 2026-12-05T14:03:07.412Z.

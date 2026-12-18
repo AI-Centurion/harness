@@ -144,7 +144,9 @@ impl Night<'_> {
     fn has_open_prs(&self, project: &db::Project) -> Result<bool, String> {
         for folder in &project.project_contexts {
             let dependabot = project.dependabot_overrides.get(&folder.path).copied().unwrap_or(project.dependabot_prs);
-            if (self.open_prs)(Path::new(&folder.path))?.iter().any(|pr| listed(pr, dependabot)) {
+            let mut prs = Value::Array((self.open_prs)(Path::new(&folder.path))?);
+            queue::mark_agent_projects_in(self.db, &folder.path, &mut prs)?;
+            if prs.as_array().into_iter().flatten().any(|pr| listed(pr, &project.id, dependabot)) {
                 return Ok(true);
             }
         }
@@ -164,10 +166,10 @@ fn weekly_used(c: &Connection, account: &str) -> Result<Option<f64>, String> {
     Ok(usage::windows(c, account)?.into_iter().find(|w| w.2 == "weekly" && w.1 > now).map(|w| w.0))
 }
 
-/// Whether the sidebar lists open pull request `pr`: one the user is involved in, or Dependabot's when the
-/// repository shows those (`dependabot`).
-fn listed(pr: &Value, dependabot: bool) -> bool {
-    pr["involved"] != false || (dependabot && pr["dependabot"] == true)
+/// Whether project `project`'s sidebar lists open pull request `pr`: one the user is involved in there
+/// (queue.rs `involved_in`), or Dependabot's when the repository shows those (`dependabot`).
+fn listed(pr: &Value, project: &str, dependabot: bool) -> bool {
+    queue::involved_in(pr, project) || (dependabot && pr["dependabot"] == true)
 }
 
 /// The open pull requests of the repository in `folder`, from the list the sidebar shows, before its filter.

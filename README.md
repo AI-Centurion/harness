@@ -149,8 +149,10 @@ with "Add repository…" are cloned into the project folder.
 - Switches in the same menu, per project: "Show recently closed agents" and Prototype / Production.
 - Project settings… → "Which PRs should be shown": per repository, Only relevant (the default: the pull requests you
   opened, reviewed, were asked to review or commented on, and those whose branch is checked out in a working tree on
-  this computer, with "Show all" for the rest), None, or All. The ready-to-merge count beside the project's name counts
-  only relevant ones, and none from a repository set to None.
+  this computer, with "Show all" for the rest), None, or All. Harness agents open pull requests under your login, so a
+  pull request an agent opened counts as yours only in the project whose agent opened it; in other projects it is
+  relevant only if you reviewed it, were asked to review it, commented on it, or have its branch checked out here. The
+  ready-to-merge count beside the project's name counts only relevant ones, and none from a repository set to None.
 - Production (💪 on the project) adds rules to the project's sessions: terse pull request descriptions
   and screenshots of interface changes. The triager ends each brief with a step to run `/harness:deklonk` on
   the files the work changed (left out when the item is itself a `/harness:deklonk` run or a clean-up). Once the work
