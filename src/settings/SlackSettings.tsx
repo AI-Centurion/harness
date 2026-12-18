@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { SlackVoiceSection } from "./SlackVoice";
+import { SignInAgain } from "../slack/SignInAgain";
 
 // The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
-type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number };
-export type SlackStatus = { workspace: Workspace | null; mentions: boolean };
+type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes?: string[] };
+// `needs_resign_in`: signed in with a token that cannot post as the user, so Send to Slack needs a new sign-in.
+export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean };
 
 // The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, and the guide
 // to the user's voice. Signing in and out and the box work on the Mac only; the phone shows the state.
@@ -48,6 +50,7 @@ export function SlackSettings() {
       ) : (
         <SignIn loaded={status !== null} waiting={waiting} signIn={signIn} />
       )}
+      {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (
         <MentionsBox
           on={status.mentions}

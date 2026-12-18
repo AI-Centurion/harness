@@ -1,7 +1,8 @@
 // The Slack commands: busy-queue starts signed in to a workspace with two open Slack conversations, the other scenarios
 // signed out with none. Signing in answers at once, as if the user allowed Harness on Slack's page, and Learn my voice
 // at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
-// its Claude, which has then seen every message.
+// its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
+// signing in again; until then Send to Slack fails as the Mac would, and after it, it answers after a second.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
@@ -42,12 +43,12 @@ export function slackAnswers(signedIn: boolean) {
     threads = threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
     return threads.find((t) => t.id === id);
   };
-  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true } : { workspace: null, mentions: false };
+  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : { workspace: null, mentions: false, needs_resign_in: false };
   return {
     slack_status: () => status,
-    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true }),
+    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
     slack_cancel_sign_in: () => null,
-    slack_sign_out: () => (status = { workspace: null, mentions: false }),
+    slack_sign_out: () => (status = { workspace: null, mentions: false, needs_resign_in: false }),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
@@ -58,6 +59,10 @@ export function slackAnswers(signedIn: boolean) {
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
     bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
     update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
+    send_to_slack: async () => {
+      if (status.needs_resign_in) throw "Sign in to Slack again to send.";
+      await new Promise((done) => setTimeout(done, 1000));
+    },
     set_slack_projects: (a: Record<string, unknown>) => ((threads = threads.map((t) => (t.id === a.id ? { ...t, projects: a.projects as string[] } : t))), find(a)),
   };
 }

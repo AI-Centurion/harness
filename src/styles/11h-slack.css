@@ -109,3 +109,9 @@
 .slack-row-agent {
   padding-left: 44px;
 }
+
+/* The notice that Send to Slack needs a new sign-in, above the Slack Claude buttons and in the Slack settings. */
+.slack-sign-in-again {
+  flex-wrap: wrap;
+  gap: 8px;
+}
