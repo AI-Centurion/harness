@@ -5,8 +5,9 @@ import { channelName } from "./channelName";
 import { type SlackThread } from "./types";
 
 // The reply box of a Slack tab: text and pasted, dropped or picked images, posted as the user where the tab's replies
-// go (the thread, or the channel or direct message). Nothing is posted until the user presses Send.
-export function SlackReply({ thread }: { thread: SlackThread }) {
+// go (the thread, or the channel or direct message). Nothing is posted until the user presses Send; once posted,
+// `onSent` reads the tab's messages again so the reply shows at once.
+export function SlackReply({ thread, onSent }: { thread: SlackThread; onSent?: () => void }) {
   const field = useRef<HTMLInputElement>(null);
   const pictures = useImages(field);
   const [text, setText] = useState("");
@@ -20,6 +21,7 @@ export function SlackReply({ thread }: { thread: SlackThread }) {
       await invoke("slack_post_reply", { id: thread.id, text, images: pictures.images.flatMap((i) => (i.path ? [i.path] : [])) });
       setText("");
       pictures.clear();
+      onSent?.();
     } catch (e) {
       setError(String(e));
     }

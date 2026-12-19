@@ -7,11 +7,11 @@ import { SignInAgainNotice } from "./SignInAgain";
 
 // The foot of a Slack tab: a notice while the Slack sign-in needs renewing, the reply box, and the buttons that hand the
 // conversation to Claude.
-export function SlackClaude(props: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void }) {
+export function SlackClaude(props: { thread: SlackThread; messages: SlackMessage[]; busy: boolean; onBringIn: () => void; onUpdate: () => void; onSent?: () => void }) {
   return (
     <>
       <SignInAgainNotice />
-      <SlackReply thread={props.thread} />
+      <SlackReply thread={props.thread} onSent={props.onSent} />
       <ClaudeButtons {...props} />
     </>
   );
