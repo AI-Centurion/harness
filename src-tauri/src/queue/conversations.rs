@@ -28,21 +28,8 @@ pub fn start_conversation(app: &AppHandle, project: &str, text: &str, images: &[
     begin(app, project, text, images, m, CONVERSATION_PERSONA)
 }
 
-/// What a feature-request conversation is told first; the feature requester's persona does the interviewing.
-const FEATURE_REQUEST_OPENER: &str = "I want to ask for a feature in Harness.";
-
-/// Starts a conversation in the System project as the feature requester, named and marked as a feature request.
-pub fn start_feature_request(app: &AppHandle) -> Result<QueueItem, String> {
-    let db = app.state::<Db>();
-    let system = with_db(&db, db::system_project)?;
-    let item = begin(app, &system.id, FEATURE_REQUEST_OPENER, &[], 0, personas::FEATURE_REQUESTER)?;
-    with_db(&db, |c| db::set_item_role(c, item.id, db::ROLE_FEATURE_REQUEST))?;
-    with_db(&db, |c| db::rename_queue_item(c, item.id, "Feature request"))?;
-    with_db(&db, |c| db::queue_item(c, item.id))
-}
-
 /// `start_conversation` once its arguments are checked: the row, then its `claude` on tmux::MODELS[m] as `persona`.
-fn begin(app: &AppHandle, project: &str, text: &str, images: &[String], m: usize, persona: &str) -> Result<QueueItem, String> {
+pub(super) fn begin(app: &AppHandle, project: &str, text: &str, images: &[String], m: usize, persona: &str) -> Result<QueueItem, String> {
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::add_conversation(c, project, text, images, persona))?;
     with_db(&db, |c| db::add_event(c, item.id, "action", Some("add")))?;

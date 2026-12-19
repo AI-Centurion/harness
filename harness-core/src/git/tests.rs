@@ -19,6 +19,7 @@ mod branch_diff;
 mod pr_diff;
 mod merged_changes;
 mod github_blob;
+mod shallow_copy;
 mod issues;
 
 fn git(dir: &Path, args: &[&str]) -> String {

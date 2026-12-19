@@ -70,7 +70,7 @@ const SERVER: &str = "harness";
 /// The chat Claude's server name, so its tools are `mcp__harness_chat__<tool>`.
 const CHAT_SERVER: &str = "harness_chat";
 /// Where `request_feature` files issues; never taken from the model.
-const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
+pub(crate) const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
 pub use harness_core::cli::MAX_TEXT;
 const MAX_TITLE: usize = 200;
 
