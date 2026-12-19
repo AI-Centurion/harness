@@ -103,7 +103,7 @@ test("the flame left of the title turns automerge on and off", async () => {
   const flame = btn("Automerge");
   expect(flame.getAttribute("aria-pressed")).toBe("false");
   expect(flame.title).toBe("This will merge when all checks pass and the agent has finished.");
-  expect(flame.closest("h2")).not.toBeNull();
+  expect(flame.nextElementSibling!.tagName).toBe("H2");
   fireEvent.click(flame);
   expect(call).toHaveBeenLastCalledWith("set_automerge", { id: 35, on: true });
   rerender(brief(true));

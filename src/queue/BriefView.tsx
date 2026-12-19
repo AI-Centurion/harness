@@ -49,10 +49,10 @@ export function BriefView({
   useShowPane({ kind: "brief", key: String(item.id), name: itemTitle(item), pane: null });
   return (
     <div className="brief">
-      <h2>
+      <div className="brief-title">
         <AutomergeToggle item={item} call={call} busy={!!running} />
-        {itemTitle(item)}
-      </h2>
+        <h2>{itemTitle(item)}</h2>
+      </div>
       <BriefStateLine item={item} />
       {hasMenus(item) && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />
