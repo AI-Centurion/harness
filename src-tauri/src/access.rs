@@ -365,6 +365,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_automerge", Write),
     ("set_queue_paused", Write),
     ("set_queue_working_limit", Write),
+    ("set_theme", Write),
     ("set_trim_prompts", Write),
     ("set_work_view", Write),
     // Brings a pane to the front of its tmux window: it changes what the owner's terminal shows.

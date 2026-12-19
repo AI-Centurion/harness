@@ -145,19 +145,19 @@ body.resizing:has(.resize-handle.bottom:active) {
 
 .tone-guest,
 .tone-guest-0 {
-  --tone: #c4b5fd;
+  --tone: var(--guest-1);
 }
 
 .tone-guest-1 {
-  --tone: #fbbf24;
+  --tone: var(--guest-2);
 }
 
 .tone-guest-2 {
-  --tone: #4ade80;
+  --tone: var(--guest-3);
 }
 
 .tone-guest-3 {
-  --tone: #f9a8d4;
+  --tone: var(--guest-4);
 }
 
 /* Ending the chat deletes it: red, apart from Cancel in its dialog. */

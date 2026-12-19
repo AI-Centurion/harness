@@ -1,3 +1,4 @@
+/* The default theme, Dark. The other themes (01b to 01e) set every color below again under :root[data-theme]. */
 :root {
   color-scheme: dark;
   /* The height of every bar in the queue column: its section headings and the folded Collaborate heading. */
@@ -64,6 +65,27 @@
   --tok-built-in: #e3a9f0;
   --tok-meta: #b8b3ad;
   --tok-regexp: #f0b8d8;
+  /* Sidebar panel tones, tinted like --sidebar-bg (02a-sidebar.css). */
+  --sidebar-panel-bg: #141926;
+  --sidebar-border: #343c50;
+  --sidebar-hover: #283043;
+  --sidebar-menu-bg: #252c3d;
+  /* Text on the filled chips and buttons (--badge, --unread, --collab, --chore, --read-only), on --accent and on --warn. */
+  --on-fill: #fff;
+  --on-accent: #0b1220;
+  --on-warn: #000;
+  --unread-hover: #1d4ed8; /* white text on it is 6.7:1 */
+  --chore: #0f766e; /* white text on it is 5.5:1 */
+  --ring: #6b6b6e; /* the full ring of an idle row */
+  --closed-bar: #1f3a93; /* Hands-on time's closed bar, beside --accent */
+  --read-only-fg: #fdba74; /* the Read only chip's text; 10:1 on --bg */
+  /* The shared chat's guests: violet, yellow, green and pink. */
+  --guest-1: #c4b5fd;
+  --guest-2: #fbbf24;
+  --guest-3: #4ade80;
+  --guest-4: #f9a8d4;
+  /* The terminal stays dark in every theme: tmux and Claude Code draw their colors for a dark terminal (terminal.tsx). */
+  --term-bg: #1c1c1e;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   color: var(--fg);
@@ -128,6 +150,6 @@ input[aria-invalid="true"] {
   display: flex;
   flex-direction: column;
   background: var(--sidebar-bg);
-  border-right: 1px solid #343c50;
+  border-right: 1px solid var(--sidebar-border);
 }
 

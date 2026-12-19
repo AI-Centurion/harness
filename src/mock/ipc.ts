@@ -82,6 +82,8 @@ const settings = {
   trim_prompts: true,
   // On with `?work`, as in /mock.html?scenario=busy-queue&work.
   work_view: new URLSearchParams(location.search).has("work"),
+  // With `?theme=light` and the like, the app opens in that theme.
+  theme: new URLSearchParams(location.search).get("theme") ?? "dark",
   default_rules: "",
   production_rules: "",
   personas: { personas: [], newer: {} },
@@ -172,6 +174,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pr_verdicts: none,
     get_settings: () => settings,
     set_work_view: (a) => void (settings.work_view = a.on as boolean),
+    set_theme: (a) => void (settings.theme = a.theme as string),
     get_project_state: () => ({}),
     get_seen: nothing,
     get_collapsed_groups: nothing,

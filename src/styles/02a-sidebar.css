@@ -1,10 +1,10 @@
 /* Sidebar tones tinted like --sidebar-bg; the Settings dialog, also in the aside, keeps the neutral ones. */
 .sidebar > :not(dialog) {
-  --bg: #141926;
-  --border: #343c50;
-  --hover: #283043;
-  --menu-bg: #252c3d;
-  --heading-bg: #141926;
+  --bg: var(--sidebar-panel-bg);
+  --border: var(--sidebar-border);
+  --hover: var(--sidebar-hover);
+  --menu-bg: var(--sidebar-menu-bg);
+  --heading-bg: var(--sidebar-panel-bg);
 }
 
 /* Rows run edge to edge, so square them off and draw focus inside the column's clip. */

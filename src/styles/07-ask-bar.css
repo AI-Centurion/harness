@@ -22,13 +22,13 @@
   border-radius: 6px;
   border-color: var(--unread);
   background: var(--unread);
-  color: #fff;
+  color: var(--on-fill);
   font-weight: 600;
 }
 
 .ask-open:hover {
   border-color: var(--accent);
-  background: #1d4ed8;
+  background: var(--unread-hover);
 }
 
 .ask-status {

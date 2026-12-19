@@ -15,7 +15,7 @@
   gap: 12px;
   padding: 0 12px;
   background: var(--read-only);
-  color: #fff;
+  color: var(--on-fill);
   font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
@@ -40,7 +40,7 @@
   padding: 2px 8px;
   border: 1px solid var(--read-only);
   border-radius: 999px;
-  color: #fdba74;
+  color: var(--read-only-fg);
   font-size: 12px;
 }
 

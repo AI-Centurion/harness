@@ -26,6 +26,7 @@ mod account_list;
 mod project_account;
 mod sidebar_state;
 mod slack;
+mod theme;
 mod backup;
 pub(crate) use view::*;
 pub(crate) use read::*;
@@ -44,6 +45,7 @@ pub(crate) use slack::*;
 pub(crate) use backup::*;
 pub(crate) use project_account::*;
 pub(crate) use sidebar_state::*;
+pub(crate) use theme::*;
 
 /// The personas as JSON for Claude Code's `--agents`, in the app's data folder; written at app start and on each
 /// Settings save, and read by each queue worker's and conversation's start.

@@ -90,7 +90,7 @@
 }
 
 .hands-on-bars .closed-bar {
-  background: #1f3a93;
+  background: var(--closed-bar);
 }
 
 .main {

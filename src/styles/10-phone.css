@@ -373,7 +373,7 @@ dialog.zoom.full img {
 
 .model-toggle button[aria-checked="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-fill);
 }
 
 .waiting-tree {

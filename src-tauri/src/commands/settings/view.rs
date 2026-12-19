@@ -46,6 +46,8 @@ pub(crate) struct Settings {
     /// Whether the sidebar shows the Work group in place of Pull requests, Agents and Working trees, saved by
     /// `set_work_view`, not `save_settings`.
     pub(super) work_view: bool,
+    /// The color theme, one of `THEMES`, saved by `set_theme`, not `save_settings`.
+    pub(super) theme: String,
     pub(super) default_rules: &'static str,
     pub(super) production_rules: &'static str,
     pub(super) personas: personas::Store,

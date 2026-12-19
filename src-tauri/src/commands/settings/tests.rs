@@ -10,6 +10,7 @@ mod read;
 mod save;
 mod checks;
 mod project_account;
+mod theme;
 
 fn memory_db() -> Connection {
     db::open(":memory:").unwrap()

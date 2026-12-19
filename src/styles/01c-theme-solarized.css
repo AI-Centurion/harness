@@ -1,0 +1,77 @@
+/* Solarized light: Ethan Schoonover's base3 cream and base02 text, with the accents darkened to read on cream.
+   On --bg: --fg 12:1, --muted 6:1, --error 5.9:1, --warn 4.9:1, --ok 5:1, --ok-dark 5.6:1, --accent 5.4:1.
+   Solarized's olive green sits too near its yellow, so --ok is a truer green and --ok-dark is cyan.
+   White on --badge 5.6:1, --unread 5.9:1, --collab 6.4:1, --chore 6.1:1, --warn 5.3:1. Code tokens 4.7:1 or better on
+   --bg and both diff tints, comments 3.5:1; the row colors 4.7:1 or better on --sidebar-panel-bg. */
+:root[data-theme="solarized"] {
+  color-scheme: light;
+  --bg: #fdf6e3;
+  --sidebar-bg: #eee8d5;
+  --version-bg: #e4dcc4;
+  --fg: #073642;
+  --muted: #4f6168;
+  --border: #d9d2bc;
+  --hover: #f0e9d4;
+  --selected: #d7e6ee;
+  --accent: #1c68a6;
+  --icon: #1c68a6;
+  --error: #b52a26;
+  --menu-bg: #fdf6e3;
+  --ok: #2f7a1f;
+  --ok-light: #d9e4a6;
+  --ok-dark: #1c6e64;
+  --error-light: #f0a8a5;
+  --badge: #c42b28;
+  --unread: #1c68a6;
+  --collab: #a63c0e;
+  --warn: #8c6400;
+  --heading-bg: #f4edd8;
+  --series-1: #1f6fb0;
+  --series-2: #cb4b16;
+  --series-3: #1e8079;
+  --series-4: #9c7400;
+  --agent: #2f7a1f;
+  --tree: #a63c0e;
+  --pr: #5a5fb0;
+  --branch: #4f6168;
+  --file: #7a5e00;
+  --artifact: #1e6f8a;
+  --log-message-bg: #f3ecd6;
+  --agent-say: #a63c0e;
+  --harness-say: #8a2c78;
+  --code-bg: rgba(7, 54, 66, 0.06);
+  --tool-file: #1e6f8a;
+  --tool-edit: #a82c6c;
+  --tool-shell: #2f7a1f;
+  --tool-search: #7a5e00;
+  --file-bg: #f7f0dc;
+  --diff-add-bg: #e8eecb;
+  --diff-del-bg: #f8dfd5;
+  --tok-keyword: #4f54a6;
+  --tok-string: #6f5600;
+  --tok-number: #a63c0e;
+  --tok-comment: #6c7a7d;
+  --tok-title: #1c64a0;
+  --tok-type: #1a6f6a;
+  --tok-attr: #4a50a8;
+  --tok-built-in: #a82c6c;
+  --tok-meta: #4f6168;
+  --tok-regexp: #a82c6c;
+  --sidebar-panel-bg: #f5efdc;
+  --sidebar-border: #d9d2bc;
+  --sidebar-hover: #e8e1cb;
+  --sidebar-menu-bg: #fdf6e3;
+  --on-fill: #fff;
+  --on-accent: #fff;
+  --on-warn: #fff;
+  --unread-hover: #185a90;
+  --chore: #1c6e64;
+  --ring: #93a1a1;
+  --closed-bar: #a6c8e4;
+  --read-only: #a63c0e;
+  --read-only-fg: #a63c0e;
+  --guest-1: #5a5fb0;
+  --guest-2: #7a5e00;
+  --guest-3: #2f7a1f;
+  --guest-4: #a82c6c;
+}

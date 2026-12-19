@@ -1,0 +1,77 @@
+/* Light: white and warm grays with GitHub-like blues; every color 01-base.css sets, again.
+   On --bg: --fg 17.5:1, --muted 7.6:1, --error 6.5:1, --warn 4.9:1, --ok 5:1, --ok-dark 7.7:1, --accent 5.2:1.
+   Queue items: failed red, held or paused amber, working green and review teal-green, each on its own hue.
+   White on --badge 4.8:1, --unread 5.2:1, --collab 5.2:1, --chore 5.5:1, --warn 4.9:1. Code tokens 4.9:1 or better on
+   --bg and both diff tints, comments 4.4:1; the row colors 4.6:1 or better on --sidebar-panel-bg. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --sidebar-bg: #eef2f8;
+  --version-bg: #dde3ec;
+  --fg: #1c1917;
+  --muted: #57534e;
+  --border: #d6d3d1;
+  --hover: #ececea;
+  --selected: #dbeafe;
+  --accent: #2563eb;
+  --icon: #1d4ed8;
+  --error: #b91c1c;
+  --menu-bg: #ffffff;
+  --ok: #15803d;
+  --ok-light: #bbf7d0;
+  --ok-dark: #065f46;
+  --error-light: #fca5a5;
+  --badge: #dc2626;
+  --unread: #2563eb;
+  --collab: #c2410c;
+  --warn: #a16207;
+  --heading-bg: #f3f2f0;
+  --series-1: #2370c8;
+  --series-2: #d4561a;
+  --series-3: #00866d;
+  --series-4: #a87000;
+  --agent: #15803d;
+  --tree: #b4413a;
+  --pr: #6d28d9;
+  --branch: #57534e;
+  --file: #7c6300;
+  --artifact: #0369a1;
+  --log-message-bg: #f1f5f9;
+  --agent-say: #c2410c;
+  --harness-say: #7e22ce;
+  --code-bg: rgba(0, 0, 0, 0.05);
+  --tool-file: #0369a1;
+  --tool-edit: #be185d;
+  --tool-shell: #15803d;
+  --tool-search: #8a5a00;
+  --file-bg: #f7f6f4;
+  --diff-add-bg: #dcfce7;
+  --diff-del-bg: #fee2e2;
+  --tok-keyword: #6d28d9;
+  --tok-string: #8a5a00;
+  --tok-number: #a2440c;
+  --tok-comment: #6b6b6b;
+  --tok-title: #1d4ed8;
+  --tok-type: #0e6577;
+  --tok-attr: #4338ca;
+  --tok-built-in: #9d1aa8;
+  --tok-meta: #57534e;
+  --tok-regexp: #b0175a;
+  --sidebar-panel-bg: #f4f6fa;
+  --sidebar-border: #d5dbe6;
+  --sidebar-hover: #e2e8f2;
+  --sidebar-menu-bg: #ffffff;
+  --on-fill: #fff;
+  --on-accent: #fff;
+  --on-warn: #fff;
+  --unread-hover: #1d4ed8;
+  --chore: #0f766e;
+  --ring: #a8a29e;
+  --closed-bar: #93c5fd;
+  --read-only: #c2410c;
+  --read-only-fg: #c2410c;
+  --guest-1: #6d28d9;
+  --guest-2: #8a5a00;
+  --guest-3: #15803d;
+  --guest-4: #be185d;
+}
