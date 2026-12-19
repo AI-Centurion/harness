@@ -15,12 +15,12 @@ export type ChatFocus = { title: string; projects: string[] };
 
 // How many collaborations have at least one unread message: the chats with unread lines and the Slack conversations
 // with unread messages, however many messages each has.
-export function unreadConversations(unreadBy: Record<number, number>, threads: { unread: number }[]) {
+export function countUnreadConversations(unreadBy: Record<number, number>, threads: { unread: number }[]) {
   return Object.values(unreadBy).filter((n) => n > 0).length + threads.filter((t) => t.unread > 0).length;
 }
 
 // The chats' state for App: the chats, the open tab's chat, whether they show, the drawer, the unread counts (lines per
-// chat in `unreadBy`, and in `unread` the number of chats and Slack conversations with any; `seenAtOpen`: the open
+// chat in `unreadBy`, and in `unreadConversations` the number of chats and Slack conversations with any; `seenAtOpen`: the open
 // chat's last line seen before it showed, so the view can start at the first unread line), the Back to chat button that a link followed out of the drawer leaves,
 // `showing`: the chat is open and not minimised, and `focus`: the open tab's chat or Slack conversation while it shows,
 // whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the chat shows under
@@ -36,7 +36,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   const slack = useSlackThreads(!isReadOnly(me), showing, !chatsOn);
   const on = chatsOn || slack.threads.length > 0;
   const { byChat: unreadBy, seenAtOpen } = useChatUnread(chats.list.chats, me, showing && !slack.current ? (chats.current?.id ?? null) : null);
-  const unread = unreadConversations(unreadBy, slack.threads);
+  const unreadConversations = countUnreadConversations(unreadBy, slack.threads);
   useFollowView(chatsOn ? chats.current : null);
   const leave = (to: ChatLeave) => {
     setOpen(false);
@@ -58,7 +58,7 @@ export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => vo
   };
   const focused = slack.current ? { title: channelName(slack.current), projects: slack.current.projects } : chatsOn && !chats.current?.all ? chats.current : null;
   const focus: ChatFocus | null = showing && focused ? { title: focused.title, projects: focused.projects } : null;
-  return { ...chats, pick, slack, openSlack, fold, chatsOn, on, showing, open, setOpen, back, unread, unreadBy, seenAtOpen, leave, reopen, focus };
+  return { ...chats, pick, slack, openSlack, fold, chatsOn, on, showing, open, setOpen, back, unreadConversations, unreadBy, seenAtOpen, leave, reopen, focus };
 }
 
 export type SharedChatState = ReturnType<typeof useSharedChat>;

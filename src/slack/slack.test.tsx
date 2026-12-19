@@ -188,7 +188,7 @@ test("opening a Slack conversation under the queue opens the queue and Collabora
   localStorage.setItem("chatOpen", "0");
   const { result } = renderHook(() => useSharedChat(OWNER_ME, true, openQueue, vi.fn()));
   await waitFor(() => expect(result.current.slack.threads).toHaveLength(2));
-  expect(result.current.unread).toBeGreaterThanOrEqual(2);
+  expect(result.current.unreadConversations).toBeGreaterThanOrEqual(2);
   act(() => result.current.openSlack(1));
   expect(openQueue).toHaveBeenCalled();
   expect(result.current.fold.open).toBe(true);

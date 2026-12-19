@@ -115,9 +115,9 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           {drawer ? (
             "Collaborate"
           ) : (
-            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unread)}>
+            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unreadConversations)}>
               Collaborate
-              {!open && <UnreadCount n={shared.unread} />}
+              {!open && <UnreadCount n={shared.unreadConversations} />}
             </button>
           )}
         </h2>

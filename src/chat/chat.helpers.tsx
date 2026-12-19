@@ -89,7 +89,7 @@ export function stub(over: Partial<SharedChatState> = {}): SharedChatState {
     open: false,
     setOpen: vi.fn(),
     back: false,
-    unread: 0,
+    unreadConversations: 0,
     unreadBy: {},
     seenAtOpen: 0,
     leave: vi.fn(),

@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { useChatUnread, useSharedChat, type ChatInfo } from "../chat";
-import { unreadConversations } from "./useSharedChat";
+import { countUnreadConversations } from "./useSharedChat";
 import { CHATS, GUEST_ME, OWNER_ME } from "../mock/shared";
 import { type Whoami } from "../sharing";
 import { WEEKLY, live } from "./chat.helpers";
@@ -40,8 +40,8 @@ test("the open chat keeps the last line seen before it showed, after its lines a
 });
 
 test("the unread count is of conversations with any unread message, not of the messages", () => {
-  expect(unreadConversations({ 1: 5, 2: 0, 3: 1 }, [{ unread: 2 }, { unread: 0 }])).toBe(3);
-  expect(unreadConversations({}, [])).toBe(0);
+  expect(countUnreadConversations({ 1: 5, 2: 0, 3: 1 }, [{ unread: 2 }, { unread: 0 }])).toBe(3);
+  expect(countUnreadConversations({}, [])).toBe(0);
 });
 
 function sharedHook(embedded: boolean, me: Whoami = GUEST_ME, sharing = true) {
@@ -55,13 +55,13 @@ function sharedHook(embedded: boolean, me: Whoami = GUEST_ME, sharing = true) {
 test("in a drawer, leaving for an item opens the queue and leaves Back to chat, which reopens the chat", async () => {
   const { result, openQueue, closeQueue } = sharedHook(false);
   // Daniel has not read the others' five lines in Queue jump nor three in Billing launch.
-  await waitFor(() => expect(result.current.unread).toBe(2));
+  await waitFor(() => expect(result.current.unreadConversations).toBe(2));
   expect(result.current.unreadBy).toEqual({ 1: 5, 2: 3 });
   expect(result.current.on).toBe(true);
   expect(result.current.focus).toBeNull();
   act(() => result.current.setOpen(true));
   expect(result.current.unreadBy).toEqual({ 1: 0, 2: 3 });
-  expect(result.current.unread).toBe(1);
+  expect(result.current.unreadConversations).toBe(1);
   expect(result.current.focus?.title).toBe("Queue jump");
   act(() => result.current.leave("queue"));
   expect(result.current.open).toBe(false);
