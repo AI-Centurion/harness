@@ -125,6 +125,7 @@ export function SessionPanel(props: SessionPanelProps) {
         />
         <AgentsGroup
           project={project}
+          all={running}
           running={left}
           fetches={props.sessionsFetches}
           busy={props.sessionsBusy}
