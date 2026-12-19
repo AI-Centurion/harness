@@ -44,3 +44,8 @@ li.removable > .remove .icon {
   margin-left: 0;
   padding-left: 0;
 }
+
+/* A gap between the pull requests and the workers and conversations with no pull request, when both are listed. */
+.work > ul + .work-unlinked:not(:empty) {
+  margin-top: 12px;
+}

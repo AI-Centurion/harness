@@ -57,7 +57,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
       headRef={head}
       count={loaded ? count : undefined}
       dot={pickAgentsDot(running, agentRow.unread) ?? arranged.dot}
-      action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} />}
+      action={<GroupingSelect grouping={grouping} onChoose={shown.setGrouping} label="Group PRs by:" />}
     >
       <div className="work">
         <PrNotes loaded={loaded} repoErrors={props.repoErrors} polls={polls} pre={props.pre} />
@@ -78,7 +78,7 @@ export function WorkGroup({ project, shown, polls, running, repoList, agentRow, 
             <PrListFoot arranged={arranged} all={shown.all} onToggle={() => shown.setAll(!shown.all)} />
           </PrList>
         )}
-        <ul>
+        <ul className="work-unlinked">
           {loose.map((w) => (
             <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />
           ))}
