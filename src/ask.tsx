@@ -3,17 +3,24 @@ import { invoke } from "./transport";
 import { DictatedTextarea } from "./dictation";
 import { type Asked } from "./util";
 import { Markdown } from "./markdown";
+import { useSavedAsk } from "./askSaved";
 
 // An agent's unanswered question at the end of its log: a button per choice and, for a single choice, a field for
 // another answer, with several questions in tabs. Submitting presses the keys in its terminal (`answer_question`); a
 // lone single choice answers on click. Dismiss presses Escape there (`interrupt_pane`), which turns the question down.
 // With `onSubmit`, no terminal: the answers go to it as text, one per question, and the card has no Dismiss; it
 // resolves false when they were not taken.
-export function AskCard({ asked, pane, onSubmit }: { asked: Asked; pane?: string | null; onSubmit?: (answers: string[]) => Promise<boolean> }) {
+export function AskCard({ asked, pane, project, onSubmit }: { asked: Asked; pane?: string | null; project?: string | null; onSubmit?: (answers: string[]) => Promise<boolean> }) {
   const questions = asked.questions;
   const [picks, setPicks] = useState<number[][]>(() => questions.map(() => []));
   const [other, setOther] = useState<string[]>(() => questions.map(() => ""));
   const [tab, setTab] = useState(0);
+  // Half-finished answers are saved in the project's state; with `onSubmit` there is no project to save in.
+  const saved = useSavedAsk(onSubmit ? null : project, `ask:${pane}:${asked.time || questions[0]?.question}`, questions, (s) => {
+    setPicks(s.picks);
+    setOther(s.other);
+    setTab(s.tab);
+  });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sendAnswers = (chosen: number[][], typed: string[]) => {
@@ -26,10 +33,12 @@ export function AskCard({ asked, pane, onSubmit }: { asked: Asked; pane?: string
     setSending(true);
     setError(null);
     // Stays disabled once answered, until the card goes with the next poll: a second answer could land on a later prompt.
-    invoke("answer_question", { pane, answers: buildAnswers(questions, chosen, typed, asked.screen) }).catch((e) => {
-      setError(String(e));
-      setSending(false);
-    });
+    invoke("answer_question", { pane, answers: buildAnswers(questions, chosen, typed, asked.screen) })
+      .then(saved.clear)
+      .catch((e) => {
+        setError(String(e));
+        setSending(false);
+      });
   };
   const lone = questions.length === 1 && !questions[0].multiSelect;
   const pick = (i: number, n: number) => {
@@ -38,7 +47,11 @@ export function AskCard({ asked, pane, onSubmit }: { asked: Asked; pane?: string
     setPicks(nextPicks);
     setOther(nextOther);
     if (lone) sendAnswers(nextPicks, nextOther);
-    else if (!questions[i].multiSelect) goToUnanswered(answeredOf(nextPicks, nextOther), i);
+    else {
+      const next = questions[i].multiSelect ? -1 : nextUnanswered(answeredOf(nextPicks, nextOther), i);
+      if (next >= 0) setTab(next);
+      saved.save({ picks: nextPicks, other: nextOther, tab: next >= 0 ? next : tab }, true);
+    }
   };
   const answeredOf = (chosen: number[][], typed: string[]) => questions.map((q, i) => isAllAnswered([q], [chosen[i]], [typed[i]]));
   const goToUnanswered = (answered: boolean[], from: number) => {
@@ -46,17 +59,26 @@ export function AskCard({ asked, pane, onSubmit }: { asked: Asked; pane?: string
     if (next >= 0) setTab(next);
   };
   const typeOther = (i: number, text: string) => {
-    setOther(replaceAt(other, i, text));
-    setPicks(replaceAt(picks, i, []));
+    const nextOther = replaceAt(other, i, text);
+    const nextPicks = replaceAt(picks, i, []);
+    setOther(nextOther);
+    setPicks(nextPicks);
+    saved.save({ picks: nextPicks, other: nextOther, tab }, false);
+  };
+  const openTab = (i: number) => {
+    setTab(i);
+    saved.save({ picks, other, tab: i }, true);
   };
   const dismiss = () => {
     if (!pane) return;
     setSending(true);
     setError(null);
-    invoke("interrupt_pane", { pane }).catch((e) => {
-      setError(String(e));
-      setSending(false);
-    });
+    invoke("interrupt_pane", { pane })
+      .then(saved.clear)
+      .catch((e) => {
+        setError(String(e));
+        setSending(false);
+      });
   };
   const answered = answeredOf(picks, other);
   const unanswered = answered.filter((a) => !a).length;
@@ -64,7 +86,7 @@ export function AskCard({ asked, pane, onSubmit }: { asked: Asked; pane?: string
   const tabbed = questions.length > 1;
   return (
     <div className="log-message ask">
-      {tabbed && <AskTabs questions={questions} answered={answered} tab={tab} onTab={setTab} />}
+      {tabbed && <AskTabs questions={questions} answered={answered} tab={tab} onTab={openTab} />}
       {questions.map((q, i) => (
         <AskFieldset
           key={i}
