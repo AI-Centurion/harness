@@ -33,7 +33,7 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["billing", "ann"]);
   expect(billingTab().getAttribute("aria-selected")).toBe("true");
   expect(tab("Queue jump").getAttribute("aria-selected")).toBe("false");
-  expect(screen.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeTruthy();
+  expect(document.querySelector(".slack-about")?.textContent).toBe("Open in Slack");
   fireEvent.click(screen.getByRole("link", { name: "Open in Slack" }));
   expect(calls("open_url")).toEqual([{ url: BILLING_THREAD.permalink }]);
   expect(screen.getByText("@me can you check?").closest("li")?.getAttribute("data-mention")).toBe("true");
@@ -69,10 +69,11 @@ test("the messages scroll to the newest, and Open in Slack goes to the browser w
   expect(calls("open_url")).toEqual([{ url: "https://harness.invalid/queue/7" }]);
 });
 
-test("a DM still being triaged says so and that replies go to it; with sharing off only the Slack tabs show", () => {
+test("a DM still being triaged shows only the Open in Slack link; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "ann"]);
-  expect(screen.getByText(/Replies go to the DM with ann\. Finding its projects…/)).toBeTruthy();
+  expect(document.querySelector(".slack-about")?.textContent).toBe("Open in Slack");
+  expect(screen.queryByText(/Finding its projects/)).toBeNull();
   expect(screen.queryByRole("button", { name: /New chat/ })).toBeNull();
 });
 
