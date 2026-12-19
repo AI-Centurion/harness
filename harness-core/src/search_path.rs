@@ -25,6 +25,11 @@ pub fn with_first(path: &str, dir: &str) -> String {
     std::iter::once(dir).chain(path.split(':').filter(|d| !d.is_empty() && *d != dir)).collect::<Vec<_>>().join(":")
 }
 
+/// The program `name` in the first folder of `path` (a PATH) that has one.
+pub fn find(path: &str, name: &str) -> Option<std::path::PathBuf> {
+    path.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join(name)).find(|p| p.is_file())
+}
+
 /// Where rustup installs `cargo` and `rustc` for the user whose home folder is `home`.
 pub fn cargo_dir(home: &str) -> String {
     format!("{home}/.cargo/bin")

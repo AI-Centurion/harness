@@ -14,6 +14,7 @@ pub mod code;
 pub mod db;
 pub mod git;
 pub mod global_metrics;
+pub mod go_cache;
 pub mod kache;
 pub mod names;
 pub mod pr;
