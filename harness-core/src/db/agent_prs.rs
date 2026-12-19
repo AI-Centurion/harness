@@ -23,6 +23,14 @@ pub fn agent_prs(conn: &Connection, folder: &str) -> Result<Vec<AgentPr>, String
              ORDER BY id",
         )
         .map_err(err)?;
-    let rows = stmt.query_map([folder], |r| Ok(AgentPr { number: r.get(0)?, branch: r.get(1)?, project: r.get(2)? })).map_err(err)?;
+    let rows = stmt
+        .query_map([folder], |r| {
+            Ok(AgentPr {
+                number: r.get(0)?,
+                branch: r.get(1)?,
+                project: r.get(2)?,
+            })
+        })
+        .map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }

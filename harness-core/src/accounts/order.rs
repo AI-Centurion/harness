@@ -12,7 +12,10 @@ pub fn order(c: &Connection) -> Result<Vec<String>, String> {
 
 /// The main login, then every saved Claude account, paused or not: the accounts with usage limits and switch thresholds.
 pub fn claude_order(c: &Connection) -> Result<Vec<String>, String> {
-    let claude = saved(c)?.into_iter().filter(|s| s.kind == Kind::Claude).map(|s| s.name);
+    let claude = saved(c)?
+        .into_iter()
+        .filter(|s| s.kind == Kind::Claude)
+        .map(|s| s.name);
     Ok(std::iter::once(MAIN.to_string()).chain(claude).collect())
 }
 
@@ -26,11 +29,19 @@ pub fn pick(c: &Connection, choice: Option<&str>) -> Result<String, String> {
             let thresholds = thresholds(c)?;
             let until = order(c)?
                 .into_iter()
-                .map(|a| Ok((crate::usage::limited_until(c, &a, now, thresholds.of(&a))?, a)))
+                .map(|a| {
+                    Ok((
+                        crate::usage::limited_until(c, &a, now, thresholds.of(&a))?,
+                        a,
+                    ))
+                })
                 .collect::<Result<Vec<_>, String>>()?;
             match until.iter().find(|(u, _)| u.is_none()) {
                 Some((_, a)) => a.clone(),
-                None => until.into_iter().min_by_key(|(u, _)| *u).map_or_else(|| MAIN.into(), |(_, a)| a),
+                None => until
+                    .into_iter()
+                    .min_by_key(|(u, _)| *u)
+                    .map_or_else(|| MAIN.into(), |(_, a)| a),
             }
         }
         Some(name) => name.into(),
@@ -46,5 +57,9 @@ pub fn at_threshold(c: &Connection, account: &str, now: u64) -> Result<bool, Str
 /// servers under a claude.ai login and cannot be pointed at DeepSeek's API.
 pub fn pick_claude(c: &Connection, choice: Option<&str>) -> Result<String, String> {
     let account = pick(c, choice)?;
-    Ok(if kind(c, &account)? == Kind::DeepSeek { MAIN.into() } else { account })
+    Ok(if kind(c, &account)? == Kind::DeepSeek {
+        MAIN.into()
+    } else {
+        account
+    })
 }

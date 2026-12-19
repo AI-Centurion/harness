@@ -48,18 +48,34 @@ pub struct ArchivePage<'a> {
 
 impl ArchivePage<'_> {
     /// Every archived item.
-    pub const ALL: ArchivePage<'static> = ArchivePage { offset: 0, limit: usize::MAX, search: None, until_id: None };
+    pub const ALL: ArchivePage<'static> = ArchivePage {
+        offset: 0,
+        limit: usize::MAX,
+        search: None,
+        until_id: None,
+    };
 }
 
 /// An item's title as the queue shows it (`itemTitle` in util.tsx): its description, else its text's first line.
 pub fn item_title<'a>(description: Option<&'a str>, text: &'a str) -> &'a str {
-    [description.unwrap_or_default(), text.split('\n').next().unwrap_or_default()].into_iter().find(|t| !t.is_empty()).unwrap_or("Images only")
+    [
+        description.unwrap_or_default(),
+        text.split('\n').next().unwrap_or_default(),
+    ]
+    .into_iter()
+    .find(|t| !t.is_empty())
+    .unwrap_or("Images only")
 }
 
 /// A project's archived items and conversations, newest first; discarded ones only with `deleted`; the ones `page` picks.
 /// The search runs in Rust, not SQL: SQLite's `lower` folds only ASCII letters, and `LIKE` reads `%` and `_` as wildcards.
 /// With a page, a group's lines (`add_group_lines`) add up only the group's items on that page.
-pub fn archived_queue_items(conn: &Connection, project: &str, deleted: bool, page: &ArchivePage) -> Result<Vec<Archived>, String> {
+pub fn archived_queue_items(
+    conn: &Connection,
+    project: &str,
+    deleted: bool,
+    page: &ArchivePage,
+) -> Result<Vec<Archived>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT id, description, text FROM queue_items WHERE project_id = ?1 AND archived_at IS NOT NULL AND (?2 OR deleted = 0)
@@ -68,16 +84,35 @@ pub fn archived_queue_items(conn: &Connection, project: &str, deleted: bool, pag
         .map_err(err)?;
     let search = page.search.filter(|s| !s.is_empty()).map(str::to_lowercase);
     let ids: Vec<i64> = stmt
-        .query_map(params![project, deleted], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))
+        .query_map(params![project, deleted], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
         .map_err(err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(err)?
         .into_iter()
-        .filter(|(_, d, t)| search.as_ref().is_none_or(|s| item_title(d.as_deref(), t).to_lowercase().contains(s.as_str())))
+        .filter(|(_, d, t)| {
+            search.as_ref().is_none_or(|s| {
+                item_title(d.as_deref(), t)
+                    .to_lowercase()
+                    .contains(s.as_str())
+            })
+        })
         .map(|(id, ..)| id)
         .collect();
-    let until = page.until_id.and_then(|u| ids.iter().position(|&id| id == u)).map_or(0, |n| (n + 1).saturating_sub(page.offset));
-    let mut row = conn.prepare(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1")).map_err(err)?;
+    let until = page
+        .until_id
+        .and_then(|u| ids.iter().position(|&id| id == u))
+        .map_or(0, |n| (n + 1).saturating_sub(page.offset));
+    let mut row = conn
+        .prepare(&format!(
+            "SELECT {QUEUE_COLUMNS} FROM queue_items WHERE id = ?1"
+        ))
+        .map_err(err)?;
     let items: Vec<QueueItem> = ids
         .iter()
         .skip(page.offset)
@@ -92,16 +127,43 @@ pub fn archived_queue_items(conn: &Connection, project: &str, deleted: bool, pag
              FROM queue_events WHERE item_id = ?1 ORDER BY at, rowid",
         )
         .map_err(err)?;
-    let now: f64 = conn.query_row("SELECT unixepoch('now', 'subsec')", [], |r| r.get(0)).map_err(err)?;
+    let now: f64 = conn
+        .query_row("SELECT unixepoch('now', 'subsec')", [], |r| r.get(0))
+        .map_err(err)?;
     let counts = spawn_counts(conn, project)?;
     let mut list = items
         .into_iter()
         .map(|item| {
-            let list: Vec<Event> = events.query_map([item.id], |r| Ok(Event { kind: r.get(0)?, detail: r.get(1)?, at: r.get(2)?, started: r.get(3)?, finished: r.get(4)? })).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
-            let spawned = counts.iter().filter(|(g, ..)| Some(*g) == item.group_id && *g == item.id).map(|(_, t, n)| (t.clone(), *n)).collect();
+            let list: Vec<Event> = events
+                .query_map([item.id], |r| {
+                    Ok(Event {
+                        kind: r.get(0)?,
+                        detail: r.get(1)?,
+                        at: r.get(2)?,
+                        started: r.get(3)?,
+                        finished: r.get(4)?,
+                    })
+                })
+                .map_err(err)?
+                .collect::<Result<_, _>>()
+                .map_err(err)?;
+            let spawned = counts
+                .iter()
+                .filter(|(g, ..)| Some(*g) == item.group_id && *g == item.id)
+                .map(|(_, t, n)| (t.clone(), *n))
+                .collect();
             let (times, usage) = (times(&list, now), item_usage(conn, item.id)?);
             let (times_line, usage_line) = (times_line(&times), usage_line(&usage));
-            Ok(Archived { times, spawned, usage, times_line, usage_line, group_times_line: None, group_usage_line: None, item })
+            Ok(Archived {
+                times,
+                spawned,
+                usage,
+                times_line,
+                usage_line,
+                group_times_line: None,
+                group_usage_line: None,
+                item,
+            })
         })
         .collect::<Result<Vec<_>, String>>()?;
     add_group_lines(&mut list);

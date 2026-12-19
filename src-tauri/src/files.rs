@@ -35,13 +35,24 @@ pub fn list(dir: &Path, home: &Path) -> Result<Vec<Entry>, String> {
         .filter(|n| is_markdown(n))
         .collect();
     names.sort();
-    let mut entries: Vec<Entry> =
-        names.into_iter().map(|n| Entry { path: dir.join(&n).to_string_lossy().into_owned(), label: n }).collect();
-    for (label, path) in [(".claude/CLAUDE.md", dir.join(".claude/CLAUDE.md")), ("CLAUDE.md (global)", home.join(".claude/CLAUDE.md"))] {
+    let mut entries: Vec<Entry> = names
+        .into_iter()
+        .map(|n| Entry {
+            path: dir.join(&n).to_string_lossy().into_owned(),
+            label: n,
+        })
+        .collect();
+    for (label, path) in [
+        (".claude/CLAUDE.md", dir.join(".claude/CLAUDE.md")),
+        ("CLAUDE.md (global)", home.join(".claude/CLAUDE.md")),
+    ] {
         let path = path.to_string_lossy().into_owned();
         // A session in the home folder would otherwise list the global file twice.
         if is_file(Path::new(&path)) && !entries.iter().any(|e| e.path == path) {
-            entries.push(Entry { label: label.into(), path });
+            entries.push(Entry {
+                label: label.into(),
+                path,
+            });
         }
     }
     Ok(entries)
@@ -58,7 +69,9 @@ pub struct File {
 /// Important files, checked against the project's folders when added), so the webview cannot read arbitrary paths.
 pub fn read(dir: &Path, home: &Path, added: &[String], path: &str) -> Result<File, String> {
     if !added.iter().any(|a| a == path) && !list(dir, home)?.iter().any(|e| e.path == path) {
-        return Err(format!("{path} is not one of the session's important files, or no longer exists."));
+        return Err(format!(
+            "{path} is not one of the session's important files, or no longer exists."
+        ));
     }
     read_capped(Path::new(path))
 }
@@ -84,7 +97,10 @@ fn read_capped(path: &Path) -> Result<File, String> {
         .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     let truncated = bytes.len() as u64 > MAX_BYTES;
     bytes.truncate(MAX_BYTES as usize);
-    Ok(File { text: String::from_utf8_lossy(&bytes).into_owned(), truncated })
+    Ok(File {
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+        truncated,
+    })
 }
 
 /// A file or folder in the Add an important file dialog.
@@ -98,16 +114,26 @@ pub struct DirEntry {
 /// `path` with links and `..` resolved, if that lies inside one of `contexts` (also resolved); the check that keeps
 /// the webview from listing or adding paths outside the project's folders.
 pub fn inside(path: &Path, contexts: &[String]) -> Result<PathBuf, String> {
-    let real = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
-    if contexts.iter().filter_map(|c| Path::new(c).canonicalize().ok()).any(|c| real.starts_with(c)) {
+    let real = path
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if contexts
+        .iter()
+        .filter_map(|c| Path::new(c).canonicalize().ok())
+        .any(|c| real.starts_with(c))
+    {
         Ok(real)
     } else {
-        Err(format!("{} is not inside a folder of the project's context.", path.display()))
+        Err(format!(
+            "{} is not inside a folder of the project's context.",
+            path.display()
+        ))
     }
 }
 
 fn hidden(name: &str, dir: bool) -> bool {
-    matches!(name, ".git" | "node_modules" | "target") || (dir && name.starts_with('.') && name != ".claude")
+    matches!(name, ".git" | "node_modules" | "target")
+        || (dir && name.starts_with('.') && name != ".claude")
 }
 
 /// The names among `names` in `dir` that git ignores; none outside a repository or if git fails.
@@ -127,8 +153,14 @@ fn ignored(dir: &Path, names: &[String]) -> Vec<String> {
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(names.join("\0").as_bytes());
     }
-    let Ok(out) = child.wait_with_output() else { return Vec::new() };
-    String::from_utf8_lossy(&out.stdout).split('\0').filter(|n| !n.is_empty()).map(String::from).collect()
+    let Ok(out) = child.wait_with_output() else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .split('\0')
+        .filter(|n| !n.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 /// The folders, then the files, of `dir`, by name, if `dir` is inside one of `contexts`. Leaves out `.git`,
@@ -142,11 +174,21 @@ pub fn browse(dir: &Path, contexts: &[String]) -> Result<Vec<DirEntry>, String> 
             let name = e.file_name().into_string().ok()?;
             let target = inside(&e.path(), contexts).ok()?;
             let dir = target.is_dir();
-            (!hidden(&name, dir)).then(|| DirEntry { path: real.join(&name).to_string_lossy().into_owned(), name, dir })
+            (!hidden(&name, dir)).then(|| DirEntry {
+                path: real.join(&name).to_string_lossy().into_owned(),
+                name,
+                dir,
+            })
         })
         .collect();
     // A trailing slash, so patterns for folders only (`build/`) match.
-    let key = |e: &DirEntry| if e.dir { format!("{}/", e.name) } else { e.name.clone() };
+    let key = |e: &DirEntry| {
+        if e.dir {
+            format!("{}/", e.name)
+        } else {
+            e.name.clone()
+        }
+    };
     let ignored = ignored(&real, &entries.iter().map(key).collect::<Vec<_>>());
     entries.retain(|e| !ignored.contains(&key(e)));
     entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.cmp(&b.name)));
@@ -171,33 +213,73 @@ mod tests {
         symlink(outside.join("secret.md"), ctx.join("secret.md")).unwrap();
         let contexts = [ctx.to_string_lossy().into_owned()];
 
-        assert!(browse(&outside, &contexts).is_err(), "a folder outside the contexts");
-        assert!(browse(&ctx.join("../outside"), &contexts).is_err(), "a .. escape");
-        assert!(browse(&ctx.join("out"), &contexts).is_err(), "a symlink out of the context");
-        let names: Vec<String> = browse(&ctx, &contexts).unwrap().into_iter().map(|e| e.name).collect();
+        assert!(
+            browse(&outside, &contexts).is_err(),
+            "a folder outside the contexts"
+        );
+        assert!(
+            browse(&ctx.join("../outside"), &contexts).is_err(),
+            "a .. escape"
+        );
+        assert!(
+            browse(&ctx.join("out"), &contexts).is_err(),
+            "a symlink out of the context"
+        );
+        let names: Vec<String> = browse(&ctx, &contexts)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
         assert_eq!(names, ["sub"], "links out of the context are not listed");
-        let names: Vec<String> = browse(&ctx.join("sub"), &contexts).unwrap().into_iter().map(|e| e.name).collect();
+        let names: Vec<String> = browse(&ctx.join("sub"), &contexts)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
         assert_eq!(names, ["a.md"]);
         assert!(read_inside(&ctx.join("sub/a.md"), &contexts).is_ok());
-        assert!(read_inside(&outside.join("secret.md"), &contexts).is_err(), "a file outside the contexts");
-        assert!(read_inside(&ctx.join("secret.md"), &contexts).is_err(), "a symlink out of the context");
-        assert!(read_inside(&ctx.join("sub"), &contexts).is_err(), "a folder");
+        assert!(
+            read_inside(&outside.join("secret.md"), &contexts).is_err(),
+            "a file outside the contexts"
+        );
+        assert!(
+            read_inside(&ctx.join("secret.md"), &contexts).is_err(),
+            "a symlink out of the context"
+        );
+        assert!(
+            read_inside(&ctx.join("sub"), &contexts).is_err(),
+            "a folder"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 
     fn git(dir: &Path, args: &[&str]) {
         let out = std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "init.defaultBranch=main",
+                "-c",
+                "commit.gpgsign=false",
+            ])
             .args(args)
             .current_dir(dir)
             .output()
             .unwrap();
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     #[test]
     fn github_url_inside_links_only_files_inside_the_contexts() {
-        let root = std::env::temp_dir().join(format!("harness-github-url-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("harness-github-url-{}", uuid::Uuid::new_v4()));
         let ctx = root.join("ctx");
         std::fs::create_dir_all(&ctx).unwrap();
         std::fs::write(ctx.join("a.md"), "a").unwrap();
@@ -206,14 +288,36 @@ mod tests {
         git(&ctx, &["add", "."]);
         git(&ctx, &["commit", "-qm", "a"]);
         git(&ctx, &["update-ref", "refs/remotes/origin/main", "main"]);
-        git(&ctx, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+        git(
+            &ctx,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+            ],
+        );
         let contexts = [ctx.to_string_lossy().into_owned()];
 
-        assert_eq!(github_url_inside(&ctx.join("a.md"), &contexts), Ok(None), "no origin remote");
-        git(&ctx, &["remote", "add", "origin", "git@github.com:acme/widgets.git"]);
-        assert_eq!(github_url_inside(&ctx.join("a.md"), &contexts).unwrap().as_deref(), Some("https://github.com/acme/widgets/blob/main/a.md"));
+        assert_eq!(
+            github_url_inside(&ctx.join("a.md"), &contexts),
+            Ok(None),
+            "no origin remote"
+        );
+        git(
+            &ctx,
+            &["remote", "add", "origin", "git@github.com:acme/widgets.git"],
+        );
+        assert_eq!(
+            github_url_inside(&ctx.join("a.md"), &contexts)
+                .unwrap()
+                .as_deref(),
+            Some("https://github.com/acme/widgets/blob/main/a.md")
+        );
         let err = github_url_inside(&root.join("secret.md"), &contexts).unwrap_err();
-        assert!(err.ends_with("secret.md is not inside a folder of the project's context."), "{err}");
+        assert!(
+            err.ends_with("secret.md is not inside a folder of the project's context."),
+            "{err}"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

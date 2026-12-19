@@ -18,8 +18,14 @@ pub fn checks(rollup: &[Value], head: &Value) -> Value {
     let state = match () {
         _ if rollup.is_empty() => {
             let mut seen = FIRST_SEEN.lock().unwrap_or_else(|e| e.into_inner());
-            let first = *seen.entry(head.as_str().unwrap_or("").to_string()).or_insert_with(Instant::now);
-            if first.elapsed() < NOT_YET_REPORTED { "pending" } else { "none" }
+            let first = *seen
+                .entry(head.as_str().unwrap_or("").to_string())
+                .or_insert_with(Instant::now);
+            if first.elapsed() < NOT_YET_REPORTED {
+                "pending"
+            } else {
+                "none"
+            }
         }
         _ if !failing.is_empty() => "failed",
         _ if !running.is_empty() => "pending",
@@ -30,7 +36,11 @@ pub fn checks(rollup: &[Value], head: &Value) -> Value {
 }
 
 pub(super) fn check_name(c: &Value) -> String {
-    c["name"].as_str().or(c["context"].as_str()).unwrap_or("?").to_string()
+    c["name"]
+        .as_str()
+        .or(c["context"].as_str())
+        .unwrap_or("?")
+        .to_string()
 }
 
 /// A check run's or commit status's state as GitHub gives it: a commit status has a state; a check run has a

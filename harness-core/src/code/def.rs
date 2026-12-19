@@ -13,7 +13,9 @@ pub fn def(dir: &Path, query: &str) -> Result<String, String> {
         Some((owner, name)) => (Some(owner), name),
         None => (None, query),
     };
-    let owned_by = |d: &Def, source: &Source| owner.is_none_or(|o| syntax::enclosing(d.span).is_some_and(|e| e.name(source) == o));
+    let owned_by = |d: &Def, source: &Source| {
+        owner.is_none_or(|o| syntax::enclosing(d.span).is_some_and(|e| e.name(source) == o))
+    };
     let mut blocks = Vec::new();
     for (path, source) in files::sources_containing(dir, name)? {
         let found = syntax::definitions(&source).into_iter().map(|(_, d)| d);
@@ -22,7 +24,10 @@ pub fn def(dir: &Path, query: &str) -> Result<String, String> {
         }
     }
     if blocks.is_empty() {
-        return Err(format!("No definition of {query} in the Rust, TypeScript and TSX files under {}.", dir.display()));
+        return Err(format!(
+            "No definition of {query} in the Rust, TypeScript and TSX files under {}.",
+            dir.display()
+        ));
     }
     Ok(blocks.join("\n\n"))
 }
@@ -31,7 +36,20 @@ pub fn def(dir: &Path, query: &str) -> Result<String, String> {
 fn numbered(path: &Path, source: &Source, def: &Def) -> String {
     let (first, last) = (def.doc_start(), def.end());
     let width = (last + 1).to_string().len();
-    let lines = source.text.lines().enumerate().skip(first).take(last + 1 - first);
-    let body: Vec<String> = lines.map(|(i, line)| format!("{:>width$}  {line}", i + 1)).collect();
-    format!("{}:{}-{}\n{}", path.display(), first + 1, last + 1, body.join("\n"))
+    let lines = source
+        .text
+        .lines()
+        .enumerate()
+        .skip(first)
+        .take(last + 1 - first);
+    let body: Vec<String> = lines
+        .map(|(i, line)| format!("{:>width$}  {line}", i + 1))
+        .collect();
+    format!(
+        "{}:{}-{}\n{}",
+        path.display(),
+        first + 1,
+        last + 1,
+        body.join("\n")
+    )
 }

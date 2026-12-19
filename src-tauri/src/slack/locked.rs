@@ -19,22 +19,42 @@ pub struct Image {
 
 /// Runs the persona with `role` on `message` and `images`, able to read `folders` and nothing else; its answer in the
 /// shape of `schema`.
-pub fn run(app: &AppHandle, role: &str, schema: &Value, message: &str, images: &[Image], folders: &[String]) -> Result<Value, String> {
+pub fn run(
+    app: &AppHandle,
+    role: &str,
+    schema: &Value,
+    message: &str,
+    images: &[Image],
+    folders: &[String],
+) -> Result<Value, String> {
     let db = app.state::<Db>();
     let me = with_db(&db, |c| personas::role(c, role))?;
-    let login = accounts::login(&db, &with_db(&db, |c| accounts::pick_claude(c, Some(accounts::AUTO)))?)?;
+    let login = accounts::login(
+        &db,
+        &with_db(&db, |c| accounts::pick_claude(c, Some(accounts::AUTO)))?,
+    )?;
     let folder = crate::commands::settings::data_dir(app)?.join(role);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let model = if me.model.is_empty() { "haiku" } else { me.model.as_str() };
+    let model = if me.model.is_empty() {
+        "haiku"
+    } else {
+        me.model.as_str()
+    };
     let mut cmd = Command::new("claude");
-    cmd.current_dir(&folder).args(args(model, &me.body, &schema.to_string(), folders)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.current_dir(&folder)
+        .args(args(model, &me.body, &schema.to_string(), folders))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     login.apply(&mut cmd);
     answer(&output(cmd, &user_message(message, images))?, &me.name)
 }
 
 /// What `cmd` prints when given `message` on its standard input.
 pub(super) fn output(mut cmd: Command, message: &str) -> Result<Vec<u8>, String> {
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Could not start Claude Code: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(message.as_bytes());
     }
@@ -52,11 +72,17 @@ pub fn user_message(message: &str, images: &[Image]) -> String {
 /// The structured answer in the result line of `claude`'s stream-json output, or why there is none.
 pub fn answer(stdout: &[u8], persona: &str) -> Result<Value, String> {
     let none = || format!("The {persona} persona gave no answer.");
-    let mut lines = stdout.rsplit(|b| *b == b'\n').filter_map(|line| serde_json::from_slice::<Value>(line).ok());
+    let mut lines = stdout
+        .rsplit(|b| *b == b'\n')
+        .filter_map(|line| serde_json::from_slice::<Value>(line).ok());
     let v = lines.find(|v| v["type"] == "result").ok_or_else(none)?;
     match &v["structured_output"] {
         answer @ Value::Object(_) if v["is_error"] != true => Ok(answer.clone()),
-        _ => Err(v["result"].as_str().filter(|r| !r.is_empty()).map(String::from).unwrap_or_else(none)),
+        _ => Err(v["result"]
+            .as_str()
+            .filter(|r| !r.is_empty())
+            .map(String::from)
+            .unwrap_or_else(none)),
     }
 }
 
@@ -67,9 +93,34 @@ pub const READ_TOOLS: &str = "Read,Grep,Glob";
 /// working directories; `dontAsk` refuses anything that would need asking, so reads outside them fail.
 pub fn args(model: &str, instructions: &str, schema: &str, folders: &[String]) -> Vec<String> {
     let tools = if folders.is_empty() { "" } else { READ_TOOLS };
-    let args = ["-p", "--model", model, "--tools", tools, "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"];
-    let args = args.into_iter().chain(["--no-session-persistence", "--permission-mode", "dontAsk"]);
-    let args = args.chain(["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
-    let args = args.chain(["--json-schema", schema, "--system-prompt", instructions]).map(String::from);
-    args.chain(folders.iter().flat_map(|f| ["--add-dir".to_string(), f.clone()])).collect()
+    let args = [
+        "-p",
+        "--model",
+        model,
+        "--tools",
+        tools,
+        "--setting-sources",
+        "",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+    ];
+    let args = args
+        .into_iter()
+        .chain(["--no-session-persistence", "--permission-mode", "dontAsk"]);
+    let args = args.chain([
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+    ]);
+    let args = args
+        .chain(["--json-schema", schema, "--system-prompt", instructions])
+        .map(String::from);
+    args.chain(
+        folders
+            .iter()
+            .flat_map(|f| ["--add-dir".to_string(), f.clone()]),
+    )
+    .collect()
 }

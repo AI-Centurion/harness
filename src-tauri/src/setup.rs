@@ -47,9 +47,16 @@ pub struct Check {
 fn search_path() -> String {
     let mut path = std::env::var("PATH").unwrap_or_default();
     let home = std::env::var("HOME").unwrap_or_default();
-    for dir in crate::shell_path::install_dirs().into_iter().chain([format!("{home}/.claude/local")]) {
+    for dir in crate::shell_path::install_dirs()
+        .into_iter()
+        .chain([format!("{home}/.claude/local")])
+    {
         if !path.split(':').any(|d| d == dir) {
-            path = if path.is_empty() { dir } else { format!("{path}:{dir}") };
+            path = if path.is_empty() {
+                dir
+            } else {
+                format!("{path}:{dir}")
+            };
         }
     }
     path
@@ -57,16 +64,26 @@ fn search_path() -> String {
 
 /// The first executable file named `name` in the folders of `path`.
 fn find(name: &str, path: &str) -> Option<PathBuf> {
-    path.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join(name)).find(|p| {
-        // fs::metadata follows symlinks, as Claude Code's own `claude` is one.
-        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    })
+    path.split(':')
+        .filter(|d| !d.is_empty())
+        .map(|d| Path::new(d).join(name))
+        .find(|p| {
+            // fs::metadata follows symlinks, as Claude Code's own `claude` is one.
+            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
 }
 
 /// Whether `cmd` exits 0 within 10 seconds; its output goes nowhere. A hang counts as failure, so one stuck
 /// program cannot stop the page's checks.
 fn succeeds(cmd: &mut Command) -> bool {
-    let Ok(mut child) = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    let Ok(mut child) = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match child.try_wait() {
@@ -90,26 +107,46 @@ pub fn check(saved_accounts: bool) -> Check {
     let mut restart = false;
     let mut found = |name: &'static str, at: Option<PathBuf>| {
         restart |= at.is_some() && find(name, &app_path).is_none();
-        items.push(Item { name, found: at.is_some() });
+        items.push(Item {
+            name,
+            found: at.is_some(),
+        });
         at
     };
     let claude = found("claude", find("claude", &path));
     // `claude auth status` exits 1 when signed out and reads only this Mac; its output (the account) goes nowhere.
-    let signed_in = saved_accounts || claude.is_some_and(|c| succeeds(Command::new(c).args(["auth", "status"])));
+    let signed_in = saved_accounts
+        || claude.is_some_and(|c| succeeds(Command::new(c).args(["auth", "status"])));
     // macOS ships /usr/bin/git as a stub that asks to install the Command Line Tools; `xcode-select -p`
     // fails while they are missing (and finds Xcode.app when that is selected), and unlike the stub it opens no dialog.
     let tmux = find("tmux", &path);
-    let git = find("git", &path)
-        .filter(|p| p != Path::new("/usr/bin/git") || succeeds(Command::new("/usr/bin/xcode-select").arg("-p")));
+    let git = find("git", &path).filter(|p| {
+        p != Path::new("/usr/bin/git") || succeeds(Command::new("/usr/bin/xcode-select").arg("-p"))
+    });
     let gh = find("gh", &path);
     found("tmux", tmux);
     found("git", git);
     let gh = found("gh", gh);
     // `gh auth token` fails when no token is stored, and asks GitHub nothing, unlike `gh auth status`. Its output, the
     // token, goes nowhere.
-    let gh_signed_in = gh.is_some_and(|gh| succeeds(Command::new(gh).args(["auth", "token"]).env("GH_PROMPT_DISABLED", "1")));
-    items.insert(1, Item { name: CLAUDE_SIGN_IN, found: signed_in });
-    items.push(Item { name: GH_SIGN_IN, found: gh_signed_in });
+    let gh_signed_in = gh.is_some_and(|gh| {
+        succeeds(
+            Command::new(gh)
+                .args(["auth", "token"])
+                .env("GH_PROMPT_DISABLED", "1"),
+        )
+    });
+    items.insert(
+        1,
+        Item {
+            name: CLAUDE_SIGN_IN,
+            found: signed_in,
+        },
+    );
+    items.push(Item {
+        name: GH_SIGN_IN,
+        found: gh_signed_in,
+    });
     if items.iter().all(|i| i.found) {
         DONE.store(true, Ordering::Relaxed);
     }
@@ -121,7 +158,11 @@ pub fn check(saved_accounts: bool) -> Check {
 pub fn command(folder: &Path, missing: &[String]) -> Result<CommandBuilder, String> {
     let path = search_path();
     let claude = find("claude", &path).ok_or("Claude Code is not installed yet.")?;
-    let programs: Vec<&str> = PROGRAMS.iter().copied().filter(|p| missing.iter().any(|m| m == p)).collect();
+    let programs: Vec<&str> = PROGRAMS
+        .iter()
+        .copied()
+        .filter(|p| missing.iter().any(|m| m == p))
+        .collect();
     let mut cmd = CommandBuilder::new(claude);
     // MODELS lists the highest model first.
     cmd.args(["--model", crate::tmux::MODELS[0]]);
@@ -153,7 +194,11 @@ fn prompt(programs: &[&str]) -> String {
                  Tell the user so, and that Harness moves on by itself.\n";
         return text;
     }
-    let list = programs.iter().map(|p| format!("`{p}`")).collect::<Vec<_>>().join(", ");
+    let list = programs
+        .iter()
+        .map(|p| format!("`{p}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
     text += &format!(
         "\nHarness cannot find these programs: {list}. Install them the standard way for macOS, with Homebrew: \
          `brew install <name>` for each, after asking the user.\n\
@@ -165,7 +210,8 @@ fn prompt(programs: &[&str]) -> String {
     if programs.contains(&"gh") {
         text += "\nDo not sign in to GitHub: Harness runs `gh auth login` for the user itself after this session.\n";
     }
-    text += "\nWhen done, check each program with `<name> --version` and tell the user the result. \
+    text +=
+        "\nWhen done, check each program with `<name> --version` and tell the user the result. \
              Harness checks by itself and closes this session once everything is found.";
     text
 }

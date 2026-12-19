@@ -70,19 +70,29 @@ pub(super) fn read_from(file: &mut std::fs::File, start: u64) -> Option<Vec<u8>>
 
 /// The JSON lines of window `tail` when `read_back` can stop there: it is the `last` window, or it holds enough small
 /// conversation lines and `found` holds for them.
-pub(super) fn parse_final_window(tail: &[u8], last: bool, found: impl Fn(&[Value]) -> bool) -> Option<Vec<Value>> {
+pub(super) fn parse_final_window(
+    tail: &[u8],
+    last: bool,
+    found: impl Fn(&[Value]) -> bool,
+) -> Option<Vec<Value>> {
     if !last && count_conversation_bytes(tail) < TAIL_BYTES {
         return None;
     }
     // The first line is usually cut off and fails to parse.
-    let lines: Vec<Value> = String::from_utf8_lossy(tail).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let lines: Vec<Value> = String::from_utf8_lossy(tail)
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
     (last || found(&lines)).then_some(lines)
 }
 
 /// The bytes of `tail` in lines under `BIG_LINE_BYTES` that are not kept beside the conversation (`is_aside`).
 pub(super) fn count_conversation_bytes(tail: &[u8]) -> usize {
     // Each line with its newline.
-    tail.split(|&b| b == b'\n').filter(|l| l.len() < BIG_LINE_BYTES && !is_aside(l)).map(|l| l.len() + 1).sum()
+    tail.split(|&b| b == b'\n')
+        .filter(|l| l.len() < BIG_LINE_BYTES && !is_aside(l))
+        .map(|l| l.len() + 1)
+        .sum()
 }
 
 /// The fields of a transcript record that say whether it is one of the conversation's turns.
@@ -98,14 +108,23 @@ pub(super) struct RecordHead {
 /// (attachments, request copies, system notes), or a compaction's summary. The line cut off at a window's start
 /// does not parse, so it counts, as a window could otherwise never hold its full size.
 pub(super) fn is_aside(line: &[u8]) -> bool {
-    serde_json::from_slice::<RecordHead>(line)
-        .is_ok_and(|r| r.compact_summary || r.kind.as_deref().is_some_and(|k| k != "user" && k != "assistant"))
+    serde_json::from_slice::<RecordHead>(line).is_ok_and(|r| {
+        r.compact_summary
+            || r.kind
+                .as_deref()
+                .is_some_and(|k| k != "user" && k != "assistant")
+    })
 }
 
 /// Where Claude Code keeps the transcripts of conversations run in `folder`: a folder named by its path with each
 /// character other than a letter or digit as `-`.
 pub fn records_dir(claude: &Path, folder: &str) -> PathBuf {
-    claude.join("projects").join(folder.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>())
+    claude.join("projects").join(
+        folder
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>(),
+    )
 }
 
 /// Where session `id`'s transcript is: in `folder`'s `records_dir`, else in whichever `projects/` child holds it (a session

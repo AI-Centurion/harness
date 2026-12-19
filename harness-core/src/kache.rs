@@ -33,14 +33,17 @@ fn store(home: &Path) -> PathBuf {
 /// leaves builds as they were.
 pub fn wire(home: &Path, path: &str) {
     let file = config_file(home);
-    let written_by_harness = std::fs::read_to_string(&file).map_or(true, |text| text.starts_with(MARK));
+    let written_by_harness =
+        std::fs::read_to_string(&file).map_or(true, |text| text.starts_with(MARK));
     if !written_by_harness {
         return;
     }
     match crate::search_path::find(path, "kache") {
         Some(kache) => {
             let _ = write(&file, &config(&kache));
-            let _ = std::process::Command::new(&kache).args(["daemon", "start"]).output();
+            let _ = std::process::Command::new(&kache)
+                .args(["daemon", "start"])
+                .output();
         }
         None => drop(std::fs::remove_file(&file)),
     }

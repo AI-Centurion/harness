@@ -16,8 +16,13 @@ pub(super) fn message(text: &str) -> Option<Kind> {
     }
     let text = unwrap_pastes(text);
     let text = text.trim();
-    let (auto, text) = text.strip_prefix(crate::tmux::HORSE).map_or((false, text), |rest| (true, rest));
-    Some(Kind::Message { text: text.trim().to_string(), auto })
+    let (auto, text) = text
+        .strip_prefix(crate::tmux::HORSE)
+        .map_or((false, text), |rest| (true, rest));
+    Some(Kind::Message {
+        text: text.trim().to_string(),
+        auto,
+    })
 }
 
 /// Whether `text` is only Claude Code's note on an image's size, such as `[Image: original 2880x1800, displayed at
@@ -35,16 +40,18 @@ pub(super) fn unwrap_pastes(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(i) = rest.find(OPEN) {
-        let block = rest[i + OPEN.len()..].split_once("\">").and_then(|(id, body)| {
-            if id.is_empty() || id.contains(['"', '<', '>', '\n']) {
-                return None;
-            }
-            // Claude Code puts the pasted text on lines of its own; tags quoted inline in a message are text.
-            let body = body.strip_prefix('\n')?;
-            let close = format!("\n</pasted_content id=\"{id}\">");
-            let end = body.find(&close)?;
-            Some((&body[..end], &body[end + close.len()..]))
-        });
+        let block = rest[i + OPEN.len()..]
+            .split_once("\">")
+            .and_then(|(id, body)| {
+                if id.is_empty() || id.contains(['"', '<', '>', '\n']) {
+                    return None;
+                }
+                // Claude Code puts the pasted text on lines of its own; tags quoted inline in a message are text.
+                let body = body.strip_prefix('\n')?;
+                let close = format!("\n</pasted_content id=\"{id}\">");
+                let end = body.find(&close)?;
+                Some((&body[..end], &body[end + close.len()..]))
+            });
         match block {
             Some((inner, after)) => {
                 out.push_str(&rest[..i]);
@@ -69,10 +76,21 @@ pub(super) fn unwrap_pastes(text: &str) -> String {
 pub(super) fn read_transcript(
     dir: &Path,
     id: &str,
-) -> Option<(Option<String>, bool, bool, Option<String>, Option<Asked>, Option<Cold>, Option<u64>)> {
+) -> Option<(
+    Option<String>,
+    bool,
+    bool,
+    Option<String>,
+    Option<Asked>,
+    Option<Cold>,
+    Option<u64>,
+)> {
     let path = dir.join(format!("{id}.jsonl"));
     let recent = is_recent(&path, STALE);
-    let idle = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+    let idle = std::fs::metadata(&path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok());
     let mut lines = read_tail(&path)?;
     lines.reverse();
     let model = find_newest_model(&lines);

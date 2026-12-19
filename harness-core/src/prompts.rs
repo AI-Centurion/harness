@@ -29,7 +29,11 @@ const fn without_header_comment(b: &[u8]) -> &[u8] {
 
 /// Whether `b` holds the four bytes of `marker` from index `at`.
 const fn has_marker_at(b: &[u8], at: usize, marker: &[u8; 4]) -> bool {
-    b.len() >= at + 4 && b[at] == marker[0] && b[at + 1] == marker[1] && b[at + 2] == marker[2] && b[at + 3] == marker[3]
+    b.len() >= at + 4
+        && b[at] == marker[0]
+        && b[at + 1] == marker[1]
+        && b[at + 2] == marker[2]
+        && b[at + 3] == marker[3]
 }
 
 /// `text` with each `{{name}}` replaced by the value `vars` gives `name`, in one pass, so a value is never read for
@@ -63,7 +67,9 @@ pub const COMMAND: &str = "harness-command";
 /// The path of the binary that runs the `harness` commands as it is, for a launchd plist's `ProgramArguments` (the
 /// `{{exe}}` placeholder).
 pub fn exe() -> String {
-    std::env::current_exe().map(|e| crate::command_binary(e).to_string_lossy().into_owned()).unwrap_or_else(|_| "harness".into())
+    std::env::current_exe()
+        .map(|e| crate::command_binary(e).to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "harness".into())
 }
 
 #[cfg(test)]
@@ -111,13 +117,21 @@ mod tests {
 
     #[test]
     fn the_exe_placeholder_names_the_binary_that_runs_the_commands() {
-        let binary = crate::command_binary(std::env::current_exe().unwrap()).to_string_lossy().into_owned();
+        let binary = crate::command_binary(std::env::current_exe().unwrap())
+            .to_string_lossy()
+            .into_owned();
         assert_eq!(exe(), binary);
     }
 
     #[test]
     fn fill_replaces_each_placeholder_once() {
-        assert_eq!(fill("run {{a}} then {{b}}, {{a}}", &[("a", "x {{b}}"), ("b", "y")]), "run x {{b}} then y, x {{b}}");
+        assert_eq!(
+            fill(
+                "run {{a}} then {{b}}, {{a}}",
+                &[("a", "x {{b}}"), ("b", "y")]
+            ),
+            "run x {{b}} then y, x {{b}}"
+        );
     }
 
     #[test]

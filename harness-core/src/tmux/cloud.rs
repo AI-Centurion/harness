@@ -23,13 +23,26 @@ pub fn teleport_repo(name: &str) -> Result<Option<(String, String)>, String> {
         return Err("The session has ended.".into());
     }
     // While Claude runs (`claude*`, as the user's tmux config matches it) the line may be conversation text; the CLI exits after printing it.
-    let cmd = tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_current_command}"])?;
-    if String::from_utf8_lossy(&cmd.stdout).trim().starts_with("claude") {
+    let cmd = tmux(&[
+        "display-message",
+        "-p",
+        "-t",
+        &format!("={name}:"),
+        "#{pane_current_command}",
+    ])?;
+    if String::from_utf8_lossy(&cmd.stdout)
+        .trim()
+        .starts_with("claude")
+    {
         return Ok(None);
     }
     Ok(String::from_utf8_lossy(&out.stdout).lines().find_map(|l| {
         let l = l.trim();
-        let repo = l.strip_prefix("Run claude --teleport ")?.split_once(" from a checkout of ")?.1.strip_suffix('.')?;
+        let repo = l
+            .strip_prefix("Run claude --teleport ")?
+            .split_once(" from a checkout of ")?
+            .1
+            .strip_suffix('.')?;
         // Goes to `gh repo clone` as an argument, so only owner/name of the characters GitHub allows.
         crate::git::repo_name(repo).ok()?;
         Some((repo.to_string(), l.to_string()))
@@ -48,7 +61,11 @@ pub fn start_cloud(folder: &str, text: &str, login: &Login) -> Result<String, St
     }
     let base = name_cloud_session(path);
     for i in 1..100 {
-        let name = if i == 1 { base.clone() } else { format!("{base}-{i}") };
+        let name = if i == 1 {
+            base.clone()
+        } else {
+            format!("{base}-{i}")
+        };
         // new-session refuses a taken name, so an existing session is never touched.
         let out = tmux(&["new-session", "-d", "-s", &name, "-c", folder])?;
         if out.status.success() {
@@ -56,10 +73,17 @@ pub fn start_cloud(folder: &str, text: &str, login: &Login) -> Result<String, St
         }
         let err = String::from_utf8_lossy(&out.stderr);
         if !err.contains("duplicate session") {
-            return Err(err.lines().next().unwrap_or("tmux could not start a session.").trim().to_string());
+            return Err(err
+                .lines()
+                .next()
+                .unwrap_or("tmux could not start a session.")
+                .trim()
+                .to_string());
         }
     }
-    Err(format!("tmux sessions {base} to {base}-99 all exist already."))
+    Err(format!(
+        "tmux sessions {base} to {base}-99 all exist already."
+    ))
 }
 
 /// The `claude` command `start_cloud` runs for `text`: `--teleport` for a cloud session's ID or link, else `--cloud`
@@ -83,10 +107,19 @@ pub(super) fn build_cloud_command(text: &str) -> Result<String, String> {
 /// `harness-cloud-<folder name>`, with every character but letters, digits, `-` and `_` turned into `-`.
 pub(super) fn name_cloud_session(folder: &Path) -> String {
     // tmux reads `.` and `:` in a target as window and pane separators.
-    format!("{PREFIX}cloud-{}", folder.file_name().unwrap_or_default().to_string_lossy())
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
-        .collect()
+    format!(
+        "{PREFIX}cloud-{}",
+        folder.file_name().unwrap_or_default().to_string_lossy()
+    )
+    .chars()
+    .map(|c| {
+        if c.is_alphanumeric() || c == '-' || c == '_' {
+            c
+        } else {
+            '-'
+        }
+    })
+    .collect()
 }
 
 /// Gives the new tmux session `name` the account, then runs `command` in its pane, leaving a shell after it; ends the
@@ -94,7 +127,11 @@ pub(super) fn name_cloud_session(folder: &Path) -> String {
 pub(super) fn run_in_cloud_session(name: &str, login: &Login, command: &str) -> Result<(), String> {
     // The pane's shell started before the environment was set, so it is started again, running the command.
     let target = format!("={name}:");
-    let respawn = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), target], pane_command(&default_shell(), command)].concat();
+    let respawn = [
+        vec!["respawn-pane".into(), "-k".into(), "-t".into(), target],
+        pane_command(&default_shell(), command),
+    ]
+    .concat();
     set_account(name, login)
         .and_then(|_| tmux_ok(&respawn.iter().map(String::as_str).collect::<Vec<_>>()))
         .inspect_err(|_| kill(name))

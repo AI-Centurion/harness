@@ -1,8 +1,8 @@
 use super::*;
 
 mod outbox;
-mod tail;
 mod start;
+mod tail;
 
 const INIT: &str = r#"{"type":"system","subtype":"init","session_id":"s1"}"#;
 const ASSISTANT: &str = r#"{"type":"assistant","message":{"id":"msg_1","role":"assistant","model":"claude-3","content":[{"type":"text","text":"Done."}]},"session_id":"s1"}"#;
@@ -12,7 +12,10 @@ const QUESTION: &str = r#"{"type":"control_request","request_id":"r2","request":
 const NOTIFICATION: &str = r#"{"type":"system","subtype":"task_notification","task_id":"t1","status":"completed","output_file":"","summary":"Ran the build","uuid":"u1","session_id":"s1"}"#;
 
 fn lines(ls: &[&str]) -> Vec<u8> {
-    ls.iter().map(|l| format!("{l}\n")).collect::<String>().into_bytes()
+    ls.iter()
+        .map(|l| format!("{l}\n"))
+        .collect::<String>()
+        .into_bytes()
 }
 
 fn answer(picks: &[u8], text: Option<&str>, multi: bool) -> crate::tmux::Answer {
@@ -67,7 +70,10 @@ fn read_to_string(path: impl AsRef<Path>) -> String {
 #[test]
 fn only_plain_names_are_agents() {
     let agents = data().join("agents");
-    assert_eq!(dir("json:queue-item-7").unwrap(), agents.join("queue-item-7"));
+    assert_eq!(
+        dir("json:queue-item-7").unwrap(),
+        agents.join("queue-item-7")
+    );
     for bad in ["json:../x", "json:", "json:a/b", "%3", "json:A"] {
         assert!(dir(bad).is_err(), "{bad}");
     }

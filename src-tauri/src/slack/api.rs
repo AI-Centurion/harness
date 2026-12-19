@@ -31,23 +31,40 @@ pub struct Who {
 
 /// Trades the code Slack sent back for tokens: with the PKCE verifier, and no client secret.
 pub fn exchange(code: &str, verifier: &str, redirect_uri: &str) -> Result<Tokens, String> {
-    let fields = [("client_id", CLIENT_ID), ("code", code), ("code_verifier", verifier), ("redirect_uri", redirect_uri)];
+    let fields = [
+        ("client_id", CLIENT_ID),
+        ("code", code),
+        ("code_verifier", verifier),
+        ("redirect_uri", redirect_uri),
+    ];
     tokens(&call("oauth.v2.access", None, &fields)?)
 }
 
 /// Renews the user token with the refresh token, which Slack replaces too: with the client ID, and no client secret.
 pub fn refresh(refresh_token: &str) -> Result<Tokens, String> {
-    let fields = [("client_id", CLIENT_ID), ("grant_type", "refresh_token"), ("refresh_token", refresh_token)];
+    let fields = [
+        ("client_id", CLIENT_ID),
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+    ];
     tokens(&call("oauth.v2.access", None, &fields)?)
 }
 
 pub fn auth_test(token: &str) -> Result<Who, String> {
     let v = call("auth.test", Some(token), &[])?;
-    Ok(Who { user: text(&v["user"]), url: text(&v["url"]) })
+    Ok(Who {
+        user: text(&v["user"]),
+        url: text(&v["url"]),
+    })
 }
 
 /// Posts `text` as the user to `channel`, as a reply under `thread_ts` when given.
-pub fn post_message(token: &str, channel: &str, text: &str, thread_ts: Option<&str>) -> Result<(), String> {
+pub fn post_message(
+    token: &str,
+    channel: &str,
+    text: &str,
+    thread_ts: Option<&str>,
+) -> Result<(), String> {
     let mut fields = vec![("channel", channel), ("text", text)];
     fields.extend(thread_ts.map(|ts| ("thread_ts", ts)));
     call("chat.postMessage", Some(token), &fields).map(|_| ())
@@ -60,7 +77,11 @@ pub fn revoke(token: &str) {
 
 /// The tokens in an `oauth.v2.access` answer: under `authed_user` after a sign-in, at the top after a refresh.
 pub fn tokens(v: &Value) -> Result<Tokens, String> {
-    let user = if v["authed_user"]["access_token"].is_string() { &v["authed_user"] } else { v };
+    let user = if v["authed_user"]["access_token"].is_string() {
+        &v["authed_user"]
+    } else {
+        v
+    };
     let access = text(&user["access_token"]);
     if access.is_empty() {
         return Err("Slack did not send a user token.".into());
@@ -69,10 +90,18 @@ pub fn tokens(v: &Value) -> Result<Tokens, String> {
         access,
         refresh: text(&user["refresh_token"]),
         expires_in: user["expires_in"].as_i64().unwrap_or(0),
-        user_id: [&user["id"], &v["user_id"]].into_iter().map(text).find(|t| !t.is_empty()).unwrap_or_default(),
+        user_id: [&user["id"], &v["user_id"]]
+            .into_iter()
+            .map(text)
+            .find(|t| !t.is_empty())
+            .unwrap_or_default(),
         team_id: text(&v["team"]["id"]),
         team: text(&v["team"]["name"]),
-        scopes: text(&user["scope"]).split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
+        scopes: text(&user["scope"])
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect(),
     })
 }
 
@@ -83,18 +112,28 @@ pub fn text(v: &Value) -> String {
 /// Posts `fields` to Slack's `method`, with `token` as the bearer when given; its answer, or what Slack said was wrong.
 pub fn call(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Result<Value, String> {
     let out = curl(&config(method, token, fields))?;
-    let v: Value = serde_json::from_slice(&out).map_err(|_| format!("Slack's answer to {method} could not be read."))?;
+    let v: Value = serde_json::from_slice(&out)
+        .map_err(|_| format!("Slack's answer to {method} could not be read."))?;
     if v["ok"] != true {
-        return Err(format!("Slack refused {method}: {}", v["error"].as_str().unwrap_or("no reason given")));
+        return Err(format!(
+            "Slack refused {method}: {}",
+            v["error"].as_str().unwrap_or("no reason given")
+        ));
     }
     Ok(v)
 }
 
 /// curl's config for the call: HTTPS only, at most 20 seconds, the body as form fields.
 pub fn config(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> String {
-    let mut config = format!("url = {}\nproto = \"=https\"\nmax-time = 20\nsilent\nrequest = POST\n", quote(&format!("https://slack.com/api/{method}")));
+    let mut config = format!(
+        "url = {}\nproto = \"=https\"\nmax-time = 20\nsilent\nrequest = POST\n",
+        quote(&format!("https://slack.com/api/{method}"))
+    );
     if let Some(token) = token {
-        config += &format!("header = {}\n", quote(&format!("Authorization: Bearer {token}")));
+        config += &format!(
+            "header = {}\n",
+            quote(&format!("Authorization: Bearer {token}"))
+        );
     }
     for (name, value) in fields {
         config += &format!("data-urlencode = {}\n", quote(&format!("{name}={value}")));
@@ -104,7 +143,13 @@ pub fn config(method: &str, token: Option<&str>, fields: &[(&str, &str)]) -> Str
 
 /// A value in curl's config syntax: in double quotes, with backslashes, quotes and line breaks escaped.
 pub(super) fn quote(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r"))
+    format!(
+        "\"{}\"",
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r")
+    )
 }
 
 /// Runs curl with `config` on its standard input; what it wrote out.

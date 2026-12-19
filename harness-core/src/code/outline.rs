@@ -9,10 +9,19 @@ use super::{source, syntax};
 pub fn outline(dir: &Path, file: &str) -> Result<String, String> {
     let path = dir.join(file);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{file}: {e}"))?;
-    let source = source::parse(&path, text).ok_or_else(|| format!("{file} is not a Rust, TypeScript or TSX file."))?;
+    let source = source::parse(&path, text)
+        .ok_or_else(|| format!("{file} is not a Rust, TypeScript or TSX file."))?;
     let lines: Vec<String> = syntax::definitions(&source)
         .iter()
-        .map(|(depth, d)| format!("{}{} {}-{}", "  ".repeat(*depth), d.label(&source), d.span.start_position().row + 1, d.end() + 1))
+        .map(|(depth, d)| {
+            format!(
+                "{}{} {}-{}",
+                "  ".repeat(*depth),
+                d.label(&source),
+                d.span.start_position().row + 1,
+                d.end() + 1
+            )
+        })
         .collect();
     if lines.is_empty() {
         return Err(format!("{file} has no definitions."));

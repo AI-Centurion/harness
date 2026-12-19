@@ -71,7 +71,10 @@ pub(super) fn read_pull_request(r: &Row, item: &mut QueueItem) -> rusqlite::Resu
 /// Columns 31 to 35: the overnight switch, the pull requests it cleans up after, and whether and how it left the queue.
 pub(super) fn read_archive(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.overnight = r.get(31)?;
-    item.merged_prs = r.get::<_, Option<String>>(32)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    item.merged_prs = r
+        .get::<_, Option<String>>(32)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     item.archived_at = r.get(33)?;
     item.deleted = r.get(34)?;
     item.mode = r.get(35)?;
@@ -96,7 +99,11 @@ pub(super) fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()>
     item.agent_written = r.get(43)?;
     item.waiting = r.get(44)?;
     item.waiting_since = r.get(45)?;
-    item.clarify = r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default();
+    item.clarify = r
+        .get::<_, Option<String>>(46)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .map(|v| crate::sessions::Ask::list(&v))
+        .unwrap_or_default();
     item.paused = r.get(47)?;
     item.agent_number = r.get(48)?;
     item.taken_tree = r.get(49)?;

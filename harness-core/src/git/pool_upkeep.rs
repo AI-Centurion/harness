@@ -36,13 +36,22 @@ pub(super) fn remove_slot(parent: &Path, slot: &Path) -> Result<(), String> {
 
 /// Runs `git clean -fdX` (ignored files only: build folders) in every free slot of the pool `root`, and removes the
 /// build caches no held slot works with (`caches::clear`). Returns the disk's free bytes before and after.
-pub fn clean_pools(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> (Option<u64>, Option<u64>) {
-    let disk = root.ancestors().find(|a| a.exists()).map(Path::to_path_buf).unwrap_or_default();
+pub fn clean_pools(
+    root: &Path,
+    held: &dyn Fn(&Path) -> Option<String>,
+) -> (Option<u64>, Option<u64>) {
+    let disk = root
+        .ancestors()
+        .find(|a| a.exists())
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
     let before = free_space(&disk);
     let folders = process_folders().unwrap_or_default();
     if let Ok(_pool) = lock_pool(root) {
         let slots = pool_slots(root);
-        let (kept, free): (Vec<&PathBuf>, Vec<&PathBuf>) = slots.iter().partition(|s| busy(s, &folders, held).is_some());
+        let (kept, free): (Vec<&PathBuf>, Vec<&PathBuf>) = slots
+            .iter()
+            .partition(|s| busy(s, &folders, held).is_some());
         for slot in free {
             let _ = run("git", slot, &["clean", "-fdXq"]);
         }
@@ -54,10 +63,23 @@ pub fn clean_pools(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> (Opti
 /// Removes the free slots that are not to stay: in pool `root`, those numbered above `size`; and every free slot
 /// of the old pools of one repository each (`root/<repository>/wt-<n>` or `agent-<n>`), with the old pool's folder once
 /// empty. A held one goes when it is given back (`release_slot`). Returns a line for each slot that failed to go.
-pub fn sweep_pools(root: &Path, size: usize, held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
+pub fn sweep_pools(
+    root: &Path,
+    size: usize,
+    held: &dyn Fn(&Path) -> Option<String>,
+) -> Vec<String> {
     let folders = process_folders().unwrap_or_default();
-    let old: Vec<PathBuf> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir() && !is_slot(p)).collect();
-    let above: Vec<PathBuf> = pool_slots(root).into_iter().filter(|s| slot_number(s).is_some_and(|n| n > size)).collect();
+    let old: Vec<PathBuf> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && !is_slot(p))
+        .collect();
+    let above: Vec<PathBuf> = pool_slots(root)
+        .into_iter()
+        .filter(|s| slot_number(s).is_some_and(|n| n > size))
+        .collect();
     let mut notes = remove_free(root, &above, &folders, held);
     for dir in old {
         notes.extend(empty_old_pool(&dir, &folders, held));
@@ -79,7 +101,11 @@ pub fn retire_pool(old: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Vec<St
 }
 
 /// Removes every free slot of the old pool `dir`, then its lock and the folder once empty.
-fn empty_old_pool(dir: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
+fn empty_old_pool(
+    dir: &Path,
+    folders: &[PathBuf],
+    held: &dyn Fn(&Path) -> Option<String>,
+) -> Vec<String> {
     let notes = remove_free(dir, &pool_slots(dir), folders, held);
     let _ = std::fs::remove_file(dir.join(".slots.lock"));
     let _ = std::fs::remove_dir(dir);
@@ -88,12 +114,24 @@ fn empty_old_pool(dir: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Optio
 
 /// Removes each of `slots` of the pool `pool` that is free (`busy`, with `folders` from `process_folders`) from its
 /// repository, holding the pool. Returns a line for each that failed to go.
-fn remove_free(pool: &Path, slots: &[PathBuf], folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> Vec<String> {
-    let Ok(_pool) = lock_pool(pool) else { return Vec::new() };
+fn remove_free(
+    pool: &Path,
+    slots: &[PathBuf],
+    folders: &[PathBuf],
+    held: &dyn Fn(&Path) -> Option<String>,
+) -> Vec<String> {
+    let Ok(_pool) = lock_pool(pool) else {
+        return Vec::new();
+    };
     slots
         .iter()
         .filter(|s| busy(s, folders, held).is_none())
-        .filter_map(|slot| main_checkout(slot).ok_or("Its repository is gone.".to_string()).and_then(|r| remove_worktree(Path::new(&r), &slot.to_string_lossy())).err())
+        .filter_map(|slot| {
+            main_checkout(slot)
+                .ok_or("Its repository is gone.".to_string())
+                .and_then(|r| remove_worktree(Path::new(&r), &slot.to_string_lossy()))
+                .err()
+        })
         .collect()
 }
 
@@ -102,16 +140,29 @@ fn remove_free(pool: &Path, slots: &[PathBuf], folders: &[PathBuf], held: &dyn F
 pub(super) fn lock_pool(root: &Path) -> Result<std::fs::File, String> {
     use std::os::fd::AsRawFd;
     std::fs::create_dir_all(root).map_err(|e| format!("Could not make {}: {e}", root.display()))?;
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join(".slots.lock")).map_err(|e| e.to_string())?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(".slots.lock"))
+        .map_err(|e| e.to_string())?;
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(format!("Could not lock the working trees in {}.", root.display()));
+        return Err(format!(
+            "Could not lock the working trees in {}.",
+            root.display()
+        ));
     }
     Ok(file)
 }
 
 /// The current folder of every process of this user, from one `lsof`.
 pub fn process_folders() -> Result<Vec<PathBuf>, String> {
-    run("lsof", Path::new("/"), &["-a", "-d", "cwd", "-Fn"]).map(|o| o.lines().filter_map(|l| l.strip_prefix('n')).map(PathBuf::from).collect())
+    run("lsof", Path::new("/"), &["-a", "-d", "cwd", "-Fn"]).map(|o| {
+        o.lines()
+            .filter_map(|l| l.strip_prefix('n'))
+            .map(PathBuf::from)
+            .collect()
+    })
 }
 
 /// Whether any of `folders` (as `process_folders` gives them) is `path` or inside it.

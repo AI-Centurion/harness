@@ -18,12 +18,19 @@ pub fn merged_sync_days(conn: &Connection, repo: &str) -> Result<Vec<String>, St
             |r| r.get(0),
         )
         .map_err(err)?;
-    let today: String = conn.query_row("SELECT date('now')", [], |r| r.get(0)).map_err(err)?;
+    let today: String = conn
+        .query_row("SELECT date('now')", [], |r| r.get(0))
+        .map_err(err)?;
     days_between(conn, &from, &today)
 }
 
 /// Saves `changes`, the pull requests merged into `repo` on the days up to `last_day`, and notes the sync's success.
-pub fn record_merged_prs(conn: &Connection, repo: &str, changes: &[MergedChange], last_day: &str) -> Result<(), String> {
+pub fn record_merged_prs(
+    conn: &Connection,
+    repo: &str,
+    changes: &[MergedChange],
+    last_day: &str,
+) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     for c in changes {
         tx.execute("INSERT OR REPLACE INTO merged_prs (url, repo, merged_at, lines) VALUES (?1, lower(?2), ?3, ?4)", params![c.url, repo, c.merged_at, c.lines])
@@ -59,7 +66,15 @@ pub fn merged_per_day(conn: &Connection, repos: &[String]) -> Result<Vec<MergedD
         .prepare("SELECT date(merged_at), COUNT(*), SUM(lines) FROM merged_prs WHERE repo IN (SELECT lower(value) FROM json_each(?1)) GROUP BY 1 ORDER BY 1")
         .map_err(err)?;
     let list = serde_json::to_string(repos).map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([list], |r| Ok(MergedDay { day: r.get(0)?, prs: r.get(1)?, lines: r.get(2)? })).map_err(err)?;
+    let rows = stmt
+        .query_map([list], |r| {
+            Ok(MergedDay {
+                day: r.get(0)?,
+                prs: r.get(1)?,
+                lines: r.get(2)?,
+            })
+        })
+        .map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
@@ -73,13 +88,22 @@ pub struct MergedSync {
 
 /// The sync state of each of `repos`, in the order given; one never tried has neither a day nor an error.
 pub fn merged_syncs(conn: &Connection, repos: &[String]) -> Result<Vec<MergedSync>, String> {
-    let mut stmt = conn.prepare("SELECT synced_day, error FROM merged_pr_syncs WHERE repo = lower(?1)").map_err(err)?;
+    let mut stmt = conn
+        .prepare("SELECT synced_day, error FROM merged_pr_syncs WHERE repo = lower(?1)")
+        .map_err(err)?;
     repos
         .iter()
         .map(|repo| {
-            let found = stmt.query_row([repo], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(err)?;
+            let found = stmt
+                .query_row([repo], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .map_err(err)?;
             let (synced_day, error) = found.unwrap_or((None, None));
-            Ok(MergedSync { repo: repo.clone(), synced_day, error })
+            Ok(MergedSync {
+                repo: repo.clone(),
+                synced_day,
+                error,
+            })
         })
         .collect()
 }

@@ -8,30 +8,60 @@ use super::*;
 // only idle ones if the tmux calls ever show up in the poll's time.
 pub fn on_screen(pane: Option<&str>) -> Option<Asked> {
     let (text, choices, _) = crate::tmux::screen_dialog(pane?).ok()??;
-    let options = choices.into_iter().map(|label| Choice { label, description: String::new() }).collect();
-    let ask = Ask { question: text, header: "Claude Code".into(), options, multi_select: false };
-    Some(Asked { time: String::new(), questions: vec![ask], screen: true })
+    let options = choices
+        .into_iter()
+        .map(|label| Choice {
+            label,
+            description: String::new(),
+        })
+        .collect();
+    let ask = Ask {
+        question: text,
+        header: "Claude Code".into(),
+        options,
+        multi_select: false,
+    };
+    Some(Asked {
+        time: String::new(),
+        questions: vec![ask],
+        screen: true,
+    })
 }
 
 /// The AskUserQuestion in assistant record `v`, with the record's time; None when it holds none or its input is not the expected form.
 pub(super) fn asked_in(v: &Value) -> Option<Asked> {
     let blocks = v["message"]["content"].as_array()?;
-    let call = blocks.iter().find(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion")?;
+    let call = blocks
+        .iter()
+        .find(|b| b["type"] == "tool_use" && b["name"] == "AskUserQuestion")?;
     let questions: Vec<Ask> = serde_json::from_value(call["input"]["questions"].clone()).ok()?;
-    Some(Asked { time: v["timestamp"].as_str()?.to_string(), questions, screen: false }).filter(|a| !a.questions.is_empty())
+    Some(Asked {
+        time: v["timestamp"].as_str()?.to_string(),
+        questions,
+        screen: false,
+    })
+    .filter(|a| !a.questions.is_empty())
 }
 
 /// Pane ids of every tmux pane (none when no tmux server runs, as when every agent runs without a terminal),
 /// or None if tmux could not be asked.
 pub fn live_panes() -> Option<HashSet<String>> {
-    let out = Command::new("tmux").args(["list-panes", "-a", "-F", "#{pane_id}"]).output().ok()?;
+    let out = Command::new("tmux")
+        .args(["list-panes", "-a", "-F", "#{pane_id}"])
+        .output()
+        .ok()?;
     let err = String::from_utf8_lossy(&out.stderr);
-    if !out.status.success() && (err.contains("no server running") || err.contains("error connecting to")) {
+    if !out.status.success()
+        && (err.contains("no server running") || err.contains("error connecting to"))
+    {
         return Some(HashSet::new());
     }
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect())
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(String::from)
+            .collect()
+    })
 }
 
 // A crashed session leaves its record behind, so check the process still exists.

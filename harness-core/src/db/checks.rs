@@ -37,7 +37,11 @@ pub fn leave_checks_by_hand(conn: &Connection, id: i64, state: &str) -> Result<b
     let error = match state {
         "work_failed" => Some("Marked failed while its checks ran."),
         "queued" => None,
-        _ => return Err(format!("An item waiting on its checks cannot be set to {state}.")),
+        _ => {
+            return Err(format!(
+                "An item waiting on its checks cannot be set to {state}."
+            ))
+        }
     };
     let n = conn
         .execute(
@@ -69,12 +73,22 @@ pub fn rerun_checks(conn: &Connection, id: i64) -> Result<(), String> {
 
 /// Item `id`'s branch is now `branch`: the head of the pull request its worker opened.
 pub fn set_branch(conn: &Connection, id: i64, branch: &str) -> Result<(), String> {
-    conn.execute("UPDATE queue_items SET branch = ?2 WHERE id = ?1", params![id, branch]).map(|_| ()).map_err(err)
+    conn.execute(
+        "UPDATE queue_items SET branch = ?2 WHERE id = ?1",
+        params![id, branch],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
 
 /// Item `id`'s pull request is in the repository at `folder`.
 pub fn set_pr_folder(conn: &Connection, id: i64, folder: &str) -> Result<(), String> {
-    conn.execute("UPDATE queue_items SET pr_folder = ?2 WHERE id = ?1", params![id, folder]).map(|_| ()).map_err(err)
+    conn.execute(
+        "UPDATE queue_items SET pr_folder = ?2 WHERE id = ?1",
+        params![id, folder],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
 
 pub fn await_checks(conn: &Connection, id: i64, number: i64, folder: &str) -> Result<(), String> {

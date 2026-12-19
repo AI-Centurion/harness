@@ -34,8 +34,12 @@ pub struct GlobalMetrics {
 
 /// The folders of project `project`, or of every project, archived ones too, each once.
 pub fn folders(c: &Connection, project: Option<&str>) -> Result<Vec<String>, String> {
-    let projects = db::list_projects(c, true)?.into_iter().filter(|p| project.is_none_or(|id| p.id == id));
-    let mut folders: Vec<String> = projects.flat_map(|p| p.project_contexts.into_iter().map(|f| f.path)).collect();
+    let projects = db::list_projects(c, true)?
+        .into_iter()
+        .filter(|p| project.is_none_or(|id| p.id == id));
+    let mut folders: Vec<String> = projects
+        .flat_map(|p| p.project_contexts.into_iter().map(|f| f.path))
+        .collect();
     folders.sort();
     folders.dedup();
     Ok(folders)
@@ -47,7 +51,9 @@ pub fn repos_of(folders: &[String]) -> BTreeMap<String, String> {
     let mut repos = BTreeMap::new();
     for f in folders {
         if let Some(repo) = git::origin_owner_name(Path::new(f)) {
-            repos.entry(repo.to_lowercase()).or_insert_with(|| f.clone());
+            repos
+                .entry(repo.to_lowercase())
+                .or_insert_with(|| f.clone());
         }
     }
     repos
@@ -64,7 +70,11 @@ pub struct Recorded {
 }
 
 /// Reads `Recorded` from the database.
-pub fn recorded(c: &Connection, project: Option<&str>, repos: &[String]) -> Result<Recorded, String> {
+pub fn recorded(
+    c: &Connection,
+    project: Option<&str>,
+    repos: &[String],
+) -> Result<Recorded, String> {
     Ok(Recorded {
         merged: db::merged_per_day(c, repos)?,
         tickets: db::finished_per_day(c, project)?,
@@ -74,15 +84,34 @@ pub fn recorded(c: &Connection, project: Option<&str>, repos: &[String]) -> Resu
 }
 
 /// The pane's figures from `r`, with the days between filled in by `days_between` (`db::days_between`).
-pub fn metrics(r: Recorded, days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>) -> Result<GlobalMetrics, String> {
+pub fn metrics(
+    r: Recorded,
+    days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>,
+) -> Result<GlobalMetrics, String> {
     let days = by_day(&r, days_between)?;
-    let unread = r.syncs.iter().filter_map(|s| Some(format!("{}: {}", s.repo, s.error.as_deref()?))).collect();
-    let importing = r.syncs.into_iter().filter(|s| s.synced_day.is_none() && s.error.is_none()).map(|s| s.repo).collect();
-    Ok(GlobalMetrics { days, unread, importing })
+    let unread = r
+        .syncs
+        .iter()
+        .filter_map(|s| Some(format!("{}: {}", s.repo, s.error.as_deref()?)))
+        .collect();
+    let importing = r
+        .syncs
+        .into_iter()
+        .filter(|s| s.synced_day.is_none() && s.error.is_none())
+        .map(|s| s.repo)
+        .collect();
+    Ok(GlobalMetrics {
+        days,
+        unread,
+        importing,
+    })
 }
 
 /// The figures by day, every day from the first to the last given by `days_between`.
-fn by_day(r: &Recorded, days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>) -> Result<Vec<GlobalDay>, String> {
+fn by_day(
+    r: &Recorded,
+    days_between: impl FnOnce(&str, &str) -> Result<Vec<String>, String>,
+) -> Result<Vec<GlobalDay>, String> {
     let mut days: BTreeMap<String, GlobalDay> = BTreeMap::new();
     for m in &r.merged {
         let d = on(&mut days, &m.day);
@@ -93,15 +122,32 @@ fn by_day(r: &Recorded, days_between: impl FnOnce(&str, &str) -> Result<Vec<Stri
     }
     for p in &r.prompts {
         let d = on(&mut days, &p.day);
-        (d.prompts, d.avg_prompt_bytes, d.avg_trimmed_prompt_bytes) = (p.count, p.avg_in, p.avg_out);
+        (d.prompts, d.avg_prompt_bytes, d.avg_trimmed_prompt_bytes) =
+            (p.count, p.avg_in, p.avg_out);
     }
-    let (Some(first), Some(last)) = (days.keys().next().cloned(), days.keys().next_back().cloned()) else { return Ok(vec![]) };
-    Ok(days_between(&first, &last)?.into_iter().map(|day| days.remove(&day).unwrap_or(GlobalDay { day, ..Default::default() })).collect())
+    let (Some(first), Some(last)) = (
+        days.keys().next().cloned(),
+        days.keys().next_back().cloned(),
+    ) else {
+        return Ok(vec![]);
+    };
+    Ok(days_between(&first, &last)?
+        .into_iter()
+        .map(|day| {
+            days.remove(&day).unwrap_or(GlobalDay {
+                day,
+                ..Default::default()
+            })
+        })
+        .collect())
 }
 
 /// Day `day`'s figures in `days`, zeros when new.
 fn on<'a>(days: &'a mut BTreeMap<String, GlobalDay>, day: &str) -> &'a mut GlobalDay {
-    days.entry(day.to_string()).or_insert_with(|| GlobalDay { day: day.into(), ..Default::default() })
+    days.entry(day.to_string()).or_insert_with(|| GlobalDay {
+        day: day.into(),
+        ..Default::default()
+    })
 }
 
 #[cfg(test)]

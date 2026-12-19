@@ -72,11 +72,23 @@ pub struct Known<'a> {
 
 /// The decision for a request. `token`: it carries the pairing token. `peer`: who `tailscale whois` says it is, on the
 /// Tailscale address only (None when whois failed). `owner`: the login signed in to Tailscale on this Mac.
-pub fn decide(listener: Listener, token: bool, peer: Option<&Peer>, owner: Option<&str>, known: Known) -> Decision {
+pub fn decide(
+    listener: Listener,
+    token: bool,
+    peer: Option<&Peer>,
+    owner: Option<&str>,
+    known: Known,
+) -> Decision {
     let Listener::Tailnet = listener else {
-        return if token { Decision::Grant(Access::Full) } else { Decision::Refuse };
+        return if token {
+            Decision::Grant(Access::Full)
+        } else {
+            Decision::Refuse
+        };
     };
-    let Some(peer) = peer.filter(|p| !p.device.id.is_empty()) else { return Decision::Refuse };
+    let Some(peer) = peer.filter(|p| !p.device.id.is_empty()) else {
+        return Decision::Refuse;
+    };
     let is_owner = owner.is_some_and(|o| !o.is_empty() && o == peer.device.login);
     if token && known.pinned {
         return Decision::Grant(Access::Full);
@@ -98,12 +110,22 @@ pub fn decide(listener: Listener, token: bool, peer: Option<&Peer>, owner: Optio
 }
 
 /// `decide` with what the database knows about `peer`.
-pub fn decide_with(c: &Connection, listener: Listener, token: bool, peer: Option<&Peer>, owner: Option<&str>) -> Result<Decision, String> {
+pub fn decide_with(
+    c: &Connection,
+    listener: Listener,
+    token: bool,
+    peer: Option<&Peer>,
+    owner: Option<&str>,
+) -> Result<Decision, String> {
     let answer;
     let known = match peer.filter(|_| listener == Listener::Tailnet) {
         Some(p) => {
             answer = shared::device_access(c, &p.device.id)?;
-            Known { pinned: shared::is_pinned(c, &p.device.id)?, invited: shared::is_invited(c, &p.device.login)?, answer: answer.as_deref() }
+            Known {
+                pinned: shared::is_pinned(c, &p.device.id)?,
+                invited: shared::is_invited(c, &p.device.login)?,
+                answer: answer.as_deref(),
+            }
         }
         None => Known::default(),
     };
@@ -114,13 +136,34 @@ pub fn decide_with(c: &Connection, listener: Listener, token: bool, peer: Option
 /// in the tailnet.
 pub fn parse_whois(json: &str) -> Option<Peer> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
-    let login = v["UserProfile"]["LoginName"].as_str().filter(|l| !l.is_empty() && *l != "tagged-devices")?;
+    let login = v["UserProfile"]["LoginName"]
+        .as_str()
+        .filter(|l| !l.is_empty() && *l != "tagged-devices")?;
     let id = v["Node"]["StableID"].as_str().filter(|i| !i.is_empty())?;
     let node = &v["Node"];
-    let name = node["ComputedName"].as_str().or(node["Hostinfo"]["Hostname"].as_str()).unwrap_or_else(|| node["Name"].as_str().unwrap_or_default().split('.').next().unwrap_or_default());
+    let name = node["ComputedName"]
+        .as_str()
+        .or(node["Hostinfo"]["Hostname"].as_str())
+        .unwrap_or_else(|| {
+            node["Name"]
+                .as_str()
+                .unwrap_or_default()
+                .split('.')
+                .next()
+                .unwrap_or_default()
+        });
     Some(Peer {
-        device: Device { id: id.into(), login: login.into(), name: name.into(), os: node["Hostinfo"]["OS"].as_str().unwrap_or_default().into() },
-        name: v["UserProfile"]["DisplayName"].as_str().filter(|n| !n.is_empty()).unwrap_or(login).into(),
+        device: Device {
+            id: id.into(),
+            login: login.into(),
+            name: name.into(),
+            os: node["Hostinfo"]["OS"].as_str().unwrap_or_default().into(),
+        },
+        name: v["UserProfile"]["DisplayName"]
+            .as_str()
+            .filter(|n| !n.is_empty())
+            .unwrap_or(login)
+            .into(),
     })
 }
 
@@ -152,7 +195,11 @@ pub enum Verdict {
 }
 
 pub fn verdict(cmd: &str, access: Access) -> Verdict {
-    let Some(label) = label(cmd) else { return Verdict::Refuse(format!("{cmd} has no access label, so it cannot be used from a phone.")) };
+    let Some(label) = label(cmd) else {
+        return Verdict::Refuse(format!(
+            "{cmd} has no access label, so it cannot be used from a phone."
+        ));
+    };
     match (label, access) {
         (Label::Mac, _) => Verdict::Refuse(format!("{cmd} cannot be used from a phone.")),
         (_, Access::None) => Verdict::Refuse("This device has no access.".into()),
@@ -162,12 +209,17 @@ pub fn verdict(cmd: &str, access: Access) -> Verdict {
         (_, Access::Guest) => Verdict::Run,
         (Label::Read | Label::Chat, _) | (_, Access::Full) => Verdict::Run,
         (Label::Own, Access::Read) => Verdict::Skip,
-        (Label::Write | Label::Private, Access::Read) => Verdict::Refuse(format!("Read only: {cmd} needs the owner's own device.")),
+        (Label::Write | Label::Private, Access::Read) => {
+            Verdict::Refuse(format!("Read only: {cmd} needs the owner's own device."))
+        }
     }
 }
 
 pub fn label(cmd: &str) -> Option<Label> {
-    LABELS.iter().find(|(name, _)| *name == cmd).map(|(_, l)| *l)
+    LABELS
+        .iter()
+        .find(|(name, _)| *name == cmd)
+        .map(|(_, l)| *l)
 }
 
 use Label::*;

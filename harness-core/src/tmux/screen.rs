@@ -15,17 +15,26 @@ pub fn prompting(pane: &str) -> Result<bool, String> {
 pub(super) fn prompting_lines(lines: &[String]) -> bool {
     footer(lines).is_some_and(|end| {
         // The input box's `❯` line sits above a rule line; a dialog's selected choice has none below it.
-        lines[..end].iter().rposition(|l| l.starts_with('❯'))
-            .is_some_and(|at| lines[at].starts_with("❯ ") && !lines[at..end].iter().any(|l| l.chars().all(|c| c == '─' || c == '━')))
-    })
-        || choice(lines) && lines.iter().any(|l| l.starts_with("Do you want to"))
+        lines[..end]
+            .iter()
+            .rposition(|l| l.starts_with('❯'))
+            .is_some_and(|at| {
+                lines[at].starts_with("❯ ")
+                    && !lines[at..end]
+                        .iter()
+                        .any(|l| l.chars().all(|c| c == '─' || c == '━'))
+            })
+    }) || choice(lines) && lines.iter().any(|l| l.starts_with("Do you want to"))
 }
 
 /// The index of a dialog's footer in the last 4 lines: Claude Code ends a dialog with "Esc to cancel" or "Esc to exit",
 /// depending on the dialog and its version.
 pub(super) fn footer(lines: &[String]) -> Option<usize> {
     let from = lines.len().saturating_sub(4);
-    lines[from..].iter().position(|l| l.contains("Esc to cancel") || l.contains("Esc to exit")).map(|i| from + i)
+    lines[from..]
+        .iter()
+        .position(|l| l.contains("Esc to cancel") || l.contains("Esc to exit"))
+        .map(|i| from + i)
 }
 
 /// Terminal path: reads the pane's screen; a `json:` agent answers this from its outbox (agent.rs).
@@ -46,18 +55,29 @@ pub(super) fn dialog(lines: &[String]) -> Option<(String, Vec<String>, usize)> {
     let at = lines[..end].iter().rposition(|l| l.starts_with('❯'))?;
     let label = |l: &str| l.trim_start_matches('❯').trim_start().to_string();
     let number = |l: &str| {
-        let (n, rest) = label(l).split_once(". ").map(|(n, r)| (n.to_string(), r.to_string()))?;
+        let (n, rest) = label(l)
+            .split_once(". ")
+            .map(|(n, r)| (n.to_string(), r.to_string()))?;
         n.parse::<u8>().ok().map(|n| (n, rest))
     };
     let (first, choices, selected) = match number(&lines[at]) {
         Some((n, _)) => {
-            let first = lines[..=at].iter().rposition(|l| number(l).is_some_and(|(n, _)| n == 1))?;
-            let choices: Vec<String> = lines[first..end].iter().filter_map(|l| number(l)).map(|(_, r)| r).collect();
+            let first = lines[..=at]
+                .iter()
+                .rposition(|l| number(l).is_some_and(|(n, _)| n == 1))?;
+            let choices: Vec<String> = lines[first..end]
+                .iter()
+                .filter_map(|l| number(l))
+                .map(|(_, r)| r)
+                .collect();
             (first, choices, usize::from(n).checked_sub(1)?)
         }
         None => (at, lines[at..end].iter().map(|l| label(l)).collect(), 0),
     };
-    let start = lines[..first].iter().rposition(|l| l.chars().all(|c| "─━╭╮╰╯│ ".contains(c))).map_or(0, |i| i + 1);
+    let start = lines[..first]
+        .iter()
+        .rposition(|l| l.chars().all(|c| "─━╭╮╰╯│ ".contains(c)))
+        .map_or(0, |i| i + 1);
     Some((lines[start..first].join("\n"), choices, selected))
 }
 
@@ -88,10 +108,17 @@ pub fn running_command(pane: &str) -> Option<String> {
 /// shortcut: relies on Claude Code's screen layout; finds nothing if it changes, and the log waits for the transcript.
 pub(super) fn running(lines: &[String]) -> Option<String> {
     let busy = lines.iter().rposition(|l| {
-        l.split_once(' ').is_some_and(|(g, rest)| g.chars().count() == 1 && !g.starts_with(char::is_alphanumeric) && rest.contains("… ("))
+        l.split_once(' ').is_some_and(|(g, rest)| {
+            g.chars().count() == 1 && !g.starts_with(char::is_alphanumeric) && rest.contains("… (")
+        })
     })?;
     // A long command wraps onto lines below its `⎿` line; stop at the call's own `⏺` line.
-    let command = lines[..busy].iter().rev().take(6).take_while(|l| !l.starts_with('⏺')).find_map(|l| l.strip_prefix('⎿'))?;
+    let command = lines[..busy]
+        .iter()
+        .rev()
+        .take(6)
+        .take_while(|l| !l.starts_with('⏺'))
+        .find_map(|l| l.strip_prefix('⎿'))?;
     Some(command.trim_start().strip_prefix("$ ")?.trim().to_string())
 }
 
@@ -104,5 +131,10 @@ pub fn screen_lines(pane: &str) -> Result<Vec<String>, String> {
         return Err("The terminal has closed.".into());
     }
     let screen = String::from_utf8_lossy(&out.stdout);
-    Ok(screen.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+    Ok(screen
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect())
 }

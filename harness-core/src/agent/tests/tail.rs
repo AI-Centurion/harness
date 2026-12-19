@@ -4,7 +4,11 @@ use super::*;
 
 /// The windows of `account` the app's database holds.
 fn windows(account: &str) -> Vec<(f64, u64, &'static str)> {
-    crate::usage::windows(&crate::db::open(data().join("harness.db")).unwrap(), account).unwrap()
+    crate::usage::windows(
+        &crate::db::open(data().join("harness.db")).unwrap(),
+        account,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -24,11 +28,25 @@ fn tail_saves_the_accounts_usage_from_the_newest_rate_limit_event() {
         e.to_string()
     };
     let at = |second: u32| format!("2020-01-01T00:00:0{second}.000Z");
-    std::fs::write(agent.join("outbox.jsonl"), lines(&[&event(0.05, Some(&at(1))), RESULT, &event(0.12, Some(&at(2)))])).unwrap();
+    std::fs::write(
+        agent.join("outbox.jsonl"),
+        lines(&[
+            &event(0.05, Some(&at(1))),
+            RESULT,
+            &event(0.12, Some(&at(2))),
+        ]),
+    )
+    .unwrap();
     tail("json:usage-event");
-    assert_eq!(windows("events"), vec![(12.0, later, "five-hour"), (64.0, 4_000_000_000, "weekly")]);
+    assert_eq!(
+        windows("events"),
+        vec![(12.0, later, "five-hour"), (64.0, 4_000_000_000, "weekly")]
+    );
     // An event written before the saved reading leaves it as it was, though read after it.
-    let mut f = std::fs::OpenOptions::new().append(true).open(agent.join("outbox.jsonl")).unwrap();
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(agent.join("outbox.jsonl"))
+        .unwrap();
     f.write_all(&lines(&[&event(0.9, Some(&at(0)))])).unwrap();
     tail("json:usage-event");
     assert_eq!(windows("events")[0], (12.0, later, "five-hour"));
@@ -53,7 +71,8 @@ fn tail_writes_no_usage_for_a_deepseek_agent() {
     std::fs::write(agent.join("account"), "deep").unwrap();
     std::fs::write(agent.join("kind"), "\"deepseek\"").unwrap();
     let event = json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
-        "five_hour": {"utilization": 0.5, "resetsAt": 3_999_999_999u64}}}}).to_string();
+        "five_hour": {"utilization": 0.5, "resetsAt": 3_999_999_999u64}}}})
+    .to_string();
     std::fs::write(agent.join("outbox.jsonl"), lines(&[&event])).unwrap();
     tail("json:usage-deepseek");
     assert!(windows("deep").is_empty());

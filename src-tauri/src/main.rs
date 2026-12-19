@@ -30,13 +30,15 @@ mod workspace;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub(crate) use harness_core::{accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage};
+pub(crate) use harness_core::{
+    accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage,
+};
 pub(crate) use harness_core::{with_db, Db, HarnessCommand, HARNESS_COMMANDS};
 
 #[cfg(target_os = "macos")]
 use commands::files::ignore_unhandled_keys;
-use commands::prs::{all_folders};
-use commands::settings::{AGENTS_FILE, data_dir, watch_usage};
+use commands::prs::all_folders;
+use commands::settings::{data_dir, watch_usage, AGENTS_FILE};
 use tauri::{AppHandle, Manager, RunEvent};
 use terminal::Terminals;
 
@@ -117,7 +119,13 @@ fn main() {
             let projects = db::visible_projects(&conn, false).unwrap_or_default();
             let talk_in = projects
                 .iter()
-                .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
+                .find(|p| {
+                    p.project_contexts.iter().any(|f| {
+                        Path::new(&f.path)
+                            .file_name()
+                            .is_some_and(|n| n == "harness-harness")
+                    })
+                })
                 .or(projects.first())
                 .map(|p| p.id.clone());
             let rules_talk = rules::sync(&conn, &dir, talk_in.is_some()).unwrap_or_else(|e| {
@@ -171,8 +179,12 @@ fn main() {
             if let (Some(project), Some(text)) = (talk_in, rules_talk) {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    if let Err(e) = queue::start_conversation(&handle, &project, &text, &[], None, Some("chat")) {
-                        eprintln!("Could not open the conversation about the new rules for agents: {e}");
+                    if let Err(e) =
+                        queue::start_conversation(&handle, &project, &text, &[], None, Some("chat"))
+                    {
+                        eprintln!(
+                            "Could not open the conversation about the new rules for agents: {e}"
+                        );
                     }
                 });
             }
@@ -418,7 +430,12 @@ mod tests {
         assert_eq!(launch(&["-psn_0_123"]), Launch::Open);
         assert_eq!(launch(&["--help"]), Launch::Help);
         assert_eq!(launch(&["-h"]), Launch::Help);
-        for a in [&["queue"][..], &["queue", "list"], &["bogus"], &["statusline"]] {
+        for a in [
+            &["queue"][..],
+            &["queue", "list"],
+            &["bogus"],
+            &["statusline"],
+        ] {
             assert_eq!(launch(a), Launch::Unknown);
         }
     }

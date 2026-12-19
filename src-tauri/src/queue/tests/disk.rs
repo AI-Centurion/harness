@@ -24,9 +24,16 @@ fn a_transcript_that_ends_on_a_full_disk_is_picked() {
     let (full, fine) = (dir.join("full.jsonl"), dir.join("fine.jsonl"));
     let filler = "{\"type\":\"assistant\",\"text\":\"working\"}\n".repeat(500);
     std::fs::write(&full, format!("{filler}{{\"type\":\"user\",\"content\":\"Error: ENOSPC: No space left on device, write\"}}\n")).unwrap();
-    std::fs::write(&fine, format!("{{\"content\":\"No space left on device\"}}\n{filler}")).unwrap();
+    std::fs::write(
+        &fine,
+        format!("{{\"content\":\"No space left on device\"}}\n{filler}"),
+    )
+    .unwrap();
     assert!(disk_stopped(&full));
-    assert!(!disk_stopped(&fine), "only the end of the transcript counts");
+    assert!(
+        !disk_stopped(&fine),
+        "only the end of the transcript counts"
+    );
     assert!(!disk_stopped(&dir.join("gone.jsonl")));
     let _ = std::fs::remove_dir_all(&dir);
 }

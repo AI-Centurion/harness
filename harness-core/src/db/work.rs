@@ -4,14 +4,29 @@ use super::*;
 
 /// Every queue item of every project, in queue order; the scheduler (queue.rs) groups them by project.
 pub fn all_queue_items(conn: &Connection) -> Result<Vec<QueueItem>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE archived_at IS NULL ORDER BY position")).map_err(err)?;
-    let items = stmt.query_map([], to_queue_item).map_err(err)?.collect::<Result<_, _>>().map_err(err);
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {QUEUE_COLUMNS} FROM queue_items WHERE archived_at IS NULL ORDER BY position"
+        ))
+        .map_err(err)?;
+    let items = stmt
+        .query_map([], to_queue_item)
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err);
     items
 }
 
 /// Hands a queued item to the worker just started in `pane`, numbered with the lowest number no other live pane holds;
 /// false when the item is no longer queued.
-pub fn start_work(conn: &Connection, id: i64, pane: &str, session_id: &str, branch: &str, worktree: &str) -> Result<bool, String> {
+pub fn start_work(
+    conn: &Connection,
+    id: i64,
+    pane: &str,
+    session_id: &str,
+    branch: &str,
+    worktree: &str,
+) -> Result<bool, String> {
     let n = conn
         .execute(
             &format!(
@@ -81,7 +96,12 @@ pub fn retry_work(conn: &Connection, id: i64) -> Result<(), String> {
 
 /// A worker reported that it stopped without finishing: the item goes to the triager under `triager_session_id`
 /// with the report.
-pub fn report_work(conn: &Connection, id: i64, triager_session_id: &str, report: &str) -> Result<(), String> {
+pub fn report_work(
+    conn: &Connection,
+    id: i64,
+    triager_session_id: &str,
+    report: &str,
+) -> Result<(), String> {
     conn.execute(
         &format!(
             "UPDATE queue_items SET state = 'triaging', worker_pane = NULL, agent_number = NULL, agent_kind = NULL, agent_folder = NULL, triager_session_id = ?2, worker_report = ?3, error = NULL,
@@ -111,5 +131,10 @@ pub fn report_brief_wrong(conn: &Connection, id: i64, report: &str) -> Result<()
 /// kept.
 /// Keeps a worker's `done` report on the item, for the archive.
 pub fn save_report(conn: &Connection, id: i64, report: &str) -> Result<(), String> {
-    conn.execute("UPDATE queue_items SET worker_report = ?2 WHERE id = ?1", params![id, report]).map(|_| ()).map_err(err)
+    conn.execute(
+        "UPDATE queue_items SET worker_report = ?2 WHERE id = ?1",
+        params![id, report],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
