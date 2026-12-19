@@ -458,4 +458,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     UPDATE queue_items SET role = 'slack' WHERE id IN (SELECT agent_item FROM slack_threads WHERE agent_item IS NOT NULL);
     CREATE TABLE system_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, title TEXT NOT NULL,
         session_id TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, error TEXT);",
+    // The GitHub issue a queue item was made from with the issue pane's Triage button (db/issue_links.rs): Harness
+    // writes the ticket's text into the issue after each triage and closes it when the item is archived. NULL for
+    // every other item.
+    "ALTER TABLE queue_items ADD COLUMN issue_url TEXT;",
 ];

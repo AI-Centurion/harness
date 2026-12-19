@@ -83,6 +83,7 @@ pub(super) fn end_item(app: &AppHandle, id: i64, deleted: bool, action: &str) ->
     let item = with_db(&db, |c| db::queue_item(c, id))?;
     with_db(&db, |c| db::add_event(c, id, "action", Some(action)))?;
     with_db(&db, |c| db::archive_queue_item(c, id, deleted))?;
+    queue::close_linked_issue(app, id, deleted);
     if let Some(p) = &item.worker_pane {
         let _ = tmux::kill_pane(p);
         queue::record_usage(app, &item);
