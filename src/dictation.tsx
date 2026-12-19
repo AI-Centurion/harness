@@ -86,8 +86,10 @@ export function useDictation(box: RefObject<Field | null>, text: string, setText
       if (session.current !== id) return;
       clearTimeout(silenceTimer.current);
       // Red only once the microphone is on: macOS may first ask for it, or download the language.
-      if (e.kind === "started") setListening(true), (silenceTimer.current = setTimeout(hearNothing, SILENCE_MS));
-      else if (e.kind === "text") latest.current.setText(splice(before, e.text.trim(), after));
+      if (e.kind === "started") {
+        setListening(true);
+        silenceTimer.current = setTimeout(hearNothing, SILENCE_MS);
+      } else if (e.kind === "text") latest.current.setText(splice(before, e.text.trim(), after));
       else if (e.kind === "error") latest.current.onError(dictationError(e.error));
       else forget();
     };

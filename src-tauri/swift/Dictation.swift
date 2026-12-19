@@ -149,16 +149,23 @@ private actor Session {
 private actor Sessions {
     static let shared = Sessions()
     private var current: Session?
+    /// The highest id started. The app numbers its sessions upwards.
+    private var newest: UInt64 = 0
+    /// Sessions ended before they started: a start and its finish run as separate tasks, in either order.
+    private var endedEarly: Set<UInt64> = []
 
     func start(id: UInt64, language: String, report: Report) async {
-        let replaced = current
+        newest = max(newest, id)
         let session = Session(id: id, report: report)
+        if endedEarly.remove(id) != nil { return await session.finish(keep: false) }
+        let replaced = current
         current = session
         await replaced?.finish(keep: false)
         await session.start(language: language)
     }
 
     func finish(id: UInt64, keep: Bool) async {
+        if id > newest { endedEarly.insert(id) }
         guard let session = current, session.id == id else { return }
         current = nil
         await session.finish(keep: keep)
