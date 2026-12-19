@@ -20,7 +20,7 @@ const run = (id: number, role: string, title: string, started_at: string, ended_
 
 export const SYSTEM_RUNS: SystemRun[] = [
   run(6, "triager", "T121 in Harness", "2026-12-01T11:58:00Z", null),
-  run(5, "judge", "#42 in harness", "2026-12-01T11:40:00Z", "2026-12-01T11:41:10Z"),
+  run(5, "judge", "#42 in harness", "2026-12-01T11:40:00Z", null),
   run(4, "slack-triager", "Slack: billing", "2026-12-01T11:20:00Z", "2026-12-01T11:20:40Z"),
   run(3, "context-mapper", "Map billing-api", "2026-12-01T10:05:00Z", "2026-12-01T10:09:00Z"),
   run(2, "judge", "#39 in harness", "2026-12-01T09:30:00Z", "2026-12-01T09:30:05Z", "Harness quit during the run."),
