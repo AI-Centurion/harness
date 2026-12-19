@@ -20,7 +20,11 @@ export function applyTheme(id: string) {
   try {
     localStorage.setItem(STORAGE_KEY, theme);
   } catch {}
-  // The phone's status bar and the browser's own controls follow the theme too.
+  matchBrowserChrome(root);
+}
+
+// The phone's status bar and the browser's own controls take the colors of the theme on `root`.
+function matchBrowserChrome(root: HTMLElement) {
   const style = getComputedStyle(root);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", style.getPropertyValue("--bg").trim());
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", style.colorScheme);
