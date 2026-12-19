@@ -36,11 +36,7 @@ export function SlackSettings() {
   return (
     <div className="slack-settings">
       <h3>Slack</h3>
-      {workspace ? (
-        <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
-      ) : (
-        status && <SignIn waiting={waiting} signIn={signIn} />
-      )}
+      <Account status={status} waiting={waiting} signIn={signIn} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (
         <MentionsBox
@@ -52,6 +48,12 @@ export function SlackSettings() {
       {workspace && <SlackVoiceSection />}
     </div>
   );
+}
+
+// Who is signed in, or once the back end says no one is, how to sign in; nothing before it answers.
+function Account({ status, waiting, signIn, signOut }: { status: SlackStatus | null; waiting: boolean; signIn: () => void; signOut: () => void }) {
+  if (status?.workspace) return <SignedIn workspace={status.workspace} signOut={signOut} />;
+  return status && <SignIn waiting={waiting} signIn={signIn} />;
 }
 
 // Signed in: the workspace and the user, and on the Mac the Sign out button.
