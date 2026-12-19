@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::start;
+use super::{open_in_browser, start, Started};
 use crate::db;
 
 /// The longest a server's name may be.
@@ -29,17 +29,21 @@ pub fn server_cli(args: &[String]) -> Result<String, String> {
     let launch = parse(args)?;
     check_launch(&launch)?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    start_for_caller(&launch, &home, crate::cli::caller_pane(), std::env::current_dir)
+    start_for_caller(&launch, &home, crate::cli::caller_pane(), std::env::current_dir, open_in_browser)
 }
 
 /// Starts `launch` for the item whose agent runs in tmux pane `pane`, from the folder `cwd` gives, with the app's
-/// database under home folder `home`, and says where it runs (`started_reply`).
-pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>, cwd: impl FnOnce() -> std::io::Result<PathBuf>) -> Result<String, String> {
+/// database under home folder `home`; hands its address to `open` when `start` says to open it in the browser, and
+/// says where it runs (`started_reply`).
+pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>, cwd: impl FnOnce() -> std::io::Result<PathBuf>, open: impl FnOnce(&str)) -> Result<String, String> {
     let conn = crate::cli::app_db_in(home)?;
     let (project, item) = caller(&conn, pane)?;
     let cwd = cwd().map_err(|e| e.to_string())?;
-    let server = start(&conn, Path::new(home), &project, item, launch, &cwd)?;
-    Ok(started_reply(&server))
+    let started = start(&conn, Path::new(home), &project, item, launch, &cwd)?;
+    if started.opens {
+        open(&started.server.url);
+    }
+    Ok(started_reply(&started))
 }
 
 /// `harness server`'s arguments: `--user-facing` anywhere, and the name, address and command in that order.
@@ -50,15 +54,17 @@ pub(super) fn parse(args: &[String]) -> Result<Launch<'_>, String> {
     Ok(Launch { name, url, command, user_facing })
 }
 
-/// What `harness server` tells the agent once `server` started.
-pub(super) fn started_reply(s: &db::Server) -> String {
+/// What `harness server` tells the agent once the server started.
+pub(super) fn started_reply(started: &Started) -> String {
+    let s = &started.server;
     let (name, url, folder, pid) = (&s.name, &s.url, &s.folder, s.pid);
     let lasts = if s.user_facing {
         "It keeps running after you end, until the user deletes it from the project's row.".to_string()
     } else {
         format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `kill -TERM -{pid}`.")
     };
-    format!("{name} runs at {url} as process {pid} from a copy of this folder at {folder}, apart from you. {lasts} Its output goes to {folder}/server.log.")
+    let opened = if started.opens { " Harness opens it in the user's browser once it answers." } else { "" };
+    format!("{name} runs at {url} as process {pid} from a copy of this folder at {folder}, apart from you. {lasts}{opened} Its output goes to {folder}/server.log.")
 }
 
 /// Checks `harness server`'s arguments: a name of letters, digits, `.`, `_` and `-` that does not start with `.`, an

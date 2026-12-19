@@ -19,6 +19,14 @@ fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
     Launch { name, url, command, user_facing: true }
 }
 
+/// Waits up to 5 s for process `pid` to end.
+fn wait_to_end(pid: u32) {
+    let until = Instant::now() + Duration::from_secs(5);
+    while is_running(pid) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn strings(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
@@ -72,11 +80,21 @@ fn the_reply_names_the_process_and_says_how_long_the_server_lasts() {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s", branch: None };
-    let shown = started_reply(&db::add_server(&conn, &new).unwrap());
+    let shown = started_reply(&Started { server: db::add_server(&conn, &new).unwrap(), opens: true });
     assert!(shown.contains("as process 42") && shown.contains("until the user deletes it") && shown.ends_with("/f/s/server.log."), "{shown}");
+    assert!(shown.contains("Harness opens it in the user's browser"), "{shown}");
     (new.name, new.user_facing) = ("t", false);
-    let own = started_reply(&db::add_server(&conn, &new).unwrap());
+    let own = started_reply(&Started { server: db::add_server(&conn, &new).unwrap(), opens: false });
     assert!(own.contains("as process 42") && own.contains("it stops when you end") && own.contains("`kill -TERM -42`"), "{own}");
+    assert!(!own.contains("browser"), "{own}");
+}
+
+#[test]
+fn only_a_user_facing_server_with_none_running_under_its_name_opens() {
+    assert!(browser::should_open(true, false));
+    assert!(!browser::should_open(true, true));
+    assert!(!browser::should_open(false, false));
+    assert!(!browser::should_open(false, true));
 }
 
 #[test]
@@ -179,7 +197,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let top = home.join("repo");
     repo(&top);
 
-    let first = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:1", "pwd; cat index.html; exec sleep 30"), &top.join("web")).unwrap();
+    let first = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:1", "pwd; cat index.html; exec sleep 30"), &top.join("web")).unwrap().server;
     let folder = servers_root(&home).join(&p.id).join("site");
     assert_eq!((first.name.as_str(), first.url.as_str(), first.folder.as_str()), ("site", "http://localhost:1", folder.to_str().unwrap()));
     assert!(is_running(first.pid));
@@ -197,7 +215,7 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
 
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let second = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap();
+    let second = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap().server;
     assert!(!is_running(first.pid));
     assert!(is_running(second.pid));
     assert_eq!(second.branch, None);
@@ -217,11 +235,8 @@ fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder()
     let p = db::create_project(&conn, "p").unwrap();
     let tree = home.join("tree");
     std::fs::create_dir_all(&tree).unwrap();
-    let server = start(&conn, &home, &p.id, 1, &launch("quick", "http://localhost:3", "true"), &tree).unwrap();
-    let until = Instant::now() + Duration::from_secs(5);
-    while is_running(server.pid) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let server = start(&conn, &home, &p.id, 1, &launch("quick", "http://localhost:3", "true"), &tree).unwrap().server;
+    wait_to_end(server.pid);
     assert!(!listed(&conn).unwrap()[0].running);
     stop(&conn, &home, &server).unwrap();
     assert!(!Path::new(&server.folder).exists());
@@ -250,7 +265,7 @@ fn a_folder_left_without_a_row_is_replaced() {
     std::fs::create_dir_all(folder.join("tree/old")).unwrap();
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let server = start(&conn, &home, &p.id, 1, &launch("s", "http://localhost", "true"), &plain).unwrap();
+    let server = start(&conn, &home, &p.id, 1, &launch("s", "http://localhost", "true"), &plain).unwrap().server;
     assert!(!folder.join("tree/old").exists());
     stop(&conn, &home, &server).unwrap();
     std::fs::remove_dir_all(&home).unwrap();
