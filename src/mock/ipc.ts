@@ -2,7 +2,7 @@
 // so the UI runs in a browser. A command with no answer here logs a warning and returns null, so a missing fixture
 // shows in the console and does not stop the page.
 import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
-import { makeCappedFile, makePrDiff } from "./fixtures";
+import { makeCappedFile, makePrDiff, RAW_PROMPT } from "./fixtures";
 import type { Entry } from "../log";
 import type { LogPage } from "../logPage";
 import { HARNESS, type Scenario } from "./scenarios";
@@ -191,6 +191,7 @@ function answers(s: Scenario): Record<string, Answer> {
     pending_plugins: none,
     transcript_log: (a) => logPage(s.logs[a.transcript as string] ?? [], a.before, a.after),
     session_artifacts: none,
+    raw_prompt: () => RAW_PROMPT,
     pane_dialog: nothing,
     pane_prompting: () => false,
     open_terminal: (a) => streamTerminal(a.onOutput as Channel<ArrayBuffer>),

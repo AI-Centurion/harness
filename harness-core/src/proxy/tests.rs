@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::*;
 
+mod prompt_captures;
 mod prompt_sizes;
 
 /// The JSON `body` after `trim`.
@@ -323,9 +324,20 @@ fn running_proxy(build: &str, upstream: Upstream, trims: bool) -> (u16, std::thr
 
 /// `running_proxy`, handing each prompt's size to `prompt_size`.
 fn running_proxy_sizing(build: &str, upstream: Upstream, trims: bool, prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>) -> (u16, std::thread::JoinHandle<()>) {
+    running_proxy_capturing(build, upstream, trims, prompt_size, Box::new(|_, _, _| {}))
+}
+
+/// `running_proxy_sizing`, also handing each first prompt's session and bodies to `save_prompt`.
+fn running_proxy_capturing(
+    build: &str,
+    upstream: Upstream,
+    trims: bool,
+    prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
+    save_prompt: Box<dyn Fn(&str, &[u8], &[u8]) + Send + Sync>,
+) -> (u16, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let proxy = Proxy { build: build.into(), upstream, trims: Box::new(move || trims), prompt_size };
+    let proxy = Proxy { build: build.into(), upstream, trims: Box::new(move || trims), prompt_size, save_prompt };
     (port, std::thread::spawn(move || serve(listener, Arc::new(proxy))))
 }
 
@@ -416,7 +428,7 @@ fn ensure_replaces_a_proxy_of_another_build() {
     let url = ensure_with(port, "new", Duration::from_secs(5), || {
         old.join().unwrap();
         let listener = bind(port, Duration::from_secs(5))?;
-        let proxy = Proxy { build: "new".into(), upstream: nowhere(), trims: Box::new(|| true), prompt_size: Box::new(|_, _| {}) };
+        let proxy = Proxy { build: "new".into(), upstream: nowhere(), trims: Box::new(|| true), prompt_size: Box::new(|_, _| {}), save_prompt: Box::new(|_, _, _| {}) };
         new = Some(std::thread::spawn(move || serve(listener, Arc::new(proxy))));
         Some(())
     });

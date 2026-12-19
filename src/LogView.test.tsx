@@ -101,6 +101,19 @@ test("Raw prompt, while the agent is in a terminal, moves it back too", async ()
   expect(screen.getByRole("tab", { name: "Raw prompt" }).getAttribute("aria-selected")).toBe("true");
 });
 
+test("Raw prompt shows its text as markdown, with the diff block's cut and added lines marked", async () => {
+  const diff = "## First request\n\n```diff\n kept\n-cut\n+added\n```";
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "raw_prompt" ? diff : cmd === "transcript_log" ? EMPTY_LOG : undefined));
+  view({ pane: "json:fix-it", kind: "json" });
+  fireEvent.click(screen.getByRole("tab", { name: "Raw prompt" }));
+  await settle();
+  const raw = screen.getByLabelText("Raw prompt");
+  expect(raw.querySelector("h2")?.textContent).toBe("First request");
+  expect(raw.querySelector(".hljs-deletion")?.textContent).toBe("-cut");
+  expect(raw.querySelector(".hljs-addition")?.textContent).toBe("+added");
+  vi.mocked(invoke).mockReset();
+});
+
 test("a failed move back keeps the terminal and shows the error", async () => {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "back_to_json") throw "The agent did not stop.";
