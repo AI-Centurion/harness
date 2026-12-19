@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { invoke, isRemote } from "../../transport";
 import { itemTitle, type Persona, phoneLayout, type Project, type Row, type SetupCheck, SIDEBAR_BREAKS, type View, waitingText } from "../../util";
-import { PlusIcon, QueueIcon, SidebarIcon, TalkIcon } from "../../icons";
+import { PlusIcon, SidebarIcon, TalkIcon } from "../../icons";
 import { SessionTerminal } from "../../terminal";
 import { BranchFileDiff, DiffView } from "../../diff";
 import { AssistantView, LogView } from "../../log";
@@ -22,6 +22,7 @@ import { ColdDialog } from "./ColdDialog";
 import { SecretDialog } from "./SecretDialog";
 import { AskControls } from "./AskControls";
 import { AskMenu } from "./AskMenu";
+import { QueueOpenButton } from "./QueueOpenButton";
 
 type D = ReturnType<typeof usePhoneDrawers>;
 type Q = ReturnType<typeof useQueueState>;
@@ -29,9 +30,11 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
+  // Collaborations with unread messages, on the queue button while they show under the queue.
+  collabUnread: number;
   // The phone's button that opens the shared chat (chat.tsx), when there is a chat.
   chatButton?: ReactNode;
   // An invited guest's way to the chat, where they pick a project, when no project is shown.
@@ -230,10 +233,7 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
     </button>
   );
   const queueOpenButton = context && !setupLocked && !metricsShown && (
-    <button className="queue-open-button" aria-label={`Queue of ${context.name}`} aria-controls="queue" aria-expanded={queueOpen} onClick={() => (queueLayout.matches ? openQueue() : setQueueWidth(500))}>
-      <QueueIcon />
-      {context.queue > 0 && <span className="queue-count">{context.queue}</span>}
-    </button>
+    <QueueOpenButton name={context.name} queue={context.queue} collabUnread={collabUnread} open={queueOpen} onOpen={() => (queueLayout.matches ? openQueue() : setQueueWidth(500))} />
   );
 
   return (

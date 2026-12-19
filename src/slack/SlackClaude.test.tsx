@@ -14,7 +14,7 @@ const MESSAGES = [
 ];
 
 function show(over: Partial<typeof BILLING_THREAD>) {
-  const slack = { threads: SLACK_THREADS, current: { ...BILLING_THREAD, ...over }, messages: MESSAGES, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD) };
+  const slack = { threads: SLACK_THREADS, current: { ...BILLING_THREAD, ...over }, messages: MESSAGES, unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD) };
   chat(stub({ slack }));
   return slack;
 }
@@ -31,7 +31,7 @@ test("before Claude is in there is no unseen line, and Bring in Claude starts it
 });
 
 test("Claude cannot be brought in before the triager has found a project for it", () => {
-  chat(stub({ slack: { threads: SLACK_THREADS, current: ANN_DM, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD) } }));
+  chat(stub({ slack: { threads: SLACK_THREADS, current: ANN_DM, messages: [], unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD) } }));
   expect(button("Bring in Claude").hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Waiting for its projects…")).toBeTruthy();
 });
