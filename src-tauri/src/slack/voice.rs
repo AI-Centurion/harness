@@ -22,7 +22,7 @@ pub fn learn(app: &AppHandle) -> Result<Voice, String> {
     if samples.is_empty() {
         return Err("Slack found none of your messages in public channels.".into());
     }
-    let v = locked::run(app, personas::SLACK_VOICE, &schema(), &message(&samples), &[], &[])?;
+    let v = locked::run(app, personas::SLACK_VOICE, "Learn your voice", &schema(), locked::Ask { message: &message(&samples), images: &[], folders: &[] })?;
     let guide = api::text(&v["guide"]).trim().to_string();
     if guide.is_empty() {
         return Err("The voice writer wrote an empty guide.".into());

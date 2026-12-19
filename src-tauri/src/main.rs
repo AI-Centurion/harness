@@ -241,6 +241,7 @@ fn main() {
             commands::settings::learn_slack_voice,
             commands::settings::set_slack_voice,
             commands::slack::slack_threads,
+            commands::system::list_system_runs,
             commands::slack::slack_thread_messages,
             commands::slack::read_slack_thread,
             commands::slack::end_slack_thread,
