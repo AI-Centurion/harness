@@ -25,6 +25,7 @@ use crate::{accounts, home, personas, prompts, sessions, tmux, with_db, workspac
 mod briefs;
 mod finishing;
 mod taken;
+mod branch_handoff;
 mod repo_copies;
 mod conflicts;
 mod folders;
@@ -69,6 +70,7 @@ mod agent_servers;
 use briefs::*;
 pub use finishing::*;
 pub use taken::*;
+use branch_handoff::*;
 use conflicts::*;
 use folders::*;
 pub use brief_files::*;

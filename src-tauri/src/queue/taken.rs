@@ -34,3 +34,12 @@ pub(super) fn acts(i: &QueueItem) -> bool {
         _ => false,
     }
 }
+
+/// The item among `items` whose agent `add_finishing` hands a follow-up for pull request branch `branch` in `folder`
+/// instead of adding an item: one on that branch whose agent runs (`runs_agent`) in a pane, in the same copy of the
+/// repository: its pull request's folder is `folder`, or `repo_of` (report.rs `repo_folder`) finds `folder` as the
+/// main checkout of its working tree. None for an archived item, one whose agent ended, or one on another branch.
+pub(super) fn branch_agent<'a>(items: &'a [QueueItem], folder: &str, branch: &str, repo_of: impl Fn(&QueueItem) -> Option<String>) -> Option<&'a QueueItem> {
+    let same_copy = |i: &QueueItem| i.pr_folder.as_deref() == Some(folder) || repo_of(i).as_deref() == Some(folder);
+    items.iter().find(|i| !branch.is_empty() && i.branch.as_deref() == Some(branch) && runs_agent(i) && i.worker_pane.is_some() && same_copy(i))
+}
