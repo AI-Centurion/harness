@@ -11,9 +11,13 @@ export function placeWork(running: Worker[], shown: FolderPr[], repoList: Folder
   const loose: Worker[] = [];
   const talks: Worker[] = [];
   for (const w of running) {
-    const p = w.state === "talking" ? undefined : findAgentPr(w, shown, repoList);
+    if (w.state === "talking") {
+      talks.push(w);
+      continue;
+    }
+    const p = findAgentPr(w, shown, repoList);
     if (p) under.set(prKey(p), [...(under.get(prKey(p)) ?? []), w]);
-    else (w.state === "talking" ? talks : loose).push(w);
+    else loose.push(w);
   }
   return { under, loose, talks };
 }
