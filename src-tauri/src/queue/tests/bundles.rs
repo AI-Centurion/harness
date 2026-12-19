@@ -108,3 +108,13 @@ fn a_finished_bundle_sends_each_ticket_to_its_checks_or_to_work_failed() {
     finish_bundle(&c, lead, false, "failed\nno", Some("/repo")).unwrap();
     assert_eq!(state(&c, ids[0]), ("queued".into(), None));
 }
+
+#[test]
+fn a_nested_pull_request_waits_for_its_lead_to_merge() {
+    let on = |i: QueueItem, b: &str| QueueItem { branch: Some(b.into()), ..i };
+    let lead = on(item(1, "p", "review"), "lead");
+    let n = on(nested(2, 1, "review"), "nest");
+    assert_eq!(busy_branches(&[lead, n.clone()], "p"), ["nest"]);
+    // Once the lead merged and left the queue, the nested pull request may merge.
+    assert!(busy_branches(&[n], "p").is_empty());
+}

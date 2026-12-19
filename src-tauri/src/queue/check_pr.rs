@@ -19,7 +19,10 @@ pub(super) fn check_pr(app: &AppHandle, projects: &[db::Project], item: &QueueIt
     let outcome = pr_outcome(&pr, &checks, item);
     let db = app.state::<Db>();
     match outcome {
-        PrOutcome::Archive => return archive_checked_item(app, item, pane),
+        PrOutcome::Archive => {
+            restack_bundle(app, item, &folder, &pr)?;
+            return archive_checked_item(app, item, pane);
+        }
         PrOutcome::Stop => {
             close_worker(app, item, pane);
             CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
@@ -68,7 +71,7 @@ pub(super) fn current_pr_folder(app: &AppHandle, projects: &[db::Project], item:
 
 /// Pull request `number` in `folder`, with the fields `check_pr` reads, as `gh pr view` gives it.
 pub(super) fn view_pr(folder: &str, number: i64) -> Result<Value, String> {
-    let fields = "state,url,title,body,headRefName,headRefOid,statusCheckRollup,mergeable,isDraft";
+    let fields = "state,url,title,body,baseRefName,headRefName,headRefOid,statusCheckRollup,mergeable,isDraft";
     let out = crate::git::run("gh", Path::new(folder), &["pr", "view", &number.to_string(), "--json", fields])?;
     serde_json::from_str(&out).map_err(|e| e.to_string())
 }
