@@ -22,10 +22,20 @@ pub fn access(db: &Db) -> Result<String, String> {
         return keychain::read(keychain::ACCESS).ok_or_else(|| "The Slack token is not in the Keychain. Sign in to Slack again.".into());
     }
     let refresh = keychain::read(keychain::REFRESH).ok_or("The Slack sign-in ran out. Sign in to Slack again.")?;
-    let tokens = api::refresh(&refresh).map_err(|e| format!("The Slack sign-in could not be renewed ({e}). Sign in to Slack again."))?;
+    let tokens = match api::refresh(&refresh) {
+        Ok(tokens) => tokens,
+        Err(e) => return renewed_elsewhere(&refresh).ok_or_else(|| format!("The Slack sign-in could not be renewed ({e}). Sign in to Slack again.")),
+    };
     save(&tokens)?;
     with_db(db, |c| store::renewed(c, expires_at(tokens.expires_in)))?;
     Ok(tokens.access)
+}
+
+/// The access token another Harness saved after renewing with `used` first, as when the old app and the new one
+/// overlap at a restart; `RENEWING` only keeps renewals apart within one process.
+fn renewed_elsewhere(used: &str) -> Option<String> {
+    keychain::read(keychain::REFRESH).filter(|now| now != used)?;
+    keychain::read(keychain::ACCESS)
 }
 
 pub fn needs_renewal(workspace: &Workspace, now: i64) -> bool {
