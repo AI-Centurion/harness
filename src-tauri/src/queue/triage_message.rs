@@ -23,8 +23,9 @@ pub(super) fn message(app: &AppHandle, item: &QueueItem) -> String {
         m.push('\n');
         m.push_str(TRIAGE_AGENT_WRITTEN);
     }
-    let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, false)).unwrap_or_default();
+    let (projects, nest) = with_db(&app.state::<Db>(), |c| Ok((db::visible_projects(c, false)?, nest_message(c, item)))).unwrap_or_default();
     m.push_str(&other_projects_section(&other_projects(projects, &item.project_id)));
+    m.push_str(&nest);
     m
 }
 

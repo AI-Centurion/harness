@@ -8,6 +8,9 @@ use super::*;
 /// triager with the report. With no report, an item whose pane is gone starts again, up to db::WORK_ATTEMPTS times.
 pub(super) fn check_worker(app: &AppHandle, projects: &[db::Project], item: &QueueItem, live: &std::collections::HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
+    if let (Some(lead), None) = (item.lead_id, &item.worker_pane) {
+        return with_db(&db, |c| follow_lead(c, item, lead));
+    }
     let pane = item.worker_pane.clone().unwrap_or_default();
     let path = report_path(app, item.id)?;
     let Ok(report) = std::fs::read_to_string(&path) else {
@@ -35,6 +38,7 @@ pub(super) fn check_worker(app: &AppHandle, projects: &[db::Project], item: &Que
         .and_then(|n| pr_folder(projects, item, &report, n))
         .or_else(|| item.pr_folder.clone())
         .or_else(|| projects.iter().find(|p| p.id == item.project_id).and_then(|p| main_folder(app, p).ok()));
+    with_db(&db, |c| finish_bundle(c, item.id, done, &report, folder.as_deref()))?;
     if let (true, Some(number), Some(folder)) = (done, number, folder) {
         with_db(&db, |c| db::await_checks(c, item.id, number, &folder))?;
         return Ok(());

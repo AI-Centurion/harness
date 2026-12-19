@@ -8,6 +8,7 @@ use crate::db::{self, QueueItem};
 mod judge;
 mod server_upkeep;
 mod triage;
+mod triage_nest;
 mod worker_files;
 mod start_worker;
 mod to_start;
@@ -31,6 +32,7 @@ mod full_limits;
 mod triage_move;
 mod triage_message;
 mod branch_agent;
+mod bundles;
 
 fn item(id: i64, project: &str, state: &str) -> QueueItem {
     QueueItem {
@@ -83,6 +85,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         parent_id: None,
         spawn_type: None,
         spawn_kind: None,
+        lead_id: None,
         agent_kind: None,
         agent_folder: None,
         name: None,

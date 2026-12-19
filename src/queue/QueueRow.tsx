@@ -9,10 +9,14 @@ import { ItemLinks } from "./ItemLinks";
 import { RowMeta } from "./RowMeta";
 import { RowActions } from "./RowActions";
 import { MoveButtons } from "./MoveButtons";
-import { inWorking } from "./queueSections";
+import { inWorking, nestedIn } from "./queueSections";
 
 // A triaging item moves too: it still holds every item below it from agents wherever it lands. So does a failed one.
 const canMove = (item: QueueItem) => (item.state === "queued" && !item.starting) || item.state === "triaging" || item.state === "failed";
+
+// Whether another Todo or Overnight ticket may be nested under the item (db/bundles.rs): it waits for a worker, works
+// on no pull request of its own, and is nested under nothing.
+const mayLead = (item: QueueItem) => ["queued", "triaging", "hold"].includes(item.state) && !item.starting && item.lead_id === null && item.kind === null && item.pr_number === null;
 
 // What a click on a list row leaves alone: the controls in it do their own work.
 const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuitem]";
@@ -22,7 +26,15 @@ const CONTROLS = "button, a, select, input, textarea, [role=menu], [role=menuite
 export function QueueRow({ item, section, n, to, env }: { item: QueueItem; section: QueueItem[]; n: number; to?: string; env: RowContext }) {
   const movable = !env.phone && canMove(item);
   const busy = env.busy.items.has(item.id);
-  const liProps = { className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread)), "data-id": item.id, "data-to": inWorking(item) ? undefined : to, "data-movable": movable || undefined, "aria-busy": busy || undefined };
+  const nested = nestedIn(item, section);
+  const liProps = {
+    className: rowClass(item, movable, env.drag, env.open, hasOrb(item, env.unread), nested),
+    "data-id": item.id,
+    "data-to": inWorking(item) ? undefined : to,
+    "data-movable": movable || undefined,
+    "data-lead": (!env.phone && mayLead(item)) || undefined,
+    "aria-busy": busy || undefined,
+  };
   if (env.grid)
     return (
       <li {...liProps} title={tileTitle(item, env.unread)} onClick={() => showItem(item, env)}>
@@ -49,7 +61,7 @@ export function QueueRow({ item, section, n, to, env }: { item: QueueItem; secti
           {itemTitle(item)}
         </button>
         <RowActions item={item} env={env} />
-        {env.phone && canMove(item) && <MoveButtons item={item} section={section} n={n} call={env.call} busy={busy} />}
+        {env.phone && canMove(item) && !nested && <MoveButtons item={item} section={section} n={n} call={env.call} busy={busy} />}
       </div>
       <ItemLinks item={item} env={env} />
     </li>

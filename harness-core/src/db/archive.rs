@@ -3,7 +3,8 @@
 use super::*;
 
 /// Archives an item: it leaves the queue but keeps its row, with the time, `deleted` (the user discarded it), and
-/// the project's quality mode. Item numbers are therefore never reused. Does nothing to an item already archived.
+/// the project's quality mode. Item numbers are therefore never reused. Does nothing to an item already archived. The
+/// tickets nested under it are nested under nothing from then on.
 pub fn archive_queue_item(conn: &Connection, id: i64, deleted: bool) -> Result<(), String> {
     conn.execute(
         &format!(
@@ -14,8 +15,8 @@ pub fn archive_queue_item(conn: &Connection, id: i64, deleted: bool) -> Result<(
         ),
         params![id, deleted],
     )
-    .map(|_| ())
-    .map_err(err)
+    .map_err(err)?;
+    unnest_bundle(conn, id)
 }
 
 /// An archived item with the times worked out from its events.

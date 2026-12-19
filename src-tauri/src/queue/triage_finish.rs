@@ -43,6 +43,7 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
         let kept = db::finish_triage(c, id, triager_session_id, &brief)?;
         // Inside the lock, so the list never shows the new brief's row with the old file.
         if kept {
+            triage_nest(c, id, b);
             std::fs::rename(&tmp, brief_path(app, id)?).map_err(|e| format!("Could not save the ticket: {e}"))?;
         }
         Ok(kept)
