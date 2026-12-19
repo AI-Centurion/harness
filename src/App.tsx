@@ -20,6 +20,7 @@ import { useNotificationTargets } from "./app/useNotificationTargets";
 import { blockDefaultContextMenu } from "./contextMenu";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { isMac, Sidebar } from "./app/Sidebar";
+import { featureRequest } from "./app/featureRequest";
 import { MainPane } from "./app/MainPane";
 import { QueuePane } from "./app/QueuePane";
 import { FindBar } from "./app/FindBar";
@@ -104,6 +105,12 @@ export default function App() {
   }, []);
   const [pairOpen, setPairOpen] = useState(wasOpen.pair);
   const [personas, setPersonas] = useState<Persona[] | null>(null);
+  // Settings' Show system project: whether the hidden System project is listed with the others.
+  const [showSystem, setShowSystem] = useState(false);
+  const applySettings = (s: Settings) => {
+    setPersonas(workPersonas(s.personas.personas));
+    setShowSystem(s.show_system_project);
+  };
   const [view, setView] = useState<View | null>(saved.view);
   // The assistant's tmux session once opened, kept mounted while hidden; shown until a project is selected.
   const [assistant, setAssistant] = useState<string | null>(null);
@@ -201,7 +208,7 @@ export default function App() {
 
   useEffect(() => {
     invoke<Settings>("get_settings").then((s) => {
-      setPersonas(workPersonas(s.personas.personas));
+      applySettings(s);
       setChimesOn(s.chimes);
     }, () => {});
     // The per-project ids of the "Only Relevant PRs" menu switch an older version kept.
@@ -352,10 +359,10 @@ export default function App() {
     return null;
   }
 
-  // The projects that can be selected: the hidden Slack project too, though it is in no list, so its conversations
-  // open from the Slack tab and from notifications.
+  // The projects that can be selected: the hidden System project too, though it is in no list unless Settings' Show
+  // system project is on, so its conversations open from the Slack tab and from notifications.
   const live = projects.filter((p) => !p.archived);
-  const visible = projects.filter((p) => !p.hidden);
+  const visible = projects.filter((p) => !p.hidden || showSystem);
   const active = visible.filter((p) => !p.archived);
   const archived = visible.filter((p) => p.archived);
 
@@ -475,6 +482,7 @@ export default function App() {
       return false;
     }
   }
+  const requestFeature = featureRequest({ load, briefNext, setAllQueue, setSelectedId, setView, setBriefId, setShowBrief, setQueueError, closeNav });
   // A selected clarify item shows its conversation, which the back end starts as soon as the item reaches Clarify. When
   // it has none (its start failed, or the item is from before), one starts on Opus now and shows once the queue lists it.
   const clarifyStarting = briefItem?.state === "clarify" && !clarifyTalk ? briefItem.id : null;
@@ -521,7 +529,7 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen }} />}
+      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, requestFeature }} />}
       <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unread} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}

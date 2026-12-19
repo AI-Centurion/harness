@@ -93,6 +93,12 @@ pub(super) fn judge(app: &AppHandle, project: &db::Project, folder: &str, number
         Ok(m) => m,
         Err(no) => return Ok((false, no.into())),
     };
+    let title = format!("#{number} in {}", cwd.file_name().and_then(|n| n.to_str()).unwrap_or(folder));
+    crate::system_runs::recorded(app, personas::JUDGE, &title, |session| ask(app, project, cwd, &message, session))
+}
+
+/// Has the judge answer `message` about a pull request in `cwd`, as Claude Code session `session`.
+fn ask(app: &AppHandle, project: &db::Project, cwd: &Path, message: &str, session: &str) -> Result<(bool, String), String> {
     let db = app.state::<Db>();
     let account = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     let login = accounts::login(&db, &account)?;
@@ -109,7 +115,7 @@ pub(super) fn judge(app: &AppHandle, project: &db::Project, folder: &str, number
     .to_string();
     let mut cmd = Command::new("claude");
     cmd.current_dir(cwd)
-        .args(["-p", "--no-session-persistence", "--model", model])
+        .args(["-p", "--session-id", session, "--model", model])
         .args(["--output-format", "json", "--json-schema", &schema])
         .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])

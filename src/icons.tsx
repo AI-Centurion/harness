@@ -259,9 +259,35 @@ const PlusIcon = () => (
 );
 
 // Slack's mark as four rounded bars crossing like a #.
-const SlackIcon = () => (
-  <Icon>
+const SlackIcon = ({ label }: { label?: string }) => (
+  <Icon label={label}>
     <path d="M4.5 1.5v9M7.5 1.5v9M1.5 4.5h9M1.5 7.5h9" />
+  </Icon>
+);
+
+// The System project's helper agents, each with a `label` read out and shown on hover: the judge's gavel, the
+// triager's question mark, the context mapper's folded map and the feature requester's light bulb.
+const GavelIcon = ({ label }: { label?: string }) => (
+  <Icon label={label}>
+    <path d="M5 1.8l3.2 3.2M3.4 3.4l3.2 3.2M4.2 2.6l3.2 3.2M5.8 5.8l4.4 4.4M1.5 10.5h4" />
+  </Icon>
+);
+
+const QuestionIcon = ({ label }: { label?: string }) => (
+  <Icon label={label}>
+    <path d="M4 4.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M6 9.8v.2" />
+  </Icon>
+);
+
+const MapIcon = ({ label }: { label?: string }) => (
+  <Icon label={label}>
+    <path d="M1.5 2.8l3-1.3 3 1.3 3-1.3v7.7l-3 1.3-3-1.3-3 1.3zM4.5 1.5v7.7M7.5 2.8v7.7" />
+  </Icon>
+);
+
+const LightbulbIcon = ({ label }: { label?: string }) => (
+  <Icon label={label}>
+    <path d="M4.5 8.5c0-1-1.8-2-1.8-3.8a3.3 3.3 0 0 1 6.6 0c0 1.8-1.8 2.8-1.8 3.8zM4.6 10.5h2.8" />
   </Icon>
 );
 
@@ -324,4 +350,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GitHubIcon, GridIcon, Icon, ImageIcon, ListIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };

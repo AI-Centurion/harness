@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { invoke, isRemote } from "../transport";
-import { type Persona, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, type View, workPersonas } from "../util";
+import { type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, type View } from "../util";
 import { QrIcon } from "../icons";
 import { AccountUsageRows, Updates } from "../about";
-import { BreakAlert, HandsOnTime, NewPluginAlert, SettingsDialog } from "../settings";
+import { BreakAlert, HandsOnTime, NewPluginAlert, type Settings, SettingsDialog } from "../settings";
 import { PairPhoneDialog } from "../phone";
 import { NameField, ProjectRow } from "../project";
 import { ResizeHandle } from "./ResizeHandle";
@@ -47,7 +47,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, setPersonas, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, chatFocus = null, slack }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, requestFeature, chatFocus = null, slack }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -101,7 +101,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   adds: Adds;
   removePath: (p: Project, path: string) => Promise<string | null>;
   load: S["load"];
-  setPersonas: Setter<Persona[] | null>;
+  // Applies saved settings the app keeps in its state (work personas, Show system project).
+  applySettings: (s: Settings) => void;
   sessionsFetches: number;
   sessionsBusy: boolean;
   archivedOpen: boolean;
@@ -112,6 +113,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   unarchive: (id: string) => Promise<void>;
   settingsOpen: boolean;
   setSettingsOpen: Setter<boolean>;
+  // Starts a feature-request conversation and opens it (featureRequest.ts).
+  requestFeature: () => Promise<void>;
   // The chat whose tab is open (chat.tsx): only its projects show, and they do not drag, until it is minimised.
   chatFocus?: ChatFocus | null;
   // The owner's open Slack conversations, pinned above the projects while Collaborate shows; `open` opens one's tab.
@@ -325,13 +328,13 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           )}
         </div>
         {settingsOpen && (
-          <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={(s) => setPersonas(workPersonas(s.personas.personas))} />
+          <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
         )}
         <AccountUsageRows />
         {!isRemote && <HandsOnTime onOpen={() => showMetrics(true)} />}
         {!isRemote && <BreakAlert />}
         {!isRemote && <NewPluginAlert />}
-        <Updates />
+        <Updates requestFeature={requestFeature} />
       </aside>
       {sidebarWidth > 0 && (
         <ResizeHandle

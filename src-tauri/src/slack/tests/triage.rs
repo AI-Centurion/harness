@@ -95,7 +95,7 @@ fn the_channel_is_described_by_its_topic_and_purpose() {
 
 #[test]
 fn a_locked_down_run_has_no_tools_settings_mcp_or_slash_commands() {
-    let args = locked::args("haiku", "Decide.", "{\"additionalProperties\":false}", &[]);
+    let args = locked::args("haiku", "Decide.", "{\"additionalProperties\":false}", &[], "s1");
     let after = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].as_str());
     assert_eq!(after("--tools"), Some(""));
     assert_eq!(after("--setting-sources"), Some(""));
@@ -105,11 +105,12 @@ fn a_locked_down_run_has_no_tools_settings_mcp_or_slash_commands() {
     assert!(!args.iter().any(|a| a == "--plugin-dir" || a == "--mcp-config" || a == "--allowedTools" || a == "--settings"));
     assert_eq!(after("--json-schema"), Some("{\"additionalProperties\":false}"));
     assert!(!args.iter().any(|a| a == "--add-dir"));
+    assert_eq!(after("--session-id"), Some("s1"));
 }
 
 #[test]
 fn a_run_given_folders_can_only_read_and_only_them() {
-    let args = locked::args("haiku", "Decide.", "{}", &["/w/a".into(), "/w/b".into()]);
+    let args = locked::args("haiku", "Decide.", "{}", &["/w/a".into(), "/w/b".into()], "s1");
     let after = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].as_str());
     assert_eq!(after("--tools"), Some("Read,Grep,Glob"));
     assert_eq!(after("--permission-mode"), Some("dontAsk"));
@@ -137,7 +138,7 @@ fn the_message_says_to_search_the_folders_before_picking() {
 
 #[test]
 fn a_locked_down_run_reads_one_stream_json_message_and_answers_in_stream_json() {
-    let args = locked::args("haiku", "Decide.", "{}", &[]);
+    let args = locked::args("haiku", "Decide.", "{}", &[], "s1");
     let after = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].as_str());
     assert_eq!((after("--input-format"), after("--output-format")), (Some("stream-json"), Some("stream-json")));
     assert!(args.iter().any(|a| a == "--verbose"));

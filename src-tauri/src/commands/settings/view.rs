@@ -14,6 +14,8 @@ pub(crate) struct Settings {
     pub(super) keep_awake: bool,
     /// Whether the app plays a chime when something new needs the user (useChimes.ts).
     pub(super) chimes: bool,
+    /// Whether the sidebar lists the hidden System project, where every helper agent runs (db::SYSTEM_PROJECT).
+    pub(super) show_system_project: bool,
     /// Whether idle projects get improvement tickets at 3 am (overnight.rs), and the weekly usage in percent at or
     /// above which a project's account is too busy for them.
     pub(super) overnight_enabled: bool,
@@ -53,6 +55,8 @@ pub(super) const FREE_DISK_GB: &str = "free_disk_gb";
 
 /// The setting key of the chime switch; on unless saved as "false".
 pub(super) const CHIMES: &str = "chimes";
+/// The setting key of the Show system project switch; off unless saved as "true".
+pub(super) const SHOW_SYSTEM_PROJECT: &str = "show_system_project";
 
 /// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
 pub(super) const PERMISSION_MODE: &str = "permission_mode";

@@ -58,6 +58,7 @@ export function ProjectSessions({
             <li key={r.key}>
               <SessionPanel
                 project={project.id}
+                system={project.hidden}
                 dependabotPrs={(cwd) => showsDependabot(project, cwd)}
                 prVisibility={(cwd) => prVisibility(project, cwd)}
                 rowKey={r.key}

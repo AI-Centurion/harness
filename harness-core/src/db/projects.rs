@@ -9,7 +9,7 @@ pub struct Project {
     pub archived: bool,
     pub created_at: String,
     pub updated_at: String,
-    /// Left out of `visible_projects`, so of every list the user picks a project from; only `slack_project` is.
+    /// Left out of `visible_projects`, so of every list the user picks a project from; only `system_project` is.
     pub hidden: bool,
     /// Remote Control sessions this project is linked to.
     pub session_ids: Vec<String>,

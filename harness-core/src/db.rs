@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 mod projects;
 mod hidden_projects;
+mod system_runs;
 mod migrations;
 mod project_keys;
 mod contexts;
@@ -47,6 +48,7 @@ mod agent_prs;
 mod bundles;
 pub use projects::*;
 pub use hidden_projects::*;
+pub use system_runs::*;
 pub use slack::*;
 pub use slack_messages::*;
 use migrations::*;
