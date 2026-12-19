@@ -30,3 +30,9 @@ fn an_issue_without_labels_or_comments_leaves_those_lines_out() {
     let raw = serde_json::json!({ "number": 2, "title": "T", "url": "u", "body": "", "labels": [], "comments": [] });
     assert_eq!(issue_text(&shape_issue(&raw)), "GitHub issue #2: T\nu\n\n\n");
 }
+
+#[test]
+fn only_the_disabled_issues_error_counts_as_issues_being_off() {
+    assert!(issues_disabled("the 'o/r' repository has disabled issues"));
+    assert!(!issues_disabled("HTTP 401: Bad credentials"));
+}
