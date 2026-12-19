@@ -9,13 +9,13 @@ pub(crate) fn push_ticket_to_issue(app: &AppHandle, id: i64) {
     let Some(url) = linked_issue(app, id) else { return };
     let description = with_db(&app.state::<Db>(), |c| db::queue_item(c, id)).ok().and_then(|i| i.description).unwrap_or_default();
     let body = ticket_text(id, &description, &brief(app, id));
-    std::thread::spawn(move || log(id, harness_core::git::set_issue_body(&url, &body)));
+    std::thread::spawn(move || log_failure(id, harness_core::git::set_issue_body(&url, &body)));
 }
 
 /// Closes the issue item `id` was made from, if any: as not planned when the item was discarded (`deleted`).
 pub(crate) fn close_linked_issue(app: &AppHandle, id: i64, deleted: bool) {
     let Some(url) = linked_issue(app, id) else { return };
-    std::thread::spawn(move || log(id, harness_core::git::close_issue(&std::env::temp_dir(), &url, None, deleted)));
+    std::thread::spawn(move || log_failure(id, harness_core::git::close_issue(&std::env::temp_dir(), &url, None, deleted)));
 }
 
 fn linked_issue(app: &AppHandle, id: i64) -> Option<String> {
@@ -25,7 +25,7 @@ fn linked_issue(app: &AppHandle, id: i64) -> Option<String> {
     })
 }
 
-fn log(id: i64, done: Result<(), String>) {
+fn log_failure(id: i64, done: Result<(), String>) {
     if let Err(e) = done {
         eprintln!("issues: item {id}: {e}");
     }

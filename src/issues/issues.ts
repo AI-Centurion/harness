@@ -5,16 +5,16 @@ export type IssueComment = { author: string; body: string; url: string };
 export type Issue = IssueRow & { body: string; labels: string[]; comments: IssueComment[]; text: string };
 
 // Issues triaged or closed from the issue pane, by URL: their rows go at once, before GitHub's list catches up.
-const handled = new Set<string>();
+const dropped = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 
 export function dropIssue(url: string) {
-  handled.add(url);
+  dropped.add(url);
   version++;
   listeners.forEach((l) => l());
 }
-export const isDropped = (url: string) => handled.has(url);
+export const isDropped = (url: string) => dropped.has(url);
 export const droppedVersion = () => version;
 export function subscribeDropped(l: () => void) {
   listeners.add(l);
