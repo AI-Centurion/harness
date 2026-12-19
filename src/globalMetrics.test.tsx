@@ -5,6 +5,14 @@ import { backend, calls } from "./chat/chat.helpers";
 import { makeProject } from "./mock/fixtures";
 import { globalMetrics } from "./mock/globalMetrics";
 import { scenarioFrom } from "./mock/scenarios";
+import { Timeline } from "./dayCharts";
+import { ShownPaneContext } from "./chat";
+
+// The real charts, with Timeline watched for the series each chart is drawn in.
+vi.mock("./dayCharts", async (real) => {
+  const charts = await real<typeof import("./dayCharts")>();
+  return { ...charts, Timeline: vi.fn(charts.Timeline) };
+});
 
 const projects = [makeProject("p1", "Widgets"), makeProject("p2", "Gadgets")];
 const busy = scenarioFrom("");
@@ -81,4 +89,34 @@ test("an answer or failure for the project picked before arrives too late to cha
   });
   expect(screen.getAllByText("None recorded.")).toHaveLength(4);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a chart is drawn from a day with a count of one, a count of nought says none, and no failed copy is named", async () => {
+  const day = (prs: number, prompts: number) => ({ day: "2026-11-30", prs, lines: 0, tickets: 0, prompts, avg_prompt_bytes: 10, avg_trimmed_prompt_bytes: 8 });
+  for (const [prs, prompts, none] of [[1, 0, 3], [0, 1, 3]]) {
+    backend({ global_metrics: () => ({ days: [day(prs, prompts)], unread: [], importing: [] }) });
+    const { unmount } = render(<GlobalMetricsPane projects={projects} onClose={() => {}} />);
+    expect(await screen.findAllByText("None recorded.")).toHaveLength(none);
+    expect(screen.queryByText(/failed for/)).toBeNull();
+    unmount();
+  }
+});
+
+test("the three bar charts are drawn in the first three series colours", async () => {
+  backend({ global_metrics: (a) => globalMetrics(busy, a.project) });
+  render(<GlobalMetricsPane projects={projects} onClose={() => {}} />);
+  await screen.findByRole("heading", { name: "Pull requests merged per day" });
+  expect(vi.mocked(Timeline).mock.calls.slice(-3).map(([p]) => p.series)).toEqual([1, 2, 3]);
+});
+
+test("a picked project is told to the chat by its own name, even an empty one", () => {
+  backend({ global_metrics: () => ({ days: [], unread: [], importing: [] }) });
+  const set = vi.fn();
+  render(
+    <ShownPaneContext.Provider value={[null, set]}>
+      <GlobalMetricsPane projects={[makeProject("p3", "")]} onClose={() => {}} />
+    </ShownPaneContext.Provider>,
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "p3" } });
+  expect(set).toHaveBeenLastCalledWith({ kind: "global-metrics", key: "p3", name: "", pane: null });
 });
