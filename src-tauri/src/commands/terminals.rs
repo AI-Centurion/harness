@@ -368,8 +368,10 @@ pub(crate) fn close_terminal(terms: State<Terminals>, id: String) -> Result<(), 
 /// labelled Mac in access.rs.
 #[tauri::command]
 pub(crate) async fn setup_check(db: State<'_, Db>) -> Result<setup::Check, String> {
-    let saved_accounts = !with_db(&db, accounts::names)?.is_empty();
-    tauri::async_runtime::spawn_blocking(move || setup::check(saved_accounts)).await.map_err(|e| e.to_string())
+    let (saved_accounts, backup) = with_db(&db, |c| Ok((!accounts::names(c)?.is_empty(), crate::backup::choice(c)?)))?;
+    let mut check = tauri::async_runtime::spawn_blocking(move || setup::check(saved_accounts)).await.map_err(|e| e.to_string())?;
+    check.backup = backup;
+    Ok(check)
 }
 
 /// The setup page's terminal id, fixed so a second open replaces the first instead of leaving a Claude Code running.

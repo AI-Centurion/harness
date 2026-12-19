@@ -72,3 +72,17 @@
 .settings {
   width: 720px;
 }
+
+/* The setup page's offer of backups to GitHub (BackupOffer), and the backup key (BackupKey). */
+.backup-offer {
+  margin: 12px 0 0;
+}
+
+.backup-offer-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.backup-key code {
+  overflow-wrap: anywhere;
+}

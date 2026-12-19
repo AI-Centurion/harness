@@ -5,7 +5,7 @@ import { PlusIcon, SidebarIcon, TalkIcon } from "../../icons";
 import { SessionTerminal } from "../../terminal";
 import { BranchFileDiff, DiffView } from "../../diff";
 import { AssistantView, LogView } from "../../log";
-import { Setup } from "../../settings";
+import { BackupOffer, Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
 import { GlobalMetricsPane } from "../../globalMetrics";
@@ -348,6 +348,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
           <div className="empty">
             <p>{setup ? "Setup is finished: Harness has everything it needs." : "No project selected."}</p>
             {setup?.check.restart && <p>Quit Harness (⌘Q) and open it again, so it can run what was just installed.</p>}
+            {setup && setup.check.backup === null && <BackupOffer choice={null} />}
             {openChat ? (
               <>
                 <p className="muted">Pick a project in the chat.</p>
