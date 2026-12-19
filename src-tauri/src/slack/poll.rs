@@ -129,11 +129,11 @@ fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), S
     with_db(db, |c| db::add_slack_messages(c, thread.id, &messages)).map(|_| ())
 }
 
-/// Whether `thread` follows its whole conversation: its replies go to the channel, or it is its direct message's one
-/// tab. A direct message's later tabs, from before it had one, keep to their thread so they do not chime again.
+/// Whether `thread` follows its whole conversation: it is its direct message's one tab, or its replies go to the
+/// channel. A direct message's later tabs, from before it had one, keep to their thread so they do not chime again.
 pub(super) fn follows_conversation(c: &Connection, thread: &SlackThread) -> Result<bool, String> {
-    if thread.reply_to == db::REPLY_CHANNEL {
-        return Ok(true);
+    if thread.direct {
+        return Ok(db::direct_slack_thread(c, &thread.channel)?.is_some_and(|t| t.id == thread.id));
     }
-    Ok(thread.direct && db::direct_slack_thread(c, &thread.channel)?.is_some_and(|t| t.id == thread.id))
+    Ok(thread.reply_to == db::REPLY_CHANNEL)
 }
