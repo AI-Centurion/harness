@@ -109,3 +109,11 @@ fn a_direct_messages_tab_replies_to_the_conversation_from_the_start() {
     let id = add_slack_thread(&conn, &NewSlackThread { channel: "D1", channel_name: "ann", thread_ts: "1700000001.000000", in_thread: false, direct: true, permalink: "" }).unwrap();
     assert_eq!(slack_thread(&conn, id).unwrap().reply_to, REPLY_CHANNEL);
 }
+
+#[test]
+fn where_replies_go_is_fixed_for_a_direct_message_and_a_channel_thread_only() {
+    assert_eq!(fixed_reply_to(true, false), Some(REPLY_CHANNEL));
+    assert_eq!(fixed_reply_to(true, true), Some(REPLY_CHANNEL));
+    assert_eq!(fixed_reply_to(false, true), Some(REPLY_THREAD));
+    assert_eq!(fixed_reply_to(false, false), None);
+}
