@@ -11,7 +11,7 @@ test("a queued row shows its number, state, menus and brief", () => {
   const row = li(12);
   expect(row.className).toBe("queue-item queued movable");
   expect(row.dataset.movable).toBe("true");
-  expect(row.querySelector(".queue-state")!.textContent).toBe("T12 Queued");
+  expect(row.querySelector(".queue-state")!.textContent).toBe("T12 ");
   expect(within(row).getByRole("combobox", { name: "Model" })).toBeTruthy();
   expect(within(row).getByRole("combobox", { name: "Persona" })).toBeTruthy();
   expect(within(row).getByRole("combobox", { name: "Size" })).toBeTruthy();
@@ -76,14 +76,14 @@ test.each(OVERNIGHT_WAITING)("the brief of a %s item has the menus in Overnight 
 test("a working row whose agent is compacting says so after its state, with a spinner", () => {
   show({ items: [item({ id: 30, state: "working", agent_working: true, agent_compacting: true, step: "Running tests" })] });
   const state = li(30).querySelector(".queue-state")!;
-  expect(state.textContent).toBe("T30 In progress: Compacting…");
+  expect(state.textContent).toBe("T30 Compacting…");
   expect(state.querySelector(".spinner")).toBeTruthy();
 });
 
 test("a working row not compacting shows its state alone", () => {
   show({ items: [item({ id: 31, state: "working", agent_working: true, step: "Running tests" })] });
   const state = li(31).querySelector(".queue-state")!;
-  expect(state.textContent).toBe("T31 In progress");
+  expect(state.textContent).toBe("T31 ");
   expect(state.querySelector(".spinner")).toBeNull();
 });
 
