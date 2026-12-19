@@ -207,6 +207,7 @@ function answers(s: Scenario): Record<string, Answer> {
       briefs.set(a.id, a.brief as string);
       s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
     },
+    set_automerge: (a) => void (s.items = s.items.map((i) => (i.id === a.id ? { ...i, automerge: a.on as boolean } : i))),
     queue_history: none,
     nest_item: (a) => setLead(s, a.id, a.lead as number),
     unnest_item: (a) => setLead(s, a.id, null),

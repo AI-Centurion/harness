@@ -91,3 +91,22 @@ test("a clarify item's brief shows neither the questions nor a button to talk: i
   expect(screen.getByText(/Starting the conversation…/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Talk/ })).toBeNull();
 });
+
+test("the flame left of the title turns automerge on and off", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "queue_history" ? [] : cmd === "queue_brief" ? "" : undefined));
+  const call = vi.fn(async () => true);
+  const brief = (automerge: boolean) => (
+    <BriefView item={item({ id: 35, state: "queued", automerge })} error={null} personas={null} projects={[]} call={call} running={undefined} chat={chat} onDelete={vi.fn()} onArchive={vi.fn()} onMoved={vi.fn()} onPr={vi.fn()} />
+  );
+  const { rerender } = render(brief(false));
+  await settle();
+  const flame = btn("Automerge");
+  expect(flame.getAttribute("aria-pressed")).toBe("false");
+  expect(flame.title).toBe("This will merge when all checks pass and the agent has finished.");
+  expect(flame.nextElementSibling!.tagName).toBe("H2");
+  fireEvent.click(flame);
+  expect(call).toHaveBeenLastCalledWith("set_automerge", { id: 35, on: true });
+  rerender(brief(true));
+  fireEvent.click(btn("Automerge"));
+  expect(call).toHaveBeenLastCalledWith("set_automerge", { id: 35, on: false });
+});

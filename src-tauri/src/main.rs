@@ -407,6 +407,7 @@ fn main() {
             commands::queue::nest_item,
             commands::queue::unnest_item,
             commands::queue::set_queue_item_paused,
+            commands::queue::set_automerge,
             commands::queue::start_queue_item,
             commands::queue::set_queue_item
         ])

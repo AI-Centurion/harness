@@ -137,6 +137,15 @@ test("answers an item's brief and history, and the archive", async () => {
   expect(await send("list_archived_queue", { project: "harness" })).toEqual([]);
 });
 
+test("turns an item's automerge on and off", async () => {
+  const [first] = busy.items;
+  const automerge = async () => ((await send("list_all_queue")) as QueueItem[]).find((i) => i.id === first.id)!.automerge;
+  await send("set_automerge", { id: first.id, on: true });
+  expect(await automerge()).toBe(true);
+  await send("set_automerge", { id: first.id, on: false });
+  expect(await automerge()).toBe(false);
+});
+
 test("keeps an edited brief and marks its item changed, so the brief is read again", async () => {
   const [first, second] = busy.items;
   const before = first.updated_at;
