@@ -20,7 +20,7 @@ export function SystemRunsGroup({ project, open, rowKey, view, onView }: { proje
     <Group project={project} text="Runs" icon={<QueueIcon />} fetches={fetches} busy={busy} count={runs.length}>
       <ul>
         {runs.map((r) => (
-          <li key={r.id} className="agent-row" title={r.error ?? undefined}>
+          <li key={r.id} className="agent-row">
             <AgentLine
               name={r.title}
               working
