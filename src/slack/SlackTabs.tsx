@@ -6,7 +6,7 @@ import { channelName } from "./channelName";
 import { SlackProjectsDialog } from "./SlackProjectsDialog";
 import { type SlackThread } from "./types";
 
-// A tab for each open Slack conversation, before the chats' tabs, with a red dot while it has unread messages. The
+// A tab for each open Slack conversation, before the chats' tabs, with an orange dot while it has unread messages. The
 // picked one carries its projects' button, which changes them, and the End button, which closes it until a new mention
 // opens it again.
 export function SlackTabs({ threads, current, projects, onPick, onEnd, onProjects }: { threads: SlackThread[]; current: SlackThread | null; projects: ChatProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown> }) {

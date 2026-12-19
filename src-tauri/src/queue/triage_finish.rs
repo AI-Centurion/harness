@@ -55,6 +55,7 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
     if !matches!(kept, Ok(true)) {
         let _ = std::fs::remove_file(&tmp);
     } else {
+        push_ticket_to_issue(app, id);
         if !brief.clarify.is_empty() {
             // The item waits in Clarify; its conversation puts the questions to the user.
             crate::commands::queue::start_clarify_talk(app, id);
