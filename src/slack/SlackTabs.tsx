@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { redDotLabel } from "../chat/ChatButton";
 import { ContextButton } from "../chat/ContextButton";
 import { type ChatProject } from "../chat/types";
 import { SlackIcon } from "../icons";
@@ -42,6 +43,6 @@ export function SlackTabs({ threads, waiting, current, projects, onPick, onEnd, 
 
 // The tab's red dot, named for what it stands for: unread messages, a waiting Claude, or both.
 function TabDot({ unread, claudeWaiting }: { unread: number; claudeWaiting: boolean }) {
-  const label = [unread > 0 ? `${unread} unread` : "", claudeWaiting ? "Claude waiting" : ""].filter(Boolean).join(", ");
+  const label = redDotLabel(unread, claudeWaiting);
   return label ? <span className="chat-tab-dot" role="img" aria-label={label} /> : null;
 }
