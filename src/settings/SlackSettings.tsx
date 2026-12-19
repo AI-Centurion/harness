@@ -39,7 +39,7 @@ export function SlackSettings() {
       {workspace ? (
         <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       ) : (
-        <SignIn loaded={status !== null} waiting={waiting} signIn={signIn} />
+        status && <SignIn waiting={waiting} signIn={signIn} />
       )}
       {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (
@@ -70,8 +70,9 @@ function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () =>
   );
 }
 
-// Signed out: what signing in does, and its button; while the browser is open, a Cancel button instead.
-function SignIn({ loaded, waiting, signIn }: { loaded: boolean; waiting: boolean; signIn: () => void }) {
+// Signed out, once the back end says so: what signing in does, and its button; while the browser is open, a Cancel
+// button instead. Nothing shows before the back end answers, which can be slow just after Harness starts.
+function SignIn({ waiting, signIn }: { waiting: boolean; signIn: () => void }) {
   if (isRemote) return <p className="muted">Not signed in. You can sign in to Slack in Harness on your Mac.</p>;
   return (
     <>
@@ -88,7 +89,7 @@ function SignIn({ loaded, waiting, signIn }: { loaded: boolean; waiting: boolean
             </button>
           </>
         ) : (
-          <button className="primary" disabled={!loaded} onClick={signIn}>
+          <button className="primary" onClick={signIn}>
             Authorize with Slack
           </button>
         )}

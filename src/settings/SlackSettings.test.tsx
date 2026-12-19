@@ -26,6 +26,16 @@ test("signed out, Authorize with Slack signs in and shows the workspace with men
   expect(document.querySelector(".slack-settings .error")).toBeNull();
 });
 
+test("nothing says signed out before the back end answers", async () => {
+  let answer: (s: unknown) => void = () => {};
+  backEnd(true, { slack_status: () => new Promise((resolve) => (answer = resolve)) });
+  render(<SlackSettings />);
+  expect(screen.queryByRole("button", { name: "Authorize with Slack" })).toBeNull();
+  answer(slackAnswers(true).slack_status());
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Authorize with Slack" })).toBeNull();
+});
+
 test("while the browser is open the tab waits, and Cancel stops the sign-in", async () => {
   let fail: (e: string) => void = () => {};
   backEnd(false, { slack_sign_in: () => new Promise((_, reject) => (fail = reject)) });
