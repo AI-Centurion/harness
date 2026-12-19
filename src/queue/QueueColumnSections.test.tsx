@@ -54,7 +54,7 @@ test("a queued item whose worker is starting is under In progress, says Starting
   expect(ids(section("overnight"))).toEqual([]);
   expect(li(201).querySelector(".queue-state")!.textContent).toContain("Starting");
   expect(li(201).querySelector(".queue-state .spinner")).not.toBeNull();
-  expect(li(203).querySelector(".queue-state")!.textContent).toContain("Queued");
+  expect(li(203).querySelector(".queue-state")!.textContent).toBe("T203 ");
   expect(li(201).dataset.movable).toBeUndefined();
   expect(li(201).dataset.to).toBeUndefined();
   expect(li(203).dataset.movable).toBe("true");

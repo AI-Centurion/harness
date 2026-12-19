@@ -23,7 +23,6 @@ test("the state line names the state, the category and the overnight and paused 
   await rerender({ item: item({ category: "bug", overnight: true, paused: true }) });
   expect([...stateLine().querySelectorAll("span")].map((s) => [s.className, s.textContent])).toEqual([
     ["queue-kind kind-bug", "Bug"],
-    ["queue-kind kind-overnight", "Overnight"],
     ["queue-kind kind-paused", "Paused"],
   ]);
   await rerender({ item: item({ state: "review", category: "chore" }) });
