@@ -150,6 +150,11 @@ fn finish_triage_saves_whether_the_item_may_merge_by_itself_and_why() {
     assert!(finish_triage(&conn, id, "s2", &Brief { automerge: false, automerge_reason: "", ..brief }).unwrap());
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.automerge, item.automerge_reason), (false, None));
+    // The user's flame turns it on and off whatever the triager said.
+    set_automerge(&conn, id, true).unwrap();
+    assert!(queue_item(&conn, id).unwrap().automerge);
+    set_automerge(&conn, id, false).unwrap();
+    assert!(!queue_item(&conn, id).unwrap().automerge);
 }
 
 #[test]

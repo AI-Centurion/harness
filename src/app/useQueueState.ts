@@ -64,6 +64,7 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   start_queue_item_now: (a) => setItem(a.id, { state: "queued", starting: true }),
   set_queue_item_overnight: (a) => setItem(a.id, { overnight: a.on as boolean }),
   set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
+  set_automerge: (a) => setItem(a.id, { automerge: a.on as boolean }),
   set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),
   rename_queue_item: (a) => setItem(a.id, { description: a.name as string }),
   nest_item: (a) => setItem(a.id, { lead_id: a.lead as number }),

@@ -3,7 +3,7 @@ import { type QueueCall, type QueueItem } from "../util";
 import { Markdown } from "../markdown";
 import { DictatedTextarea } from "../dictation";
 
-// The brief and the model picked for it, or that a proposed item has none yet. An `editable` item's brief opens for
+// The brief, the model picked for it and the triager's advice on automerge (the title's flame turns it on), or that a proposed item has none yet. An `editable` item's brief opens for
 // editing when clicked (`TicketEditor`).
 export function BriefText({ item, brief, call, running, editable }: { item: QueueItem; brief: string | null; call: QueueCall; running: string | undefined; editable: boolean }) {
   if (item.state === "proposed" && !item.description) return <p className="muted">Not written yet.</p>;
@@ -11,7 +11,7 @@ export function BriefText({ item, brief, call, running, editable }: { item: Queu
   return (
     <>
       {(item.model || item.model_reason) && <p className="muted">Model: {[item.model, item.model_reason].filter(Boolean).join(" — ")}</p>}
-      {item.description && <p className="muted">Auto-merge: {[item.automerge ? "yes" : "no", item.automerge_reason].filter(Boolean).join(" — ")}</p>}
+      {item.automerge_reason && <p className="muted">Automerge advice: {item.automerge_reason}</p>}
       {editable ? <EditableTicket item={item} brief={brief} call={call} busy={!!running} ticket={ticket} /> : ticket}
     </>
   );

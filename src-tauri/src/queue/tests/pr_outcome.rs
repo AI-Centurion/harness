@@ -42,7 +42,7 @@ fn changed_head_branch_is_a_nonempty_branch_other_than_the_items() {
 }
 
 #[test]
-fn only_a_deklonk_items_open_pull_request_merges_itself() {
+fn a_deklonk_or_automerge_items_open_pull_request_merges_itself() {
     use super::merges_itself;
     let ready = json!({"state": "OPEN", "body": "| Function | Branches | Coverage | CRAP |\n|-|-|-|-|\n| `f` | 6 | 100% | 6.0 |"});
     let deklonk = QueueItem { kind: Some("deklonk".into()), ..item(1, "p", "checks") };
@@ -52,6 +52,20 @@ fn only_a_deklonk_items_open_pull_request_merges_itself() {
     assert!(!merges_itself(&item(1, "p", "checks"), &ready));
     // An item Harness added at night waits for the user even as a deklonk.
     assert!(!merges_itself(&QueueItem { no_automerge: true, ..deklonk }, &json!({"state": "OPEN"})));
+    // An ordinary item merges itself once the user turned automerge on, and only while its pull request is open.
+    let automerge = QueueItem { automerge: true, ..item(1, "p", "checks") };
+    assert!(merges_itself(&automerge, &ready));
+    assert!(!merges_itself(&automerge, &json!({"state": "MERGED"})));
+}
+
+#[test]
+fn a_worker_has_finished_once_its_pane_is_closed_and_it_is_no_longer_working() {
+    use super::worker_finished;
+    let pane = |state: &str, pane: Option<&str>| QueueItem { worker_pane: pane.map(Into::into), ..item(1, "p", state) };
+    assert!(worker_finished(&pane("review", None)));
+    assert!(worker_finished(&pane("checks", None)));
+    assert!(!worker_finished(&pane("checks", Some("%1"))));
+    assert!(!worker_finished(&pane("working", None)));
 }
 
 #[test]
