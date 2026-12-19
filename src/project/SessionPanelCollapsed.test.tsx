@@ -90,8 +90,8 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
   expect(underPr("#3 b3")).toBeNull();
   expect(screen.queryByText("Worker 3")).toBeNull();
   expect(screen.queryByText("Worker 4")).toBeNull();
-  // The heading covers only the agent left under it.
-  expect(screen.getByRole("button", { name: /^Agents/, expanded: false }).getAttribute("aria-label")).toBe("Agents, 2 hidden, something here is waiting for you");
+  // The heading counts every agent, including those under a pull request row.
+  expect(screen.getByRole("button", { name: /^Agents/, expanded: false }).getAttribute("aria-label")).toBe("Agents, 4 hidden, something here is waiting for you");
   // With Pull requests collapsed too, no row is there to go to: every agent stays under Agents.
   fireEvent.click(heading("Pull requests"));
   expect(await screen.findByRole("button", { name: "Agents, 4 hidden, something here is waiting for you", expanded: false })).toBeTruthy();
