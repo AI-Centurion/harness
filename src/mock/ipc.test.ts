@@ -102,7 +102,7 @@ test("answers a folder's pull requests and working trees, and none for a folder 
 test("answers the settings and the app's state", async () => {
   expect(await send("get_settings")).toMatchObject({ model: "opus", agent_mode: "terminal" });
   expect(await send("update_status")).toEqual({ version: "0.0.0-mock", status: { state: "up_to_date" } });
-  expect(await send("setup_check")).toEqual({ items: [], restart: false });
+  expect(await send("setup_check")).toEqual({ items: [], restart: false, backup: true });
   expect(await send("get_project_state")).toEqual({});
   expect(await send("get_pr_pins")).toEqual({ open_unpinned: [], closed_unpinned: [] });
   expect(await send("pane_prompting")).toBe(false);

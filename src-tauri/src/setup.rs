@@ -40,6 +40,8 @@ pub struct Check {
     /// Something was found only in a folder the app's PATH lacks, as when Homebrew or Claude Code was
     /// installed after the app started; the app can run it after a restart, when shell_path::fix adds the folder.
     restart: bool,
+    /// Whether backups to GitHub are on (backup.rs); None until the user answers the setup page's offer.
+    pub backup: Option<bool>,
 }
 
 /// The app's PATH plus the folders installers put programs in, which may not have existed when the app started,
@@ -113,7 +115,7 @@ pub fn check(saved_accounts: bool) -> Check {
     if items.iter().all(|i| i.found) {
         DONE.store(true, Ordering::Relaxed);
     }
-    Check { items, restart }
+    Check { items, restart, backup: None }
 }
 
 /// `claude` on the highest model, in `folder`, with the first prompt for the programs of `missing` that are on the

@@ -114,7 +114,8 @@ export type Row = { key: string; project?: true; old?: Folder; cloud?: Folder; s
 
 // What `setup_check` returns: each thing Harness needs on the Mac, and whether some of it was installed after the app
 // started, so the app can run it only after a restart.
-export type SetupCheck = { items: { name: string; found: boolean }[]; restart: boolean };
+// `backup`: whether backups to GitHub are on, null until the user answers the setup page's offer.
+export type SetupCheck = { items: { name: string; found: boolean }[]; restart: boolean; backup?: boolean | null };
 
 // `github`: `owner/name` of its `origin` remote, lowercased; null without one, missing from an older back end.
 export type Repo = { worktrees: { path: string; branch: string | null }[]; branches: { name: string }[]; github?: string | null };

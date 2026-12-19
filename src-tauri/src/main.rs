@@ -12,6 +12,7 @@ mod files;
 mod guest;
 mod merged_sync;
 mod notify;
+mod backup;
 mod overnight;
 mod personas;
 mod plugins;
@@ -169,6 +170,7 @@ fn main() {
             queue::judge_prs(app.handle().clone());
             watch_usage(app.handle().clone());
             overnight::start(app.handle().clone());
+            backup::start(app.handle().clone());
             merged_sync::start(app.handle().clone());
             notify::watch(app.handle().clone());
             secrets::start(app.handle().clone());
@@ -241,6 +243,10 @@ fn main() {
             commands::settings::slack_sign_in,
             commands::settings::slack_cancel_sign_in,
             commands::settings::slack_sign_out,
+            commands::settings::backup_status,
+            commands::settings::enable_backup,
+            commands::settings::disable_backup,
+            commands::settings::backup_key,
             commands::settings::set_slack_mentions,
             commands::settings::slack_voice,
             commands::settings::learn_slack_voice,

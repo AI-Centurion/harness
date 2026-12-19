@@ -3,6 +3,7 @@ import { invoke } from "../transport";
 import { CopyIcon } from "../CopyIcon";
 import { openLink, type SetupCheck } from "../util";
 import { SessionTerminal } from "../terminal";
+import { BackupOffer } from "./BackupOffer";
 
 // The method Anthropic's install page marks Recommended for macOS, and that page.
 const CLAUDE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash";
@@ -52,6 +53,7 @@ export function Setup({ check }: { check: SetupCheck }) {
           </a>
           . This page moves on by itself once Claude Code is installed.
         </p>
+        <BackupOffer choice={check.backup} />
       </div>
     );
   const gh = !missing.some((m) => SESSION_ITEMS.includes(m));
@@ -81,6 +83,7 @@ export function Setup({ check }: { check: SetupCheck }) {
             </li>
           ))}
         </ul>
+        <BackupOffer choice={check.backup} />
         {ended === key && (
           <p className="setup-ended">
             {gh ? "The GitHub sign-in ended. If it did not finish, start it again." : "The setup session ended."}{" "}
