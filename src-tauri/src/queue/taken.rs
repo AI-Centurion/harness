@@ -41,5 +41,6 @@ pub(super) fn acts(i: &QueueItem) -> bool {
 /// main checkout of its working tree. None for an archived item, one whose agent ended, or one on another branch.
 pub(super) fn branch_agent<'a>(items: &'a [QueueItem], folder: &str, branch: &str, repo_of: impl Fn(&QueueItem) -> Option<String>) -> Option<&'a QueueItem> {
     let same_copy = |i: &QueueItem| i.pr_folder.as_deref() == Some(folder) || repo_of(i).as_deref() == Some(folder);
-    items.iter().find(|i| !branch.is_empty() && i.branch.as_deref() == Some(branch) && runs_agent(i) && i.worker_pane.is_some() && same_copy(i))
+    // A ticket nested under a lead has the bundle's worker, which runs in the lead's pane.
+    items.iter().filter(|i| !branch.is_empty() && i.branch.as_deref() == Some(branch) && runs_agent(i) && same_copy(i)).find_map(|i| agent_item(items, i))
 }

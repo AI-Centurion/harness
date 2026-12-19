@@ -17,6 +17,10 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     if item.kind.as_deref() == Some("merged") {
         return Err("Harness cleans up after a merged pull request itself; this item has nothing to run.".into());
     }
+    // A nested ticket started on its own leaves its bundle: its own worker does it.
+    if item.lead_id.take().is_some() {
+        with_db(&db, |c| db::unnest_item(c, id))?;
+    }
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This item's project no longer exists.")?;
     let name = name_agent(&db, id)?;
     item.agent_name = Some(name.clone());
@@ -45,6 +49,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
             crate::git::Take::Wait(_) => return Ok(()),
         },
     };
+    let bundle = bundle_branches(&db, &item, Path::new(repo), &branch)?;
     let report = report_path(app, id)?;
     std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&report);
@@ -53,7 +58,7 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     let global = with_db(&db, crate::commands::settings::read_settings)?.rules;
     let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
-    let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id));
+    let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&branch, &bundle, &|n| brief(app, n));
     let prompts = data.join("queue-prompts");
     std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
     let prompt_file = prompts.join(format!("{id}.md"));
@@ -74,7 +79,10 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
         remove_worker_files(app, id);
         return Ok(());
     }
-    with_db(&db, |c| db::set_agent_session(c, &name, &session_id))
+    with_db(&db, |c| {
+        start_bundle(c, &bundle)?;
+        db::set_agent_session(c, &name, &session_id)
+    })
 }
 
 /// The name of task `id`'s agent: the one it has, else an unused adjective-animal pair from a random place in the lists.

@@ -199,6 +199,8 @@ function answers(s: Scenario): Record<string, Answer> {
       s.items = s.items.map((i) => (i.id === a.id ? { ...i, updated_at: new Date().toISOString() } : i));
     },
     queue_history: none,
+    nest_item: (a) => setLead(s, a.id, a.lead as number),
+    unnest_item: (a) => setLead(s, a.id, null),
     list_archived_queue: none,
     get_project_settings: () => ({ instructions: "" }),
     get_plugins: () => settings.plugins,
@@ -230,6 +232,11 @@ function answers(s: Scenario): Record<string, Answer> {
     ...slackAnswers(s.name === "busy-queue"),
     ...sharedAnswers(s.shared),
   };
+}
+
+// Nests item `id` under `lead`, or under nothing when null.
+function setLead(s: Scenario, id: unknown, lead: number | null) {
+  s.items = s.items.map((i) => (i.id === id ? { ...i, lead_id: lead } : i));
 }
 
 // The handler for mockIPC: the scenario's answer to `cmd`, or a rejection when the scenario is offline.

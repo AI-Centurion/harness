@@ -319,6 +319,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("leave_checks", Write),
     ("merge_pull_request", Write),
     ("move_queue_item", Write),
+    ("nest_item", Write),
+    ("unnest_item", Write),
     ("move_queue_item_to_project", Write),
     ("open_clarify", Write),
     ("open_in_terminal", Write),
