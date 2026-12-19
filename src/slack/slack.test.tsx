@@ -6,6 +6,7 @@ import { SLACK_THREADS, slackAnswers } from "../mock/slack";
 import { CHATS, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shared";
 import { AGENT_LINK_EVENT } from "../util";
 import { SlackRow } from "./SlackRow";
+import { SlackView } from "./SlackView";
 import { useSlackThreads } from "./useSlackThreads";
 
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
@@ -56,15 +57,45 @@ test("a message with only an image shows the image and no empty text", async () 
   expect(line.querySelector(".chat-name")?.textContent).toBe("bob");
 });
 
-test("the messages scroll to the newest, and Open in Slack goes to the browser whatever the link looks like", () => {
-  const scrollTo = vi.fn();
-  HTMLElement.prototype.scrollTo = scrollTo;
+test("the messages stay at the newest unless the user scrolled up, and each thread keeps where the user left it", () => {
+  // A list 200px high holding 1000px of messages, whose scroll position jsdom does not keep on its own.
+  const tops = new WeakMap<Element, number>();
+  const proto = HTMLOListElement.prototype;
+  Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => 1000 });
+  Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 200 });
+  Object.defineProperty(proto, "scrollTop", { configurable: true, get() { return tops.get(this) ?? 0; }, set(v: number) { tops.set(this, v); } });
+  const thread = { ...BILLING_THREAD, id: 901 };
+  const other = { ...ANN_DM, id: 902 };
+  const list = () => document.querySelector<HTMLOListElement>(".slack-messages")!;
+  const userScrollsTo = (top: number) => {
+    fireEvent.wheel(list());
+    list().scrollTop = top;
+    fireEvent.scroll(list());
+  };
+  const { rerender, unmount } = render(<SlackView thread={thread} messages={[MESSAGES[0]]} />);
+  expect(list().scrollTop).toBe(1000);
+  userScrollsTo(300);
+  rerender(<SlackView thread={other} messages={[MESSAGES[0]]} />);
+  expect(list().scrollTop).toBe(1000);
+  rerender(<SlackView thread={thread} messages={[MESSAGES[0]]} />);
+  expect(list().scrollTop).toBe(300);
+  rerender(<SlackView thread={thread} messages={[MESSAGES[0], { ...MESSAGES[1], files: [] }]} />);
+  expect(list().scrollTop).toBe(300);
+  unmount();
+  render(<SlackView thread={thread} messages={[MESSAGES[0]]} />);
+  expect(list().scrollTop).toBe(300);
+  // Back within a few pixels of the end: it follows the newest again, also when an image makes the list taller.
+  userScrollsTo(790);
+  list().scrollTop = 500;
+  fireEvent.load(list().querySelector("li")!);
+  expect(list().scrollTop).toBe(1000);
+  for (const key of ["scrollHeight", "clientHeight", "scrollTop"]) delete (proto as unknown as Record<string, unknown>)[key];
+});
+
+test("Open in Slack goes to the browser whatever the link looks like", () => {
   backend({});
   const thread = { ...BILLING_THREAD, permalink: "https://harness.invalid/queue/7" };
   chat(stub({ slack: slackState({ current: thread, messages: [MESSAGES[0]] }) }));
-  const list = document.querySelector(".slack-messages")!;
-  expect(scrollTo).toHaveBeenCalledWith(0, list.scrollHeight);
-  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
   fireEvent.click(screen.getByRole("link", { name: "Open in Slack" }));
   expect(calls("open_url")).toEqual([{ url: "https://harness.invalid/queue/7" }]);
 });
