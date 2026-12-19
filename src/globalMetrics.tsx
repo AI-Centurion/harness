@@ -51,19 +51,19 @@ export function GlobalMetricsPane({ projects, onClose }: { projects: Project[]; 
           {error}
         </p>
       )}
-      {m && <CopyNotices m={m} />}
-      {m && <DayCharts days={m.days} />}
+      {m && <CopyNotices metrics={m} />}
+      {m && <WorkCharts days={m.days} />}
     </section>
   );
 }
 
 // What the background copy of merged pull requests from GitHub is doing: the repositories still on their first copy,
 // and those whose last copy failed.
-function CopyNotices({ m }: { m: GlobalMetrics }) {
+function CopyNotices({ metrics }: { metrics: GlobalMetrics }) {
   return (
     <>
-      {m.importing.length > 0 && <p className="muted">Copying the last year of merged pull requests from GitHub for {m.importing.join(", ")}.</p>}
-      {m.unread.length > 0 && <p className="muted">The last copy of merged pull requests from GitHub failed for {m.unread.join("; ")}.</p>}
+      {metrics.importing.length > 0 && <p className="muted">Copying the last year of merged pull requests from GitHub for {metrics.importing.join(", ")}.</p>}
+      {metrics.unread.length > 0 && <p className="muted">The last copy of merged pull requests from GitHub failed for {metrics.unread.join("; ")}.</p>}
     </>
   );
 }
@@ -71,7 +71,7 @@ function CopyNotices({ m }: { m: GlobalMetrics }) {
 const none = <p className="muted">None recorded.</p>;
 
 // The four charts of `days`: three of bars and the prompt size lines, each saying none when no day has any.
-function DayCharts({ days }: { days: GlobalDay[] }) {
+function WorkCharts({ days }: { days: GlobalDay[] }) {
   const bars = (title: string, value: (d: GlobalDay) => number, series: number) => (
     <div className="metrics-card wide">
       <h3>{title}</h3>
