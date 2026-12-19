@@ -391,6 +391,8 @@ fn main() {
             commands::queue::add_queue_note,
             commands::queue::queue_image,
             commands::queue::move_queue_item,
+            commands::queue::nest_item,
+            commands::queue::unnest_item,
             commands::queue::set_queue_item_paused,
             commands::queue::start_queue_item,
             commands::queue::set_queue_item

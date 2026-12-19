@@ -2,14 +2,22 @@ import { type PointerEvent } from "react";
 import { type QueueCall, type QueueItem } from "../util";
 import { type QueueDrag } from "./rowClasses";
 
-// A row of Todo under the pointer puts the item before it; the rest of a section, at its bottom.
+// A row of Todo under the pointer puts the item before it, or, in the middle half of a row another ticket may be nested
+// under, nests it there; the rest of a section, at its bottom.
 function dropAt(x: number, y: number, id: number): QueueDrag {
   const el = document.elementFromPoint(x, y);
   const li = el?.closest<HTMLElement>("li.queue-item[data-to]");
-  if (li) return { id, before: Number(li.dataset.id), to: li.dataset.to! };
+  if (li) {
+    const at = Number(li.dataset.id);
+    if (li.dataset.lead && at !== id && inMiddle(li.getBoundingClientRect(), y)) return { id, before: null, to: li.dataset.to!, nest: at };
+    return { id, before: at, to: li.dataset.to! };
+  }
   const sec = el?.closest<HTMLElement>(".queue-section[data-to]");
   return { id, before: null, to: sec ? sec.dataset.to! : "" };
 }
+
+// Whether `y` is in the middle half of box `r`.
+const inMiddle = (r: DOMRect, y: number) => y > r.top + r.height / 4 && y < r.bottom - r.height / 4;
 
 // How far to scroll a pane with box `r` in one frame for a pointer at `y`: down near its bottom edge, up near its top,
 // faster the nearer.
@@ -50,13 +58,16 @@ export function pressedRow(e: PointerEvent) {
 // The drag starts once the pointer has gone 5 px from the press.
 const pastSlop = (e: PointerEvent, start: { x: number; y: number }) => Math.abs(e.clientX - start.x) >= 5 || Math.abs(e.clientY - start.y) >= 5;
 
-// What a drop does. A failed item has no brief to start: dropping it on In progress does nothing. Dropping into Overnight
-// marks the item overnight; dropping it from there into Todo unmarks it.
-export function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
+// What a drop does. Dropping on the middle of a row nests the item under it. A failed item has no brief to start:
+// dropping it on In progress does nothing. Dropping into Overnight marks the item overnight; dropping it from there into
+// Todo unmarks it. A nested item dropped anywhere else leaves its bundle first.
+export async function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
   const item = items.find((i) => i.id === drag.id);
-  if (drag.to === "working") {
-    if (item?.state !== "failed") call("start_queue_item", { id: drag.id });
-  } else if (drag.to) placeItem(drag, !!item?.overnight, call);
+  if (drag.nest !== undefined) return void call("nest_item", { id: drag.id, lead: drag.nest });
+  if (!drag.to || drag.before === drag.id || (drag.to === "working" && item?.state === "failed")) return;
+  if (item?.lead_id != null && !(await call("unnest_item", { id: drag.id }))) return;
+  if (drag.to === "working") call("start_queue_item", { id: drag.id });
+  else placeItem(drag, !!item?.overnight, call);
 }
 
 // A drop into Todo or Overnight: marks or unmarks the item overnight as it changes section, then moves it. The move
@@ -65,7 +76,7 @@ export function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
 async function placeItem(drag: QueueDrag, wasOvernight: boolean, call: QueueCall) {
   const overnight = drag.to === "overnight";
   if (overnight !== wasOvernight && !(await call("set_queue_item_overnight", { id: drag.id, on: overnight }))) return;
-  if (drag.before !== drag.id) call("move_queue_item", { id: drag.id, before: drag.before });
+  call("move_queue_item", { id: drag.id, before: drag.before });
 }
 
 // A pointer move: starts the drag once past the slop, then follows the pointer with the drop and the edge scrolling.

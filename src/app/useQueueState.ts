@@ -66,6 +66,8 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
   set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),
   rename_queue_item: (a) => setItem(a.id, { description: a.name as string }),
+  nest_item: (a) => setItem(a.id, { lead_id: a.lead as number }),
+  unnest_item: (a) => setItem(a.id, { lead_id: null }),
   move_queue_item: (a) => (data) => ({ ...data, queue: moveBefore(data.queue, a.id, a.before) }),
   move_queue_item_to_project: (a) => (data) => ({ ...setItem(a.id, { project_id: a.project as string })(data), queue: removeItem(a.id)(data).queue }),
   set_queue_paused: (a) => (data) => ({ ...data, paused: a.on as boolean }),

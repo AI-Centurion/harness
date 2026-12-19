@@ -3,8 +3,9 @@ import { DOT_LABELS } from "./Dot";
 import { CATEGORY_LABEL, QUEUE_LABEL } from "./labels";
 import { asksUser, isUnreadItem } from "./ItemOrbs";
 
-// The item being dragged and where it would land: before the row `before`, or at the bottom of section `to`.
-export type QueueDrag = { id: number; before: number | null; to: string };
+// The item being dragged and where it would land: before the row `before`, or at the bottom of section `to`; or nested
+// under the row `nest`.
+export type QueueDrag = { id: number; before: number | null; to: string; nest?: number };
 
 function pauseClass(item: QueueItem) {
   return item.paused ? "paused" : "";
@@ -12,11 +13,12 @@ function pauseClass(item: QueueItem) {
 
 function dragClass(id: number, drag: QueueDrag | null) {
   if (drag?.id === id) return "dragging";
+  if (drag?.nest === id) return "nest-drop";
   return drag?.before === id ? "drop" : "";
 }
 
-export function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | null, open: number | null, orb: boolean) {
-  return [orb && "has-orb", "queue-item", item.state, item.model === "fable" && "fable", pauseClass(item), movable && "movable", dragClass(item.id, drag), open === item.id && "open"].filter(Boolean).join(" ");
+export function rowClass(item: QueueItem, movable: boolean, drag: QueueDrag | null, open: number | null, orb: boolean, nested = false) {
+  return [orb && "has-orb", "queue-item", nested && "nested", item.state, item.model === "fable" && "fable", pauseClass(item), movable && "movable", dragClass(item.id, drag), open === item.id && "open"].filter(Boolean).join(" ");
 }
 
 export function tileTitle(item: QueueItem, unread: Set<string>) {
