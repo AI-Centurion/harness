@@ -78,6 +78,8 @@ const settings = {
   agent_mode: "terminal",
   automatic: true,
   trim_prompts: true,
+  // On with `?work`, as in /mock.html?scenario=busy-queue&work.
+  work_view: new URLSearchParams(location.search).has("work"),
   default_rules: "",
   production_rules: "",
   personas: { personas: [], newer: {} },
@@ -167,6 +169,7 @@ function answers(s: Scenario): Record<string, Answer> {
     save_collapsed_groups: nothing,
     pr_verdicts: none,
     get_settings: () => settings,
+    set_work_view: (a) => void (settings.work_view = a.on as boolean),
     get_project_state: () => ({}),
     get_seen: nothing,
     get_collapsed_groups: nothing,

@@ -9,6 +9,7 @@ import { PERMISSION_MODES, type Plugins, type Settings } from "./types";
 import { SettingsForm } from "./SettingsForm";
 import { clampTrees, WorkingTrees } from "./WorkingTrees";
 import { OvernightSetting } from "./OvernightSetting";
+import { WorkViewSwitch } from "./WorkViewSwitch";
 import { type SettingsTab, SettingsTabs } from "./SettingsTabs";
 import { Personas } from "./Personas";
 import { SlackSettings } from "./SlackSettings";
@@ -160,6 +161,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               </label>
             </div>
             <p className="muted">Lists System, where the triager, judge, context mapper, Slack and feature-request agents run.</p>
+            <WorkViewSwitch settings={settings} setSettings={setSettings} />
             {!isRemote && (
               <>
                 <div className="settings-row">

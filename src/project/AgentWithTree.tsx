@@ -14,7 +14,7 @@ export type AgentRowProps = {
   onRenameWorker?: RenameWorker;
   holdsTree: (path: string | null) => boolean;
   trees: FileTrees;
-  // In the WORK mockup the tree's row has the tree icon and a trash button.
+  // In the Work group the tree's row has the tree icon and a trash button.
   inWork?: boolean;
 };
 

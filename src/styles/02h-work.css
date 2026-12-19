@@ -1,4 +1,4 @@
-/* The WORK group mockup (src/project/WorkGroup.tsx). A pull request row's trash button sits at the row's right edge,
+/* The Work group (src/project/WorkGroup.tsx). A pull request row's trash button sits at the row's right edge,
    over the end of the row's button, which leaves room for it. */
 li.removable {
   position: relative;

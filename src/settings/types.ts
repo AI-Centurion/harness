@@ -39,6 +39,8 @@ export type Settings = {
   automatic: boolean;
   // Saved at once by set_trim_prompts, not with Save.
   trim_prompts: boolean;
+  // Saved at once by set_work_view, not with Save.
+  work_view: boolean;
   default_rules: string;
   production_rules: string;
   personas: PersonaStore;
