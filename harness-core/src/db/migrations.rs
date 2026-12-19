@@ -435,6 +435,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // A project kept out of every list the user picks a project from (db/projects.rs `visible_projects`): the one
     // Slack project every Slack thread's Claude starts in (`slack_project`). 0 for every project made before.
     "ALTER TABLE projects ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;",
+    // The proxy now records only a conversation's first Messages request (one message). The rows before held every
+    // turn and do not say how many messages each had, so their first messages cannot be picked out: drop them all.
+    "DELETE FROM prompt_sizes;",
     // A direct or group message's tab shows its whole conversation, so its replies go there (db/slack.rs
     // `fixed_reply_to`); the triager had sent some into a thread under the tab's first message, where nobody saw them.
     // An open tab of a direct message that already has an older open one keeps its thread, as it does not follow the
