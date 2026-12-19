@@ -18,7 +18,7 @@ export function SlackRow({ threads, current, filtered, openItem, onOpen, onAgent
     <nav className="slack-row" aria-label="Slack">
       <h3 className="slack-row-title">
         <button aria-current={picked.agent_item !== null && picked.agent_item === openItem} onClick={openClaudeOrTab}>
-          <SlackIcon /> {filtered ? "Slack filtered by chat context" : "Slack"}
+          <SlackIcon /> {filtered ? "Slack filtered by chat context" : "Slack view"}
         </button>
       </h3>
     </nav>

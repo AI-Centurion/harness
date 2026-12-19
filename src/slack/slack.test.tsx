@@ -118,7 +118,7 @@ test("the sidebar's Slack row is only its heading, which opens the tab while the
   const row = screen.getByRole("navigation", { name: "Slack" });
   expect(within(row).getAllByRole("button")).toHaveLength(1);
   expect(within(row).queryByText("ann")).toBeNull();
-  fireEvent.click(within(row).getByRole("button", { name: "Slack" }));
+  fireEvent.click(within(row).getByRole("button", { name: "Slack view" }));
   expect(open).toHaveBeenCalledWith(ANN_DM.id);
   expect(agent).not.toHaveBeenCalled();
   rerender(slackRow({ threads: [], current: null, onOpen: open }));
