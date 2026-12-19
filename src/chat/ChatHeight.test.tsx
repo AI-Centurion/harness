@@ -59,3 +59,12 @@ test("dragging the top edge sets the chat's height, and ending the drag keeps it
   fireEvent.lostPointerCapture(handle, { pointerId: 1 });
   expect(localStorage.getItem("chatHeight")).toBe("300");
 });
+
+test("a minimised chat's heading shows a red dot while a Slack conversation's Claude waits, and an open one shows none", () => {
+  const slack = { ...stub().slack, waiting: new Set([3]), anyWaiting: true };
+  const folded = chat(stub({ slack, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
+  expect(button("Collaborate, Claude waiting").querySelector(".chat-tab-dot.claude-waiting")).not.toBeNull();
+  folded.unmount();
+  chat(stub({ slack }));
+  expect(button("Collaborate").querySelector(".chat-tab-dot")).toBeNull();
+});

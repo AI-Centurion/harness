@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { ChatButton, chatShownIn, rememberChatShown, type ChatInfo } from "../chat";
+import { collaborateLabel } from "./ChatButton";
 import { button } from "./chat.helpers";
 
 test("the chat button shows the orange count of unread conversations, and none at zero", () => {
@@ -39,4 +40,10 @@ test("what a chat showed is kept per chat, the records of chats gone are dropped
   expect(() => rememberChatShown(1, { project: "p1", view: null, brief: null, showBrief: false }, chats)).not.toThrow();
   setItem.mockRestore();
   localStorage.clear();
+});
+
+test("the Collaborate label names the unread conversations and a waiting Claude", () => {
+  expect(collaborateLabel(0)).toBe("Collaborate");
+  expect(collaborateLabel(0, true)).toBe("Collaborate, Claude waiting");
+  expect(collaborateLabel(2, true)).toBe("Collaborate, 2 unread conversations, Claude waiting");
 });
