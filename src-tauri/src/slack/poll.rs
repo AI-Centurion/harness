@@ -55,12 +55,13 @@ fn once(app: &AppHandle) -> Result<(), String> {
     triage::pending(app, &token)
 }
 
+/// The signed-in user `id` with the user groups they are in.
 fn me(token: &str, id: String) -> Result<Me, String> {
     Ok(Me { groups: people::groups(token, &id)?, id })
 }
 
 /// Saves what `thread` gained since its newest saved message now rather than at the next poll, so a reply the user just
-/// posted shows at once. The poll that follows finds it saved and adds it again nowhere.
+/// posted shows at once. Messages are saved once per (thread, ts), so the next poll does not add the reply again.
 pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), String> {
     let Some(workspace) = with_db(db, store::status)?.workspace else { return Ok(()) };
     catch_up(db, token, &me(token, workspace.user_id)?, thread)

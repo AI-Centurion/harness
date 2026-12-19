@@ -3,7 +3,8 @@
 // at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
 // its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
 // signing in again; until then Send to Slack and the reply box fail as the Mac would. After it, Send to Slack answers
-// after a second and the reply box at once, its reply added to the conversation. The message images show from fixtures either way.
+// after a second and the reply box at once, adding the reply to its conversation. The message images show from fixtures
+// either way.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
