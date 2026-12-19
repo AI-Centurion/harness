@@ -51,6 +51,12 @@ pub(crate) fn set_queue_item_paused(db: State<Db>, id: i64, on: bool) -> Result<
     Ok(())
 }
 
+/// Turns automerge on or off for an item: on, its pull request merges once its checks pass and its worker has finished.
+#[tauri::command]
+pub(crate) async fn set_automerge(db: State<'_, Db>, id: i64, on: bool) -> Result<(), String> {
+    with_db(&db, |c| db::set_automerge(c, id, on))
+}
+
 /// Changes an item's `model` (one of tmux::MODELS), `size` (one of queue::SIZES) or `persona` (a persona's name, or empty for none).
 #[tauri::command(async)]
 pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: String) -> Result<(), String> {

@@ -1,0 +1,66 @@
+//! The Automerge question every triaged item puts to the user, and reading their answer back from the item's text.
+
+use super::*;
+use sessions::{Ask, Choice};
+
+/// The header of the Automerge question, and the start of the line in an item's text that answers it.
+pub(super) const AUTOMERGE: &str = "Automerge";
+const WAIT: &str = "Wait for review";
+const RECOMMENDED: &str = " (Recommended)";
+
+/// The user's answer to the Automerge question in item text `text`: its last `Automerge: …` line, which the clarify
+/// conversation writes. True for yes, on or automerge; false for no, off or wait; None when the text has no answer.
+pub(super) fn automerge_answer(text: &str) -> Option<bool> {
+    text.lines().rev().find_map(|line| {
+        // Markdown around it, like `- **Automerge:** yes.`, does not count.
+        let bare = |s: &str| s.trim_matches(|c: char| c.is_whitespace() || "*_-.".contains(c)).to_ascii_lowercase();
+        let (key, value) = line.split_once(':')?;
+        if bare(key) != AUTOMERGE.to_ascii_lowercase() {
+            return None;
+        }
+        let value = bare(value);
+        match () {
+            _ if ["yes", "on", "true", "automerge"].iter().any(|w| value.starts_with(w)) => Some(true),
+            _ if ["no", "off", "false", "wait"].iter().any(|w| value.starts_with(w)) => Some(false),
+            _ => None,
+        }
+    })
+}
+
+/// The Automerge question, its recommended option first: Automerge when `recommend`, else Wait for review, described by
+/// the triager's `reason`.
+pub(super) fn automerge_question(recommend: bool, reason: &str) -> Ask {
+    let choice = |label: &str, plain: &str, recommended: bool| Choice {
+        label: if recommended { format!("{label}{RECOMMENDED}") } else { label.to_string() },
+        description: if recommended && !reason.is_empty() { reason.to_string() } else { plain.to_string() },
+    };
+    let merge = choice(AUTOMERGE, "Harness merges the pull request once its checks pass and its worker has finished.", recommend);
+    let wait = choice(WAIT, "The pull request waits for you to review and merge it.", !recommend);
+    Ask {
+        question: "Should this item's pull request merge by itself once its checks pass and its worker has finished?".into(),
+        header: AUTOMERGE.into(),
+        options: if recommend { vec![merge, wait] } else { vec![wait, merge] },
+        multi_select: false,
+    }
+}
+
+/// Whether `ask` is the Automerge question.
+fn is_automerge(ask: &Ask) -> bool {
+    ask.header.trim().eq_ignore_ascii_case(AUTOMERGE)
+}
+
+/// The brief's `automerge` and clarify questions once the user's say is in: their answer in `text` sets automerge and
+/// drops any Automerge question; with no answer, the triager's `automerge` is only a recommendation, and the Automerge
+/// question is asked (`automerge_question`) unless the triager already asked it. `asks`: false for an item whose pull
+/// requests wait for the user whatever the answer (`no_automerge`), which asks nothing and never merges by itself.
+pub(super) fn settle_automerge(text: &str, asks: bool, automerge: bool, reason: &str, mut clarify: Vec<Ask>) -> (bool, Vec<Ask>) {
+    let answer = if asks { automerge_answer(text) } else { Some(false) };
+    if let Some(on) = answer {
+        clarify.retain(|a| !is_automerge(a));
+        return (on, clarify);
+    }
+    if !clarify.iter().any(is_automerge) {
+        clarify.push(automerge_question(automerge, reason));
+    }
+    (false, clarify)
+}

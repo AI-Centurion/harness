@@ -26,6 +26,10 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
     // Under a new name and renamed only once the row takes it, so a dropped run never replaces a kept brief.
     let tmp = dir.join(format!("{id}-{triager_session_id}.md"));
     std::fs::write(&tmp, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
+    // The user decides whether it merges by itself: until their answer is in its text, the item asks them.
+    let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
+    let (automerge, clarify) =
+        settle_automerge(&item.text, !item.no_automerge, b["automerge"].as_bool().unwrap_or(false), &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
     let brief = db::Brief {
         name: &text("name"),
         description: &text("description"),
@@ -34,9 +38,9 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
         model_reason: &text("model_reason"),
         size: &text("size"),
         category: &text("category"),
-        automerge: b["automerge"].as_bool().unwrap_or(false),
+        automerge,
         automerge_reason: &text("automerge_reason"),
-        clarify: &sessions::Ask::list(&b["clarify"]),
+        clarify: &clarify,
     };
     let db = app.state::<Db>();
     let kept = with_db(&db, |c| {

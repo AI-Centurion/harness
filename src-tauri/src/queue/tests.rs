@@ -24,6 +24,7 @@ mod quality_items;
 mod repo_copies;
 mod report;
 mod pr_outcome;
+mod automerge_ask;
 mod blocked;
 mod conversations;
 mod delivery;

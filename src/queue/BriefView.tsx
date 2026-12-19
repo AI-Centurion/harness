@@ -14,6 +14,7 @@ import { BriefNotices } from "./BriefNotices";
 import { AskedFor } from "./AskedFor";
 import { ItemReports } from "./ItemReports";
 import { BriefText } from "./BriefText";
+import { AutomergeToggle } from "./AutomergeFlame";
 import { inNextOrOvernight } from "./queueSections";
 
 // An item in the middle pane: Request changes, Archive and Delete, then what the user wrote, then the brief.
@@ -48,7 +49,10 @@ export function BriefView({
   useShowPane({ kind: "brief", key: String(item.id), name: itemTitle(item), pane: null });
   return (
     <div className="brief">
-      <h2>{itemTitle(item)}</h2>
+      <h2>
+        <AutomergeToggle item={item} call={call} busy={!!running} />
+        {itemTitle(item)}
+      </h2>
       <BriefStateLine item={item} />
       {hasMenus(item) && <ItemBadges item={item} personas={personas} call={call} busy={!!running} />}
       <BriefNotices item={item} onPr={onPr} />

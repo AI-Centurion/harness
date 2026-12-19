@@ -358,6 +358,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_queue_item", Write),
     ("set_queue_item_overnight", Write),
     ("set_queue_item_paused", Write),
+    ("set_automerge", Write),
     ("set_queue_paused", Write),
     ("set_queue_working_limit", Write),
     ("set_trim_prompts", Write),

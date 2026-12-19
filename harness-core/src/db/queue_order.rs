@@ -33,6 +33,12 @@ pub fn set_queue_paused(conn: &Connection, id: i64, on: bool) -> Result<(), Stri
     conn.execute(&format!("UPDATE queue_items SET paused = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, on]).map(|_| ()).map_err(err)
 }
 
+/// Turns item `id`'s automerge on or off: on, Harness merges its pull request once the checks pass and its worker has
+/// finished (src-tauri pr_events.rs `merges_itself`).
+pub fn set_automerge(conn: &Connection, id: i64, on: bool) -> Result<(), String> {
+    conn.execute(&format!("UPDATE queue_items SET automerge = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, on]).map(|_| ()).map_err(err)
+}
+
 pub fn set_queue_overnight(conn: &Connection, id: i64, on: bool) -> Result<(), String> {
     conn.execute(&format!("UPDATE queue_items SET overnight = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, on]).map(|_| ()).map_err(err)
 }

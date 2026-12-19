@@ -2,30 +2,31 @@
 
 use super::*;
 
-/// Merges open code-quality pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has
-/// none); a conflict goes to the front of the queue instead (`add_finishing` adds one item per pull request).
-pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value) -> Result<(), String> {
+/// Merges open pull request `number` in `folder`, as `gh` gives it in `pr`, once its checks pass (or it has none), it is
+/// no draft and its item's worker has `finished`; a conflict goes to the front of the queue instead (`add_finishing` adds
+/// one item per pull request).
+pub(super) fn merge_when_ready(app: &AppHandle, folder: &str, number: i64, pr: &Value, finished: bool) -> Result<(), String> {
     let s = |k: &str| pr[k].as_str().unwrap_or_default();
     if pr["mergeable"] == "CONFLICTING" {
         add_finishing(app, folder, "conflict", number, s("title"), s("headRefName"), "", false)?;
-    } else if matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
-        merge_quality_pr(app, folder, number, s("headRefOid"));
+    } else if finished && pr["isDraft"] != true && matches!(pr_checks(pr)["state"].as_str(), Some("passed" | "none")) {
+        merge_ready_pr(app, folder, number, s("headRefOid"));
     }
     Ok(())
 }
 
-/// Merges code-quality pull request `number` in `folder` at `head`, as the Merge button does: its saved view goes, and the open
+/// Merges pull request `number` in `folder` at `head`, as the Merge button does: its saved view goes, and the open
 /// pull requests the merge leaves conflicting each get a conflict item. A failure is logged; the next poll tries again.
-pub(super) fn merge_quality_pr(app: &AppHandle, folder: &str, number: i64, head: &str) {
+pub(super) fn merge_ready_pr(app: &AppHandle, folder: &str, number: i64, head: &str) {
     let merged = match crate::git::merge_pull_request(Path::new(folder), number as u32, head) {
         Ok(r) => r,
-        Err(e) => return eprintln!("queue: code-quality pull request #{number}: could not merge: {e}"),
+        Err(e) => return eprintln!("queue: pull request #{number}: could not merge: {e}"),
     };
     if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, folder, number)) {
         eprintln!("queue: pull request #{number}: could not delete its saved view: {e}");
     }
     if let Some(note) = merged["note"].as_str().filter(|n| !n.is_empty()) {
-        eprintln!("queue: code-quality pull request #{number} merged: {note}");
+        eprintln!("queue: pull request #{number} merged: {note}");
     }
     for c in merged["conflicts"].as_array().into_iter().flatten() {
         let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };

@@ -21,20 +21,27 @@ pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, p
     Ok(())
 }
 
-/// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request of a code-quality
-/// item (its Code quality menu's), its merge into the branch it cleans once its checks pass (`merge_when_ready`), after which
-/// the next poll sees it merged and archives the item.
+/// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request that merges by itself
+/// (`merges_itself`), its merge once its checks pass and its worker has finished (`merge_when_ready`, `worker_finished`),
+/// after which the next poll sees it merged and archives the item.
 pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value) -> Result<(), String> {
     if merges_itself(item, pr) {
-        merge_when_ready(app, folder, number, pr)?;
+        let finished = worker_finished(&with_db(&app.state::<Db>(), |c| Ok(agent_of(c, item.clone())))?);
+        merge_when_ready(app, folder, number, pr, finished)?;
     }
     Ok(())
 }
 
-/// Whether `pr` is the open pull request of code-quality item `item`, which Harness merges once its checks pass, unless the
-/// item's pull requests wait for the user (`no_automerge`).
+/// Whether `pr` is the open pull request of an item Harness merges once its checks pass: one the user turned automerge
+/// on for, or a code-quality item, unless its pull requests wait for the user (`no_automerge`).
 pub(super) fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
-    is_code_quality(item.kind.as_deref()) && !item.no_automerge && pr["state"] == "OPEN"
+    ((is_code_quality(item.kind.as_deref()) && !item.no_automerge) || item.automerge) && pr["state"] == "OPEN"
+}
+
+/// Whether `agent`, the item that runs an item's worker (`agent_of`), has finished: its worker is closed, as it is once
+/// the checks passed and the item went to review, or the user ended it. A worker kept to fix failed checks still runs.
+pub(super) fn worker_finished(agent: &QueueItem) -> bool {
+    agent.worker_pane.is_none() && !matches!(agent.state.as_str(), "working" | "talking")
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and archives the item.
