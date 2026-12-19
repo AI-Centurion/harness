@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// The user dragged item `id` to Working: it ends its pause, goes to the top of its project's queue to run
+/// The user dragged item `id` to In progress: it ends its pause, goes to the top of its project's queue to run
 /// now, and starts as soon as a place is free.
 pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -24,7 +24,7 @@ pub fn start_now(app: &AppHandle, id: i64) -> Result<(), String> {
 pub fn force_start(app: &AppHandle, id: i64) {
     // Until it starts: one that waits for a working tree is tried again at each `step`, still free to grow the pool.
     FORCED.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
-    // Before it returns, so the queue's next load lists the item under Working.
+    // Before it returns, so the queue's next load lists the item under In progress.
     FORCE_STARTING.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     let app = app.clone();
     std::thread::spawn(move || {

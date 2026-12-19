@@ -29,7 +29,7 @@ function slowBackend(items: QueueItem[], cmd: string) {
   return { done, list: (next: QueueItem[]) => (listed = next) };
 }
 
-test("the Next heading shows the pandas of the limits the queue's load says are full", async () => {
+test("the Todo heading shows the pandas of the limits the queue's load says are full", async () => {
   slowBackend([item({ id: 95, project_id: "proj" })], "none");
   render(<Connected />);
   await settle();

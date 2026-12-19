@@ -8,7 +8,7 @@ import { WaitingMeta } from "./WaitingMeta";
 // stopped or failed, its triage failed, or a worker proposed it.
 const OVERNIGHT_WAITING: QueueItem["state"][] = ["stopped", "work_failed", "failed", "proposed"];
 
-// Whether an item's model, persona and size can be changed: it waits for a worker, in Next or in Overnight.
+// Whether an item's model, persona and size can be changed: it waits for a worker, in Todo or in Overnight.
 export const hasMenus = (item: QueueItem) =>
   item.state === "queued" || item.state === "hold" || (item.overnight && OVERNIGHT_WAITING.includes(item.state));
 

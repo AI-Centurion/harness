@@ -2,7 +2,7 @@ import { fireEvent } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { item, show, section, btn, pandas } from "./QueueColumn.helpers";
 
-test("the Next heading shows one sad panda for each full limit, with what is full as its hover text", () => {
+test("the Todo heading shows one sad panda for each full limit, with what is full as its hover text", () => {
   show({ items: [item({ waiting: "all 4 in use" })], full: { agents: [4, 4], wip: [2, 2], trees: [5, 4] } });
   expect(pandas()).toEqual([
     ["robot", "All 4 workers busy"],
@@ -17,7 +17,7 @@ test("the Next heading shows one sad panda for each full limit, with what is ful
   expect(document.querySelectorAll(".sad-panda")).toHaveLength(3);
 });
 
-test("the Next heading shows only the full limits' pandas, and none while every limit has room", () => {
+test("the Todo heading shows only the full limits' pandas, and none while every limit has room", () => {
   const { rerender } = show({ full: { agents: null, wip: null, trees: [4, 4] } });
   expect(pandas()).toEqual([["folder", "All 4 working trees in use"]]);
   rerender({ full: { agents: null, wip: null, trees: null } });
@@ -30,6 +30,6 @@ test("the Next heading shows only the full limits' pandas, and none while every 
 test("the pandas stay on Next's heading while Archive is open", () => {
   show({ full: { agents: [3, 3], wip: null, trees: null } });
   fireEvent.click(btn("Archive"));
-  expect(btn("Next")).toBeTruthy();
+  expect(btn("Todo")).toBeTruthy();
   expect(pandas()).toEqual([["robot", "All 3 workers busy"]]);
 });

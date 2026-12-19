@@ -34,7 +34,7 @@ type Metrics = {
 
 const timeLabels: [string, string][] = [
   ["queued", "Through the queue"],
-  ["working", "Working"],
+  ["working", "In progress"],
   ["total", "Total to complete"],
   ["agent", "Agent"],
   ["waiting", "Waiting for you"],

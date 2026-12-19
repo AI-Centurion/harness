@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 
-// Below this heading width, "Work in Progress Limit" and its select no longer fit on one line beside "Working".
+// Below this heading width, "Work in Progress Limit" and its select no longer fit on one line beside "In progress".
 export const WORKING_LIMIT_MIN_WIDTH = 300;
 
 // True while the element is narrower than `min` pixels. Stays false where there is no ResizeObserver.

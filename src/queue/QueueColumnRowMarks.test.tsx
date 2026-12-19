@@ -2,7 +2,7 @@ import { within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { item, show, li, section, pandas } from "./QueueColumn.helpers";
 
-test("the Next and Overnight headings show a panda while one of their items waits for memory, and no row does", () => {
+test("the Todo and Overnight headings show a panda while one of their items waits for memory, and no row does", () => {
   show({ items: [item({ id: 1, waiting: "Memory is short" }), item({ id: 2, waiting: "all 4 in use", overnight: true })] });
   const panda = section("next").querySelector("h3 svg.sad-panda")!;
   expect(panda.getAttribute("data-mark")).toBe("memory");
@@ -21,7 +21,7 @@ test("Overnight's heading shows the memory panda for its own items, and the full
   expect(overnight).toEqual(["memory"]);
 });
 
-test("the Next heading shows the memory panda after the full limits' pandas", () => {
+test("the Todo heading shows the memory panda after the full limits' pandas", () => {
   show({ items: [item({ waiting: "Memory is short" })], full: { agents: null, wip: null, trees: [4, 4] } });
   expect(pandas()).toEqual([
     ["folder", "All 4 working trees in use"],

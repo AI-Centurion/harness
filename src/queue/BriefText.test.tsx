@@ -112,7 +112,7 @@ test("shows the error as an alert", async () => {
 const ticket = () => screen.queryByRole("button", { name: /Plan/ });
 const box = () => screen.getByRole("textbox", { name: "Ticket" }) as HTMLTextAreaElement;
 
-test("clicking the ticket of an item in Next or Overnight opens it for editing", async () => {
+test("clicking the ticket of an item in Todo or Overnight opens it for editing", async () => {
   backend({ queue_brief: () => "## Plan\nDo it" });
   const { rerender } = await brief();
   fireEvent.click(ticket()!);

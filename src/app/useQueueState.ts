@@ -196,7 +196,7 @@ export function useQueueState({ wasOpen, savedBrief, dialog, settingsOpen, pairO
   const [queueAhead, setQueueAhead] = useState<Ahead | null>(null);
   const [loadedPaused, setLoadedPaused] = useState(false);
   const [loadedLimit, setLoadedLimit] = useState<[number, number] | null>(null);
-  // The limits that keep this project's queued items from starting, for the sad pandas on Next's heading.
+  // The limits that keep this project's queued items from starting, for the sad pandas on Todo's heading.
   const [queueFull, setQueueFull] = useState<FullLimits | null>(null);
   // What the queue shows: the last load, with the changes of the commands since then.
   const loaded = useMemo<QueueData>(() => ({ queue: loadedQueue, allQueue: loadedAll, paused: loadedPaused, limit: loadedLimit }), [loadedQueue, loadedAll, loadedPaused, loadedLimit]);

@@ -1,4 +1,4 @@
-/* The Working row's band spans the whole row, its select included. */
+/* The In progress row's band spans the whole row, its select included. */
 .queue-section-head.queue-heading-working {
   color: var(--ok);
   background: color-mix(in srgb, currentColor 20%, transparent);
@@ -13,7 +13,7 @@
   font-size: 12px;
 }
 
-/* Sized to fit inside the bar, so the Working bar is no taller than the others. */
+/* Sized to fit inside the bar, so the In progress bar is no taller than the others. */
 .queue-section-head select {
   box-sizing: border-box;
   height: calc(var(--queue-bar-h) - 4px);

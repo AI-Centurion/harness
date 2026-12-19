@@ -6,9 +6,9 @@ import { item, show, li, section, heading } from "./QueueColumn.helpers";
 
 test("an empty queue has Working, Next, Overnight and Archive, with only their headings", () => {
   show();
-  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Working", "Next", "Overnight", "Archive"]);
-  expect(heading("Working").className).toBe("queue-heading-working");
-  expect(heading("Next").className).toBe("queue-heading-unread");
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["In progress", "Todo", "Overnight", "Archive"]);
+  expect(heading("In progress").className).toBe("queue-heading-working");
+  expect(heading("Todo").className).toBe("queue-heading-unread");
   expect(heading("Overnight").className).toBe("queue-heading-unread");
   for (const to of ["working", "next", "overnight"]) {
     expect(section(to).querySelector("ol")).toBeNull();
@@ -29,7 +29,7 @@ test("puts each item in its section", () => {
     item({ id: 108, state: "failed" }),
   ];
   show({ items });
-  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Review", "Working", "Next", "Clarify", "Overnight", "Archive"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Review", "In progress", "Todo", "Clarify", "Overnight", "Archive"]);
   expect(heading("Review").className).toBe("queue-heading-review");
   expect(heading("Clarify").className).toBe("queue-heading-clarify");
   const ids = (el: Element) => [...el.querySelectorAll("li")].map((l) => Number(l.dataset.id));
@@ -46,7 +46,7 @@ test("puts each item in its section", () => {
   expect(li(106).dataset.to).toBe("overnight");
 });
 
-test("a queued item whose worker is starting is under Working, says Starting, and cannot be dragged", () => {
+test("a queued item whose worker is starting is under In progress, says Starting, and cannot be dragged", () => {
   show({ items: [item({ id: 201, state: "queued", starting: true }), item({ id: 202, state: "queued", overnight: true, starting: true }), item({ id: 203, state: "queued" })] });
   const ids = (el: Element) => [...el.querySelectorAll("li")].map((l) => Number(l.dataset.id));
   expect(ids(section("working"))).toEqual([201, 202]);
