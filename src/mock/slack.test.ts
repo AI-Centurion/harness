@@ -33,6 +33,7 @@ test("a conversation's projects are set on it alone, and bringing in Claude mark
   expect(slack.slack_threads().map((t) => [t.id, t.projects, t.agent_item])).toEqual([
     [1, SLACK_THREADS[0].projects, 117],
     [2, ["web"], null],
+    [3, SLACK_THREADS[2].projects, 300],
   ]);
 });
 
@@ -52,10 +53,10 @@ test("reading, ending and updating a conversation, and switching mentions, chang
   expect(slack.slack_status().mentions).toBe(false);
   expect(slack.slack_thread_messages({ id: 1 }).length).toBeGreaterThan(0);
   slack.read_slack_thread({ id: 1 });
-  expect(slack.slack_threads().map((t) => t.unread)).toEqual([0, SLACK_THREADS[1].unread]);
+  expect(slack.slack_threads().map((t) => t.unread)).toEqual([0, SLACK_THREADS[1].unread, SLACK_THREADS[2].unread]);
   const updated = slack.update_slack_claude({ id: 2 });
   expect([updated?.agent_item, updated?.seen_ts]).toEqual([null, expect.any(String)]);
   slack.end_slack_thread({ id: 1 });
-  expect(slack.slack_threads().map((t) => t.id)).toEqual([2]);
+  expect(slack.slack_threads().map((t) => t.id)).toEqual([2, 3]);
   expect(slack.slack_thread_messages({ id: 1 })).toEqual([]);
 });
