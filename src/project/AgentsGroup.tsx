@@ -5,7 +5,7 @@ import { Group } from "./Group";
 import { type AgentRowProps, AgentWithTree } from "./AgentWithTree";
 
 // The Agents group's dot: pulsing red while one is blocked, red while one asks, blue while one has something unread.
-const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
+export const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
   running.some((w) => w.agent_blocked)
     ? "blocked"
     : running.some((w) => w.agent_asking)
