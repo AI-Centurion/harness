@@ -19,7 +19,7 @@ fn readable_text_has_the_system_blocks_the_messages_and_the_tool_names() {
 #[test]
 fn the_diff_marks_cut_and_added_lines_keeps_some_context_and_breaks_between_hunks() {
     let old: String = (1..=20).map(|n| format!("{n}\n")).collect();
-    let new = old.replace("2\n", "two\n").replace("18\n", "");
+    let new = old.replacen("2\n", "two\n", 1).replace("18\n", "");
     let lines = diff_lines(&old, &new);
     assert_eq!(lines, [" 1", "-2", "+two", " 3", " 4", " 5", "…", " 15", " 16", " 17", "-18", " 19", " 20"]);
     assert!(diff_lines("same\n", "same\n").is_empty());
