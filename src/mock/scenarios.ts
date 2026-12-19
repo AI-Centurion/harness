@@ -93,6 +93,7 @@ const items: QueueItem[] = [
     ...working,
     agent_working: false,
     worker_pane: "%4",
+    worktree: "/Users/me/harness-harness/worktrees/wt-2",
   }),
   item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS }),
   item({ state: "triaging", text: "The queue column jumps when an item finishes", step: "Reading src/queue.tsx", description: null, category: null, size: null, model: null }),
@@ -166,6 +167,7 @@ const trees: Record<string, Repo["worktrees"]> = {
   [HARNESS]: [
     { path: HARNESS, branch: "main" },
     { path: "/Users/me/harness-harness/worktrees/wt-1", branch: "dark-mode-toggle" },
+    { path: "/Users/me/harness-harness/worktrees/wt-2", branch: "fix-sidebar-overflow" },
   ],
 };
 

@@ -7,6 +7,8 @@ import { scenarioFrom } from "./scenarios";
 
 const scenario = scenarioFrom(location.search);
 mockIPC(mockBackEnd(scenario), { shouldMockEvents: true });
+// The Mac app sets this on a Mac that can dictate (src-tauri/src/dictation.rs); here it shows the microphone buttons.
+window.__HARNESS_DICTATION__ = true;
 // The scenario's project opens selected, as one picked in an earlier run would.
 localStorage.setItem("selection", JSON.stringify({ project: scenario.selected, view: scenario.selected && { session: "project" } }));
 await import("../main");

@@ -1,0 +1,51 @@
+/* The WORK group mockup (src/project/WorkGroup.tsx). A pull request row's trash button sits at the row's right edge,
+   over the end of the row's button, which leaves room for it. */
+li.removable {
+  position: relative;
+}
+
+li.removable > .item.pr {
+  padding-right: 34px;
+}
+
+li.removable > .remove {
+  position: absolute;
+  top: 0;
+  right: 15px;
+  padding: 0 4px;
+  color: var(--muted);
+}
+
+li.removable > .remove .icon {
+  padding: 0;
+}
+
+/* Every trash button in WORK sits at the row's right edge, so they line up down the group. */
+.work .agent-row .remove,
+.work .item.tree .remove {
+  margin-left: auto;
+}
+
+.work .item.tree {
+  padding-right: 15px;
+}
+
+/* A tree under its agent: its icon leads, and its name starts where the agent's name does, past its number and marks
+   (the icon's 12px and the row's 6px gap in from the padding). */
+.work .item.nested-tree {
+  padding-left: 48px;
+}
+
+.work .pr-agents .item.nested-tree {
+  padding-left: calc(62px + var(--depth) * 14px);
+}
+
+.work .item.nested-tree > .icon:first-child {
+  margin-left: 0;
+  padding-left: 0;
+}
+
+/* A gap between the pull requests and the workers and conversations with no pull request, when both are listed. */
+.work > ul + .work-unlinked:not(:empty) {
+  margin-top: 12px;
+}

@@ -194,6 +194,9 @@ function answers(s: Scenario): Record<string, Answer> {
     write_terminal: nothing,
     resize_terminal: nothing,
     close_terminal: nothing,
+    // No microphone here: a session starts and never hears anything.
+    dictation_start: nothing,
+    dictation_finish: nothing,
     queue_brief: (a) => briefs.get(a.id) ?? s.items.find((i) => i.id === a.id)?.text ?? "",
     // Kept, and the item marked changed so its brief is read again; it stays in its state, as no triager runs here.
     edit_queue_brief: (a) => {

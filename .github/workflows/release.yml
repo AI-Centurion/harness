@@ -26,8 +26,9 @@ jobs:
   build:
     # A push whose commit is already released skips every step after Version and ends in seconds.
     name: Build .dmg
-    # macos-15 is an Apple Silicon (arm64) image; named instead of macos-latest so the image only changes when we change it.
-    runs-on: macos-15
+    # macos-26 is an Apple Silicon (arm64) image; named instead of macos-latest so the image only changes when we change it.
+    # Its Xcode has the macOS 26 SDK, which dictation (src-tauri/swift/Dictation.swift) needs to compile.
+    runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
@@ -180,6 +181,8 @@ jobs:
           # Without the microphone entitlement the hardened runtime hands dictation silent audio.
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
           /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$RUNNER_TEMP/entitlements.plist" | grep -qx true
+          # Dictation's Swift code is linked into the app itself, so the microphone permission is the app's.
+          nm -gU "$app/Contents/MacOS/harness" | grep -q harness_dictation_start
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
           hdiutil detach /tmp/harness-dmg
 

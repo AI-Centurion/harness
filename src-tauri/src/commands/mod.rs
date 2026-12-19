@@ -1,3 +1,4 @@
+pub(crate) mod dictation;
 pub(crate) mod files;
 pub(crate) mod projects;
 pub(crate) mod prs;
