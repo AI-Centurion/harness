@@ -251,6 +251,12 @@ fn base_name(path: &str) -> &str {
 
 /// Runs the mapper in `context` on `message`, returning the (path, description) pairs it wrote.
 fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<Vec<(String, String)>, String> {
+    let title = format!("Map {}", base_name(context));
+    crate::system_runs::recorded(app, personas::MAPPER, &title, |session| ask_mapper(app, project, context, message, session))
+}
+
+/// Has the mapper answer `message` about `context`, as Claude Code session `session`.
+fn ask_mapper(app: &AppHandle, project: &str, context: &str, message: &str, session: &str) -> Result<Vec<(String, String)>, String> {
     let db = app.state::<Db>();
     let account = with_db(&db, |c| {
         let choice = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).and_then(|p| p.choice().map(String::from));
@@ -275,7 +281,7 @@ fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<V
     .to_string();
     let mut cmd = Command::new("claude");
     cmd.current_dir(context)
-        .args(["-p", "--no-session-persistence", "--model", model])
+        .args(["-p", "--session-id", session, "--model", model])
         .args(["--output-format", "json", "--json-schema", &schema])
         .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
         .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])

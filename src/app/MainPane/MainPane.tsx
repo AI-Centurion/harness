@@ -157,6 +157,8 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
     if (archivedItem) return <ArchivedItemView key={archivedItem.item.id} {...archivedItem} />;
     if (metricsShown && view?.global) return <GlobalMetricsPane projects={projects} onClose={closeMetrics} />;
     if (metricsShown && selected) return <MetricsPane key={selected.id} project={selected} onClose={closeMetrics} />;
+    // A helper run in System: that project has no folder, so this comes before the empty check.
+    if (view?.run !== undefined) return agentPage(<LogView key={`run-${view.run}`} sessionId={view.run} transcript={view.run} agent={{ name: view.label ?? "Helper run", working: false }} />);
     // Nothing in it: no folder and no session running.
     if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);
@@ -361,7 +363,7 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
             <SessionTerminal key={`assistant:${assistant}`} tmuxSession={assistant} shown={assistantShown && assistantTerminal && !setup} onLink={openTerminalLink} />
           )}
           {terminals.map((t) => (
-            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && !view?.metrics)} onLink={openTerminalLink} />
+            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.run === undefined && !view?.metrics)} onLink={openTerminalLink} />
           ))}
           {/* A queue worker or conversation runs in a tmux session of its own, which no row attaches. */}
           {paneTerminal && !terminals.includes(paneTerminal) && (

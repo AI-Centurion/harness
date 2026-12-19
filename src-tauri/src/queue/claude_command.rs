@@ -7,7 +7,7 @@ pub(super) const CUT_OFF: &str = "Your last turn was cut off: Harness stopped wh
 
 /// The `claude` command a worker or a conversation starts with, before its first message: its session, the agents
 /// file, the usage settings, the Harness tools for a conversation (`tools`), its rules, its persona (if it still exists;
-/// always CONVERSATION_PERSONA for a conversation, so one saved as `researcher` or `actor` resumes as it), its model
+/// for a conversation, `conversation_persona`, so one saved as `researcher` or `actor` resumes as chat), its model
 /// and the permission mode from Settings.
 pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Option<&str>, model: Option<&str>, tools: bool) -> Result<String, String> {
     let db = app.state::<Db>();
@@ -25,7 +25,8 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     });
     // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them. So are the user's
     // skills named as the harness plugin's, which `--plugin-dir` loads.
-    let runs_as = if tools { CONVERSATION_PERSONA } else { persona.unwrap_or_default() };
+    let persona = if tools { Some(conversation_persona(persona)) } else { persona };
+    let runs_as = persona.unwrap_or_default();
     let mut plugins = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?;
     settings["enabledPlugins"] = plugins["enabledPlugins"].take();
     settings["skillOverrides"] = plugins["skillOverrides"].take();
@@ -38,7 +39,6 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
         if tools { crate::tools::flags(app)? } else { String::new() },
         q(rules),
     );
-    let persona = if tools { Some(CONVERSATION_PERSONA) } else { persona };
     if let Some(p) = persona.filter(|p| !p.is_empty() && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p))) {
         command += &format!(" --agent {}", tmux::shell_quote(p));
     }

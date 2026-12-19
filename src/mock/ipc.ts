@@ -10,6 +10,7 @@ import { sharedAnswers } from "./shared";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
+import { systemAnswers } from "./system";
 import { fileAnswers } from "./files";
 
 type Args = Record<string, unknown>;
@@ -58,6 +59,7 @@ const settings = {
   auto_update: true,
   keep_awake: false,
   chimes: true,
+  show_system_project: false,
   overnight_enabled: true,
   overnight_threshold: 70,
   tailnet_sharing: true,
@@ -233,6 +235,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...slackAnswers(s.name === "busy-queue"),
+    ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };
 }

@@ -32,6 +32,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           autoUpdate: s.auto_update,
           keepAwake: s.keep_awake,
           chimes: s.chimes,
+          showSystemProject: s.show_system_project,
           overnightEnabled: s.overnight_enabled,
           overnightThreshold: s.overnight_threshold,
           tailnetSharing: s.tailnet_sharing,
@@ -147,6 +148,18 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 Play a sound when something needs you
               </label>
             </div>
+            <div className="settings-row">
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!settings}
+                  checked={settings?.show_system_project ?? false}
+                  onChange={(e) => settings && setSettings({ ...settings, show_system_project: e.target.checked })}
+                />{" "}
+                Show system project
+              </label>
+            </div>
+            <p className="muted">Lists System, where the triager, judge, context mapper, Slack and feature-request agents run.</p>
             {!isRemote && (
               <>
                 <div className="settings-row">

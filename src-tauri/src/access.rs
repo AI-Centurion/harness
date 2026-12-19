@@ -254,6 +254,8 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_status", Private),
     ("slack_voice", Private),
     ("slack_threads", Private),
+    ("list_system_runs", Private),
+    ("start_feature_request", Write),
     ("slack_thread_messages", Private),
     ("slack_image", Private),
     ("read_slack_thread", Write),

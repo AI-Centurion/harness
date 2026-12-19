@@ -17,7 +17,7 @@ async function load(search: string) {
 test("answers the app's commands from the address's scenario and opens on its project", async () => {
   await load("?scenario=busy-queue");
   expect(mockIPC).toHaveBeenCalledWith(expect.any(Function), { shouldMockEvents: true });
-  expect(await mockIPC.mock.calls[0][0]("list_projects")).toHaveLength(4);
+  expect(await mockIPC.mock.calls[0][0]("list_projects")).toHaveLength(5);
   expect(JSON.parse(localStorage.getItem("selection")!)).toEqual({ project: "harness", view: { session: "project" } });
 });
 

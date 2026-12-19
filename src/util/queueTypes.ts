@@ -61,6 +61,8 @@ export type QueueItem = {
   // runs in a terminal; null when nothing runs.
   agent_kind: string | null;
   agent_folder: string | null;
+  // Which helper agent of the System project it is (`slack`, `feature-request`); null for the user's own.
+  role?: string | null;
   worker_session_id: string | null;
   branch: string | null;
   worktree: string | null;

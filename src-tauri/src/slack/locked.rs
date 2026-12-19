@@ -1,7 +1,8 @@
 //! Harness's one-shot Claude runs on Slack text (the Slack triager, the voice writer): print mode with no tools
-//! whatever the persona says, or only the tools that read files when given folders to read, no settings files, no MCP servers, no plugins, no slash commands and nothing saved, in an
+//! whatever the persona says, or only the tools that read files when given folders to read, no settings files, no MCP servers, no plugins and no slash commands, in an
 //! empty folder named after the persona's role, with an answer that must match a JSON schema. The message, with any
-//! images, goes in as one stream-json user message, and the answer comes back as stream-json lines.
+//! images, goes in as one stream-json user message, and the answer comes back as stream-json lines. Each run is
+//! recorded in the System project (system_runs.rs), and its transcript kept for the user to read.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -17,9 +18,20 @@ pub struct Image {
     pub bytes: Vec<u8>,
 }
 
-/// Runs the persona with `role` on `message` and `images`, able to read `folders` and nothing else; its answer in the
-/// shape of `schema`.
-pub fn run(app: &AppHandle, role: &str, schema: &Value, message: &str, images: &[Image], folders: &[String]) -> Result<Value, String> {
+/// What a run is given: the message, its images, and the folders it may read.
+pub struct Ask<'a> {
+    pub message: &'a str,
+    pub images: &'a [Image],
+    pub folders: &'a [String],
+}
+
+/// Runs the persona with `role` on `ask`, able to read its folders and nothing else, recorded in the System project
+/// under `title`; its answer in the shape of `schema`.
+pub fn run(app: &AppHandle, role: &str, title: &str, schema: &Value, ask: Ask) -> Result<Value, String> {
+    crate::system_runs::recorded(app, role, title, |session| run_as(app, role, schema, &ask, session))
+}
+
+fn run_as(app: &AppHandle, role: &str, schema: &Value, ask: &Ask, session: &str) -> Result<Value, String> {
     let db = app.state::<Db>();
     let me = with_db(&db, |c| personas::role(c, role))?;
     let login = accounts::login(&db, &with_db(&db, |c| accounts::pick_claude(c, Some(accounts::AUTO)))?)?;
@@ -27,9 +39,9 @@ pub fn run(app: &AppHandle, role: &str, schema: &Value, message: &str, images: &
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let model = if me.model.is_empty() { "haiku" } else { me.model.as_str() };
     let mut cmd = Command::new("claude");
-    cmd.current_dir(&folder).args(args(model, &me.body, &schema.to_string(), folders)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.current_dir(&folder).args(args(model, &me.body, &schema.to_string(), ask.folders, session)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     login.apply(&mut cmd);
-    answer(&output(cmd, &user_message(message, images))?, &me.name)
+    answer(&output(cmd, &user_message(ask.message, ask.images))?, &me.name)
 }
 
 /// What `cmd` prints when given `message` on its standard input.
@@ -64,11 +76,12 @@ pub fn answer(stdout: &[u8], persona: &str) -> Result<Value, String> {
 pub const READ_TOOLS: &str = "Read,Grep,Glob";
 
 /// `claude`'s arguments for a locked-down run. With `folders`, it gets the tools that read files and those folders as
-/// working directories; `dontAsk` refuses anything that would need asking, so reads outside them fail.
-pub fn args(model: &str, instructions: &str, schema: &str, folders: &[String]) -> Vec<String> {
+/// working directories; `dontAsk` refuses anything that would need asking, so reads outside them fail. It runs as
+/// Claude Code session `session`.
+pub fn args(model: &str, instructions: &str, schema: &str, folders: &[String], session: &str) -> Vec<String> {
     let tools = if folders.is_empty() { "" } else { READ_TOOLS };
     let args = ["-p", "--model", model, "--tools", tools, "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"];
-    let args = args.into_iter().chain(["--no-session-persistence", "--permission-mode", "dontAsk"]);
+    let args = args.into_iter().chain(["--session-id", session, "--permission-mode", "dontAsk"]);
     let args = args.chain(["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
     let args = args.chain(["--json-schema", schema, "--system-prompt", instructions]).map(String::from);
     args.chain(folders.iter().flat_map(|f| ["--add-dir".to_string(), f.clone()])).collect()

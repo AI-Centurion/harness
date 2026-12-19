@@ -5,10 +5,12 @@ import { AboutDialog } from "./AboutDialog";
 import { StatusOrb } from "./StatusOrb";
 import { UpdateStatusLine } from "./UpdateStatusLine";
 import { UpgradeButton } from "./UpgradeButton";
+import { PlusIcon } from "../icons";
 
 // The sidebar's version line, which follows the update check (see update.rs), with an upgrade button once a newer
-// version is found; checks go on after that, and a newer one replaces it. Nothing is downloaded before a click.
-export function Updates() {
+// version is found; checks go on after that, and a newer one replaces it. Nothing is downloaded before a click. The
+// plus button after the version starts a feature-request conversation (`requestFeature`), when given.
+export function Updates({ requestFeature }: { requestFeature?: () => void }) {
   const [report, setReport] = useState<UpdateReport | null>(null);
   const [about, setAbout] = useState(false);
   // Often enough to follow a check and an update as they happen; update_status only reads a lock.
@@ -23,6 +25,11 @@ export function Updates() {
       <button className={`about-open${busy ? " busy" : ""}`} aria-label={`About Harness ${report.version}`} onClick={() => setAbout(true)}>
         Harness {report.version}
       </button>
+      {requestFeature && (
+        <button className="request-feature" aria-label="Request a feature" title="Request a feature" onClick={requestFeature}>
+          <PlusIcon />
+        </button>
+      )}
       {about && <AboutDialog version={report.version} updating={busy} onClose={() => setAbout(false)} />}
       <UpgradeButton status={s} />
       <UpdateStatusLine status={s} />

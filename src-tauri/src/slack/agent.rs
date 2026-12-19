@@ -1,6 +1,6 @@
 //! A Slack thread's Claude. A Slack tab starts without one, so the user reads the Slack text, which other people wrote,
-//! before any agent with tools does. Bring in Claude starts a conversation in the hidden Slack project
-//! (`db::slack_project`), so it is under no project's Agents list, given the thread's projects and their folders, the
+//! before any agent with tools does. Bring in Claude starts a conversation in the hidden System project
+//! (`db::system_project`), marked with the role `slack`, so it is under no project's Agents list, given the thread's projects and their folders, the
 //! user's voice and every message so far (only the mentions, when the triager found the projects from them alone);
 //! Update with unseen messages gives it the messages since, each with the paths of its downloaded images. Only those
 //! two buttons hand Slack text to it. Claude never posts: the user's Send to Slack button under a block of its
@@ -28,8 +28,9 @@ pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
     let projects = with_db(&db, |c| projects_of(c, &thread))?;
     let voice = with_db(&db, store::voice)?.map(|v| v.guide);
     let text = first_message(&thread, &projects, voice.as_deref(), &messages, &images::paths(app, &messages));
-    let slack = with_db(&db, db::slack_project)?;
-    let item = queue::start_conversation(app, &slack.id, &text, &[], None, None)?;
+    let system = with_db(&db, db::system_project)?;
+    let item = queue::start_conversation(app, &system.id, &text, &[], None, None)?;
+    with_db(&db, |c| db::set_item_role(c, item.id, db::ROLE_SLACK))?;
     with_db(&db, |c| db::rename_queue_item(c, item.id, &format!("Slack: {}", thread.channel_name.trim_start_matches('#'))))?;
     with_db(&db, |c| db::set_slack_agent(c, id, item.id, messages.last().map(|m| m.ts.as_str())))?;
     with_db(&db, |c| db::slack_thread(c, id))

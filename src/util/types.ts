@@ -2,7 +2,8 @@ export type Project = {
   id: string;
   name: string;
   archived: boolean;
-  // Kept out of the sidebar and every project picker: the Slack project its Slack conversations run in.
+  // Kept out of the sidebar and every project picker: the System project every helper agent runs in,
+  // unless Settings' Show system project is on.
   hidden: boolean;
   created_at: string;
   updated_at: string;

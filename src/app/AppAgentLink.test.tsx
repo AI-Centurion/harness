@@ -25,14 +25,14 @@ test("an agent link to an item the queue has not listed yet opens the project it
   await waitFor(() => expect(stored()).toEqual({ project: "p2", view: null, brief: 9 }));
 });
 
-test("the hidden Slack project is not in the sidebar, yet an agent link opens its conversation", async () => {
+test("the hidden System project is not in the sidebar, yet an agent link opens its conversation", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-  serve({ projects: [project("p1", "Alpha"), project("slack", "Slack", { hidden: true })], queue: [item(9, "slack", { state: "talking", worker_session_id: "s9", worker_pane: "%9" })], listed: true });
+  serve({ projects: [project("p1", "Alpha"), project("system", "System", { hidden: true })], queue: [item(9, "system", { state: "talking", worker_session_id: "s9", worker_pane: "%9" })], listed: true });
   select("p1");
   render(<App />);
   await screen.findAllByText("Alpha");
-  expect(screen.queryByText("Slack")).toBeNull();
+  expect(screen.queryByText("System")).toBeNull();
   act(() => openAgent(9, "p1"));
-  await waitFor(() => expect(stored()).toEqual({ project: "slack", view: null, brief: 9 }));
+  await waitFor(() => expect(stored()).toEqual({ project: "system", view: null, brief: 9 }));
   await waitFor(() => expect(document.querySelector(".pane")).not.toBeNull());
 });
