@@ -162,3 +162,11 @@ fn a_conversation_runs_as_chat_unless_it_is_the_feature_requester() {
     assert_eq!(conversation_persona(Some(personas::JUDGE)), CONVERSATION_PERSONA);
     assert_eq!(conversation_persona(Some(personas::FEATURE_REQUESTER)), personas::FEATURE_REQUESTER);
 }
+
+#[test]
+fn the_feature_request_opener_names_the_source_copy_or_why_it_is_missing() {
+    let data = Path::new("/data");
+    assert_eq!(harness_source(data), Path::new("/data/harness-source"));
+    assert_eq!(feature_request_opener(Ok(&harness_source(data))), "I want to ask for a feature in Harness. Harness's source is at /data/harness-source.");
+    assert_eq!(feature_request_opener(Err("offline")), "I want to ask for a feature in Harness. Harness's source isn't available: offline");
+}

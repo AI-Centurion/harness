@@ -14,18 +14,23 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     let data = data_dir(app)?;
     let q = |p: &std::path::Path| tmux::shell_quote(&p.to_string_lossy());
     let home_dir = home(app)?;
-    // Read access to attached images through a rule, not `--add-dir`, which asks to trust the folder in every new session.
-    // An absolute path in a rule starts with `//`. The build caches a tree's `target` links to are a working directory,
+    // Read access to attached images, and the feature requester's copy of Harness's source, through a rule, not
+    // `--add-dir`, which asks to trust the folder in every new session. An absolute path in a rule starts with `//`. The build caches a tree's `target` links to are a working directory,
     // so a command naming a path under `target` passes Claude Code's path check, which follows the link and which auto
     // mode cannot approve; tmux trust.rs `trust_worktrees` marks them trusted.
     let mut settings: serde_json::Value = serde_json::from_str(&crate::usage::settings(&data.join("usage"))?).map_err(|e| e.to_string())?;
+    let mut readable = vec![data.join("attachments")];
+    let persona = if tools { Some(conversation_persona(persona)) } else { persona };
+    // The feature requester reads Harness's own source, which start_feature_request keeps a copy of.
+    if persona == Some(personas::FEATURE_REQUESTER) {
+        readable.push(super::harness_source(&data));
+    }
     settings["permissions"] = serde_json::json!({
-        "allow": [format!("Read(/{}/**)", data.join("attachments").to_string_lossy())],
+        "allow": readable.iter().map(|p| format!("Read(/{}/**)", p.to_string_lossy())).collect::<Vec<_>>(),
         "additionalDirectories": [crate::git::caches_root(&home_dir).to_string_lossy()],
     });
     // The user's plugins this persona may not load are off (plugins.rs); with no persona, all of them. So are the user's
     // skills named as the harness plugin's, which `--plugin-dir` loads.
-    let persona = if tools { Some(conversation_persona(persona)) } else { persona };
     let runs_as = persona.unwrap_or_default();
     let mut plugins = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, runs_as))?;
     settings["enabledPlugins"] = plugins["enabledPlugins"].take();
