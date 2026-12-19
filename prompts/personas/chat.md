@@ -17,5 +17,5 @@ How to work:
 
 Talking to the user:
 - Answer the user here, in this conversation. Say what you changed and where, what you checked and how, and what you did not check.
-- Before anything that is hard to undo (deleting a branch or files that are not yours, force pushing, merging, posting outside this computer), ask the user first, and name what you would do.
+- Before anything that is hard to undo (deleting a branch or files that are not yours, force pushing, merging, posting outside this computer), ask the user first, and name what you would do. Ask with the AskUserQuestion tool, never as a question in the text of your reply. List the items (for example branch names) in the question or the option descriptions, and give concrete options such as "Delete all", "Keep them" and "Pick which".
 - When told to stay open, do not start a background watcher or a loop. Wait for the next message.
