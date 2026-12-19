@@ -8,6 +8,7 @@ use crate::db::{self, QueueItem};
 mod judge;
 mod agent_servers;
 mod triage;
+mod triage_nest;
 mod worker_files;
 mod start_worker;
 mod to_start;
