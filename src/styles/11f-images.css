@@ -120,7 +120,7 @@
     border: 0;
     border-radius: 999px;
     background: var(--unread);
-    color: #fff;
+    color: var(--on-fill);
     font-size: 16px;
     font-weight: 600;
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);

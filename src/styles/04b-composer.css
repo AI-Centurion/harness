@@ -72,7 +72,7 @@
 @media (prefers-reduced-motion: reduce) {
   .mic.listening {
     animation: none;
-    box-shadow: 0 0 0 2px rgb(220 38 38 / 0.7);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--badge) 70%, transparent);
   }
 }
 

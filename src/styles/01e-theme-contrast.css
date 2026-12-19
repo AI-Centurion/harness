@@ -1,0 +1,76 @@
+/* High contrast: white on black with bright borders.
+   On --bg: --fg 21:1, --muted 14:1, --error 8.7:1, --warn 13:1, --ok 15:1, --ok-dark 7.7:1, --accent 10.6:1.
+   White on --badge 6.1:1, --unread 6.9:1, --collab 6.8:1, --chore 6.9:1. Code tokens 8.6:1 or better on --bg and
+   both diff tints, comments 6.2:1; the row colors 12.7:1 or better on --sidebar-panel-bg. */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --sidebar-bg: #060b16;
+  --version-bg: #000000;
+  --fg: #ffffff;
+  --muted: #d4d4d4;
+  --border: #8a8a8a;
+  --hover: #2a2a2a;
+  --selected: #0a3a78;
+  --accent: #80bcff;
+  --icon: #b0d6ff;
+  --error: #ff8080;
+  --menu-bg: #141414;
+  --ok: #66f59a;
+  --ok-light: #c6ffd8;
+  --ok-dark: #2db35c;
+  --error-light: #ffc4c4;
+  --badge: #c80000;
+  --unread: #0050d0;
+  --collab: #a83000;
+  --warn: #ffc233;
+  --heading-bg: #0c0c0c;
+  --series-1: #4aa3ff;
+  --series-2: #ff7a33;
+  --series-3: #00d4aa;
+  --series-4: #ffc233;
+  --agent: #8cf5aa;
+  --tree: #ffb8b0;
+  --pr: #d8c8ff;
+  --branch: #f0f0f0;
+  --file: #fff2a0;
+  --artifact: #b0ecff;
+  --log-message-bg: #0e1622;
+  --agent-say: #ffa255;
+  --harness-say: #d8a8ff;
+  --code-bg: rgba(255, 255, 255, 0.12);
+  --tool-file: #9ae0ff;
+  --tool-edit: #ffb8e4;
+  --tool-shell: #8cf5aa;
+  --tool-search: #ffe09a;
+  --file-bg: #101010;
+  --diff-add-bg: #0b3216;
+  --diff-del-bg: #3e0c12;
+  --tok-keyword: #d8c0ff;
+  --tok-string: #f4d090;
+  --tok-number: #ffbc90;
+  --tok-comment: #b0aaa4;
+  --tok-title: #94d0ff;
+  --tok-type: #80e8f0;
+  --tok-attr: #c0d2ff;
+  --tok-built-in: #f0c0f8;
+  --tok-meta: #d0ccc8;
+  --tok-regexp: #ffc8e4;
+  --sidebar-panel-bg: #000000;
+  --sidebar-border: #7a8499;
+  --sidebar-hover: #1e2638;
+  --sidebar-menu-bg: #161c2a;
+  --on-fill: #fff;
+  --on-accent: #000;
+  --on-warn: #000;
+  --unread-hover: #003ea8;
+  --chore: #00665c;
+  --ring: #a0a0a0;
+  --closed-bar: #3050b0;
+  --read-only: #a83000;
+  --read-only-fg: #ffc490;
+  --guest-1: #d0c0ff;
+  --guest-2: #ffd040;
+  --guest-3: #66f59a;
+  --guest-4: #ffb8e0;
+}

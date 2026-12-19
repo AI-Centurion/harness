@@ -8,7 +8,7 @@
   padding: 0 4px;
   border-radius: 8px;
   background: var(--badge);
-  color: #fff;
+  color: var(--on-fill);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -32,7 +32,7 @@
   box-sizing: border-box;
   border-radius: 8px;
   background: var(--collab);
-  color: #fff;
+  color: var(--on-fill);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -62,10 +62,10 @@
 
 @keyframes blocked-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgb(220 38 38 / 0.7);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--badge) 70%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 6px rgb(220 38 38 / 0);
+    box-shadow: 0 0 0 6px transparent;
   }
 }
 

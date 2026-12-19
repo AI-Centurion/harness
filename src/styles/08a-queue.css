@@ -32,13 +32,13 @@
   margin: 0 auto 0 8px;
   border-color: var(--unread);
   background: var(--unread);
-  color: #fff;
+  color: var(--on-fill);
   font-weight: 600;
 }
 
 .queue-new:hover {
   border-color: var(--accent);
-  background: #1d4ed8;
+  background: var(--unread-hover);
 }
 
 .queue-head h2,

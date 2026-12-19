@@ -27,7 +27,7 @@
   margin: 3px 4px 3px 0;
   padding: 1px 5px;
   background: var(--heading-bg);
-  color: rgb(168 162 158 / 0.8); /* as .panel h3 */
+  color: color-mix(in srgb, var(--muted) 80%, transparent); /* as .panel h3 */
 }
 
 .panel > .shut .icon {
@@ -59,7 +59,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: rgb(168 162 158 / 0.8); /* --muted at 80%, so the band stays full strength */
+  color: color-mix(in srgb, var(--muted) 80%, transparent); /* --muted at 80%, so the band stays full strength */
   display: flex;
   flex-wrap: wrap; /* a heading too wide for the sidebar puts the rest on a second line, not past the edge */
   align-items: center; /* the words, spinner and group icon on one line, the icon at the right end */

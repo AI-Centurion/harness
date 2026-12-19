@@ -90,7 +90,7 @@ svg.icon.chat-icon {
   width: 8px;
   height: 8px;
   margin-right: 6px;
-  border: 1px solid #6b6b6e;
+  border: 1px solid var(--ring);
   border-radius: 50%;
 }
 

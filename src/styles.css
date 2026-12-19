@@ -1,4 +1,8 @@
 @import "./styles/01-base.css";
+@import "./styles/01b-theme-light.css";
+@import "./styles/01c-theme-solarized.css";
+@import "./styles/01d-theme-ember.css";
+@import "./styles/01e-theme-contrast.css";
 @import "./styles/02a-sidebar.css";
 @import "./styles/02b-menu.css";
 @import "./styles/02c-sessions.css";
