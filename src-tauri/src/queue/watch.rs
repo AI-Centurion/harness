@@ -31,54 +31,30 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
     crate::context_map::step(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
+    if let Err(e) = sweep_server_folders(app) {
+        eprintln!("queue: could not delete the server folders no server owns: {e}");
+    }
     // Without tmux's list, every worker would look gone.
     let Some(mut live) = sessions::live_panes() else { return Ok(()) };
     live.extend(crate::agent::live());
+    // An item that fails its check still lets the servers of ended agents and archived items stop.
+    let checked = check_items(app, &live);
     let db = app.state::<Db>();
-    // Cleanup items a conversation added from outside the app (main.rs `queue_cleanup`) wait here for a triager.
-    for id in with_db(&db, db::untriaged)? {
-        let session = uuid::Uuid::new_v4().to_string();
-        with_db(&db, |c| db::start_triage(c, id, &session, None))?;
-        crate::commands::queue::start_triager(app, id, &session)?;
-    }
-    let projects = with_db(&db, |c| db::list_projects(c, false))?;
-    let claude = home(app)?.join(".claude");
-    for item in with_db(&db, db::all_queue_items)? {
-        if let Err(e) = note_question(app, &claude, &projects, &item) {
-            eprintln!("queue: item {}: {e}", item.id);
-        }
-        // Mid-switch between a terminal and JSON, its pane is neither.
-        if switching(item.id) {
-            continue;
-        }
-        match item.state.as_str() {
-            "working" => check_worker(app, &projects, &item, &live)?,
-            // A conversation whose pane closed has ended.
-            "talking" if !item.worker_pane.as_ref().is_some_and(|p| live.contains(p)) && !STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id) => {
-                remove_worker_files(app, item.id);
-                record_usage(app, &item);
-                with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;
-            }
-            "talking" => {
-                if let Err(e) = note_conversation_branch(app, &item) {
-                    eprintln!("queue: conversation {}: {e}", item.id);
-                }
-            }
-            "checks" | "review" => {
-                if let Err(e) = check_pr(app, &projects, &item, &live) {
-                    eprintln!("queue: item {}: {e}", item.id);
-                }
-            }
-            _ => {}
-        }
-    }
     let after_reports = with_db(&db, db::all_queue_items)?;
-    if let Err(e) = stop_agent_servers(app, &after_reports, &live) {
-        eprintln!("queue: could not stop the servers of agents that ended: {e}");
+    if let Err(e) = stop_ended_servers(app, &after_reports, &live) {
+        eprintln!("queue: could not stop the servers whose agent ended or whose item was archived: {e}");
     }
-    if let Err(e) = deliver_messages(app, &live) {
+    checked?;
+    start_items(app, &live)
+}
+
+/// Posts the messages left for conversations, then starts the queued items the limits and the memory leave room for.
+fn start_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
+    if let Err(e) = deliver_messages(app, live) {
         eprintln!("queue: could not post the messages left for conversations: {e}");
     }
+    let db = app.state::<Db>();
+    let projects = with_db(&db, |c| db::list_projects(c, false))?;
     // Paused projects and those below the agent work line neither start items nor hold lower ones back; their running
     // workers still count toward the limit.
     let ids = with_db(&db, |c| agent_projects(c, &projects))?;

@@ -1,4 +1,4 @@
-//! Which items still have an agent, whose own servers keep running.
+//! Which items still have an agent, whose own servers keep running, and when the server folders are swept.
 
 use super::*;
 
@@ -23,4 +23,23 @@ fn a_conversation_starting_again_keeps_its_agent() {
     let kept = has_agent(&items, &HashSet::new(), 9001);
     STARTING_TALKS.lock().unwrap().remove(&9001);
     assert!(kept);
+}
+
+#[test]
+fn an_archived_item_or_one_after_a_restart_has_no_agent() {
+    let live = HashSet::from(["%9".to_string()]);
+    assert!(!has_agent(&[], &live, 9002));
+    let mut talking = item(9003, "p", "talking");
+    talking.worker_pane = Some("%9".into());
+    assert!(!has_agent(&[talking], &HashSet::new(), 9003));
+}
+
+#[test]
+fn folders_are_swept_on_the_first_step_and_then_every_ten_minutes() {
+    let start = std::time::Instant::now();
+    let mut last = None;
+    assert!(sweep_due(&mut last, start));
+    assert!(!sweep_due(&mut last, start + SWEEP_EVERY / 2));
+    assert!(sweep_due(&mut last, start + SWEEP_EVERY));
+    assert!(!sweep_due(&mut last, start + SWEEP_EVERY + SWEEP_EVERY / 2));
 }
