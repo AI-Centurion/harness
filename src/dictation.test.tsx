@@ -1,6 +1,6 @@
-// Dictation (dictation.tsx) in the agent's message box and the chat's, with a fake WebKit speech recognition: the
+// Dictation (dictation.tsx) in the agent's message box and the chat's, with a fake of the Mac app's dictation: the
 // words land in the draft at the caret, a second click stops listening, nothing is sent, and the button is missing on
-// the phone layout and where there is no speech recognition.
+// the phone layout and on a Mac without dictation.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
@@ -10,68 +10,17 @@ import { DictatedTextarea, dictationError, HEARD_NOTHING, MicButton, SILENCE_MS,
 import { LogView } from "./log";
 import { CHATS, OWNER_ME } from "./mock/shared";
 import { MeContext } from "./sharing";
+import { allSpeech, installSpeech, lastSpeech as last, speech, withSpeech } from "./test/speech";
 import { phoneLayout } from "./util";
 
-type Result = { isFinal: boolean; 0: { transcript: string }; length: number };
-
-// One recognition started by a click; `say` delivers the results so far, each [words, final]. It reports starting
-// at once, unless `quietStart` is set: then only `audioStart` does.
-class FakeRecognition {
-  static all: FakeRecognition[] = [];
-  static failStart = false;
-  static quietStart = false;
-  continuous = false;
-  interimResults = false;
-  lang = "";
-  onresult: ((e: { results: Result[] }) => void) | null = null;
-  onerror: ((e: { error: string }) => void) | null = null;
-  onend: (() => void) | null = null;
-  onstart: (() => void) | null = null;
-  onaudiostart: (() => void) | null = null;
-  stopped = false;
-  aborted = false;
-  constructor() {
-    FakeRecognition.all.push(this);
-  }
-  start() {
-    if (FakeRecognition.failStart) throw new Error("InvalidStateError");
-    if (!FakeRecognition.quietStart) this.onstart?.();
-  }
-  audioStart() {
-    act(() => this.onaudiostart?.());
-  }
-  stop() {
-    this.stopped = true;
-  }
-  abort() {
-    this.aborted = true;
-  }
-  say(...parts: [string, boolean][]) {
-    act(() => this.onresult?.({ results: parts.map(([transcript, isFinal]) => ({ isFinal, 0: { transcript }, length: 1 })) }));
-  }
-  fail(error: string) {
-    act(() => this.onerror?.({ error }));
-  }
-  end() {
-    act(() => this.onend?.());
-  }
-}
-const last = () => FakeRecognition.all[FakeRecognition.all.length - 1];
-type Engines = { webkitSpeechRecognition?: unknown; SpeechRecognition?: unknown };
-const engines = window as unknown as Engines;
-
+let removeSpeech: () => void;
 beforeEach(() => {
   localStorage.clear();
-  FakeRecognition.all = [];
-  FakeRecognition.failStart = false;
-  FakeRecognition.quietStart = false;
-  engines.webkitSpeechRecognition = FakeRecognition;
-  vi.mocked(invoke).mockImplementation((async () => undefined) as typeof invoke);
+  removeSpeech = installSpeech();
 });
 afterEach(() => {
   vi.useRealTimers();
-  delete engines.webkitSpeechRecognition;
-  delete engines.SpeechRecognition;
+  removeSpeech();
 });
 
 const settle = () => act(async () => {});
@@ -91,18 +40,18 @@ test("the words land in the agent's draft as they are said, a second click stops
   expect(mic()!.getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(mic()!);
   const r = last();
-  expect([r.continuous, r.interimResults, r.lang]).toEqual([true, true, navigator.language]);
+  expect(r.language).toBe(navigator.language);
   expect(mic()!.getAttribute("aria-pressed")).toBe("true");
   expect(mic()!.getAttribute("aria-label")).toBe("Stop dictating");
-  r.say(["hello", false]);
+  r.say("hello");
   expect(agentBox().value).toBe("hello");
-  r.say(["hello there", true], [" how", false]);
+  r.say(" hello there how ");
   expect(agentBox().value).toBe("hello there how");
   fireEvent.click(mic()!);
   expect(r.stopped).toBe(true);
   expect(mic()!.getAttribute("aria-label")).toBe("Dictate");
   // The words still being recognised arrive after the click, and are kept.
-  r.say(["hello there", true], ["how are you", true]);
+  r.say("hello there how are you");
   r.end();
   expect(agentBox().value).toBe("hello there how are you");
   await settle();
@@ -114,7 +63,7 @@ test("dictation goes in at the caret, replacing a selection, with spaces where i
   fireEvent.change(agentBox(), { target: { value: "fix the bug now" } });
   agentBox().setSelectionRange(8, 11);
   fireEvent.click(mic()!);
-  last().say(["crash", true]);
+  last().say("crash");
   expect(agentBox().value).toBe("fix the crash now");
 });
 
@@ -122,12 +71,12 @@ test("sending stops dictation, and words that arrive after it are dropped", asyn
   await agent();
   fireEvent.click(mic()!);
   const r = last();
-  r.say(["run the tests", true]);
+  r.say("run the tests");
   fireEvent.keyDown(agentBox(), { key: "Enter" });
   await settle();
   expect(r.aborted).toBe(true);
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "send_to_pane").map(([, a]) => a)).toEqual([{ pane: "%7", text: "run the tests" }]);
-  r.say(["run the tests", true], ["again", false]);
+  r.say("run the tests again");
   expect(agentBox().value).toBe("");
   expect(mic()!.getAttribute("aria-pressed")).toBe("false");
 });
@@ -136,10 +85,10 @@ test("typing in the box stops dictation", async () => {
   await agent();
   fireEvent.click(mic()!);
   const r = last();
-  r.say(["hello", false]);
+  r.say("hello");
   fireEvent.change(agentBox(), { target: { value: "hello!" } });
   expect(r.aborted).toBe(true);
-  r.say(["hello world", true]);
+  r.say("hello world");
   expect(agentBox().value).toBe("hello!");
 });
 
@@ -163,11 +112,11 @@ test("listening again before the last words arrive drops those words", async () 
   fireEvent.click(mic()!);
   fireEvent.click(mic()!);
   expect(first.aborted).toBe(true);
-  expect(FakeRecognition.all).toHaveLength(2);
+  expect(allSpeech()).toHaveLength(2);
   expect(mic()!.getAttribute("aria-pressed")).toBe("true");
 });
 
-test("listening ends by itself when speech recognition ends", async () => {
+test("listening ends by itself when the session ends, as when another field starts one", async () => {
   await agent();
   fireEvent.click(mic()!);
   last().end();
@@ -184,28 +133,54 @@ test("a refused permission shows in the send-error line, and listening again cle
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("stopping by the app's own abort shows no error", async () => {
+test("dictation that will not start shows why and does not listen", async () => {
+  speech.failStart = true;
   await agent();
   fireEvent.click(mic()!);
-  last().fail("aborted");
+  await settle();
+  expect(screen.getByRole("alert").textContent).toBe("Dictation did not start: no microphone service");
+  expect(mic()!.getAttribute("aria-pressed")).toBe("false");
+  // The field holds no session any more: typing ends none.
+  fireEvent.change(agentBox(), { target: { value: "typed" } });
+  expect(last().aborted).toBe(false);
+});
+
+test("a start refused after the field moved on to a new session says nothing", async () => {
+  await agent();
+  let refuse!: (why: string) => void;
+  vi.mocked(invoke).mockImplementationOnce((() => new Promise((_, reject) => (refuse = reject))) as typeof invoke);
+  fireEvent.click(mic()!);
+  fireEvent.click(mic()!);
+  await act(async () => refuse("too late"));
   expect(screen.queryByRole("alert")).toBeNull();
-});
-
-test("speech recognition that will not start shows why and does not listen", async () => {
-  FakeRecognition.failStart = true;
-  await agent();
-  fireEvent.click(mic()!);
-  expect(screen.getByRole("alert").textContent).toBe("Dictation did not start: Error: InvalidStateError");
-  expect(mic()!.getAttribute("aria-pressed")).toBe("false");
-});
-
-test("the button turns red only once speech recognition says it has started", async () => {
-  FakeRecognition.quietStart = true;
-  await agent();
-  fireEvent.click(mic()!);
-  expect(mic()!.getAttribute("aria-pressed")).toBe("false");
-  last().audioStart();
   expect(mic()!.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("the button turns red only once the microphone is on, and silence counts from then", async () => {
+  speech.quietStart = true;
+  await agent();
+  vi.useFakeTimers();
+  fireEvent.click(mic()!);
+  expect(mic()!.getAttribute("aria-pressed")).toBe("false");
+  // macOS may be asking for the microphone, or downloading the language.
+  act(() => vi.advanceTimersByTime(SILENCE_MS * 2));
+  expect(screen.queryByRole("alert")).toBeNull();
+  last().start();
+  expect(mic()!.getAttribute("aria-pressed")).toBe("true");
+  act(() => vi.advanceTimersByTime(SILENCE_MS));
+  expect(screen.getByRole("alert").textContent).toBe(HEARD_NOTHING);
+});
+
+test("ending a session names it, so a session another field started since is left alone", async () => {
+  await agent();
+  fireEvent.click(mic()!);
+  fireEvent.click(mic()!);
+  fireEvent.click(mic()!);
+  const finishes = vi.mocked(invoke).mock.calls.filter(([c]) => c === "dictation_finish").map(([, a]) => a as { id: number; keep: boolean });
+  const starts = vi.mocked(invoke).mock.calls.filter(([c]) => c === "dictation_start").map(([, a]) => (a as { id: number }).id);
+  expect(starts[1]).not.toBe(starts[0]);
+  // The second click keeps the words still to come; the third drops them and starts anew.
+  expect(finishes).toEqual([{ id: starts[0], keep: true }, { id: starts[0], keep: false }]);
 });
 
 test("a session that hears nothing shows why and stops listening", async () => {
@@ -226,7 +201,7 @@ test("a session that hears words, ends, or is cancelled raises no silence error 
   await agent();
   vi.useFakeTimers();
   fireEvent.click(mic()!);
-  last().say(["hello", false]);
+  last().say("hello");
   act(() => vi.advanceTimersByTime(SILENCE_MS));
   expect(mic()!.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(mic()!);
@@ -241,12 +216,10 @@ test("a session that hears words, ends, or is cancelled raises no silence error 
 });
 
 test("each error has a plain message", () => {
-  expect(dictationError("service-not-allowed")).toBe(dictationError("not-allowed"));
-  expect(dictationError("not-allowed")).toMatch(/System Settings/);
+  expect(dictationError("not-allowed")).toMatch(/System Settings › Privacy & Security › Microphone/);
   expect(dictationError("audio-capture")).toBe("Dictation found no microphone.");
-  expect(dictationError("network")).toBe("Dictation could not reach speech recognition.");
-  expect(dictationError("no-speech")).toBe("Dictation heard nothing and stopped.");
-  expect(dictationError("language-not-supported")).toBe("Dictation stopped: language-not-supported.");
+  expect(dictationError("language-not-supported")).toBe(`Dictation does not know this Mac's language (${navigator.language}).`);
+  expect(dictationError("The model could not load")).toBe("Dictation stopped: The model could not load.");
 });
 
 test("splice adds a space only where the words would touch", () => {
@@ -274,20 +247,15 @@ test("the button is missing on the phone layout, and goes when the window takes 
   }
 });
 
-test("the button is missing where there is no speech recognition, and uses the unprefixed one where there is", async () => {
-  delete engines.webkitSpeechRecognition;
-  const page = await agent();
-  expect(mic()).toBeNull();
-  page.unmount();
-  engines.SpeechRecognition = FakeRecognition;
+test("the button is missing on a Mac without dictation", async () => {
+  removeSpeech();
   await agent();
-  fireEvent.click(mic()!);
-  expect(FakeRecognition.all).toHaveLength(1);
+  expect(mic()).toBeNull();
 });
 
 test("the button is off while a message is sending", async () => {
   let release!: () => void;
-  vi.mocked(invoke).mockImplementation((async (cmd: string) => (cmd === "send_to_pane" ? new Promise<void>((r) => (release = r)) : undefined)) as typeof invoke);
+  vi.mocked(invoke).mockImplementation(withSpeech(async (cmd) => (cmd === "send_to_pane" ? new Promise<void>((r) => (release = r)) : undefined)));
   await agent();
   fireEvent.change(agentBox(), { target: { value: "go" } });
   fireEvent.keyDown(agentBox(), { key: "Enter" });
@@ -310,7 +278,7 @@ test("with no field to read a caret from, the words go after the draft", () => {
   }
   render(<Box />);
   fireEvent.click(mic()!);
-  last().say(["this down", true]);
+  last().say("this down");
   expect(screen.getByRole("status").textContent).toBe("note this down");
 });
 
@@ -330,7 +298,7 @@ test("the words land in the chat's draft, and only Send posts them", async () =>
   chat();
   fireEvent.click(mic()!);
   const r = last();
-  r.say(["ship it", true]);
+  r.say("ship it");
   expect(chatBox().value).toBe("ship it");
   expect(sent()).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -363,7 +331,7 @@ test("a dictated field gets the words at its caret, and typing in it stops dicta
   note().setSelectionRange(0, 0);
   fireEvent.click(mic()!);
   const r = last();
-  r.say(["a", true]);
+  r.say("a");
   expect(note().value).toBe("a note");
   fireEvent.change(note(), { target: { value: "typed" } });
   expect(r.aborted).toBe(true);
@@ -374,7 +342,7 @@ test("a dictated field reads the caret from the ref it is given", () => {
   render(<Dictated withBox />);
   note().setSelectionRange(0, 0);
   fireEvent.click(mic()!);
-  last().say(["first", true]);
+  last().say("first");
   expect(note().value).toBe("first note");
 });
 
@@ -392,15 +360,15 @@ test("a dictated field turning read-only, as on sending, stops dictation and tur
 test("a dictated field shows dictation errors under it, and listening again clears them", () => {
   render(<Dictated />);
   fireEvent.click(mic()!);
-  last().fail("network");
-  expect(screen.getByRole("alert").textContent).toBe("Dictation could not reach speech recognition.");
+  last().fail("audio-capture");
+  expect(screen.getByRole("alert").textContent).toBe("Dictation found no microphone.");
   last().end();
   fireEvent.click(mic()!);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a dictated field has no mic, and no room kept for one, where there is no speech recognition", () => {
-  delete engines.webkitSpeechRecognition;
+test("a dictated field has no mic, and no room kept for one, on a Mac without dictation", () => {
+  removeSpeech();
   render(<Dictated />);
   expect(mic()).toBeNull();
   expect(note().parentElement!.className).toBe("dictation");

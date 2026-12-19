@@ -173,7 +173,7 @@ test("streams the canned terminal output to the open terminal, one chunk a tick"
   vi.advanceTimersByTime(TERMINAL_TICK_MS * TERMINAL_OUTPUT.length);
   const text = onmessage.mock.calls.map(([bytes]) => new TextDecoder().decode(bytes as ArrayBuffer));
   expect(text).toEqual(TERMINAL_OUTPUT);
-  for (const cmd of ["write_terminal", "resize_terminal", "close_terminal"]) expect(await send(cmd)).toBeNull();
+  for (const cmd of ["write_terminal", "resize_terminal", "close_terminal", "dictation_start", "dictation_finish"]) expect(await send(cmd)).toBeNull();
 });
 
 test("warns about a command it has no answer for and returns null", async () => {

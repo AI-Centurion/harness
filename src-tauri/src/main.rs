@@ -7,6 +7,7 @@ mod awake;
 mod chat;
 mod commands;
 mod context_map;
+mod dictation;
 mod files;
 mod guest;
 mod merged_sync;
@@ -87,6 +88,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(dictation::page_flag())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             ignore_unhandled_keys();
@@ -181,6 +183,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::dictation::dictation_start,
+            commands::dictation::dictation_finish,
             commands::projects::list_projects,
             commands::projects::create_project,
             commands::projects::rename_project,
