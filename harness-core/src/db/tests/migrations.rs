@@ -105,3 +105,26 @@ fn a_direct_messages_tab_from_before_replies_to_the_conversation_unless_an_older
     let reply_to = |id: i64| slack_thread(&conn, id).unwrap().reply_to;
     assert_eq!([reply_to(1), reply_to(2), reply_to(3), reply_to(4)], [REPLY_CHANNEL, REPLY_THREAD, REPLY_CHANNEL, REPLY_THREAD]);
 }
+
+#[test]
+fn the_hidden_slack_project_becomes_system_and_keeps_its_slack_conversations_marked() {
+    let mut conn = migrated_until("UPDATE projects SET name = 'System'");
+    conn.execute_batch(
+        "INSERT INTO projects (id, name, archived, created_at, updated_at, position, hidden) VALUES
+             ('h', 'Slack', 0, '', '', 0, 1), ('s', 'Slack', 0, '', '', 1, 0);
+         INSERT INTO queue_items (id, project_id, position, state, kind, text, images, created_at, updated_at) VALUES
+             (1, 'h', 0, 'talking', 'conversation', 'a', '[]', '', ''), (2, 'h', 1, 'talking', 'conversation', 'b', '[]', '', '');
+         INSERT INTO slack_threads (id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, created_at, agent_item)
+             VALUES (1, 'C1', '#general', '1.0', 'thread', 0, 0, '', '', 1);",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    assert_eq!(system_project(&conn).unwrap().id, "h");
+    assert_eq!(project_name(&conn, "s"), "Slack");
+    let role = |id: i64| conn.query_row("SELECT role FROM queue_items WHERE id = ?1", [id], |r| r.get::<_, Option<String>>(0)).unwrap();
+    assert_eq!((role(1), role(2)), (Some(ROLE_SLACK.to_string()), None));
+}
+
+fn project_name(conn: &Connection, id: &str) -> String {
+    conn.query_row("SELECT name FROM projects WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+}

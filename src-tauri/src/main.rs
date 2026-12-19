@@ -22,6 +22,7 @@ mod secrets;
 mod setup;
 mod shell_path;
 mod slack;
+mod system_runs;
 mod terminal;
 mod tools;
 mod update;

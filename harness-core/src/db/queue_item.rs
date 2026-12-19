@@ -97,6 +97,8 @@ pub struct QueueItem {
     /// The ticket it is nested under (bundles.rs): its lead's worker does it too, on a pull request stacked on the
     /// lead's. None for a ticket nested under nothing, and for a lead.
     pub lead_id: Option<i64>,
+    /// Which helper agent of the System project it is (`ROLE_SLACK`, `ROLE_FEATURE_REQUEST`); None for the user's own.
+    pub role: Option<String>,
     /// `json` while its agent runs as `claude -p` (agent.rs), `terminal` while in tmux; None when nothing runs.
     pub agent_kind: Option<String>,
     /// Its JSON agent's folder name, also while it was handed to a terminal ("Back to JSON" resumes it).
