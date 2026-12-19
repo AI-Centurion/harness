@@ -138,6 +138,17 @@ test("the owner's Slack conversations are read, the first picked when asked, and
   await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2]));
 });
 
+test("a reply sent from a Slack tab shows in it on refresh, before the next 3-second read", async () => {
+  const answers = slackAnswers(true);
+  answers.slack_sign_in();
+  backend(answers);
+  const { result } = renderHook(() => useSlackThreads(true, false, true));
+  await waitFor(() => expect(result.current.messages).toHaveLength(4));
+  answers.slack_post_reply({ id: 1, text: "on it" });
+  act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.messages.at(-1)?.text).toBe("on it"), { timeout: 1000 });
+});
+
 test("a guest's Collaborate never asks for Slack conversations", async () => {
   backend(slackAnswers(true));
   const { result } = renderHook(() => useSlackThreads(false, true, true));
