@@ -36,6 +36,13 @@ test("nothing says signed out before the back end answers", async () => {
   expect(screen.queryByRole("button", { name: "Authorize with Slack" })).toBeNull();
 });
 
+test("a status that fails to load shows the error and not the signed-out view", async () => {
+  backEnd(true, { slack_status: () => Promise.reject("database is locked") });
+  render(<SlackSettings />);
+  expect(await screen.findByText("database is locked")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Authorize with Slack" })).toBeNull();
+});
+
 test("while the browser is open the tab waits, and Cancel stops the sign-in", async () => {
   let fail: (e: string) => void = () => {};
   backEnd(false, { slack_sign_in: () => new Promise((_, reject) => (fail = reject)) });
