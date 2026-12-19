@@ -17,13 +17,15 @@ type ChatLineProps = {
   login: string;
   onForward: () => void;
   onStartVote: () => void;
+  // The first line others posted that was unread when the chat showed, where the list starts.
+  firstUnread: boolean;
 };
 
-export function ChatLine({ m, tone, owner, ownerName, shown, busy, vote, login, onForward, onStartVote }: ChatLineProps) {
+export function ChatLine({ m, tone, owner, ownerName, shown, busy, vote, login, onForward, onStartVote, firstUnread }: ChatLineProps) {
   const name = <span className={`chat-name tone-${tone}`}>{m.name}</span>;
-  if (m.kind === "vote") return <VoteLine m={m} name={name} />;
+  if (m.kind === "vote") return <VoteLine m={m} name={name} firstUnread={firstUnread} />;
   return (
-    <li className={`chat-line chat-${m.kind}`}>
+    <li className={`chat-line chat-${m.kind}`} data-first-unread={firstUnread || undefined}>
       <div className="chat-meta">
         {name} <time dateTime={m.at}>{hhmm(m.at)}</time> <LineVote m={m} vote={vote} login={login} onStart={onStartVote} />
       </div>

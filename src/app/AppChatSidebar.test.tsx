@@ -41,7 +41,7 @@ test("a saved selection outside the open chat moves to the chat's first project,
   render(<App />);
   await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
   await waitFor(() => expect(stored()).toEqual({ project: "p1", view: null, brief: null }));
-  expect(screen.getAllByRole("button", { name: "Queue of Alpha" }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("button", { name: /^Queue of Alpha/ }).length).toBeGreaterThan(0);
   await screen.findByText("item 8");
   expect(screen.queryByText("item 9")).toBeNull();
 });

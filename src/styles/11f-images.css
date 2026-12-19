@@ -101,7 +101,7 @@
     color: var(--icon);
   }
 
-  .chat-open-button .chat-unread {
+  .chat-open-button .collab-unread {
     position: absolute;
     top: 2px;
     right: 2px;

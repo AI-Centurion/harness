@@ -2,13 +2,13 @@ import { fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { button, stub, chat } from "./chat.helpers";
 
-test("a minimised chat's heading shows the unread total in red, and an open one shows none", () => {
-  const folded = chat(stub({ unread: 3, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
-  const heading = button("Collaborate, 3 unread");
-  expect(heading.querySelector(".chat-unread")!.textContent).toBe("3");
+test("a minimised chat's heading shows the count of unread conversations in orange, and an open one shows none", () => {
+  const folded = chat(stub({ unreadConversations: 3, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
+  const heading = button("Collaborate, 3 unread conversations");
+  expect(heading.querySelector(".collab-unread")!.textContent).toBe("3");
   folded.unmount();
-  chat(stub({ unread: 3 }));
-  expect(button("Collaborate").querySelector(".chat-unread")).toBeNull();
+  chat(stub({ unreadConversations: 3 }));
+  expect(button("Collaborate").querySelector(".collab-unread")).toBeNull();
 });
 
 test("a minimised chat shows only its Collaborate heading, with no New chat, and a click opens it again", () => {

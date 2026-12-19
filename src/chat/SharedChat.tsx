@@ -1,4 +1,4 @@
-import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, useRef, useState } from "react";
 import { ResizeHandle } from "../app/ResizeHandle";
 import { ChatContextDialog, InviteDialog } from "../dialogs";
 import { MicButton, useDictation } from "../dictation";
@@ -17,6 +17,7 @@ import { collaborateLabel, UnreadCount } from "./ChatButton";
 import { MIN_HEIGHT, useChatHeight } from "./useChatHeight";
 import { useHeadGrip } from "./useHeadGrip";
 import { type SharedChatState } from "./useSharedChat";
+import { useChatScroll } from "./useChatScroll";
 import { ChatTabs } from "./ChatTabs";
 import { PeopleButton } from "./PeopleButton";
 import { ContextButton } from "./ContextButton";
@@ -65,8 +66,8 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const pictures = useImages(field);
   const messages = chat?.messages ?? [];
   const count = messages.length;
-  const toBottom = () => void list.current?.scrollTo?.(0, list.current.scrollHeight);
-  useEffect(toBottom, [count]);
+  const firstUnread = messages.find((m) => m.id > shared.seenAtOpen && m.author !== me.login)?.id;
+  const place = useChatScroll(list, shared.showing && chat && !slack ? chat.chat.id : null, count);
   const hint = slack ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
@@ -114,9 +115,9 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           {drawer ? (
             "Collaborate"
           ) : (
-            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unread)}>
+            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unreadConversations)}>
               Collaborate
-              {!open && <UnreadCount n={shared.unread} />}
+              {!open && <UnreadCount n={shared.unreadConversations} />}
             </button>
           )}
         </h2>
@@ -154,10 +155,10 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
         {hint && <p className="chat-empty muted">{hint}</p>}
         {slack ? (
-          <SlackView thread={slack} messages={shared.slack.messages} />
+          <SlackView thread={slack} messages={shared.slack.messages} unread={shared.slack.unreadAtOpen} />
         ) : (
           // Again once a message's image has loaded, as it makes the list taller.
-          <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>
+          <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={place}>
             {messages.map((m) => (
               <ChatLine
                 key={m.id}
@@ -171,6 +172,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
                 login={me.login}
                 onForward={() => forward(m)}
                 onStartVote={() => setVoting(m)}
+                firstUnread={m.id === firstUnread}
               />
             ))}
           </ol>
