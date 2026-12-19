@@ -157,6 +157,8 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
     if (archivedItem) return <ArchivedItemView key={archivedItem.item.id} {...archivedItem} />;
     if (metricsShown && view?.global) return <GlobalMetricsPane projects={projects} onClose={closeMetrics} />;
     if (metricsShown && selected) return <MetricsPane key={selected.id} project={selected} onClose={closeMetrics} />;
+    // A helper run in System: that project has no folder, so this comes before the empty check.
+    if (view?.run !== undefined) return agentPage(<LogView key={`run-${view.run}`} sessionId={view.run} transcript={view.run} agent={{ name: view.label ?? "Helper run", working: false }} />);
     // Nothing in it: no folder and no session running.
     if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);
@@ -187,7 +189,6 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
           onSent={showTerminal}
         />
       );
-    if (view?.run !== undefined) return agentPage(<LogView key={`run-${view.run}`} sessionId={view.run} transcript={view.run} agent={{ name: view.label ?? "Helper run", working: false }} />);
     if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} />;
     if (view?.pr !== undefined)
       return view.cwd ? (

@@ -46,7 +46,8 @@ export function systemAnswers(items: () => QueueItem[], setItems: (items: QueueI
   return {
     list_system_runs: () => SYSTEM_RUNS,
     start_feature_request: () => {
-      const item = talking({ id: next++, name: "Feature request", description: "Feature request", role: "feature-request", agent_name: "new-finch", agent_working: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      const id = next++;
+      const item = talking({ id, text: "I want to ask for a feature in Harness.", worker_pane: `%${id}`, worker_session_id: `sid-feature-request-${id}`, name: "Feature request", description: "Feature request", role: "feature-request", agent_name: "new-finch", agent_working: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
       setItems([...items(), item]);
       return item;
     },
