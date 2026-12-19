@@ -22,6 +22,7 @@ import { ColdDialog } from "./ColdDialog";
 import { SecretDialog } from "./SecretDialog";
 import { AskControls } from "./AskControls";
 import { AskMenu } from "./AskMenu";
+import { IssuePane } from "../../issues/IssuePane";
 
 type D = ReturnType<typeof usePhoneDrawers>;
 type Q = ReturnType<typeof useQueueState>;
@@ -190,6 +191,8 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
         />
       );
     if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} />;
+    if (view?.issue !== undefined && view.cwd !== undefined)
+      return <IssuePane key={`${view.cwd}#issue${view.issue}`} project={selected!.id} cwd={view.cwd} number={view.issue} onChat={(text) => startConversation(selected!, text, [])} />;
     if (view?.pr !== undefined)
       return view.cwd ? (
         <DiffView

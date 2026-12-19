@@ -38,7 +38,7 @@ export type ScenarioName = (typeof SCENARIOS)[number];
 export const NOW = Date.parse("2026-12-01T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-const HARNESS = "/Users/me/workspace/harness";
+export const HARNESS = "/Users/me/workspace/harness";
 const SITE = "/Users/me/workspace/marketing-site-with-a-very-long-folder-name";
 const API = "/Users/me/workspace/billing-api";
 
