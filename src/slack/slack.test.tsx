@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@te
 import { expect, test, vi } from "vitest";
 import { useSharedChat } from "../chat";
 import { backend, button, calls, chat, stub, tab } from "../chat/chat.helpers";
+import { makeItem } from "../mock/fixtures";
 import { SLACK_THREADS, slackAnswers } from "../mock/slack";
 import { CHATS, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "../mock/shared";
 import { AGENT_LINK_EVENT } from "../util";
@@ -23,7 +24,7 @@ function owned(sharing: boolean) {
   return s;
 }
 
-const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, waiting: new Set<number>(), anyWaiting: false, current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
 
 const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
@@ -102,7 +103,7 @@ test("Open in Slack goes to the browser whatever the link looks like", () => {
 
 test("a DM still being triaged shows only the Open in Slack link; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "ann"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "ann", "launch"]);
   expect(document.querySelector(".slack-about")?.textContent).toBe("Open in Slack");
   expect(screen.queryByText(/Finding its projects/)).toBeNull();
   expect(screen.queryByRole("button", { name: /New chat/ })).toBeNull();
@@ -158,7 +159,7 @@ test("the picked Slack tab's book shows its projects, and saving the dialog send
 
 test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read", async () => {
   backend(slackAnswers(true));
-  const { result, rerender } = renderHook(({ showing }) => useSlackThreads(true, showing, true), { initialProps: { showing: false } });
+  const { result, rerender } = renderHook(({ showing }) => useSlackThreads(true, showing, true, []), { initialProps: { showing: false } });
   await waitFor(() => expect(result.current.current?.id).toBe(1));
   await waitFor(() => expect(result.current.messages).toHaveLength(4));
   expect(calls("read_slack_thread")).toEqual([]);
@@ -166,14 +167,14 @@ test("the owner's Slack conversations are read, the first picked when asked, and
   await waitFor(() => expect(calls("read_slack_thread")).toEqual([{ id: 1 }]));
   await waitFor(() => expect(result.current.current?.unread).toBe(0));
   await act(() => result.current.end(1));
-  await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2]));
+  await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2, 3]));
 });
 
 test("a reply sent from a Slack tab shows in it on refresh, before the next 3-second read", async () => {
   const answers = slackAnswers(true);
   answers.slack_sign_in();
   backend(answers);
-  const { result } = renderHook(() => useSlackThreads(true, false, true));
+  const { result } = renderHook(() => useSlackThreads(true, false, true, []));
   await waitFor(() => expect(result.current.messages).toHaveLength(4));
   answers.slack_post_reply({ id: 1, text: "on it" });
   act(() => result.current.refresh());
@@ -182,7 +183,7 @@ test("a reply sent from a Slack tab shows in it on refresh, before the next 3-se
 
 test("a guest's Collaborate never asks for Slack conversations", async () => {
   backend(slackAnswers(true));
-  const { result } = renderHook(() => useSlackThreads(false, true, true));
+  const { result } = renderHook(() => useSlackThreads(false, true, true, []));
   await new Promise((r) => setTimeout(r, 20));
   expect(result.current.threads).toEqual([]);
   expect(calls("slack_threads")).toEqual([]);
@@ -192,8 +193,8 @@ test("opening a Slack conversation under the queue opens the queue and Collabora
   backend({ ...sharedAnswers(owned(true)), ...slackAnswers(true) });
   const openQueue = vi.fn();
   localStorage.setItem("chatOpen", "0");
-  const { result } = renderHook(() => useSharedChat(OWNER_ME, true, openQueue, vi.fn()));
-  await waitFor(() => expect(result.current.slack.threads).toHaveLength(2));
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, true, openQueue, vi.fn(), []));
+  await waitFor(() => expect(result.current.slack.threads).toHaveLength(SLACK_THREADS.length));
   expect(result.current.unread).toBeGreaterThanOrEqual(2);
   act(() => result.current.openSlack(1));
   expect(openQueue).toHaveBeenCalled();
@@ -205,8 +206,27 @@ test("opening a Slack conversation under the queue opens the queue and Collabora
 
 test("with sharing off, Collaborate still shows for the owner's Slack conversations, the first one picked", async () => {
   backend({ ...sharedAnswers(owned(false)), ...slackAnswers(true) });
-  const { result } = renderHook(() => useSharedChat(OWNER_ME, false, vi.fn(), vi.fn()));
+  const { result } = renderHook(() => useSharedChat(OWNER_ME, false, vi.fn(), vi.fn(), []));
   await waitFor(() => expect(result.current.on).toBe(true));
   expect(result.current.chatsOn).toBe(false);
   expect(result.current.slack.current?.id).toBe(1);
+});
+
+test("a Slack conversation's Claude that asks or is blocked marks its tab as waiting, as the sidebar's red dot does", async () => {
+  backend(slackAnswers(true));
+  const asking = [makeItem({ id: 300, agent_asking: true })];
+  const { result, rerender } = renderHook(({ workers }) => useSlackThreads(true, false, true, workers), { initialProps: { workers: asking } });
+  await waitFor(() => expect([...result.current.waiting]).toEqual([3]));
+  expect(result.current.anyWaiting).toBe(true);
+  rerender({ workers: [makeItem({ id: 300, agent_blocked: "Needs a secret" })] });
+  expect([...result.current.waiting]).toEqual([3]);
+  rerender({ workers: [makeItem({ id: 300 })] });
+  expect(result.current.anyWaiting).toBe(false);
+});
+
+test("a tab whose Claude waits shows the red dot, named for the Claude, and for unread messages too when it has them", () => {
+  chat(stub({ slack: slackState({ waiting: new Set([1, 3]), anyWaiting: true }) }));
+  expect(within(screen.getByRole("tab", { name: /^launch/ })).getByRole("img").getAttribute("aria-label")).toBe("Claude waiting");
+  expect(within(billingTab()).getByRole("img").getAttribute("aria-label")).toBe("2 unread, Claude waiting");
+  expect(within(screen.getByRole("tab", { name: /^ann/ })).queryByRole("img")).toBeNull();
 });

@@ -421,7 +421,7 @@ export default function App() {
   // The queue column, and on a desktop the chat under it.
   const queueShown = !!context && !setup && !metricsShown;
   const chatEmbedded = queueShown && !phone;
-  const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue);
+  const shared = useSharedChat(me, chatEmbedded, openQueue, closeQueue, workers);
   const shownPane = useState<ShownPane | null>(null);
   // An invited guest has no sidebar and reads only the open chat's projects, every project the server gives for an All
   // chat (useChatSwitch).

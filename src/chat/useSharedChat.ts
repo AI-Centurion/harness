@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type QueueItem } from "../util";
 import { isReadOnly, type Whoami } from "../sharing";
 import { channelName } from "../slack/channelName";
 import { useSlackThreads } from "../slack/useSlackThreads";
@@ -18,15 +19,16 @@ export type ChatFocus = { title: string; projects: string[] };
 // `showing`: the chat is open and not minimised, and `focus`: the open tab's chat or Slack conversation while it shows,
 // whose projects alone the sidebar lists; never an All chat, which has every project. `embedded`: the chat shows under
 // the queue. `chatsOn`: the chats show (sharing is on, or this is a guest); `on`: Collaborate shows, for the chats or for
-// the owner's open Slack conversations, which have tabs before the chats'.
-export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void) {
+// the owner's open Slack conversations, which have tabs before the chats'. `workers`: the queue's running agents, among
+// them each Slack conversation's Claude.
+export function useSharedChat(me: Whoami, embedded: boolean, openQueue: () => void, closeQueue: () => void, workers: QueueItem[]) {
   const chats = useChats();
   const fold = useChatOpen();
   const [open, setOpen] = useState(false);
   const [back, setBack] = useState(false);
   const chatsOn = chatShown(me, chats.list);
   const showing = embedded ? fold.open : open;
-  const slack = useSlackThreads(!isReadOnly(me), showing, !chatsOn);
+  const slack = useSlackThreads(!isReadOnly(me), showing, !chatsOn, workers);
   const on = chatsOn || slack.threads.length > 0;
   const { byChat: unreadBy, total: chatUnread } = useChatUnread(chats.list.chats, me, showing && !slack.current ? (chats.current?.id ?? null) : null);
   const unread = chatUnread + slack.threads.reduce((n, t) => n + t.unread, 0);

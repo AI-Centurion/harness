@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { usePolled } from "../chat/useChats";
 import { useChimes } from "../app/useChimes";
 import { invoke } from "../transport";
-import { openAgent } from "../util";
+import { agentWaits } from "../queue/AgentDot";
+import { openAgent, type QueueItem } from "../util";
 import { type SlackMessage, type SlackThread } from "./types";
 
 // The open Slack tabs, read every 3 seconds while `owner` (never for a guest or a reader: Slack text is the owner's
 // alone), the one picked (null while a chat's tab is; the first when `first` and none is), and its messages. A picked
-// tab that is `showing` is marked read. A new tab, or a new mention in one, chimes.
-export function useSlackThreads(owner: boolean, showing: boolean, first: boolean) {
+// tab that is `showing` is marked read. A new tab, or a new mention in one, chimes. `waiting`: the ids of the tabs whose
+// Claude, one of the queue's `workers`, has the sidebar's red dot; `anyWaiting`: whether any tab's has.
+export function useSlackThreads(owner: boolean, showing: boolean, first: boolean, workers: QueueItem[]) {
   const [tick, setTick] = useState(0);
   const threads = usePolled<SlackThread[]>("slack_threads", owner ? {} : null, tick).value ?? [];
   const [picked, setPicked] = useState<number | null>(null);
@@ -17,6 +19,7 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
     threads.map((t) => `slack\n${t.id}\n${t.mentions}`),
     [],
   );
+  const waiting = new Set(threads.filter((t) => workers.some((w) => w.id === t.agent_item && agentWaits(w))).map((t) => t.id));
   const read = usePolled<SlackMessage[]>("slack_thread_messages", current && { id: current.id }, tick).value;
   const unread = current && showing ? current.unread : 0;
   useEffect(() => {
@@ -43,7 +46,7 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
   // Reads the threads and the picked one's messages again now, as after the user's reply is sent.
   const refresh = () => setTick((t) => t + 1);
   const setProjects = (id: number, projects: string[]) => changed("set_slack_projects", { id, projects });
-  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update, setProjects, refresh };
+  return { threads, current, waiting, anyWaiting: waiting.size > 0, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update, setProjects, refresh };
 }
 
 export type SlackThreadsState = ReturnType<typeof useSlackThreads>;

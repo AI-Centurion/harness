@@ -114,9 +114,10 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           {drawer ? (
             "Collaborate"
           ) : (
-            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unread)}>
+            <button aria-expanded={open} aria-controls="chat-body" aria-label={open ? "Collaborate" : collaborateLabel(shared.unread, shared.slack.anyWaiting)}>
               Collaborate
               {!open && <UnreadCount n={shared.unread} />}
+              {!open && shared.slack.anyWaiting && <span className="chat-tab-dot" />}
             </button>
           )}
         </h2>
@@ -133,7 +134,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           unread={shared.unreadBy}
           onPick={shared.pick}
           onRename={owner ? shared.rename : undefined}
-          before={<SlackTabs threads={shared.slack.threads} current={slack} projects={projects} onPick={shared.slack.pick} onEnd={(id) => run(() => shared.slack.end(id))} onProjects={shared.slack.setProjects} />}
+          before={<SlackTabs threads={shared.slack.threads} waiting={shared.slack.waiting} current={slack} projects={projects} onPick={shared.slack.pick} onEnd={(id) => run(() => shared.slack.end(id))} onProjects={shared.slack.setProjects} />}
         >
           {current && (
             <>

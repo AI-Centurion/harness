@@ -14,7 +14,7 @@ const MESSAGES = [
 ];
 
 function show(over: Partial<typeof BILLING_THREAD>) {
-  const slack = { threads: SLACK_THREADS, current: { ...BILLING_THREAD, ...over }, messages: MESSAGES, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn() };
+  const slack = { threads: SLACK_THREADS, waiting: new Set<number>(), anyWaiting: false, current: { ...BILLING_THREAD, ...over }, messages: MESSAGES, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn() };
   chat(stub({ slack }));
   return slack;
 }
@@ -31,7 +31,7 @@ test("before Claude is in there is no unseen line, and Bring in Claude starts it
 });
 
 test("Claude cannot be brought in before the triager has found a project for it", () => {
-  chat(stub({ slack: { threads: SLACK_THREADS, current: ANN_DM, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn() } }));
+  chat(stub({ slack: { threads: SLACK_THREADS, waiting: new Set<number>(), anyWaiting: false, current: ANN_DM, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn() } }));
   expect(button("Bring in Claude").hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Waiting for its projects…")).toBeTruthy();
 });
@@ -69,7 +69,7 @@ test("once Claude has seen every message the line is at the bottom, Update is gr
 
 test("bringing Claude in and updating it ask the Mac, then read the conversation again; Claude's conversation opens once in", async () => {
   backend(slackAnswers(true));
-  const { result } = renderHook(() => useSlackThreads(true, false, true));
+  const { result } = renderHook(() => useSlackThreads(true, false, true, []));
   await waitFor(() => expect(result.current.current?.id).toBe(1));
   const opened = vi.fn();
   addEventListener(AGENT_LINK_EVENT, opened);

@@ -30,7 +30,7 @@ function sharedHook(embedded: boolean, me: Whoami = GUEST_ME, sharing = true) {
   const openQueue = vi.fn();
   const closeQueue = vi.fn();
   live(me, sharing);
-  const hook = renderHook(() => useSharedChat(me, embedded, openQueue, closeQueue));
+  const hook = renderHook(() => useSharedChat(me, embedded, openQueue, closeQueue, []));
   return { ...hook, openQueue, closeQueue };
 }
 

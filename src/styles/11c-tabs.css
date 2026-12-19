@@ -54,13 +54,20 @@
   color: var(--warn);
 }
 
-/* The red dot on a tab whose chat has lines not yet read. */
-.chat-tab-pick .chat-tab-dot {
+/* The red dot on a tab whose chat has lines not yet read or whose Claude waits, and on the folded Collaborate heading
+   while a Slack conversation's Claude waits. */
+.chat-tab-dot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--badge);
+}
+
+h2 .chat-tab-dot {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: 1px;
 }
 
 /* The open tab's people, context and end buttons: an icon and a count each, the end button set apart. */

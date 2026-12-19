@@ -1,7 +1,7 @@
 import { TalkIcon } from "../icons";
 
-// "Collaborate", or "Collaborate, 3 unread".
-export const collaborateLabel = (unread: number) => (unread ? `Collaborate, ${unread} unread` : "Collaborate");
+// "Collaborate", with ", 3 unread" and ", Claude waiting" (a Slack conversation's Claude waits on the user) as they apply.
+export const collaborateLabel = (unread: number, claudeWaiting = false) => ["Collaborate", unread ? `${unread} unread` : "", claudeWaiting ? "Claude waiting" : ""].filter(Boolean).join(", ");
 
 // The red count of unread lines.
 export const UnreadCount = ({ n }: { n: number }) => (n > 0 ? <span className="chat-unread">{n}</span> : null);
