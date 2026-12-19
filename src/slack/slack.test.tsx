@@ -23,7 +23,7 @@ function owned(sharing: boolean) {
   return s;
 }
 
-const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
 
 const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
@@ -72,17 +72,17 @@ test("the messages stay at the newest unless the user scrolled up, and each thre
     list().scrollTop = top;
     fireEvent.scroll(list());
   };
-  const { rerender, unmount } = render(<SlackView thread={thread} messages={[MESSAGES[0]]} />);
+  const { rerender, unmount } = render(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} />);
   expect(list().scrollTop).toBe(1000);
   userScrollsTo(300);
-  rerender(<SlackView thread={other} messages={[MESSAGES[0]]} />);
+  rerender(<SlackView thread={other} messages={[MESSAGES[0]]} unread={0} />);
   expect(list().scrollTop).toBe(1000);
-  rerender(<SlackView thread={thread} messages={[MESSAGES[0]]} />);
+  rerender(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} />);
   expect(list().scrollTop).toBe(300);
-  rerender(<SlackView thread={thread} messages={[MESSAGES[0], { ...MESSAGES[1], files: [] }]} />);
+  rerender(<SlackView thread={thread} messages={[MESSAGES[0], { ...MESSAGES[1], files: [] }]} unread={0} />);
   expect(list().scrollTop).toBe(300);
   unmount();
-  render(<SlackView thread={thread} messages={[MESSAGES[0]]} />);
+  render(<SlackView thread={thread} messages={[MESSAGES[0]]} unread={0} />);
   expect(list().scrollTop).toBe(300);
   // Back within a few pixels of the end: it follows the newest again, also when an image makes the list taller.
   userScrollsTo(790);
@@ -156,15 +156,20 @@ test("the picked Slack tab's book shows its projects, and saving the dialog send
   expect(picked).toHaveLength(2);
 });
 
-test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read", async () => {
+test("the owner's Slack conversations are read, the first picked when asked, and a shown one marked read, its unread count kept", async () => {
   backend(slackAnswers(true));
   const { result, rerender } = renderHook(({ showing }) => useSlackThreads(true, showing, true), { initialProps: { showing: false } });
   await waitFor(() => expect(result.current.current?.id).toBe(1));
   await waitFor(() => expect(result.current.messages).toHaveLength(4));
   expect(calls("read_slack_thread")).toEqual([]);
+  expect(result.current.unreadAtOpen).toBe(0);
   rerender({ showing: true });
   await waitFor(() => expect(calls("read_slack_thread")).toEqual([{ id: 1 }]));
   await waitFor(() => expect(result.current.current?.unread).toBe(0));
+  // How many were unread when it showed, so the view can start at the first of them, until it stops showing.
+  expect(result.current.unreadAtOpen).toBe(2);
+  rerender({ showing: false });
+  expect(result.current.unreadAtOpen).toBe(0);
   await act(() => result.current.end(1));
   await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2]));
 });
@@ -194,7 +199,7 @@ test("opening a Slack conversation under the queue opens the queue and Collabora
   localStorage.setItem("chatOpen", "0");
   const { result } = renderHook(() => useSharedChat(OWNER_ME, true, openQueue, vi.fn()));
   await waitFor(() => expect(result.current.slack.threads).toHaveLength(2));
-  expect(result.current.unread).toBeGreaterThanOrEqual(2);
+  expect(result.current.unreadConversations).toBeGreaterThanOrEqual(2);
   act(() => result.current.openSlack(1));
   expect(openQueue).toHaveBeenCalled();
   expect(result.current.fold.open).toBe(true);

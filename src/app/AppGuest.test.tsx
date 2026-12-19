@@ -90,7 +90,7 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     select("p1");
     serve({ projects: [project("p1", "Alpha")], me: GUEST_ME, shared: chatsFor(GUEST_ME) });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 8 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collaborate, 2 unread conversations" }));
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();
@@ -104,7 +104,7 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to chat" }));
     expect(document.getElementById("chat")).not.toBeNull();
     // Queue jump is open and read; Billing launch's three lines are still unread.
-    expect(screen.getByRole("button", { name: "Collaborate, 3 unread" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Collaborate, 1 unread conversation" })).toBeTruthy();
     await closed;
   } finally {
     Object.defineProperty(phoneLayout, "matches", { value: desktop, configurable: true });
