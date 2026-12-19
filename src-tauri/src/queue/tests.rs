@@ -30,6 +30,7 @@ mod waits;
 mod full_limits;
 mod triage_move;
 mod triage_message;
+mod branch_agent;
 
 fn item(id: i64, project: &str, state: &str) -> QueueItem {
     QueueItem {

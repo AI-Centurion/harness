@@ -17,7 +17,9 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// `manual`: a code-quality step the user pressed in the pull request's Code quality menu, which is recorded as a press
 /// (`db::add_quality_press`), skips the triager and starts its worker at once, whatever the project's pause and the
 /// "Agents in parallel" limit.
-/// Returns `added`, `started` or `skipped`, for pull request `number`.
+/// A follow-up for a pull request whose branch has a live agent in the same copy (`branch_agent`) adds no item: its
+/// brief goes to that agent as a message (`hand_to_agent`).
+/// Returns `added`, `started`, `joined` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
 pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
     // Read before the first add, which wakes the queue, so the rest join before its worker can start. A few seconds old
@@ -68,6 +70,10 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
             None => return Err(format!("No item is added for {kind}.")),
         },
     };
+    if let Some(agent) = live_branch_agent(app, project, folder, branch)? {
+        with_db(&db, |c| hand_to_agent(c, agent, kind, &text, &md))?;
+        return Ok("joined");
+    }
     let quality = is_code_quality(Some(kind));
     // Only a conflict item lists its pull requests apart from its title; the others describe themselves in their text.
     let description = if kind == "conflict" { prs_description(std::slice::from_ref(&pr)) } else { text.clone() };
@@ -134,4 +140,19 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         None => nudge(),
     }
     Ok("added")
+}
+
+/// The item of project `project` whose agent runs on pull request branch `branch` in `folder` (`branch_agent`).
+fn live_branch_agent(app: &AppHandle, project: &db::Project, folder: &str, branch: &str) -> Result<Option<i64>, String> {
+    let items = with_db(&app.state::<Db>(), |c| db::queue_items(c, &project.id))?;
+    Ok(branch_agent(&items, folder, branch, repo_folder).map(|i| i.id))
+}
+
+pub(super) const PR_FOLLOW_UP: &str = prompts::text(include_str!("../../../prompts/messages/pr-follow-up.md"));
+
+/// Leaves item `id`'s agent the brief `md`, titled `title`, of the `kind` follow-up it gets instead of a new item, for
+/// `deliver_messages` to post as Harness's, and records a `follow_up` event naming `kind`.
+fn hand_to_agent(c: &rusqlite::Connection, id: i64, kind: &str, title: &str, md: &str) -> Result<(), String> {
+    db::add_pending_message(c, id, &prompts::fill(PR_FOLLOW_UP, &[("title", title), ("brief", md)]), true)?;
+    db::add_event(c, id, "follow_up", Some(kind))
 }

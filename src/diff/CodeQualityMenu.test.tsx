@@ -45,6 +45,14 @@ test("a step the menu has no label for shows its kind", async () => {
   expect(await screen.findByText("Started: fuzz.")).toBeTruthy();
 });
 
+test("a step handed to the agent on the branch says so", async () => {
+  backend({ code_quality_status: () => ({ ...qualityStatus([]), steps: [{ step: "fuzz", ticked: false, enabled: true }] }), add_finishing_item: () => "joined" });
+  view();
+  await menu();
+  fireEvent.click(step(/^fuzz$/));
+  expect(await screen.findByText("Sent to the agent working on its branch: fuzz.")).toBeTruthy();
+});
+
 test("Code quality says when an item exists already, and shows a failure", async () => {
   backend({ code_quality_status: () => qualityStatus([]), add_finishing_item: () => "skipped" });
   const { unmount } = view();
