@@ -468,7 +468,7 @@ export function LogView({
             </SlackReplyContext.Provider>
             {agent.asked && (
               <div className="log-row">
-                <AskCard key={agent.asked.time || agent.asked.questions[0]?.question} asked={agent.asked} pane={agent.pane} />
+                <AskCard key={agent.asked.time || agent.asked.questions[0]?.question} asked={agent.asked} pane={agent.pane} project={project} />
               </div>
             )}
             {working && !agent.asked && (
