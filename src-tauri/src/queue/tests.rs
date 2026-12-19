@@ -153,3 +153,11 @@ fn add_item(c: &rusqlite::Connection, project: &str, state: &str) -> i64 {
 fn waits(name: &str, n: usize) -> Result<Option<Ahead>, String> {
     Ok(Some(Ahead::Waits(name.to_string(), n)))
 }
+
+#[test]
+fn a_conversation_runs_as_chat_unless_it_is_the_feature_requester() {
+    assert_eq!(conversation_persona(None), CONVERSATION_PERSONA);
+    assert_eq!(conversation_persona(Some("researcher")), CONVERSATION_PERSONA);
+    assert_eq!(conversation_persona(Some(personas::JUDGE)), CONVERSATION_PERSONA);
+    assert_eq!(conversation_persona(Some(personas::FEATURE_REQUESTER)), personas::FEATURE_REQUESTER);
+}

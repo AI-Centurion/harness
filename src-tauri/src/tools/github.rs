@@ -28,12 +28,29 @@ pub(super) async fn create_repository(app: &AppHandle, args: &Value) -> Result<S
     add_to_project(app, &p, &path).await
 }
 
+/// The label every feature request carries, so a triage pass over FEATURE_REPO finds the new ones.
+pub(super) const FEATURE_LABEL: &str = "triage";
+
+/// Files the request in FEATURE_REPO with FEATURE_LABEL, making the label first when the repository lacks it.
 pub(super) async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String> {
     let title = format!("--title={}", text(args, "title", MAX_TITLE)?);
     let body = format!("--body={}", text(args, "body", MAX_TEXT)?);
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let url = blocking(move || gh(&home, &["issue", "create", "--repo", FEATURE_REPO, &title, &body])).await?;
+    let url = blocking(move || {
+        label_ready(gh(&home, &["label", "create", FEATURE_LABEL, "--repo", FEATURE_REPO, "--description", "A feature request to triage."]))?;
+        gh(&home, &["issue", "create", "--repo", FEATURE_REPO, "--label", FEATURE_LABEL, &title, &body])
+    })
+    .await?;
     Ok(format!("Filed {}", url.trim()))
+}
+
+/// Whether `gh label create`, run without `--force` so an existing label keeps its colour, left the label in place:
+/// made, or there already.
+pub(super) fn label_ready(made: Result<String, String>) -> Result<(), String> {
+    match made {
+        Err(e) if !e.contains("already exists") => Err(format!("Could not make the {FEATURE_LABEL} label: {e}")),
+        _ => Ok(()),
+    }
 }
 
 pub(super) async fn add_to_project(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {

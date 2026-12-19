@@ -137,3 +137,10 @@ fn a_config_names_its_route_and_token() {
     assert_eq!(c["mcpServers"]["harness_chat"]["url"], "http://127.0.0.1:5/chat");
     assert_eq!(c["mcpServers"]["harness_chat"]["headers"]["Authorization"], "Bearer t");
 }
+
+#[test]
+fn the_triage_label_is_ready_when_made_or_already_there_and_any_other_failure_stops_the_request() {
+    assert_eq!(label_ready(Ok(String::new())), Ok(()));
+    assert_eq!(label_ready(Err("label with name \"triage\" already exists; use `--force` to update its color and description".into())), Ok(()));
+    assert_eq!(label_ready(Err("HTTP 403: Resource not accessible".into())), Err("Could not make the triage label: HTTP 403: Resource not accessible".into()));
+}
