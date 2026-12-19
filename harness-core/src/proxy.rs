@@ -18,10 +18,13 @@ use rusqlite::Connection;
 use crate::db;
 
 mod app_db;
+mod capture;
 mod http;
 mod trim;
+pub use capture::{capture_paths, PROMPT_CAPTURES};
 pub use trim::trim;
 use app_db::*;
+use capture::*;
 use http::*;
 
 /// Settings key of the Trim prompts switch: "false" off; on when never saved.
@@ -119,11 +122,13 @@ pub fn serve_cli() -> i32 {
 fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
     let Some(build) = exe.and_then(|exe| build_of(&exe)) else { return 1 };
     let (settings, sizes) = (settings_db(), settings_db());
+    let captures = settings_db().with_file_name(PROMPT_CAPTURES);
     let proxy = Proxy {
         build,
         upstream: Upstream::anthropic(),
         trims: Box::new(move || trims(&settings)),
         prompt_size: Box::new(move |bytes_in, bytes_out| record_size(&sizes, bytes_in, bytes_out)),
+        save_prompt: Box::new(move |session, body_in, body_out| save_capture(&captures, session, body_in, body_out)),
     };
     match bind(port, wait) {
         Some(listener) => {
@@ -147,12 +152,14 @@ fn bind(port: u16, wait: Duration) -> Option<TcpListener> {
 }
 
 /// A running proxy: its build, where it sends requests, whether to trim them now, and what it does with the body size
-/// in bytes, as it came in and as it was sent on, of a conversation's first Messages request (one message).
+/// in bytes, as it came in and as it was sent on, of a conversation's first Messages request (one message). That
+/// request's bodies, as it came in and as it was sent on, also go to `save_prompt` with the session's id.
 struct Proxy {
     build: String,
     upstream: Upstream,
     trims: Box<dyn Fn() -> bool + Send + Sync>,
     prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
+    save_prompt: Box<dyn Fn(&str, &[u8], &[u8]) + Send + Sync>,
 }
 
 /// Serves each connection on a thread of its own until one asks to stop; then waits for the others to end.
@@ -205,13 +212,16 @@ fn handle(mut client: TcpStream, proxy: &Proxy) -> Handled {
             Handled::Quit
         }
         _ => {
-            let size_in = is_first_prompt(&request).then_some(request.body.len());
+            let first_in = is_first_prompt(&request).then(|| (request.body.clone(), session_of(&request)));
             let request = if (proxy.trims)() { trimmed(request) } else { request };
             if relay(&request, &proxy.upstream, &mut client).is_err() {
                 let _ = client.write_all(&plain_reply(502, "Bad Gateway", "The Harness proxy could not reach the API."));
             }
-            if let Some(size_in) = size_in {
-                (proxy.prompt_size)(size_in, request.body.len());
+            if let Some((body_in, session)) = first_in {
+                (proxy.prompt_size)(body_in.len(), request.body.len());
+                if let Some(session) = session {
+                    (proxy.save_prompt)(&session, &body_in, &request.body);
+                }
             }
             Handled::Served
         }

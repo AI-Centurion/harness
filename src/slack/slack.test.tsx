@@ -23,7 +23,7 @@ function owned(sharing: boolean) {
   return s;
 }
 
-const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), ...over });
+const slackState = (over = {}) => ({ threads: SLACK_THREADS, current: null, messages: [], unreadAtOpen: 0, pick: vi.fn(), end: vi.fn(async () => {}), bringIn: vi.fn(async () => {}), update: vi.fn(async () => BILLING_THREAD), setProjects: vi.fn(async () => BILLING_THREAD), refresh: vi.fn(), ...over });
 
 const billingTab = () => screen.getByRole("tab", { name: /billing/ });
 
@@ -172,6 +172,17 @@ test("the owner's Slack conversations are read, the first picked when asked, and
   expect(result.current.unreadAtOpen).toBe(0);
   await act(() => result.current.end(1));
   await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual([2]));
+});
+
+test("a reply sent from a Slack tab shows in it on refresh, before the next 3-second read", async () => {
+  const answers = slackAnswers(true);
+  answers.slack_sign_in();
+  backend(answers);
+  const { result } = renderHook(() => useSlackThreads(true, false, true));
+  await waitFor(() => expect(result.current.messages).toHaveLength(4));
+  answers.slack_post_reply({ id: 1, text: "on it" });
+  act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.messages.at(-1)?.text).toBe("on it"), { timeout: 1000 });
 });
 
 test("a guest's Collaborate never asks for Slack conversations", async () => {

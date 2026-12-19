@@ -20,16 +20,27 @@ pub(super) fn save_launch(data: &Path, id: i64, command: &str) -> Result<(), Str
     std::fs::write(data.join(format!("launch-{id}.sh")), format!("{command}\n")).map_err(|e| format!("Could not save the launch command: {e}"))
 }
 
-/// The text item `id`'s agent was started with, rebuilt from the files Claude Code reads, in the order it sends them.
-// shortcut: rebuilt from the same files, not captured; a byte-exact copy needs the first API request logged through a proxy.
+/// Markdown of what item `id`'s agent was started with: the diff of its first request before and after the proxy
+/// trimmed it (`prompt_diff`) when the proxy saved one, else the files Claude Code reads, in the order it sends them.
 pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<String, String> {
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::queue_item(c, id))?;
+    let data = data_dir(app)?;
+    if let Some(diff) = item.worker_session_id.as_deref().and_then(|s| prompt_diff(&data, s)) {
+        return Ok(diff);
+    }
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
     let persona = if item.kind.as_deref() == Some("conversation") { Some(conversation_persona(item.persona.as_deref())) } else { item.persona.as_deref() };
-    Ok(prompt_sections(&home(app)?, &data_dir(app)?, id, persona, &folder, item.worker_session_id.as_deref()))
+    Ok(uncaptured(&prompt_sections(&home(app)?, &data, id, persona, &folder, item.worker_session_id.as_deref())))
+}
+
+/// `sections` as markdown, under a note that the proxy saved no copy of the session's first request.
+pub(super) fn uncaptured(sections: &str) -> String {
+    let note = "The proxy saved no copy of this session's first request: Trim prompts was off, or the session started \
+                before copies were saved. This is rebuilt from the files Claude Code reads.";
+    format!("{note}\n\n{}", fenced("text", &sections.lines().map(String::from).collect::<Vec<_>>()))
 }
 
 /// `raw_prompt`'s text: each source under a heading that names its file. `folder` is where `claude` runs.

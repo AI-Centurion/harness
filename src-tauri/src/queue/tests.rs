@@ -9,6 +9,7 @@ mod judge;
 mod server_upkeep;
 mod triage;
 mod triage_nest;
+mod prompt_diff;
 mod worker_files;
 mod start_worker;
 mod to_start;

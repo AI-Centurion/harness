@@ -36,8 +36,8 @@ fn the_triage_sets_projects_in_order_and_where_replies_go() {
 fn messages_are_saved_once_in_ts_order_and_counted_unread() {
     let conn = open(":memory:").unwrap();
     let id = new(&conn, "C1", "1700000000.000100");
-    assert_eq!(add_slack_messages(&conn, id, &[msg("1700000002.000000", true), msg("1700000001.000000", false)]).unwrap(), 2);
-    assert_eq!(add_slack_messages(&conn, id, &[msg("1700000002.000000", true), msg("1700000003.000000", false)]).unwrap(), 1);
+    assert_eq!(add_slack_messages(&conn, id, "U0ME", &[msg("1700000002.000000", true), msg("1700000001.000000", false)]).unwrap(), 2);
+    assert_eq!(add_slack_messages(&conn, id, "U0ME", &[msg("1700000002.000000", true), msg("1700000003.000000", false)]).unwrap(), 1);
     let ts: Vec<String> = slack_messages(&conn, id).unwrap().into_iter().map(|m| m.ts).collect();
     assert_eq!(ts, ["1700000001.000000", "1700000002.000000", "1700000003.000000"]);
     assert_eq!(latest_slack_ts(&conn, id).unwrap().as_deref(), Some("1700000003.000000"));
@@ -46,6 +46,15 @@ fn messages_are_saved_once_in_ts_order_and_counted_unread() {
     assert_eq!((slack_thread(&conn, id).unwrap().unread, slack_thread(&conn, id).unwrap().mentions), (3, 1));
     read_slack_thread(&conn, id).unwrap();
     assert_eq!(slack_thread(&conn, id).unwrap().unread, 0);
+}
+
+#[test]
+fn the_users_own_messages_are_saved_but_not_counted_unread() {
+    let conn = open(":memory:").unwrap();
+    let id = new(&conn, "C1", "1700000000.000100");
+    let mine = SlackMessage { user: "U0ME".into(), ..msg("1700000002.000000", false) };
+    assert_eq!(add_slack_messages(&conn, id, "U0ME", &[msg("1700000001.000000", false), mine]).unwrap(), 2);
+    assert_eq!(slack_thread(&conn, id).unwrap().unread, 1);
 }
 
 #[test]
