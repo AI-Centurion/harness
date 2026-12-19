@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::encrypt::{derive, encrypt_file, HEADER_LEN, MAGIC, TAG_LEN};
-use super::snapshot::{blank_secrets, looks_secret, take, Secret, SECRETS};
-use super::job::{claim_night, record};
+use super::snapshot::{looks_secret, Secret, SECRETS};
+use super::job::{claim_night, record, write_copies};
 use super::*;
 
 /// A new empty folder for one test.
@@ -40,13 +40,15 @@ fn database_with_secrets(path: &Path) {
 }
 
 #[test]
-fn the_plain_copy_has_every_secret_blanked_even_in_its_free_pages() {
+fn the_plain_copy_has_every_secret_blanked_and_the_encrypted_copy_keeps_them() {
     let dir = temp("plain");
     let live = dir.join("harness.db");
     database_with_secrets(&live);
-    let copy = dir.join("copy.db");
-    take(&live, &copy).unwrap();
-    blank_secrets(&copy).unwrap();
+    let work = dir.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let (copy, encrypted) = write_copies(&live, &work, "the key").unwrap();
+    let whole = decrypt(&std::fs::read(&encrypted).unwrap(), "the key").unwrap();
+    assert!(whole.windows(13).any(|w| w == b"SECRET-REMOTE"), "the encrypted copy must hold the whole database");
     let bytes = std::fs::read(&copy).unwrap();
     assert!(!bytes.windows(6).any(|w| w == b"SECRET"), "a secret is left in the plain copy's file");
     let c = Connection::open(&copy).unwrap();
@@ -54,7 +56,7 @@ fn the_plain_copy_has_every_secret_blanked_even_in_its_free_pages() {
     assert_eq!(db::get_setting(&c, "remote_token").unwrap().as_deref(), Some(""));
     let phones: i64 = c.query_row("SELECT count(*) FROM push_subscriptions", [], |r| r.get(0)).unwrap();
     assert_eq!(phones, 0);
-    assert!(!dir.join("copy.db-wal").exists(), "the copy must be one file");
+    assert!(!work.join(format!("{PLAIN}-wal")).exists(), "the copy must be one file");
 }
 
 /// Names that look like a secret's and are not one.

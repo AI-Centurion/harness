@@ -79,7 +79,7 @@ fn run(dir: &Path, month: &str) -> Result<(), String> {
 }
 
 /// Copies the database at `live` into `work` and makes the two copies from it: the plain one and the encrypted one.
-fn write_copies(live: &Path, work: &Path, key: &str) -> Result<(PathBuf, PathBuf), String> {
+pub(super) fn write_copies(live: &Path, work: &Path, key: &str) -> Result<(PathBuf, PathBuf), String> {
     let plain = work.join(PLAIN);
     let encrypted = work.join(ENCRYPTED);
     snapshot::take(live, &plain)?;

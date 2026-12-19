@@ -20,6 +20,7 @@ use std::path::Path;
 use openssl::symm::{Cipher, Crypter, Mode};
 
 pub(super) const MAGIC: &[u8; 16] = b"HARNESS-BACKUP-1";
+#[cfg(test)]
 pub(super) const HEADER_LEN: usize = 16 + 4 * 3 + SALT_LEN + NONCE_LEN;
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
