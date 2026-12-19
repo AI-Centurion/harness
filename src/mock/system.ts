@@ -12,7 +12,7 @@ const talking = (over: Partial<QueueItem>) =>
   makeItem({ project_id: "system", state: "talking", category: null, size: null, model: "opus", agent_kind: "terminal", created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T11:50:00Z", ...over });
 
 export const SYSTEM_ITEMS: QueueItem[] = [
-  talking({ id: 300, name: "Slack: launch", description: "Slack: launch", role: "slack", agent_name: "deft-heron", agent_working: false, worker_pane: "%11", worker_session_id: "sid-slack-launch" }),
+  talking({ id: 300, name: "Slack: launch", description: "Slack: launch", role: "slack", agent_name: "deft-heron", agent_working: false, agent_asking: true, worker_pane: "%11", worker_session_id: "sid-slack-launch" }),
   talking({ id: 301, name: "Feature request", description: "Feature request", role: "feature-request", agent_name: "keen-finch", agent_working: false, agent_asking: true, worker_pane: "%12", worker_session_id: "sid-feature-request" }),
 ];
 

@@ -55,12 +55,23 @@
 }
 
 /* The orange dot on a tab whose chat or Slack conversation has messages not yet read. */
-.chat-tab-pick .chat-tab-dot {
+.chat-tab-dot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--collab);
+}
+
+/* Red while a Slack conversation's Claude waits on the user: on its tab, and on the folded Collaborate heading. */
+.chat-tab-dot.claude-waiting {
+  background: var(--badge);
+}
+
+h2 .chat-tab-dot {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: 1px;
 }
 
 /* The open tab's people, context and end buttons: an icon and a count each, the end button set apart. */
