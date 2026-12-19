@@ -94,6 +94,9 @@ pub struct QueueItem {
     pub parent_id: Option<i64>,
     pub spawn_type: Option<String>,
     pub spawn_kind: Option<String>,
+    /// The ticket it is nested under (bundles.rs): its lead's worker does it too, on a pull request stacked on the
+    /// lead's. None for a ticket nested under nothing, and for a lead.
+    pub lead_id: Option<i64>,
     /// `json` while its agent runs as `claude -p` (agent.rs), `terminal` while in tmux; None when nothing runs.
     pub agent_kind: Option<String>,
     /// Its JSON agent's folder name, also while it was handed to a terminal ("Back to JSON" resumes it).

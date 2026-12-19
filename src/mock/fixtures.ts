@@ -122,6 +122,7 @@ export const makeItem = (over: Partial<QueueItem> = {}): QueueItem => ({
   parent_id: null,
   spawn_type: null,
   spawn_kind: null,
+  lead_id: null,
   waiting: null,
   waiting_since: null,
   ...over,

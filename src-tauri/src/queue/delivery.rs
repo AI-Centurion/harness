@@ -40,7 +40,8 @@ pub(super) fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, 
 pub(super) fn deliver_messages(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
     for message in with_db(&db, db::pending_messages)? {
-        let item = with_db(&db, |c| db::queue_item(c, message.item_id)).ok();
+        // A message for a nested ticket goes to its bundle's worker while that runs.
+        let item = with_db(&db, |c| db::queue_item(c, message.item_id).map(|i| agent_of(c, i))).ok();
         let settling = item.as_ref().is_some_and(|i| left_alone(app, i));
         match delivery(item.as_ref(), live, settling, message.harness) {
             Delivery::Wait => continue,

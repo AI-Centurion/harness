@@ -44,6 +44,7 @@ mod quality;
 mod slack;
 mod slack_messages;
 mod agent_prs;
+mod bundles;
 pub use projects::*;
 pub use hidden_projects::*;
 pub use slack::*;
@@ -80,6 +81,7 @@ pub use prompt_sizes::*;
 pub use merged_prs::*;
 pub use quality::*;
 pub use agent_prs::*;
+pub use bundles::*;
 use project_rows::*;
 
 // ISO 8601 UTC with milliseconds, e.g. 2026-12-05T14:03:07.412Z.

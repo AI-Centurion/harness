@@ -98,6 +98,8 @@ export type QueueItem = {
   parent_id: number | null;
   spawn_type: "before_pr" | "follow_up" | null;
   spawn_kind: string | null;
+  // The ticket it is nested under: its lead's worker does it too, on a pull request stacked on the lead's.
+  lead_id: number | null;
   // Why it waits for a working tree ("all 4 are in use: …" or "the disk is too full: …"), and since when (Unix
   // seconds); null while it does not wait (git.rs `take_slot`).
   waiting: string | null;

@@ -116,6 +116,13 @@ const items: QueueItem[] = [
   item({ project_id: "api", state: "talking", name: "invoice-rounding", description: "Talking about invoice rounding", agent_working: false, agent_name: "quiet-wren", worker_pane: "%7", worker_session_id: "sid-invoice-rounding", agent_kind: "terminal" }),
 ];
 
+// A bundle: two tickets nested under keyboard-shortcuts, which its worker does on pull requests stacked on its own.
+const shortcuts = items.find((i) => i.name === "keyboard-shortcuts")!.id;
+items.push(
+  item({ state: "queued", name: "shortcut-help", description: "List the queue's keyboard shortcuts in Help", size: "small", lead_id: shortcuts }),
+  item({ state: "triaging", text: "Let j and k move between queue items", description: null, category: null, size: null, model: null, lead_id: shortcuts }),
+);
+
 const prs: Record<string, PullRequest[]> = {
   [HARNESS]: [
     makePr(42, {

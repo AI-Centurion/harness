@@ -44,6 +44,16 @@
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
+/* Dropping here nests the dragged ticket under this one. */
+.queue-item.nest-drop {
+  outline: 2px dashed var(--accent);
+}
+
+/* A ticket nested under the one above it, its lead, indented under it as the archive indents spawned items. */
+.queue:not(.grid) .queue-item.nested {
+  margin-left: 24px;
+}
+
 .queue-item.open {
   outline: 1px solid var(--accent);
 }
