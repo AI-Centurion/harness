@@ -5,6 +5,7 @@ import { AgentDot, Dot } from "../queue";
 import { AgentLine } from "./AgentLine";
 import { EndWorkerButton } from "./EndWorkerButton";
 import { NameField } from "./NameField";
+import { RoleIcon } from "./RoleIcon";
 
 const describeWorkerWait = (w: Worker) =>
   w.state === "talking" || w.agent_asking ? "Waiting for your reply" : w.state === "checks" ? "Waiting for checks" : "Waiting";
@@ -57,7 +58,7 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
         name={w.label}
         intent={agentStep(w) ?? undefined}
         working={w.agent_working}
-        kind={w.state === "talking" ? <ConversationIcon name={w.agent_name} /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
+        kind={w.role ? <RoleIcon role={w.role} /> : w.state === "talking" ? <ConversationIcon name={w.agent_name} /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
         waiting={!w.agent_working}
         waitingLabel={describeWorkerWait(w)}
         dot={<><AgentDot asking={w.agent_asking} blocked={w.agent_blocked} />{unread && <Dot kind="unread" />}</>}

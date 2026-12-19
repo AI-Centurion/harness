@@ -15,6 +15,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         auto_update,
         keep_awake: awake::enabled(c)?,
         chimes: read_bool_setting(c, CHIMES, true)?,
+        show_system_project: read_bool_setting(c, SHOW_SYSTEM_PROJECT, false)?,
         overnight_enabled: overnight::enabled(c)?,
         overnight_threshold: overnight::threshold(c)?,
         tailnet_sharing: remote::sharing_on(c)?,

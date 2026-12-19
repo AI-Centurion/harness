@@ -1,5 +1,7 @@
 //! Hidden projects: kept out of every list the user picks a project from, still found by id. The only one is the
-//! Slack project, where every Slack thread's Claude starts (src-tauri/src/slack/agent.rs).
+//! System project, where every helper agent Harness starts is recorded: Slack thread conversations
+//! (src-tauri/src/slack/agent.rs), feature requests, and the one-shot runs of the triager, judge, context mapper and
+//! Slack triager (db/system_runs.rs). Settings' Show system project lists it with the others.
 
 use super::*;
 
@@ -8,13 +10,13 @@ pub fn visible_projects(conn: &Connection, include_archived: bool) -> Result<Vec
     Ok(list_projects(conn, include_archived)?.into_iter().filter(|p| !p.hidden).collect())
 }
 
-/// The name of the hidden project every Slack thread's Claude starts in.
-pub const SLACK_PROJECT: &str = "Slack";
+/// The name of the hidden project every helper agent runs in.
+pub const SYSTEM_PROJECT: &str = "System";
 
-/// The hidden project named Slack, made the first time it is needed.
-pub fn slack_project(conn: &Connection) -> Result<Project, String> {
+/// The hidden project named System, made the first time it is needed.
+pub fn system_project(conn: &Connection) -> Result<Project, String> {
     let found = conn
-        .query_row(&format!("SELECT {COLUMNS} FROM projects WHERE hidden = 1 AND name = ?1"), [SLACK_PROJECT], to_project)
+        .query_row(&format!("SELECT {COLUMNS} FROM projects WHERE hidden = 1 AND name = ?1"), [SYSTEM_PROJECT], to_project)
         .optional()
         .map_err(err)?;
     let project = match found {
@@ -23,10 +25,20 @@ pub fn slack_project(conn: &Connection) -> Result<Project, String> {
             .query_row(
                 &format!("INSERT INTO projects (id, name, archived, created_at, updated_at, position, hidden)
                  VALUES (?1, ?2, 0, {NOW}, {NOW}, 0, 1) RETURNING {COLUMNS}"),
-                params![uuid::Uuid::new_v4().to_string(), SLACK_PROJECT],
+                params![uuid::Uuid::new_v4().to_string(), SYSTEM_PROJECT],
                 to_project,
             )
             .map_err(err)?,
     };
     with_sessions(conn, project)
+}
+
+/// The `role` of a conversation a Slack thread started.
+pub const ROLE_SLACK: &str = "slack";
+/// The `role` of a conversation started from the feature-request button.
+pub const ROLE_FEATURE_REQUEST: &str = "feature-request";
+
+/// Marks queue item `id` as the helper agent `role`.
+pub fn set_item_role(conn: &Connection, id: i64, role: &str) -> Result<(), String> {
+    conn.execute("UPDATE queue_items SET role = ?2 WHERE id = ?1", params![id, role]).map(|_| ()).map_err(err)
 }

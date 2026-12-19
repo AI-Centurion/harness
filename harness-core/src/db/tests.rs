@@ -10,6 +10,7 @@ mod finishing;
 mod queue_rows;
 mod projects;
 mod hidden_projects;
+mod system_runs;
 mod worker_state;
 mod migrations;
 mod harness_items;

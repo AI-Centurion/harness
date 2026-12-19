@@ -15,6 +15,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(!s.auto_update);
     assert!(s.keep_awake);
     assert!(s.chimes);
+    assert!(!s.show_system_project);
     assert!(!s.overnight_enabled);
     assert_eq!(s.overnight_threshold, 70);
     assert!(s.tailnet_sharing);
@@ -45,6 +46,7 @@ fn read_settings_gives_the_saved_values() {
             (update::AUTO, "true"),
             (awake::KEY, "false"),
             (CHIMES, "false"),
+            (SHOW_SYSTEM_PROJECT, "true"),
             (overnight::ENABLED, "true"),
             (overnight::THRESHOLD, "40"),
             (remote::SHARING, "false"),
@@ -68,6 +70,7 @@ fn read_settings_gives_the_saved_values() {
     assert!(s.auto_update);
     assert!(!s.keep_awake);
     assert!(!s.chimes);
+    assert!(s.show_system_project);
     assert!(s.overnight_enabled);
     assert_eq!(s.overnight_threshold, 40);
     assert!(!s.tailnet_sharing);

@@ -57,10 +57,10 @@ async function withinWidth(page: Page, items: Locator) {
   expect(await items.count()).toBeGreaterThan(0);
   for (const item of await items.all()) {
     await expect(item).toBeVisible();
-    // Polled, since a drawer may still be sliding in; a pixel of slack for sub-pixel positions.
+    // Polled, since a drawer may still be sliding in from the left (the sidebar) or the right (the queue); a pixel
+    // of slack for sub-pixel positions.
     await expect.poll(async () => (await item.boundingBox())!.x).toBeGreaterThanOrEqual(-1);
-    const box = (await item.boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    await expect.poll(async () => ((b) => b.x + b.width)((await item.boundingBox())!)).toBeLessThanOrEqual(width + 1);
   }
 }
 

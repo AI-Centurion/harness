@@ -22,6 +22,7 @@ mod secrets;
 mod setup;
 mod shell_path;
 mod slack;
+mod system_runs;
 mod terminal;
 mod tools;
 mod update;
@@ -124,8 +125,9 @@ fn main() {
                 eprintln!("Could not bring the rules for agents up to date: {e}");
                 None
             });
-            // A triager does not outlive the app (see queue.rs).
+            // A triager does not outlive the app (see queue.rs), nor does any other helper run.
             let _ = db::fail_all_triage(&conn);
+            let _ = db::end_unfinished_system_runs(&conn);
             if let Err(e) = update::record_version(&conn, &app.package_info().version.to_string()) {
                 eprintln!("Could not record the running version: {e}");
             }
@@ -240,6 +242,8 @@ fn main() {
             commands::settings::learn_slack_voice,
             commands::settings::set_slack_voice,
             commands::slack::slack_threads,
+            commands::system::list_system_runs,
+            commands::system::start_feature_request,
             commands::slack::slack_thread_messages,
             commands::slack::read_slack_thread,
             commands::slack::end_slack_thread,

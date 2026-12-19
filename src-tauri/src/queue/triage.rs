@@ -2,7 +2,8 @@
 
 use super::*;
 
-/// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread.
+/// Starts a triager for the item, which must already be Triaging under `triager_session_id`, on its own thread, and
+/// records the run in the System project.
 pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), String> {
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::queue_item(c, id))?;
@@ -99,6 +100,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let own = if me.model.is_empty() { "opus" } else { me.model.as_str() };
     let first = tmux::MODELS.iter().position(|m| *m == own).unwrap_or(0);
     let mut child = spawn(first)?;
+    let run = crate::system_runs::begin(app, personas::TRIAGER, &format!("T{id} in {}", project.name), triager_session_id);
     let app = app.clone();
     let triager_session_id = triager_session_id.to_string();
     // shortcut: a triager runs to its end even if its item is deleted meanwhile; its result is then dropped.
@@ -125,6 +127,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             }
         };
         save_usage(&app, id, "triager", &transcript);
+        crate::system_runs::end(&app, run, result.as_ref().err().map(String::as_str));
         if let Err(e) = result {
             let _ = with_db(&app.state::<Db>(), |c| db::fail_triage(c, id, &triager_session_id, &e));
         }
