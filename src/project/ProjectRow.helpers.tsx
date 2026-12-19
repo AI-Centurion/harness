@@ -43,6 +43,7 @@ export const project = (over: Partial<Project> = {}): Project => ({
   id,
   name: "Proj",
   archived: false,
+  hidden: false,
   created_at: "",
   updated_at: "",
   session_ids: [],

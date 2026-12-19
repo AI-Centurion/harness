@@ -65,12 +65,12 @@ fn stored_row(conn: &Connection, id: i64) -> Vec<rusqlite::types::Value> {
 #[test]
 fn queue_items_lose_their_foreign_key_and_keep_their_rows_and_triggers() {
     let mut conn = migrated_until("CREATE TABLE queue_items_new");
-    let p = create_project(&conn, "p").unwrap();
-    // Written by hand: today's `add_proposed_queue_item` fills columns this old table does not have yet.
+    // Written by hand: today's `create_project` and `add_proposed_queue_item` fill columns these old tables lack.
+    conn.execute("INSERT INTO projects (id, name, archived, created_at, updated_at) VALUES ('p', 'p', 0, 'c', 'u')", []).unwrap();
     conn.execute(
         "INSERT INTO queue_items (project_id, position, state, text, images, agent_written, agent_name, paused, created_at, updated_at)
-         VALUES (?1, 1, 'proposed', 'One', '[]', 1, 'odd-yak', 1, 'c', 'u')",
-        [&p.id],
+         VALUES ('p', 1, 'proposed', 'One', '[]', 1, 'odd-yak', 1, 'c', 'u')",
+        [],
     )
     .unwrap();
     let id = conn.last_insert_rowid();

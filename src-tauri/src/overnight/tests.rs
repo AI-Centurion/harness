@@ -244,6 +244,19 @@ fn a_skipped_project_does_not_stop_the_others() {
 }
 
 #[test]
+fn archived_and_hidden_projects_get_nothing() {
+    let db = memory_db();
+    let old = project(&db, "old");
+    let slack = {
+        let c = db.lock().unwrap();
+        db::archive_project(&c, &old).unwrap();
+        db::slack_project(&c).unwrap().id
+    };
+    assert!(run(&db, &no_prs).is_empty());
+    assert!(items(&db, &old).is_empty() && items(&db, &slack).is_empty());
+}
+
+#[test]
 fn a_production_project_also_gets_a_security_review_on_fable() {
     let db = memory_db();
     let id = project(&db, "p");

@@ -48,7 +48,7 @@ pub fn pending(app: &AppHandle, token: &str) -> Result<(), String> {
 }
 
 fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMessage]) -> Result<Answer, String> {
-    let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
+    let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, false))?;
     let listed = projects.iter().map(|p| seen_by_triager(app, p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
