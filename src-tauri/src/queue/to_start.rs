@@ -28,10 +28,10 @@ pub(super) fn night() -> bool {
 /// than `limit` of its project's own (its Work in Progress Limit) do. Within each project, the items are walked in the
 /// user's order and every free place is used: a queued item starts when it is not paused and changes no part of a file
 /// that a running item or one started in this pass does; one that cannot is passed over. A bundle (db/bundles.rs) is one
-/// item, its lead: the tickets nested under it take no place, and it waits while one of them is still being triaged. A draft (`triaging`) or held
-/// (`hold`) item stops every item of its project below it; others, paused ones included, do not. An overnight item takes
-/// no place in the order until it runs: when `night` is true and no project has an item that holds, the first overnight
-/// queued item (project order, then queue order) starts instead. Also returns the first project with an item that
+/// item, its lead: the tickets nested under it take no place, and it waits while one of them is still being triaged.
+/// A draft (`triaging`) or held (`hold`) item stops every item of its project below it; others, paused ones included,
+/// do not. An overnight item takes no place in the order until it runs: when `night` is true and no project has an item
+/// that holds, the first overnight queued item (project order, then queue order) starts instead. Also returns the first project with an item that
 /// holds, and its count of such items.
 /// shortcut: workers kept while their checks run (`checks`) take no place, so more panes than the limit may be open;
 /// count them if memory runs short. `files` gives the file lines of an item's brief (`same_part`).

@@ -35,13 +35,20 @@ pub(super) fn bundle_prompt(lead_branch: &str, bundle: &[(QueueItem, String)], b
 /// What a bundle's `report` says about ticket `id`: Ok with its pull request number from its `T<id> #<n>` line, or Err
 /// with why it has none.
 pub(super) fn nested_outcome(report: &str, id: i64) -> Result<i64, String> {
-    let mark = format!("T{id}");
-    let names = |l: &str| l.match_indices(&mark).any(|(at, _)| !l[..at].ends_with(|c: char| c.is_alphanumeric()) && !l[at + mark.len()..].starts_with(|c: char| c.is_ascii_digit()));
-    let Some(line) = report.lines().find(|l| names(l)) else {
+    let Some(line) = report.lines().find(|l| names_ticket(l, id)) else {
         return Err("The bundle's worker reported nothing for this ticket.".into());
     };
     match report_prs(line).first() {
         Some(&n) if !line.contains("failed") => Ok(n),
         _ => Err(format!("The bundle's worker could not do it: {}", line.trim())),
     }
+}
+
+/// Whether report line `line` names ticket `id` as `T<id>` standing alone, as a word or inside a markdown link.
+fn names_ticket(line: &str, id: i64) -> bool {
+    let mark = format!("T{id}");
+    line.match_indices(&mark).any(|(at, _)| {
+        let after = &line[at + mark.len()..];
+        !line[..at].ends_with(|c: char| c.is_alphanumeric()) && !after.starts_with(|c: char| c.is_ascii_digit())
+    })
 }

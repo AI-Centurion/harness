@@ -25,14 +25,14 @@ pub fn nest_item(conn: &Connection, id: i64, lead: i64) -> Result<(), String> {
     if id == lead {
         return Err("A ticket cannot be nested under itself.".into());
     }
-    let (item, head) = (queue_item(conn, id)?, queue_item(conn, lead)?);
-    if let Some(why) = not_nestable(&item).or_else(|| not_nestable(&head)) {
+    let (item, lead_item) = (queue_item(conn, id)?, queue_item(conn, lead)?);
+    if let Some(why) = not_nestable(&item).or_else(|| not_nestable(&lead_item)) {
         return Err(why);
     }
-    if item.project_id != head.project_id {
+    if item.project_id != lead_item.project_id {
         return Err("Only tickets of the same project nest.".into());
     }
-    if head.lead_id.is_some() {
+    if lead_item.lead_id.is_some() {
         return Err(format!("T{lead} is nested under another ticket."));
     }
     if !nested_items(conn, id)?.is_empty() {
