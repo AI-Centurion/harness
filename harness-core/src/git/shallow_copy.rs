@@ -7,19 +7,29 @@ use super::*;
 /// it was; a failed first clone leaves nothing at `dest` and gives git's error.
 pub fn shallow_copy(url: &str, dest: &Path) -> Result<PathBuf, String> {
     if dest.join(".git").is_dir() {
-        if run("git", dest, &["fetch", "-q", "--depth", "1", "origin"]).is_ok() {
-            let _ = run("git", dest, &["reset", "-q", "--hard", "origin/HEAD"]);
-        }
-        return Ok(dest.to_path_buf());
+        update_copy(dest);
+    } else {
+        clone_copy(url, dest)?;
     }
+    Ok(dest.to_path_buf())
+}
+
+/// Moves the copy at `dest` to the remote's latest commit, or leaves it as it was when the remote cannot be reached.
+fn update_copy(dest: &Path) {
+    if run("git", dest, &["fetch", "-q", "--depth", "1", "origin"]).is_ok() {
+        let _ = run("git", dest, &["reset", "-q", "--hard", "origin/HEAD"]);
+    }
+}
+
+/// Clones the latest commit of `url` into `dest`, removing whatever a clone that stopped part way left there first, as
+/// git will not clone into it, and after a failure.
+fn clone_copy(url: &str, dest: &Path) -> Result<(), String> {
     let parent = dest.parent().ok_or("The copy has no parent folder.")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    // A folder left by a clone that stopped part way is not a copy; git will not clone into it.
     let _ = std::fs::remove_dir_all(dest);
-    let target = dest.to_string_lossy();
-    run("git", parent, &["clone", "-q", "--depth", "1", "--", url, &target]).map_err(|e| {
+    let cloned = run("git", parent, &["clone", "-q", "--depth", "1", "--", url, &dest.to_string_lossy()]);
+    if cloned.is_err() {
         let _ = std::fs::remove_dir_all(dest);
-        e
-    })?;
-    Ok(dest.to_path_buf())
+    }
+    cloned.map(|_| ())
 }
