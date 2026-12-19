@@ -33,7 +33,7 @@ type PrListProps = {
   below: (p: FolderPr, depth: number) => ReactNode;
   // The agents shown under each pull request's row (by `prKey`); an agent there is not repeated in the row's status line.
   under: Map<string, Worker[]>;
-  // Whether each row has a trash button, as in the WORK mockup.
+  // Whether each row has a trash button, as in the Work group.
   removable?: boolean;
   children: ReactNode;
 };

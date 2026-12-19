@@ -24,7 +24,7 @@ import { useShownPrs } from "./useShownPrs";
 import { usePlacedAgents } from "./agentPrs";
 import { PrAgents } from "./PrAgents";
 import { WorkGroup } from "./WorkGroup";
-import { workMockup } from "./workMockup";
+import { useWorkView } from "./workView";
 
 type SessionPanelProps = {
   workers?: Worker[];
@@ -97,6 +97,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const shown = useShownPrs({ ...props, prs, workers, repoList, relevant });
   const shownRows = shown.loaded ? shown.arranged.visible?.map((r) => r.pr) : undefined;
   const agentsHead = useRef<HTMLElement>(null);
+  const workView = useWorkView();
   const { under, left, homeward } = usePlacedAgents(project, running, shownRows, repoList);
   const agentRow = {
     unread: props.unread,
@@ -112,7 +113,7 @@ export function SessionPanel(props: SessionPanelProps) {
     <div className="slide" data-open={open} inert={!open}>
       <div className="panel">
         {session?.cold && <p className="muted">{coldNote(session.cold)}</p>}
-        {workMockup ? (
+        {workView ? (
           <WorkGroup
             project={project}
             pre={pre}
@@ -177,7 +178,7 @@ export function SessionPanel(props: SessionPanelProps) {
         <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, branches.length)}>
           <BranchRows branches={branches} pre={pre} rowKey={rowKey} view={view} onView={onView} />
         </Group>
-        {!workMockup && (
+        {!workView && (
           <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
             <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
           </Group>

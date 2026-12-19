@@ -14,7 +14,7 @@ type PrRowProps = {
   ready: boolean;
   onOpen: () => void;
   onOpenAgent: (item: number) => void;
-  // A button after the row, such as the WORK mockup's trash.
+  // A button after the row, such as the Work group's trash.
   remove?: ReactNode;
   children: ReactNode;
 };
