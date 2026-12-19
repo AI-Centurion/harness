@@ -22,6 +22,10 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
   backEnd(false);
 });
 
@@ -98,4 +102,16 @@ test("the setup offer shows nothing from a back end without backups, and the cho
   expect(container.textContent).toBe("");
   rerender(<BackupOffer choice={false} />);
   expect(screen.getByText(/are off/)).toBeTruthy();
+});
+
+test("the new key's Copy button copies it, and I saved it closes the dialog", async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  render(<BackupOffer choice={null} />);
+  fireEvent.click(screen.getByRole("button", { name: "Yes, back up" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Copy the backup key" }));
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(MOCK_BACKUP_KEY);
+  fireEvent.click(screen.getByRole("button", { name: "I saved it" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Save your backup key" })).toBeNull());
 });
