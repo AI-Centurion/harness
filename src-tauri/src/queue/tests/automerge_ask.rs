@@ -27,15 +27,16 @@ fn the_recommended_option_comes_first_with_the_triagers_reason() {
 #[test]
 fn an_unanswered_item_asks_once_and_an_answered_one_takes_the_answer() {
     let asked = |c: &[Ask]| c.iter().filter(|a| a.header == AUTOMERGE).count();
+    let text = |text: &str| QueueItem { text: text.into(), ..item(1, "p", "triaging") };
     // No answer yet: the question is added, and automerge waits for it.
-    let (on, clarify) = settle_automerge("Fix it.", true, true, "", vec![]);
+    let (on, clarify) = settle_automerge(&text("Fix it."), true, "", vec![]);
     assert_eq!((on, asked(&clarify)), (false, 1));
     // The triager asked it already: not twice.
-    let (_, again) = settle_automerge("Fix it.", true, true, "", clarify.clone());
+    let (_, again) = settle_automerge(&text("Fix it."), true, "", clarify.clone());
     assert_eq!(asked(&again), 1);
     // Answered: the answer stands over the triager's, and the question goes.
-    let (on, clarify) = settle_automerge("Fix it.\nAutomerge: yes", true, false, "", clarify);
+    let (on, clarify) = settle_automerge(&text("Fix it.\nAutomerge: yes"), false, "", clarify);
     assert_eq!((on, asked(&clarify)), (true, 0));
     // An item whose pull requests always wait asks nothing and stays off.
-    assert_eq!(settle_automerge("Fix it.", false, true, "", vec![]), (false, vec![]));
+    assert_eq!(settle_automerge(&QueueItem { no_automerge: true, ..text("Fix it.") }, true, "", vec![]), (false, vec![]));
 }

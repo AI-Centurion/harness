@@ -18,13 +18,20 @@ pub(super) fn automerge_answer(text: &str) -> Option<bool> {
         if bare(key) != AUTOMERGE.to_ascii_lowercase() {
             return None;
         }
-        let value = bare(value);
-        match () {
-            _ if ["yes", "on", "true", "automerge"].iter().any(|w| value.starts_with(w)) => Some(true),
-            _ if ["no", "off", "false", "wait"].iter().any(|w| value.starts_with(w)) => Some(false),
-            _ => None,
-        }
+        answer_word(&bare(value))
     })
+}
+
+/// What lowercase answer `value` says: true for yes, on or automerge; false for no, off or wait; None otherwise.
+fn answer_word(value: &str) -> Option<bool> {
+    let says = |words: &[&str]| words.iter().any(|w| value.starts_with(w));
+    if says(&["yes", "on", "true", "automerge"]) {
+        Some(true)
+    } else if says(&["no", "off", "false", "wait"]) {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 /// The Automerge question, its recommended option first: Automerge when `recommend`, else Wait for review, described by
@@ -49,18 +56,18 @@ fn is_automerge(ask: &Ask) -> bool {
     ask.header.trim().eq_ignore_ascii_case(AUTOMERGE)
 }
 
-/// The brief's `automerge` and clarify questions once the user's say is in: their answer in `text` sets automerge and
-/// drops any Automerge question; with no answer, the triager's `automerge` is only a recommendation, and the Automerge
-/// question is asked (`automerge_question`) unless the triager already asked it. `asks`: false for an item whose pull
-/// requests wait for the user whatever the answer (`no_automerge`), which asks nothing and never merges by itself.
-pub(super) fn settle_automerge(text: &str, asks: bool, automerge: bool, reason: &str, mut clarify: Vec<Ask>) -> (bool, Vec<Ask>) {
-    let answer = if asks { automerge_answer(text) } else { Some(false) };
+/// `item`'s automerge and clarify questions once the user's say is in: their answer in its text sets automerge and
+/// drops any Automerge question; with no answer, the triager's `recommend` is only a recommendation, and the Automerge
+/// question is asked (`automerge_question`) unless the triager already asked it. An item whose pull requests wait for
+/// the user whatever the answer (`no_automerge`) asks nothing and never merges by itself.
+pub(super) fn settle_automerge(item: &QueueItem, recommend: bool, reason: &str, mut clarify: Vec<Ask>) -> (bool, Vec<Ask>) {
+    let answer = if item.no_automerge { Some(false) } else { automerge_answer(&item.text) };
     if let Some(on) = answer {
         clarify.retain(|a| !is_automerge(a));
         return (on, clarify);
     }
     if !clarify.iter().any(is_automerge) {
-        clarify.push(automerge_question(automerge, reason));
+        clarify.push(automerge_question(recommend, reason));
     }
     (false, clarify)
 }

@@ -28,8 +28,8 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
     std::fs::write(&tmp, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
     // The user decides whether it merges by itself: until their answer is in its text, the item asks them.
     let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
-    let (automerge, clarify) =
-        settle_automerge(&item.text, !item.no_automerge, b["automerge"].as_bool().unwrap_or(false), &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
+    let recommend = b["automerge"].as_bool().unwrap_or(false);
+    let (automerge, clarify) = settle_automerge(&item, recommend, &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
     let brief = db::Brief {
         name: &text("name"),
         description: &text("description"),
