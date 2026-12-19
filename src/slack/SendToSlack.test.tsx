@@ -80,7 +80,7 @@ test("only the conversation a Slack thread brought Claude in as gets a reply tar
   // Inside act, so React renders the answer at once rather than on a timer a busy test run can starve.
   await act(async () => {});
   expect(thread.result.current).toEqual({ conversationId: 117, where: "the thread in #billing" });
-  expect(channel.result.current).toEqual({ conversationId: 118, where: "DM with ann" });
+  expect(channel.result.current).toEqual({ conversationId: 118, where: "the DM with ann" });
   expect([other.result.current, guest.result.current]).toEqual([null, null]);
 });
 

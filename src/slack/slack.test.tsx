@@ -30,7 +30,7 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   backend({ slack_image: () => "data:image/png;base64,iVBORw0KGgo=" });
   const slack = slackState({ current: BILLING_THREAD, messages: MESSAGES });
   chat(stub({ slack }));
-  expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["billing", "DM with ann"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent).slice(0, 2)).toEqual(["billing", "ann"]);
   expect(billingTab().getAttribute("aria-selected")).toBe("true");
   expect(tab("Queue jump").getAttribute("aria-selected")).toBe("false");
   expect(screen.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeTruthy();
@@ -41,7 +41,7 @@ test("the Slack tabs come before the chats', and picking one shows its messages 
   expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLInputElement).placeholder).toBe("Reply in the thread");
   expect((await screen.findByRole("img", { name: "chart.png" })).getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
   expect(calls("slack_image")).toEqual([{ id: 1, file: "F1" }]);
-  fireEvent.click(tab("DM with ann"));
+  fireEvent.click(tab("ann"));
   expect(slack.pick).toHaveBeenCalledWith(2);
   fireEvent.click(button("End billing"));
   expect(slack.end).toHaveBeenCalledWith(1);
@@ -71,8 +71,8 @@ test("the messages scroll to the newest, and Open in Slack goes to the browser w
 
 test("a DM still being triaged says so and that replies go to it; with sharing off only the Slack tabs show", () => {
   chat(stub({ slack: slackState({ current: ANN_DM }), chatsOn: false }));
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "DM with ann"]);
-  expect(screen.getByText(/Replies go to the channel, DM with ann\. Finding its projects…/)).toBeTruthy();
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["billing", "ann"]);
+  expect(screen.getByText(/Replies go to the DM with ann\. Finding its projects…/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /New chat/ })).toBeNull();
 });
 
@@ -84,7 +84,7 @@ test("the sidebar's Slack row is only its heading, which opens the tab while the
   const { rerender } = render(slackRow({ onOpen: open, onAgent: agent }));
   const row = screen.getByRole("navigation", { name: "Slack" });
   expect(within(row).getAllByRole("button")).toHaveLength(1);
-  expect(within(row).queryByText("DM with ann")).toBeNull();
+  expect(within(row).queryByText("ann")).toBeNull();
   fireEvent.click(within(row).getByRole("button", { name: "Slack" }));
   expect(open).toHaveBeenCalledWith(ANN_DM.id);
   expect(agent).not.toHaveBeenCalled();

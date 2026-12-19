@@ -17,7 +17,7 @@ fn repo_names() {
     assert_eq!(repo_name("https://github.com/acme/widgets/"), Ok("widgets"));
     assert_eq!(repo_name("git@github.com:acme/widgets.git"), Ok("widgets"));
     assert_eq!(repo_name("ssh://git@github.com/acme/widgets"), Ok("widgets"));
-    for bad in ["", "widgets", "-acme/widgets", "acme/../x", "acme/a b", "a/b/c", "file:///x", "ext::sh", "https://x/..", "acme/.."] {
+    for bad in ["", "widgets", "-acme/widgets", "acme/../x", "acme/a b", "a/b/c", "file:///x", "ext::sh", "https://x/..", "acme/..", "../widgets"] {
         assert!(repo_name(bad).is_err(), "{bad}");
     }
 }

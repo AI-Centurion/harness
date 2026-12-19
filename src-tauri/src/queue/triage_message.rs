@@ -23,7 +23,7 @@ pub(super) fn message(app: &AppHandle, item: &QueueItem) -> String {
         m.push('\n');
         m.push_str(TRIAGE_AGENT_WRITTEN);
     }
-    let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false)).unwrap_or_default();
+    let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, false)).unwrap_or_default();
     m.push_str(&other_projects_section(&other_projects(projects, &item.project_id)));
     m
 }
@@ -93,7 +93,7 @@ pub(super) fn move_target<'a>(move_to: &str, others: &'a [db::Project]) -> Optio
 pub(super) fn triage_move(c: &rusqlite::Connection, id: i64, triager_session_id: &str, b: &Value) -> Result<Option<String>, String> {
     let Some(move_to) = b["move_to"].as_str() else { return Ok(None) };
     let Ok(item) = db::queue_item(c, id) else { return Ok(None) };
-    let others = other_projects(db::list_projects(c, false)?, &item.project_id);
+    let others = other_projects(db::visible_projects(c, false)?, &item.project_id);
     match move_target(move_to, &others) {
         Some(to) => record_triage_move(c, id, triager_session_id, &to.id),
         None => Ok(None),

@@ -74,6 +74,7 @@ pub(super) fn to_project(row: &Row) -> rusqlite::Result<Project> {
         archived: row.get(2)?,
         created_at: row.get(3)?,
         updated_at: row.get(4)?,
+        hidden: row.get(5)?,
         session_ids: Vec::new(),
         project_contexts: Vec::new(),
         files: Vec::new(),

@@ -129,12 +129,12 @@ fn queue_move_in(home: Option<&str>, args: &[String]) -> Result<String, String> 
     let [number, project] = args else { return Err(crate::usage("queue move")) };
     let number = item_number(number)?;
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
-    let target = find_project(&db::list_projects(&conn, false)?, project)?.id.clone();
+    let target = find_project(&db::visible_projects(&conn, false)?, project)?.id.clone();
     let to = queue::move_item(&conn, number, &target, None)?;
     Ok(format!("Moved item {number} to the bottom of {}'s queue; it is triaged again there.", to.name))
 }
 
-/// `harness queue projects`: the projects that are not archived, one a line (`project_lines`).
+/// `harness queue projects`: the projects that are neither archived nor hidden, one a line (`project_lines`).
 pub fn queue_projects(args: &[String]) -> Result<String, String> {
     queue_projects_in(std::env::var("HOME").ok().as_deref(), args)
 }
@@ -145,7 +145,7 @@ fn queue_projects_in(home: Option<&str>, args: &[String]) -> Result<String, Stri
         return Err(crate::usage("queue projects"));
     }
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
-    Ok(project_lines(&db::list_projects(&conn, false)?))
+    Ok(project_lines(&db::visible_projects(&conn, false)?))
 }
 
 /// The project among `projects` whose id is `word`, or else the one whose name is `word`, ignoring case; an error

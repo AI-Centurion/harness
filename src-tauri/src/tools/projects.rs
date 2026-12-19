@@ -5,7 +5,7 @@ use super::*;
 pub(super) async fn list_projects(app: &AppHandle) -> Result<String, String> {
     let app = app.clone();
     blocking(move || {
-        let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, true))?;
+        let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, true))?;
         let paused = with_db(&app.state::<Db>(), crate::queue::paused)?;
         let list: Vec<Value> = projects
             .iter()

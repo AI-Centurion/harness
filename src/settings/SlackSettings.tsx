@@ -36,11 +36,7 @@ export function SlackSettings() {
   return (
     <div className="slack-settings">
       <h3>Slack</h3>
-      {workspace ? (
-        <SignedIn workspace={workspace} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
-      ) : (
-        <SignIn loaded={status !== null} waiting={waiting} signIn={signIn} />
-      )}
+      <Account status={status} waiting={waiting} signIn={signIn} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (
         <MentionsBox
@@ -52,6 +48,12 @@ export function SlackSettings() {
       {workspace && <SlackVoiceSection />}
     </div>
   );
+}
+
+// Who is signed in, or once the back end says no one is, how to sign in; nothing before it answers.
+function Account({ status, waiting, signIn, signOut }: { status: SlackStatus | null; waiting: boolean; signIn: () => void; signOut: () => void }) {
+  if (status?.workspace) return <SignedIn workspace={status.workspace} signOut={signOut} />;
+  return status && <SignIn waiting={waiting} signIn={signIn} />;
 }
 
 // Signed in: the workspace and the user, and on the Mac the Sign out button.
@@ -70,8 +72,9 @@ function SignedIn({ workspace, signOut }: { workspace: Workspace; signOut: () =>
   );
 }
 
-// Signed out: what signing in does, and its button; while the browser is open, a Cancel button instead.
-function SignIn({ loaded, waiting, signIn }: { loaded: boolean; waiting: boolean; signIn: () => void }) {
+// Signed out, once the back end says so: what signing in does, and its button; while the browser is open, a Cancel
+// button instead. Nothing shows before the back end answers, which can be slow just after Harness starts.
+function SignIn({ waiting, signIn }: { waiting: boolean; signIn: () => void }) {
   if (isRemote) return <p className="muted">Not signed in. You can sign in to Slack in Harness on your Mac.</p>;
   return (
     <>
@@ -88,7 +91,7 @@ function SignIn({ loaded, waiting, signIn }: { loaded: boolean; waiting: boolean
             </button>
           </>
         ) : (
-          <button className="primary" disabled={!loaded} onClick={signIn}>
+          <button className="primary" onClick={signIn}>
             Authorize with Slack
           </button>
         )}

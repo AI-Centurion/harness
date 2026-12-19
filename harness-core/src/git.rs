@@ -34,6 +34,7 @@ mod sweep;
 mod remote_names;
 mod repo_search;
 mod clone;
+mod github_blob;
 pub use repo::*;
 pub use pull_requests::*;
 pub use checks::*;
@@ -58,6 +59,7 @@ pub use sweep::*;
 pub use remote_names::*;
 pub use repo_search::*;
 pub use clone::*;
+pub use github_blob::*;
 
 /// `p` with symbolic links resolved (on macOS /var is /private/var), or as given if it does not exist.
 pub fn real(p: &Path) -> PathBuf {

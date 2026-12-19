@@ -9,6 +9,7 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   id,
   name,
   archived: false,
+  hidden: false,
   created_at: "",
   updated_at: "",
   session_ids: [],

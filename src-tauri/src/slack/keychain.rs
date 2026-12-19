@@ -5,8 +5,9 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 const SECURITY: &str = "/usr/bin/security";
-/// The Keychain service the tokens are saved under.
-const SERVICE: &str = "Harness Slack";
+/// The Keychain service the tokens are saved under. A dev build keeps its sign-in in its own data folder, so it keeps
+/// its tokens apart too: sharing them, its sign-in, sign-out or renewal would use up the installed app's.
+const SERVICE: &str = if cfg!(debug_assertions) { "Harness Slack (dev)" } else { "Harness Slack" };
 pub const ACCESS: &str = "access";
 pub const REFRESH: &str = "refresh";
 
