@@ -13,10 +13,10 @@ test("the pane charts every project's days, and the dropdown asks again for one 
   backend({ global_metrics: (a) => globalMetrics(busy, a.project) });
   const onClose = vi.fn();
   render(<GlobalMetricsPane projects={projects} onClose={onClose} />);
-  for (const title of ["Pull requests merged per day", "Lines of code changed per day", "Tickets finished per day", "Average prompt size per day"])
+  for (const title of ["Pull requests merged per day", "Lines of code changed per day", "Tickets finished per day", "Average first prompt size per day"])
     expect(within((await screen.findByRole("heading", { name: title })).parentElement!).getAllByLabelText(/^2026-11-30: /)).toHaveLength(1);
   expect(calls("global_metrics")).toEqual([{ project: null }]);
-  const prompts = screen.getByRole("heading", { name: "Average prompt size per day" }).parentElement!;
+  const prompts = screen.getByRole("heading", { name: "Average first prompt size per day" }).parentElement!;
   expect(within(prompts).getByText("before trimming")).toBeTruthy();
   expect(within(prompts).getByText("after trimming")).toBeTruthy();
   expect(prompts.querySelectorAll("polyline").length).toBeGreaterThanOrEqual(2);

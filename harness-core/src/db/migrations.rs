@@ -432,4 +432,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The images attached to each Slack message (db/slack_messages.rs `SlackFile`), as a JSON array. Messages saved
     // before keep none.
     "ALTER TABLE slack_messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
+    // The proxy now records only a conversation's first Messages request (one message). The rows before held every
+    // turn and do not say how many messages each had, so their first messages cannot be picked out: drop them all.
+    "DELETE FROM prompt_sizes;",
 ];

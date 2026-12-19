@@ -5,7 +5,8 @@ import { useShowPane } from "./chat";
 import { DayLines, Timeline } from "./dayCharts";
 
 // One UTC day of work (harness_core::global_metrics::GlobalDay): pull requests merged and the lines they changed,
-// items finished, and how many prompts the proxy relayed and their average size in bytes before and after trimming.
+// items finished, and how many conversations' first prompts the proxy relayed and their average size in bytes before
+// and after trimming.
 export type GlobalDay = { day: string; prs: number; lines: number; tickets: number; prompts: number; avg_prompt_bytes: number; avg_trimmed_prompt_bytes: number };
 // Every day from the first with any work to the last, all from the database. Merged pull requests are copied from
 // GitHub in the background: `unread` names the repositories whose last copy failed, with why, and `importing` those
@@ -17,7 +18,7 @@ const IMPORT_POLL_MS = 30_000;
 
 const num = (n: number) => n.toLocaleString();
 
-// The prompt size chart's lines: the average size as sessions sent the prompts, and as the proxy sent them on.
+// The prompt size chart's lines: the average size of conversations' first prompts as sessions sent them, and as the proxy sent them on.
 const promptLines = [
   { label: "before trimming", value: (d: GlobalDay) => (d.prompts ? d.avg_prompt_bytes : null), series: 4 },
   { label: "after trimming", value: (d: GlobalDay) => (d.prompts ? d.avg_trimmed_prompt_bytes : null), series: 1 },
@@ -92,8 +93,8 @@ export function GlobalMetricsPane({ projects, onClose }: { projects: Project[]; 
           {bars("Lines of code changed per day", (d) => d.lines, 2)}
           {bars("Tickets finished per day", (d) => d.tickets, 3)}
           <div className="metrics-card wide">
-            <h3>Average prompt size per day</h3>
-            <p className="muted">Every prompt the proxy relayed, in all projects.</p>
+            <h3>Average first prompt size per day</h3>
+            <p className="muted">The first prompt of each conversation the proxy relayed, in all projects.</p>
             {days.some((d) => d.prompts > 0) ? <DayLines days={days} lines={promptLines} format={(v) => `${num(Math.round(v))} bytes`} /> : none}
           </div>
         </div>
