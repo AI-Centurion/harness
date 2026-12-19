@@ -4,8 +4,9 @@ use super::cli::{caller, parse, started_reply, MAX_NAME_CHARS};
 use super::*;
 use std::os::unix::fs::symlink;
 
-mod agent_owned;
+mod ending;
 mod start_for_caller;
+mod sweep;
 
 /// A fresh folder for test `name`, standing in for the home folder.
 fn scratch(name: &str) -> PathBuf {
@@ -14,6 +15,8 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir.canonicalize().unwrap()
 }
+
+const NO_ROOTS: Roots = Roots { owned: &[], dropped: &[] };
 
 fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
     Launch { name, url, command, user_facing: true }
@@ -124,7 +127,7 @@ fn the_tree_is_the_git_working_tree_with_the_folder_inside_it() {
 }
 
 #[test]
-fn a_copy_drops_git_and_owns_what_its_links_into_the_tree_and_the_caches_lead_to() {
+fn a_copy_drops_git_owns_what_its_links_into_the_tree_lead_to_and_drops_its_links_into_the_caches() {
     let home = scratch("copy");
     let (source, cache, elsewhere) = (home.join("src"), home.join("caches/wt-1/target"), home.join("elsewhere"));
     for d in [&source.join("deep"), &cache.join("debug"), &elsewhere] {
@@ -144,17 +147,17 @@ fn a_copy_drops_git_and_owns_what_its_links_into_the_tree_and_the_caches_lead_to
     let dest = home.join("server/tree");
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
 
-    copy_tree(&source, &dest, &[source.clone(), home.join("caches")]).unwrap();
+    copy_tree(&source, &dest, &Roots { owned: &[source.clone()], dropped: &[home.join("caches")] }).unwrap();
 
     assert!(!dest.join(".git").exists());
     let is_link = |p: &str| std::fs::symlink_metadata(dest.join(p)).unwrap().is_symlink();
-    assert!(!is_link("target") && !is_link("target/latest") && !is_link("deep/abs.txt"));
-    assert_eq!(std::fs::read_to_string(dest.join("target/latest/app")).unwrap(), "binary");
+    assert!(std::fs::symlink_metadata(dest.join("target")).is_err());
+    assert!(!is_link("deep/abs.txt"));
     assert_eq!(std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(), "a");
     assert!(is_link("deep/rel.txt") && is_link("outside") && is_link("broken"));
-    std::fs::remove_dir_all(&cache).unwrap();
     std::fs::remove_dir_all(&source).unwrap();
-    assert_eq!(std::fs::read_to_string(dest.join("target/debug/app")).unwrap(), "binary");
+    assert_eq!(std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(), "a");
+    assert_eq!(std::fs::read_to_string(cache.join("debug/app")).unwrap(), "binary");
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -162,7 +165,7 @@ fn a_copy_drops_git_and_owns_what_its_links_into_the_tree_and_the_caches_lead_to
 fn a_copy_of_a_main_checkout_drops_its_git_folder() {
     let home = scratch("copy-main");
     repo(&home.join("repo"));
-    copy_tree(&home.join("repo"), &home.join("copy"), &[]).unwrap();
+    copy_tree(&home.join("repo"), &home.join("copy"), &NO_ROOTS).unwrap();
     assert!(!home.join("copy/.git").exists());
     assert_eq!(std::fs::read_to_string(home.join("copy/web/index.html")).unwrap(), "hello");
     std::fs::remove_dir_all(&home).unwrap();
@@ -171,7 +174,7 @@ fn a_copy_of_a_main_checkout_drops_its_git_folder() {
 #[test]
 fn a_copy_of_a_folder_that_is_not_there_fails() {
     let home = scratch("copy-missing");
-    assert!(copy_tree(&home.join("nothing"), &home.join("copy"), &[]).unwrap_err().starts_with("Could not copy"));
+    assert!(copy_tree(&home.join("nothing"), &home.join("copy"), &NO_ROOTS).unwrap_err().starts_with("Could not copy"));
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -320,7 +323,7 @@ fn only_user_facing_servers_are_listed_and_an_agents_own_stop_once_it_has_none()
     conn.execute("INSERT INTO servers (project_id, name, url, pid, folder, started_at, user_facing) VALUES (?1, 'old', 'http://x', 0, '/f', '', 0)", [&p.id]).unwrap();
     let unowned = conn.last_insert_rowid();
     assert_eq!(listed(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [shown]);
-    let to_stop = agent_servers_to_stop(&conn, |item| item == 1).unwrap();
+    let to_stop = servers_to_stop(&conn, |item| item == 1).unwrap();
     assert_eq!(to_stop.iter().map(|s| s.id).collect::<Vec<_>>(), [ended, unowned]);
     assert!(!to_stop.iter().any(|s| s.id == live));
 }

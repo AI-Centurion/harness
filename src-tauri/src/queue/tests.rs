@@ -6,7 +6,7 @@ use std::time::Instant;
 use crate::db::{self, QueueItem};
 
 mod judge;
-mod agent_servers;
+mod server_upkeep;
 mod triage;
 mod triage_nest;
 mod worker_files;
