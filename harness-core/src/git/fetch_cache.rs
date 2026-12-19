@@ -50,7 +50,12 @@ pub(super) fn cached(cwd: &Path, kind: &str, max_age: Duration, fetch: impl FnOn
 /// Drops the repository's cached pull request list, after the user changed a pull request, so the next
 /// poll shows the change.
 pub(super) fn forget(cwd: &Path) {
-    let key = format!("prs {}", repo_key(cwd));
+    forget_kind(cwd, "prs");
+}
+
+/// Drops the repository's cached answer of `kind`, so the next poll asks GitHub again.
+pub(super) fn forget_kind(cwd: &Path, kind: &str) {
+    let key = format!("{kind} {}", repo_key(cwd));
     CACHE.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
 }
 

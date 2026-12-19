@@ -44,6 +44,7 @@ pub(super) fn archive_checked_item(app: &AppHandle, item: &QueueItem, pane: &str
     }
     record_usage(app, item);
     with_db(&app.state::<Db>(), |c| db::archive_queue_item(c, item.id, false))?;
+    close_linked_issue(app, item.id, false);
     remove_brief(app, item.id);
     CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
     Ok(())
