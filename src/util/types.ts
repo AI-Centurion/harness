@@ -2,6 +2,8 @@ export type Project = {
   id: string;
   name: string;
   archived: boolean;
+  // Kept out of the sidebar and every project picker: the Slack project its Slack conversations run in.
+  hidden: boolean;
   created_at: string;
   updated_at: string;
   session_ids: string[];

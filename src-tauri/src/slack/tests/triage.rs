@@ -4,9 +4,9 @@ use serde_json::json;
 
 use super::super::channel::described;
 use super::super::locked;
-use super::super::triage::{answer, mentions_alone, readable_folders};
-use super::super::triage_prompt::{message, readme, Context, Conversation, Project};
-use crate::db::{SlackFile, SlackMessage, SlackThread};
+use super::super::triage::{answer, mentions_alone, readable_folders, seen_by_triager};
+use super::super::triage_prompt::{description, message, readme, Context, Conversation, Project};
+use crate::db::{ContextEntry, SlackFile, SlackMessage, SlackThread};
 
 fn thread(in_thread: bool) -> SlackThread {
     SlackThread {
@@ -69,10 +69,10 @@ fn the_readme_is_the_start_of_the_folders_readme() {
     let folder = std::env::temp_dir().join(format!("harness-slack-readme-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     assert_eq!(readme(&folder), None);
-    std::fs::write(folder.join("Readme.md"), format!("\n# Api\n{}", "é".repeat(700))).unwrap();
+    std::fs::write(folder.join("Readme.md"), format!("\n# Api\n{}", "é".repeat(1600))).unwrap();
     let start = readme(&folder).unwrap();
     assert!(start.starts_with("# Api\n"));
-    assert_eq!(start.chars().count(), 600);
+    assert_eq!(start.chars().count(), 1500);
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(readme(&folder), None);
 }
@@ -190,6 +190,22 @@ fn an_answer_is_from_the_mentions_alone_only_when_it_read_only_them_and_was_sure
     assert!(answer(&sure, &["p1"], false, true).mention_only);
     assert!(!answer(&sure, &["p1"], false, false).mention_only);
     assert!(!answer(&json!({ "projects": ["p1"], "reply_to": "thread", "sure": false }), &["p1"], false, true).mention_only);
+    assert!(!answer(&json!({ "projects": [], "reply_to": "thread", "sure": true }), &["p1"], false, true).mention_only);
+    assert!(!answer(&json!({ "projects": ["gone"], "reply_to": "thread", "sure": true }), &["p1"], false, true).mention_only);
+}
+
+fn entry(path: &str, description: Option<&str>) -> ContextEntry {
+    ContextEntry { path: path.into(), lines: None, description: description.map(String::from) }
+}
+
+#[test]
+fn a_context_is_described_by_its_top_folder_or_else_by_what_is_at_the_top() {
+    let top = [entry("./", Some("Demo pages")), entry("devops/", Some("Scripts"))];
+    assert_eq!(description(&top).as_deref(), Some("Demo pages"));
+    let children = [entry("./", None), entry("README.md", None), entry("devops/", Some("Scripts")), entry("devops/x.sh", Some("one script")), entry("publish-demo/", Some("Publishes a Claude artifact"))];
+    assert_eq!(description(&children).as_deref(), Some("devops/: Scripts; publish-demo/: Publishes a Claude artifact"));
+    assert_eq!(description(&[entry("./", Some(" ")), entry("a/b/", Some("deep"))]), None);
+    assert_eq!(description(&[]), None);
 }
 
 #[test]
@@ -214,4 +230,45 @@ fn a_locked_down_run_is_given_the_message_on_its_input_and_answers_with_what_it_
     no_input.arg("hi").stdout(std::process::Stdio::piped());
     assert_eq!(locked::output(no_input, "ignored").unwrap(), b"hi\n");
     assert!(locked::output(piped("/no/such/claude"), "").unwrap_err().starts_with("Could not start Claude Code: "));
+}
+
+fn memory_db() -> crate::Db {
+    std::sync::Mutex::new(crate::db::open(":memory:").unwrap())
+}
+
+/// Adds project `name` with the context `path`, and the context map `entries` with their descriptions.
+fn project_with(db: &crate::Db, name: &str, path: &str, entries: &[(&str, Option<&str>)]) -> crate::db::Project {
+    let c = db.lock().unwrap();
+    let p = crate::db::create_project(&c, name).unwrap();
+    crate::db::add_project_context(&c, &p.id, path).unwrap();
+    let paths: Vec<(String, Option<i64>)> = entries.iter().map(|(e, _)| (e.to_string(), None)).collect();
+    crate::db::sync_context_entries(&c, &p.id, path, &paths).unwrap();
+    let described: Vec<(String, String)> = entries.iter().filter_map(|(e, d)| d.map(|d| (e.to_string(), d.to_string()))).collect();
+    crate::db::set_context_descriptions(&c, &p.id, path, &described).unwrap();
+    crate::db::list_projects(&c, false).unwrap().into_iter().find(|q| q.id == p.id).unwrap()
+}
+
+#[test]
+fn the_triager_sees_each_context_with_its_folder_name_description_and_readme() {
+    let folder = std::env::temp_dir().join(format!("harness-slack-seen-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("README.md"), "# Demos\n\nPublish a Claude artifact.").unwrap();
+    let path = folder.to_string_lossy().into_owned();
+    let db = memory_db();
+    let project = project_with(&db, "Demo Publisher", &path, &[("./", None), ("devops/", Some("Scripts"))]);
+    let seen = seen_by_triager(&db, &project).unwrap();
+    assert_eq!((seen.id.as_str(), seen.name.as_str(), seen.contexts.len()), (project.id.as_str(), "Demo Publisher", 1));
+    let c = &seen.contexts[0];
+    assert_eq!((c.name.as_str(), c.path.as_str()), (folder.file_name().unwrap().to_str().unwrap(), path.as_str()));
+    assert_eq!(c.description.as_deref(), Some("devops/: Scripts"));
+    assert_eq!(c.readme.as_deref(), Some("# Demos\n\nPublish a Claude artifact."));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_context_at_the_root_is_named_by_its_path() {
+    let db = memory_db();
+    let project = project_with(&db, "Root", "/", &[]);
+    let seen = seen_by_triager(&db, &project).unwrap();
+    assert_eq!((seen.contexts[0].name.as_str(), seen.contexts[0].description.as_deref()), ("/", None));
 }

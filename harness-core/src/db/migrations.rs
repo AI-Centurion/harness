@@ -432,4 +432,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The images attached to each Slack message (db/slack_messages.rs `SlackFile`), as a JSON array. Messages saved
     // before keep none.
     "ALTER TABLE slack_messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
+    // A project kept out of every list the user picks a project from (db/projects.rs `visible_projects`): the one
+    // Slack project every Slack thread's Claude starts in (`slack_project`). 0 for every project made before.
+    "ALTER TABLE projects ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;",
 ];
