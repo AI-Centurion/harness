@@ -5,11 +5,10 @@ use super::*;
 /// Removes the slots that are not to stay in the pool, and the old pools of one repository each (git.rs
 /// `sweep_pools`), and empties the conversations' old pool, which goes once its last tree comes free (git.rs
 /// `retire_pool`); a slot is held as in `take_slot_for`. Items that are done and still point at a removed slot hold
-/// none after. Also points cargo at kache when it is installed (kache.rs `wire`). Run at start-up and every half hour.
+/// none after. Run at start-up and every half hour.
 pub fn sweep_pools(app: &AppHandle) {
     let db = app.state::<Db>();
     let Ok(home) = home(app) else { return };
-    harness_core::kache::wire(&home, &std::env::var("PATH").unwrap_or_default());
     let held = |p: &Path| match with_db(&db, db::all_queue_items) {
         Ok(items) => holder(&items, -1, p),
         Err(e) => Some(e),
@@ -19,6 +18,14 @@ pub fn sweep_pools(app: &AppHandle) {
     removed.extend(crate::git::retire_pool(&crate::git::old_conversation_pool(&home), &held));
     removed.iter().for_each(|l| eprintln!("{l}"));
     forget_removed_slots(&db);
+}
+
+/// Points cargo at kache for builds in Harness's folder when kache is installed (kache.rs `wire`), with the app's PATH.
+/// Run with `sweep_pools`, so kache installed while the app runs is used within half an hour.
+pub fn wire_kache(app: &AppHandle) {
+    if let Ok(home) = home(app) {
+        harness_core::kache::wire(&home, &std::env::var("PATH").unwrap_or_default());
+    }
 }
 
 /// Clears the working tree of each item that held a slot that is now gone (see `removed_slot_holders`).

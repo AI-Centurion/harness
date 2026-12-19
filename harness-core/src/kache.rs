@@ -33,8 +33,8 @@ fn store(home: &Path) -> PathBuf {
 /// leaves builds as they were.
 pub fn wire(home: &Path, path: &str) {
     let file = config_file(home);
-    let ours = std::fs::read_to_string(&file).map_or(true, |text| text.starts_with(MARK));
-    if !ours {
+    let written_by_harness = std::fs::read_to_string(&file).map_or(true, |text| text.starts_with(MARK));
+    if !written_by_harness {
         return;
     }
     match find(path) {
