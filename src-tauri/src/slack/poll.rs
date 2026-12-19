@@ -102,7 +102,7 @@ fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Res
     with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
     catch_up(db, token, me, thread)?;
     let found = message::kept(&hit.raw, &mut |user| people::name(token, user), me, hit.direct);
-    with_db(db, |c| db::add_slack_messages(c, thread.id, found.as_slice())).map(|_| ())
+    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, found.as_slice())).map(|_| ())
 }
 
 fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
@@ -117,7 +117,7 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     };
     with_db(db, |c| {
         let id = db::add_slack_thread(c, &new)?;
-        db::add_slack_messages(c, id, &messages).map(|_| ())
+        db::add_slack_messages(c, id, &me.id, &messages).map(|_| ())
     })
 }
 
@@ -126,7 +126,7 @@ fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), S
     let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
     let follows = with_db(db, |c| follows_conversation(c, thread))?;
     let messages = read::newer(token, me, thread, &after, follows)?;
-    with_db(db, |c| db::add_slack_messages(c, thread.id, &messages)).map(|_| ())
+    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, &messages)).map(|_| ())
 }
 
 /// Whether `thread` follows its whole conversation: it is its direct message's one tab, or its replies go to the
