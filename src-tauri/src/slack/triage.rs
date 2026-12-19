@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager};
 
 use super::locked::{self, Image};
 use super::{channel, images};
-use super::triage_prompt::{message, readme, Context, Conversation, Project};
+use super::triage_prompt::{description, message, readme, Context, Conversation, Project};
 use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL, REPLY_THREAD};
 use crate::{personas, with_db, Db};
 
@@ -49,7 +49,7 @@ pub fn pending(app: &AppHandle, token: &str) -> Result<(), String> {
 
 fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMessage]) -> Result<Answer, String> {
     let projects = with_db(&app.state::<Db>(), |c| db::visible_projects(c, false))?;
-    let listed = projects.iter().map(|p| seen_by_triager(app, p)).collect::<Result<Vec<_>, String>>()?;
+    let listed = projects.iter().map(|p| seen_by_triager(&app.state::<Db>(), p)).collect::<Result<Vec<_>, String>>()?;
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let folders = readable_folders(&listed);
@@ -83,12 +83,14 @@ pub fn mentions_alone(messages: &[SlackMessage]) -> Option<Vec<SlackMessage>> {
 }
 
 /// The triager's answer, keeping only ids of real projects, and the thread as the target for a mention in a thread.
-/// `mention_only`: it read only the mentions, so the answer counts as from them alone only when it was sure.
+/// `mention_only`: it read only the mentions, so the answer counts as from them alone only when it was sure and picked
+/// a project; picking none from the mentions alone sends it on to the whole conversation.
 pub fn answer(v: &Value, ids: &[&str], in_thread: bool, mention_only: bool) -> Answer {
     let picked = v["projects"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let projects = picked.iter().filter_map(Value::as_str).filter(|id| ids.contains(id)).map(String::from).collect();
+    let projects: Vec<String> = picked.iter().filter_map(Value::as_str).filter(|id| ids.contains(id)).map(String::from).collect();
     let channel = !in_thread && v["reply_to"] == REPLY_CHANNEL;
-    Answer { projects, reply_to: if channel { REPLY_CHANNEL } else { REPLY_THREAD }.into(), mention_only: mention_only && v["sure"] == true }
+    let sure = mention_only && v["sure"] == true && !projects.is_empty();
+    Answer { projects, reply_to: if channel { REPLY_CHANNEL } else { REPLY_THREAD }.into(), mention_only: sure }
 }
 
 /// The folders of the projects' contexts that exist, each once: what the triager may read.
@@ -100,15 +102,13 @@ pub fn readable_folders(projects: &[Project]) -> Vec<String> {
 }
 
 /// `project` as the triager sees it: each context with its folder, the context mapper's description of it and its README's start.
-fn seen_by_triager(app: &AppHandle, project: &db::Project) -> Result<Project, String> {
-    let db = app.state::<Db>();
+pub fn seen_by_triager(db: &Db, project: &db::Project) -> Result<Project, String> {
     let mut contexts = Vec::new();
     for f in &project.project_contexts {
-        let entries = with_db(&db, |c| db::context_entries(c, &project.id, &f.path))?;
-        let description = entries.into_iter().find(|e| e.path == "./").and_then(|e| e.description);
+        let entries = with_db(db, |c| db::context_entries(c, &project.id, &f.path))?;
         let folder = Path::new(&f.path);
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.path.clone());
-        contexts.push(Context { name, path: f.path.clone(), description, readme: readme(folder) });
+        contexts.push(Context { name, path: f.path.clone(), description: description(&entries), readme: readme(folder) });
     }
     Ok(Project { id: project.id.clone(), name: project.name.clone(), contexts })
 }
