@@ -40,7 +40,7 @@ pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>
     let (project, item) = caller(&conn, pane)?;
     let cwd = cwd().map_err(|e| e.to_string())?;
     let started = start(&conn, Path::new(home), &project, item, launch, &cwd)?;
-    if started.opens {
+    if started.opens_browser {
         open(&started.server.url);
     }
     Ok(started_reply(&started))
@@ -63,7 +63,7 @@ pub(super) fn started_reply(started: &Started) -> String {
     } else {
         format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `kill -TERM -{pid}`.")
     };
-    let opened = if started.opens { " Harness opens it in the user's browser once it answers." } else { "" };
+    let opened = if started.opens_browser { " Harness opens it in the user's browser once it answers." } else { "" };
     format!("{name} runs at {url} as process {pid} from a copy of this folder at {folder}, apart from you. {lasts}{opened} Its output goes to {folder}/server.log.")
 }
 

@@ -76,7 +76,7 @@ fn the_server_starts_for_the_callers_item_and_the_reply_says_where() {
     let (Some(server), true) = (servers.pop(), servers.is_empty()) else { panic!("{servers:?}") };
     assert_eq!((server.item_id, server.name.as_str()), (Some(item), "site"));
     stop(&conn, &home, &server).unwrap();
-    assert_eq!(reply, started_reply(&Started { server, opens: true }));
+    assert_eq!(reply, started_reply(&Started { server, opens_browser: true }));
     std::fs::remove_dir_all(&home).unwrap();
 }
 
