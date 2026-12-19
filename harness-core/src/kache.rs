@@ -37,7 +37,7 @@ pub fn wire(home: &Path, path: &str) {
     if !written_by_harness {
         return;
     }
-    match find(path) {
+    match crate::search_path::find(path, "kache") {
         Some(kache) => {
             let _ = write(&file, &config(&kache));
             let _ = std::process::Command::new(&kache).args(["daemon", "start"]).output();
@@ -59,11 +59,6 @@ fn write(file: &Path, text: &str) -> std::io::Result<()> {
     }
     std::fs::create_dir_all(file.parent().unwrap_or(file))?;
     std::fs::write(file, text)
-}
-
-/// The `kache` program in the first folder of `path` (a PATH) that has one.
-fn find(path: &str) -> Option<PathBuf> {
-    path.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join("kache")).find(|p| p.is_file())
 }
 
 #[cfg(test)]

@@ -143,6 +143,7 @@ fn main() {
                 queue::wire_kache(&sweeper);
                 queue::sweep_pools(&sweeper);
                 git::sweep(&folders).iter().for_each(|l| eprintln!("{l}"));
+                queue::trim_go_cache();
             });
             app.manage(Terminals::default());
             app.manage(sessions::ArtifactScans::default());
