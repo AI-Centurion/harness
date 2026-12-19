@@ -27,9 +27,9 @@ export function useUserScroll() {
     handlers: {
       onWheel: input,
       onTouchMove: input,
-      onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => SCROLL_KEYS.has(e.key) && input(),
+      onKeyDown: (e: KeyboardEvent<HTMLElement>) => SCROLL_KEYS.has(e.key) && input(),
       // On the log itself, not one of its rows: its scrollbar, held until the button is let go.
-      onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      onPointerDown: (e: PointerEvent<HTMLElement>) => {
         if (e.target === e.currentTarget) dragging.current = true;
       },
     },
