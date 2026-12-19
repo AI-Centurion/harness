@@ -9,7 +9,7 @@ vi.mock("../transport", async (original) => ({ ...(await original<typeof import(
 
 test("on the phone a signed-out Mac shows Not signed in, after the answer, with no Authorize button", async () => {
   let answer: (s: unknown) => void = () => {};
-  vi.mocked(invoke).mockImplementation((async () => new Promise((resolve) => (answer = resolve))) as typeof invoke);
+  vi.mocked(invoke).mockImplementation((async () => new Promise<unknown>((resolve) => (answer = resolve))) as typeof invoke);
   render(<SlackSettings />);
   expect(screen.queryByText(/Not signed in/)).toBeNull();
   answer(slackAnswers(false).slack_status());
