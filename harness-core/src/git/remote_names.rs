@@ -27,7 +27,6 @@ pub fn pull_request_url(cwd: &Path, number: u32) -> Result<String, String> {
 /// URL. Anything else, including text starting with `-` or holding whitespace, is refused.
 pub fn repo_name(repo: &str) -> Result<&str, String> {
     let bad = || format!("Enter owner/name or a clone URL (https://, git@ or ssh://), not \"{repo}\".");
-    let word = |s: &str| !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
     if repo.starts_with('-') || repo.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(bad());
     }
@@ -36,11 +35,16 @@ pub fn repo_name(repo: &str) -> Result<&str, String> {
         last.strip_suffix(".git").unwrap_or(last)
     } else {
         match repo.split_once('/') {
-            Some((owner, name)) if word(owner) && word(name) => name,
+            Some((owner, name)) if name_part(owner) && name_part(name) => name,
             _ => return Err(bad()),
         }
     };
-    if word(name) { Ok(name) } else { Err(bad()) }
+    if name_part(name) { Ok(name) } else { Err(bad()) }
+}
+
+/// Whether `s` can be a GitHub owner or repository name: letters, digits, `.`, `_` and `-`, and not `.` or `..`.
+pub(super) fn name_part(s: &str) -> bool {
+    !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
 /// Whether the `origin` remote of the repository at `cwd` is GitHub's `repo` (`owner/name`, any case),
