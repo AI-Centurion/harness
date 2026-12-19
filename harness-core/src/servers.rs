@@ -2,7 +2,8 @@
 //! runs in and starts the command on the copy, apart from the agent: a server never holds a working tree of the pools.
 //! A user-facing server is for the user to look at: the project's row lists it, where Delete stops it and deletes its
 //! copy (`stop`), and it keeps running when its agent ends. Any other is the agent's own, for its tests and builds:
-//! hidden, and stopped when its agent ends (the app's queue watcher, with `stop_agent_servers`).
+//! hidden, and stopped when its agent ends. A user-facing server is stopped once its queue item is archived. The app's
+//! queue watcher does both (`stop_ended_servers`), and deletes the folders no server owns (`sweep_folders`).
 
 use std::fs::File;
 use std::os::unix::process::CommandExt;
@@ -15,12 +16,14 @@ use rusqlite::Connection;
 
 use crate::db;
 
-mod agent_owned;
 mod browser;
 mod cli;
-pub use agent_owned::{agent_servers_to_stop, stop_agent_servers};
+mod ending;
+mod sweep;
 pub use browser::open_in_browser;
 pub use cli::{check_launch, server_cli, Launch};
+pub use ending::{servers_to_stop, stop_ended_servers};
+pub use sweep::sweep_folders;
 
 /// How long a server has to end after SIGTERM before its processes are killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
@@ -73,11 +76,12 @@ fn branch_of(cwd: &Path) -> Option<String> {
 }
 
 /// Copies the working tree `cwd` is in to `folder`/tree (`copy_tree`) and starts `command` in the copy's folder that
-/// matches `cwd` (`spawn`), with its output in `folder`/server.log; gives the server's process id.
+/// matches `cwd` (`spawn`), with its output in `folder`/server.log; gives the server's process id. The copy leaves out
+/// the build caches the tree's `target` links lead to, which run to gigabytes: a server that builds builds its own.
 fn copy_and_spawn(home: &Path, folder: &Path, command: &str, cwd: &Path) -> Result<u32, String> {
     let (source, inner) = tree_of(cwd);
     let tree = folder.join("tree");
-    copy_tree(&source, &tree, &[source.clone(), crate::git::caches_root(home)])?;
+    copy_tree(&source, &tree, &Roots { owned: &[source.clone()], dropped: &[crate::git::caches_root(home)] })?;
     let log = folder.join("server.log");
     let log = File::create(&log).map_err(|e| format!("Could not make {}: {e}", log.display()))?;
     spawn(command, &tree.join(inner), log)
@@ -95,11 +99,18 @@ fn tree_of(cwd: &Path) -> (PathBuf, PathBuf) {
     }
 }
 
+/// Where the links in a server's copy may lead (`own_links`).
+pub struct Roots<'a> {
+    /// A link to something under one of these (the working tree) is replaced by a copy of what it leads to, so the
+    /// server keeps running when the working tree changes or goes.
+    pub owned: &'a [PathBuf],
+    /// A link to something under one of these (the build caches) is deleted, so the server neither shares nor copies it.
+    pub dropped: &'a [PathBuf],
+}
+
 /// Copies folder `source` to `dest` (`clone_path`) as the server's own: without `.git`, which leads back to the working
-/// tree's repository, and with each link to a folder under one of `roots` (the working tree, and the build caches its
-/// `target` links to) replaced by a copy of what it leads to, so the server keeps running when the working tree or
-/// the cache changes or goes.
-pub fn copy_tree(source: &Path, dest: &Path, roots: &[PathBuf]) -> Result<(), String> {
+/// tree's repository, and with the links into `roots` copied or deleted (`own_links`).
+pub fn copy_tree(source: &Path, dest: &Path, roots: &Roots) -> Result<(), String> {
     clone_path(source, dest)?;
     remove_any(&dest.join(".git"))?;
     own_links(dest, roots)
@@ -127,9 +138,10 @@ fn clone_path(from: &Path, to: &Path) -> Result<(), String> {
         .map_err(|e| format!("Could not copy {} to {}: {e}", from.display(), to.display()))
 }
 
-/// Replaces each link under `folder` whose absolute target is under one of `roots` with a copy of what it leads to.
-/// Links are not followed, so a copied folder is searched too.
-fn own_links(folder: &Path, roots: &[PathBuf]) -> Result<(), String> {
+/// Replaces each link under `folder` whose absolute target is under one of `roots.owned` with a copy of what it leads
+/// to, and deletes each that leads under one of `roots.dropped`. Links are not followed, so a copied folder is searched
+/// too.
+fn own_links(folder: &Path, roots: &Roots) -> Result<(), String> {
     let entries = std::fs::read_dir(folder).map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
     for path in entries.flatten().map(|e| e.path()) {
         let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
@@ -138,8 +150,11 @@ fn own_links(folder: &Path, roots: &[PathBuf]) -> Result<(), String> {
             continue;
         }
         let target = meta.is_symlink().then(|| std::fs::read_link(&path).ok()).flatten();
-        let Some(target) = target.filter(|t| leads_into(t, roots)) else { continue };
+        let Some(target) = target.filter(|t| leads_into(t, roots.owned) || leads_into(t, roots.dropped)) else { continue };
         std::fs::remove_file(&path).map_err(|e| format!("Could not delete the link {}: {e}", path.display()))?;
+        if leads_into(&target, roots.dropped) {
+            continue;
+        }
         clone_path(&target, &path)?;
         if target.is_dir() {
             own_links(&path, roots)?;
@@ -195,29 +210,47 @@ pub fn stop(conn: &Connection, home: &Path, server: &db::Server) -> Result<(), S
     db::delete_server(conn, server.id)
 }
 
-/// Stops `server` (`end_group`) when it runs and deletes its folder, leaving its row: what `stop` does without the
-/// database, for a caller that should not hold it the seconds a server may take to end.
+/// Stops `server` (`end_group`) and deletes its folder, leaving its row: what `stop` does without the database, for a
+/// caller that should not hold it the seconds a server may take to end.
 pub fn end(home: &Path, server: &db::Server) -> Result<(), String> {
-    if is_running(server.pid) {
-        end_group(server.pid);
-    }
+    end_group(server.pid);
     remove_folder(home, Path::new(&server.folder))
 }
 
-/// Sends SIGTERM to process group `pid`, waits up to `STOP_GRACE` for its leader to end, then sends SIGKILL to what
-/// is left of the group.
+/// Sends SIGTERM to process group `pid`, waits up to `STOP_GRACE` for the group to empty, then sends SIGKILL to what
+/// is left of it. The group is signalled even when its leader, the server's shell, has ended, so the processes it left
+/// behind (a server that put itself in the background) end too. Nothing when the group is gone.
 fn end_group(pid: u32) {
-    let group = -(pid as libc::pid_t);
+    let Ok(group) = libc::pid_t::try_from(pid) else { return };
+    if group <= 0 || !group_alive(group) {
+        return;
+    }
     // SAFETY: kill only sends a signal.
-    unsafe { libc::kill(group, libc::SIGTERM) };
+    unsafe { libc::kill(-group, libc::SIGTERM) };
     let until = Instant::now() + STOP_GRACE;
-    while is_running(pid) && Instant::now() < until {
+    while group_alive(group) && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(50));
     }
     // SAFETY: as above; the group may be gone, which kill reports and nothing needs.
-    unsafe { libc::kill(group, libc::SIGKILL) };
-    // Reaps the leader if this process started it.
-    is_running(pid);
+    unsafe { libc::kill(-group, libc::SIGKILL) };
+    reap(group);
+}
+
+/// Whether process group `group` still has a process, its leader or not. Reaps the leader first if this process
+/// started it (`reap`), so an ended shell left as a zombie does not count.
+fn group_alive(group: libc::pid_t) -> bool {
+    reap(group);
+    // SAFETY: signal 0 only checks that the group exists and may be signalled.
+    unsafe { libc::kill(-group, 0) == 0 }
+}
+
+/// Nothing when `errors` is empty; otherwise all of them, one per line.
+fn joined(errors: Vec<String>) -> Result<(), String> {
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 /// Deletes `folder` and everything in it, when it is a folder under `servers_root`; nothing when it does not exist.
