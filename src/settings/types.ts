@@ -41,6 +41,8 @@ export type Settings = {
   trim_prompts: boolean;
   // Saved at once by set_work_view, not with Save.
   work_view: boolean;
+  // The color theme, one of theme.ts THEMES. Saved at once by set_theme, not with Save.
+  theme: string;
   default_rules: string;
   production_rules: string;
   personas: PersonaStore;

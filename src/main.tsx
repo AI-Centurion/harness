@@ -5,6 +5,10 @@ import Offline, { ConnectionBar } from "./Offline";
 import { connection, isRemote } from "./transport";
 import { dragDialog, noAutocomplete } from "./util";
 import "./styles.css";
+import { restoreTheme } from "./settings/theme";
+
+// The theme the last start kept, before the first frame, so a light theme does not open on a dark flash.
+restoreTheme();
 
 // Reload the window on every hot update instead of swapping modules in place: App.tsx keeps state in
 // module-level variables, and a swap left the screen reading a fresh copy while the polling kept the old one.
