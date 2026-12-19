@@ -15,7 +15,7 @@ fn saved_by(trims: bool, send_requests: impl FnOnce(u16)) -> Vec<Saved> {
         let text = |b: &[u8]| String::from_utf8(b.to_vec()).unwrap();
         saves.lock().unwrap().send((session.to_string(), text(body_in), text(body_out))).unwrap();
     };
-    let (port, served) = running_proxy_capturing(upstream, trims, Box::new(|_, _| {}), Box::new(save), "b");
+    let (port, served) = running_proxy_capturing("b", upstream, trims, Box::new(|_, _| {}), Box::new(save));
     send_requests(port);
     local_request(port, "POST", QUIT_PATH);
     served.join().unwrap();

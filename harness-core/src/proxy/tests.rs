@@ -324,16 +324,16 @@ fn running_proxy(build: &str, upstream: Upstream, trims: bool) -> (u16, std::thr
 
 /// `running_proxy`, handing each prompt's size to `prompt_size`.
 fn running_proxy_sizing(build: &str, upstream: Upstream, trims: bool, prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>) -> (u16, std::thread::JoinHandle<()>) {
-    running_proxy_capturing(upstream, trims, prompt_size, Box::new(|_, _, _| {}), build)
+    running_proxy_capturing(build, upstream, trims, prompt_size, Box::new(|_, _, _| {}))
 }
 
 /// `running_proxy_sizing`, also handing each first prompt's session and bodies to `save_prompt`.
 fn running_proxy_capturing(
+    build: &str,
     upstream: Upstream,
     trims: bool,
     prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
     save_prompt: Box<dyn Fn(&str, &[u8], &[u8]) + Send + Sync>,
-    build: &str,
 ) -> (u16, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

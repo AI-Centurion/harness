@@ -36,28 +36,28 @@ pub fn prompt_diff(data: &Path, session: &str) -> Option<String> {
 pub(super) fn readable_text(body: &[u8]) -> String {
     let Ok(body) = serde_json::from_slice::<Value>(body) else { return String::from_utf8_lossy(body).into_owned() };
     let mut out = String::new();
-    let system = match &body["system"] {
-        Value::String(s) => vec![s.as_str()],
-        Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect(),
-        _ => vec![],
-    };
-    for (n, text) in system.iter().enumerate() {
+    for (n, text) in texts(&body["system"]).iter().enumerate() {
         out += &format!("=== system {} ===\n{text}\n", n + 1);
     }
     for (n, message) in body["messages"].as_array().into_iter().flatten().enumerate() {
         let role = message["role"].as_str().unwrap_or("message");
         out += &format!("=== {role} message {} ===\n", n + 1);
-        match &message["content"] {
-            Value::String(text) => out += &format!("{text}\n"),
-            Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).for_each(|t| out += &format!("{t}\n")),
-            _ => {}
-        }
+        texts(&message["content"]).iter().for_each(|t| out += &format!("{t}\n"));
     }
     let tools: Vec<&str> = body["tools"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
     if !tools.is_empty() {
         out += &format!("=== tools ===\n{}\n", tools.join("\n"));
     }
     out
+}
+
+/// The texts of `content`: itself when a string, else the `text` of each of its blocks.
+fn texts(content: &Value) -> Vec<&str> {
+    match content {
+        Value::String(text) => vec![text.as_str()],
+        Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect(),
+        _ => vec![],
+    }
 }
 
 /// The lines of a diff from `old` to `new`: `-` for a cut line, `+` for an added one, a space for context, and `…`
