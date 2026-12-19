@@ -3,7 +3,8 @@
 // at once with a made-up guide. Bringing Claude into a conversation makes the busy queue's invoice-rounding conversation
 // its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
 // signing in again; until then Send to Slack and the reply box fail as the Mac would. After it, Send to Slack answers
-// after a second and the reply box at once. The message images show from fixtures either way.
+// after a second and the reply box at once, adding the reply to its conversation. The message images show from fixtures
+// either way.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
@@ -51,9 +52,9 @@ const LEARNED_VOICE: SlackVoice = {
 
 const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false };
 
-// `threads` with thread `id` changed by `over`, and Claude given every message of it.
-function markSeen(threads: SlackThread[], id: number, over: Partial<SlackThread>) {
-  return threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: SLACK_MESSAGES[id].at(-1)?.ts ?? null } : t));
+// `threads` with thread `id` changed by `over`, and Claude given every one of its `messages`.
+function markSeen(threads: SlackThread[], id: number, messages: SlackMessage[], over: Partial<SlackThread>) {
+  return threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: messages.at(-1)?.ts ?? null } : t));
 }
 
 // `voice` with its guide set to `guide`, trimmed; no voice when `guide` is blank.
@@ -61,12 +62,19 @@ function replaceGuide(voice: SlackVoice | null, guide: string): SlackVoice | nul
   return guide.trim() ? { ...(voice ?? { messages: 0, learned_at: 0 }), guide: guide.trim() } : null;
 }
 
+// `messages` with the user's reply `text` after them, a second after the newest, as Slack would store it.
+function withReply(messages: SlackMessage[], text: string): SlackMessage[] {
+  const ts = `${Math.floor(Number(messages.at(-1)?.ts ?? 0)) + 1}.000000`;
+  return [...messages, { ts, user: SLACK_WORKSPACE.user_id, name: SLACK_WORKSPACE.user, text: text.trim(), mention: false, files: [] }];
+}
+
 export function slackAnswers(signedIn: boolean) {
   let threads = signedIn ? SLACK_THREADS.map((t) => ({ ...t })) : [];
   const find = (a: Record<string, unknown>) => threads.find((t) => t.id === a.id);
+  const messages = { ...SLACK_MESSAGES };
   let voice: SlackVoice | null = null;
   const seeAll = (id: number, over: Partial<SlackThread>) => {
-    threads = markSeen(threads, id, over);
+    threads = markSeen(threads, id, messages[id] ?? [], over);
     return threads.find((t) => t.id === id);
   };
   let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : SIGNED_OUT;
@@ -80,14 +88,16 @@ export function slackAnswers(signedIn: boolean) {
     learn_slack_voice: () => (voice = LEARNED_VOICE),
     set_slack_voice: (a: Record<string, unknown>) => (voice = replaceGuide(voice, a.guide as string)),
     slack_threads: () => threads,
-    slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? SLACK_MESSAGES[a.id as number] : []),
+    slack_thread_messages: (a: Record<string, unknown>) => (find(a) ? messages[a.id as number] : []),
     read_slack_thread: (a: Record<string, unknown>) => void (threads = threads.map((t) => (t.id === a.id ? { ...t, unread: 0 } : t))),
     end_slack_thread: (a: Record<string, unknown>) => void (threads = threads.filter((t) => t.id !== a.id)),
     bring_claude_into_slack_thread: (a: Record<string, unknown>) => seeAll(a.id as number, { agent_item: SLACK_CLAUDE }),
     update_slack_claude: (a: Record<string, unknown>) => seeAll(a.id as number, {}),
     slack_image: (a: Record<string, unknown>) => (a.file === CHART_FILE.id ? CHART : Promise.reject(`No image ${a.file}.`)),
-    slack_post_reply: () => {
+    slack_post_reply: (a: Record<string, unknown>) => {
       if (status.needs_resign_in) throw "Sign in to Slack again to send.";
+      const id = a.id as number;
+      messages[id] = withReply(messages[id] ?? [], a.text as string);
     },
     send_to_slack: async () => {
       if (status.needs_resign_in) throw "Sign in to Slack again to send.";
