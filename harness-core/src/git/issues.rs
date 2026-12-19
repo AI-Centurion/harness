@@ -13,9 +13,18 @@ const ISSUES: &str = "issues";
 /// every 30 s per repository, as for the pull request list.
 pub fn triage_issues(cwd: &Path) -> Result<Value, String> {
     cached(cwd, ISSUES, Duration::from_secs(30), || {
-        let out = run("gh", cwd, &["issue", "list", "--label", TRIAGE_LABEL, "--state", "open", "--json", "number,title,url"])?;
+        let listed = run("gh", cwd, &["issue", "list", "--label", TRIAGE_LABEL, "--state", "open", "--json", "number,title,url"]);
+        let out = match listed {
+            Err(e) if issues_disabled(&e) => return Ok(Value::Array(vec![])),
+            other => other?,
+        };
         serde_json::from_str(&out).map_err(|e| e.to_string())
     })
+}
+
+/// Whether `gh`'s error says the repository has GitHub issues turned off, which is the same as having none.
+pub(super) fn issues_disabled(err: &str) -> bool {
+    err.contains("has disabled issues")
 }
 
 /// Issue `number` of the repository at `cwd` (see `shape_issue`).
