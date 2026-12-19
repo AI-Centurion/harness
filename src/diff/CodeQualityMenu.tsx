@@ -75,9 +75,16 @@ export function CodeQualityMenu({ pr, flow, quality, buttons }: Omit<MergeContro
   );
 }
 
+const describeStep = (r: string, label: string) =>
+  r === "skipped"
+    ? "A code quality item is already working on this pull request."
+    : r === "joined"
+      ? `Sent to the agent working on its branch: ${label}.`
+      : `Started: ${label}.`;
+
 function startStep(flow: MergeFlow, pr: PullRequestDiff, step: string, setSent: (text: string) => void) {
   flow.setMergeError(null);
   return invoke<string>("add_finishing_item", { cwd: flow.cwd, kind: step, number: flow.number, title: pr.title, branch: pr.headRefName, note: "", manual: true })
-    .then((r) => setSent(r === "skipped" ? "A code quality item is already working on this pull request." : `Started: ${LABELS[step] ?? step}.`))
+    .then((r) => setSent(describeStep(r, LABELS[step] ?? step)))
     .catch((e) => flow.setMergeError(String(e)));
 }
