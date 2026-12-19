@@ -40,8 +40,10 @@ export function useSlackThreads(owner: boolean, showing: boolean, first: boolean
     if (t.agent_item !== null) openAgent(t.agent_item, t.projects[0]);
   };
   const update = (id: number) => changed("update_slack_claude", { id });
+  // Reads the threads and the picked one's messages again now, as after the user's reply is sent.
+  const refresh = () => setTick((t) => t + 1);
   const setProjects = (id: number, projects: string[]) => changed("set_slack_projects", { id, projects });
-  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update, setProjects };
+  return { threads, current, messages: current ? (read ?? []) : [], pick: setPicked, end, bringIn, update, setProjects, refresh };
 }
 
 export type SlackThreadsState = ReturnType<typeof useSlackThreads>;

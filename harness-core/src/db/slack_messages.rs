@@ -23,19 +23,24 @@ pub struct SlackFile {
     pub url: String,
 }
 
-/// Saves the messages not saved yet, counting each new one as unread; returns how many were new.
-pub fn add_slack_messages(conn: &Connection, thread: i64, messages: &[SlackMessage]) -> Result<usize, String> {
+/// Saves the messages not saved yet, counting each new one as unread unless the user `me` sent it; returns how many
+/// were new.
+pub fn add_slack_messages(conn: &Connection, thread: i64, me: &str, messages: &[SlackMessage]) -> Result<usize, String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
-    let mut added = 0;
+    let (mut added, mut unread) = (0, 0);
     for m in messages {
-        added += tx
+        let new = tx
             .execute(
                 "INSERT OR IGNORE INTO slack_messages (thread_id, ts, user, name, text, mention, files) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![thread, m.ts, m.user, m.name, m.text, m.mention, serde_json::to_string(&m.files).map_err(|e| e.to_string())?],
             )
             .map_err(err)?;
+        added += new;
+        if m.user != me {
+            unread += new;
+        }
     }
-    tx.execute("UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1", params![thread, added as i64]).map_err(err)?;
+    tx.execute("UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1", params![thread, unread as i64]).map_err(err)?;
     tx.commit().map_err(err)?;
     Ok(added)
 }

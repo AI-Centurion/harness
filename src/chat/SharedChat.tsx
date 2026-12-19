@@ -176,7 +176,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
           </ol>
         )}
         {slack && (
-          <SlackClaude thread={slack} messages={shared.slack.messages} busy={busy} onBringIn={() => run(() => shared.slack.bringIn(slack.id))} onUpdate={() => run(() => shared.slack.update(slack.id))} />
+          <SlackClaude thread={slack} messages={shared.slack.messages} busy={busy} onBringIn={() => run(() => shared.slack.bringIn(slack.id))} onUpdate={() => run(() => shared.slack.update(slack.id))} onSent={shared.slack.refresh} />
         )}
         {current && (
           <form className="chat-send" onSubmit={send} onDragOver={(e) => e.preventDefault()} onDrop={pictures.onDrop}>

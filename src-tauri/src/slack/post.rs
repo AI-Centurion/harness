@@ -6,11 +6,12 @@ use std::path::Path;
 use tauri::{AppHandle, Manager};
 
 use super::files::{self, Place, Upload};
-use super::token;
+use super::{poll, token};
 use crate::db::{self, REPLY_CHANNEL};
 use crate::{attachments, with_db, Db};
 
-/// Posts `text` and the saved images at `images` (attachments.rs `save`) to the tab `thread`'s conversation.
+/// Posts `text` and the saved images at `images` (attachments.rs `save`) to the tab `thread`'s conversation, then reads
+/// the tab's new messages from Slack so the reply shows in it at once. The reply is posted even when that read fails.
 pub fn reply(app: &AppHandle, thread: i64, text: &str, images: &[String]) -> Result<(), String> {
     let text = text.trim();
     if text.is_empty() && images.is_empty() {
@@ -23,7 +24,12 @@ pub fn reply(app: &AppHandle, thread: i64, text: &str, images: &[String]) -> Res
     let thread = with_db(&db, |c| db::slack_thread(c, thread))?;
     let place = Place { channel: &thread.channel, thread_ts: (thread.reply_to != REPLY_CHANNEL).then_some(thread.thread_ts.as_str()) };
     let uploads: Vec<Upload> = images.iter().map(|path| Upload { name: name(path), path }).collect();
-    files::post(&token::access(&db)?, &place, &escape(text), &uploads)
+    let token = token::access(&db)?;
+    files::post(&token, &place, &escape(text), &uploads)?;
+    if let Err(e) = poll::catch_up_now(&db, &token, &thread) {
+        eprintln!("Slack: reading the reply back: {e}");
+    }
+    Ok(())
 }
 
 /// The file name Slack shows for a saved image.
