@@ -187,6 +187,7 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
           onSent={showTerminal}
         />
       );
+    if (view?.run !== undefined) return agentPage(<LogView key={`run-${view.run}`} sessionId={view.run} transcript={view.run} agent={{ name: view.label ?? "Helper run", working: false }} />);
     if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} />;
     if (view?.pr !== undefined)
       return view.cwd ? (
@@ -361,7 +362,7 @@ export function MainPane({ waitingTotal, openChat, chatButton, navButtonRef, nav
             <SessionTerminal key={`assistant:${assistant}`} tmuxSession={assistant} shown={assistantShown && assistantTerminal && !setup} onLink={openTerminalLink} />
           )}
           {terminals.map((t) => (
-            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && !view?.metrics)} onLink={openTerminalLink} />
+            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.run === undefined && !view?.metrics)} onLink={openTerminalLink} />
           ))}
           {/* A queue worker or conversation runs in a tmux session of its own, which no row attaches. */}
           {paneTerminal && !terminals.includes(paneTerminal) && (

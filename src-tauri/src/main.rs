@@ -125,8 +125,9 @@ fn main() {
                 eprintln!("Could not bring the rules for agents up to date: {e}");
                 None
             });
-            // A triager does not outlive the app (see queue.rs).
+            // A triager does not outlive the app (see queue.rs), nor does any other helper run.
             let _ = db::fail_all_triage(&conn);
+            let _ = db::end_unfinished_system_runs(&conn);
             if let Err(e) = update::record_version(&conn, &app.package_info().version.to_string()) {
                 eprintln!("Could not record the running version: {e}");
             }

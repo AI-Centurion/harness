@@ -35,6 +35,16 @@ pub fn end_system_run(conn: &Connection, id: i64, error: Option<&str>) -> Result
         .map_err(err)
 }
 
+/// The error of a run that was still going when Harness quit.
+pub const QUIT_DURING_RUN: &str = "Harness quit during the run.";
+
+/// At app start: ends every run left without an end, as no run outlives the app.
+pub fn end_unfinished_system_runs(conn: &Connection) -> Result<(), String> {
+    conn.execute(&format!("UPDATE system_runs SET ended_at = {NOW}, error = ?1 WHERE ended_at IS NULL"), [QUIT_DURING_RUN])
+        .map(|_| ())
+        .map_err(err)
+}
+
 /// The latest runs, newest first.
 pub fn list_system_runs(conn: &Connection) -> Result<Vec<SystemRun>, String> {
     let mut stmt = conn
