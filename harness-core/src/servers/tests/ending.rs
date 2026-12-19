@@ -94,7 +94,7 @@ fn ending_a_server_whose_shell_has_exited_still_ends_what_it_left_running() {
     let p = db::create_project(&conn, "p").unwrap();
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let server = start(&conn, &home, &p.id, 1, &launch("daemon", "http://localhost:3", "sleep 30 > /dev/null 2>&1 & echo $! > ../child"), &plain).unwrap();
+    let server = start(&conn, &home, &p.id, 1, &launch("daemon", "http://localhost:3", "sleep 30 > /dev/null 2>&1 & echo $! > ../child"), &plain).unwrap().server;
     let child_file = servers_root(&home).join(&p.id).join("daemon/child");
     let until = Instant::now() + Duration::from_secs(5);
     while (is_running(server.pid) || !std::fs::read_to_string(&child_file).is_ok_and(|s| s.ends_with('\n'))) && Instant::now() < until {

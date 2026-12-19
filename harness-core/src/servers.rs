@@ -16,9 +16,11 @@ use rusqlite::Connection;
 
 use crate::db;
 
+mod browser;
 mod cli;
 mod ending;
 mod sweep;
+pub use browser::open_in_browser;
 pub use cli::{check_launch, server_cli, Launch};
 pub use ending::{servers_to_stop, stop_ended_servers};
 pub use sweep::sweep_folders;
@@ -39,8 +41,10 @@ pub fn servers_root(home: &Path) -> PathBuf {
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree
 /// `cwd` is in (all of `cwd` outside one), in the same folder of the copy as `cwd`, and records it. A server of the
 /// project already running under the name is stopped and deleted first.
-pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &Launch, cwd: &Path) -> Result<db::Server, String> {
-    if let Some(old) = db::server_named(conn, project, launch.name)? {
+pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &Launch, cwd: &Path) -> Result<Started, String> {
+    let old = db::server_named(conn, project, launch.name)?;
+    let opens_browser = browser::should_open(launch.user_facing, old.as_ref().is_some_and(|o| is_running(o.pid)));
+    if let Some(old) = old {
         stop(conn, home, &old)?;
     }
     let folder = servers_root(home).join(project).join(launch.name);
@@ -51,7 +55,14 @@ pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &
     let pid = started.inspect_err(|_| _ = std::fs::remove_dir_all(&folder))?;
     let (folder, branch) = (folder.to_string_lossy(), branch_of(cwd));
     let new = db::NewServer { project, item, name: launch.name, url: launch.url, user_facing: launch.user_facing, pid, folder: &folder, branch: branch.as_deref() };
-    db::add_server(conn, &new)
+    Ok(Started { server: db::add_server(conn, &new)?, opens_browser })
+}
+
+/// A server `start` started, and whether to open it in the user's browser (`browser::should_open`).
+#[derive(Debug)]
+pub struct Started {
+    pub server: db::Server,
+    pub opens_browser: bool,
 }
 
 /// The branch checked out in the git working tree `cwd` is in, or its short commit hash on a detached HEAD; None when
