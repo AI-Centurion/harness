@@ -10,10 +10,10 @@ beforeEach(() => addEventListener(AGENT_LINK_EVENT, opened));
 afterEach(() => (removeEventListener(AGENT_LINK_EVENT, opened), opened.mockClear()));
 const openedItems = () => opened.mock.calls.map(([e]) => (e as CustomEvent).detail.item);
 
-const shown = (current: (typeof SLACK_THREADS)[number] | null, showing = true) => stub({ showing, slack: { ...stub().slack, threads: SLACK_THREADS, current } });
+const collaborateOn = (current: (typeof SLACK_THREADS)[number] | null, showing = true) => stub({ showing, slack: { ...stub().slack, threads: SLACK_THREADS, current } });
 
 test("Collaborate showing a Slack conversation with a Claude opens that Claude in the main pane, and again on a click inside it", () => {
-  chat(shown(LAUNCH));
+  chat(collaborateOn(LAUNCH));
   expect(openedItems()).toEqual([LAUNCH.agent_item]);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "launch" }));
   fireEvent.mouseDown(document.querySelector(".slack-messages")!);
@@ -21,18 +21,18 @@ test("Collaborate showing a Slack conversation with a Claude opens that Claude i
 });
 
 test("Collaborate opening on the conversation, or picking it, opens its Claude", () => {
-  chat(shown(LAUNCH, false)).unmount();
-  chat(shown(BILLING)).unmount();
+  chat(collaborateOn(LAUNCH, false)).unmount();
+  chat(collaborateOn(BILLING)).unmount();
   expect(openedItems()).toEqual([]);
-  chat(shown(LAUNCH));
+  chat(collaborateOn(LAUNCH));
   expect(openedItems()).toEqual([LAUNCH.agent_item]);
 });
 
 test("a conversation without a Claude, or a chat tab, leaves the main pane as it is", () => {
-  const dm = chat(shown(ANN_DM));
+  const dm = chat(collaborateOn(ANN_DM));
   fireEvent.mouseDown(document.querySelector(".slack-messages")!);
   dm.unmount();
-  chat(shown(null));
+  chat(collaborateOn(null));
   fireEvent.mouseDown(screen.getByRole("region", { name: "Collaborate" }));
   expect(openedItems()).toEqual([]);
 });
