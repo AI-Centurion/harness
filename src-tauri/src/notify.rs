@@ -38,7 +38,8 @@ fn mac(app: &AppHandle, title: &str, body: &str) {
 /// How often each repository's pull requests are read: one `gh pr list` costs 5 (per 100 open pull requests) of GitHub's 5,000 GraphQL points an hour.
 const PR_PASS: Duration = Duration::from_secs(5 * 60);
 
-/// How often the pools of working trees drop the slots that are not to stay (queue.rs `sweep_pools`).
+/// How often the pools of working trees drop the slots that are not to stay (queue.rs `sweep_pools`) and Go's build
+/// cache is emptied when over its limit (queue.rs `trim_go_cache`).
 const POOL_TRIM: Duration = Duration::from_secs(30 * 60);
 
 /// Starts the loops, each on its own thread: sessions every 5 seconds, pull requests every `PR_PASS` and pool sweeps
@@ -49,6 +50,7 @@ pub fn watch(app: AppHandle) {
         std::thread::sleep(POOL_TRIM);
         crate::queue::wire_kache(&t);
         crate::queue::sweep_pools(&t);
+        crate::queue::trim_go_cache();
     });
     let a = app.clone();
     std::thread::spawn(move || {

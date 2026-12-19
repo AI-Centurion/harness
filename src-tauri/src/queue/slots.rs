@@ -28,6 +28,14 @@ pub fn wire_kache(app: &AppHandle) {
     }
 }
 
+/// Empties Go's build cache when it is over `go_cache::LIMIT` (go_cache.rs `trim`), with the app's PATH, and logs what
+/// it did. Run with `sweep_pools`, at start-up and every half hour.
+pub fn trim_go_cache() {
+    if let Some(line) = harness_core::go_cache::trim(&std::env::var("PATH").unwrap_or_default(), harness_core::go_cache::LIMIT) {
+        eprintln!("{line}");
+    }
+}
+
 /// Clears the working tree of each item that held a slot that is now gone (see `removed_slot_holders`).
 pub(super) fn forget_removed_slots(db: &Db) {
     let items = with_db(db, db::all_queue_items).unwrap_or_default();
