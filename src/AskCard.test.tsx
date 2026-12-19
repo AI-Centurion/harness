@@ -324,3 +324,16 @@ test("Enter in Other goes to the next unanswered tab, and sends once none are le
   fireEvent.keyDown(other(), { key: "Enter" });
   expect(sent().length).toBe(1);
 });
+
+test("restores saved picks and clears them once answered", async () => {
+  vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "get_project_state" ? { "ask:%7:t": { picks: [[], [2]], other: ["hi", ""], tab: 1 } } : undefined));
+  const questions = [q(), q({ question: "Size?", header: "Size" })];
+  render(<AskCard asked={{ time: "t", questions }} pane="%7" project="p" />);
+  await settle();
+  expect(screen.getByRole("tab", { name: /Size/ }).getAttribute("aria-selected")).toBe("true");
+  tab(/Colour/);
+  expect(other().value).toBe("hi");
+  fireEvent.click(answerButton());
+  await settle();
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith("save_project_state", { id: "p", state: { "ask:%7:t": null } });
+});
