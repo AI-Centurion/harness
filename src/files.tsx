@@ -6,6 +6,7 @@ import { usePoll } from "./util";
 import { highlight, lowlight, Markdown } from "./markdown";
 import { RequestDialog } from "./diff";
 import { useShowPane } from "./chat";
+import { FileGitHubButton } from "./FileGitHubButton";
 
 export type DirEntry = { name: string; path: string; dir: boolean };
 
@@ -259,6 +260,7 @@ export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: stri
       <header className="diff-head">
         <h2>{name}</h2>
         <div className="actions">
+          <FileGitHubButton project={project} path={path} />
           <CopyFileButton text={file.text} />
           <button ref={button} className="primary" onClick={() => setAsking(true)}>
             Request changes

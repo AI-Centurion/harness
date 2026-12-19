@@ -72,6 +72,11 @@ pub fn read_inside(path: &Path, contexts: &[String]) -> Result<File, String> {
     read_capped(&real)
 }
 
+/// The GitHub page of `path` (git.rs `github_blob_url`) if it is inside one of `contexts`; None when its repository is not on GitHub.
+pub fn github_url_inside(path: &Path, contexts: &[String]) -> Result<Option<String>, String> {
+    Ok(crate::git::github_blob_url(&inside(path, contexts)?))
+}
+
 fn read_capped(path: &Path) -> Result<File, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -177,6 +182,38 @@ mod tests {
         assert!(read_inside(&outside.join("secret.md"), &contexts).is_err(), "a file outside the contexts");
         assert!(read_inside(&ctx.join("secret.md"), &contexts).is_err(), "a symlink out of the context");
         assert!(read_inside(&ctx.join("sub"), &contexts).is_err(), "a folder");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    #[test]
+    fn github_url_inside_links_only_files_inside_the_contexts() {
+        let root = std::env::temp_dir().join(format!("harness-github-url-{}", uuid::Uuid::new_v4()));
+        let ctx = root.join("ctx");
+        std::fs::create_dir_all(&ctx).unwrap();
+        std::fs::write(ctx.join("a.md"), "a").unwrap();
+        std::fs::write(root.join("secret.md"), "s").unwrap();
+        git(&ctx, &["init", "-q"]);
+        git(&ctx, &["add", "."]);
+        git(&ctx, &["commit", "-qm", "a"]);
+        git(&ctx, &["update-ref", "refs/remotes/origin/main", "main"]);
+        git(&ctx, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+        let contexts = [ctx.to_string_lossy().into_owned()];
+
+        assert_eq!(github_url_inside(&ctx.join("a.md"), &contexts), Ok(None), "no origin remote");
+        git(&ctx, &["remote", "add", "origin", "git@github.com:acme/widgets.git"]);
+        assert_eq!(github_url_inside(&ctx.join("a.md"), &contexts).unwrap().as_deref(), Some("https://github.com/acme/widgets/blob/main/a.md"));
+        let err = github_url_inside(&root.join("secret.md"), &contexts).unwrap_err();
+        assert!(err.ends_with("secret.md is not inside a folder of the project's context."), "{err}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
