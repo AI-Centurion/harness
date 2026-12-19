@@ -18,7 +18,8 @@ pub const THRESHOLD: &str = "overnight_threshold";
 const LAST_RUN: &str = "overnight_last_run";
 const DEFAULT_THRESHOLD: u8 = 70;
 /// The local hour in which the run happens; a Mac asleep or a Harness closed through that hour skips the night.
-const RUN_HOUR: i32 = 3;
+/// The nightly backup (backup.rs) runs in it too.
+pub(crate) const RUN_HOUR: i32 = 3;
 /// How long a repository's pull request list may be cached (the sidebar's sweep refreshes it).
 const PR_LIST_AGE: Duration = Duration::from_secs(300);
 const MODEL_SECURITY: &str = "fable";
@@ -67,7 +68,7 @@ fn tick(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Today's local date as YYYY-MM-DD and the local hour; None when the clock cannot be read.
-fn local_now() -> Option<(String, i32)> {
+pub(crate) fn local_now() -> Option<(String, i32)> {
     let t = unsafe { libc::time(std::ptr::null_mut()) };
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
@@ -79,10 +80,16 @@ fn local_now() -> Option<(String, i32)> {
 /// Whether tonight's run is due at local `hour` on `today`: the switch is on, it is the run hour, and the last run was
 /// not today. When due, records today as the last run, so the run happens once a day.
 fn claim_night(c: &Connection, today: &str, hour: i32) -> Result<bool, String> {
-    if hour != RUN_HOUR || !enabled(c)? || db::get_setting(c, LAST_RUN)?.as_deref() == Some(today) {
+    Ok(enabled(c)? && claim_day(c, LAST_RUN, today, hour)?)
+}
+
+/// Whether a once-a-day job whose last day is saved under setting `last` is due at local `hour` on `today`: it is the
+/// run hour and the job has not run today. When due, records today under `last`, so the job runs once a day.
+pub(crate) fn claim_day(c: &Connection, last: &str, today: &str, hour: i32) -> Result<bool, String> {
+    if hour != RUN_HOUR || db::get_setting(c, last)?.as_deref() == Some(today) {
         return Ok(false);
     }
-    db::set_setting(c, LAST_RUN, today)?;
+    db::set_setting(c, last, today)?;
     Ok(true)
 }
 

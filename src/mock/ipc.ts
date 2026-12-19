@@ -13,6 +13,7 @@ import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
 import { systemAnswers } from "./system";
 import { fileAnswers } from "./files";
+import { backupAnswers } from "./backup";
 
 type Args = Record<string, unknown>;
 type Answer = (args: Args) => unknown;
@@ -145,6 +146,7 @@ function answers(s: Scenario): Record<string, Answer> {
   const attachments = new Map<string, string>();
   // Briefs the user edited, by item id; any other item's brief is its text.
   const briefs = new Map<unknown, string>();
+  const backups = backupAnswers(s.name === "busy-queue");
   return {
     list_projects: () => s.projects,
     list_remote_sessions: () => s.sessions,
@@ -177,7 +179,7 @@ function answers(s: Scenario): Record<string, Answer> {
     get_seen: nothing,
     get_collapsed_groups: nothing,
     get_pr_pins: () => ({ open_unpinned: [], closed_unpinned: [] }),
-    setup_check: () => ({ items: [], restart: false }),
+    setup_check: () => ({ items: [], restart: false, backup: backups.backup_status().enabled }),
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
     health: none,
     account_usage: none,
@@ -242,6 +244,7 @@ function answers(s: Scenario): Record<string, Answer> {
     add_project_context: (a) => addProjectContext(s, a),
     ...qualityAnswers(),
     ...fileAnswers(),
+    ...backups,
     ...slackAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),

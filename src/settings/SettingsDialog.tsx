@@ -14,6 +14,7 @@ import { ThemeSetting } from "./ThemeSetting";
 import { type SettingsTab, SettingsTabs } from "./SettingsTabs";
 import { Personas } from "./Personas";
 import { SlackSettings } from "./SlackSettings";
+import { BackupSetting } from "./BackupSetting";
 
 // `onSaved` gets the values once they are stored, so the app applies them without a restart.
 export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
@@ -271,6 +272,9 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           </div>
           <div role="tabpanel" id={`${tabsId}-Slack`} aria-labelledby={`${tabsId}-Slack-tab`} hidden={tab !== "Slack"}>
             <SlackSettings />
+          </div>
+          <div role="tabpanel" id={`${tabsId}-Backups`} aria-labelledby={`${tabsId}-Backups-tab`} hidden={tab !== "Backups"}>
+            <BackupSetting />
           </div>
         </>
       )}

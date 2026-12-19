@@ -406,6 +406,11 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_slack_mentions", Mac),
     ("learn_slack_voice", Mac),
     ("set_slack_voice", Mac),
+    // Backups push to the owner's GitHub and show the backup key: at the Mac only.
+    ("backup_status", Mac),
+    ("enable_backup", Mac),
+    ("disable_backup", Mac),
+    ("backup_key", Mac),
     // The phone does these another way: the terminal WebSocket.
     ("close_terminal", Mac),
     ("open_terminal", Mac),

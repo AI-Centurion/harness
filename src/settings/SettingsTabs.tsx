@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-const SETTINGS_TABS = ["General", "Accounts", "Personas", "Slack"] as const;
+const SETTINGS_TABS = ["General", "Accounts", "Personas", "Slack", "Backups"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 // The tab row at the top of Settings. Arrow keys, Home and End move between tabs and select them.

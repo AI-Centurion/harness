@@ -4,6 +4,7 @@ mod add_remove;
 mod order;
 mod login;
 mod secrets;
+mod backup_key;
 
 /// A made-up DeepSeek key, built at run time so secret scanners do not take it for a real one.
 fn fake_key() -> String {

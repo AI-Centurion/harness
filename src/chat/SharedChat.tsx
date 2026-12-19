@@ -29,6 +29,7 @@ import { ChatLine } from "./ChatLine";
 import { SlackTabs } from "../slack/SlackTabs";
 import { SlackView } from "../slack/SlackView";
 import { SlackClaude } from "../slack/SlackClaude";
+import { useSlackClaudePane } from "../slack/useSlackClaudePane";
 
 // `drawer`: a drawer from the right, not under the queue. `projects`: the projects this window knows, to name a chat's
 // context and pick a new one. `selected`: the project shown, the context a new chat starts with. `onProject` opens a
@@ -68,6 +69,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   const count = messages.length;
   const firstUnread = messages.find((m) => m.id > shared.seenAtOpen && m.author !== me.login)?.id;
   const place = useChatScroll(list, shared.showing && chat && !slack ? chat.chat.id : null, count);
+  const showSlackClaude = useSlackClaudePane(slack, shared.showing);
   const hint = slack ? null : emptyHint(current, owner, phone, invites.length > 0 || count > 0);
 
   async function run(call: () => Promise<unknown>) {
@@ -108,7 +110,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
   }
 
   return (
-    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" style={height && !drawer && open ? { height } : undefined}>
+    <section ref={box} id="chat" className={drawer ? "chat drawer" : "chat"} data-open={open} aria-label="Collaborate" onMouseDown={showSlackClaude} onFocus={showSlackClaude} style={height && !drawer && open ? { height } : undefined}>
       {!drawer && open && <ResizeHandle label="Collaborate height" side="bottom" value={height ?? box.current?.offsetHeight ?? 0} min={MIN_HEIGHT} max={innerHeight - MIN_HEIGHT} set={setHeight} done={save} />}
       <header className="chat-head" {...(drawer ? {} : grip)}>
         <h2>
