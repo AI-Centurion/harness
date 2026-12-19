@@ -2,13 +2,13 @@ import { fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { button, stub, chat } from "./chat.helpers";
 
-test("a minimised chat's heading shows the unread total in red, and an open one shows none", () => {
-  const folded = chat(stub({ unread: 3, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
-  const heading = button("Collaborate, 3 unread");
-  expect(heading.querySelector(".chat-unread")!.textContent).toBe("3");
+test("a minimised chat's heading shows the count of unread conversations in orange, and an open one shows none", () => {
+  const folded = chat(stub({ unreadConversations: 3, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
+  const heading = button("Collaborate, 3 unread conversations");
+  expect(heading.querySelector(".collab-unread")!.textContent).toBe("3");
   folded.unmount();
-  chat(stub({ unread: 3 }));
-  expect(button("Collaborate").querySelector(".chat-unread")).toBeNull();
+  chat(stub({ unreadConversations: 3 }));
+  expect(button("Collaborate").querySelector(".collab-unread")).toBeNull();
 });
 
 test("a minimised chat shows only its Collaborate heading, with no New chat, and a click opens it again", () => {
@@ -63,7 +63,7 @@ test("dragging the top edge sets the chat's height, and ending the drag keeps it
 test("a minimised chat's heading shows a red dot while a Slack conversation's Claude waits, and an open one shows none", () => {
   const slack = { ...stub().slack, waiting: new Set([3]), anyWaiting: true };
   const folded = chat(stub({ slack, fold: { open: false, toggle: vi.fn(), show: vi.fn() } }));
-  expect(button("Collaborate, Claude waiting").querySelector(".chat-tab-dot")).not.toBeNull();
+  expect(button("Collaborate, Claude waiting").querySelector(".chat-tab-dot.claude-waiting")).not.toBeNull();
   folded.unmount();
   chat(stub({ slack }));
   expect(button("Collaborate").querySelector(".chat-tab-dot")).toBeNull();

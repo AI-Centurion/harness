@@ -11,11 +11,13 @@ import { useSlackScroll } from "./useSlackScroll";
 // people's words: no pictures and no HTML) with each web address a link that opens in the browser, and their images,
 // each mention of the user marked. Claude sees none of it until the user brings Claude in; once in, a line marks where
 // the messages Claude has not been given start. Open in Slack opens the message's link in the browser, which hands it
-// to the Slack app. The list stays at the newest message unless the user scrolled up.
-export function SlackView({ thread, messages }: { thread: SlackThread; messages: SlackMessage[] }) {
+// to the Slack app. `unread`: how many of the newest messages were unread when the conversation showed; the list starts
+// at the first of them, then stays at the newest message unless the user scrolled up.
+export function SlackView({ thread, messages, unread }: { thread: SlackThread; messages: SlackMessage[]; unread: number }) {
   const list = useRef<HTMLOListElement>(null);
   const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
-  const scroll = useSlackScroll(list, thread.id, [messages.length, line]);
+  const firstUnread = unread > 0 ? messages.length - unread : -1;
+  const scroll = useSlackScroll(list, thread.id, unread > 0, [messages.length, line]);
   return (
     <>
       <p className="slack-about muted">
@@ -27,7 +29,7 @@ export function SlackView({ thread, messages }: { thread: SlackThread; messages:
         {messages.map((m, i) => (
           <Fragment key={m.ts}>
             {line === i && <UnseenLine />}
-            <li className="chat-line" data-mention={m.mention}>
+            <li className="chat-line" data-mention={m.mention} data-first-unread={i === firstUnread || undefined}>
               <div className="chat-meta">
                 <span className="chat-name">{m.name}</span> <time>{hhmm(slackTime(m.ts))}</time>
               </div>

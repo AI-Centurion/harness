@@ -4,15 +4,17 @@ import { ChatButton, chatShownIn, rememberChatShown, type ChatInfo } from "../ch
 import { collaborateLabel } from "./ChatButton";
 import { button } from "./chat.helpers";
 
-test("the chat button shows the unread count, and none at zero", () => {
+test("the chat button shows the orange count of unread conversations, and none at zero", () => {
   const onOpen = vi.fn();
   const { rerender } = render(<ChatButton unread={2} open={false} onOpen={onOpen} />);
-  fireEvent.click(button("Collaborate, 2 unread"));
+  fireEvent.click(button("Collaborate, 2 unread conversations"));
   expect(onOpen).toHaveBeenCalled();
-  expect(document.querySelector(".chat-unread")!.textContent).toBe("2");
+  expect(document.querySelector(".collab-unread")!.textContent).toBe("2");
+  rerender(<ChatButton unread={1} open={false} onOpen={onOpen} />);
+  expect(button("Collaborate, 1 unread conversation")).toBeTruthy();
   rerender(<ChatButton unread={0} open onOpen={onOpen} />);
   expect(button("Collaborate").getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelector(".chat-unread")).toBeNull();
+  expect(document.querySelector(".collab-unread")).toBeNull();
 });
 
 test("what a chat showed is kept per chat, the records of chats gone are dropped, and a broken record reads as none", () => {
@@ -40,8 +42,8 @@ test("what a chat showed is kept per chat, the records of chats gone are dropped
   localStorage.clear();
 });
 
-test("the Collaborate label names the unread lines and a waiting Claude", () => {
+test("the Collaborate label names the unread conversations and a waiting Claude", () => {
   expect(collaborateLabel(0)).toBe("Collaborate");
   expect(collaborateLabel(0, true)).toBe("Collaborate, Claude waiting");
-  expect(collaborateLabel(2, true)).toBe("Collaborate, 2 unread, Claude waiting");
+  expect(collaborateLabel(2, true)).toBe("Collaborate, 2 unread conversations, Claude waiting");
 });

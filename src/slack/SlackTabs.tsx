@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { redDotLabel } from "../chat/ChatButton";
+import { tabDotLabel } from "../chat/ChatButton";
 import { ContextButton } from "../chat/ContextButton";
 import { type ChatProject } from "../chat/types";
 import { SlackIcon } from "../icons";
@@ -7,8 +7,8 @@ import { channelName } from "./channelName";
 import { SlackProjectsDialog } from "./SlackProjectsDialog";
 import { type SlackThread } from "./types";
 
-// A tab for each open Slack conversation, before the chats' tabs, with a red dot while it has unread messages or its
-// Claude waits on the user (its id is in `waiting`). The
+// A tab for each open Slack conversation, before the chats' tabs, with an orange dot while it has unread messages, red
+// while its Claude waits on the user (its id is in `waiting`). The
 // picked one carries its projects' button, which changes them, and the End button, which closes it until a new mention
 // opens it again.
 export function SlackTabs({ threads, waiting, current, projects, onPick, onEnd, onProjects }: { threads: SlackThread[]; waiting: Set<number>; current: SlackThread | null; projects: ChatProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown> }) {
@@ -41,8 +41,8 @@ export function SlackTabs({ threads, waiting, current, projects, onPick, onEnd, 
   );
 }
 
-// The tab's red dot, named for what it stands for: unread messages, a waiting Claude, or both.
+// The tab's dot, named for what it stands for: unread messages (orange), a waiting Claude (red), or both (red).
 function TabDot({ unread, claudeWaiting }: { unread: number; claudeWaiting: boolean }) {
-  const label = redDotLabel(unread, claudeWaiting);
-  return label ? <span className="chat-tab-dot" role="img" aria-label={label} /> : null;
+  const label = tabDotLabel(unread, claudeWaiting);
+  return label ? <span className={claudeWaiting ? "chat-tab-dot claude-waiting" : "chat-tab-dot"} role="img" aria-label={label} /> : null;
 }

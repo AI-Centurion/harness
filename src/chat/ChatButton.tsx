@@ -1,15 +1,18 @@
 import { TalkIcon } from "../icons";
 
-// What a red dot stands for: "3 unread", "Claude waiting" (a Slack conversation's Claude waits on the user), both, or "".
-export const redDotLabel = (unread: number, claudeWaiting: boolean) => [unread ? `${unread} unread` : "", claudeWaiting ? "Claude waiting" : ""].filter(Boolean).join(", ");
+// "2 unread conversations", or "1 unread conversation".
+export const unreadConversationsText = (n: number) => `${n} unread conversation${n === 1 ? "" : "s"}`;
 
-// "Collaborate", or "Collaborate, " and what its red marks stand for.
-export const collaborateLabel = (unread: number, claudeWaiting = false) => ["Collaborate", redDotLabel(unread, claudeWaiting)].filter(Boolean).join(", ");
+// What a tab's dot stands for: "3 unread", "Claude waiting" (a Slack conversation's Claude waits on the user), both, or "".
+export const tabDotLabel = (unread: number, claudeWaiting: boolean) => [unread ? `${unread} unread` : "", claudeWaiting ? "Claude waiting" : ""].filter(Boolean).join(", ");
 
-// The red count of unread lines.
-export const UnreadCount = ({ n }: { n: number }) => (n > 0 ? <span className="chat-unread">{n}</span> : null);
+// "Collaborate", or "Collaborate, " and what its marks stand for: "2 unread conversations", "Claude waiting", or both.
+export const collaborateLabel = (unread: number, claudeWaiting = false) => ["Collaborate", unread ? unreadConversationsText(unread) : "", claudeWaiting ? "Claude waiting" : ""].filter(Boolean).join(", ");
 
-// The phone's top-bar button that opens the chat drawer, with the number of unread messages.
+// The orange count of conversations with unread messages.
+export const UnreadCount = ({ n }: { n: number }) => (n > 0 ? <span className="collab-unread">{n}</span> : null);
+
+// The phone's top-bar button that opens the chat drawer, with the number of conversations with unread messages.
 export function ChatButton({ unread, open, onOpen }: { unread: number; open: boolean; onOpen: () => void }) {
   return (
     <button className="chat-open-button" aria-label={collaborateLabel(unread)} aria-controls="chat" aria-expanded={open} onClick={onOpen}>
