@@ -38,6 +38,9 @@ fn build_dictation() {
     println!("cargo:rustc-link-lib=static=harness_dictation");
     println!("cargo:rustc-link-search=native=/usr/lib/swift");
     println!("cargo:rustc-link-search=native={}", toolchain.join("lib/swift/macosx").display());
+    // Rust links for a macOS older than Swift's concurrency library was part of, so the linker records that library
+    // as `@rpath/libswift_Concurrency.dylib`; this is where macOS keeps it.
+    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     println!("cargo:rerun-if-changed=swift");
 }
 
