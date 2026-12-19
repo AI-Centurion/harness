@@ -4,24 +4,24 @@
 //! (`snapshot::SECRETS`), and `ENCRYPTED`, the whole database encrypted with the backup key (encrypt.rs), which the
 //! Keychain keeps so the backup runs unattended. There is no restore.
 
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
-use crate::commands::settings::data_dir;
-use crate::{accounts, db, overnight, usage, with_db, Db};
+use crate::{accounts, db, with_db, Db};
 
 mod encrypt;
+mod job;
 mod repo;
 mod snapshot;
+
+pub use job::start;
 
 /// The setting keys of the switch ("true", "false", or none while the user was never asked), of the local date
 /// (YYYY-MM-DD) of the last nightly run, of the time of the last backup that worked (Unix seconds), and of the error
 /// of the last backup that failed (empty after one that worked).
-pub const ENABLED: &str = "backup_enabled";
+const ENABLED: &str = "backup_enabled";
 const LAST_DAY: &str = "backup_last_day";
 const LAST_AT: &str = "backup_last_at";
 const ERROR: &str = "backup_error";
@@ -71,7 +71,7 @@ pub fn enable(app: &AppHandle) -> Result<Option<String>, String> {
     };
     with_db(&app.state::<Db>(), |c| db::set_setting(c, ENABLED, "true"))?;
     let app = app.clone();
-    std::thread::spawn(move || back_up(&app));
+    std::thread::spawn(move || job::back_up(&app));
     Ok(made)
 }
 
@@ -83,82 +83,6 @@ pub fn disable(c: &Connection) -> Result<(), String> {
 /// The backup key, for Settings to show.
 pub fn key() -> Result<String, String> {
     accounts::backup_key()?.ok_or_else(|| "There is no backup key yet: turn backups on to make one.".into())
-}
-
-/// Looks every minute for the night's backup, then runs it.
-pub fn start(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        if let Err(e) = tick(&app) {
-            eprintln!("backup: {e}");
-        }
-        std::thread::sleep(Duration::from_secs(60));
-    });
-}
-
-fn tick(app: &AppHandle) -> Result<(), String> {
-    let Some((today, hour)) = overnight::local_now() else { return Ok(()) };
-    if with_db(&app.state::<Db>(), |c| claim_night(c, &today, hour))? {
-        back_up(app);
-    }
-    Ok(())
-}
-
-/// Whether tonight's backup is due: backups are on, and `overnight::claim_day` claims today.
-fn claim_night(c: &Connection, today: &str, hour: i32) -> Result<bool, String> {
-    Ok(choice(c)? == Some(true) && overnight::claim_day(c, LAST_DAY, today, hour)?)
-}
-
-/// Runs a backup unless one is running, and records how it went for Settings.
-fn back_up(app: &AppHandle) {
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let month = overnight::local_now().map(|(today, _)| today[..7].to_string());
-    let result = match (data_dir(app), month) {
-        (Ok(dir), Some(month)) => run(&dir, &month),
-        (Err(e), _) => Err(e),
-        (_, None) => Err("Could not read the clock.".into()),
-    };
-    RUNNING.store(false, Ordering::SeqCst);
-    if let Err(e) = with_db(&app.state::<Db>(), |c| record(c, &result)) {
-        eprintln!("backup: {e}");
-    }
-}
-
-/// Saves the outcome of a backup: its time when it worked, else its error.
-fn record(c: &Connection, result: &Result<(), String>) -> Result<(), String> {
-    match result {
-        Ok(()) => {
-            db::set_setting(c, LAST_AT, &usage::now().to_string())?;
-            db::set_setting(c, ERROR, "")
-        }
-        Err(e) => db::set_setting(c, ERROR, e),
-    }
-}
-
-/// Backs up the database in the data folder `dir` into `month`'s folder of the repository.
-fn run(dir: &Path, month: &str) -> Result<(), String> {
-    let key = accounts::backup_key()?.ok_or("The backup key is not in the Keychain. Turn backups off and on again in Settings.")?;
-    let work = dir.join(WORK);
-    let _ = std::fs::remove_dir_all(&work);
-    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let result = write_copies(&dir.join("harness.db"), &work, &key).and_then(|(plain, encrypted)| {
-        let clone = dir.join(CLONE);
-        repo::ensure(&clone)?;
-        repo::publish(&clone, month, &[(&plain, PLAIN), (&encrypted, ENCRYPTED)])
-    });
-    let _ = std::fs::remove_dir_all(&work);
-    result
-}
-
-/// Copies the database at `live` into `work` and makes the two copies from it: the plain one and the encrypted one.
-fn write_copies(live: &Path, work: &Path, key: &str) -> Result<(PathBuf, PathBuf), String> {
-    let plain = work.join(PLAIN);
-    let encrypted = work.join(ENCRYPTED);
-    snapshot::take(live, &plain)?;
-    encrypt::encrypt_file(&plain, &encrypted, key)?;
-    snapshot::blank_secrets(&plain)?;
-    Ok((plain, encrypted))
 }
 
 #[cfg(test)]

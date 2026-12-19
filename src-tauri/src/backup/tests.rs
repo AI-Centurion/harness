@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::encrypt::{derive, encrypt_file, HEADER_LEN, MAGIC, TAG_LEN};
 use super::snapshot::{blank_secrets, looks_secret, take, Secret, SECRETS};
+use super::job::{claim_night, record};
 use super::*;
 
 /// A new empty folder for one test.

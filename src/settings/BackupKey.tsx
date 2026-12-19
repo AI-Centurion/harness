@@ -11,7 +11,12 @@ export function BackupKey({ backupKey }: { backupKey: string }) {
         type="button"
         aria-label={copied ? "Copied" : "Copy the backup key"}
         title={copied ? "Copied" : "Copy"}
-        onClick={() => navigator.clipboard.writeText(backupKey).then(() => setCopied(true), () => {})}
+        onClick={() =>
+          navigator.clipboard.writeText(backupKey).then(
+            () => setCopied(true),
+            () => {},
+          )
+        }
       >
         <CopyIcon done={copied} />
       </button>
