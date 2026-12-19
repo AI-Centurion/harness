@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { invoke, poll, UNREACHABLE } from "../transport";
 import { COMPACTING, confirmCold, onDesktop, useDraft, useSavedScroll } from "../util";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
-import { CopyBox } from "../markdown";
+import { CopyBox, Markdown } from "../markdown";
 import { AskCard } from "../ask";
 import { AgentIcon, ConversationIcon } from "../icons";
 import { isReadOnly, useMe } from "../sharing";
@@ -409,7 +409,7 @@ export function LogView({
         <div className="log raw-prompt" tabIndex={0} aria-label="Raw prompt">
           {rawError ? <p className="error">{rawError}</p> : raw === null ? <p className="muted">Loading…</p> : (
             <CopyBox text={raw}>
-              <pre>{raw}</pre>
+              <Markdown text={raw} />
             </CopyBox>
           )}
         </div>

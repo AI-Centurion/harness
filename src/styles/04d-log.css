@@ -157,3 +157,12 @@
 .raw-prompt pre {
   white-space: pre-wrap;
 }
+
+/* The cut and added lines of a ```diff block, as in a pull request's diff. */
+.hljs-addition {
+  background: var(--diff-add-bg);
+}
+
+.hljs-deletion {
+  background: var(--diff-del-bg);
+}
