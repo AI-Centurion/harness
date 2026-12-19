@@ -74,6 +74,7 @@ mod conversation_branch;
 mod judge;
 mod server_upkeep;
 mod item_checks;
+mod issue_sync;
 use briefs::*;
 pub use finishing::*;
 pub use taken::*;
@@ -125,6 +126,7 @@ use conversation_branch::*;
 pub use judge::*;
 use server_upkeep::*;
 use item_checks::*;
+pub(crate) use issue_sync::*;
 
 pub(crate) use harness_core::queue::{
     clean_pools, holder, is_code_quality, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, TREES_MAX, TREES_MIN, CODE_QUALITY,

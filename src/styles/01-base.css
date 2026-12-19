@@ -20,6 +20,7 @@
   --error-light: #fecaca;
   --badge: #dc2626; /* white text on it is 4.8:1; --error is too light for that */
   --unread: #2563eb; /* white text on it is 5.2:1 */
+  --collab: #c2410c; /* collaborations with unread messages; white text on it is 5.2:1 */
   /* Failed CI checks: amber, apart from the --error red of app errors and the pastel rows. */
   --warn: #f59e0b;
   /* Session panel: group headings a touch darker than the sidebar, and one pastel or gray per kind of row. */

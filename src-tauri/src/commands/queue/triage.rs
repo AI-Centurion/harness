@@ -18,7 +18,7 @@ pub(super) fn start_or_fail(db: &Db, id: i64, session: &str, start: impl FnOnce(
 
 /// `start_triager` on a thread of its own, so the button that asked returns at once: the start waits on a git fetch
 /// behind a lock the whole app shares. The item shows as Triaging meanwhile.
-pub(super) fn spawn_triager(app: &AppHandle, id: i64, session: String) {
+pub(crate) fn spawn_triager(app: &AppHandle, id: i64, session: String) {
     let app = app.clone();
     std::thread::spawn(move || {
         if let Some(line) = describe_failed_start(id, start_triager(&app, id, &session)) {
@@ -35,7 +35,7 @@ pub(super) fn describe_failed_start(id: i64, started: Result<(), String>) -> Opt
 /// What Add, Accept, Retry and Request changes share: runs `write`, the button's checks and database writes, off the
 /// async runtime, then `start`s the triager of the item and session it returns (`spawn_triager`, which returns at
 /// once). An error from `write` reaches the button, and no triager starts.
-pub(super) async fn write_then_triage<H: Send + 'static>(
+pub(crate) async fn write_then_triage<H: Send + 'static>(
     app: H,
     write: impl FnOnce(&H) -> Result<(i64, String), String> + Send + 'static,
     start: impl FnOnce(&H, i64, String) + Send + 'static,
@@ -67,7 +67,7 @@ pub(crate) async fn add_queue_item(app: AppHandle, project: String, text: String
 }
 
 /// Writes a new Triaging item with the trimmed `text` and its "add" event; returns its number and its triager's session.
-pub(super) fn record_add(db: &Db, project: &str, text: &str, images: &[String], agent_written: bool) -> Result<(i64, String), String> {
+pub(crate) fn record_add(db: &Db, project: &str, text: &str, images: &[String], agent_written: bool) -> Result<(i64, String), String> {
     let text = text.trim();
     if text.is_empty() && images.is_empty() {
         return Err("Write what the work is, or add an image.".to_string());

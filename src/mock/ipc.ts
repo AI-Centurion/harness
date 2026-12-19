@@ -5,11 +5,12 @@ import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
 import { makeCappedFile, makePrDiff, RAW_PROMPT } from "./fixtures";
 import type { Entry } from "../log";
 import type { LogPage } from "../logPage";
-import type { Scenario } from "./scenarios";
+import { HARNESS, type Scenario } from "./scenarios";
 import { sharedAnswers } from "./shared";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
+import { issueAnswers } from "./issues";
 import { systemAnswers } from "./system";
 import { fileAnswers } from "./files";
 
@@ -162,7 +163,6 @@ function answers(s: Scenario): Record<string, Answer> {
     pull_requests: (a) => s.prs[a.cwd as string] ?? [],
     git_repo: (a) => ({ worktrees: s.trees[a.cwd as string] ?? [{ path: a.cwd, branch: "main" }], branches: [{ name: "main" }] }),
     origin_url: nothing,
-    folder_repos: (a) => (a.paths as string[]).map(() => null),
     markdown_files: none,
     commented_pull_requests: none,
     save_seen: nothing,
@@ -239,6 +239,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...slackAnswers(s.name === "busy-queue"),
+    ...issueAnswers(s.name === "busy-queue", HARNESS),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

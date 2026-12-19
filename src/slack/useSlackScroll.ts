@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { scrollToFirstUnread } from "../chat/firstUnread";
 import { useUserScroll } from "../log/useUserScroll";
 
 // Within this many pixels of the end, a list the user scrolled counts as at its end.
@@ -10,12 +11,21 @@ const scrollSpots = new Map<number, { pinned: boolean; top: number }>();
 
 // Keeps a Slack thread's list at its newest message as messages, the unseen line and images come in, and as the list
 // changes height, unless the user scrolled up: then it stays where they left it, also after switching tabs and back.
-// `content` changes whenever the messages shown do. The returned handlers go on the list.
-export function useSlackScroll(list: RefObject<HTMLElement | null>, thread: number, content: unknown[]) {
+// While `unread` (it showed with unread messages), it first starts at its line marked `data-first-unread`, once each
+// time. `content` changes whenever the messages shown do. The returned handlers go on the list.
+export function useSlackScroll(list: RefObject<HTMLElement | null>, thread: number, unread: boolean, content: unknown[]) {
   const userScroll = useUserScroll();
+  // The thread to start at its first unread line, until it has.
+  const landing = useRef<number | null>(null);
+  useLayoutEffect(() => void (landing.current = unread ? thread : null), [thread, unread]);
   const place = () => {
     const el = list.current;
     if (!el) return;
+    if (landing.current === thread && scrollToFirstUnread(el)) {
+      landing.current = null;
+      scrollSpots.set(thread, { pinned: false, top: el.scrollTop });
+      return;
+    }
     const spot = scrollSpots.get(thread) ?? { pinned: true, top: 0 };
     el.scrollTop = spot.pinned ? el.scrollHeight : spot.top;
   };

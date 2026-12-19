@@ -304,7 +304,7 @@ test.describe("phone", () => {
 
   test("guest's chat drawer opens from the top bar, and a link out of it leaves Back to chat", async ({ page }) => {
     await open(page, "guest");
-    await page.getByRole("button", { name: /^Collaborate, \d+ unread$/ }).click();
+    await page.getByRole("button", { name: /^Collaborate, \d+ unread conversations?$/ }).click();
     await withinWidth(page, page.locator("#chat .chat-line"));
     await checkLayout(page);
     await expect(page).toHaveScreenshot("guest-chat.png", { fullPage: true });
