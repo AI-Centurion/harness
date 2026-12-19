@@ -22,10 +22,13 @@ const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "
 
 // The busy queue's invoice-rounding conversation (scenarios.ts), which stands in for a conversation's Claude.
 const SLACK_CLAUDE = 117;
+// The System project's Slack: launch conversation (system.ts), the #launch conversation's Claude, which asks the user.
+const LAUNCH_CLAUDE = 300;
 
 export const SLACK_THREADS: SlackThread[] = [
   thread({ unread: 2, projects: ["api"] }),
   thread({ id: 2, channel: "D2", channel_name: "ann", thread_ts: "1765903600.000200", reply_to: "channel", in_thread: false, direct: true, permalink: "https://acme.slack.com/archives/D2/p1765903600000200", triaged: false }),
+  thread({ id: 3, channel: "C3", channel_name: "#launch", thread_ts: "1765907200.000300", permalink: "https://acme.slack.com/archives/C3/p1765907200000300", agent_item: LAUNCH_CLAUDE, seen_ts: "1765907200.000300" }),
 ];
 
 const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
@@ -36,6 +39,7 @@ const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
     { ts: "1765900180.000400", user: "U1", name: "ann", text: "", mention: false, files: [CHART_FILE] },
   ],
   2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist?", mention: true, files: [] }],
+  3: [{ ts: "1765907200.000300", user: "U2", name: "bob", text: "@me is the launch post ready to go out?", mention: true, files: [] }],
 };
 
 // The log of SLACK_CLAUDE's conversation: Claude's reply in its own block, which Send to Slack posts.
