@@ -58,6 +58,7 @@ test("Resolve conflicts adds a conflict item once per head commit", async () => 
 test.each([
   ["started", "Started the existing conflict item."],
   ["skipped", "An agent is already resolving its conflicts."],
+  ["joined", "Sent to the agent working on its branch."],
 ])("Resolve conflicts says %s", async (answer, said) => {
   backend({ pull_request_diff: () => prd({ mergeStateStatus: "DIRTY" }), add_finishing_item: () => answer });
   view();

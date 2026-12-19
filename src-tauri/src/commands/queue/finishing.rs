@@ -4,7 +4,7 @@ use super::*;
 
 /// Adds an item at the front of a project's queue for pull request `number` in folder `cwd`: `kind` `checks` fixes its
 /// failed checks, `conflict` resolves its conflicts, `change` makes the change `note` asks for, and a code-quality
-/// kind (queue.rs `CODE_QUALITY`) runs that step on it; `manual` for the Code quality menu (queue.rs `add_finishing`). Returns `added`, `started` or `skipped`.
+/// kind (queue.rs `CODE_QUALITY`) runs that step on it; `manual` for the Code quality menu (queue.rs `add_finishing`). Returns `added`, `started`, `joined` or `skipped`.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn add_finishing_item(app: AppHandle, cwd: String, kind: String, number: i64, title: String, branch: String, note: String, manual: Option<bool>) -> Result<String, String> {
