@@ -154,7 +154,7 @@ export function SharedChat({ shared, projects, selected = null, drawer = false, 
         )}
         {hint && <p className="chat-empty muted">{hint}</p>}
         {slack ? (
-          <SlackView thread={slack} messages={shared.slack.messages} projects={projects} />
+          <SlackView thread={slack} messages={shared.slack.messages} />
         ) : (
           // Again once a message's image has loaded, as it makes the list taller.
           <ol className="chat-messages" ref={list} onClickCapture={leave} onLoadCapture={toBottom}>

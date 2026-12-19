@@ -237,7 +237,8 @@ test.describe("desktop", () => {
     await page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: "Slack" }).click();
     const chat = page.locator("#chat");
     await expect(chat.getByRole("tab", { name: /billing/ })).toHaveAttribute("aria-selected", "true");
-    await expect(chat.getByText(/Replies go to the thread\. Projects: Billing API\./)).toBeInViewport();
+    await expect(chat.getByRole("link", { name: "Open in Slack" })).toBeInViewport();
+    await expect(chat.getByText(/Replies go to|Projects: Billing API/)).toHaveCount(0);
     await expect(chat.getByRole("textbox", { name: "Message" })).toHaveCount(0);
     await expect(chat.getByRole("textbox", { name: "Reply" })).toBeVisible();
     await expect(chat.getByRole("button", { name: "Sign in again" })).toBeVisible();
