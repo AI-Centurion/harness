@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use rusqlite::Connection;
 
-use super::end;
+use super::{end, joined};
 use crate::{db, with_db, Db};
 
 /// The servers to stop now: an agent's own whose item `has_agent` says has none, or that has no item recorded, and a
@@ -25,9 +25,5 @@ pub fn stop_ended_servers(db: &Db, home: impl FnOnce() -> Result<PathBuf, String
     }
     let home = home()?;
     let errors: Vec<String> = to_stop.iter().filter_map(|s| end(&home, s).and_then(|()| with_db(db, |c| db::delete_server(c, s.id))).err()).collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
+    joined(errors)
 }

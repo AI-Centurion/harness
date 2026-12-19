@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{remove_folder, servers_root};
+use super::{joined, remove_folder, servers_root};
 use crate::db;
 
 /// How long a folder without a row is left alone: a server being started has its folder for as long as its working
@@ -29,11 +29,7 @@ pub(super) fn sweep(home: &Path, servers: &[db::Server], grace: Duration) -> Res
         // Only an empty folder goes; one a server is being started in now is not.
         let _ = std::fs::remove_dir(&project);
     }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
+    joined(errors)
 }
 
 /// The folders right inside `folder`, links left out; none when it cannot be read.

@@ -233,6 +233,15 @@ fn group_alive(group: libc::pid_t) -> bool {
     unsafe { libc::kill(-group, 0) == 0 }
 }
 
+/// Nothing when `errors` is empty; otherwise all of them, one per line.
+fn joined(errors: Vec<String>) -> Result<(), String> {
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
 /// Deletes `folder` and everything in it, when it is a folder under `servers_root`; nothing when it does not exist.
 fn remove_folder(home: &Path, folder: &Path) -> Result<(), String> {
     let root = servers_root(home);
