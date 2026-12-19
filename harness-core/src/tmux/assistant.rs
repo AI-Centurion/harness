@@ -36,29 +36,15 @@ pub fn assistant(folder: &str, start: &str, command: &str) -> Result<(), String>
     } else {
         tmux_ok(&["new-session", "-d", "-s", ASSISTANT, "-c", folder])?;
         // The pane's shell started before the environment was set, so it is started again, running the command.
-        set_account(ASSISTANT, &Login::main())
-            .and_then(|_| respawn_assistant(command))
-            .inspect_err(|_| kill(ASSISTANT))?;
+        set_account(ASSISTANT, &Login::main()).and_then(|_| respawn_assistant(command)).inspect_err(|_| kill(ASSISTANT))?;
     }
-    tmux_ok(&[
-        "set-option",
-        "-t",
-        &format!("={ASSISTANT}:"),
-        ASSISTANT_START,
-        start,
-    ])
+    tmux_ok(&["set-option", "-t", &format!("={ASSISTANT}:"), ASSISTANT_START, start])
 }
 
 /// Whether the running assistant's Claude was started under the app start `start`; an error for a session of its
 /// name that Harness did not start.
 pub(super) fn assistant_started_under(start: &str) -> Result<bool, String> {
-    let out = tmux(&[
-        "show-options",
-        "-qv",
-        "-t",
-        &format!("={ASSISTANT}:"),
-        ASSISTANT_START,
-    ])?;
+    let out = tmux(&["show-options", "-qv", "-t", &format!("={ASSISTANT}:"), ASSISTANT_START])?;
     match String::from_utf8_lossy(&out.stdout).trim() {
         s if s == start => Ok(true),
         "" => Err(format!("A tmux session named {ASSISTANT}, not started by Harness, is in the way. End it, then try again.")),
@@ -68,15 +54,6 @@ pub(super) fn assistant_started_under(start: &str) -> Result<bool, String> {
 
 /// Runs `command` afresh in the assistant's first pane, leaving a shell after it; -k ends what ran there.
 pub(super) fn respawn_assistant(command: &str) -> Result<(), String> {
-    let args = [
-        vec![
-            "respawn-pane".into(),
-            "-k".into(),
-            "-t".into(),
-            lowest_pane(ASSISTANT)?,
-        ],
-        pane_command(&default_shell(), command),
-    ]
-    .concat();
+    let args = [vec!["respawn-pane".into(), "-k".into(), "-t".into(), lowest_pane(ASSISTANT)?], pane_command(&default_shell(), command)].concat();
     tmux_ok(&args.iter().map(String::as_str).collect::<Vec<_>>())
 }

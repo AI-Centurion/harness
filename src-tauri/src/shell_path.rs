@@ -33,43 +33,27 @@ pub fn fix() {
 /// `~/.cargo/bin` only to profiles the user may have replaced since.
 fn resolve(current: String, login: Option<String>, home: &Path) -> String {
     let dirs = install_dirs().into_iter().chain(tool_dirs(home));
-    dirs.filter(|d| Path::new(d).is_dir())
-        .fold(login.unwrap_or(current), |path, dir| with_dir(&path, &dir))
+    dirs.filter(|d| Path::new(d).is_dir()).fold(login.unwrap_or(current), |path, dir| with_dir(&path, &dir))
 }
 
 /// Where Homebrew (Apple Silicon, then Intel) and Claude Code's own installer put their programs.
 pub fn install_dirs() -> [String; 3] {
     let home = std::env::var("HOME").unwrap_or_default();
-    [
-        "/opt/homebrew/bin".to_string(),
-        "/usr/local/bin".to_string(),
-        format!("{home}/.local/bin"),
-    ]
+    ["/opt/homebrew/bin".to_string(), "/usr/local/bin".to_string(), format!("{home}/.local/bin")]
 }
 
 /// Where rustup, nvm (its newest Node), Bun, Deno and Go put their programs under `home`.
 fn tool_dirs(home: &Path) -> Vec<String> {
     let mut dirs = vec![home.join(".cargo/bin")];
     dirs.extend(newest_nvm_node(home));
-    dirs.extend([
-        home.join(".bun/bin"),
-        home.join(".deno/bin"),
-        home.join("go/bin"),
-    ]);
-    dirs.into_iter()
-        .map(|d| d.to_string_lossy().into_owned())
-        .collect()
+    dirs.extend([home.join(".bun/bin"), home.join(".deno/bin"), home.join("go/bin")]);
+    dirs.into_iter().map(|d| d.to_string_lossy().into_owned()).collect()
 }
 
 /// The `bin` folder of the newest Node nvm installed under `home`, by version number; None without one.
 fn newest_nvm_node(home: &Path) -> Option<PathBuf> {
     let versions = home.join(".nvm/versions/node");
-    let version = |name: &str| -> Option<Vec<u64>> {
-        name.strip_prefix('v')?
-            .split('.')
-            .map(|n| n.parse().ok())
-            .collect()
-    };
+    let version = |name: &str| -> Option<Vec<u64>> { name.strip_prefix('v')?.split('.').map(|n| n.parse().ok()).collect() };
     std::fs::read_dir(&versions)
         .ok()?
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -80,23 +64,14 @@ fn newest_nvm_node(home: &Path) -> Option<PathBuf> {
 
 /// PATH as the user's login, interactive shell sets it, or None if the shell fails or takes longer than `deadline`.
 fn login_shell_path(deadline: Duration) -> Option<String> {
-    let shell = std::env::var("SHELL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/bin/zsh".into());
+    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/zsh".into());
     // printenv prints PATH with colons in every shell, fish included; the markers skip whatever the profile prints.
     let script = format!("echo {START}; /usr/bin/printenv PATH; echo {END}");
     // A file, not a pipe: a profile printing more than a pipe holds would block until the deadline, and a program it
     // leaves running in the background would hold a pipe open.
-    let out_file =
-        std::env::temp_dir().join(format!("harness-login-path-{}", uuid::Uuid::new_v4()));
+    let out_file = std::env::temp_dir().join(format!("harness-login-path-{}", uuid::Uuid::new_v4()));
     let out = std::fs::File::create(&out_file).ok()?;
-    let child = Command::new(shell)
-        .args(["-l", "-i", "-c", &script])
-        .stdin(Stdio::null())
-        .stdout(out)
-        .stderr(Stdio::null())
-        .spawn();
+    let child = Command::new(shell).args(["-l", "-i", "-c", &script]).stdin(Stdio::null()).stdout(out).stderr(Stdio::null()).spawn();
     let exited = child.is_ok_and(|child| exits_by(child, Instant::now() + deadline));
     let printed = std::fs::read(&out_file).unwrap_or_default();
     let _ = std::fs::remove_file(&out_file);
@@ -136,14 +111,9 @@ mod tests {
     }
 
     /// `with_shell` with the deadline `deadline`, and how long the shell took.
-    fn with_shell_by(
-        shell: Option<&str>,
-        body: &str,
-        deadline: Duration,
-    ) -> (Option<String>, Duration) {
+    fn with_shell_by(shell: Option<&str>, body: &str, deadline: Duration) -> (Option<String>, Duration) {
         let _turn = SHELL_VAR.lock().unwrap_or_else(|e| e.into_inner());
-        let script =
-            std::env::temp_dir().join(format!("harness-fake-shell-{}", uuid::Uuid::new_v4()));
+        let script = std::env::temp_dir().join(format!("harness-fake-shell-{}", uuid::Uuid::new_v4()));
         std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let saved = std::env::var_os("SHELL");
@@ -169,28 +139,19 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
 
     #[test]
     fn an_empty_path_is_none() {
-        assert_eq!(
-            with_shell(None, &format!("echo {START}; echo '  '; echo {END}")),
-            None
-        );
+        assert_eq!(with_shell(None, &format!("echo {START}; echo '  '; echo {END}")), None);
     }
 
     #[test]
     fn output_without_both_markers_is_none() {
         assert_eq!(with_shell(None, "echo /usr/bin"), None);
-        assert_eq!(
-            with_shell(None, &format!("echo {START}; echo /usr/bin")),
-            None
-        );
+        assert_eq!(with_shell(None, &format!("echo {START}; echo /usr/bin")), None);
     }
 
     #[test]
     fn a_profile_slower_than_three_seconds_still_gives_its_path() {
         let body = format!("sleep 4; echo {START}; echo /nvm/bin:/usr/bin; echo {END}");
-        assert_eq!(
-            with_shell(None, &body).as_deref(),
-            Some("/nvm/bin:/usr/bin")
-        );
+        assert_eq!(with_shell(None, &body).as_deref(), Some("/nvm/bin:/usr/bin"));
     }
 
     #[test]
@@ -210,10 +171,7 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
         let body = format!("echo {START}; echo /usr/bin; echo {END}; exec sleep 10");
         let (path, took) = with_shell_by(None, &body, Duration::from_millis(500));
         assert_eq!(path, None);
-        assert!(
-            took >= Duration::from_millis(500) && took < Duration::from_secs(3),
-            "{took:?}"
-        );
+        assert!(took >= Duration::from_millis(500) && took < Duration::from_secs(3), "{took:?}");
     }
 
     #[test]
@@ -223,18 +181,12 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
             return assert_eq!(path, None); // Linux CI has no zsh.
         }
         let path = path.expect("zsh prints a PATH");
-        assert!(
-            path.split(':').any(|d| d == "/usr/bin" || d == "/bin"),
-            "{path}"
-        );
+        assert!(path.split(':').any(|d| d == "/usr/bin" || d == "/bin"), "{path}");
     }
 
     /// A new empty folder for test `name`, standing in for the home folder.
     fn home(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "harness-shell-path-{name}-{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir = std::env::temp_dir().join(format!("harness-shell-path-{name}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -245,10 +197,7 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
         std::fs::create_dir_all(home.join(".cargo/bin")).unwrap();
         let path = resolve("/usr/bin".into(), Some("/login/bin".into()), &home);
         assert!(path.starts_with("/login/bin:"), "{path}");
-        assert!(
-            path.ends_with(&format!(":{}", home.join(".cargo/bin").display())),
-            "{path}"
-        );
+        assert!(path.ends_with(&format!(":{}", home.join(".cargo/bin").display())), "{path}");
         assert!(!path.contains("/usr/bin"), "{path}");
         let _ = std::fs::remove_dir_all(&home);
     }
@@ -263,17 +212,7 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
         let dirs: Vec<&str> = path.split(':').collect();
         assert_eq!(dirs[..2], ["/usr/bin", "/bin"]);
         let h = home.to_string_lossy();
-        assert!(
-            dirs.ends_with(
-                &[
-                    &format!("{h}/.cargo/bin"),
-                    &format!("{h}/.nvm/versions/node/v26.6.0/bin"),
-                    &format!("{h}/go/bin")
-                ]
-                .map(String::as_str)
-            ),
-            "{path}"
-        );
+        assert!(dirs.ends_with(&[&format!("{h}/.cargo/bin"), &format!("{h}/.nvm/versions/node/v26.6.0/bin"), &format!("{h}/go/bin")].map(String::as_str)), "{path}");
         assert!(!path.contains(".bun"), "{path}");
         let _ = std::fs::remove_dir_all(&home);
     }
@@ -297,10 +236,7 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
         for v in ["v9.1.0", "v26.6.0", "v26.10.1", "system", "vX"] {
             std::fs::create_dir_all(home.join(".nvm/versions/node").join(v)).unwrap();
         }
-        assert_eq!(
-            newest_nvm_node(&home),
-            Some(home.join(".nvm/versions/node/v26.10.1/bin"))
-        );
+        assert_eq!(newest_nvm_node(&home), Some(home.join(".nvm/versions/node/v26.10.1/bin")));
         let _ = std::fs::remove_dir_all(&home);
     }
 }

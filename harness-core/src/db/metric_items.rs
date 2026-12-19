@@ -5,12 +5,7 @@ use super::*;
 /// The archived items behind one figure of `project_metrics`, newest first: `finished`, `discarded`, `conversations`,
 /// `time:<figure>` (the items it is not zero for), `day:<YYYY-MM-DD>` (the items finished that day), `touch:<kind>`, `model:<model>`, `tool:<tool>:<program>` or
 /// `spawned:<spawn type>`.
-pub fn metric_items(
-    conn: &Connection,
-    project: &str,
-    f: &MetricFilters,
-    figure: &str,
-) -> Result<Vec<Archived>, String> {
+pub fn metric_items(conn: &Connection, project: &str, f: &MetricFilters, figure: &str) -> Result<Vec<Archived>, String> {
     let (kind, arg) = figure.split_once(':').unwrap_or((figure, ""));
     match kind {
         "time" => filter_kept_items(conn, project, f, |a| has_time(a, arg)),
@@ -23,23 +18,13 @@ pub fn metric_items(
 }
 
 /// The items `kept_items` gives that `keep` is true for.
-pub(super) fn filter_kept_items(
-    conn: &Connection,
-    project: &str,
-    f: &MetricFilters,
-    keep: impl FnMut(&Archived) -> bool,
-) -> Result<Vec<Archived>, String> {
-    Ok(kept_items(conn, project, f)?
-        .into_iter()
-        .filter(keep)
-        .collect())
+pub(super) fn filter_kept_items(conn: &Connection, project: &str, f: &MetricFilters, keep: impl FnMut(&Archived) -> bool) -> Result<Vec<Archived>, String> {
+    Ok(kept_items(conn, project, f)?.into_iter().filter(keep).collect())
 }
 
 /// Whether the item's time `figure` (one of `TIME_FIGURES`) is above zero.
 pub(super) fn has_time(a: &Archived, figure: &str) -> bool {
-    time_figures(a)
-        .iter()
-        .any(|(k, v)| *k == figure && *v > 0.0)
+    time_figures(a).iter().any(|(k, v)| *k == figure && *v > 0.0)
 }
 
 /// Whether the item finished, as opposed to being a conversation, on archive day `day`.
@@ -66,27 +51,7 @@ pub(super) fn pick_figure_query(kind: &str) -> Option<&'static str> {
 }
 
 /// The archived items, discarded ones too, whose ids `sql` selects; `arg` is bound as `:arg` when `sql` uses it.
-pub(super) fn load_selected_items(
-    conn: &Connection,
-    project: &str,
-    f: &MetricFilters,
-    sql: &str,
-    arg: &str,
-) -> Result<Vec<Archived>, String> {
-    let ids: std::collections::HashSet<i64> = metric_rows(
-        conn,
-        project,
-        f,
-        sql,
-        sql.contains(":arg").then_some(arg),
-        |r| r.get(0),
-    )?
-    .into_iter()
-    .collect();
-    Ok(
-        archived_queue_items(conn, project, true, &ArchivePage::ALL)?
-            .into_iter()
-            .filter(|a| ids.contains(&a.item.id))
-            .collect(),
-    )
+pub(super) fn load_selected_items(conn: &Connection, project: &str, f: &MetricFilters, sql: &str, arg: &str) -> Result<Vec<Archived>, String> {
+    let ids: std::collections::HashSet<i64> = metric_rows(conn, project, f, sql, sql.contains(":arg").then_some(arg), |r| r.get(0))?.into_iter().collect();
+    Ok(archived_queue_items(conn, project, true, &ArchivePage::ALL)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
 }

@@ -37,16 +37,8 @@ pub fn run_step(command: &str, path: &str) -> Outcome {
         .stdin(Stdio::null())
         .output();
     let (passed, output) = match result {
-        Ok(out) => (
-            out.status.success(),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-        ),
+        Ok(out) => (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()),
         Err(e) => (false, format!("Could not start sh: {e}")),
     };
-    Outcome {
-        command: command.to_string(),
-        passed,
-        seconds: start.elapsed().as_secs_f64(),
-        output,
-    }
+    Outcome { command: command.to_string(), passed, seconds: start.elapsed().as_secs_f64(), output }
 }

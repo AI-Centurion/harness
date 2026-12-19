@@ -29,22 +29,12 @@ pub fn server_cli(args: &[String]) -> Result<String, String> {
     let launch = parse(args)?;
     check_launch(&launch)?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    start_for_caller(
-        &launch,
-        &home,
-        crate::cli::caller_pane(),
-        std::env::current_dir,
-    )
+    start_for_caller(&launch, &home, crate::cli::caller_pane(), std::env::current_dir)
 }
 
 /// Starts `launch` for the item whose agent runs in tmux pane `pane`, from the folder `cwd` gives, with the app's
 /// database under home folder `home`, and says where it runs (`started_reply`).
-pub(super) fn start_for_caller(
-    launch: &Launch,
-    home: &str,
-    pane: Option<String>,
-    cwd: impl FnOnce() -> std::io::Result<PathBuf>,
-) -> Result<String, String> {
+pub(super) fn start_for_caller(launch: &Launch, home: &str, pane: Option<String>, cwd: impl FnOnce() -> std::io::Result<PathBuf>) -> Result<String, String> {
     let conn = crate::cli::app_db_in(home)?;
     let (project, item) = caller(&conn, pane)?;
     let cwd = cwd().map_err(|e| e.to_string())?;
@@ -55,28 +45,16 @@ pub(super) fn start_for_caller(
 /// `harness server`'s arguments: `--user-facing` anywhere, and the name, address and command in that order.
 pub(super) fn parse(args: &[String]) -> Result<Launch<'_>, String> {
     let user_facing = args.iter().any(|a| a == USER_FACING);
-    let rest: Vec<&str> = args
-        .iter()
-        .map(String::as_str)
-        .filter(|a| *a != USER_FACING)
-        .collect();
-    let [name, url, command] = rest[..] else {
-        return Err(crate::usage("server"));
-    };
-    Ok(Launch {
-        name,
-        url,
-        command,
-        user_facing,
-    })
+    let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != USER_FACING).collect();
+    let [name, url, command] = rest[..] else { return Err(crate::usage("server")) };
+    Ok(Launch { name, url, command, user_facing })
 }
 
 /// What `harness server` tells the agent once `server` started.
 pub(super) fn started_reply(s: &db::Server) -> String {
     let (name, url, folder, pid) = (&s.name, &s.url, &s.folder, s.pid);
     let lasts = if s.user_facing {
-        "It keeps running after you end, until the user deletes it from the project's row."
-            .to_string()
+        "It keeps running after you end, until the user deletes it from the project's row.".to_string()
     } else {
         format!("It is yours alone: the user does not see it, and it stops when you end. To stop it sooner, run `kill -TERM -{pid}`.")
     };
@@ -87,11 +65,8 @@ pub(super) fn started_reply(s: &db::Server) -> String {
 /// http(s) address with a host, and a command.
 pub fn check_launch(launch: &Launch) -> Result<(), String> {
     let name = launch.name;
-    let allowed = name
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
-    if name.is_empty() || name.starts_with('.') || !allowed || name.chars().count() > MAX_NAME_CHARS
-    {
+    let allowed = name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if name.is_empty() || name.starts_with('.') || !allowed || name.chars().count() > MAX_NAME_CHARS {
         return Err(format!("\"{name}\" is no server name: use up to {MAX_NAME_CHARS} letters, digits, dots, dashes and underscores, not starting with a dot."));
     }
     if !is_web_address(launch.url) {
@@ -105,21 +80,14 @@ pub fn check_launch(launch: &Launch) -> Result<(), String> {
 
 /// Whether `url` is an http(s) address with a host and no whitespace.
 fn is_web_address(url: &str) -> bool {
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"));
-    let host = rest
-        .and_then(|r| r.split(['/', '?', '#']).next())
-        .unwrap_or_default();
+    let rest = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://"));
+    let host = rest.and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
     !host.is_empty() && !url.contains(char::is_whitespace)
 }
 
 /// The project and queue item of the queue worker or conversation in tmux pane `pane`.
 pub(super) fn caller(conn: &Connection, pane: Option<String>) -> Result<(String, i64), String> {
-    let pane = pane
-        .ok_or("Not run by Harness: only a Harness worker or conversation can start a server.")?;
-    let item = db::pane_item(conn, &pane)?.ok_or(
-        "This pane is not a Harness worker or conversation: only those can start a server.",
-    )?;
+    let pane = pane.ok_or("Not run by Harness: only a Harness worker or conversation can start a server.")?;
+    let item = db::pane_item(conn, &pane)?.ok_or("This pane is not a Harness worker or conversation: only those can start a server.")?;
     Ok((db::queue_item(conn, item)?.project_id, item))
 }

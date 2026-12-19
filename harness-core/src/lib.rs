@@ -42,22 +42,14 @@ pub fn with_db<T>(db: &Db, f: impl FnOnce(&Connection) -> Result<T, String>) -> 
 /// The app's identifier, naming its data folder; a debug build's differs, so `cargo tauri dev` never opens the
 /// installed app's database and queue.
 pub fn identifier() -> &'static str {
-    if cfg!(debug_assertions) {
-        "dev.harness.desktop.dev"
-    } else {
-        "dev.harness.desktop"
-    }
+    if cfg!(debug_assertions) { "dev.harness.desktop.dev" } else { "dev.harness.desktop" }
 }
 
 /// The binary that runs the `harness` commands and hooks: `harness-command` next to the running binary `exe`, which
 /// starts without loading the app's window libraries; `exe` itself when it is missing, as in a build without it.
 pub fn command_binary(exe: PathBuf) -> PathBuf {
     let command = exe.with_file_name("harness-command");
-    if command.is_file() {
-        command
-    } else {
-        exe
-    }
+    if command.is_file() { command } else { exe }
 }
 
 /// A `harness` command an agent runs: its words (`name`), its usage line, what it does, and what runs it, which prints
@@ -185,37 +177,18 @@ fn find_command(args: &[String]) -> Option<(&'static HarnessCommand, &[String])>
 
 /// The usage error of command `name`: `Usage: harness-command <its usage line>`.
 pub fn usage(name: &str) -> String {
-    let line = HARNESS_COMMANDS
-        .iter()
-        .find(|c| c.name == name)
-        .map_or(name, |c| c.usage);
+    let line = HARNESS_COMMANDS.iter().find(|c| c.name == name).map_or(name, |c| c.usage);
     format!("Usage: harness-command {line}")
 }
 
 /// What `--help` prints: every command in `HARNESS_COMMANDS` with what it does. `opens_app` says whether the binary
 /// opens the Harness app when given no command, as the app does and `harness-command` does not.
 pub fn help(opens_app: bool) -> String {
-    let commands: Vec<(String, &str)> = HARNESS_COMMANDS
-        .iter()
-        .map(|c| (c.usage.to_string(), c.about))
-        .chain([("-h, --help".to_string(), "Show this text.")])
-        .collect();
-    let hooks: Vec<(String, &str)> = HOOK_COMMANDS
-        .iter()
-        .map(|(name, about)| (format!("{name} <dir>"), *about))
-        .collect();
-    let width = commands
-        .iter()
-        .chain(&hooks)
-        .map(|(u, _)| u.chars().count())
-        .max()
-        .unwrap_or(0)
-        + 3;
-    let lines = |rows: &[(String, &str)]| -> String {
-        rows.iter()
-            .map(|(u, a)| format!("  {u:<width$}{a}\n"))
-            .collect()
-    };
+    let commands: Vec<(String, &str)> =
+        HARNESS_COMMANDS.iter().map(|c| (c.usage.to_string(), c.about)).chain([("-h, --help".to_string(), "Show this text.")]).collect();
+    let hooks: Vec<(String, &str)> = HOOK_COMMANDS.iter().map(|(name, about)| (format!("{name} <dir>"), *about)).collect();
+    let width = commands.iter().chain(&hooks).map(|(u, _)| u.chars().count()).max().unwrap_or(0) + 3;
+    let lines = |rows: &[(String, &str)]| -> String { rows.iter().map(|(u, a)| format!("  {u:<width$}{a}\n")).collect() };
     format!(
         "Usage: harness [command]\n\n{}Commands:\n{}\nRun by Claude Code as a session's status line and hooks, not by hand:\n{}",
         if opens_app { "With no command, opens the Harness app. " } else { "" },
@@ -226,26 +199,11 @@ pub fn help(opens_app: bool) -> String {
 
 /// The hook commands Claude Code runs with a session's folder (usage.rs `run`), each with what it does.
 pub const HOOK_COMMANDS: &[(&str, &str)] = &[
-    (
-        "statusline",
-        "The session's status line: records its usage and context window for <dir>.",
-    ),
-    (
-        "limit-hit",
-        "Hook for a refused request: marks the session's account as at its limit.",
-    ),
-    (
-        "stop-failure",
-        "Hook for a turn that ended in an error: records the failed turn.",
-    ),
-    (
-        "turn-end",
-        "Hook for a finished turn: records the turn's end.",
-    ),
-    (
-        "compact-start",
-        "Hook for a compaction's start: records when it started.",
-    ),
+    ("statusline", "The session's status line: records its usage and context window for <dir>."),
+    ("limit-hit", "Hook for a refused request: marks the session's account as at its limit."),
+    ("stop-failure", "Hook for a turn that ended in an error: records the failed turn."),
+    ("turn-end", "Hook for a finished turn: records the turn's end."),
+    ("compact-start", "Hook for a compaction's start: records when it started."),
 ];
 
 /// Runs the hook or command `args` (the words after the program's name) names, and gives its exit code; None when
@@ -279,8 +237,7 @@ mod tests {
     fn every_command_in_the_table_is_dispatched_with_the_arguments_after_its_name() {
         for c in HARNESS_COMMANDS {
             let args = strings(&[c.name.split(' ').collect::<Vec<_>>(), vec!["a", "b"]].concat());
-            let (found, rest) =
-                find_command(&args).unwrap_or_else(|| panic!("{} is not dispatched", c.name));
+            let (found, rest) = find_command(&args).unwrap_or_else(|| panic!("{} is not dispatched", c.name));
             assert_eq!((found.name, rest), (c.name, &strings(&["a", "b"])[..]));
         }
     }
@@ -289,12 +246,7 @@ mod tests {
     fn no_command_name_starts_another() {
         for a in HARNESS_COMMANDS {
             for b in HARNESS_COMMANDS.iter().filter(|b| b.name != a.name) {
-                assert!(
-                    !b.name.starts_with(&format!("{} ", a.name)),
-                    "{} starts {}",
-                    a.name,
-                    b.name
-                );
+                assert!(!b.name.starts_with(&format!("{} ", a.name)), "{} starts {}", a.name, b.name);
             }
         }
         let mut names: Vec<_> = HARNESS_COMMANDS.iter().map(|c| c.name).collect();
@@ -304,30 +256,15 @@ mod tests {
 
     #[test]
     fn words_that_are_no_command_find_none() {
-        for a in [
-            &[][..],
-            &["queue"],
-            &["queue", "list"],
-            &["secret"],
-            &["code"],
-            &["bogus"],
-            &["statusline", "/tmp"],
-            &["-h"],
-        ] {
+        for a in [&[][..], &["queue"], &["queue", "list"], &["secret"], &["code"], &["bogus"], &["statusline", "/tmp"], &["-h"]] {
             assert!(find_command(&strings(a)).is_none(), "{a:?}");
         }
     }
 
     #[test]
     fn a_usage_error_gives_the_commands_usage_line() {
-        assert_eq!(
-            usage("item tick"),
-            "Usage: harness-command item tick <number> \"<box text>\""
-        );
-        assert_eq!(
-            usage("worktree"),
-            "Usage: harness-command worktree <branch>"
-        );
+        assert_eq!(usage("item tick"), "Usage: harness-command item tick <number> \"<box text>\"");
+        assert_eq!(usage("worktree"), "Usage: harness-command worktree <branch>");
         assert_eq!(usage("bogus"), "Usage: harness-command bogus");
     }
 
@@ -335,43 +272,29 @@ mod tests {
     fn help_lists_every_command_with_what_it_does_in_one_column() {
         let text = help(false);
         assert!(text.starts_with("Usage: harness [command]\n\nCommands:\n"));
-        let column = text
-            .lines()
-            .find_map(|l| l.find("Show this text."))
-            .unwrap();
+        let column = text.lines().find_map(|l| l.find("Show this text.")).unwrap();
         for c in HARNESS_COMMANDS {
-            let line = text
-                .lines()
-                .find(|l| l.starts_with(&format!("  {} ", c.usage)))
-                .unwrap_or_else(|| panic!("{}", c.usage));
+            let line = text.lines().find(|l| l.starts_with(&format!("  {} ", c.usage))).unwrap_or_else(|| panic!("{}", c.usage));
             assert_eq!(line.find(c.about), Some(column), "{line}");
         }
         assert!(text.contains("  -h, --help "));
         assert!(text.contains("Run it again with the same <name> to restart the server:"));
-        let (_, hooks) = text
-            .split_once("Run by Claude Code as a session's status line and hooks, not by hand:\n")
-            .unwrap();
+        let (_, hooks) = text.split_once("Run by Claude Code as a session's status line and hooks, not by hand:\n").unwrap();
         for (name, about) in HOOK_COMMANDS {
-            let line = hooks
-                .lines()
-                .find(|l| l.starts_with(&format!("  {name} <dir> ")))
-                .unwrap_or_else(|| panic!("{name}"));
+            let line = hooks.lines().find(|l| l.starts_with(&format!("  {name} <dir> "))).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(line.find(about), Some(column), "{line}");
         }
     }
 
     #[test]
     fn only_the_apps_help_says_it_opens_the_app_with_no_command() {
-        assert!(help(true).starts_with(
-            "Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"
-        ));
+        assert!(help(true).starts_with("Usage: harness [command]\n\nWith no command, opens the Harness app. Commands:\n"));
         assert!(!help(false).contains("opens the Harness app"));
     }
 
     #[test]
     fn harness_command_next_to_the_app_runs_the_commands_and_the_app_itself_without_it() {
-        let folder =
-            std::env::temp_dir().join(format!("harness-command-binary-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("harness-command-binary-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let app = folder.join("harness");
@@ -390,26 +313,14 @@ mod tests {
 
     #[test]
     fn a_command_given_the_wrong_arguments_fails_with_its_usage() {
-        let fails = |name: &str, args: &[&str]| {
-            (HARNESS_COMMANDS
-                .iter()
-                .find(|c| c.name == name)
-                .unwrap()
-                .run)(&strings(args))
-        };
+        let fails = |name: &str, args: &[&str]| (HARNESS_COMMANDS.iter().find(|c| c.name == name).unwrap().run)(&strings(args));
         assert_eq!(fails("secret request", &["only-a-name"]), 2);
         assert_eq!(fails("secret done", &[]), 2);
         for name in ["code def", "code refs", "code outline"] {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in [
-            "queue add",
-            "queue cleanup",
-            "item tick",
-            "message",
-            "server",
-        ] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
@@ -420,24 +331,14 @@ mod tests {
         assert_eq!(dispatch(&strings(&["secret", "done"])), Some(2));
         assert_eq!(dispatch(&strings(&["server"])), Some(1));
         // A hook takes exactly one folder; with any other count it is no command.
-        for a in [
-            &[][..],
-            &["bogus"],
-            &["statusline"],
-            &["statusline", "/tmp", "extra"],
-            &["bogus", "/tmp"],
-        ] {
+        for a in [&[][..], &["bogus"], &["statusline"], &["statusline", "/tmp", "extra"], &["bogus", "/tmp"]] {
             assert_eq!(dispatch(&strings(a)), None, "{a:?}");
         }
     }
 
     #[test]
     fn secret_done_refuses_a_file_outside_harnesss_secrets_folder() {
-        let done = HARNESS_COMMANDS
-            .iter()
-            .find(|c| c.name == "secret done")
-            .unwrap()
-            .run;
+        let done = HARNESS_COMMANDS.iter().find(|c| c.name == "secret done").unwrap().run;
         assert_eq!(done(&strings(&["/etc/hosts"])), 1);
         assert!(std::path::Path::new("/etc/hosts").exists());
     }

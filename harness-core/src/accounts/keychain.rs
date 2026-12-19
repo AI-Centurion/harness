@@ -27,10 +27,7 @@ pub(super) fn delete_secret(name: &str, kind: Kind) -> Result<(), String> {
         .map_err(|e| format!("Could not run {}: {e}", security()))?;
     // 44: no such item, which is the state wanted.
     if !out.status.success() && out.status.code() != Some(44) {
-        return Err(format!(
-            "The Keychain did not delete the {}.",
-            kind.secret_name()
-        ));
+        return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
     }
     Ok(())
 }
@@ -46,14 +43,7 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
         )
     };
     let out = Command::new(security())
-        .args([
-            "find-generic-password",
-            "-s",
-            kind.service(),
-            "-a",
-            name,
-            "-w",
-        ])
+        .args(["find-generic-password", "-s", kind.service(), "-a", name, "-w"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -63,7 +53,5 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
     if !out.status.success() {
         return Err(missing());
     }
-    validate_secret(kind, &token)
-        .map(String::from)
-        .map_err(|_| missing())
+    validate_secret(kind, &token).map(String::from).map_err(|_| missing())
 }

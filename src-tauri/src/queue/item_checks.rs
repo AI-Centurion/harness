@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// Starts triagers for the items added from outside the app, then looks at each item: reads a worker's report, ends
-/// a conversation whose pane closed, follows a pull request's checks.
+/// Starts triagers for the items added from outside the app, then looks at each item: reads a worker's report, ends a
+/// conversation whose pane closed, follows a pull request's checks.
 pub(super) fn check_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
     // Cleanup items a conversation added from outside the app (main.rs `queue_cleanup`) wait here for a triager.
@@ -25,13 +25,7 @@ pub(super) fn check_items(app: &AppHandle, live: &HashSet<String>) -> Result<(),
         match item.state.as_str() {
             "working" => check_worker(app, &projects, &item, live)?,
             // A conversation whose pane closed has ended.
-            "talking"
-                if !item.worker_pane.as_ref().is_some_and(|p| live.contains(p))
-                    && !STARTING_TALKS
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .contains(&item.id) =>
-            {
+            "talking" if !item.worker_pane.as_ref().is_some_and(|p| live.contains(p)) && !STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id) => {
                 remove_worker_files(app, item.id);
                 record_usage(app, &item);
                 with_db(&db, |c| db::archive_queue_item(c, item.id, false))?;

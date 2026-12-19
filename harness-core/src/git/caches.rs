@@ -24,11 +24,7 @@ pub fn caches_root(home: &Path) -> PathBuf {
 /// repository each (`agent-<n>`).
 pub(super) fn slot_cache(root: &Path, slot: &Path, main: &Path) -> Option<PathBuf> {
     let (kind, n) = slot_parts(slot).filter(|(kind, _)| *kind != "agent")?;
-    Some(
-        caches_folder(root)
-            .join(format!("{kind}-{n}"))
-            .join(folder_key(main)),
-    )
+    Some(caches_folder(root).join(format!("{kind}-{n}")).join(folder_key(main)))
 }
 
 /// Points `target` in the slot `slot` of pool `root`, just checked out, at its cache's `cargo-target` for the
@@ -36,10 +32,7 @@ pub(super) fn slot_cache(root: &Path, slot: &Path, main: &Path) -> Option<PathBu
 /// `target`. A `target` folder already there becomes the cache, so its build is kept; one there while the cache has a
 /// build too replaces it, as the newer. A build cache only saves time, so failing leaves the slot as it was.
 pub(super) fn link_cargo_target(root: &Path, slot: &Path) {
-    let Some(cache) = main_checkout(slot).and_then(|m| slot_cache(root, slot, Path::new(&m)))
-    else {
-        return;
-    };
+    let Some(cache) = main_checkout(slot).and_then(|m| slot_cache(root, slot, Path::new(&m))) else { return };
     if slot.join("Cargo.toml").is_file() {
         let _ = link(slot, &cache.join("cargo-target"));
     }
@@ -48,9 +41,7 @@ pub(super) fn link_cargo_target(root: &Path, slot: &Path) {
 /// Makes `slot/target` a link to `cache`, as `link_cargo_target` says; undone when git does not ignore the link.
 fn link(slot: &Path, cache: &Path) -> std::io::Result<()> {
     let target = slot.join("target");
-    let Some(moved) = make_way(&target, cache)? else {
-        return Ok(());
-    };
+    let Some(moved) = make_way(&target, cache)? else { return Ok(()) };
     std::fs::create_dir_all(cache)?;
     std::os::unix::fs::symlink(cache, &target)?;
     // Ignored as a folder (`target/`) is not ignored as a link: the link would make the slot look changed.
@@ -58,11 +49,7 @@ fn link(slot: &Path, cache: &Path) -> std::io::Result<()> {
         return Ok(());
     }
     std::fs::remove_file(&target)?;
-    if moved {
-        std::fs::rename(cache, &target)
-    } else {
-        Ok(())
-    }
+    if moved { std::fs::rename(cache, &target) } else { Ok(()) }
 }
 
 /// Clears `target` for a link to `cache`: an old link is removed, and a folder becomes the cache, replacing any build
@@ -88,10 +75,7 @@ fn make_way(target: &Path, cache: &Path) -> std::io::Result<Option<bool>> {
 pub(super) fn clear(root: &Path, kind: &str, held: &[&PathBuf]) {
     for cache in slot_caches(root).filter(|c| slot_parts(c).is_some_and(|(k, _)| k == kind)) {
         match held.iter().find(|s| slot_parts(s) == slot_parts(&cache)) {
-            Some(slot) => keep_only(
-                &cache,
-                main_checkout(slot).map(|m| folder_key(Path::new(&m))),
-            ),
+            Some(slot) => keep_only(&cache, main_checkout(slot).map(|m| folder_key(Path::new(&m)))),
             None => drop(std::fs::remove_dir_all(&cache)),
         }
     }
@@ -99,9 +83,7 @@ pub(super) fn clear(root: &Path, kind: &str, held: &[&PathBuf]) {
 
 /// Removes every repository's folder from the slot cache `cache` but the one named `repo`.
 fn keep_only(cache: &Path, repo: Option<String>) {
-    for other in
-        subfolders(cache).filter(|r| r.file_name().and_then(|n| n.to_str()) != repo.as_deref())
-    {
+    for other in subfolders(cache).filter(|r| r.file_name().and_then(|n| n.to_str()) != repo.as_deref()) {
         let _ = std::fs::remove_dir_all(&other);
     }
 }
@@ -113,11 +95,7 @@ fn slot_caches(root: &Path) -> impl Iterator<Item = PathBuf> {
 
 /// What the folder `folder` holds; nothing when it cannot be read.
 fn subfolders(folder: &Path) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
+    std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path())
 }
 
 /// The disk space a slot's build caches take (`slot_cache`), for Settings.
@@ -137,32 +115,16 @@ pub fn cache_sizes(home: &Path) -> Vec<CacheSize> {
         return Vec::new();
     }
     caches.sort_by_key(|c| slot_parts(c));
-    let names: Vec<String> = caches
-        .iter()
-        .map(|c| {
-            c.file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    let args: Vec<&str> = ["-sk"]
-        .into_iter()
-        .chain(names.iter().map(String::as_str))
-        .collect();
+    let names: Vec<String> = caches.iter().map(|c| c.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect();
+    let args: Vec<&str> = ["-sk"].into_iter().chain(names.iter().map(String::as_str)).collect();
     // `du` counts a file hard-linked from two places once, as cargo links each binary it builds.
-    run("du", &caches_folder(&pool), &args)
-        .map(|out| out.lines().filter_map(cache_size).collect())
-        .unwrap_or_default()
+    run("du", &caches_folder(&pool), &args).map(|out| out.lines().filter_map(cache_size).collect()).unwrap_or_default()
 }
 
 /// A line of `du -sk`'s output, as `2048\twt-1`, read as a cache's size.
 fn cache_size(line: &str) -> Option<CacheSize> {
     let (kb, slot) = line.split_once('\t')?;
-    Some(CacheSize {
-        slot: slot.to_string(),
-        bytes: kb.trim().parse::<u64>().ok()? * 1024,
-    })
+    Some(CacheSize { slot: slot.to_string(), bytes: kb.trim().parse::<u64>().ok()? * 1024 })
 }
 
 #[cfg(test)]

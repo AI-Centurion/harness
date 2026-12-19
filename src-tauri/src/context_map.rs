@@ -40,11 +40,7 @@ pub fn step(app: &AppHandle) {
         }
     }
     for key in with_db(&db, db::unmapped_contexts).unwrap_or_default() {
-        if TRIED
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(key.clone())
-        {
+        if TRIED.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) {
             start(app, key.0, key.1, None);
         }
     }
@@ -53,11 +49,7 @@ pub fn step(app: &AppHandle) {
 /// Maps the context on its own thread, or updates its map after pull request `merged`; skipped while it has a mapper.
 fn start(app: &AppHandle, project: String, context: String, merged: Option<u32>) {
     let key = (project.clone(), context.clone());
-    if !BUSY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(key.clone())
-    {
+    if !BUSY.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) {
         // shortcut: a merge while the context is being mapped is not mapped again; the next merge there catches it up.
         return;
     }
@@ -78,9 +70,7 @@ fn start(app: &AppHandle, project: String, context: String, merged: Option<u32>)
 fn map(app: &AppHandle, project: &str, context: &str) -> Result<(), String> {
     let entries = list(Path::new(context))?;
     let db = app.state::<Db>();
-    with_db(&db, |c| {
-        db::sync_context_entries(c, project, context, &entries)
-    })?;
+    with_db(&db, |c| db::sync_context_entries(c, project, context, &entries))?;
     let lines: Vec<String> = entries.iter().map(|(p, n)| listed(p, *n, None)).collect();
     let chunks = chunks(&lines);
     let name = base_name(context);
@@ -92,9 +82,7 @@ fn map(app: &AppHandle, project: &str, context: &str) -> Result<(), String> {
             chunk.join("\n")
         );
         let described = ask(app, project, context, &message)?;
-        with_db(&db, |c| {
-            db::set_context_descriptions(c, project, context, &described)
-        })?;
+        with_db(&db, |c| db::set_context_descriptions(c, project, context, &described))?;
     }
     Ok(())
 }
@@ -106,17 +94,12 @@ fn update(app: &AppHandle, project: &str, context: &str, number: u32) -> Result<
     // shortcut: the listing and line counts come from the local checkout, which `clean_up` fast-forwards only when clean.
     let entries = list(dir)?;
     let db = app.state::<Db>();
-    with_db(&db, |c| {
-        db::sync_context_entries(c, project, context, &entries)
-    })?;
+    with_db(&db, |c| db::sync_context_entries(c, project, context, &entries))?;
     let n = number.to_string();
     let changed = crate::git::run("gh", dir, &["pr", "diff", &n, "--name-only"])?;
     let mut diff = crate::git::run("gh", dir, &["pr", "diff", &n])?;
     if diff.len() > MAX_DIFF {
-        let cut = (0..=MAX_DIFF)
-            .rev()
-            .find(|&i| diff.is_char_boundary(i))
-            .unwrap_or(0);
+        let cut = (0..=MAX_DIFF).rev().find(|&i| diff.is_char_boundary(i)).unwrap_or(0);
         diff.truncate(cut);
         diff.push_str("\n… (the rest of the diff is cut)");
     }
@@ -131,54 +114,26 @@ fn update(app: &AppHandle, project: &str, context: &str, number: u32) -> Result<
         shown.join("\n")
     );
     let described = ask(app, project, context, &message)?;
-    with_db(&db, |c| {
-        db::set_context_descriptions(c, project, context, &described)
-    })
+    with_db(&db, |c| db::set_context_descriptions(c, project, context, &described))
 }
 
 /// The changed paths `gh` gives from the repository's root, as paths from `dir`; ones outside it are dropped.
 fn relative(dir: &Path, changed: &str) -> Vec<String> {
     let prefix = crate::git::run("git", dir, &["rev-parse", "--show-prefix"]).unwrap_or_default();
     let prefix = prefix.trim();
-    changed
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix(prefix))
-        .filter(|l| !l.is_empty())
-        .map(String::from)
-        .collect()
+    changed.lines().filter_map(|l| l.trim().strip_prefix(prefix)).filter(|l| !l.is_empty()).map(String::from).collect()
 }
 
 /// For each folder holding a changed path (and each above it): the folder's line, then its entries'.
 fn touched(rows: &[ContextEntry], changed: &[String]) -> Vec<String> {
-    let mut folders: Vec<String> = changed
-        .iter()
-        .flat_map(|p| ancestors(p))
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
+    let mut folders: Vec<String> = changed.iter().flat_map(|p| ancestors(p)).collect::<HashSet<_>>().into_iter().collect();
     folders.sort();
     let mut out = Vec::new();
     for folder in folders {
-        let Some(row) = rows.iter().find(|r| r.path == folder) else {
-            continue;
-        };
-        out.push(listed(
-            &row.path,
-            row.lines,
-            Some(row.description.as_deref().unwrap_or("(none)")),
-        ));
-        for child in rows
-            .iter()
-            .filter(|r| parent(&r.path) == folder && r.path != folder)
-        {
-            out.push(format!(
-                "  {}",
-                listed(
-                    &child.path,
-                    child.lines,
-                    Some(child.description.as_deref().unwrap_or("(none)"))
-                )
-            ));
+        let Some(row) = rows.iter().find(|r| r.path == folder) else { continue };
+        out.push(listed(&row.path, row.lines, Some(row.description.as_deref().unwrap_or("(none)"))));
+        for child in rows.iter().filter(|r| parent(&r.path) == folder && r.path != folder) {
+            out.push(format!("  {}", listed(&child.path, child.lines, Some(child.description.as_deref().unwrap_or("(none)")))));
         }
     }
     out
@@ -224,18 +179,13 @@ fn list(dir: &Path) -> Result<Vec<(String, Option<i64>)>, String> {
     if !dir.is_dir() {
         return Err("the folder is not there".into());
     }
-    let files: Vec<String> =
-        if crate::git::run("git", dir, &["rev-parse", "--is-inside-work-tree"]).is_ok() {
-            crate::git::run("git", dir, &["ls-files", "-z"])?
-                .split('\0')
-                .filter(|f| !f.is_empty())
-                .map(String::from)
-                .collect()
-        } else {
-            let mut found = Vec::new();
-            walk(dir, dir, &mut found);
-            found
-        };
+    let files: Vec<String> = if crate::git::run("git", dir, &["rev-parse", "--is-inside-work-tree"]).is_ok() {
+        crate::git::run("git", dir, &["ls-files", "-z"])?.split('\0').filter(|f| !f.is_empty()).map(String::from).collect()
+    } else {
+        let mut found = Vec::new();
+        walk(dir, dir, &mut found);
+        found
+    };
     let mut entries: HashMap<String, Option<i64>> = HashMap::from([("./".to_string(), None)]);
     for f in &files {
         entries.insert(f.clone(), line_count(&dir.join(f)));
@@ -251,26 +201,16 @@ fn list(dir: &Path) -> Result<Vec<(String, Option<i64>)>, String> {
 /// The files under `dir` as paths from `root`, for a folder outside git.
 /// shortcut: skips only hidden entries, `node_modules` and `target`; a folder with other build output lists it too.
 fn walk(root: &Path, dir: &Path, found: &mut Vec<String>) {
-    let Ok(read) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let Ok(read) = std::fs::read_dir(dir) else { return };
     for e in read.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.')
-            || name == "node_modules"
-            || name == "target"
-            || found.len() >= 20_000
-        {
+        if name.starts_with('.') || name == "node_modules" || name == "target" || found.len() >= 20_000 {
             continue;
         }
         let path = e.path();
         match e.file_type() {
             Ok(t) if t.is_dir() => walk(root, &path, found),
-            Ok(t) if t.is_file() => found.extend(
-                path.strip_prefix(root)
-                    .ok()
-                    .map(|p| p.to_string_lossy().into_owned()),
-            ),
+            Ok(t) if t.is_file() => found.extend(path.strip_prefix(root).ok().map(|p| p.to_string_lossy().into_owned())),
             _ => {}
         }
     }
@@ -285,18 +225,14 @@ fn line_count(path: &Path) -> Option<i64> {
     if bytes[..bytes.len().min(8000)].contains(&0) {
         return None;
     }
-    let n = bytes.iter().filter(|&&b| b == b'\n').count()
-        + usize::from(bytes.last().is_some_and(|&b| b != b'\n'));
+    let n = bytes.iter().filter(|&&b| b == b'\n').count() + usize::from(bytes.last().is_some_and(|&b| b != b'\n'));
     Some(n as i64)
 }
 
 /// The folders above `path`, each ending in `/`, from the top, then `./`: `a/b/c.rs` gives `a/`, `a/b/` and `./`.
 fn ancestors(path: &str) -> Vec<String> {
     let trimmed = path.trim_end_matches('/');
-    let mut out: Vec<String> = trimmed
-        .match_indices('/')
-        .map(|(i, _)| format!("{}/", &trimmed[..i]))
-        .collect();
+    let mut out: Vec<String> = trimmed.match_indices('/').map(|(i, _)| format!("{}/", &trimmed[..i])).collect();
     out.push("./".into());
     out
 }
@@ -310,36 +246,21 @@ fn parent(path: &str) -> String {
 }
 
 fn base_name(path: &str) -> &str {
-    Path::new(path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(path)
+    Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path)
 }
 
 /// Runs the mapper in `context` on `message`, returning the (path, description) pairs it wrote.
-fn ask(
-    app: &AppHandle,
-    project: &str,
-    context: &str,
-    message: &str,
-) -> Result<Vec<(String, String)>, String> {
+fn ask(app: &AppHandle, project: &str, context: &str, message: &str) -> Result<Vec<(String, String)>, String> {
     let db = app.state::<Db>();
     let account = with_db(&db, |c| {
-        let choice = db::list_projects(c, true)?
-            .into_iter()
-            .find(|p| p.id == project)
-            .and_then(|p| p.choice().map(String::from));
+        let choice = db::list_projects(c, true)?.into_iter().find(|p| p.id == project).and_then(|p| p.choice().map(String::from));
         accounts::pick(c, choice.as_deref())
     })?;
     let login = accounts::login(&db, &account)?;
     let me = with_db(&db, |c| personas::role(c, personas::MAPPER))?;
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home, &me.name))?.to_string();
-    let model = if me.model.is_empty() {
-        "haiku"
-    } else {
-        me.model.as_str()
-    };
+    let model = if me.model.is_empty() { "haiku" } else { me.model.as_str() };
     let schema = json!({
         "type": "object",
         "properties": { "entries": { "type": "array", "items": {
@@ -356,19 +277,8 @@ fn ask(
     cmd.current_dir(context)
         .args(["-p", "--no-session-persistence", "--model", model])
         .args(["--output-format", "json", "--json-schema", &schema])
-        .args([
-            "--tools",
-            &me.tool_flag(),
-            "--permission-mode",
-            "dontAsk",
-            "--settings",
-            &settings,
-        ])
-        .args([
-            "--strict-mcp-config",
-            "--disable-slash-commands",
-            "--exclude-dynamic-system-prompt-sections",
-        ])
+        .args(["--tools", &me.tool_flag(), "--permission-mode", "dontAsk", "--settings", &settings])
+        .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
         .args(["--append-system-prompt", &me.body])
         .arg("--plugin-dir")
         .arg(crate::plugin_dir(app))
@@ -376,9 +286,7 @@ fn ask(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     login.apply(&mut cmd);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Could not start Claude Code: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         use std::io::Write;
         let _ = stdin.write_all(message.as_bytes());
@@ -386,30 +294,15 @@ fn ask(
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| {
         let err = String::from_utf8_lossy(&out.stderr);
-        err.lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("the mapper gave no answer")
-            .to_string()
+        err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the mapper gave no answer").to_string()
     })?;
-    let entries = v["structured_output"]["entries"]
-        .as_array()
-        .filter(|_| v["is_error"] != true);
+    let entries = v["structured_output"]["entries"].as_array().filter(|_| v["is_error"] != true);
     let Some(entries) = entries else {
-        return Err(v["result"]
-            .as_str()
-            .filter(|r| !r.is_empty())
-            .unwrap_or("the mapper returned no map")
-            .to_string());
+        return Err(v["result"].as_str().filter(|r| !r.is_empty()).unwrap_or("the mapper returned no map").to_string());
     };
     Ok(entries
         .iter()
-        .filter_map(|e| {
-            Some((
-                e["path"].as_str()?.to_string(),
-                e["description"].as_str()?.to_string(),
-            ))
-        })
+        .filter_map(|e| Some((e["path"].as_str()?.to_string(), e["description"].as_str()?.to_string())))
         .collect())
 }
 
@@ -420,45 +313,19 @@ pub fn section(app: &AppHandle, project: &db::Project) -> Result<String, String>
     let mut contexts = Vec::new();
     for f in &project.project_contexts {
         let rows = with_db(&db, |c| db::context_entries(c, &project.id, &f.path))?;
-        let rows: Vec<ContextEntry> = rows
-            .into_iter()
-            .filter(|r| r.description.is_some())
-            .collect();
+        let rows: Vec<ContextEntry> = rows.into_iter().filter(|r| r.description.is_some()).collect();
         contexts.push((f.path.as_str(), rows, changes(Path::new(&f.path))));
     }
-    let picked = pick(
-        &contexts
-            .iter()
-            .map(|(_, rows, counts)| (rows.as_slice(), counts))
-            .collect::<Vec<_>>(),
-        BUDGET,
-    );
+    let picked = pick(&contexts.iter().map(|(_, rows, counts)| (rows.as_slice(), counts)).collect::<Vec<_>>(), BUDGET);
     if picked.iter().all(|p| p.is_empty()) {
         return Ok(String::new());
     }
     let mut out = String::from("Project contexts (folder, then its main folders and files and what they hold; you start in the first):\n");
     for ((path, rows, _), picked) in contexts.iter().zip(picked) {
-        let own = rows
-            .iter()
-            .find(|r| r.path == "./")
-            .and_then(|r| r.description.as_deref());
-        out += &format!(
-            "- {}{}\n",
-            base_name(path),
-            own.map(|d| format!(": {d}")).unwrap_or_default()
-        );
-        for r in rows
-            .iter()
-            .filter(|r| r.path != "./" && picked.contains(&r.path.as_str()))
-        {
-            out += &format!(
-                "  {}: {}\n",
-                r.path,
-                r.description
-                    .as_deref()
-                    .unwrap_or_default()
-                    .replace('\n', " ")
-            );
+        let own = rows.iter().find(|r| r.path == "./").and_then(|r| r.description.as_deref());
+        out += &format!("- {}{}\n", base_name(path), own.map(|d| format!(": {d}")).unwrap_or_default());
+        for r in rows.iter().filter(|r| r.path != "./" && picked.contains(&r.path.as_str())) {
+            out += &format!("  {}: {}\n", r.path, r.description.as_deref().unwrap_or_default().replace('\n', " "));
         }
     }
     Ok(out)
@@ -467,18 +334,7 @@ pub fn section(app: &AppHandle, project: &db::Project) -> Result<String, String>
 /// How many commits in the last 90 days touched each file under `dir`, by path from `dir`; empty outside git.
 fn changes(dir: &Path) -> HashMap<String, usize> {
     let mut counts = HashMap::new();
-    let log = crate::git::run(
-        "git",
-        dir,
-        &[
-            "log",
-            "--since=90.days.ago",
-            "--name-only",
-            "--relative",
-            "--format=",
-        ],
-    )
-    .unwrap_or_default();
+    let log = crate::git::run("git", dir, &["log", "--since=90.days.ago", "--name-only", "--relative", "--format="]).unwrap_or_default();
     for f in log.lines().filter(|l| !l.is_empty()) {
         *counts.entry(f.to_string()).or_insert(0) += 1;
     }
@@ -487,10 +343,7 @@ fn changes(dir: &Path) -> HashMap<String, usize> {
 
 /// The described entries of each context to show, within `budget` lines: first every top-level one, then the rest by
 /// how often they changed (a folder counts its files' changes), shallowest first among equals.
-fn pick<'a>(
-    contexts: &[(&'a [ContextEntry], &HashMap<String, usize>)],
-    budget: usize,
-) -> Vec<Vec<&'a str>> {
+fn pick<'a>(contexts: &[(&'a [ContextEntry], &HashMap<String, usize>)], budget: usize) -> Vec<Vec<&'a str>> {
     let mut picked: Vec<Vec<&str>> = vec![Vec::new(); contexts.len()];
     let mut rest = Vec::new();
     let mut used = contexts.len();
@@ -502,11 +355,7 @@ fn pick<'a>(
                 used += 1;
             } else {
                 let changed: usize = if r.path.ends_with('/') {
-                    counts
-                        .iter()
-                        .filter(|(f, _)| f.starts_with(&r.path))
-                        .map(|(_, n)| n)
-                        .sum()
+                    counts.iter().filter(|(f, _)| f.starts_with(&r.path)).map(|(_, n)| n).sum()
                 } else {
                     counts.get(&r.path).copied().unwrap_or(0)
                 };

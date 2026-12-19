@@ -27,12 +27,7 @@ pub(super) fn sum_times<'a>(ts: impl Iterator<Item = &'a Times>) -> Times {
 pub(super) fn sum_usage<'a>(us: impl Iterator<Item = &'a ItemUsage>) -> ItemUsage {
     let mut s = ItemUsage::default();
     for u in us {
-        for m in u
-            .models
-            .iter()
-            .filter(|m| !s.models.contains(m))
-            .collect::<Vec<_>>()
-        {
+        for m in u.models.iter().filter(|m| !s.models.contains(m)).collect::<Vec<_>>() {
             s.models.push(m.clone());
         }
         s.input += u.input;
@@ -74,18 +69,10 @@ pub(super) fn span(s: f64) -> String {
         return format!("{m} min");
     }
     if m < 24 * 60 {
-        return if m % 60 > 0 {
-            format!("{} h {} min", m / 60, m % 60)
-        } else {
-            format!("{} h", m / 60)
-        };
+        return if m % 60 > 0 { format!("{} h {} min", m / 60, m % 60) } else { format!("{} h", m / 60) };
     }
     let h = (m as f64 / 60.0).round() as i64;
-    if h % 24 > 0 {
-        format!("{} d {} h", h / 24, h % 24)
-    } else {
-        format!("{} d", h / 24)
-    }
+    if h % 24 > 0 { format!("{} d {} h", h / 24, h % 24) } else { format!("{} d", h / 24) }
 }
 
 /// The parts of an item's times that are not zero, as one line.
@@ -112,23 +99,13 @@ pub(super) fn format_nonzero_span(label: &str, secs: f64) -> Option<String> {
 /// How many questions, and the span of each: `2 questions (30 s, 10 min)`; none without questions.
 pub(super) fn format_questions(questions: &[f64]) -> Option<String> {
     let each: Vec<String> = questions.iter().map(|&q| span(q)).collect();
-    (!each.is_empty()).then(|| {
-        format!(
-            "{} ({})",
-            plural(each.len(), "question", "questions"),
-            each.join(", ")
-        )
-    })
+    (!each.is_empty()).then(|| format!("{} ({})", plural(each.len(), "question", "questions"), each.join(", ")))
 }
 
 /// The GitHub Actions time over its runs, and how many failed; none without runs.
 pub(super) fn format_checks(t: &Times) -> Option<String> {
     let runs = plural(t.checks_runs as usize, "run", "runs");
-    let failed = if t.checks_failed != 0 {
-        format!(", {} failed", t.checks_failed)
-    } else {
-        String::new()
-    };
+    let failed = if t.checks_failed != 0 { format!(", {} failed", t.checks_failed) } else { String::new() };
     (t.checks_runs != 0).then(|| format!("checks {} over {runs}{failed}", span(t.checks)))
 }
 
@@ -143,25 +120,7 @@ pub fn usage_line(u: &ItemUsage) -> String {
     if u.sessions == 0 {
         return String::new();
     }
-    let t = format!(
-        "tokens in {}, out {}, cache read {}, cache write {}",
-        tokens(u.input),
-        tokens(u.output),
-        tokens(u.cache_read),
-        tokens(u.cache_write)
-    );
-    let parts = [
-        u.models.join(", "),
-        format!(
-            "agent {} over {}",
-            span(u.agent_secs),
-            plural(u.sessions as usize, "session", "sessions")
-        ),
-        t,
-    ];
-    parts
-        .into_iter()
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ")
+    let t = format!("tokens in {}, out {}, cache read {}, cache write {}", tokens(u.input), tokens(u.output), tokens(u.cache_read), tokens(u.cache_write));
+    let parts = [u.models.join(", "), format!("agent {} over {}", span(u.agent_secs), plural(u.sessions as usize, "session", "sessions")), t];
+    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
 }

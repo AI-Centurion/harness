@@ -27,21 +27,14 @@ pub fn apply(on: bool) {
 /// `caffeinate -i -w <pid>`: no idle sleep until the process `pid` ends.
 fn caffeinate(pid: u32) -> Command {
     let mut command = Command::new("/usr/bin/caffeinate");
-    command
-        .args(["-i", "-w", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+    command.args(["-i", "-w", &pid.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     command
 }
 
 /// Puts a child made by `start` in `running` when `on` and none runs; stops the running one when not `on`.
 fn switch(running: &mut Option<Child>, on: bool, start: impl FnOnce() -> std::io::Result<Child>) {
     // A child that ended (caffeinate killed by hand, say) counts as not running, so turning it on starts a new one.
-    if running
-        .as_mut()
-        .is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
-    {
+    if running.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {
         *running = None;
     }
     match (on, running.take()) {

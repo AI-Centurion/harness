@@ -24,15 +24,8 @@ fn next_name_skips_used_names_and_wraps_to_find_one() {
 
 #[test]
 fn once_every_pair_is_used_a_number_is_added() {
-    let mut used: HashSet<String> = ADJECTIVES
-        .iter()
-        .flat_map(|a| ANIMALS.iter().map(move |b| format!("{a}-{b}")))
-        .collect();
-    assert_eq!(
-        used.len(),
-        ADJECTIVES.len() * ANIMALS.len(),
-        "every pair is a different name"
-    );
+    let mut used: HashSet<String> = ADJECTIVES.iter().flat_map(|a| ANIMALS.iter().map(move |b| format!("{a}-{b}"))).collect();
+    assert_eq!(used.len(), ADJECTIVES.len() * ANIMALS.len(), "every pair is a different name");
     assert_eq!(next_name(&used, 5), "achy-bass2");
     used.insert("achy-bass2".into());
     assert_eq!(next_name(&used, 5), "achy-bat2");

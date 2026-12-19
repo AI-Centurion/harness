@@ -27,19 +27,19 @@ fn a_conversation_starting_again_keeps_its_agent() {
 
 #[test]
 fn an_archived_item_or_one_after_a_restart_has_no_agent() {
-    // Archived items are not in the queue's list; after a restart no conversation is starting or switching.
-    let mut archived_pane = item(9002, "p", "talking");
-    archived_pane.worker_pane = Some("%9".into());
-    assert!(!has_agent(&[], &HashSet::from(["%9".to_string()]), 9002));
-    assert!(!has_agent(&[archived_pane], &HashSet::new(), 9002));
+    let live = HashSet::from(["%9".to_string()]);
+    assert!(!has_agent(&[], &live, 9002));
+    let mut talking = item(9003, "p", "talking");
+    talking.worker_pane = Some("%9".into());
+    assert!(!has_agent(&[talking], &HashSet::new(), 9003));
 }
 
 #[test]
 fn folders_are_swept_on_the_first_step_and_then_every_ten_minutes() {
+    let start = std::time::Instant::now();
     let mut last = None;
-    let start = Instant::now();
     assert!(sweep_due(&mut last, start));
-    assert!(!sweep_due(&mut last, start + Duration::from_secs(60)));
+    assert!(!sweep_due(&mut last, start + SWEEP_EVERY / 2));
     assert!(sweep_due(&mut last, start + SWEEP_EVERY));
-    assert_eq!(last, Some(start + SWEEP_EVERY));
+    assert!(!sweep_due(&mut last, start + SWEEP_EVERY + SWEEP_EVERY / 2));
 }

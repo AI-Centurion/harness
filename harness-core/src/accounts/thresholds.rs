@@ -16,38 +16,24 @@ impl Thresholds {
 
 pub fn thresholds(c: &Connection) -> Result<Thresholds, String> {
     let saved = db::get_setting(c, THRESHOLDS)?;
-    Ok(saved
-        .map(|v| serde_json::from_str(&v).map_err(|e| e.to_string()))
-        .transpose()?
-        .unwrap_or_default())
+    Ok(saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()?.unwrap_or_default())
 }
 
 /// Every Claude account's switch threshold, the main login's included, by name, defaults filled in, for Settings.
 pub fn all_thresholds(c: &Connection) -> Result<HashMap<String, f64>, String> {
     let saved = thresholds(c)?;
-    Ok(claude_order(c)?
-        .into_iter()
-        .map(|n| (n.clone(), saved.of(&n)))
-        .collect())
+    Ok(claude_order(c)?.into_iter().map(|n| (n.clone(), saved.of(&n))).collect())
 }
 
 /// Saves the percent, kept to 1 to 100, at which Automatic moves on from Claude account `name` (`MAIN` for the main
 /// login). `None` forgets it, for a removed account.
-pub(super) fn save_threshold(
-    c: &Connection,
-    name: &str,
-    percent: Option<f64>,
-) -> Result<(), String> {
+pub(super) fn save_threshold(c: &Connection, name: &str, percent: Option<f64>) -> Result<(), String> {
     let mut all = thresholds(c)?;
     match percent {
         Some(p) => all.0.insert(name.into(), p.clamp(1.0, 100.0)),
         None => all.0.remove(name),
     };
-    db::set_setting(
-        c,
-        THRESHOLDS,
-        &serde_json::to_string(&all).map_err(|e| e.to_string())?,
-    )
+    db::set_setting(c, THRESHOLDS, &serde_json::to_string(&all).map_err(|e| e.to_string())?)
 }
 
 /// Sets Claude account `name`'s switch threshold to `percent`, kept to 1 to 100.

@@ -33,20 +33,12 @@ pub fn outline_cli(args: &[String]) -> i32 {
 }
 
 /// Runs `run` on the current folder and the command's one argument, or fails with command `name`'s usage.
-fn with_one_arg(
-    args: &[String],
-    name: &str,
-    run: fn(&Path, &str) -> Result<String, String>,
-) -> i32 {
+fn with_one_arg(args: &[String], name: &str, run: fn(&Path, &str) -> Result<String, String>) -> i32 {
     let [arg] = args else {
         eprintln!("{}", crate::usage(name));
         return 2;
     };
-    crate::print(
-        std::env::current_dir()
-            .map_err(|e| e.to_string())
-            .and_then(|dir| run(&dir, arg)),
-    )
+    crate::print(std::env::current_dir().map_err(|e| e.to_string()).and_then(|dir| run(&dir, arg)))
 }
 
 #[cfg(test)]

@@ -13,12 +13,7 @@ pub fn set_queue_state(conn: &Connection, id: i64, state: &str) -> Result<(), St
 /// Moves a queued or held item to the bottom of `project`'s queue and back to triage under session
 /// `triager_session_id` (None: the queue loop starts one, `untriaged`), as its brief was written for the old project;
 /// refused once a worker has taken it. A held item is no longer held: once triaged it is queued.
-pub fn move_queue_item_to_project(
-    conn: &Connection,
-    id: i64,
-    project: &str,
-    triager_session_id: Option<&str>,
-) -> Result<(), String> {
+pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str, triager_session_id: Option<&str>) -> Result<(), String> {
     let n = conn
         .execute(
             &format!(
@@ -37,12 +32,7 @@ pub fn move_queue_item_to_project(
 
 /// Starts a triager run on the item: Triaging under `triager_session_id`, with the change asked for (None for a first brief,
 /// or to keep the note of a run being retried).
-pub fn start_triage(
-    conn: &Connection,
-    id: i64,
-    triager_session_id: &str,
-    note: Option<&str>,
-) -> Result<(), String> {
+pub fn start_triage(conn: &Connection, id: i64, triager_session_id: &str, note: Option<&str>) -> Result<(), String> {
     conn.execute(
         &format!("UPDATE queue_items SET state = 'triaging', triager_session_id = ?2, note = COALESCE(?3, note), error = NULL, updated_at = {NOW} WHERE id = ?1"),
         params![id, triager_session_id, note],
@@ -53,12 +43,7 @@ pub fn start_triage(
 
 /// Replaces a `clarify` item's text with `text`, which answers its questions, and sends it back to triage under
 /// session `triager_session_id`. False when the item is no longer waiting in `clarify`.
-pub fn answer_clarify(
-    conn: &Connection,
-    id: i64,
-    text: &str,
-    triager_session_id: &str,
-) -> Result<bool, String> {
+pub fn answer_clarify(conn: &Connection, id: i64, text: &str, triager_session_id: &str) -> Result<bool, String> {
     let n = conn
         .execute(
             &format!("UPDATE queue_items SET text = ?2, clarify = NULL, state = 'triaging', triager_session_id = ?3, error = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'clarify'"),
@@ -72,12 +57,7 @@ pub fn answer_clarify(
 /// no brief yet and keeps its state; any other goes back to triage under session `triager_session_id`, as its brief came
 /// from the old text, and a held one goes back on hold once its new brief is written (`finish_triage`). False when a
 /// worker has taken the item since it was read.
-pub fn edit_queue_text(
-    conn: &Connection,
-    id: i64,
-    text: &str,
-    triager_session_id: &str,
-) -> Result<bool, String> {
+pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_id: &str) -> Result<bool, String> {
     let n = conn
         .execute(
             &format!(
@@ -98,11 +78,7 @@ pub fn edit_queue_text(
 /// by the user, and sends the item back to triage under session `triager_session_id`, so its triager keeps their
 /// text; a held one goes back on hold once triaged (`finish_triage`). The caller saves the text in the brief file.
 /// False when the item is in no such state.
-pub fn edit_queue_brief(
-    conn: &Connection,
-    id: i64,
-    triager_session_id: &str,
-) -> Result<bool, String> {
+pub fn edit_queue_brief(conn: &Connection, id: i64, triager_session_id: &str) -> Result<bool, String> {
     let n = conn
         .execute(
             &format!(
@@ -135,12 +111,7 @@ pub struct Brief<'a> {
     pub clarify: &'a [crate::sessions::Ask],
 }
 
-pub fn finish_triage(
-    conn: &Connection,
-    id: i64,
-    triager_session_id: &str,
-    b: &Brief,
-) -> Result<bool, String> {
+pub fn finish_triage(conn: &Connection, id: i64, triager_session_id: &str, b: &Brief) -> Result<bool, String> {
     let sql = format!(
         "UPDATE queue_items SET state = CASE WHEN ?10 IS NOT NULL THEN 'clarify' WHEN hold_after_triage THEN 'hold' ELSE 'queued' END,
             hold_after_triage = CASE WHEN ?10 IS NULL THEN 0 ELSE hold_after_triage END, clarify = ?10, name = NULLIF(?9, ''),
@@ -152,26 +123,9 @@ pub fn finish_triage(
             automerge = ?11, automerge_reason = NULLIF(?12, ''), brief_edited = 0, note = NULL, worker_report = NULL, attempts = 0
          WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"
     );
-    let clarify =
-        (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());
+    let clarify = (!b.clarify.is_empty()).then(|| serde_json::to_string(b.clarify).unwrap_or_default());
     let n = conn
-        .execute(
-            &sql,
-            params![
-                id,
-                triager_session_id,
-                b.description,
-                b.persona,
-                b.model,
-                b.model_reason,
-                b.size,
-                b.category,
-                b.name,
-                clarify,
-                b.automerge,
-                b.automerge_reason
-            ],
-        )
+        .execute(&sql, params![id, triager_session_id, b.description, b.persona, b.model, b.model_reason, b.size, b.category, b.name, clarify, b.automerge, b.automerge_reason])
         .map_err(err)?;
     Ok(n > 0)
 }
@@ -188,12 +142,7 @@ pub fn hold_triaging(conn: &Connection, id: i64, triager_session_id: &str) -> Re
     Ok(n > 0)
 }
 
-pub fn fail_triage(
-    conn: &Connection,
-    id: i64,
-    triager_session_id: &str,
-    error: &str,
-) -> Result<(), String> {
+pub fn fail_triage(conn: &Connection, id: i64, triager_session_id: &str, error: &str) -> Result<(), String> {
     conn.execute(
         &format!("UPDATE queue_items SET state = 'failed', error = ?3, updated_at = {NOW} WHERE id = ?1 AND triager_session_id = ?2 AND state = 'triaging'"),
         params![id, triager_session_id, error],
@@ -204,16 +153,8 @@ pub fn fail_triage(
 
 /// The items whose triager failed, oldest first.
 pub fn failed_triages(conn: &Connection) -> Result<Vec<i64>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id FROM queue_items WHERE state = 'failed' AND archived_at IS NULL ORDER BY id",
-        )
-        .map_err(err)?;
-    let ids = stmt
-        .query_map([], |r| r.get(0))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err);
+    let mut stmt = conn.prepare("SELECT id FROM queue_items WHERE state = 'failed' AND archived_at IS NULL ORDER BY id").map_err(err)?;
+    let ids = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err);
     ids
 }
 

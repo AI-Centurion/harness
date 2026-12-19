@@ -15,38 +15,18 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     limited()?;
     let out = limit(cwd, run("gh", cwd, &["pr", "view", &n, "--json", fields]))?;
     let mut pr: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
-    let rollup = pr
-        .as_object_mut()
-        .and_then(|o| o.remove("statusCheckRollup"));
+    let rollup = pr.as_object_mut().and_then(|o| o.remove("statusCheckRollup"));
     // If the login can't be read, `mine` is false and GitHub's refusal shows instead.
-    pr["mine"] = viewer(cwd)
-        .is_ok_and(|me| pr["author"]["login"] == me.as_str())
-        .into();
+    pr["mine"] = viewer(cwd).is_ok_and(|me| pr["author"]["login"] == me.as_str()).into();
     pr["reviewers"] = reviewers(cwd, &n).unwrap_or(Value::Null);
-    let (base, head) = (
-        pr["baseRefName"].as_str().unwrap_or_default().to_string(),
-        pr["headRefName"].as_str().unwrap_or_default().to_string(),
-    );
+    let (base, head) = (pr["baseRefName"].as_str().unwrap_or_default().to_string(), pr["headRefName"].as_str().unwrap_or_default().to_string());
     pr["commits"] = commits(cwd, &n, &base, &head).unwrap_or(Value::Null);
-    let rollup = rollup
-        .as_ref()
-        .and_then(Value::as_array)
-        .map_or(&[][..], |v| v);
+    let rollup = rollup.as_ref().and_then(Value::as_array).map_or(&[][..], |v| v);
     pr["checks"] = checks(rollup, &pr["headRefOid"]);
     // One REST call per running Actions job, for its current step; only here, not in the list poll.
     pr["checks"]["runs"] = runs(rollup, |job| {
         let path = format!("repos/{{owner}}/{{repo}}/actions/jobs/{job}");
-        let out = run(
-            "gh",
-            cwd,
-            &[
-                "api",
-                &path,
-                "--jq",
-                r#"[.steps[]? | select(.status == "in_progress") | .name][0] // """#,
-            ],
-        )
-        .ok()?;
+        let out = run("gh", cwd, &["api", &path, "--jq", r#"[.steps[]? | select(.status == "in_progress") | .name][0] // """#]).ok()?;
         Some(out.trim().to_string()).filter(|s| !s.is_empty())
     });
     // Fetched after headRefOid, so the diff may be newer than it; then the merge is refused, which is safe.
@@ -54,79 +34,31 @@ pub fn pull_request_diff(cwd: &Path, number: u32) -> Result<Value, String> {
     pr["files"] = match pull_request_diff_text(cwd, &n) {
         Ok(diff) => files_value(&diff),
         // Too large for GitHub's diff: the files one by one, as GitHub lists them.
-        Err(e) if diff_too_large(&e) => {
-            serde_json::to_value(listed_files(&changed_files(cwd, &n)?, CAPPED)).unwrap_or_default()
-        }
+        Err(e) if diff_too_large(&e) => serde_json::to_value(listed_files(&changed_files(cwd, &n)?, CAPPED)).unwrap_or_default(),
         Err(e) => return Err(e),
     };
     // review-requested also matches a team the user is on; GitHub drops the request once they review.
     // A search for the repository, not this pull request, so a minute's answer serves every one opened.
     let requested = cached(cwd, "requested", Duration::from_secs(60), || {
-        let out = run(
-            "gh",
-            cwd,
-            &[
-                "pr",
-                "list",
-                "--search",
-                "review-requested:@me",
-                "--state",
-                "open",
-                "--json",
-                "number",
-                "--limit",
-                "100",
-            ],
-        )?;
+        let out = run("gh", cwd, &["pr", "list", "--search", "review-requested:@me", "--state", "open", "--json", "number", "--limit", "100"])?;
         serde_json::from_str(&out).map_err(|e| e.to_string())
     });
     // Whether the repository allows auto-merge; a repository setting, so asked once an hour, not per pull request.
     let allowed = cached(cwd, "auto-merge", Duration::from_secs(3600), || {
         // GraphQL, not `gh repo view` (older gh lacks the field) or REST (it leaves allow_auto_merge out for non-admins).
         let query = "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){autoMergeAllowed}}";
-        let out = run(
-            "gh",
-            cwd,
-            &[
-                "api",
-                "graphql",
-                "-F",
-                "owner={owner}",
-                "-F",
-                "name={repo}",
-                "-f",
-                &format!("query={query}"),
-                "--jq",
-                ".data.repository.autoMergeAllowed",
-            ],
-        )?;
+        let out = run("gh", cwd, &["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", &format!("query={query}"), "--jq", ".data.repository.autoMergeAllowed"])?;
         serde_json::from_str(out.trim()).map_err(|e| e.to_string())
     });
     pr["autoMergeAllowed"] = (allowed.ok() == Some(Value::Bool(true))).into();
-    pr["reviewRequested"] = requested
-        .ok()
-        .and_then(|v| {
-            v.as_array()
-                .map(|prs| prs.iter().any(|p| p["number"] == number))
-        })
-        .unwrap_or(false)
-        .into();
+    pr["reviewRequested"] = requested.ok().and_then(|v| v.as_array().map(|prs| prs.iter().any(|p| p["number"] == number))).unwrap_or(false).into();
     Ok(pr)
 }
 
 /// Pull request `n`'s unified diff, as `gh pr diff` prints it: its REST form, as `gh pr diff` first looks the pull
 /// request up with a GraphQL call.
 pub(super) fn pull_request_diff_text(cwd: &Path, n: &str) -> Result<String, String> {
-    run(
-        "gh",
-        cwd,
-        &[
-            "api",
-            "-H",
-            "Accept: application/vnd.github.diff",
-            &format!("repos/{{owner}}/{{repo}}/pulls/{n}"),
-        ],
-    )
+    run("gh", cwd, &["api", "-H", "Accept: application/vnd.github.diff", &format!("repos/{{owner}}/{{repo}}/pulls/{n}")])
 }
 
 /// Whether `err` is GitHub refusing a pull request's diff for its size (over 300 files or 20,000 lines).
@@ -138,20 +70,8 @@ pub fn diff_too_large(err: &str) -> bool {
 /// deletions, patch}`, with `patch` missing for a binary file or one too large for GitHub to send.
 pub(super) fn changed_files(cwd: &Path, n: &str) -> Result<Vec<Value>, String> {
     let jq = ".[] | {filename, previous_filename, status, additions, deletions, patch}";
-    let out = run(
-        "gh",
-        cwd,
-        &[
-            "api",
-            "--paginate",
-            &format!("repos/{{owner}}/{{repo}}/pulls/{n}/files"),
-            "--jq",
-            jq,
-        ],
-    )?;
-    out.lines()
-        .map(|l| serde_json::from_str(l).map_err(|e| e.to_string()))
-        .collect()
+    let out = run("gh", cwd, &["api", "--paginate", &format!("repos/{{owner}}/{{repo}}/pulls/{n}/files"), "--jq", jq])?;
+    out.lines().map(|l| serde_json::from_str(l).map_err(|e| e.to_string())).collect()
 }
 
 /// The files GitHub lists in `entries` (`changed_files`), parsed as `parse_diff` parses a diff within `caps`. A file
@@ -160,17 +80,8 @@ pub(super) fn changed_files(cwd: &Path, n: &str) -> Result<Vec<Value>, String> {
 pub fn listed_files(entries: &[Value], caps: Caps) -> Vec<DiffFile> {
     let text: String = entries.iter().map(patch_text).collect();
     let mut files = parse_diff_within(&text, caps);
-    for (f, e) in files
-        .iter_mut()
-        .zip(entries)
-        .filter(|(_, e)| !e["patch"].is_string())
-    {
-        let count = |key: &str| {
-            e[key]
-                .as_u64()
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0)
-        };
+    for (f, e) in files.iter_mut().zip(entries).filter(|(_, e)| !e["patch"].is_string()) {
+        let count = |key: &str| e[key].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
         (f.add, f.del) = (count("additions"), count("deletions"));
         f.left = f.add + f.del;
         f.binary = f.left == 0 && f.status != "renamed";
@@ -188,9 +99,7 @@ pub(super) fn patch_text(e: &Value) -> String {
         Some("renamed") => format!("rename from {from}\nrename to {path}\n"),
         _ => String::new(),
     };
-    let patch = e["patch"]
-        .as_str()
-        .map_or(String::new(), |p| format!("{p}\n"));
+    let patch = e["patch"].as_str().map_or(String::new(), |p| format!("{p}\n"));
     format!("diff --git a/{from} b/{path}\n{header}{patch}")
 }
 
@@ -213,23 +122,12 @@ pub fn pull_request_file_diff(cwd: &Path, number: u32, path: &str) -> Result<Val
 /// leaves its patch out.
 pub(super) fn listed_file(cwd: &Path, n: &str, path: &str) -> Result<Option<DiffFile>, String> {
     let entries = changed_files(cwd, n)?;
-    let Some(entry) = entries.iter().find(|e| e["filename"] == path) else {
-        return Ok(None);
-    };
+    let Some(entry) = entries.iter().find(|e| e["filename"] == path) else { return Ok(None) };
     let file = listed_files(std::slice::from_ref(entry), WHOLE).pop();
     if file.as_ref().is_none_or(|f| f.left == 0) {
         return Ok(file);
     }
-    let out = run(
-        "gh",
-        cwd,
-        &[
-            "api",
-            &format!("repos/{{owner}}/{{repo}}/pulls/{n}"),
-            "--jq",
-            r#".base.sha + "..." + .head.sha"#,
-        ],
-    )?;
+    let out = run("gh", cwd, &["api", &format!("repos/{{owner}}/{{repo}}/pulls/{n}"), "--jq", r#".base.sha + "..." + .head.sha"#])?;
     let range = out.trim();
     if !range.chars().all(|c| c.is_ascii_hexdigit() || c == '.') {
         return Err(format!("GitHub gave an odd base and head: {range}"));
@@ -247,17 +145,7 @@ pub(super) fn listed_file(cwd: &Path, n: &str, path: &str) -> Result<Option<Diff
 /// commits, which lack the parents.
 pub(super) fn commits(cwd: &Path, n: &str, base: &str, head: &str) -> Result<Value, String> {
     let jq = r#".[] | {oid: .sha, message: (.commit.message | split("\n")[0]), date: .commit.committer.date, merged: .parents[1].sha}"#;
-    let out = run(
-        "gh",
-        cwd,
-        &[
-            "api",
-            "--paginate",
-            &format!("repos/{{owner}}/{{repo}}/pulls/{n}/commits"),
-            "--jq",
-            jq,
-        ],
-    )?;
+    let out = run("gh", cwd, &["api", "--paginate", &format!("repos/{{owner}}/{{repo}}/pulls/{n}/commits"), "--jq", jq])?;
     // `gh api --jq` takes no variables, so the head branch goes into the filter as a JSON string.
     let head = serde_json::to_string(head).map_err(|e| e.to_string())?;
     out.lines()

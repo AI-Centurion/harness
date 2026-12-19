@@ -24,27 +24,14 @@ pub(super) fn set_account(session: &str, login: &Login) -> Result<(), String> {
 
 /// The account the session's next pane starts on, as `set_account` left it; None for a session started without one.
 pub fn account(session: &str) -> Option<String> {
-    let out = tmux(&[
-        "show-environment",
-        "-t",
-        &format!("={session}"),
-        "HARNESS_ACCOUNT",
-    ])
-    .ok()?;
+    let out = tmux(&["show-environment", "-t", &format!("={session}"), "HARNESS_ACCOUNT"]).ok()?;
     let line = String::from_utf8_lossy(&out.stdout);
     Some(line.trim().strip_prefix("HARNESS_ACCOUNT=")?.to_string()).filter(|_| out.status.success())
 }
 
 /// The session's first pane: its lowest pane id, as tmux ids only grow.
 pub(super) fn lowest_pane(session: &str) -> Result<String, String> {
-    let out = tmux(&[
-        "list-panes",
-        "-s",
-        "-t",
-        &format!("={session}"),
-        "-F",
-        "#{pane_id}",
-    ])?;
+    let out = tmux(&["list-panes", "-s", "-t", &format!("={session}"), "-F", "#{pane_id}"])?;
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|p| Some((p.strip_prefix('%')?.parse::<u64>().ok()?, p.to_string())))
@@ -73,39 +60,18 @@ pub(super) fn pane_command(shell: &str, command: &str) -> Vec<String> {
 
 /// Starts a queue worker (queue.rs): `command` in a new detached session `name` in `folder`, signed in with `login`, and
 /// returns its pane id. Unlike a cloud session's, no shell is left in the pane, so it closes when `claude` ends.
-pub fn start_worker(
-    name: &str,
-    folder: &str,
-    login: &Login,
-    command: &str,
-) -> Result<String, String> {
+pub fn start_worker(name: &str, folder: &str, login: &Login, command: &str) -> Result<String, String> {
     // A debug build's workers get its prefix, so their names never meet the installed app's `queue-item-<id>`.
-    let name = &if cfg!(debug_assertions) {
-        format!("{PREFIX}{name}")
-    } else {
-        name.to_string()
-    };
+    let name = &if cfg!(debug_assertions) { format!("{PREFIX}{name}") } else { name.to_string() };
     tmux_ok(&["new-session", "-d", "-s", name, "-c", folder])?;
     let target = format!("={name}:");
     let shell = default_shell();
     let run = || -> Result<String, String> {
         // The pane's shell started before the environment was set, so it is started again, running the command.
         set_account(name, login)?;
-        tmux_ok(&[
-            "respawn-pane",
-            "-k",
-            "-t",
-            &target,
-            &shell,
-            "-l",
-            "-i",
-            "-c",
-            command,
-        ])?;
+        tmux_ok(&["respawn-pane", "-k", "-t", &target, &shell, "-l", "-i", "-c", command])?;
         let out = tmux(&["display-message", "-p", "-t", &target, "#{pane_id}"])?;
-        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
-            .filter(|p| out.status.success() && p.starts_with('%'))
-            .ok_or_else(|| "The worker ended as it started.".to_string())
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|p| out.status.success() && p.starts_with('%')).ok_or_else(|| "The worker ended as it started.".to_string())
     };
     run().inspect_err(|_| kill(name))
 }
@@ -115,15 +81,5 @@ pub fn start_worker(
 pub fn restart(session: &str, pane: &str, login: &Login, command: &str) -> Result<(), String> {
     check_pane(pane)?;
     set_account(session, login)?;
-    tmux_ok(&[
-        "respawn-pane",
-        "-k",
-        "-t",
-        pane,
-        &default_shell(),
-        "-l",
-        "-i",
-        "-c",
-        command,
-    ])
+    tmux_ok(&["respawn-pane", "-k", "-t", pane, &default_shell(), "-l", "-i", "-c", command])
 }

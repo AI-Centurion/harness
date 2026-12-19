@@ -12,26 +12,14 @@ pub const LIMIT: u64 = 10_000_000_000;
 pub fn trim(path: &str, limit: u64) -> Option<String> {
     let go = crate::search_path::find(path, "go")?;
     let go = go.to_str()?;
-    let cache = crate::git::run(go, Path::new("/"), &["env", "GOCACHE"])
-        .ok()?
-        .trim()
-        .to_string();
+    let cache = crate::git::run(go, Path::new("/"), &["env", "GOCACHE"]).ok()?.trim().to_string();
     let cache = Path::new(&cache);
     let before = size(cache).filter(|&b| b > limit)?;
-    let found = format!(
-        "Go build cache: {:.1} GB, over {:.0} GB",
-        gigabytes(before),
-        gigabytes(limit)
-    );
-    Some(
-        match crate::git::run(go, Path::new("/"), &["clean", "-cache"]) {
-            Ok(_) => format!(
-                "{found}; emptied it, now {:.1} GB.",
-                gigabytes(size(cache).unwrap_or(0))
-            ),
-            Err(e) => format!("{found}; `go clean -cache` failed: {e}"),
-        },
-    )
+    let found = format!("Go build cache: {:.1} GB, over {:.0} GB", gigabytes(before), gigabytes(limit));
+    Some(match crate::git::run(go, Path::new("/"), &["clean", "-cache"]) {
+        Ok(_) => format!("{found}; emptied it, now {:.1} GB.", gigabytes(size(cache).unwrap_or(0))),
+        Err(e) => format!("{found}; `go clean -cache` failed: {e}"),
+    })
 }
 
 /// `bytes` in decimal gigabytes, as Finder counts them.

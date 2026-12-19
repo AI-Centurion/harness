@@ -13,11 +13,7 @@ const MAX_LINES: usize = 150;
 /// more about the error.
 fn is_error(line: &str) -> bool {
     let trimmed = line.trim_start();
-    trimmed.starts_with("error")
-        || line.contains("error TS")
-        || line.contains("FAIL")
-        || trimmed.starts_with('×')
-        || line.contains("panicked")
+    trimmed.starts_with("error") || line.contains("error TS") || line.contains("FAIL") || trimmed.starts_with('×') || line.contains("panicked")
 }
 
 /// Whether `line` names a failed Rust test; the lines after it are other tests' results.

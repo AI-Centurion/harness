@@ -24,11 +24,7 @@ fn project(db: &Db, name: &str) -> String {
 
 /// The live project with id `id`, as `run` reads it.
 fn read(db: &Db, id: &str) -> db::Project {
-    db::list_projects(&db.lock().unwrap(), false)
-        .unwrap()
-        .into_iter()
-        .find(|p| p.id == id)
-        .unwrap()
+    db::list_projects(&db.lock().unwrap(), false).unwrap().into_iter().find(|p| p.id == id).unwrap()
 }
 
 /// Replaces every account's usage in `db` by `reported`: each account's five-hour and weekly percent (None for no
@@ -37,10 +33,7 @@ fn usage_with(db: &Db, reported: &[(&str, Option<f64>, Option<f64>)], resets_in:
     let c = db.lock().unwrap();
     c.execute("DELETE FROM account_usage", []).unwrap();
     let resets = Some((usage::now() as i64 + resets_in) as u64);
-    let window = |percent: Option<f64>| usage::Window {
-        percent,
-        resets: percent.and(resets),
-    };
+    let window = |percent: Option<f64>| usage::Window { percent, resets: percent.and(resets) };
     for (account, five_hour, weekly) in reported {
         usage::record(&c, account, window(*five_hour), window(*weekly), 1).unwrap();
     }
@@ -51,9 +44,7 @@ fn weekly(db: &Db, account: &str, used: f64) {
 }
 
 /// Open pull requests by folder; a folder not in `prs` has none, and `/r/broken` cannot be read.
-fn prs_from(
-    prs: HashMap<&'static str, Vec<Value>>,
-) -> impl Fn(&Path) -> Result<Vec<Value>, String> {
+fn prs_from(prs: HashMap<&'static str, Vec<Value>>) -> impl Fn(&Path) -> Result<Vec<Value>, String> {
     move |folder| match folder.to_str().unwrap() {
         "/r/broken" => Err("GitHub did not answer.".into()),
         f => Ok(prs.get(f).cloned().unwrap_or_default()),
@@ -66,11 +57,7 @@ fn no_prs(_: &Path) -> Result<Vec<Value>, String> {
 
 /// A night at the default threshold.
 fn night<'a>(db: &'a Db, open_prs: OpenPrs<'a>) -> Night<'a> {
-    Night {
-        db,
-        threshold: 70,
-        open_prs,
-    }
+    Night { db, threshold: 70, open_prs }
 }
 
 fn is_eligible(db: &Db, id: &str, open_prs: OpenPrs) -> bool {
@@ -95,14 +82,7 @@ fn the_threshold_is_70_unless_saved_as_0_to_100() {
     let db = memory_db();
     let c = db.lock().unwrap();
     assert_eq!(threshold(&c).unwrap(), 70);
-    for (saved, read) in [
-        ("0", 0),
-        ("100", 100),
-        ("45", 45),
-        ("101", 70),
-        ("-1", 70),
-        ("most", 70),
-    ] {
+    for (saved, read) in [("0", 0), ("100", 100), ("45", 45), ("101", 70), ("-1", 70), ("most", 70)] {
         db::set_setting(&c, THRESHOLD, saved).unwrap();
         assert_eq!(threshold(&c).unwrap(), read, "{saved}");
     }
@@ -112,10 +92,7 @@ fn the_threshold_is_70_unless_saved_as_0_to_100() {
 fn a_threshold_above_100_is_refused() {
     assert_eq!(refuse_bad_threshold(0), Ok(()));
     assert_eq!(refuse_bad_threshold(100), Ok(()));
-    assert_eq!(
-        refuse_bad_threshold(101).unwrap_err(),
-        "The overnight usage threshold must be 0 to 100%."
-    );
+    assert_eq!(refuse_bad_threshold(101).unwrap_err(), "The overnight usage threshold must be 0 to 100%.");
 }
 
 #[test]
@@ -136,14 +113,8 @@ fn the_run_happens_once_a_day_in_the_3_am_hour_while_switched_on() {
     db::set_setting(&c, ENABLED, "true").unwrap();
     assert!(!claim_night(&c, "2026-12-15", 2).unwrap(), "before 3 am");
     assert!(claim_night(&c, "2026-12-15", 3).unwrap());
-    assert_eq!(
-        db::get_setting(&c, LAST_RUN).unwrap().as_deref(),
-        Some("2026-12-15")
-    );
-    assert!(
-        !claim_night(&c, "2026-12-15", 3).unwrap(),
-        "again the same night"
-    );
+    assert_eq!(db::get_setting(&c, LAST_RUN).unwrap().as_deref(), Some("2026-12-15"));
+    assert!(!claim_night(&c, "2026-12-15", 3).unwrap(), "again the same night");
     // Harness opened after the 3 am hour: nothing runs that day.
     assert!(!claim_night(&c, "2026-12-16", 4).unwrap());
     assert!(claim_night(&c, "2026-12-16", 3).unwrap());
@@ -193,16 +164,7 @@ fn an_automatic_project_uses_the_account_automatic_would_pick() {
     let id = project(&db, "p");
     set(&db, &db::automatic_key(&id), "1");
     // The main login is at its five-hour switch threshold, so Automatic picks the spare account.
-    let usage = |main_weekly: f64, spare_weekly: f64| {
-        usage_with(
-            &db,
-            &[
-                (accounts::MAIN, Some(96.0), Some(main_weekly)),
-                ("spare", None, Some(spare_weekly)),
-            ],
-            1000,
-        )
-    };
+    let usage = |main_weekly: f64, spare_weekly: f64| usage_with(&db, &[(accounts::MAIN, Some(96.0), Some(main_weekly)), ("spare", None, Some(spare_weekly))], 1000);
     usage(10.0, 80.0);
     assert!(!is_eligible(&db, &id, &no_prs));
     usage(90.0, 10.0);
@@ -216,10 +178,7 @@ fn a_project_with_queue_items_is_skipped() {
     let item = db::add_proposed_queue_item(&db.lock().unwrap(), &id, "Fix it").unwrap();
     assert!(!is_eligible(&db, &id, &no_prs));
     db::archive_queue_item(&db.lock().unwrap(), item, false).unwrap();
-    assert!(
-        is_eligible(&db, &id, &no_prs),
-        "an archived item does not count"
-    );
+    assert!(is_eligible(&db, &id, &no_prs), "an archived item does not count");
 }
 
 #[test]
@@ -227,19 +186,9 @@ fn a_project_with_an_open_pull_request_the_sidebar_lists_is_skipped() {
     let db = memory_db();
     let id = project(&db, "p");
     let with = |pr: Value| prs_from(HashMap::from([("/r/p", vec![pr])]));
-    assert!(!is_eligible(
-        &db,
-        &id,
-        &with(json!({"number": 1, "involved": true}))
-    ));
-    assert!(
-        !is_eligible(&db, &id, &with(json!({"number": 1}))),
-        "no involved field"
-    );
-    assert!(
-        is_eligible(&db, &id, &with(json!({"number": 1, "involved": false}))),
-        "someone else's"
-    );
+    assert!(!is_eligible(&db, &id, &with(json!({"number": 1, "involved": true}))));
+    assert!(!is_eligible(&db, &id, &with(json!({"number": 1}))), "no involved field");
+    assert!(is_eligible(&db, &id, &with(json!({"number": 1, "involved": false}))), "someone else's");
     // Dependabot's count while the project shows them, unless the folder's own choice hides them.
     let dependabot = with(json!({"number": 2, "involved": false, "dependabot": true}));
     assert!(!is_eligible(&db, &id, &dependabot));
@@ -254,10 +203,7 @@ fn a_check_that_fails_fails_eligible() {
     let db = memory_db();
     let id = project(&db, "broken");
     let prs = prs_from(HashMap::new());
-    assert_eq!(
-        night(&db, &prs).eligible(&read(&db, &id)).unwrap_err(),
-        "GitHub did not answer."
-    );
+    assert_eq!(night(&db, &prs).eligible(&read(&db, &id)).unwrap_err(), "GitHub did not answer.");
     let id = project(&db, "p");
     set(&db, &db::automatic_key(&id), "1");
     let p = read(&db, &id);
@@ -276,11 +222,7 @@ fn every_project_is_above_the_agent_line_until_there_is_one() {
 
 /// The live items of project `id`: (text, fixed model, waits for the user).
 fn items(db: &Db, id: &str) -> Vec<(String, Option<String>, bool)> {
-    db::queue_items(&db.lock().unwrap(), id)
-        .unwrap()
-        .into_iter()
-        .map(|i| (i.text, i.fixed_model, i.no_automerge))
-        .collect()
+    db::queue_items(&db.lock().unwrap(), id).unwrap().into_iter().map(|i| (i.text, i.fixed_model, i.no_automerge)).collect()
 }
 
 #[test]
@@ -321,13 +263,7 @@ fn a_production_project_also_gets_a_security_review_on_fable() {
     set(&db, &db::production_key(&id), "1");
     let added = run(&db, &no_prs);
     assert_eq!(added.len(), 2);
-    assert_eq!(
-        items(&db, &id),
-        vec![
-            (DEKLONK.to_string(), None, true),
-            (SECURITY.to_string(), Some("fable".to_string()), true)
-        ]
-    );
+    assert_eq!(items(&db, &id), vec![(DEKLONK.to_string(), None, true), (SECURITY.to_string(), Some("fable".to_string()), true)]);
     // Its queue is no longer empty, so the next run adds nothing.
     assert!(run(&db, &no_prs).is_empty());
 }
@@ -343,10 +279,7 @@ fn a_project_whose_items_cannot_be_added_adds_none() {
     let db = memory_db();
     let id = project(&db, "p");
     let p = read(&db, &id);
-    db.lock()
-        .unwrap()
-        .execute_batch("DROP TABLE queue_events")
-        .unwrap();
+    db.lock().unwrap().execute_batch("DROP TABLE queue_events").unwrap();
     assert!(night(&db, &no_prs).improve(&p).is_err());
 }
 
@@ -366,28 +299,11 @@ fn a_pull_request_another_projects_agent_opened_does_not_count_unless_the_user_r
     let (id, other) = (project(&db, "p"), project(&db, "q"));
     {
         let c = db.lock().unwrap();
-        let item = db::add_queue_item(&c, &other, "t", &[], "s", false)
-            .unwrap()
-            .id;
-        c.execute(
-            "UPDATE queue_items SET pr_folder = '/r/p', pr_number = 1 WHERE id = ?1",
-            [item],
-        )
-        .unwrap();
+        let item = db::add_queue_item(&c, &other, "t", &[], "s", false).unwrap().id;
+        c.execute("UPDATE queue_items SET pr_folder = '/r/p', pr_number = 1 WHERE id = ?1", [item]).unwrap();
     }
     let with = |pr: Value| prs_from(HashMap::from([("/r/p", vec![pr])]));
-    assert!(is_eligible(
-        &db,
-        &id,
-        &with(json!({"number": 1, "involved": true}))
-    ));
-    assert!(!is_eligible(
-        &db,
-        &id,
-        &with(json!({"number": 1, "involved": true, "reviewer": true}))
-    ));
-    assert!(
-        !is_eligible(&db, &id, &with(json!({"number": 2, "involved": true}))),
-        "one no agent opened"
-    );
+    assert!(is_eligible(&db, &id, &with(json!({"number": 1, "involved": true}))));
+    assert!(!is_eligible(&db, &id, &with(json!({"number": 1, "involved": true, "reviewer": true}))));
+    assert!(!is_eligible(&db, &id, &with(json!({"number": 2, "involved": true}))), "one no agent opened");
 }

@@ -56,14 +56,7 @@ pub(super) const CHIMES: &str = "chimes";
 
 /// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
 pub(super) const PERMISSION_MODE: &str = "permission_mode";
-pub(super) const PERMISSION_MODES: &[&str] = &[
-    "acceptEdits",
-    "auto",
-    "bypassPermissions",
-    "manual",
-    "dontAsk",
-    "plan",
-];
+pub(super) const PERMISSION_MODES: &[&str] = &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 /// The setting key of how new agents run, and its values.
 pub(super) const AGENT_MODE: &str = "agent_mode";
 pub(super) const AGENT_MODES: &[&str] = &["terminal", "json"];

@@ -11,21 +11,11 @@ pub fn repo_suggestions(home: &Path) -> Result<Vec<String>, String> {
     let list = |owner: Option<&str>| {
         let mut args = vec!["repo", "list"];
         args.extend(owner);
-        args.extend([
-            "--limit",
-            "200",
-            "--json",
-            "nameWithOwner",
-            "--jq",
-            ".[].nameWithOwner",
-        ]);
+        args.extend(["--limit", "200", "--json", "nameWithOwner", "--jq", ".[].nameWithOwner"]);
         run("gh", home, &args)
     };
     let mut out = list(None)?;
-    for org in run("gh", home, &["org", "list"])?
-        .lines()
-        .filter(|l| !l.is_empty())
-    {
+    for org in run("gh", home, &["org", "list"])?.lines().filter(|l| !l.is_empty()) {
         out += &list(Some(org)).unwrap_or_default();
     }
     Ok(out.lines().map(String::from).collect())
@@ -33,26 +23,10 @@ pub fn repo_suggestions(home: &Path) -> Result<Vec<String>, String> {
 
 /// Restricted edit distance: insertions, deletions, substitutions and swaps of neighbours.
 pub(super) fn edit_distance(a: &[char], b: &[char]) -> usize {
-    let mut d: Vec<Vec<usize>> = (0..=a.len())
-        .map(|i| {
-            (0..=b.len())
-                .map(|j| {
-                    if i == 0 {
-                        j
-                    } else if j == 0 {
-                        i
-                    } else {
-                        0
-                    }
-                })
-                .collect()
-        })
-        .collect();
+    let mut d: Vec<Vec<usize>> = (0..=a.len()).map(|i| (0..=b.len()).map(|j| if i == 0 { j } else if j == 0 { i } else { 0 }).collect()).collect();
     for i in 1..=a.len() {
         for j in 1..=b.len() {
-            d[i][j] = (d[i - 1][j] + 1)
-                .min(d[i][j - 1] + 1)
-                .min(d[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
+            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
                 d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
             }
@@ -80,9 +54,7 @@ pub(super) fn has_letters_in_order(query: &[char], text: &[char]) -> bool {
 /// `max_typos` edits from `query`.
 pub(super) fn starts_within_typos(query: &[char], text: &[char], max_typos: usize) -> bool {
     let n = query.len();
-    [n.saturating_sub(1), n, n + 1]
-        .iter()
-        .any(|&len| edit_distance(query, &text[..len.min(text.len())]) <= max_typos)
+    [n.saturating_sub(1), n, n + 1].iter().any(|&len| edit_distance(query, &text[..len.min(text.len())]) <= max_typos)
 }
 
 /// How well `repo` matches the lowercase `query`, 0 best, or `None` when it does not match at all.
@@ -111,10 +83,7 @@ pub(super) fn rate_repo(query: &str, repo: &str) -> Option<u8> {
 /// starts within a few typos of it (see `count_allowed_typos`). Ties keep the order of `repos`.
 pub fn rank_repos(query: &str, repos: Vec<String>) -> Vec<String> {
     let query = query.to_lowercase();
-    let mut ranked: Vec<(u8, String)> = repos
-        .into_iter()
-        .filter_map(|repo| Some((rate_repo(&query, &repo)?, repo)))
-        .collect();
+    let mut ranked: Vec<(u8, String)> = repos.into_iter().filter_map(|repo| Some((rate_repo(&query, &repo)?, repo))).collect();
     // Stable, so ties keep the input order.
     ranked.sort_by_key(|(tier, _)| *tier);
     ranked.into_iter().map(|(_, repo)| repo).collect()

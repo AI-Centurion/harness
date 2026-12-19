@@ -68,20 +68,10 @@ impl Ask {
     /// had options, is a question with none: the page offers only a field for the answer.
     pub fn list(v: &Value) -> Vec<Ask> {
         let ask = |q: &Value| match q {
-            Value::String(s) => Some(Ask {
-                question: s.clone(),
-                header: String::new(),
-                options: Vec::new(),
-                multi_select: false,
-            }),
+            Value::String(s) => Some(Ask { question: s.clone(), header: String::new(), options: Vec::new(), multi_select: false }),
             q => serde_json::from_value::<Ask>(q.clone()).ok(),
         };
-        v.as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(ask)
-            .filter(|a| !a.question.trim().is_empty())
-            .collect()
+        v.as_array().into_iter().flatten().filter_map(ask).filter(|a| !a.question.trim().is_empty()).collect()
     }
 }
 

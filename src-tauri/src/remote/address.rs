@@ -23,12 +23,7 @@ pub(super) fn tailscale_ip(confirmed: Option<Ipv4Addr>) -> Result<Option<Ipv4Add
         return Ok(confirmed);
     }
     let out = tailscale(&["ip", "-4"]).map_err(|e| format!("Harness is not listening for the phone: it could not confirm this Mac's Tailscale address. {e}"))?;
-    let ip: Ipv4Addr = out.trim().parse().map_err(|_| {
-        format!(
-            "Tailscale's command-line tool gave no IPv4 address: {}",
-            out.trim()
-        )
-    })?;
+    let ip: Ipv4Addr = out.trim().parse().map_err(|_| format!("Tailscale's command-line tool gave no IPv4 address: {}", out.trim()))?;
     // Not on an interface: Tailscale is stopped and the candidates belong to another VPN.
     Ok(candidates.contains(&ip).then_some(ip))
 }
@@ -47,17 +42,11 @@ pub(super) fn utun_cgnat_ips() -> Vec<Ipv4Addr> {
             p = ifa.ifa_next;
             if ifa.ifa_addr.is_null()
                 || i32::from((*ifa.ifa_addr).sa_family) != libc::AF_INET
-                || !std::ffi::CStr::from_ptr(ifa.ifa_name)
-                    .to_bytes()
-                    .starts_with(b"utun")
+                || !std::ffi::CStr::from_ptr(ifa.ifa_name).to_bytes().starts_with(b"utun")
             {
                 continue;
             }
-            let ip = Ipv4Addr::from(u32::from_be(
-                (*(ifa.ifa_addr as *const libc::sockaddr_in))
-                    .sin_addr
-                    .s_addr,
-            ));
+            let ip = Ipv4Addr::from(u32::from_be((*(ifa.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr));
             let [a, b, ..] = ip.octets();
             if a == 100 && b & 0xc0 == 64 {
                 found.push(ip);
