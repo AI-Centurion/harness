@@ -21,7 +21,7 @@ import { BranchRows, listBranches } from "./BranchRows";
 import { countOnceKnown, listShownTrees, makeHeldTreeTest, renderTreeRows } from "./treeRows";
 import { type SharedRowProps } from "./ProjectSessions";
 import { useShownPrs } from "./useShownPrs";
-import { usePlacedAgents } from "./agentPrs";
+import { findAgentBranch, usePlacedAgents } from "./agentPrs";
 import { PrAgents } from "./PrAgents";
 import { WorkGroup } from "./WorkGroup";
 import { useWorkView } from "./workView";
@@ -108,6 +108,7 @@ export function SessionPanel(props: SessionPanelProps) {
     onRenameWorker: props.onRenameWorker,
     holdsTree: makeHeldTreeTest(treesShut, repoList, workers),
     trees,
+    branchOf: (w: Worker) => findAgentBranch(w, prs ?? [], repoList),
   };
 
   return (
