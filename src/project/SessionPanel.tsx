@@ -16,6 +16,7 @@ import { AgentsGroup } from "./AgentsGroup";
 import { ProjectContextGroup } from "./ProjectContextGroup";
 import { ImportantFilesGroup } from "./ImportantFilesGroup";
 import { ArtifactsGroup } from "./ArtifactsGroup";
+import { SystemRunsGroup } from "./SystemRunsGroup";
 import { BranchRows, listBranches } from "./BranchRows";
 import { countOnceKnown, listShownTrees, makeHeldTreeTest, renderTreeRows } from "./treeRows";
 import { type SharedRowProps } from "./ProjectSessions";
@@ -35,6 +36,8 @@ type SessionPanelProps = {
   project: string;
   // None for the project row.
   session?: Session;
+  // Whether it is the System project's row, which lists the helper runs.
+  system?: boolean;
   rowKey: string;
   // The project's project contexts, listed for the project row.
   projectContexts?: string[];
@@ -132,6 +135,7 @@ export function SessionPanel(props: SessionPanelProps) {
           headRef={agentsHead}
           {...agentRow}
         />
+        {props.system && <SystemRunsGroup project={project} open={open} rowKey={rowKey} view={view} onView={onView} />}
         {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}
         <ImportantFilesGroup
           project={project}

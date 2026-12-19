@@ -53,11 +53,13 @@ fn ask(app: &AppHandle, token: &str, thread: &SlackThread, messages: &[SlackMess
     let about = if thread.direct { String::new() } else { channel::about(token, &thread.channel) };
     let ids: Vec<&str> = projects.iter().map(|p| p.id.as_str()).collect();
     let folders = readable_folders(&listed);
+    let title = format!("Slack: {}", thread.channel_name.trim_start_matches('#'));
     let run = |messages: &[SlackMessage], mention_only| {
         let (attached, images) = shown(app, messages);
         let conversation = Conversation { thread, about: &about, messages, mention_only, attached: &attached };
         let prompt = message(&listed, &conversation);
-        locked::run(app, personas::SLACK_TRIAGER, &schema(), &prompt, &images, &folders).map(|v| answer(&v, &ids, thread, mention_only))
+        let ask = locked::Ask { message: &prompt, images: &images, folders: &folders };
+        locked::run(app, personas::SLACK_TRIAGER, &title, &schema(), ask).map(|v| answer(&v, &ids, thread, mention_only))
     };
     if let Some(mentions) = mentions_alone(messages) {
         let first = run(&mentions, true)?;

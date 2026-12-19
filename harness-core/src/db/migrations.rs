@@ -433,7 +433,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // before keep none.
     "ALTER TABLE slack_messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
     // A project kept out of every list the user picks a project from (db/projects.rs `visible_projects`): the one
-    // Slack project every Slack thread's Claude starts in (`slack_project`). 0 for every project made before.
+    // Slack project every Slack thread's Claude starts in (now `system_project`). 0 for every project made before.
     "ALTER TABLE projects ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;",
     // The proxy now records only a conversation's first Messages request (one message). The rows before held every
     // turn and do not say how many messages each had, so their first messages cannot be picked out: drop them all.
@@ -448,4 +448,14 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // on stacked pull requests. Unlike `group_id` and `parent_id` (spawned by), it is set by the triager or the user,
     // and cleared when the item is edited, fails alone, or its lead fails or leaves the queue. NULL for every item before.
     "ALTER TABLE queue_items ADD COLUMN lead_id INTEGER;",
+    // The hidden Slack project becomes System (db/hidden_projects.rs `system_project`), where every helper agent runs,
+    // so the Slack conversations it holds carry over. A conversation's `role` says which helper it is (`slack`,
+    // `feature-request`), NULL for the user's own; Slack conversations started before get `slack`. Each one-shot run
+    // of the triager, judge, context mapper and Slack triager is a row of `system_runs` (db/system_runs.rs): its
+    // role, a title, the Claude Code session whose transcript it left, and its end and error once it ends.
+    "UPDATE projects SET name = 'System' WHERE hidden = 1 AND name = 'Slack';
+    ALTER TABLE queue_items ADD COLUMN role TEXT;
+    UPDATE queue_items SET role = 'slack' WHERE id IN (SELECT agent_item FROM slack_threads WHERE agent_item IS NOT NULL);
+    CREATE TABLE system_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, title TEXT NOT NULL,
+        session_id TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, error TEXT);",
 ];

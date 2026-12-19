@@ -8,18 +8,41 @@ pub(super) const CONVERSATION_PERSONA: &str = "chat";
 /// Conversations still in their first seconds, which `step` leaves alone while `watch_start` may move them to another model.
 pub(super) static STARTING_TALKS: LazyLock<Mutex<std::collections::HashSet<i64>>> = LazyLock::new(Mutex::default);
 
+/// The persona a conversation saved with persona `saved` runs as: the feature requester stays one, any other runs as
+/// CONVERSATION_PERSONA.
+pub(super) fn conversation_persona(saved: Option<&str>) -> &'static str {
+    if saved == Some(personas::FEATURE_REQUESTER) { personas::FEATURE_REQUESTER } else { CONVERSATION_PERSONA }
+}
+
 /// Starts a conversation in project `project` whose first message is `text` with `images`: a row in state `talking`
 /// and a `claude` in its own tmux session, outside the queue and its limit, as CONVERSATION_PERSONA; `persona` may
 /// name it, or `researcher` or `actor` (the two it replaced), or be empty or None. Returns the row.
 pub fn start_conversation(app: &AppHandle, project: &str, text: &str, images: &[String], model: Option<&str>, persona: Option<&str>) -> Result<QueueItem, String> {
-    let persona = match persona.unwrap_or("") {
-        "" | CONVERSATION_PERSONA | "researcher" | "actor" => CONVERSATION_PERSONA,
-        other => return Err(format!("A conversation cannot run as {other}.")),
-    };
+    if !matches!(persona.unwrap_or(""), "" | CONVERSATION_PERSONA | "researcher" | "actor") {
+        return Err(format!("A conversation cannot run as {}.", persona.unwrap_or("")));
+    }
     let m = match model {
         None => 0,
         Some(name) => tmux::MODELS.iter().position(|x| *x == name).ok_or_else(|| format!("There is no model called {name}."))?,
     };
+    begin(app, project, text, images, m, CONVERSATION_PERSONA)
+}
+
+/// What a feature-request conversation is told first; the feature requester's persona does the interviewing.
+const FEATURE_REQUEST_OPENER: &str = "I want to ask for a feature in Harness.";
+
+/// Starts a conversation in the System project as the feature requester, named and marked as a feature request.
+pub fn start_feature_request(app: &AppHandle) -> Result<QueueItem, String> {
+    let db = app.state::<Db>();
+    let system = with_db(&db, db::system_project)?;
+    let item = begin(app, &system.id, FEATURE_REQUEST_OPENER, &[], 0, personas::FEATURE_REQUESTER)?;
+    with_db(&db, |c| db::set_item_role(c, item.id, db::ROLE_FEATURE_REQUEST))?;
+    with_db(&db, |c| db::rename_queue_item(c, item.id, "Feature request"))?;
+    with_db(&db, |c| db::queue_item(c, item.id))
+}
+
+/// `start_conversation` once its arguments are checked: the row, then its `claude` on tmux::MODELS[m] as `persona`.
+fn begin(app: &AppHandle, project: &str, text: &str, images: &[String], m: usize, persona: &str) -> Result<QueueItem, String> {
     let db = app.state::<Db>();
     let item = with_db(&db, |c| db::add_conversation(c, project, text, images, persona))?;
     with_db(&db, |c| db::add_event(c, item.id, "action", Some("add")))?;

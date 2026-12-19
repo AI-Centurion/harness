@@ -28,7 +28,7 @@ pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<String, String> {
     let projects = with_db(&db, |c| db::list_projects(c, true))?;
     let project = projects.iter().find(|p| p.id == item.project_id).ok_or("This project no longer exists.")?;
     let folder = main_folder(app, project)?;
-    let persona = if item.kind.as_deref() == Some("conversation") { Some(CONVERSATION_PERSONA) } else { item.persona.as_deref() };
+    let persona = if item.kind.as_deref() == Some("conversation") { Some(conversation_persona(item.persona.as_deref())) } else { item.persona.as_deref() };
     Ok(prompt_sections(&home(app)?, &data_dir(app)?, id, persona, &folder, item.worker_session_id.as_deref()))
 }
 

@@ -3,6 +3,7 @@
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { SLACK_CLAUDE_LOG } from "./slack";
+import { SYSTEM, SYSTEM_ITEMS, SYSTEM_LOGS } from "./system";
 import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
 
@@ -66,6 +67,7 @@ const projects: Project[] = [
     account_kind: "deepseek",
   }),
   makeProject("old", "Old experiments", { archived: true }),
+  SYSTEM,
 ];
 
 let id = 100;
@@ -119,6 +121,7 @@ items.push(
   item({ state: "queued", name: "shortcut-help", description: "List the queue's keyboard shortcuts in Help", size: "small", lead_id: shortcuts }),
   item({ state: "triaging", text: "Let j and k move between queue items", description: null, category: null, size: null, model: null, lead_id: shortcuts }),
 );
+items.push(...SYSTEM_ITEMS);
 
 const prs: Record<string, PullRequest[]> = {
   [HARNESS]: [
@@ -171,7 +174,7 @@ const sessions: Session[] = [
 ];
 
 const closedPerHour = [0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 4, ...Array<number>(12).fill(0)];
-const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog, "sid-invoice-rounding": SLACK_CLAUDE_LOG };
+const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog, "sid-invoice-rounding": SLACK_CLAUDE_LOG, "sid-slack-launch": SLACK_CLAUDE_LOG, ...SYSTEM_LOGS };
 
 const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS), closedPerHour };
 const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME), closedPerHour: Array<number>(24).fill(0) };
