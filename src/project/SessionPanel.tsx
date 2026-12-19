@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { baseName, coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
 import { BranchIcon, TreeIcon } from "../icons";
 import { Group } from "./Group";
@@ -58,8 +58,6 @@ type SessionPanelProps = {
   onView: (v: View) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   prHere: SharedRowProps["prHere"];
-  // The project's session rows, which the WORK mockup lists as conversations.
-  sessionRows?: ReactNode[];
 };
 
 export function SessionPanel(props: SessionPanelProps) {
@@ -126,7 +124,6 @@ export function SessionPanel(props: SessionPanelProps) {
             polls={polls}
             relevant={relevant}
             commented={commented}
-            sessions={props.sessionRows}
             agentRow={agentRow}
           />
         ) : (

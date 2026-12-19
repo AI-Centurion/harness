@@ -2,15 +2,13 @@ import { focusMessageBox, phoneLayout, prVisibility, type Row, showsDependabot, 
 import { SessionPanel } from "./SessionPanel";
 import { SessionLine } from "./SessionLine";
 import { type SharedRowProps } from "./ProjectSessions";
-import { RemoveButton } from "./RemoveButton";
 
 // Whether `view` shows row `key` itself, not one of its pull requests, files or artifacts.
 const showsRow = (view: View | null, key: string) =>
   view?.session === key && view.pr === undefined && view.file === undefined && view.artifact === undefined;
 
 // A session or folder row under a project: its line, and under it the session's panel while it is open.
-// `removable` gives the line a trash button, as in the WORK mockup.
-export function SessionRow({ row, open, onHide, removable, ...shared }: SharedRowProps & { row: Row; open: boolean; onHide: () => void; removable?: boolean }) {
+export function SessionRow({ row, open, onHide, ...shared }: SharedRowProps & { row: Row; open: boolean; onHide: () => void }) {
   const { project, view } = shared;
   const session = row.session;
   const selected = showsRow(view, row.key);
@@ -27,7 +25,6 @@ export function SessionRow({ row, open, onHide, removable, ...shared }: SharedRo
           shared.onView({ session: row.key });
           focusMessageBox();
         }}
-        remove={removable && <RemoveButton label="End this conversation" />}
       />
       {session && (
         <SessionPanel

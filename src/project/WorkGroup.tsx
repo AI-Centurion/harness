@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { useRef } from "react";
 import { type View, type Worker } from "../util";
 import { QueueIcon } from "../icons";
 import { Group } from "./Group";
@@ -13,9 +13,7 @@ import { type ShownPrs } from "./useShownPrs";
 import { PrAgents } from "./PrAgents";
 import { type AgentRowProps, AgentWithTree } from "./AgentWithTree";
 import { pickAgentsDot } from "./AgentsGroup";
-import { RemoveButton } from "./RemoveButton";
-import { listLooseTrees, placeWork } from "./workRows";
-import { treeLabel } from "./trees";
+import { placeWork } from "./workRows";
 
 type WorkGroupProps = {
   project: string;
@@ -32,25 +30,23 @@ type WorkGroupProps = {
   polls: PullRequestPolls;
   relevant: (p: FolderPr) => boolean;
   commented: Record<string, number[] | string>;
-  // The project's session rows, listed after its conversations.
-  sessions?: ReactNode[];
   agentRow: Omit<AgentRowProps, "holdsTree">;
 };
 
 // The WORK group mockup (workMockup.ts): pull requests, each with its agents and their trees under it; then the
-// workers with no pull request, the trees no agent holds, and the conversations. Every row has a trash button.
-export function WorkGroup({ project, shown, polls, running, repoList, sessions = [], agentRow, ...props }: WorkGroupProps) {
+// workers with no pull request, and the conversations. A tree shows only under the agent that holds it. Every row has a
+// trash button.
+export function WorkGroup({ project, shown, polls, running, repoList, agentRow, ...props }: WorkGroupProps) {
   const { arranged, loaded, grouping } = shown;
   const head = useRef<HTMLElement>(null);
   const { under, loose, talks } = placeWork(running, loaded ? (arranged.visible?.map((r) => r.pr) ?? []) : [], repoList);
-  const looseTrees = listLooseTrees(repoList, props.workers, running);
   // Every tree an agent holds shows under it.
   const row = {
     ...agentRow,
     holdsTree: (path: string | null) => !!path,
-    removable: true,
+    inWork: true,
   };
-  const count = (arranged.count ?? 0) + running.length + looseTrees.length + sessions.length;
+  const count = (arranged.count ?? 0) + running.length;
   return (
     <Group
       project={project}
@@ -86,17 +82,9 @@ export function WorkGroup({ project, shown, polls, running, repoList, sessions =
           {loose.map((w) => (
             <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />
           ))}
-          {looseTrees.flatMap((t) => [
-            <li key={t.path} className="item tree" title={t.path}>
-              {agentRow.trees.expandLabel(t.path, treeLabel(t))}
-              <RemoveButton label={`Remove ${treeLabel(t)}`} />
-            </li>,
-            agentRow.trees.fileTree(t.path),
-          ])}
           {talks.map((w) => (
             <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />
           ))}
-          {sessions}
         </ul>
       </div>
     </Group>

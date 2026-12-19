@@ -1,5 +1,5 @@
 /* The WORK group mockup (src/project/WorkGroup.tsx). A pull request row's trash button sits at the row's right edge,
-   over the end of the row's button, which leaves room for it; a session row's sits after its line. */
+   over the end of the row's button, which leaves room for it. */
 li.removable {
   position: relative;
 }
@@ -16,15 +16,8 @@ li.removable > .remove {
   color: var(--muted);
 }
 
-li.removable > .remove .icon,
-.row-line > .remove .icon {
+li.removable > .remove .icon {
   padding: 0;
-}
-
-.row-line > .remove {
-  flex: none;
-  padding: 0 19px 0 4px;
-  color: var(--muted);
 }
 
 /* Every trash button in WORK sits at the row's right edge, so they line up down the group. */
@@ -37,11 +30,17 @@ li.removable > .remove .icon,
   padding-right: 15px;
 }
 
-/* A tree under its agent starts where the agent's name does, past its number and marks. */
+/* A tree under its agent: its icon leads, and its name starts where the agent's name does, past its number and marks
+   (the icon's 12px and the row's 6px gap in from the padding). */
 .work .item.nested-tree {
-  padding-left: 66px;
+  padding-left: 48px;
 }
 
 .work .pr-agents .item.nested-tree {
-  padding-left: calc(80px + var(--depth) * 14px);
+  padding-left: calc(62px + var(--depth) * 14px);
+}
+
+.work .item.nested-tree > .icon:first-child {
+  margin-left: 0;
+  padding-left: 0;
 }

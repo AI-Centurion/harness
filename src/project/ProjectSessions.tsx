@@ -2,7 +2,6 @@ import { prVisibility, type Project, type PullRequest, type Row, showsDependabot
 import { type RenameWorker } from "./WorkerRow";
 import { SessionPanel } from "./SessionPanel";
 import { SessionRow } from "./SessionRow";
-import { workMockup } from "./workMockup";
 
 export type SharedRowProps = {
   project: Project;
@@ -50,24 +49,12 @@ export function ProjectSessions({
   onRemoveProjectContext: (path: string) => void;
 }) {
   const { project, view } = shared;
-  const sessionRow = (r: Row) => (
-    <SessionRow
-      key={r.key}
-      row={r}
-      open={!!r.session && open && view?.session === r.key && hidden !== view}
-      onHide={() => onHide(view)}
-      removable={workMockup}
-      {...shared}
-    />
-  );
-  // The WORK mockup lists the session rows in the project's WORK group, not after its panel.
-  const inWork = workMockup && rows.some((r) => r.project);
   return (
     <div className="slide" data-open={open} inert={!open}>
       <ul className="sessions">
         {rows.map((r) =>
           // The project's own row has no line of its own: its lists sit under the project's name, open while it is.
-          inWork && !r.project ? null : r.project ? (
+          r.project ? (
             <li key={r.key}>
               <SessionPanel
                 project={project.id}
@@ -94,11 +81,16 @@ export function ProjectSessions({
                 onWorker={onWorker}
                 onEndWorker={onEndWorker}
                 onRenameWorker={onRenameWorker}
-                sessionRows={inWork ? rows.filter((s) => !s.project).map(sessionRow) : undefined}
               />
             </li>
           ) : (
-            sessionRow(r)
+            <SessionRow
+              key={r.key}
+              row={r}
+              open={!!r.session && open && view?.session === r.key && hidden !== view}
+              onHide={() => onHide(view)}
+              {...shared}
+            />
           ),
         )}
       </ul>

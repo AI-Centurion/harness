@@ -44,8 +44,6 @@ const API = "/Users/me/workspace/billing-api";
 const projects: Project[] = [
   makeProject("harness", "Harness", {
     project_contexts: [{ path: HARNESS, tmux_session: null }],
-    // A Claude Code session started outside the queue, listed under the project as a conversation.
-    session_ids: ["bridge-notes"],
     automatic: true,
     production: true,
     queue: 4,
@@ -171,7 +169,6 @@ const trees: Record<string, Repo["worktrees"]> = {
 };
 
 const sessions: Session[] = [
-  makeSession("bridge-notes", { name: "release-notes", cwd: HARNESS }),
   makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
 ];
 

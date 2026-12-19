@@ -1,4 +1,3 @@
-import { type ReactNode } from "react";
 import { baseName, type Row } from "../util";
 import { CopyAddressButton } from "./CopyAddressButton";
 import { AgentLine } from "./AgentLine";
@@ -24,15 +23,12 @@ export function SessionLine({
   open,
   unread,
   onSelect,
-  remove,
 }: {
   row: Row;
   selected: boolean;
   open: boolean;
   unread: Set<string>;
   onSelect: () => void;
-  // A button after the line, such as the WORK mockup's trash.
-  remove?: ReactNode;
 }) {
   const session = row.session;
   return (
@@ -48,7 +44,6 @@ export function SessionLine({
         onSelect={onSelect}
       />
       {row.old && <CopyAddressButton path={row.old.path} />}
-      {remove}
     </div>
   );
 }
