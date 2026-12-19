@@ -1,8 +1,12 @@
 import { TrashIcon } from "../icons";
 
-// A row's trash button in the WORK mockup. It does nothing yet: no command closes a pull request, removes a working
-// tree or ends a session.
+// No command closes a pull request, removes a working tree or ends a session from here yet, so only the mocked back
+// end shows the button.
+const shown = location.pathname.endsWith("/mock.html");
+
+// A row's trash button in the Work group.
 export function RemoveButton({ label }: { label: string }) {
+  if (!shown) return null;
   return (
     <button className="remove" aria-label={label} title={label}>
       <TrashIcon />

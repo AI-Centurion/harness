@@ -267,6 +267,7 @@ fn main() {
             commands::settings::set_project_automatic,
             commands::settings::set_automatic,
             commands::settings::set_trim_prompts,
+            commands::settings::set_work_view,
             commands::settings::set_project_dependabot_prs,
             commands::settings::set_project_pr_visibility,
             commands::projects::set_project_production,

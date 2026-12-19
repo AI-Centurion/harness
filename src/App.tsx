@@ -14,6 +14,7 @@ import { useSessions } from "./app/useSessions";
 import { useProjectDrag } from "./app/useProjectDrag";
 import { useWaiting } from "./app/useWaiting";
 import { setChimesOn } from "./app/useChimes";
+import { setWorkView } from "./project/workView";
 import { type Swept, usePrSweep } from "./app/usePrSweep";
 import { useChatSwitch } from "./app/useChatSwitch";
 import { useNotificationTargets } from "./app/useNotificationTargets";
@@ -210,6 +211,7 @@ export default function App() {
     invoke<Settings>("get_settings").then((s) => {
       applySettings(s);
       setChimesOn(s.chimes);
+      setWorkView(s.work_view);
     }, () => {});
     // The per-project ids of the "Only Relevant PRs" menu switch an older version kept.
     try {

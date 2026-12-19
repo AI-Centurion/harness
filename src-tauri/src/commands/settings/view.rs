@@ -43,6 +43,9 @@ pub(crate) struct Settings {
     pub(super) automatic: bool,
     /// The Trim prompts switch (proxy.rs), saved by `set_trim_prompts`, not `save_settings`.
     pub(super) trim_prompts: bool,
+    /// Whether the sidebar shows the Work group in place of Pull requests, Agents and Working trees, saved by
+    /// `set_work_view`, not `save_settings`.
+    pub(super) work_view: bool,
     pub(super) default_rules: &'static str,
     pub(super) production_rules: &'static str,
     pub(super) personas: personas::Store,
@@ -57,6 +60,9 @@ pub(super) const FREE_DISK_GB: &str = "free_disk_gb";
 pub(super) const CHIMES: &str = "chimes";
 /// The setting key of the Show system project switch; off unless saved as "true".
 pub(super) const SHOW_SYSTEM_PROJECT: &str = "show_system_project";
+
+/// The setting key of the Work group switch; off unless saved as "true".
+pub(super) const WORK_VIEW: &str = "work_view";
 
 /// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
 pub(super) const PERMISSION_MODE: &str = "permission_mode";
