@@ -8,6 +8,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 mod projects;
+mod hidden_projects;
 mod migrations;
 mod project_keys;
 mod contexts;
@@ -44,6 +45,7 @@ mod slack;
 mod slack_messages;
 mod agent_prs;
 pub use projects::*;
+pub use hidden_projects::*;
 pub use slack::*;
 pub use slack_messages::*;
 use migrations::*;

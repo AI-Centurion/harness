@@ -9,6 +9,8 @@ pub struct Project {
     pub archived: bool,
     pub created_at: String,
     pub updated_at: String,
+    /// Left out of `visible_projects`, so of every list the user picks a project from; only `slack_project` is.
+    pub hidden: bool,
     /// Remote Control sessions this project is linked to.
     pub session_ids: Vec<String>,
     /// Its project contexts: the repositories and folders added to it, in the order they were added.
@@ -65,7 +67,7 @@ pub struct Folder {
 
 pub const MAX_NAME_CHARS: usize = 80;
 
-pub(super) const COLUMNS: &str = "id, name, archived, created_at, updated_at";
+pub(super) const COLUMNS: &str = "id, name, archived, created_at, updated_at, hidden";
 
 /// Trims `name` and checks it is 1 to 80 characters (not bytes).
 pub fn validate_name(name: &str) -> Result<&str, String> {

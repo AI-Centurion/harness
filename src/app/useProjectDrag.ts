@@ -64,7 +64,7 @@ export function useProjectDrag({ projects, active, loads, setProjects, setLoadEr
     loads.current++; // a list_projects answer already on its way holds the old order: ignore it
     setProjects((ps) => [
       ...ids.map((id) => ({ ...ps.find((p) => p.id === id)!, below_line: below.includes(id) })),
-      ...ps.filter((p) => p.archived),
+      ...ps.filter((p) => p.archived || p.hidden),
     ]);
     invoke("reorder_projects", { ids, below }).catch((e) => setLoadError(String(e))).finally(() => load());
     endDrag();
