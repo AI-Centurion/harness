@@ -444,4 +444,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // conversation (src-tauri/src/slack/poll.rs `follows_conversation`).
     "UPDATE slack_threads SET reply_to = 'channel' WHERE direct = 1 AND NOT (ended_at IS NULL AND EXISTS
         (SELECT 1 FROM slack_threads o WHERE o.channel = slack_threads.channel AND o.direct = 1 AND o.ended_at IS NULL AND o.id < slack_threads.id));",
+    // The ticket a queue item is nested under (db/bundles.rs): one worker does the lead and its nested tickets together,
+    // on stacked pull requests. Unlike `group_id` and `parent_id` (spawned by), it is set by the triager or the user,
+    // and cleared when the item is edited, fails alone, or its lead fails or leaves the queue. NULL for every item before.
+    "ALTER TABLE queue_items ADD COLUMN lead_id INTEGER;",
 ];

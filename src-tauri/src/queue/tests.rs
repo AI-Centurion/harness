@@ -83,6 +83,7 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
         parent_id: None,
         spawn_type: None,
         spawn_kind: None,
+        lead_id: None,
         agent_kind: None,
         agent_folder: None,
         name: None,
