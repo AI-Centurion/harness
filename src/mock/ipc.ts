@@ -10,6 +10,7 @@ import { sharedAnswers } from "./shared";
 import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
+import { systemAnswers } from "./system";
 import { fileAnswers } from "./files";
 
 type Args = Record<string, unknown>;
@@ -231,6 +232,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...qualityAnswers(),
     ...fileAnswers(),
     ...slackAnswers(s.name === "busy-queue"),
+    ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };
 }
