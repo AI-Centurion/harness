@@ -56,3 +56,29 @@ test("the mock answers nothing with no projects, and the same prompt sizes for a
   expect(one.map((d) => d.avg_prompt_bytes)).toEqual(all.map((d) => d.avg_prompt_bytes));
   expect(one.reduce((a, d) => a + d.prs, 0)).toBeLessThan(all.reduce((a, d) => a + d.prs, 0));
 });
+
+test("a failed answer shows its error, and the next answer for another project clears it", async () => {
+  backend({ global_metrics: (a) => (a.project ? { days: [], unread: [], importing: [] } : Promise.reject("no database")) });
+  render(<GlobalMetricsPane projects={projects} onClose={() => {}} />);
+  expect((await screen.findByRole("alert")).textContent).toBe("no database");
+  fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "p2" } });
+  expect(await screen.findAllByText("None recorded.")).toHaveLength(4);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("an answer or failure for the project picked before arrives too late to change the pane", async () => {
+  const late: { answer: (v: unknown) => void; fail: (e: unknown) => void }[] = [];
+  const held = () => new Promise((answer, fail) => late.push({ answer, fail }));
+  backend({ global_metrics: (a) => (a.project === "p2" ? { days: [], unread: [], importing: [] } : held()) });
+  render(<GlobalMetricsPane projects={projects} onClose={() => {}} />);
+  const select = screen.getByRole("combobox", { name: "Project" });
+  fireEvent.change(select, { target: { value: "p1" } });
+  fireEvent.change(select, { target: { value: "p2" } });
+  expect(await screen.findAllByText("None recorded.")).toHaveLength(4);
+  await act(async () => {
+    late[0].answer(globalMetrics(busy, null));
+    late[1].fail("too late");
+  });
+  expect(screen.getAllByText("None recorded.")).toHaveLength(4);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
