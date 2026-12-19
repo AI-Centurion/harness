@@ -27,3 +27,13 @@ fn a_project_row_reads_as_not_automatic_and_above_the_line_before_its_settings_a
     let row = conn.query_row(&format!("SELECT {COLUMNS} FROM projects WHERE id = ?1"), [&id], to_project).unwrap();
     assert_eq!((row.hidden, row.automatic, row.below_line), (false, false, false));
 }
+
+#[test]
+fn a_conversation_has_no_role_until_one_is_set() {
+    let conn = open(":memory:").unwrap();
+    let system = system_project(&conn).unwrap();
+    let item = add_conversation(&conn, &system.id, "hi", &[], "chat").unwrap();
+    assert_eq!(item.role, None);
+    set_item_role(&conn, item.id, ROLE_FEATURE_REQUEST).unwrap();
+    assert_eq!(queue_item(&conn, item.id).unwrap().role.as_deref(), Some(ROLE_FEATURE_REQUEST));
+}
