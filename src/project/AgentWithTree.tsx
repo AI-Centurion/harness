@@ -12,6 +12,8 @@ export type AgentRowProps = {
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
   onRenameWorker?: RenameWorker;
+  // The branch a conversation works on, shown as its name.
+  branchOf?: (w: Worker) => string | undefined;
   holdsTree: (path: string | null) => boolean;
   trees: FileTrees;
   // In the Work group the tree's row has the tree icon and a trash button.
@@ -19,10 +21,10 @@ export type AgentRowProps = {
 };
 
 // An agent's row, then the working tree it holds while Working trees is collapsed.
-export function AgentWithTree({ w, unread, openWorker, onWorker, onEndWorker, onRenameWorker, holdsTree, trees, inWork }: AgentRowProps & { w: Worker }) {
+export function AgentWithTree({ w, unread, openWorker, onWorker, onEndWorker, onRenameWorker, branchOf, holdsTree, trees, inWork }: AgentRowProps & { w: Worker }) {
   return (
     <>
-      <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} onRenameWorker={onRenameWorker} />
+      <WorkerRow w={w} unread={unread.has(unreadKey.worker(w.id))} selected={openWorker === w.id} onWorker={onWorker} onEndWorker={onEndWorker} onRenameWorker={onRenameWorker} branch={branchOf?.(w)} />
       {holdsTree(w.worktree) && [
         <li key="tree" className="item tree nested-tree" title={w.worktree!} style={{ viewTransitionName: moveName(w.worktree!) }}>
           {inWork && <TreeIcon />}

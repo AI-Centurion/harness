@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { worker, pr } from "./SessionPanel.helpers";
-import { findAgentPr, placeAgents } from "./agentPrs";
+import { findAgentBranch, findAgentPr, placeAgents } from "./agentPrs";
 
 const at = (cwd: string, n: number, over = {}) => ({ ...pr(n, over), cwd });
 const prs = [at("/a", 1, { url: "https://github.com/o/a/pull/1" }), at("/a", 2), at("/b", 2)];
@@ -15,6 +15,13 @@ test("a conversation goes by the branch of its tree in that tree's repository, e
   expect(findAgentPr(worker(1, { state: "talking", pr_number: 1, pr_folder: "/a", worktree: "/b-wt" }), prs, repos)).toBe(prs[2]);
   expect(findAgentPr(worker(1, { state: "talking", branch: "b1" }), prs, repos)).toBe(prs[0]);
   expect(findAgentPr(worker(1, { state: "talking" }), prs, repos)).toBeUndefined();
+});
+
+test("a conversation's branch is its pull request's, else its tree's; a queue worker has none", () => {
+  expect(findAgentBranch(worker(1, { state: "talking", worktree: "/b-wt" }), prs, repos)).toBe("b2");
+  expect(findAgentBranch(worker(1, { state: "talking", worktree: "/b-wt" }), [], repos)).toBe("b2");
+  expect(findAgentBranch(worker(1, { state: "talking" }), prs, repos)).toBeUndefined();
+  expect(findAgentBranch(worker(1, { pr_number: 2, pr_folder: "/b", worktree: "/b-wt" }), prs, repos)).toBeUndefined();
 });
 
 test("agents that wait, finish or have no listed pull request are left, in order", () => {
