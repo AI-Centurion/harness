@@ -4,6 +4,7 @@ import { type ReactNode, type Ref } from "react";
 // and tokens sit after its name on the top row.
 export function AgentLine({
   name,
+  title,
   working,
   fable,
   intent,
@@ -20,6 +21,8 @@ export function AgentLine({
   lineRef,
 }: {
   name: string;
+  // Shown on hover, for when the name is not the full label.
+  title?: string;
   working: boolean;
   // What it is doing, in a few words; shown only while it works.
   intent?: string;
@@ -63,7 +66,7 @@ export function AgentLine({
       ))}
       <span className="label">
         <span className="top">
-          <span className="who">{name}</span>
+          <span className="who" title={title}>{name}</span>
         </span>
         {/* An idle agent's intent is stale, so the grey line shows only while it works. */}
         {intent && working && (

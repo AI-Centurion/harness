@@ -85,7 +85,7 @@ test("collapsed Agents puts each agent and its held tree under its pull request'
   expect(underPr("#1 b1")!.textContent).toContain("Worker 1");
   expect(document.querySelector(".pr-status")).toBeNull();
   const second = underPr("#2 b2")!;
-  expect(second.textContent).toContain("Worker 2");
+  expect(second.textContent).toContain("b2"); // a conversation on a pull request shows its branch
   expect(second.querySelector(".nested-tree")!.getAttribute("title")).toBe(chatTree);
   expect(underPr("#3 b3")).toBeNull();
   expect(screen.queryByText("Worker 3")).toBeNull();

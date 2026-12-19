@@ -22,11 +22,13 @@ type WorkerRowProps = {
   onWorker?: (id: number) => void;
   onEndWorker?: (w: Worker) => void;
   onRenameWorker?: RenameWorker;
+  // The branch a conversation works on; it names the row in place of the label.
+  branch?: string;
 };
 
 // A queue worker, from Harness's own record of each item's pane and transcript. Double-clicking a conversation's row
 // renames it in place, as double-clicking a project's name does.
-export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker }: WorkerRowProps) {
+export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRenameWorker, branch }: WorkerRowProps) {
   const [renaming, setRenaming] = useState(false);
   const renameFocus = useRefocus();
 
@@ -55,7 +57,8 @@ export function WorkerRow({ w, unread, selected, onWorker, onEndWorker, onRename
   return (
     <li className="agent-row">
       <AgentLine
-        name={w.label}
+        name={w.state === "talking" ? (branch ?? w.label) : w.label}
+        title={w.label}
         intent={agentStep(w) ?? undefined}
         working={w.agent_working}
         kind={w.role ? <RoleIcon role={w.role} /> : w.state === "talking" ? <ConversationIcon name={w.agent_name} /> : <AgentIcon label="Worker" number={w.agent_number ?? undefined} name={w.agent_name} />}
