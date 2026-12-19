@@ -5,8 +5,9 @@ use super::*;
 /// Items that hold lower projects back until they leave the queue: any state but a conversation or an item it proposed
 /// that the user has not added yet. Overnight items do not, so that a running one does not stop the next one at night.
 pub(super) fn holds(i: &QueueItem) -> bool {
-    // A `merged` clean-up saved before Harness cleaned up after merges itself never starts, so it holds nothing.
-    !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged")
+    // A `merged` clean-up saved before Harness cleaned up after merges itself never starts, so it holds nothing. A
+    // nested ticket holds nothing of its own: its lead holds for the bundle.
+    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !i.overnight && i.kind.as_deref() != Some("merged")
 }
 
 /// The local hours, from `NIGHT_START` up to `NIGHT_END`, in which an overnight item may start.
@@ -26,7 +27,8 @@ pub(super) fn night() -> bool {
 /// the next, and so on down the list. An item starts only while fewer than `total` items of all projects work and fewer
 /// than `limit` of its project's own (its Work in Progress Limit) do. Within each project, the items are walked in the
 /// user's order and every free place is used: a queued item starts when it is not paused and changes no part of a file
-/// that a running item or one started in this pass does; one that cannot is passed over. A draft (`triaging`) or held
+/// that a running item or one started in this pass does; one that cannot is passed over. A bundle (db/bundles.rs) is one
+/// item, its lead: the tickets nested under it take no place, and it waits while one of them is still being triaged. A draft (`triaging`) or held
 /// (`hold`) item stops every item of its project below it; others, paused ones included, do not. An overnight item takes
 /// no place in the order until it runs: when `night` is true and no project has an item that holds, the first overnight
 /// queued item (project order, then queue order) starts instead. Also returns the first project with an item that
@@ -41,8 +43,9 @@ pub fn to_start(
     night: bool,
     files: &dyn Fn(i64) -> Vec<String>,
 ) -> (Vec<i64>, Option<(String, usize)>) {
-    let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
-    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files);
+    let busy: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working" && i.lead_id.is_none()).collect();
+    let triaging_nested = |i: &QueueItem| items.iter().any(|n| n.lead_id == Some(i.id) && n.state == "triaging");
+    let can_start = |i: &QueueItem, picked: &[&QueueItem]| starts_beside(i, &busy, picked, limit(&i.project_id), total, files) && !triaging_nested(i);
     let Some(first) = projects.iter().find(|p| holding_count(items, p) > 0) else {
         return (pick_overnight_item(projects, items, night, &can_start), None);
     };
@@ -62,7 +65,7 @@ pub(super) fn holding_count(items: &[QueueItem], project: &str) -> usize {
 /// and fewer than `limit` of its own project's.
 pub(super) fn starts_beside(i: &QueueItem, busy: &[&QueueItem], picked: &[&QueueItem], limit: usize, total: usize, files: &dyn Fn(i64) -> Vec<String>) -> bool {
     let own = busy.iter().chain(picked).filter(|b| b.project_id == i.project_id).count();
-    i.state == "queued" && !i.paused && busy.len() + picked.len() < total && own < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
+    i.state == "queued" && i.lead_id.is_none() && !i.paused && busy.len() + picked.len() < total && own < limit && !busy.iter().chain(picked).any(|b| same_part(&files(i.id), &files(b.id)))
         // A clean-up item saved before Harness cleaned up after merges itself never starts.
         && i.kind.as_deref() != Some("merged")
 }
@@ -73,14 +76,15 @@ pub(super) fn pick_overnight_item(projects: &[String], items: &[QueueItem], nigh
     if !night {
         return Vec::new();
     }
-    let next = projects.iter().find_map(|p| items.iter().find(|i| &i.project_id == p && i.overnight && i.state == "queued"));
+    let next = projects.iter().find_map(|p| items.iter().find(|i| &i.project_id == p && i.overnight && i.state == "queued" && i.lead_id.is_none()));
     next.filter(|i| can_start(i, &[])).map(|i| i.id).into_iter().collect()
 }
 
 /// Whether item `i` takes a place in a project's order. A conversation, an item it proposed that the user has not added
-/// yet, an item waiting for the user's answers, and an overnight item not yet running take none.
+/// yet, an item waiting for the user's answers, an overnight item not yet running, and a nested ticket, whose lead takes
+/// the bundle's place, take none.
 pub(super) fn takes_place(i: &QueueItem) -> bool {
-    !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !(i.overnight && i.state != "working")
+    i.lead_id.is_none() && !matches!(i.state.as_str(), "talking" | "proposed" | "clarify") && !(i.overnight && i.state != "working")
 }
 
 /// Walks one project's `items` in order, adding to `picked` each that `can_start`, until a draft (`triaging`) or held

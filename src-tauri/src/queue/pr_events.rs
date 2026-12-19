@@ -76,8 +76,10 @@ pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, liv
     let head = pr["headRefOid"].as_str().unwrap_or_default();
     let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
     let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
-    let pane = item.worker_pane.as_deref().unwrap_or_default();
     let db = app.state::<Db>();
+    // A nested ticket's failure goes to its bundle's worker while that runs.
+    let agent = with_db(&db, |c| Ok(agent_of(c, item.clone())))?;
+    let pane = agent.worker_pane.as_deref().unwrap_or_default();
     if live.contains(pane) {
         tmux::send_auto(pane, &[], &format!("{failure} Do not write the report again."))?;
         with_db(&db, |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;

@@ -42,11 +42,12 @@ pub(crate) fn full_limits_inputs(c: &rusqlite::Connection, project: &str) -> Res
 /// the agent work line) or it has no queued item that could start were there room. `trees_in_use` counts the pool's
 /// slots in use; it is asked only when an item waits.
 pub fn full_limits(items: &[QueueItem], project: &str, stopped: bool, allowed: &Allowed, trees_in_use: &dyn Fn() -> Result<usize, String>) -> Result<FullLimits, String> {
-    let waits = |i: &QueueItem| i.project_id == project && i.state == "queued" && !i.paused && !i.overnight && i.kind.as_deref() != Some("merged");
+    let waits = |i: &QueueItem| i.project_id == project && i.state == "queued" && i.lead_id.is_none() && !i.paused && !i.overnight && i.kind.as_deref() != Some("merged");
     if stopped || !items.iter().any(waits) {
         return Ok(FullLimits::default());
     }
-    let working: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working").collect();
+    // A bundle is one worker: the tickets nested under its lead take no place of their own.
+    let working: Vec<&QueueItem> = items.iter().filter(|i| i.state == "working" && i.lead_id.is_none()).collect();
     let own = working.iter().filter(|i| i.project_id == project).count();
     let full = |used: usize, allowed: usize| (used >= allowed).then_some((used, allowed));
     Ok(FullLimits { agents: full(working.len(), allowed.agents), wip: full(own, allowed.wip), trees: full(trees_in_use()?, allowed.trees) })

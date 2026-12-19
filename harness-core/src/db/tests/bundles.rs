@@ -74,7 +74,7 @@ fn a_nested_ticket_starts_with_its_lead_and_fails_alone() {
     assert_eq!((one.state.as_str(), one.lead_id), ("work_failed", None));
     requeue_nested(&conn, ids[2]).unwrap();
     let two = queue_item(&conn, ids[2]).unwrap();
-    assert_eq!((two.state.as_str(), two.branch, two.lead_id), ("queued", None, Some(ids[0])));
+    assert_eq!((two.state.as_str(), two.branch.as_deref(), two.lead_id), ("queued", Some("b2"), Some(ids[0])));
     start_nested(&conn, ids[2], "b2").unwrap();
     unnest_bundle(&conn, ids[0]).unwrap();
     let two = queue_item(&conn, ids[2]).unwrap();

@@ -90,10 +90,10 @@ pub fn start_nested(conn: &Connection, id: i64, branch: &str) -> Result<bool, St
     Ok(n > 0)
 }
 
-/// Nested ticket `id`, which its lead's worker had, waits in Todo again under the same lead, with no branch: the lead
-/// is queued to start again.
+/// Nested ticket `id`, which its lead's worker had, waits in Todo again under the same lead, keeping its branch for the
+/// next worker: the lead is queued to start again.
 pub fn requeue_nested(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute(&format!("UPDATE queue_items SET state = 'queued', branch = NULL, updated_at = {NOW} WHERE id = ?1 AND state = 'working'"), [id])
+    conn.execute(&format!("UPDATE queue_items SET state = 'queued', updated_at = {NOW} WHERE id = ?1 AND state = 'working'"), [id])
         .map(|_| ())
         .map_err(err)
 }
