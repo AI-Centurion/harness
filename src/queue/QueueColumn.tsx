@@ -21,8 +21,8 @@ function queueClass(archive: boolean, grid: boolean, fit: boolean, width: number
 }
 
 // The project's queue, at the right of the window, or a panel from the right on the phone. Queued, triaging and failed items move by
-// dragging within Next, or on the phone by Move to top and Move to bottom. Dragging
-// one to Working starts it as soon as a place is free. A selected (clicked) queued item does not start until a click
+// dragging within Todo, or on the phone by Move to top and Move to bottom. Dragging
+// one to In progress starts it as soon as a place is free. A selected (clicked) queued item does not start until a click
 // elsewhere lets it go.
 export function QueueColumn({
   project,
@@ -73,7 +73,7 @@ export function QueueColumn({
   paused: boolean;
   // How many items may be worked on at a time, and the "Agents in parallel" setting that bounds it.
   limit: [number, number] | null;
-  // The limits that keep this project's queued items from starting, each shown as a sad panda on Next's heading.
+  // The limits that keep this project's queued items from starting, each shown as a sad panda on Todo's heading.
   full: FullLimits | null;
   call: QueueCall;
   // The commands running on the items and the project, whose buttons are disabled meanwhile.
@@ -116,7 +116,7 @@ export function QueueColumn({
       <QueueNotices paused={paused} ahead={ahead} error={error} />
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
       <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
-      <DropSection to="next" label="Next" section={next} drag={drag} full={full} {...sectionProps} />
+      <DropSection to="next" label="Todo" section={next} drag={drag} full={full} {...sectionProps} />
       <NonEmptySection label="Clarify" dot="clarify" section={clarify} {...sectionProps} />
       <DropSection to="overnight" label="Overnight" section={overnight} drag={drag} {...sectionProps} />
       <section className="queue-section queue-archive">

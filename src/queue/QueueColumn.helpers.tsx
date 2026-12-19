@@ -112,7 +112,7 @@ export const box = (aside: HTMLElement, height: number) => {
   return () => top;
 };
 
-// The sad pandas on the Next heading, each as its mark and hover text.
+// The sad pandas on the Todo heading, each as its mark and hover text.
 export const pandas = () =>
   Array.from(section("next").querySelectorAll("h3 svg.sad-panda"), (s) => {
     expect(s.getAttribute("aria-label")).toBe(s.querySelector("title")!.textContent);

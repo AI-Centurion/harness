@@ -14,7 +14,7 @@ export const QUEUE_LABEL: Record<QueueItem["state"], string> = {
   queued: "Queued",
   hold: "Changing",
   failed: "Triage failed",
-  working: "Working",
+  working: "In progress",
   checks: "Checks running",
   review: "Waiting to merge",
   work_failed: "Work failed",

@@ -12,7 +12,7 @@ test("opening the archive folds the other sections under headings that close it"
   const folds = () => [...aside.querySelectorAll<HTMLElement>(".slide.queue-fold")].map((f) => [f.dataset.open, f.hasAttribute("inert")]);
   expect(folds()).toEqual([["true", false], ["false", true]]);
   expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("list_archived_queue", expect.anything());
-  expect(within(heading("Next")).queryByRole("button")).toBeNull();
+  expect(within(heading("Todo")).queryByRole("button")).toBeNull();
   fireEvent.click(archive);
   await settle();
   expect(archive.getAttribute("aria-expanded")).toBe("true");
@@ -20,7 +20,7 @@ test("opening the archive folds the other sections under headings that close it"
   expect(folds()).toEqual([["false", true], ["true", false]]);
   expect(screen.queryByRole("combobox", { name: /^Work in Progress Limit/ })).toBeNull();
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false, search: null, offset: 0, limit: 100, untilId: null });
-  fireEvent.click(btn("Next", heading("Next")));
+  fireEvent.click(btn("Todo", heading("Todo")));
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   expect(aside.className).toBe("queue");
   expect(folds()).toEqual([["true", false], ["false", true]]);

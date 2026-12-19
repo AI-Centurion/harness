@@ -3,7 +3,7 @@
 use super::*;
 
 /// The limits that are full while project `project` has an item waiting to start, each as (in use, allowed); None for
-/// one with room. The queue's Next heading shows a sad panda for each.
+/// one with room. The queue's Todo heading shows a sad panda for each.
 #[derive(serde::Serialize, Debug, Default, PartialEq)]
 pub struct FullLimits {
     /// Workers at work across all projects, against "Agents in parallel".

@@ -5,7 +5,7 @@ import { SectionHeading } from "./SectionHeading";
 import { HeadingPandas } from "./HeadingPandas";
 import { ItemList } from "./ItemList";
 
-// A section that takes a drop, Next or Overnight, and its rows; its heading has a sad panda for each limit in `full`,
+// A section that takes a drop, Todo or Overnight, and its rows; its heading has a sad panda for each limit in `full`,
 // and one while an item waits for memory.
 export function DropSection({ to, label, section, drag, archive, onClose, env, full = null }: { to: string; label: string; section: QueueItem[]; drag: QueueDrag | null; archive: boolean; onClose: () => void; env: RowContext; full?: FullLimits | null }) {
   const drop = drag?.to === to && drag.before === null;

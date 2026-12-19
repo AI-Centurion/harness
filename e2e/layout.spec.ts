@@ -155,7 +155,7 @@ test.describe("desktop", () => {
     await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBeCloseTo(heading.height, 0);
   });
 
-  test("busy-queue's section bars, Working's with its limit select, are all one height", async ({ page }) => {
+  test("busy-queue's section bars, In progress's with its limit select, are all one height", async ({ page }) => {
     await open(page, "busy-queue");
     await page.locator("#chat .chat-head h2 button").click();
     await expect(page.locator("#chat")).toHaveAttribute("data-open", "false");

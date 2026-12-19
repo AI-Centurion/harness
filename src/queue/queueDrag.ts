@@ -2,7 +2,7 @@ import { type PointerEvent } from "react";
 import { type QueueCall, type QueueItem } from "../util";
 import { type QueueDrag } from "./rowClasses";
 
-// A row of Next under the pointer puts the item before it; the rest of a section, at its bottom.
+// A row of Todo under the pointer puts the item before it; the rest of a section, at its bottom.
 function dropAt(x: number, y: number, id: number): QueueDrag {
   const el = document.elementFromPoint(x, y);
   const li = el?.closest<HTMLElement>("li.queue-item[data-to]");
@@ -50,8 +50,8 @@ export function pressedRow(e: PointerEvent) {
 // The drag starts once the pointer has gone 5 px from the press.
 const pastSlop = (e: PointerEvent, start: { x: number; y: number }) => Math.abs(e.clientX - start.x) >= 5 || Math.abs(e.clientY - start.y) >= 5;
 
-// What a drop does. A failed item has no brief to start: dropping it on Working does nothing. Dropping into Overnight
-// marks the item overnight; dropping it from there into Next unmarks it.
+// What a drop does. A failed item has no brief to start: dropping it on In progress does nothing. Dropping into Overnight
+// marks the item overnight; dropping it from there into Todo unmarks it.
 export function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
   const item = items.find((i) => i.id === drag.id);
   if (drag.to === "working") {
@@ -59,7 +59,7 @@ export function dropItem(drag: QueueDrag, items: QueueItem[], call: QueueCall) {
   } else if (drag.to) placeItem(drag, !!item?.overnight, call);
 }
 
-// A drop into Next or Overnight: marks or unmarks the item overnight as it changes section, then moves it. The move
+// A drop into Todo or Overnight: marks or unmarks the item overnight as it changes section, then moves it. The move
 // waits for the mark, since a second command on an item that has one running does nothing; it is not made if the
 // mark failed.
 async function placeItem(drag: QueueDrag, wasOvernight: boolean, call: QueueCall) {

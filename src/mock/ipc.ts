@@ -122,7 +122,7 @@ function thresholds(s: Scenario, set: Map<string, number>) {
 }
 
 // The limits that are full for project `project` (queue.rs `full_limits`): every one, while it has a queued item that
-// could start, so the Next heading shows each sad panda; none otherwise.
+// could start, so the Todo heading shows each sad panda; none otherwise.
 function fullLimits(s: Scenario, project: unknown) {
   const p = s.projects.find((p) => p.id === project);
   const stopped = !!p && (p.paused || p.below_line);

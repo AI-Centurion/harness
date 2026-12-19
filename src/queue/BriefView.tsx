@@ -69,5 +69,5 @@ export function BriefView({
   );
 }
 
-// Whether the user may edit the item's brief: it waits under Next or Overnight, and has been added to the queue.
+// Whether the user may edit the item's brief: it waits under Todo or Overnight, and has been added to the queue.
 const canEditBrief = (item: QueueItem) => inNextOrOvernight(item) && item.state !== "proposed";

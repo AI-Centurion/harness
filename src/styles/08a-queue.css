@@ -64,7 +64,7 @@
   font-weight: 600;
 }
 
-/* Working and Review headings match their cards' left edges; Clarify is gray; Next and Overnight are blue. */
+/* In progress and Review headings match their cards' left edges; Clarify is gray; Todo and Overnight are blue. */
 .queue-section h3.queue-heading-clarify {
   color: var(--muted);
 }
@@ -81,7 +81,7 @@
   color: var(--unread);
 }
 
-/* Next's sad pandas, one per full limit that keeps its items from starting (queue.tsx `LimitPandas`); each badge takes
+/* Todo's sad pandas, one per full limit that keeps its items from starting (queue.tsx `LimitPandas`); each badge takes
    the heading's colour. */
 .queue-pandas {
   display: inline-flex;
