@@ -1,20 +1,21 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useRef } from "react";
 import { hhmm } from "../chat/format";
 import { openLink } from "../util";
 import { SlackImages } from "./SlackImages";
 import { SlackText } from "./SlackText";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
+import { useSlackScroll } from "./useSlackScroll";
 
 // A Slack conversation: an Open in Slack link and the messages as plain text (other
 // people's words: no pictures and no HTML) with each web address a link that opens in the browser, and their images,
 // each mention of the user marked. Claude sees none of it until the user brings Claude in; once in, a line marks where
 // the messages Claude has not been given start. Open in Slack opens the message's link in the browser, which hands it
-// to the Slack app.
+// to the Slack app. The list stays at the newest message unless the user scrolled up.
 export function SlackView({ thread, messages }: { thread: SlackThread; messages: SlackMessage[] }) {
   const list = useRef<HTMLOListElement>(null);
-  useEffect(() => void list.current?.scrollTo?.(0, list.current.scrollHeight), [messages.length]);
   const line = thread.agent_item === null ? null : unseenFrom(messages, thread.seen_ts);
+  const scroll = useSlackScroll(list, thread.id, [messages.length, line]);
   return (
     <>
       <p className="slack-about muted">
@@ -22,7 +23,7 @@ export function SlackView({ thread, messages }: { thread: SlackThread; messages:
           Open in Slack
         </a>
       </p>
-      <ol className="chat-messages slack-messages" ref={list}>
+      <ol className="chat-messages slack-messages" ref={list} {...scroll}>
         {messages.map((m, i) => (
           <Fragment key={m.ts}>
             {line === i && <UnseenLine />}
