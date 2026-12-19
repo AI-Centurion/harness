@@ -23,8 +23,8 @@ pub struct SlackFile {
     pub url: String,
 }
 
-/// Saves the messages not saved yet, counting each new one as unread unless `me`, the signed-in user's Slack id,
-/// wrote it; returns how many were new.
+/// Saves the messages not saved yet, counting each new one as unread unless the user `me` sent it; returns how many
+/// were new.
 pub fn add_slack_messages(conn: &Connection, thread: i64, me: &str, messages: &[SlackMessage]) -> Result<usize, String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     let (mut added, mut unread) = (0, 0);

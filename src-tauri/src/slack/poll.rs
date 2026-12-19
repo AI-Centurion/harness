@@ -37,7 +37,7 @@ fn once(app: &AppHandle) -> Result<(), String> {
     let status = with_db(&db, store::status)?;
     let (Some(workspace), true) = (status.workspace, status.mentions) else { return Ok(()) };
     let token = token::access(&db)?;
-    let me = Me { groups: people::groups(&token, &workspace.user_id)?, id: workspace.user_id };
+    let me = me(&token, workspace.user_id)?;
     let Some(seen) = with_db(&db, |c| db::get_setting(c, SEEN_KEY))? else {
         // The first poll: only what comes from now on.
         return with_db(&db, |c| db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now())));
@@ -53,6 +53,18 @@ fn once(app: &AppHandle) -> Result<(), String> {
         catch_up(&db, &token, &me, &thread)?;
     }
     triage::pending(app, &token)
+}
+
+/// The signed-in user `id` with the user groups they are in.
+fn me(token: &str, id: String) -> Result<Me, String> {
+    Ok(Me { groups: people::groups(token, &id)?, id })
+}
+
+/// Saves what `thread` gained since its newest saved message now rather than at the next poll, so a reply the user just
+/// posted shows at once. Messages are saved once per (thread, ts), so the next poll does not add the reply again.
+pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), String> {
+    let Some(workspace) = with_db(db, store::status)?.workspace else { return Ok(()) };
+    catch_up(db, token, &me(token, workspace.user_id)?, thread)
 }
 
 /// Every search's hits since `seen`, less the overlap, oldest first, each once.

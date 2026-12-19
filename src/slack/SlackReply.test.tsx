@@ -6,28 +6,33 @@ import { SlackReply } from "./SlackReply";
 
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
 
-test("Send posts the reply to the tab's conversation and empties the box; nothing posts before", async () => {
+test("Send posts the reply to the tab's conversation, empties the box and reads the messages again; nothing posts before", async () => {
   const answers = slackAnswers(true);
   answers.slack_sign_in();
   backend(answers);
-  render(<SlackReply thread={BILLING_THREAD} />);
+  const onSent = vi.fn();
+  render(<SlackReply thread={BILLING_THREAD} onSent={onSent} />);
   expect(button("Send").disabled).toBe(true);
   fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), { target: { value: "looking now" } });
   expect(calls("slack_post_reply")).toEqual([]);
   fireEvent.click(button("Send"));
   await waitFor(() => expect(calls("slack_post_reply")).toEqual([{ id: 1, text: "looking now", images: [] }]));
   await waitFor(() => expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLInputElement).value).toBe(""));
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(answers.slack_thread_messages({ id: 1 }).at(-1)).toMatchObject({ user: "U0ME", name: "me", text: "looking now", mention: false });
 });
 
 test("a reply that Slack refuses stays in the box with why", async () => {
   backend({ slack_post_reply: () => Promise.reject("Slack refused chat.postMessage: not_in_channel") });
-  render(<SlackReply thread={ANN_DM} />);
+  const onSent = vi.fn();
+  render(<SlackReply thread={ANN_DM} onSent={onSent} />);
   const box = screen.getByRole("textbox", { name: "Reply" }) as HTMLInputElement;
   expect(box.placeholder).toBe("Reply to ann");
   fireEvent.change(box, { target: { value: "yes" } });
   fireEvent.click(button("Send"));
   expect((await screen.findByRole("alert")).textContent).toBe("Slack refused chat.postMessage: not_in_channel");
   expect(box.value).toBe("yes");
+  expect(onSent).not.toHaveBeenCalled();
 });
 
 const SAVED = "/Users/me/Library/Application Support/dev.harness.desktop/attachments/chart.png";
