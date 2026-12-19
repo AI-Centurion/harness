@@ -16,7 +16,9 @@ const pickAgentsDot = (running: Worker[], unread: Set<string>) =>
 
 type AgentsGroupProps = AgentRowProps & {
   project: string;
-  // While the group is collapsed, only the agents with no pull request row to sit under, which its count and dot cover.
+  // Every agent of the project, which the group's count and dot cover, including those shown under a pull request row.
+  all: Worker[];
+  // The agents with no pull request row to sit under; only these are listed here.
   running: Worker[];
   fetches: number;
   busy: boolean;
@@ -24,10 +26,10 @@ type AgentsGroupProps = AgentRowProps & {
   headRef: Ref<HTMLElement>;
 };
 
-export function AgentsGroup({ project, running, fetches, busy, headRef, ...row }: AgentsGroupProps) {
+export function AgentsGroup({ project, all, running, fetches, busy, headRef, ...row }: AgentsGroupProps) {
   const ordered = [...running.filter((w) => w.state !== "talking"), ...running.filter((w) => w.state === "talking")];
   return (
-    <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} headRef={headRef} count={running.length} dot={pickAgentsDot(running, row.unread)}>
+    <Group project={project} text="Agents" icon={<AgentIcon />} fetches={fetches} busy={busy} headRef={headRef} count={all.length} dot={pickAgentsDot(all, row.unread)}>
       <ul>
         {ordered.map((w) => (
           <AgentWithTree key={`worker-${w.id}`} w={w} {...row} />
