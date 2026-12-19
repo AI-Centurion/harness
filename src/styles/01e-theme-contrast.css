@@ -1,6 +1,6 @@
 /* High contrast: white on black with bright borders.
    On --bg: --fg 21:1, --muted 14:1, --error 8.7:1, --warn 13:1, --ok 15:1, --ok-dark 7.7:1, --accent 10.6:1.
-   White on --badge 6.1:1, --unread 6.9:1, --collab 6.8:1, --chore 6.9:1. Code tokens 8.6:1 or better on --bg and
+   White on --badge 6.1:1, --unread 4.6:1, --collab 6.8:1, --chore 6.9:1. Code tokens 8.6:1 or better on --bg and
    both diff tints, comments 6.2:1; the row colors 12.7:1 or better on --sidebar-panel-bg. */
 :root[data-theme="contrast"] {
   color-scheme: dark;
@@ -21,7 +21,7 @@
   --ok-dark: #2db35c;
   --error-light: #ffc4c4;
   --badge: #c80000;
-  --unread: #0050d0;
+  --unread: #2e6df0; /* also the Todo heading text: 4.6:1 white on it, 4.6:1 on --bg */
   --collab: #a83000;
   --warn: #ffc233;
   --heading-bg: #0c0c0c;
