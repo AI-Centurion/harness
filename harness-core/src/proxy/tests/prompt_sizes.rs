@@ -15,7 +15,7 @@ fn sizing_proxy(trims: bool) -> (u16, std::thread::JoinHandle<()>, mpsc::Receive
 /// A conversation's first Messages request: one message.
 const ONE_MESSAGE: &str = r#"{"messages":[{"role":"user","content":"hi"}]}"#;
 
-fn post(port: u16, target: &str, body: &str) -> String {
+pub(super) fn post(port: u16, target: &str, body: &str) -> String {
     send(port, format!("POST {target} HTTP/1.1\r\ncontent-length: {}\r\n\r\n{body}", body.len()).as_bytes())
 }
 
