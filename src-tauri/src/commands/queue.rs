@@ -15,6 +15,7 @@ mod clarify;
 mod item_changes;
 mod finishing;
 mod item_fields;
+mod bundles;
 pub(crate) use lists::*;
 pub(crate) use starts::*;
 pub(crate) use limits::*;
@@ -23,6 +24,7 @@ pub(crate) use clarify::*;
 pub(crate) use item_changes::*;
 pub(crate) use finishing::*;
 pub(crate) use item_fields::*;
+pub(crate) use bundles::*;
 
 #[cfg(test)]
 mod tests;

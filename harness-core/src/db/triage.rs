@@ -18,7 +18,7 @@ pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str, tri
         .execute(
             &format!(
                 "UPDATE queue_items SET project_id = ?2, position = (SELECT COALESCE(MAX(position), 0) + 1 FROM queue_items WHERE project_id = ?2),
-                    state = 'triaging', triager_session_id = ?3, hold_after_triage = 0, error = NULL, updated_at = {NOW}
+                    state = 'triaging', triager_session_id = ?3, hold_after_triage = 0, lead_id = NULL, error = NULL, updated_at = {NOW}
                  WHERE id = ?1 AND state IN ('queued', 'hold')"
             ),
             params![id, project, triager_session_id],
@@ -27,14 +27,14 @@ pub fn move_queue_item_to_project(conn: &Connection, id: i64, project: &str, tri
     if n == 0 {
         return Err("This item can no longer be moved.".into());
     }
-    Ok(())
+    unnest_bundle(conn, id)
 }
 
 /// Starts a triager run on the item: Triaging under `triager_session_id`, with the change asked for (None for a first brief,
 /// or to keep the note of a run being retried).
 pub fn start_triage(conn: &Connection, id: i64, triager_session_id: &str, note: Option<&str>) -> Result<(), String> {
     conn.execute(
-        &format!("UPDATE queue_items SET state = 'triaging', triager_session_id = ?2, note = COALESCE(?3, note), error = NULL, updated_at = {NOW} WHERE id = ?1"),
+        &format!("UPDATE queue_items SET state = 'triaging', triager_session_id = ?2, note = COALESCE(?3, note), lead_id = NULL, error = NULL, updated_at = {NOW} WHERE id = ?1"),
         params![id, triager_session_id, note],
     )
     .map(|_| ())
@@ -65,7 +65,7 @@ pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_i
                     hold_after_triage = CASE WHEN state = 'hold' THEN 1 ELSE hold_after_triage END,
                     triager_session_id = CASE WHEN state = 'proposed' THEN triager_session_id ELSE ?3 END,
                     state = CASE WHEN state = 'proposed' THEN 'proposed' ELSE 'triaging' END,
-                    clarify = NULL, error = NULL, updated_at = {NOW}
+                    clarify = NULL, lead_id = NULL, error = NULL, updated_at = {NOW}
                  WHERE id = ?1 AND state IN ('proposed', 'queued', 'hold', 'clarify')"
             ),
             params![id, text, triager_session_id],
@@ -84,7 +84,7 @@ pub fn edit_queue_brief(conn: &Connection, id: i64, triager_session_id: &str) ->
             &format!(
                 "UPDATE queue_items SET brief_edited = 1,
                     hold_after_triage = CASE WHEN state = 'hold' THEN 1 ELSE hold_after_triage END,
-                    state = 'triaging', triager_session_id = ?2, error = NULL, updated_at = {NOW}
+                    state = 'triaging', triager_session_id = ?2, lead_id = NULL, error = NULL, updated_at = {NOW}
                  WHERE id = ?1 AND state IN ('queued', 'hold', 'triaging', 'failed', 'work_failed', 'stopped')"
             ),
             params![id, triager_session_id],

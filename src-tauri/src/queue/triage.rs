@@ -38,6 +38,7 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             "size": { "enum": SIZES },
             "category": { "enum": CATEGORIES },
             "move_to": { "type": "string" },
+            "nest_under": { "type": "integer" },
             "automerge": { "type": "boolean" },
             "automerge_reason": { "type": "string" },
             "clarify": {
