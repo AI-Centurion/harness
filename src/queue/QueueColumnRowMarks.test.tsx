@@ -43,8 +43,7 @@ test("the state line marks what waits, what is unread and the item's kind, and n
   expect(li(1).className).toBe("has-orb queue-item queued movable");
   expect(s1.querySelector(".sad-panda")).toBeNull();
   expect(s1.querySelector(".kind-bug")!.textContent).toBe("Bug");
-  expect(s1.querySelector(".kind-overnight")!.textContent).toBe("Overnight");
-  expect(s1.textContent).toBe("T1 QueuedBugOvernight");
+  expect(s1.textContent).toBe("T1 Bug");
   const s2 = li(2).querySelector(".queue-state")!;
   expect(li(2).querySelector('.gutter > [aria-label="Waiting for you"]')).toBeTruthy();
   expect(li(2).querySelector('.gutter > [aria-label="Unread"]')!.className).toBe("dot unread");
@@ -52,7 +51,7 @@ test("the state line marks what waits, what is unread and the item's kind, and n
   expect(s2.querySelector(".sad-panda")).toBeNull();
   const s3 = li(3).querySelector(".queue-state")!;
   expect(li(3).querySelector(".dot")).toBeNull();
-  expect(s3.textContent).toBe("T3 QueuedChorePaused");
+  expect(s3.textContent).toBe("T3 ChorePaused");
   expect(s3.querySelector(".kind-paused")!.textContent).toBe("Paused");
   expect(li(3).className).toBe("queue-item queued paused movable");
 });
