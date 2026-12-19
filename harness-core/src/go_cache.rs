@@ -13,12 +13,18 @@ pub fn trim(path: &str, limit: u64) -> Option<String> {
     let go = crate::search_path::find(path, "go")?;
     let go = go.to_str()?;
     let cache = crate::git::run(go, Path::new("/"), &["env", "GOCACHE"]).ok()?.trim().to_string();
-    let before = size(Path::new(&cache)).filter(|&b| b > limit)?;
-    let gb = |bytes: u64| bytes as f64 / 1e9;
+    let cache = Path::new(&cache);
+    let before = size(cache).filter(|&b| b > limit)?;
+    let found = format!("Go build cache: {:.1} GB, over {:.0} GB", gigabytes(before), gigabytes(limit));
     Some(match crate::git::run(go, Path::new("/"), &["clean", "-cache"]) {
-        Ok(_) => format!("Go build cache: {:.1} GB, over {:.0} GB; emptied it, now {:.1} GB.", gb(before), gb(limit), gb(size(Path::new(&cache)).unwrap_or(0))),
-        Err(e) => format!("Go build cache: {:.1} GB, over {:.0} GB; `go clean -cache` failed: {e}", gb(before), gb(limit)),
+        Ok(_) => format!("{found}; emptied it, now {:.1} GB.", gigabytes(size(cache).unwrap_or(0))),
+        Err(e) => format!("{found}; `go clean -cache` failed: {e}"),
     })
+}
+
+/// `bytes` in decimal gigabytes, as Finder counts them.
+fn gigabytes(bytes: u64) -> f64 {
+    bytes as f64 / 1e9
 }
 
 /// The bytes the folder `folder` takes on disk, as `du -sk` counts them; None when it is missing or `du` fails.
