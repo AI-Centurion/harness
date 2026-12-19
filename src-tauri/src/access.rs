@@ -402,6 +402,9 @@ pub const LABELS: &[(&str, Label)] = &[
     ("open_terminal", Mac),
     ("resize_terminal", Mac),
     ("write_terminal", Mac),
+    // Dictation uses the Mac's microphone.
+    ("dictation_finish", Mac),
+    ("dictation_start", Mac),
     // First-start setup, at the Mac.
     ("end_setup", Mac),
     ("setup_check", Mac),
