@@ -323,6 +323,7 @@ fn main() {
             commands::files::read_markdown,
             commands::files::browse_files,
             commands::files::read_file,
+            commands::files::file_github_url,
             commands::files::add_important_file,
             commands::files::remove_important_file,
             commands::terminals::send_to_pane,
