@@ -68,7 +68,8 @@ async function withinWidth(page: Page, items: Locator) {
 // "Group:" with its dropdown, its icon). One when they all sit on one line.
 const prHeadingLines = (page: Page) =>
   page
-    .locator(".slide[data-open=true] h3")
+    // Not the heading in a session row's own panel, shut inside the project's.
+    .locator(".slide[data-open=true] h3:not(.slide[data-open=false] h3)")
     .filter({ has: page.locator(".pr-grouping") })
     .evaluate((heading) => {
       const middles = [...heading.children].map((part) => {

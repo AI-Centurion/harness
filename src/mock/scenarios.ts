@@ -44,6 +44,8 @@ const API = "/Users/me/workspace/billing-api";
 const projects: Project[] = [
   makeProject("harness", "Harness", {
     project_contexts: [{ path: HARNESS, tmux_session: null }],
+    // A Claude Code session started outside the queue, listed under the project as a conversation.
+    session_ids: ["bridge-notes"],
     automatic: true,
     production: true,
     queue: 4,
@@ -91,6 +93,7 @@ const items: QueueItem[] = [
     ...working,
     agent_working: false,
     worker_pane: "%4",
+    worktree: "/Users/me/harness-harness/worktrees/wt-2",
   }),
   item({ state: "review", name: "retry-on-timeout", description: "Retry GitHub calls that time out", branch: "retry-on-timeout", pr_number: 41, pr_url: "https://github.com/me/harness/pull/41", pr_folder: HARNESS }),
   item({ state: "triaging", text: "The queue column jumps when an item finishes", step: "Reading src/queue.tsx", description: null, category: null, size: null, model: null }),
@@ -156,10 +159,12 @@ const trees: Record<string, Repo["worktrees"]> = {
   [HARNESS]: [
     { path: HARNESS, branch: "main" },
     { path: "/Users/me/harness-harness/worktrees/wt-1", branch: "dark-mode-toggle" },
+    { path: "/Users/me/harness-harness/worktrees/wt-2", branch: "fix-sidebar-overflow" },
   ],
 };
 
 const sessions: Session[] = [
+  makeSession("bridge-notes", { name: "release-notes", cwd: HARNESS }),
   makeSession("bridge-api", { name: "api-main", cwd: API, working: true, tmuxSession: "api-main", tmuxPane: "%9", sessionId: "sid-api" }),
 ];
 

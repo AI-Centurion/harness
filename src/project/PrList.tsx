@@ -8,6 +8,7 @@ import { PrMark, prStatus } from "./PrMark";
 import { PrBadges } from "./PrBadges";
 import { type ArrangedPrs } from "./arrangePrs";
 import { PrRow } from "./PrRow";
+import { RemoveButton } from "./RemoveButton";
 
 // A repo heading before a row whose repo differs from the row above it, and a grouping heading before a row whose repo
 // or heading differs.
@@ -32,10 +33,12 @@ type PrListProps = {
   below: (p: FolderPr, depth: number) => ReactNode;
   // The agents shown under each pull request's row (by `prKey`); an agent there is not repeated in the row's status line.
   under: Map<string, Worker[]>;
+  // Whether each row has a trash button, as in the WORK mockup.
+  removable?: boolean;
   children: ReactNode;
 };
 
-export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, under, children }: PrListProps) {
+export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey, onView, onWorker, workers, verdicts, commented, below, under, removable, children }: PrListProps) {
   const statusOf = (p: FolderPr) => {
     const status = prStatus(p, workOn(workers, p.headRefName));
     return status?.agent && under.get(prKey(p))?.some((w) => w.id === status.agent?.item) ? null : status;
@@ -68,6 +71,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           ready={arranged.ready(p)}
           onOpen={() => onView({ session: rowKey, pr: p.number, cwd: p.cwd })}
           onOpenAgent={(item) => onWorker?.(item)}
+          remove={removable && <RemoveButton label={`Close #${p.number}`} />}
         >
           <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>

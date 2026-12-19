@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { baseName, coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
 import { BranchIcon, TreeIcon } from "../icons";
 import { Group } from "./Group";
@@ -22,6 +22,8 @@ import { type SharedRowProps } from "./ProjectSessions";
 import { useShownPrs } from "./useShownPrs";
 import { usePlacedAgents } from "./agentPrs";
 import { PrAgents } from "./PrAgents";
+import { WorkGroup } from "./WorkGroup";
+import { workMockup } from "./workMockup";
 
 type SessionPanelProps = {
   workers?: Worker[];
@@ -56,6 +58,8 @@ type SessionPanelProps = {
   onView: (v: View) => void;
   onPrs: (cwd: string, prs: PullRequest[]) => void;
   prHere: SharedRowProps["prHere"];
+  // The project's session rows, which the WORK mockup lists as conversations.
+  sessionRows?: ReactNode[];
 };
 
 export function SessionPanel(props: SessionPanelProps) {
@@ -107,31 +111,53 @@ export function SessionPanel(props: SessionPanelProps) {
     <div className="slide" data-open={open} inert={!open}>
       <div className="panel">
         {session?.cold && <p className="muted">{coldNote(session.cold)}</p>}
-        <PullRequestsGroup
-          project={project}
-          pre={pre}
-          rowKey={rowKey}
-          onView={onView}
-          onWorker={props.onWorker}
-          workers={workers}
-          verdicts={verdicts}
-          shown={shown}
-          repoErrors={repoErrors}
-          polls={polls}
-          relevant={relevant}
-          commented={commented}
-          under={under}
-          below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
-        />
-        <AgentsGroup
-          project={project}
-          all={running}
-          running={left}
-          fetches={props.sessionsFetches}
-          busy={props.sessionsBusy}
-          headRef={agentsHead}
-          {...agentRow}
-        />
+        {workMockup ? (
+          <WorkGroup
+            project={project}
+            pre={pre}
+            rowKey={rowKey}
+            onView={onView}
+            workers={workers}
+            running={running}
+            repoList={repoList}
+            verdicts={verdicts}
+            shown={shown}
+            repoErrors={repoErrors}
+            polls={polls}
+            relevant={relevant}
+            commented={commented}
+            sessions={props.sessionRows}
+            agentRow={agentRow}
+          />
+        ) : (
+          <>
+            <PullRequestsGroup
+              project={project}
+              pre={pre}
+              rowKey={rowKey}
+              onView={onView}
+              onWorker={props.onWorker}
+              workers={workers}
+              verdicts={verdicts}
+              shown={shown}
+              repoErrors={repoErrors}
+              polls={polls}
+              relevant={relevant}
+              commented={commented}
+              under={under}
+              below={(p, depth) => <PrAgents key={`agents:${prKey(p)}`} p={p} depth={depth} agents={under.get(prKey(p))} homeward={homeward} home={agentsHead} {...agentRow} />}
+            />
+            <AgentsGroup
+              project={project}
+              all={running}
+              running={left}
+              fetches={props.sessionsFetches}
+              busy={props.sessionsBusy}
+              headRef={agentsHead}
+              {...agentRow}
+            />
+          </>
+        )}
         {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}
         <ImportantFilesGroup
           project={project}
@@ -150,9 +176,11 @@ export function SessionPanel(props: SessionPanelProps) {
         <Group project={project} text="Branches" icon={<BranchIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, branches.length)}>
           <BranchRows branches={branches} pre={pre} rowKey={rowKey} view={view} onView={onView} />
         </Group>
-        <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
-          <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
-        </Group>
+        {!workMockup && (
+          <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
+            <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
+          </Group>
+        )}
       </div>
     </div>
   );
