@@ -22,8 +22,10 @@ fn agents_json_holds_the_feature_requester_with_no_edit_tools_and_no_other_role(
     assert!(v.get(JUDGE).is_none());
     assert!(v.get(TRIAGER).is_none());
     let tools = v[FEATURE_REQUESTER]["tools"].as_array().unwrap();
-    let request = crate::tools::names().into_iter().find(|n| n.ends_with("__request_feature")).unwrap();
-    assert!(tools.contains(&request.into()));
+    for tool in ["request_feature", "build_feature", "open_feature_pr"] {
+        let name = crate::tools::names().into_iter().find(|n| n.ends_with(&format!("__{tool}"))).unwrap();
+        assert!(tools.contains(&name.into()), "{tool}");
+    }
     for edit in ["Edit", "Write", "Bash", "NotebookEdit"] {
         assert!(!tools.contains(&edit.into()), "{edit}");
     }

@@ -110,6 +110,26 @@ copy runs at a time, and its output goes to `$TMPDIR/harness-dev.log`. For a rel
 `target/release/bundle/`). A development build never updates itself. It keeps its data in
 `dev.harness.desktop.dev` and its tmux sessions under `harness-dev-`, separate from the installed app.
 
+### Building a feature you asked for
+
+After filing a feature request from Harness, the feature requester offers to build it. With the
+user's yes it forks this repository on their GitHub account (or reuses the fork), syncs the fork's
+`main`, clones it into `harness-fork` in the app's data folder, checks out `feature/<issue>-<words>`
+(`bug/…` for an issue labelled `bug`) and comments on the issue, which `community.yml` labels
+`in-progress`. It then runs `HARNESS_DEV=<issue> HARNESS_DEV_REPO=<clone> cargo tauri dev` as a
+server of the conversation. A debug build made with `HARNESS_DEV` set keeps its data in
+`dev.harness.desktop.dev-<issue>`, so it starts on a blank database, and at each start makes sure a
+production project for the clone exists with the issue proposed in its queue. It still shares
+`~/harness-harness` and the `harness-dev-` tmux sessions with any other development build. When the
+work is on the branch, the feature requester pushes it and opens a pull request into this
+repository's `main` that closes the issue; nothing merges it but a maintainer.
+
+Repository settings this flow relies on, set by hand: under Settings → Actions → General, keep
+**Require approval for first-time contributors** (or the stricter "for all outside collaborators")
+on, so a first-time contributor's pull request runs no workflow until a maintainer approves it.
+Pull requests from forks get no secrets, `.github/CODEOWNERS` asks the owner to review every
+change, and the release, mutation and relay deploy workflows run only in this repository.
+
 ## Releasing
 
 Every push to `main` publishes a release. GitHub Actions picks the next version from the commit

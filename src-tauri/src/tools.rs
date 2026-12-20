@@ -41,6 +41,7 @@ mod projects;
 mod tasks;
 mod task_status;
 mod github;
+mod contribute;
 pub use chat_config::*;
 pub use config::*;
 use server::*;
@@ -51,6 +52,7 @@ use projects::*;
 use tasks::*;
 use task_status::*;
 use github::*;
+use contribute::*;
 
 /// Kept as app state; absent when the server could not start.
 pub struct Tools {
@@ -69,7 +71,7 @@ type ChatTokens = Arc<Mutex<HashMap<String, i64>>>;
 const SERVER: &str = "harness";
 /// The chat Claude's server name, so its tools are `mcp__harness_chat__<tool>`.
 const CHAT_SERVER: &str = "harness_chat";
-/// Where `request_feature` files issues; never taken from the model.
+/// Where `request_feature` files issues and `build_feature` forks from; never taken from the model.
 pub(crate) const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
 pub use harness_core::cli::MAX_TEXT;
 const MAX_TITLE: usize = 200;
@@ -84,6 +86,7 @@ struct Tool {
 }
 
 const ID: (&str, &str, &str) = ("id", "string", "The project's id, from list_projects.");
+const ISSUE: (&str, &str, &str) = ("issue", "integer", "The feature request's issue number, from the link request_feature gave.");
 const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from list_tasks.");
 /// The states `set_task_status` may set, as the queue page lets the user: on hold, back in the queue, or, for a task
 /// waiting on its checks, done (archived) or failed.
@@ -109,6 +112,8 @@ const TOOLS: &[Tool] = &[
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers, conversations and cloud sessions are stopped; nothing on disk changes.", args: &[ID] },
     Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
     Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
+    Tool { name: "build_feature", ask: true, description: "Starts building a filed Harness feature request in the user's fork of Harness: forks Harness on GitHub or reuses the fork, brings its main up to date, clones it into Harness's data folder or updates the clone, checks out a branch for the issue, comments on the issue that the user started, and starts a development copy of Harness from the clone, with a blank database and the issue proposed in its queue.", args: &[ISSUE] },
+    Tool { name: "open_feature_pr", ask: true, description: "Pushes the issue's branch to the user's fork and opens a pull request from it into Harness that closes the issue.", args: &[ISSUE] },
 ];
 
 mod chat;

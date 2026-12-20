@@ -38,6 +38,11 @@ pub const ROLE_SLACK: &str = "slack";
 /// The `role` of a conversation started from the feature-request button.
 pub const ROLE_FEATURE_REQUEST: &str = "feature-request";
 
+/// The newest queue item marked as the helper agent `role`, archived or not; None when there is none.
+pub fn newest_with_role(conn: &Connection, role: &str) -> Result<Option<i64>, String> {
+    conn.query_row("SELECT id FROM queue_items WHERE role = ?1 ORDER BY id DESC LIMIT 1", [role], |r| r.get(0)).optional().map_err(err)
+}
+
 /// Marks queue item `id` as the helper agent `role`.
 pub fn set_item_role(conn: &Connection, id: i64, role: &str) -> Result<(), String> {
     conn.execute("UPDATE queue_items SET role = ?2 WHERE id = ?1", params![id, role]).map(|_| ()).map_err(err)

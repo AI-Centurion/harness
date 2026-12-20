@@ -7,6 +7,7 @@ mod awake;
 mod chat;
 mod commands;
 mod context_map;
+mod dev_mode;
 mod dictation;
 mod files;
 mod guest;

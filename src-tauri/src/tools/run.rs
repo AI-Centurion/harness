@@ -40,6 +40,8 @@ pub(super) async fn run(app: &AppHandle, name: &str, args: &Value) -> Result<Str
         "unarchive_project" | "archive_project" => set_archived(app, name, args).await,
         "create_repository" => create_repository(app, args).await,
         "request_feature" => request_feature(app, args).await,
+        "build_feature" => build_feature(app, args).await,
+        "open_feature_pr" => open_feature_pr(app, args).await,
         _ => Err(no_such_tool(name)),
     }
 }
