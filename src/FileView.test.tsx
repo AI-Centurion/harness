@@ -28,7 +28,7 @@ const file = (text: string, truncated = false) => () => ({ text, truncated });
 const view = (over: Partial<Parameters<typeof FileView>[0]> = {}) =>
   render(<FileView cwd="/w" path="/w/notes.txt" name="notes.txt" project="p1" onSent={vi.fn()} {...over} />);
 
-test("a file from a file tree is read with read_file, shown as text, with Copy and the GitHub button", async () => {
+test("a file from a file tree is read with read_file, shown as text, with the GitHub button", async () => {
   backend({ read_file: file("plain words"), file_github_url: () => "https://github.com/acme/widgets/blob/main/notes.txt" });
   view({ tree: true });
   expect(screen.getByText("Loading…")).toBeTruthy();
@@ -39,7 +39,7 @@ test("a file from a file tree is read with read_file, shown as text, with Copy a
   expect(calls("read_file")[0]).toEqual({ cwd: "/w", number: undefined, path: "/w/notes.txt", id: "p1" });
   expect(calls("read_markdown")).toEqual([]);
   const actions = () => [...document.querySelectorAll(".actions button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
-  await waitFor(() => expect(actions()).toEqual(["Open on GitHub", "Copy", "Request changes"]));
+  await waitFor(() => expect(actions()).toEqual(["Open on GitHub", "Request changes"]));
   expect(screen.queryByText(/longer than 256 KB/)).toBeNull();
 });
 

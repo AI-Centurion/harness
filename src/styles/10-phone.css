@@ -345,7 +345,6 @@ dialog.zoom.full img {
   overflow-wrap: anywhere;
 }
 
-.diff-head .copy-file,
 .diff-head .file-github {
   padding: 4px 6px;
   line-height: 0;
