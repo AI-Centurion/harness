@@ -3,17 +3,19 @@
 //! The browser's first frame is the Noise handshake's first message, carrying a `Hello`. This Mac answers with
 //! `{"access"}` when the browser gets in, `{"asking":true,"message"}` while the owner is asked about the device, or
 //! `{"refused"}`, and then drops it unless it got in. After that each stream is one request (`call`, `attach`, `get`, `ping`),
-//! or a terminal, which stays open until either side ends it.
-
-use std::collections::HashMap;
+//! or a terminal, which stays open until either side ends it, or `rtc`, the page's offer of a data channel straight to
+//! this Mac (route.rs).
 
 use serde_json::json;
 
 use super::*;
 
 mod requests;
+mod route;
+mod serve;
 pub(super) use requests::{answered, failed};
 use requests::start;
+use serve::serve;
 
 /// Who a tunnel is for, and what they may do.
 #[derive(Debug, Clone)]
@@ -78,45 +80,3 @@ async fn admit(app: &AppHandle, key: &str, hello: &access::Hello) -> (serde_json
 pub(super) const ASKING: &str =
     "Harness on the Mac is asking whether this device may read. Once it is allowed there, open this page again.";
 pub(super) const REFUSED: &str = "This Harness has not let this browser in. Ask its owner for a new pairing code or invite link.";
-
-/// Answers the tunnel's requests until it closes, the link drops it, or every tunnel is cut off.
-async fn serve(app: &AppHandle, device: &mut Device, who: Who, mut cipher: Cipher) {
-    let (replies, mut outbox) = mpsc::unbounded_channel::<Reply>();
-    let mut assembler = Assembler::default();
-    let mut terminals: HashMap<u32, mpsc::UnboundedSender<Msg>> = HashMap::new();
-    let mut epoch = app.state::<Remote>().epoch.subscribe();
-    loop {
-        tokio::select! {
-            frame = device.inbound.recv() => {
-                let Some(plain) = frame.and_then(|f| cipher.open(&f)) else { return };
-                match assembler.take(&plain) {
-                    Ok(Arrived::Part) => {}
-                    Ok(Arrived::End(stream)) => drop(terminals.remove(&stream)),
-                    Ok(Arrived::Message { stream, msg, end }) => {
-                        if let Some(input) = terminals.get(&stream) {
-                            let _ = input.send(msg);
-                        } else if let Some(input) = start(app, &who, stream, msg, replies.clone()) {
-                            terminals.insert(stream, input);
-                        }
-                        if end {
-                            terminals.remove(&stream);
-                        }
-                    }
-                    Err(_) => return,
-                }
-            }
-            Some(reply) = outbox.recv() => {
-                for plain in frames(reply.stream, &reply.msg, reply.end) {
-                    let Ok(sealed) = cipher.seal(&plain) else { return };
-                    if device.link.send(Out::Frame(device.id, sealed)).await.is_err() {
-                        return;
-                    }
-                }
-                if reply.end {
-                    terminals.remove(&reply.stream);
-                }
-            }
-            _ = epoch.changed() => return,
-        }
-    }
-}

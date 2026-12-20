@@ -29,6 +29,7 @@ mod names;
 mod links;
 mod relay_link;
 mod tunnel;
+mod rtc;
 mod session;
 mod setup_gate;
 mod call;
