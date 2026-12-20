@@ -10,6 +10,7 @@ mod artifacts;
 mod token_usage;
 mod background;
 mod line_scan;
+mod last_answer;
 
 /// A transcript at a fresh path under the temporary folder, written from `records`.
 fn transcript(name: &str, records: &[Value]) -> PathBuf {

@@ -48,6 +48,7 @@ mod agent_prs;
 mod bundles;
 mod issue_links;
 mod timers;
+mod timer_runs;
 pub use projects::*;
 pub use hidden_projects::*;
 pub use system_runs::*;
@@ -88,6 +89,7 @@ pub use agent_prs::*;
 pub use bundles::*;
 pub use issue_links::*;
 pub use timers::*;
+pub use timer_runs::*;
 use project_rows::*;
 
 // ISO 8601 UTC with milliseconds, e.g. 2026-12-05T14:03:07.412Z.

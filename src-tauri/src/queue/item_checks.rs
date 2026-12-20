@@ -3,7 +3,7 @@
 use super::*;
 
 /// Starts triagers for the items added from outside the app, then looks at each item: reads a worker's report, ends a
-/// conversation whose pane closed, follows a pull request's checks.
+/// conversation whose pane closed or whose timer run answered, follows a pull request's checks.
 pub(super) fn check_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
     // Cleanup items a conversation added from outside the app (main.rs `queue_cleanup`) wait here for a triager.
@@ -33,6 +33,9 @@ pub(super) fn check_items(app: &AppHandle, live: &HashSet<String>) -> Result<(),
             "talking" => {
                 if let Err(e) = note_conversation_branch(app, &item) {
                     eprintln!("queue: conversation {}: {e}", item.id);
+                }
+                if let Err(e) = crate::timers::end_finished_run(app, &item) {
+                    eprintln!("queue: conversation {}: could not end its timer run: {e}", item.id);
                 }
             }
             "checks" | "review" => {

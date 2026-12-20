@@ -37,19 +37,33 @@ fn a_paused_timer_has_no_next_fire_and_resuming_skips_the_times_it_missed() {
 }
 
 #[test]
-fn a_runs_findings_are_listed_newest_first_with_the_run_and_its_conversation() {
+fn every_run_is_listed_newest_first_with_its_conversation_answer_and_findings() {
     let (conn, t) = with_timer();
-    let run = record_timer_run(&conn, t.id).unwrap();
+    let first = record_timer_run(&conn, t.id).unwrap();
     assert!(timer(&conn, t.id).unwrap().last_fired.is_some());
     assert_eq!(run_for_item(&conn, 42).unwrap(), None);
-    set_run_item(&conn, run, 42).unwrap();
-    assert_eq!(run_for_item(&conn, 42).unwrap(), Some(run));
-    let first = add_timer_finding(&conn, run, "Disk is 95% full.").unwrap();
-    let second = add_timer_finding(&conn, run, " 500s from /login ").unwrap();
-    let found = timer_findings(&conn, t.id).unwrap();
-    assert_eq!(found.iter().map(|f| f.id).collect::<Vec<_>>(), [second, first]);
-    assert_eq!((found[0].text.as_str(), found[0].run, found[0].queue_item), ("500s from /login", run, Some(42)));
-    assert_eq!(found[1].text, "Disk is 95% full.");
+    set_run_item(&conn, first, 42).unwrap();
+    assert_eq!(run_for_item(&conn, 42).unwrap(), Some(first));
+    set_run_answer(&conn, first, "NEEDS ATTENTION: disk").unwrap();
+    let disk = add_timer_finding(&conn, first, "Disk is 95% full.").unwrap();
+    let login = add_timer_finding(&conn, first, " 500s from /login ").unwrap();
+    let second = record_timer_run(&conn, t.id).unwrap();
+    let runs = timer_runs(&conn, t.id).unwrap();
+    assert_eq!(runs.iter().map(|r| r.id).collect::<Vec<_>>(), [second, first]);
+    assert_eq!((runs[0].queue_item, runs[0].answer.as_deref(), runs[0].findings.len()), (None, None, 0));
+    assert_eq!((runs[1].queue_item, runs[1].answer.as_deref()), (Some(42), Some("NEEDS ATTENTION: disk")));
+    assert_eq!(runs[1].findings.iter().map(|f| (f.id, f.text.as_str(), f.ticket)).collect::<Vec<_>>(), [(disk, "Disk is 95% full.", None), (login, "500s from /login", None)]);
+}
+
+#[test]
+fn a_finding_remembers_the_ticket_made_from_it() {
+    let (conn, t) = with_timer();
+    let run = record_timer_run(&conn, t.id).unwrap();
+    let f = add_timer_finding(&conn, run, "Disk is full.").unwrap();
+    set_finding_ticket(&conn, f, 77).unwrap();
+    assert_eq!(timer_finding(&conn, f).unwrap().ticket, Some(77));
+    assert_eq!(timer_runs(&conn, t.id).unwrap()[0].findings[0].ticket, Some(77));
+    assert_eq!(timer_finding(&conn, 999).unwrap_err(), "There is no finding 999.");
 }
 
 #[test]
