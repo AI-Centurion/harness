@@ -1,4 +1,4 @@
-/* Wide enough for the QR code beside the address and token, so the dialog fits a short window. */
+/* Wide enough for the QR code beside the pairing link, so the dialog fits a short window. */
 .connect.pair {
   width: 540px;
 }

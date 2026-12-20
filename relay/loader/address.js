@@ -11,6 +11,21 @@ export function link(hash) {
   return m ? { kind: m[1], code: m[2], mac: fromB64url(m[3]) } : null;
 }
 
+// What a link pasted into this page leads to: `{ link }` for a pairing or invite link to this page's room `here`, `{ go }`
+// with the address to open for one to another Mac's room on this relay, or null for anything else.
+export function pasted(text, here, origin) {
+  let url;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return null;
+  }
+  const to = url.origin === origin ? room(url.pathname) : null;
+  const found = link(url.hash);
+  if (!to || !found) return null;
+  return to === here ? { link: found } : { go: url.href };
+}
+
 export function fromB64url(text) {
   const bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));

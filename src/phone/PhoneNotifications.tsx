@@ -37,7 +37,7 @@ export function PhoneNotifications() {
   const text: Record<PushState, string> = {
     loading: "",
     unsupported: "This browser cannot show notifications from Harness.",
-    insecure: "Notifications need Harness's https:// address, shown under Pair phone on the Mac. Open that address instead.",
+    insecure: "Notifications need an https:// page. Open Harness from a pairing link made under Pair phone on the Mac.",
     "home-screen":
       "To get notifications on an iPhone, first add Harness to the Home Screen: tap Share, then Add to Home Screen, and open it from there.",
     blocked: "Notifications are blocked for this page. Allow them in the phone's settings, then come back here.",

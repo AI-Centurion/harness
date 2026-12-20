@@ -27,5 +27,13 @@
       <input id="person" name="person" autocomplete="name" required />
       <button>Join</button>
     </form>
+    <form id="paste" hidden>
+      <h1>This browser is not paired with this Harness</h1>
+      <p>Open a pairing or invite link from Harness on your Mac. On an iPhone's Home Screen app, copy the link and paste it here.</p>
+      <label for="pairing">Pairing or invite link</label>
+      <input id="pairing" name="pairing" type="url" autocomplete="off" required />
+      <p id="paste-wrong" hidden>That is not a pairing or invite link for this Harness.</p>
+      <button>Pair</button>
+    </form>
   </body>
 </html>

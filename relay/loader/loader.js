@@ -1,11 +1,11 @@
 // The page a phone or an invited person opens: /m/<room>/ on the relay. It makes this browser's key, opens the Noise
 // tunnel to the Mac, and then starts the app, whose files come from the Mac through the tunnel (bridge.js). The app's
 // src/transport.ts reaches the Mac through `window.__harness`.
-import { deviceName, link as linkIn, room as roomIn } from "./address.js";
+import { deviceName, link as linkIn, pasted, room as roomIn } from "./address.js";
 import { serveFiles, getFile, startApp, workerInControl } from "./bridge.js";
 import { Link } from "./link.js";
 import { newKeyPair } from "./noise.js";
-import { askName, show } from "./screen.js";
+import { askLink, askName, show } from "./screen.js";
 import { load, save } from "./store.js";
 
 const room = roomIn(location.pathname);
@@ -26,9 +26,15 @@ async function record(from) {
 
 async function main() {
   if (!room) return show("This is not a Harness page.", "Open the link from Harness on your Mac.");
-  const from = linkIn(location.hash);
-  const r = await record(from);
-  if (!r) return show("This browser is not paired with this Harness.", "Open a pairing or invite link from Harness on the Mac.");
+  let from = linkIn(location.hash);
+  let r = await record(from);
+  // A browser with no key here, such as an iPhone's Home Screen app, which keeps its storage apart from Safari's.
+  while (!r) {
+    const found = await askLink((text) => pasted(text, room, location.origin));
+    if (found.go) return location.assign(found.go);
+    from = found.link;
+    r = await record(from);
+  }
   const hello = (first) => ({ name: r.name, ...(first && from ? { [from.kind]: from.code } : {}) });
   const socket = () => new WebSocket(`${location.origin.replace(/^http/, "ws")}/r/${room}/device`);
   // A new tunnel, after the last one closed.
