@@ -22,6 +22,8 @@ pub(super) fn start(app: &AppHandle, who: &Who, stream: u32, msg: Msg, replies: 
             tauri::async_runtime::spawn(async move { answer(get(&app, &path).await) });
         }
         "terminal" => return terminal(app, who, stream, msg, replies),
+        // The page's connection check: an answer means the tunnel still reaches this Mac.
+        "ping" => answer(answered(StatusCode::OK, json!({}), [])),
         op => answer(failed(StatusCode::BAD_REQUEST, &format!("{op} is not something a tunnel can ask for."))),
     }
     None

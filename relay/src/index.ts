@@ -1,7 +1,9 @@
 // The relay at relay.ai-centurion.io. `/r/<room>/mac` and `/r/<room>/device` are WebSockets into the room's Durable
 // Object (room.ts); everything else is the fixed loader (relay/loader), served as static assets. A phone opens
-// `/m/<room>/`, which is the loader too: it reads the room from its own address.
+// `/m/<room>/`, which is the loader too: it reads the room from its own address. `/m/<room>/manifest.json` makes
+// the page added to a home screen open that room.
 
+import { manifest } from "./manifest";
 import { ROOM_NAME } from "./protocol";
 
 export { RoomObject } from "./room";
@@ -20,8 +22,10 @@ export default {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });
       return env.ROOMS.get(env.ROOMS.idFromName(socket[1])).fetch(request);
     }
+    const page = url.pathname.match(/^\/m\/([A-Za-z0-9_-]{43})\/(manifest\.json)?$/);
+    if (page?.[2]) return Response.json(manifest(page[1]), { headers: { "Content-Type": "application/manifest+json" } });
     // Every Mac's page is the same loader.
-    if (/^\/m\/[A-Za-z0-9_-]{43}\/$/.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+    if (page) return env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
     return env.ASSETS.fetch(request);
   },
 };

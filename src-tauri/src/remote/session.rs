@@ -2,7 +2,7 @@
 //!
 //! The browser's first frame is the Noise handshake's first message, carrying a `Hello`. This Mac answers with
 //! `{"access"}` when the browser gets in, `{"asking":true,"message"}` while the owner is asked about the device, or
-//! `{"refused"}`, and then drops it unless it got in. After that each stream is one request (`call`, `attach`, `get`),
+//! `{"refused"}`, and then drops it unless it got in. After that each stream is one request (`call`, `attach`, `get`, `ping`),
 //! or a terminal, which stays open until either side ends it.
 
 use std::collections::HashMap;

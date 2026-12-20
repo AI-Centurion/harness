@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchMock, doc, t, load, settle, kinds, show } from "./transport.helpers";
+import { requestMock, doc, t, load, settle, kinds, show } from "./transport.helpers";
 
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: vi.fn(async (cmd: string) => `desktop ${cmd}`) }));
 
@@ -11,7 +11,7 @@ describe("on the Mac", () => {
     expect(t.invoke).toBe(core.invoke);
     await expect(t.poll("list_projects", { a: 1 })).resolves.toBe("desktop list_projects");
     expect(core.invoke).toHaveBeenCalledWith("list_projects", { a: 1 });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
     expect(kinds()).toEqual([]);
   });
 

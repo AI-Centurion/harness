@@ -1,4 +1,4 @@
-//! Web Push to the phones that turned on notifications in Harness's page (public/sw.js shows them). Each message is
+//! Web Push to the phones that turned on notifications in Harness's page on the relay (public/sw.js shows them). Each message is
 //! encrypted for one phone and signed with this Mac's VAPID key, made once and kept in the settings table, then
 //! posted to the phone's push service (Apple's, Google's, Mozilla's) by /usr/bin/curl.
 //!
@@ -104,7 +104,10 @@ pub fn send(app: &AppHandle, title: &str, body: &str, open: &serde_json::Value) 
     if subs.is_empty() {
         return;
     }
-    let (app, payload) = (app.clone(), serde_json::json!({ "title": title, "body": body, "open": open }).to_string());
+    // The room names this Mac's page on the relay, which a tap opens.
+    let room = crate::remote::keys(app).map(|k| k.room.clone()).unwrap_or_default();
+    let payload = serde_json::json!({ "title": title, "body": body, "open": open, "room": room }).to_string();
+    let app = app.clone();
     std::thread::spawn(move || {
         for (endpoint, p256dh, auth, label) in subs {
             match post(&key, SubscriptionInfo::new(endpoint.clone(), p256dh, auth), &payload) {

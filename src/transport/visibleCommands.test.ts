@@ -9,7 +9,7 @@ describe("commands waiting when the page becomes visible", () => {
   async function closeOldSocket(openFor: number) {
     const ws = await openTerminal();
     later(openFor);
-    hold("/sw.js");
+    hold("ping");
     ws.drop();
   }
 

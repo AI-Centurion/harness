@@ -18,20 +18,9 @@ describe("links", () => {
     expect(loc.href).toBe("http://example.com/a");
   });
 
-  it("to localhost open at the host the phone page came from, keeping port, path, query and hash", async () => {
+  it("to localhost open as they are: the phone cannot reach the Mac's ports", async () => {
     await t.invoke("open_url", { url: "http://localhost:4321/docs?a=1#top" });
-    expect(tab?.location.href).toBe("http://mac.tail.ts.net:4321/docs?a=1#top");
-  });
-
-  it("to 127.0.0.1 open at the host the phone page came from", async () => {
-    await t.invoke("open_url", { url: "http://127.0.0.1:8767" });
-    expect(tab?.location.href).toBe("http://mac.tail.ts.net:8767/");
-  });
-
-  it("to localhost open at that host in this tab when the new tab is blocked", async () => {
-    win.open.mockReturnValue(null);
-    await t.invoke("open_url", { url: "http://[::1]:3000/x" });
-    expect(loc.href).toBe("http://mac.tail.ts.net:3000/x");
+    expect(tab?.location.href).toBe("http://localhost:4321/docs?a=1#top");
   });
 
   it("to other hosts are left unchanged", async () => {
@@ -49,7 +38,7 @@ describe("links", () => {
     const opened = t.invoke("open_pull_request", { project: "p" });
     expect(win.open).toHaveBeenCalledWith("", "_blank");
     await settle();
-    expect(requests("/call/pull_request_url")[0][1]?.body).toBe('{"project":"p"}');
+    expect(new TextDecoder().decode(requests("/call/pull_request_url")[0][1])).toBe('{"project":"p"}');
     h.answer(200, '"https://github.com/o/r/pull/1"');
     await opened;
     expect(tab?.location.href).toBe("https://github.com/o/r/pull/1");
