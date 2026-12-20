@@ -1,0 +1,17 @@
+// The relay phones and invited people reach Harness through. Deployed by .github/workflows/relay.yml.
+{
+  "name": "harness-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "routes": [{ "pattern": "relay.ai-centurion.io", "custom_domain": true }],
+  "assets": {
+    // Built by `npm run build`: the loader and what it shares with the app (public/sw.js, the icons).
+    "directory": "dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": true
+  },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+  "observability": { "enabled": true }
+}

@@ -7,8 +7,8 @@ export default defineConfig({
   resolve: { preserveSymlinks: true },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"], // e2e/ holds Playwright's browser tests
+    include: ["src/**/*.test.{ts,tsx}", "relay/src/**/*.test.ts"], // e2e/ holds Playwright's browser tests
     setupFiles: ["src/test/setup.ts"],
-    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.{ts,tsx}"] },
+    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.{ts,tsx}", "relay/src/**/*.ts"] },
   },
 });
