@@ -15,6 +15,7 @@ mod cleanup_trees;
 mod repo_search;
 mod diff_parse;
 mod pr_files;
+mod file_image;
 mod branch_diff;
 mod pr_diff;
 mod merged_changes;

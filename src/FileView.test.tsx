@@ -79,3 +79,27 @@ test("Request changes adds a queue item naming the file, and closing the dialog 
   expect(screen.queryByText("What should change in notes.txt?")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Request changes" }));
 });
+
+test("an image from a file tree is drawn from read_file_image, not polled as text, and read again for another path", async () => {
+  backend({ read_file_image: ({ path }) => `data:image/png;base64,${path}`, file_github_url: () => null });
+  const { rerender } = view({ tree: true, path: "/w/logo.PNG", name: "logo.PNG" });
+  expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("logo.PNG");
+  const image = (await screen.findByAltText("logo.PNG")) as HTMLImageElement;
+  expect(image.src).toBe("data:image/png;base64,/w/logo.PNG");
+  expect(image.closest(".log")!.getAttribute("aria-label")).toBe("Contents of logo.PNG");
+  expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy();
+  expect(calls("read_file")).toEqual([]);
+  rerender(<FileView cwd="/w" path="/w/b.svg" name="b.svg" project="p1" tree onSent={vi.fn()} />);
+  expect(((await screen.findByAltText("b.svg")) as HTMLImageElement).src).toBe("data:image/png;base64,/w/b.svg");
+  expect(calls("read_file_image")).toEqual([{ id: "p1", path: "/w/logo.PNG" }, { id: "p1", path: "/w/b.svg" }]);
+});
+
+test("says why an image could not be read", async () => {
+  backend({
+    read_file_image: () => {
+      throw "The image is larger than 10 MB.";
+    },
+  });
+  view({ tree: true, path: "/w/big.png", name: "big.png" });
+  expect(await screen.findByText("The image is larger than 10 MB.")).toBeTruthy();
+});

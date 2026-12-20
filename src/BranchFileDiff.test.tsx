@@ -59,3 +59,14 @@ test("drops an answer that arrives after it is gone", async () => {
   expect(screen.queryByText("late")).toBeNull();
   expect(screen.queryByText(/no longer changes/)).toBeNull();
 });
+
+test("an image shows as it was where the branch left its base and as it is at the branch's tip", async () => {
+  const image = { path: "logo.png", from: "logo.png", status: "", binary: true, add: 0, del: 0, lines: [], left: 0 };
+  vi.mocked(invoke).mockImplementation((async (cmd: string, args?: any) => {
+    if (cmd === "branch_file_diff") return { base: "main", baseCommit: "left", head: "tip", file: image };
+    if (cmd === "pull_request_file_image") return `data:image/png;base64,${args.reference}`;
+  }) as typeof invoke);
+  render(<BranchFileDiff cwd="/r" branch="feat" path="logo.png" />);
+  const srcs = await screen.findAllByAltText("logo.png");
+  expect(srcs.map((i) => (i as HTMLImageElement).src)).toEqual(["data:image/png;base64,left", "data:image/png;base64,tip"]);
+});
