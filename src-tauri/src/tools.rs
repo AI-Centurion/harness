@@ -82,7 +82,7 @@ struct Tool {
     /// Left out of `--allowedTools`, so Claude Code asks the user in the terminal before each call.
     ask: bool,
     description: &'static str,
-    /// Name, JSON type and description of each argument; all are required.
+    /// Name, JSON type and description of each argument; all are required but those `optional` names.
     args: &'static [(&'static str, &'static str, &'static str)],
 }
 
@@ -104,6 +104,11 @@ fn choices(arg: &str) -> Option<Vec<&'static str>> {
     }
 }
 
+/// Whether an argument of this name may be left out.
+fn optional(arg: &str) -> bool {
+    arg == "images"
+}
+
 const TOOLS: &[Tool] = &[
     Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its project contexts (the repositories and folders linked to it).", args: &[] },
     Tool { name: "create_project", ask: false, description: "Creates a project and returns its id.", args: &[("name", "string", "The project's name.")] },
@@ -123,7 +128,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers, conversations and cloud sessions are stopped; nothing on disk changes.", args: &[ID] },
     Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
-    Tool { name: "file_issue", ask: true, description: "Files a bug report or a feature request for the Harness app itself as a GitHub issue, labelled bug or feature-request.", args: &[("kind", "string", "bug or feature."), ("title", "string", "A short title."), ("body", "string", "The bug or the feature, in plain words.")] },
+    Tool { name: "file_issue", ask: true, description: "Files a bug report or a feature request for the Harness app itself as a GitHub issue, labelled bug or feature-request.", args: &[("kind", "string", "bug or feature."), ("title", "string", "A short title."), ("body", "string", "The bug or the feature, in plain words."), ("images", "array", "The path of every image pasted in this conversation, as it appears in it. They are published on the issue-images branch of the user's fork of Harness and shown in the issue.")] },
     Tool { name: "build_issue", ask: true, description: "Starts building a filed Harness issue in a cloud environment, never on this Mac: forks Harness on GitHub or reuses the fork, brings its main up to date, comments on the issue that the user started, and starts a GitHub Codespace or a Claude Code cloud session on the fork, which checks out a branch for the issue and runs a headless development copy of Harness with a blank database and the issue proposed in its queue. Returns a secret link that opens the copy in any browser; it stops working when the issue's pull request closes.", args: &[ISSUE, ("environment", "string", "Where to build: codespaces (a GitHub Codespace on the fork; needs only a GitHub account) or claude (a Claude Code cloud session)."), ("account", "string", "Which GitHub account builds it: mine (the one gh is signed in as on this Mac) or other (the user pastes that account's token into Harness's paste box for this build).")] },
     Tool { name: "open_issue_pr", ask: true, description: "Pushes the issue's branch from its cloud environment to the fork and opens a pull request from it into Harness that closes the issue. When that pull request closes, the cloud environment is stopped and the build link stops working.", args: &[ISSUE] },
 ];

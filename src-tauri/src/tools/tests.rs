@@ -155,10 +155,11 @@ fn an_issue_kind_sets_the_bug_or_feature_request_label_and_nothing_else_passes()
 }
 
 #[test]
-fn the_file_issue_schema_lists_the_kinds_it_takes() {
+fn the_file_issue_schema_lists_the_kinds_it_takes_and_images_as_an_optional_list_of_paths() {
     let t = TOOLS.iter().find(|t| t.name == "file_issue").unwrap();
     let s = schema(t);
     assert_eq!(s["inputSchema"]["properties"]["kind"]["enum"], json!(["feature", "bug"]));
     assert_eq!(s["inputSchema"]["required"], json!(["kind", "title", "body"]));
     assert!(s["inputSchema"]["properties"]["title"].get("enum").is_none());
+    assert_eq!(s["inputSchema"]["properties"]["images"]["items"], json!({ "type": "string" }));
 }

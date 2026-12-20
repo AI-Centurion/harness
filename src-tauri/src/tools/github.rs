@@ -2,6 +2,9 @@
 
 use super::*;
 
+mod issue_images;
+use issue_images::*;
+
 /// Clones the `repository` argument into project `p`'s folder and gives back where it went.
 pub(super) async fn clone_github_repo(app: &AppHandle, p: &db::Project, args: &Value) -> Result<String, String> {
     let repo = github_repo(args)?;
@@ -32,13 +35,16 @@ pub(super) async fn create_repository(app: &AppHandle, args: &Value) -> Result<S
 pub(super) const TRIAGE_LABEL: &str = "triage";
 
 /// Files a bug report or feature request in HARNESS_REPO with TRIAGE_LABEL and its kind's label, making each label
-/// first when the repository lacks it.
+/// first when the repository lacks it. The `images` argument's screenshots are pushed to the user's fork first and
+/// shown at the end of the body; when that push fails, nothing is filed.
 pub(super) async fn file_issue(app: &AppHandle, args: &Value) -> Result<String, String> {
     let kind = kind_label(args)?;
     let title = format!("--title={}", text(args, "title", MAX_TITLE)?);
-    let body = format!("--body={}", text(args, "body", MAX_TEXT)?);
+    let body = text(args, "body", MAX_TEXT)?.to_string();
+    let images = image_paths(app, args)?;
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let url = blocking(move || {
+        let body = if images.is_empty() { format!("--body={body}") } else { format!("--body={body}\n\n{}", publish(&images)?) };
         for label in [TRIAGE_LABEL, kind] {
             label_ready(label, gh(&home, &["label", "create", label, "--repo", HARNESS_REPO, "--description", "Filed from Harness."]))?;
         }

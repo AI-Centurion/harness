@@ -124,6 +124,20 @@ pub fn read_claude_image(path: &str) -> Result<String, String> {
 
 /// `read_claude_image` with the temporary folder given; `/tmp/…` stands for it too.
 fn read_cached(tmp: &Path, path: &str) -> Result<String, String> {
+    data_url(&std::fs::read(claude_image_in(tmp, path)?).map_err(|_| GONE)?)
+}
+
+/// An image pasted into this conversation, as the real path of its file: one `save` wrote, or one Claude Code saved
+/// (`read_claude_image`). Any other path is refused, so `file_issue` can publish no other file on this Mac.
+pub fn pasted_image(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+    if is_saved(app, path) {
+        return Ok(PathBuf::from(path));
+    }
+    claude_image_in(Path::new("/private/tmp"), path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// The real path of the image Claude Code saved at `path`, under the temporary folder `tmp`.
+fn claude_image_in(tmp: &Path, path: &str) -> Result<PathBuf, String> {
     if path.contains("..") {
         return Err(NOT_CLAUDE_IMAGE.into());
     }
@@ -140,7 +154,7 @@ fn read_cached(tmp: &Path, path: &str) -> Result<String, String> {
     if !real.strip_prefix(&real_tmp).is_ok_and(is_claude_dir) {
         return Err(NOT_CLAUDE_IMAGE.into());
     }
-    data_url(&std::fs::read(&real).map_err(|_| GONE)?)
+    Ok(real)
 }
 
 /// A path inside the temporary folder whose first part is Claude Code's `claude-<uid>` folder.

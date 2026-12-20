@@ -62,13 +62,16 @@ pub(super) fn answer(id: Value, result: Result<Value, (i64, String)>) -> Respons
 pub(super) fn schema(t: &Tool) -> Value {
     let properties: serde_json::Map<String, Value> =
         t.args.iter().map(|(n, ty, d)| (n.to_string(), arg_schema(n, ty, d))).collect();
-    let required: Vec<&str> = t.args.iter().map(|a| a.0).collect();
+    let required: Vec<&str> = t.args.iter().map(|a| a.0).filter(|n| !optional(n)).collect();
     json!({ "name": t.name, "description": t.description, "inputSchema": { "type": "object", "properties": properties, "required": required } })
 }
 
-/// One argument's schema: its type and description, and the values it may take when `choices` names them.
+/// One argument's schema: its type (an array holds strings) and description, and the values it may take when `choices` names them.
 fn arg_schema(name: &str, ty: &str, description: &str) -> Value {
     let mut s = json!({ "type": ty, "description": description });
+    if ty == "array" {
+        s["items"] = json!({ "type": "string" });
+    }
     if let Some(values) = choices(name) {
         s["enum"] = json!(values);
     }
