@@ -32,12 +32,12 @@ export type DiffViewProps = {
 // `onWorker` opens a queue worker's agent log, as the Agents list does.
 export function DiffView(props: DiffViewProps) {
   const flow = useMergeFlow(props.cwd, props.number, props.onMerged);
-  const { fetched, pr, refreshError } = usePullRequest(props.cwd, props.number, flow.merge === "waiting", flow.reload);
+  const { fetched, pr, refreshError, firstLoad } = usePullRequest(props.cwd, props.number, flow.merge === "waiting", flow.reload);
   usePendingMerge(flow, fetched);
   const title = pr && typeof pr === "object" ? `${pr.title} (#${props.number})` : `#${props.number}`;
   useShowPane({ kind: "pr", key: `${props.cwd}#${props.number}`, name: title, pane: null });
   if (pr === null) return <p className="muted">Loading…</p>;
   if (typeof pr === "string") return <p className="muted">{pr}</p>;
   if (flow.merged) return <MergedNote note={flow.mergeNote} onClose={props.onMerged} />;
-  return <PullRequestPage {...props} pr={pr} flow={flow} refreshError={refreshError} />;
+  return <PullRequestPage {...props} pr={pr} flow={flow} refreshError={refreshError} firstLoad={firstLoad} />;
 }

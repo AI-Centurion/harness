@@ -29,7 +29,7 @@ const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find(
 
 // The loaded pull request: its heading, actions, pinned facts, description and files. A merged or closed pull request (a
 // child opened from its parent's commits) shows read-only, with only Open on GitHub, Chat and Info.
-export function PullRequestPage({ project, name, cwd, number, workers, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null }) {
+export function PullRequestPage({ project, name, cwd, number, workers, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError, firstLoad }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null; firstLoad: boolean }) {
   const ref = formatPrRef(cwd, number, multi);
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
@@ -53,7 +53,7 @@ export function PullRequestPage({ project, name, cwd, number, workers, multi, ch
       <div className="diff" tabIndex={0} aria-label={`Changes in pull request ${ref}`}>
         <header className="diff-head pr-head">
           <div ref={bar} className="pr-bar">
-            <PrHeading pr={pr} reference={ref} />
+            <PrHeading pr={pr} reference={ref} loading={firstLoad} />
             <div className="actions">
               <MergeControls pr={pr} flow={flow} quality={quality} request={request} buttons={buttons} />
               {!closed && <ApproveButton pr={pr} approval={approval} />}
