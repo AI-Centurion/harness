@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../transport";
-import type { TimerFinding } from "./timers";
-
-const at = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+import { shortTime, type TimerFinding } from "./timers";
 
 type TimerFindingsProps = {
   project: string;
@@ -42,7 +40,7 @@ export function TimerFindings({ project, timer, onChat }: TimerFindingsProps) {
       {findings.map((f) => (
         <li key={f.id}>
           <p className="muted">
-            Run {f.run}, {at(f.run_started)}
+            Run {f.run}, {shortTime(f.run_started)}
           </p>
           <p className="timer-text">{f.text}</p>
           <div className="actions">

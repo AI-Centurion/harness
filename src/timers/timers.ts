@@ -15,6 +15,9 @@ export function plainCron(cron: string): string | null {
   }
 }
 
+// A time the database wrote, as the pane shows it, such as "Dec 1, 2026 at 10:00 AM"; "never" for none.
+export const shortTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
+
 // A timer's row label: its prompt's first line, marked when paused.
 export function timerName(t: Timer) {
   const line = t.prompt.trim().split("\n")[0];
