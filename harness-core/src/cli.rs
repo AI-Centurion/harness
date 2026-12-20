@@ -1,11 +1,14 @@
 //! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
-//! app: `queue add`, `queue cleanup`, `item tick`, `message` and `worktree`.
+//! app: `queue add`, `queue cleanup`, `item tick`, `message`, `worktree` and the `timer` commands (cli/timers.rs).
 
 use std::path::Path;
 
 use rusqlite::Connection;
 
 use crate::{db, git, identifier, queue};
+
+mod timers;
+pub use timers::*;
 
 /// The most bytes of free text a tool takes.
 pub const MAX_TEXT: usize = 20_000;
@@ -54,15 +57,22 @@ fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
 /// The database and the trimmed text of `<file>`, for `harness queue <verb> <file>`.
 fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String> {
     let [file] = args else { return Err(crate::usage(&format!("queue {verb}"))) };
+    let text = read_text(file, "the item's text")?;
+    Ok((app_db()?, text))
+}
+
+/// The trimmed text of `file`; an error when it cannot be read, is empty (it should hold `what`) or is longer than
+/// `MAX_TEXT`.
+pub(crate) fn read_text(file: &str, what: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("Could not read {file}: {e}"))?;
     let text = text.trim();
     if text.is_empty() {
-        return Err(format!("{file} is empty: write the item's text in it."));
+        return Err(format!("{file} is empty: write {what} in it."));
     }
     if text.chars().count() > MAX_TEXT {
         return Err(format!("{file} is longer than {} characters.", MAX_TEXT));
     }
-    Ok((app_db()?, text.to_string()))
+    Ok(text.to_string())
 }
 
 /// `harness item tick <number> "<box text>"`: ticks the one matching box in queue item `<number>`'s brief file

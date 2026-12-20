@@ -237,6 +237,14 @@ const ServerIcon = () => (
   </Icon>
 );
 
+// A stopwatch: a project's timers, which start a conversation on a cron schedule.
+const TimerIcon = () => (
+  <Icon>
+    <circle cx="6" cy="6.75" r="4.25" />
+    <path d="M6 6.75V4.5M5 1h2" />
+  </Icon>
+);
+
 const MicIcon = () => (
   <Icon>
     <rect x="4.25" y="1" width="3.5" height="6" rx="1.75" />
@@ -350,4 +358,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TrashIcon, TreeIcon, VoteIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };

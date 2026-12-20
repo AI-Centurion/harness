@@ -25,6 +25,7 @@ import { findAgentBranch, usePlacedAgents } from "./agentPrs";
 import { PrAgents } from "./PrAgents";
 import { WorkGroup } from "./WorkGroup";
 import { useWorkView } from "./workView";
+import { TimersGroup } from "../timers/TimersGroup";
 import { IssuesGroup } from "../issues/IssuesGroup";
 
 type SessionPanelProps = {
@@ -162,6 +163,7 @@ export function SessionPanel(props: SessionPanelProps) {
           </>
         )}
         {projectContexts && <IssuesGroup project={project} folderRepos={folderRepos} open={open} rowKey={rowKey} view={view} onView={onView} />}
+        {projectContexts && <TimersGroup project={project} open={open} rowKey={rowKey} view={view} onView={onView} />}
         {props.system && <SystemRunsGroup project={project} open={open} rowKey={rowKey} view={view} onView={onView} />}
         {projectContexts && <ProjectContextGroup project={project} contexts={projectContexts} folderRepos={folderRepos} trees={trees} onAdd={props.onAddContexts} onRemove={props.onRemoveProjectContext} />}
         <ImportantFilesGroup
