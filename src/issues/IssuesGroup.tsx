@@ -47,7 +47,7 @@ export function IssuesGroup({ project, folderRepos, open, rowKey, view, onView }
             </li>
           ),
           ...b.rows.map((i) => (
-            <li key={i.url} title={i.url}>
+            <li key={`${b.cwd} ${i.url}`} title={i.url}>
               <FileButton
                 label={`#${i.number} ${i.title}`}
                 nested={multi}
