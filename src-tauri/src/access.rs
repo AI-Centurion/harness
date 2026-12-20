@@ -249,6 +249,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("tickets_closed_today", Private),
     ("global_metrics", Private),
     ("list_devices", Private),
+    ("phone_usage", Private),
     ("folder_options", Private),
     ("get_plugins", Private),
     ("get_settings", Private),

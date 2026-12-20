@@ -37,6 +37,7 @@ mod call;
 mod invoke;
 mod terminal;
 mod page;
+mod usage;
 pub use switches::*;
 pub(crate) use keys::*;
 pub use names::*;
@@ -50,6 +51,8 @@ use call::*;
 pub(crate) use invoke::*;
 use terminal::*;
 use page::*;
+pub use usage::{phone_usage, PhoneUsage};
+use usage::*;
 
 /// The relay this Mac's room is on. HARNESS_RELAY replaces it, for a relay run with `wrangler dev`.
 pub fn relay_origin() -> String {
@@ -69,11 +72,13 @@ pub struct Remote {
     /// Bumped to close every tunnel: as phone access or sharing goes off, and when a device is removed.
     epoch: watch::Sender<()>,
     keys: OnceLock<Arc<Keys>>,
+    /// The relay's last usage report, for the usage panel's phone lines.
+    usage: Mutex<Option<Report>>,
 }
 
 impl Default for Remote {
     fn default() -> Self {
-        Remote { link: Mutex::default(), changed: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new() }
+        Remote { link: Mutex::default(), changed: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new(), usage: Mutex::default() }
     }
 }
 

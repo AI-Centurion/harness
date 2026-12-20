@@ -133,6 +133,7 @@ fn main() {
             commands::shared::remove_invite,
             commands::shared::pairing_link,
             commands::shared::list_devices,
+            commands::shared::phone_usage,
             commands::shared::decide_device,
             commands::shared::remove_device,
             commands::shared::chat_messages,
