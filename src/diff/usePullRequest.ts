@@ -16,5 +16,7 @@ export function usePullRequest(cwd: string, number: number, waiting: boolean, re
   if (fetched !== null && typeof fetched === "object") lastGood.current = fetched;
   const pr = lastGood.current ?? saved ?? fetched;
   const refreshError = typeof fetched === "string" && pr !== fetched ? fetched : null;
-  return { fetched, pr, refreshError };
+  // True while the saved view is shown and the first fetch has not answered; polls and reloads never set `fetched` back to null.
+  const firstLoad = fetched === null && pr !== null;
+  return { fetched, pr, refreshError, firstLoad };
 }
