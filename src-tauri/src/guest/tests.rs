@@ -53,7 +53,7 @@ fn every_read_or_chat_command_has_a_guest_rule_and_every_rule_a_read_or_chat_com
 #[test]
 fn private_own_write_and_unknown_commands_are_refused() {
     let w = world();
-    for cmd in ["get_settings", "save_seen", "add_queue_item", "new_chat", "invite_people", "no_such_command", "folder_repos", "browse_files", "checkout_folder"] {
+    for cmd in ["get_settings", "save_seen", "add_queue_item", "new_chat", "create_invite_link", "no_such_command", "folder_repos", "browse_files", "checkout_folder"] {
         assert_eq!(scope(cmd), Refuse, "{cmd}");
         assert_eq!(go(&w, cmd, json!({ "project": w.a })).unwrap_err(), format!("{cmd} is not open to people invited to a chat."));
     }

@@ -28,7 +28,7 @@ function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}
         chimes: true,
         overnight_enabled: false,
         overnight_threshold: 70,
-        tailnet_sharing: true,
+        sharing: true,
         agents_at_once: 1,
         working_trees_total: 8,
         ram_gb: 16,
@@ -372,8 +372,8 @@ test("Sharing shows the saved value and sends the one ticked", async () => {
   expect([box.checked, box.disabled]).toEqual([true, false]);
   fireEvent.click(box);
   expect(box.checked).toBe(false);
-  const sent = (await saved()) as unknown as { tailnetSharing: boolean };
-  expect(sent.tailnetSharing).toBe(false);
+  const sent = (await saved()) as unknown as { sharing: boolean };
+  expect(sent.sharing).toBe(false);
 });
 
 test("the rules for agents and a persona's instructions take dictation", async () => {

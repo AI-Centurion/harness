@@ -33,7 +33,7 @@ pub(super) async fn guard(State(s): State<Server>, mut req: Request, next: Next)
     }
     let sent = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or_default();
     if req.uri().path() != "/chat" {
-        if !remote::same(sent.as_bytes(), s.token.as_bytes()) {
+        if !same(sent.as_bytes(), s.token.as_bytes()) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         return next.run(req).await;
@@ -45,9 +45,14 @@ pub(super) async fn guard(State(s): State<Server>, mut req: Request, next: Next)
     next.run(req).await
 }
 
+/// Constant time for equal lengths; the length is not secret.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 /// The chat `sent` is the token of, compared in constant time with each.
 pub(super) fn chat_for(chats: &HashMap<String, i64>, sent: &str) -> Option<i64> {
-    chats.iter().filter(|(token, _)| !sent.is_empty() && remote::same(sent.as_bytes(), token.as_bytes())).map(|(_, c)| *c).next()
+    chats.iter().filter(|(token, _)| !sent.is_empty() && same(sent.as_bytes(), token.as_bytes())).map(|(_, c)| *c).next()
 }
 
 /// Which tools a route serves: the owner's, or those of one chat's Claude.

@@ -38,7 +38,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           showSystemProject: s.show_system_project,
           overnightEnabled: s.overnight_enabled,
           overnightThreshold: s.overnight_threshold,
-          tailnetSharing: s.tailnet_sharing,
+          sharing: s.sharing,
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
           permissionMode: s.permission_mode,
@@ -172,8 +172,8 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                     <input
                       type="checkbox"
                       disabled={!settings}
-                      checked={settings?.tailnet_sharing ?? true}
-                      onChange={(e) => settings && setSettings({ ...settings, tailnet_sharing: e.target.checked })}
+                      checked={settings?.sharing ?? true}
+                      onChange={(e) => settings && setSettings({ ...settings, sharing: e.target.checked })}
                     />{" "}
                     Share Harness with the people you invite on your Tailscale network
                   </label>

@@ -64,7 +64,7 @@ const settings = {
   show_system_project: false,
   overnight_enabled: true,
   overnight_threshold: 70,
-  tailnet_sharing: true,
+  sharing: true,
   agents_at_once: 4,
   working_trees_total: 8,
   ram_gb: 32,

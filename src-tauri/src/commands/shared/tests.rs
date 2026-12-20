@@ -1,78 +1,22 @@
 use super::*;
-use crate::access::Peer;
-use crate::db::shared::Device;
+use crate::access::Access;
 
-fn will() -> Peer {
-    Peer { device: Device { id: "nMac".into(), login: "will@x.com".into(), name: "wills-mbp".into(), os: "macOS".into() }, name: "Will".into() }
+fn will() -> String {
+    "Will".into()
 }
 
 #[test]
 fn the_owner_has_full_access_under_their_own_name() {
-    let w = whoami_for(None, false, Some(will()));
+    let w = whoami_for(None, false, will(), "wills-mbp".into());
     assert_eq!(w, Whoami { access: Access::Full, login: "owner".into(), name: "Will".into(), owner: "Will".into(), mac: "wills-mbp".into() });
 }
 
 #[test]
 fn a_caller_reads_the_owners_harness() {
     let daniel = Caller { login: "daniel@x.com".into(), name: "Daniel".into() };
-    let w = whoami_for(Some(daniel.clone()), false, Some(will()));
+    let w = whoami_for(Some(daniel.clone()), false, will(), "wills-mbp".into());
     assert_eq!(w, Whoami { access: Access::Read, login: "daniel@x.com".into(), name: "Daniel".into(), owner: "Will".into(), mac: "wills-mbp".into() });
-    assert_eq!(whoami_for(Some(daniel), true, Some(will())).access, Access::Guest);
-}
-
-#[test]
-fn without_tailscale_the_owner_is_unnamed() {
-    assert_eq!(whoami_for(None, false, None), Whoami { access: Access::Full, login: "owner".into(), name: String::new(), owner: String::new(), mac: String::new() });
-}
-
-fn status() -> Value {
-    serde_json::json!({
-        "Self": { "UserID": 1 },
-        "User": {
-            "1": { "LoginName": "will@x.com", "DisplayName": "Will" },
-            "25034679555830268": { "LoginName": "daniel@x.com", "DisplayName": "Daniel" },
-            "3": { "LoginName": "priya@x.com", "DisplayName": "" },
-            "4": { "LoginName": "tagged-devices", "DisplayName": "Tagged Devices" }
-        },
-        "Peer": {
-            "a": { "UserID": 25034679555830268u64, "HostName": "daniels-old", "Online": false, "LastSeen": "2026-12-01T10:00:00Z" },
-            "b": { "UserID": 25034679555830268u64, "HostName": "daniels-mbp", "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
-            "c": { "UserID": 3, "HostName": "priyas-mbp", "Online": true, "LastSeen": "0001-01-01T00:00:00Z" },
-            "d": { "UserID": 3, "HostName": "priyas-ipad", "Online": false, "LastSeen": "2026-12-03T10:00:00Z" },
-            "e": { "UserID": 4, "Online": true, "Tags": ["tag:server"] },
-            "f": { "UserID": 1, "Online": true },
-            "g": { "UserID": 99, "Online": true },
-            "h": { "UserID": 3, "Online": true, "Tags": ["tag:ci"] }
-        }
-    })
-}
-
-fn invite(login: &str, name: &str) -> shared::Invite {
-    shared::Invite { login: login.into(), name: name.into(), added_at: "2026-12-14 10:00:00".into() }
-}
-
-#[test]
-fn people_are_everyone_signed_in_but_the_owner() {
-    let list = people(&status(), &[]);
-    assert_eq!(
-        list,
-        [
-            Person { login: "daniel@x.com".into(), name: "Daniel".into(), device: "daniels-mbp".into(), online: false, last_seen: Some("2026-12-03T10:00:00Z".into()), invited: false },
-            Person { login: "priya@x.com".into(), name: "priya@x.com".into(), device: "priyas-mbp".into(), online: true, last_seen: None, invited: false },
-        ]
-    );
-}
-
-#[test]
-fn invited_people_are_marked_and_kept_when_gone_from_the_tailnet() {
-    let list = people(&status(), &[invite("daniel@x.com", "Dan"), invite("ann@x.com", "Ann")]);
-    let names: Vec<_> = list.iter().map(|p| (p.name.as_str(), p.invited)).collect();
-    assert_eq!(names, [("Ann", true), ("Daniel", true), ("priya@x.com", false)]);
-}
-
-#[test]
-fn no_status_is_no_people() {
-    assert_eq!(people(&Value::Null, &[]), []);
+    assert_eq!(whoami_for(Some(daniel), true, will(), "wills-mbp".into()).access, Access::Guest);
 }
 
 fn daniel() -> Caller {
@@ -81,11 +25,9 @@ fn daniel() -> Caller {
 
 #[test]
 fn a_chat_line_carries_the_callers_name_or_the_owners() {
-    assert_eq!(author_for(Some(daniel()), Some(will())), daniel());
-    assert_eq!(author_for(None, Some(will())), Caller { login: "owner".into(), name: "Will".into() });
-    assert_eq!(author_for(None, None).name, "Owner");
-    let unnamed = Peer { name: String::new(), ..will() };
-    assert_eq!(owner_name(Some(unnamed)), "Owner");
+    assert_eq!(author_for(Some(daniel()), will()), daniel());
+    assert_eq!(author_for(None, will()), Caller { login: "owner".into(), name: "Will".into() });
+    assert_eq!(owner_name(String::new()), "Owner");
 }
 
 #[test]
@@ -121,10 +63,10 @@ fn a_chat_holds_its_messages_and_invites_only() {
     let a = start_chat(&c, "A", false, &[p.clone()]).unwrap().id;
     let b = start_chat(&c, "B", false, &[p]).unwrap().id;
     shared::post(&c, a, "owner", "Will", "in a", "message").unwrap();
-    invite_all(&c, b, &[Invitee { login: " daniel@x.com ".into(), name: " Daniel ".into() }]).unwrap();
+    shared::invite(&c, b, "daniel-key", "Daniel").unwrap();
     let (ca, cb) = (chat_in(&c, a).unwrap(), chat_in(&c, b).unwrap());
     assert_eq!((ca.messages.len(), ca.invites.len()), (1, 0));
-    assert_eq!((cb.messages.len(), cb.invites[0].login.as_str(), cb.invites[0].name.as_str()), (0, "daniel@x.com", "Daniel"));
+    assert_eq!((cb.messages.len(), cb.invites[0].login.as_str(), cb.invites[0].name.as_str()), (0, "daniel-key", "Daniel"));
     assert!(chat_in(&c, 99).unwrap_err().contains("No chat 99"));
 }
 
@@ -195,9 +137,8 @@ fn a_chat_is_about_known_projects_only() {
 fn nobody_is_invited_to_a_chat_about_no_project() {
     let c = crate::db::open(":memory:").unwrap();
     let chat = start_chat(&c, "A", false, &[]).unwrap().id;
-    let daniel = Invitee { login: "daniel@x.com".into(), name: "Daniel".into() };
-    assert_eq!(invite_all(&c, chat, std::slice::from_ref(&daniel)).unwrap_err(), "Add a project to the chat before inviting anyone.");
-    assert!(invite_all(&c, 99, &[daniel]).unwrap_err().contains("No chat 99"));
+    assert_eq!(shared::add_invite_link(&c, chat, "code").unwrap_err(), "Add a project to the chat before inviting anyone.");
+    assert!(shared::add_invite_link(&c, 99, "code").unwrap_err().contains("No chat 99"));
 }
 
 #[test]
@@ -205,8 +146,8 @@ fn an_all_chat_takes_invites_with_no_stored_project() {
     let c = crate::db::open(":memory:").unwrap();
     let chat = start_chat(&c, "Everything", true, &[]).unwrap();
     assert!(chat.all && chat.projects.is_empty());
-    invite_all(&c, chat.id, &[Invitee { login: "daniel@x.com".into(), name: "Daniel".into() }]).unwrap();
-    assert_eq!(shared::invites(&c, chat.id).unwrap().len(), 1);
+    shared::add_invite_link(&c, chat.id, "code").unwrap();
+    assert_eq!(shared::take_invite_link(&c, "code").unwrap(), Some(chat.id));
     let a = crate::db::create_project(&c, "A").unwrap().id;
     let changed = change_context(&c, chat.id, false, std::slice::from_ref(&a)).unwrap();
     assert_eq!((changed.all, changed.projects), (false, vec![a]));
@@ -232,7 +173,7 @@ fn a_vote_closes_once_everyone_in_the_chat_has_voted() {
     shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
     let q = shared::post(&c, chat, shared::OWNER, "Will", "Ship it?", "message").unwrap();
     let opened = shared::start_vote(&c, chat, q.id, &["Yes".into(), "No".into()], 5, shared::OWNER, "Will", "Will").unwrap();
-    let will = author_for(None, Some(will()));
+    let will = author_for(None, will());
     vote(&c, &will, chat, opened.id, "Yes").unwrap();
     assert_eq!(chat_in(&c, chat).unwrap().votes.len(), 1);
     vote(&c, &daniel(), chat, opened.id, "No").unwrap();

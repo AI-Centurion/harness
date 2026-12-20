@@ -462,4 +462,18 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // writes the ticket's text into the issue after each triage and closes it when the item is archived. NULL for
     // every other item.
     "ALTER TABLE queue_items ADD COLUMN issue_url TEXT;",
+    // Phones and invited people reach Harness through the relay instead of Tailscale (src-tauri/src/remote.rs). Each
+    // device and guest is known by the public key its browser makes, so the Tailscale devices, answers and invites
+    // go: they would have to pair or be invited again anyway. A pairing code from the Pair phone dialog and an invite
+    // link are each kept as a hash, used once. Push subscriptions were made from the Tailscale address, which the
+    // phone no longer opens; phones subscribe again after pairing. The sharing switch keeps its value.
+    "DROP TABLE paired_devices;
+    DROP TABLE device_access;
+    DELETE FROM invites;
+    DELETE FROM push_subscriptions;
+    CREATE TABLE devices (key TEXT PRIMARY KEY, name TEXT NOT NULL, access TEXT NOT NULL, added_at TEXT NOT NULL);
+    CREATE TABLE pairing_codes (code TEXT PRIMARY KEY, access TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE invite_links (code TEXT PRIMARY KEY, chat_id INTEGER NOT NULL, created_at TEXT NOT NULL);
+    UPDATE settings SET key = 'sharing' WHERE key = 'tailnet_sharing';
+    DELETE FROM settings WHERE key = 'remote_token';",
 ];

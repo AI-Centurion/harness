@@ -1,122 +1,66 @@
 use super::*;
+use crate::db;
 
-const OWNER: &str = "will@example.com";
-
-fn peer(login: &str, id: &str) -> Peer {
-    Peer { device: Device { id: id.into(), login: login.into(), name: "phone".into(), os: "iOS".into() }, name: "Someone".into() }
+fn memory_db() -> Connection {
+    db::open(":memory:").unwrap()
 }
 
-fn tailnet(token: bool, p: Option<&Peer>, known: Known) -> Decision {
-    decide(Listener::Tailnet, token, p, Some(OWNER), known)
-}
-
-#[test]
-fn loopback_goes_by_the_token_alone() {
-    let daniel = peer("daniel@example.com", "n1");
-    let invited = Known { invited: true, ..Known::default() };
-    assert_eq!(decide(Listener::Loopback, true, None, Some(OWNER), Known::default()), Decision::Grant(Access::Full));
-    assert_eq!(decide(Listener::Loopback, false, None, Some(OWNER), Known::default()), Decision::Refuse);
-    // An identity on loopback came from a header anyone on the Mac can send: it counts for nothing.
-    assert_eq!(decide(Listener::Loopback, false, Some(&daniel), Some(OWNER), invited), Decision::Refuse);
+/// The hash is the code itself here: what matters is that the same one is used to keep and to take a code.
+fn admit_with(c: &Connection, key: &str, pair: Option<&str>, invite: Option<&str>, name: &str) -> Admitted {
+    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), name: name.into() };
+    admit(c, key, &hello, |code| code.to_string()).unwrap()
 }
 
 #[test]
-fn a_tailnet_request_with_no_identity_is_refused() {
-    assert_eq!(tailnet(true, None, Known { pinned: true, ..Known::default() }), Decision::Refuse);
-    assert_eq!(tailnet(true, Some(&peer(OWNER, "")), Known { pinned: true, ..Known::default() }), Decision::Refuse);
+fn a_device_gets_the_access_it_was_given_or_none() {
+    assert_eq!(decide(Some("full"), false), Decision::Grant(Access::Full));
+    assert_eq!(decide(Some("read"), true), Decision::Grant(Access::Read));
+    assert_eq!(decide(Some("asking"), false), Decision::Ask);
+    assert_eq!(decide(Some("refused"), true), Decision::Refuse);
+    assert_eq!(decide(None, true), Decision::Grant(Access::Guest));
+    assert_eq!(decide(None, false), Decision::Refuse);
 }
 
 #[test]
-fn full_access_on_the_tailnet_needs_the_token_and_a_paired_device() {
-    let mine = peer(OWNER, "n1");
-    let pinned = Known { pinned: true, ..Known::default() };
-    assert_eq!(tailnet(true, Some(&mine), pinned), Decision::Grant(Access::Full));
-    assert_eq!(tailnet(true, Some(&mine), Known::default()), Decision::Pair);
-    // A paired device without the token is only one of the owner's devices.
-    assert_eq!(tailnet(false, Some(&mine), pinned), Decision::Ask);
-    // Someone else holding a copied token on an unpaired device gets nothing from it.
-    assert_eq!(tailnet(true, Some(&peer("eve@example.com", "n9")), Known::default()), Decision::Refuse);
+fn a_pairing_code_pairs_one_device_with_its_access() {
+    let c = memory_db();
+    shared::add_pairing_code(&c, "code", "full").unwrap();
+    let a = admit_with(&c, "phone", Some("code"), None, " Will's phone ");
+    assert_eq!(a, Admitted { decision: Decision::Grant(Access::Full), peer: Peer { key: "phone".into(), name: "Will's phone".into() }, asked: false });
+    // Later tunnels need no code.
+    assert_eq!(admit_with(&c, "phone", None, None, "").decision, Decision::Grant(Access::Full));
 }
 
 #[test]
-fn invited_people_are_guests_and_everyone_else_is_refused() {
-    let daniel = peer("daniel@example.com", "n2");
-    assert_eq!(tailnet(false, Some(&daniel), Known { invited: true, ..Known::default() }), Decision::Grant(Access::Guest));
-    assert_eq!(tailnet(true, Some(&daniel), Known { invited: true, ..Known::default() }), Decision::Grant(Access::Guest));
-    assert_eq!(tailnet(false, Some(&daniel), Known::default()), Decision::Refuse);
-    // An answer about a device counts only for the owner's own devices.
-    assert_eq!(tailnet(false, Some(&daniel), Known { answer: Some("read"), ..Known::default() }), Decision::Refuse);
+fn a_used_pairing_code_asks_the_owner_once() {
+    let c = memory_db();
+    shared::add_pairing_code(&c, "code", "read").unwrap();
+    admit_with(&c, "first", Some("code"), None, "");
+    let a = admit_with(&c, "second", Some("code"), None, "");
+    assert_eq!((a.decision, a.asked, a.peer.name.as_str()), (Decision::Ask, true, "Phone"));
+    assert!(!admit_with(&c, "second", Some("code"), None, "").asked);
+    // A paired device that brings an old code keeps its access.
+    assert_eq!(admit_with(&c, "first", Some("code"), None, "").decision, Decision::Grant(Access::Read));
 }
 
 #[test]
-fn the_owner_on_a_new_device_is_asked_about_until_answered() {
-    let mine = peer(OWNER, "n3");
-    let answered = |a| Known { answer: Some(a), ..Known::default() };
-    assert_eq!(tailnet(false, Some(&mine), Known::default()), Decision::Ask);
-    assert_eq!(tailnet(false, Some(&mine), answered("asking")), Decision::Ask);
-    assert_eq!(tailnet(false, Some(&mine), answered("read")), Decision::Grant(Access::Read));
-    assert_eq!(tailnet(false, Some(&mine), answered("refused")), Decision::Refuse);
+fn an_invite_link_makes_a_guest_under_the_name_they_typed() {
+    let c = memory_db();
+    let project = db::create_project(&c, "A").unwrap().id;
+    let chat = shared::new_chat(&c, "About A", false, &[project]).unwrap().id;
+    shared::add_invite_link(&c, chat, "link").unwrap();
+    let a = admit_with(&c, "guest", None, Some("link"), "Daniel");
+    assert_eq!((a.decision, a.peer.name.as_str()), (Decision::Grant(Access::Guest), "Daniel"));
+    assert_eq!(admit_with(&c, "guest", None, None, "someone else").peer.name, "Daniel");
+    // The link works once.
+    assert_eq!(admit_with(&c, "other", None, Some("link"), "Ann").decision, Decision::Refuse);
 }
 
 #[test]
-fn with_no_owner_known_nobody_is_the_owner() {
-    let mine = peer(OWNER, "n3");
-    assert_eq!(decide(Listener::Tailnet, true, Some(&mine), None, Known::default()), Decision::Refuse);
-    assert_eq!(decide(Listener::Tailnet, false, Some(&peer("", "n3")), Some(""), Known::default()), Decision::Refuse);
-}
-
-#[test]
-fn decide_with_reads_the_database() {
-    let c = crate::db::open(":memory:").unwrap();
-    let daniel = peer("daniel@example.com", "n2");
-    let mine = peer(OWNER, "n1");
-    let go = |p: &Peer, token| decide_with(&c, Listener::Tailnet, token, Some(p), Some(OWNER)).unwrap();
-    assert_eq!(go(&daniel, false), Decision::Refuse);
-    let chat = shared::new_chat(&c, "Chat", false, &[]).unwrap().id;
-    shared::invite(&c, chat, "daniel@example.com", "Daniel").unwrap();
-    assert_eq!(go(&daniel, false), Decision::Grant(Access::Guest));
-
-    assert_eq!(go(&mine, true), Decision::Pair);
-    shared::pin_device(&c, &mine.device).unwrap();
-    assert_eq!(go(&mine, true), Decision::Grant(Access::Full));
-
-    let other = peer(OWNER, "n4");
-    shared::ask_access(&c, &other.device, "100.64.0.4").unwrap();
-    shared::set_device_access(&c, "n4", "read").unwrap();
-    assert_eq!(go(&other, false), Decision::Grant(Access::Read));
-
-    // Loopback never looks anything up.
-    assert_eq!(decide_with(&c, Listener::Loopback, false, Some(&daniel), Some(OWNER)).unwrap(), Decision::Refuse);
-}
-
-#[test]
-fn whois_names_the_person_and_device() {
-    let json = r#"{"Node":{"StableID":"nAbc","Name":"pixel.tail1.ts.net.","ComputedName":"pixel","Hostinfo":{"OS":"android","Hostname":"Pixel-8"}},
-        "UserProfile":{"LoginName":"daniel@example.com","DisplayName":"Daniel Lee"}}"#;
-    let p = parse_whois(json).unwrap();
-    assert_eq!(p.device, Device { id: "nAbc".into(), login: "daniel@example.com".into(), name: "pixel".into(), os: "android".into() });
-    assert_eq!(p.name, "Daniel Lee");
-}
-
-#[test]
-fn whois_falls_back_for_missing_names() {
-    let host = r#"{"Node":{"StableID":"n1","Hostinfo":{"Hostname":"Pixel-8"}},"UserProfile":{"LoginName":"d@x.com"}}"#;
-    let p = parse_whois(host).unwrap();
-    assert_eq!((p.device.name.as_str(), p.device.os.as_str(), p.name.as_str()), ("Pixel-8", "", "d@x.com"));
-    let dns = r#"{"Node":{"StableID":"n1","Name":"pixel.tail1.ts.net."},"UserProfile":{"LoginName":"d@x.com","DisplayName":""}}"#;
-    let p = parse_whois(dns).unwrap();
-    assert_eq!((p.device.name.as_str(), p.name.as_str()), ("pixel", "d@x.com"));
-    let bare = r#"{"Node":{"StableID":"n1"},"UserProfile":{"LoginName":"d@x.com"}}"#;
-    assert_eq!(parse_whois(bare).unwrap().device.name, "");
-}
-
-#[test]
-fn whois_without_a_person_or_device_is_nobody() {
-    assert_eq!(parse_whois("not json"), None);
-    assert_eq!(parse_whois(r#"{"Node":{"StableID":"n1"},"UserProfile":{"LoginName":"tagged-devices"}}"#), None);
-    assert_eq!(parse_whois(r#"{"Node":{"StableID":"n1"},"UserProfile":{"LoginName":""}}"#), None);
-    assert_eq!(parse_whois(r#"{"Node":{"StableID":""},"UserProfile":{"LoginName":"d@x.com"}}"#), None);
-    assert_eq!(parse_whois(r#"{"UserProfile":{"LoginName":"d@x.com"}}"#), None);
+fn a_stranger_is_refused() {
+    let c = memory_db();
+    assert_eq!(admit_with(&c, "stranger", None, None, "").decision, Decision::Refuse);
+    assert_eq!(admit_with(&c, "stranger", None, Some("made up"), "").decision, Decision::Refuse);
 }
 
 #[test]
@@ -141,7 +85,7 @@ fn verdicts_follow_the_label_and_access() {
     }
     assert!(refused(verdict("deliver_to_claude", Access::Read)));
     assert!(refused(verdict("send_chat_to_claude", Access::Read)));
-    for cmd in ["new_chat", "set_chat_context", "rename_chat", "invite_people"] {
+    for cmd in ["new_chat", "set_chat_context", "rename_chat", "create_invite_link"] {
         assert!(refused(verdict(cmd, Access::Read)), "{cmd}");
         assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
         assert_eq!(verdict(cmd, Access::Full), Run, "{cmd}");
@@ -174,7 +118,7 @@ fn a_guest_runs_only_what_has_a_guest_rule() {
         assert_eq!(verdict(cmd, Access::Guest), Run, "{cmd}");
     }
     // Read commands that name folders or files anywhere, and every Own, Write and Private command.
-    for cmd in ["folder_repos", "browse_files", "checkout_folder", "read_file", "tmux_sessions", "save_seen", "add_queue_item", "get_settings", "new_chat", "invite_people", "end_chat"] {
+    for cmd in ["folder_repos", "browse_files", "checkout_folder", "read_file", "tmux_sessions", "save_seen", "add_queue_item", "get_settings", "new_chat", "create_invite_link", "end_chat"] {
         assert!(refused(verdict(cmd, Access::Guest)), "{cmd}");
     }
     assert!(refused(verdict("open_url", Access::Guest)));

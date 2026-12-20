@@ -171,6 +171,7 @@ pub fn end_chat(c: &Connection, chat: i64) -> Result<(), String> {
         "DELETE FROM chat_ballots WHERE vote_id IN (SELECT id FROM chat_votes WHERE chat_id = ?1)",
         "DELETE FROM chat_votes WHERE chat_id = ?1",
         "DELETE FROM invites WHERE chat_id = ?1",
+        "DELETE FROM invite_links WHERE chat_id = ?1",
         "DELETE FROM chat_projects WHERE chat_id = ?1",
     ] {
         tx.execute(sql, [chat]).map_err(err)?;

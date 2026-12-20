@@ -4,10 +4,6 @@ fn memory_db() -> Connection {
     crate::db::open(":memory:").unwrap()
 }
 
-fn phone() -> Device {
-    Device { id: "nPHONE".into(), login: "will@example.com".into(), name: "wills-iphone".into(), os: "iOS".into() }
-}
-
 fn projects(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| n.to_string()).collect()
 }
@@ -127,43 +123,59 @@ fn an_all_chat_covers_every_project_including_ones_added_later_and_stores_none()
 }
 
 #[test]
-fn a_device_is_pinned_once_and_can_be_removed() {
+fn a_device_is_added_with_its_access_and_can_be_removed() {
     let c = memory_db();
-    assert!(!is_pinned(&c, "nPHONE").unwrap());
-    pin_device(&c, &phone()).unwrap();
-    pin_device(&c, &Device { name: "renamed".into(), ..phone() }).unwrap();
-    assert!(is_pinned(&c, "nPHONE").unwrap());
-    let all = paired_devices(&c).unwrap();
-    assert_eq!(all.len(), 1);
-    assert_eq!(all[0].device.name, "renamed");
-    unpin_device(&c, "nPHONE").unwrap();
-    assert!(paired_devices(&c).unwrap().is_empty());
+    assert_eq!(device(&c, "KEY").unwrap(), None);
+    add_device(&c, "KEY", "iPhone", "full").unwrap();
+    add_device(&c, "KEY", "renamed", "read").unwrap();
+    let d = device(&c, "KEY").unwrap().unwrap();
+    assert_eq!((d.name.as_str(), d.access.as_str()), ("renamed", "read"));
+    assert_eq!(devices(&c).unwrap().len(), 1);
+    assert!(add_device(&c, "OTHER", "x", "asking").unwrap_err().contains("not an access"));
+    remove_device(&c, "KEY").unwrap();
+    assert!(devices(&c).unwrap().is_empty());
 }
 
 #[test]
 fn a_device_asks_once_and_keeps_its_answer() {
     let c = memory_db();
-    assert_eq!(device_access(&c, "nPHONE").unwrap(), None);
-    assert!(ask_access(&c, &phone(), "100.88.14.2").unwrap());
-    assert!(!ask_access(&c, &phone(), "100.88.14.2").unwrap());
-    assert_eq!(device_access(&c, "nPHONE").unwrap().as_deref(), Some("asking"));
-    set_device_access(&c, "nPHONE", "read").unwrap();
-    assert!(!ask_access(&c, &phone(), "100.88.14.2").unwrap());
-    assert_eq!(device_access(&c, "nPHONE").unwrap().as_deref(), Some("read"));
-    let requests = device_requests(&c).unwrap();
-    assert_eq!((requests.len(), requests[0].ip.as_str(), requests[0].device.clone()), (1, "100.88.14.2", phone()));
-    forget_device(&c, "nPHONE").unwrap();
-    assert_eq!(device_access(&c, "nPHONE").unwrap(), None);
+    assert!(set_device_access(&c, "KEY", "read").unwrap_err().contains("not known"));
+    assert!(ask_access(&c, "KEY", "iPad").unwrap());
+    assert!(!ask_access(&c, "KEY", "iPad").unwrap());
+    assert_eq!(device(&c, "KEY").unwrap().unwrap().access, "asking");
+    assert!(set_device_access(&c, "KEY", "asking").unwrap_err().contains("not an access"));
+    set_device_access(&c, "KEY", "refused").unwrap();
+    assert!(!ask_access(&c, "KEY", "iPad").unwrap());
+    assert_eq!(device(&c, "KEY").unwrap().unwrap().access, "refused");
 }
 
 #[test]
-fn only_read_or_refused_answers_a_device_that_asked() {
+fn a_pairing_code_works_once_and_not_after_its_time() {
     let c = memory_db();
-    assert!(set_device_access(&c, "nPHONE", "read").unwrap_err().contains("not asked"));
-    ask_access(&c, &phone(), "ip").unwrap();
-    assert!(set_device_access(&c, "nPHONE", "full").unwrap_err().contains("not an answer"));
-    set_device_access(&c, "nPHONE", "refused").unwrap();
-    assert_eq!(device_access(&c, "nPHONE").unwrap().as_deref(), Some("refused"));
+    add_pairing_code(&c, "CODE", "read").unwrap();
+    assert!(add_pairing_code(&c, "BAD", "refused").is_err());
+    assert_eq!(take_pairing_code(&c, "CODE").unwrap().as_deref(), Some("read"));
+    assert_eq!(take_pairing_code(&c, "CODE").unwrap(), None);
+    add_pairing_code(&c, "OLD", "full").unwrap();
+    c.execute("UPDATE pairing_codes SET created_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
+    assert_eq!(take_pairing_code(&c, "OLD").unwrap(), None);
+    assert_eq!(c.query_row("SELECT COUNT(*) FROM pairing_codes", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+}
+
+#[test]
+fn an_invite_link_works_once_for_a_chat_with_something_to_show() {
+    let c = memory_db();
+    let empty = new_chat(&c, "Empty", false, &[]).unwrap().id;
+    assert!(add_invite_link(&c, empty, "CODE").unwrap_err().contains("Add a project"));
+    let all = new_chat(&c, "All", true, &[]).unwrap().id;
+    add_invite_link(&c, all, "CODE").unwrap();
+    assert_eq!(take_invite_link(&c, "CODE").unwrap(), Some(all));
+    assert_eq!(take_invite_link(&c, "CODE").unwrap(), None);
+    add_invite_link(&c, all, "OLD").unwrap();
+    c.execute("UPDATE invite_links SET created_at = '2000-01-01T00:00:00.000Z'", []).unwrap();
+    assert_eq!(take_invite_link(&c, "OLD").unwrap(), None);
+    invite(&c, all, "GUESTKEY", "Dana").unwrap();
+    assert_eq!(guest_name(&c, "GUESTKEY").unwrap().as_deref(), Some("Dana"));
 }
 
 #[test]
@@ -224,9 +236,8 @@ fn ending_a_chat_deletes_its_messages_invites_and_context_but_keeps_other_chats_
     post(&c, other, OWNER, "Will", "stays", "message").unwrap();
     invite(&c, id, "daniel@example.com", "Daniel").unwrap();
     invite(&c, other, "priya@example.com", "Priya").unwrap();
-    pin_device(&c, &phone()).unwrap();
-    ask_access(&c, &Device { id: "nPAD".into(), ..phone() }, "100.88.14.3").unwrap();
-    set_device_access(&c, "nPAD", "read").unwrap();
+    add_invite_link(&c, id, "LINK").unwrap();
+    add_device(&c, "PHONE", "iPhone", "full").unwrap();
 
     end_chat(&c, id).unwrap();
     end_chat(&c, id).unwrap();
@@ -237,8 +248,8 @@ fn ending_a_chat_deletes_its_messages_invites_and_context_but_keeps_other_chats_
     assert!(is_invited(&c, "priya@example.com").unwrap());
     assert_eq!(chat(&c, other).unwrap().len(), 1);
     assert_eq!(chat_projects(&c, other).unwrap(), projects(&["p2"]));
-    assert!(is_pinned(&c, "nPHONE").unwrap());
-    assert_eq!(device_access(&c, "nPAD").unwrap().as_deref(), Some("read"));
+    assert_eq!(take_invite_link(&c, "LINK").unwrap(), None);
+    assert_eq!(device(&c, "PHONE").unwrap().unwrap().access, "full");
 }
 
 #[test]

@@ -16,7 +16,7 @@ pub(crate) fn save_settings(
     show_system_project: bool,
     overnight_enabled: bool,
     overnight_threshold: u8,
-    tailnet_sharing: bool,
+    sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     permission_mode: String,
@@ -25,6 +25,7 @@ pub(crate) fn save_settings(
     newer_pending: Vec<String>,
     plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
+    let was_sharing = with_db(&db, remote::sharing_on)?;
     save_settings_in(
         data_dir(&app),
         home(&app),
@@ -39,7 +40,7 @@ pub(crate) fn save_settings(
         show_system_project,
         overnight_enabled,
         overnight_threshold,
-        tailnet_sharing,
+        sharing,
         agents_at_once,
         working_trees_total,
         permission_mode,
@@ -49,7 +50,10 @@ pub(crate) fn save_settings(
         plugin_allowed,
         awake::apply,
     )?;
-    remote::refresh(&app).map(|_| ())
+    if was_sharing != sharing {
+        remote::switched(&app)?;
+    }
+    Ok(())
 }
 
 /// `save_settings` with the app's data folder and home folder passed in, so tests can save into a temporary folder,
@@ -69,7 +73,7 @@ pub(super) fn save_settings_in(
     show_system_project: bool,
     overnight_enabled: bool,
     overnight_threshold: u8,
-    tailnet_sharing: bool,
+    sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
     permission_mode: String,
@@ -99,7 +103,7 @@ pub(super) fn save_settings_in(
         (SHOW_SYSTEM_PROJECT, show_system_project.to_string()),
         (overnight::ENABLED, overnight_enabled.to_string()),
         (overnight::THRESHOLD, overnight_threshold.to_string()),
-        (remote::SHARING, tailnet_sharing.to_string()),
+        (remote::SHARING, sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),
         (PERMISSION_MODE, permission_mode),

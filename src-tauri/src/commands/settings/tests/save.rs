@@ -48,7 +48,7 @@ fn save_settings_saves_the_other_choices() {
         show_system_project: false,
         overnight_enabled: false,
         overnight_threshold: 0,
-        tailnet_sharing: false,
+        sharing: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
         permission_mode: "".into(),
