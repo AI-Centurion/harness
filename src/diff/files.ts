@@ -3,4 +3,4 @@
 export type FileSource = { cwd: string; head: string; base: string; number?: number };
 
 export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
-export const isImage = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path);
+export const isImage = (path: string) => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);

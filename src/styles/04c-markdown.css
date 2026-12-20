@@ -138,6 +138,11 @@
   background: var(--file-bg);
 }
 
+.file-image {
+  display: block;
+  max-width: 100%;
+}
+
 .pr-description {
   margin: 0 32px 16px;
   overflow-wrap: anywhere;

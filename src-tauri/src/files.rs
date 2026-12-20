@@ -72,6 +72,22 @@ pub fn read_inside(path: &Path, contexts: &[String]) -> Result<File, String> {
     read_capped(&real)
 }
 
+/// The image file at `path`, a PNG, JPEG, GIF, WebP or SVG inside one of `contexts`, as a `data:` URL (git.rs
+/// `image_data_url`); a Git LFS pointer shows the image it stands for, if it is downloaded.
+pub fn read_image_inside(path: &Path, contexts: &[String]) -> Result<String, String> {
+    let real = inside(path, contexts)?;
+    let name = real.to_string_lossy();
+    if !real.is_file() || !crate::git::is_image_path(&name) {
+        return Err(format!("{} is not an image file.", path.display()));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(&real)
+        .and_then(|f| f.take(crate::git::IMAGE_MAX as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    let bytes = crate::git::lfs_resolved(real.parent().unwrap_or(&real), bytes)?;
+    crate::git::image_data_url(&name, &bytes)
+}
+
 /// The GitHub page of `path` (git.rs `github_blob_url`) if it is inside one of `contexts`; None when its repository is not on GitHub.
 pub fn github_url_inside(path: &Path, contexts: &[String]) -> Result<Option<String>, String> {
     Ok(crate::git::github_blob_url(&inside(path, contexts)?))
@@ -182,6 +198,11 @@ mod tests {
         assert!(read_inside(&outside.join("secret.md"), &contexts).is_err(), "a file outside the contexts");
         assert!(read_inside(&ctx.join("secret.md"), &contexts).is_err(), "a symlink out of the context");
         assert!(read_inside(&ctx.join("sub"), &contexts).is_err(), "a folder");
+        std::fs::write(ctx.join("a.png"), [0x89, b'P', b'N', b'G']).unwrap();
+        std::fs::write(outside.join("b.png"), [0x89, b'P', b'N', b'G']).unwrap();
+        assert_eq!(read_image_inside(&ctx.join("a.png"), &contexts).unwrap(), "data:image/png;base64,iVBORw==");
+        assert!(read_image_inside(&outside.join("b.png"), &contexts).is_err(), "an image outside the contexts");
+        assert!(read_image_inside(&ctx.join("sub/a.md"), &contexts).unwrap_err().ends_with("a.md is not an image file."));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

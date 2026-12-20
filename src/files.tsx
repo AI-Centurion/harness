@@ -5,6 +5,8 @@ import { highlight, lowlight, Markdown } from "./markdown";
 import { RequestDialog } from "./diff";
 import { useShowPane } from "./chat";
 import { FileGitHubButton } from "./FileGitHubButton";
+import { FileImage } from "./FileImage";
+import { isImage } from "./diff/files";
 
 export type DirEntry = { name: string; path: string; dir: boolean };
 
@@ -215,7 +217,7 @@ export function ArtifactView({ url, name }: { url: string; name: string }) {
 // A Markdown file in a session's folder, read-only, refreshed every 2 seconds so the agent's edits
 // show. An unchanged answer draws nothing new, so the reader keeps their place.
 // `tree`: the file came from a file tree in the session panel; it may be any file in the project's folders or their
-// working trees. Only Markdown is rendered; any other file shows as plain text.
+// working trees. Markdown is rendered and an image drawn; any other file shows as plain text.
 // Whole-file syntax colouring; memo on text and path so the 2-second poll does not highlight a 256 KB file again.
 function FileText({ text, path }: { text: string; path: string }) {
   const ext = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase();
@@ -225,14 +227,16 @@ function FileText({ text, path }: { text: string; path: string }) {
 }
 
 export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: string; path: string; name: string; project: string; tree?: boolean; onSent: () => void }) {
-  const [file] = usePoll<{ text: string; truncated: boolean }>(tree ? "read_file" : "read_markdown", cwd, true, 2000, undefined, path, 0, project);
+  // An image from a file tree is drawn, not polled as text.
+  const image = !!tree && isImage(path);
+  const [file] = usePoll<{ text: string; truncated: boolean }>(tree ? "read_file" : "read_markdown", cwd, !image, 2000, undefined, path, 0, project);
   useShowPane({ kind: "file", key: tree ? `tree\n${project}\n${path}` : `md\n${cwd}\n${path}`, name, pane: null });
   const [asking, setAsking] = useState(false);
   // Focus returns here when the dialog closes; WebKit does not focus a button on click, so it is not
   // read from document.activeElement.
   const button = useRef<HTMLButtonElement>(null);
 
-  if (file === null) return <p className="muted">Loading…</p>;
+  if (!image && file === null) return <p className="muted">Loading…</p>;
   if (typeof file === "string") return <p className="muted">{file}</p>;
   return (
     <div className="pane file-view">
@@ -246,8 +250,16 @@ export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: stri
         </div>
       </header>
       <div className="log" tabIndex={0} aria-label={`Contents of ${name}`}>
-        {/\.(md|markdown)$/i.test(path) ? <Markdown text={file.text} /> : <FileText text={file.text} path={path} />}
-        {file.truncated && <p className="muted">This file is longer than 256 KB; the rest is not shown.</p>}
+        {image ? (
+          <FileImage project={project} path={path} name={name} />
+        ) : (
+          file && (
+            <>
+              {/\.(md|markdown)$/i.test(path) ? <Markdown text={file.text} /> : <FileText text={file.text} path={path} />}
+              {file.truncated && <p className="muted">This file is longer than 256 KB; the rest is not shown.</p>}
+            </>
+          )
+        )}
       </div>
       {asking && (
         <RequestDialog
