@@ -39,6 +39,20 @@ test("lists each GitHub folder's triage issues once per repository, under the re
   expect(onView).toHaveBeenCalledWith({ session: "project", issue: 9, cwd: "/c", label: "Issue 9" });
 });
 
+test("an issue two folders both list keeps one row per folder across refreshes", async () => {
+  const shared = row(5);
+  backend({ "/a": [shared], "/fork": [shared] });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const props = { project, folderRepos: { "/a": "org/one", "/fork": "me/fork" }, open: true, rowKey: "project", view: null, onView: () => {} };
+  const { rerender } = render(<IssuesGroup {...props} />);
+  await settle();
+  rerender(<IssuesGroup {...props} />);
+  await settle();
+  expect(screen.getAllByRole("button", { name: "#5 Issue 5" })).toHaveLength(2);
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});
+
 test("a dropped issue leaves the list at once, and one repository has no heading", async () => {
   backend({ "/a": [row(1), row(2)] });
   render(<IssuesGroup project={project} folderRepos={{ "/a": "org/one" }} open rowKey="project" view={null} onView={() => {}} />);

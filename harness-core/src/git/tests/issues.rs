@@ -36,3 +36,10 @@ fn only_the_disabled_issues_error_counts_as_issues_being_off() {
     assert!(issues_disabled("the 'o/r' repository has disabled issues"));
     assert!(!issues_disabled("HTTP 401: Bad credentials"));
 }
+
+#[test]
+fn gh_is_told_the_repository_when_the_folder_has_an_origin() {
+    assert_eq!(on_repo(&["issue", "list"], Some("git@github.com:o/fork.git")), ["issue", "list", "--repo", "git@github.com:o/fork.git"]);
+    assert_eq!(on_repo(&["issue", "list"], None), ["issue", "list"]);
+    assert_eq!(on_repo(&["issue", "list"], Some("")), ["issue", "list"]);
+}

@@ -13,13 +13,30 @@ const ISSUES: &str = "issues";
 /// every 30 s per repository, as for the pull request list.
 pub fn triage_issues(cwd: &Path) -> Result<Value, String> {
     cached(cwd, ISSUES, Duration::from_secs(30), || {
-        let listed = run("gh", cwd, &["issue", "list", "--label", TRIAGE_LABEL, "--state", "open", "--json", "number,title,url"]);
+        let listed = gh_on_origin(cwd, &["issue", "list", "--label", TRIAGE_LABEL, "--state", "open", "--json", "number,title,url"]);
         let out = match listed {
             Err(e) if issues_disabled(&e) => return Ok(Value::Array(vec![])),
             other => other?,
         };
         serde_json::from_str(&out).map_err(|e| e.to_string())
     })
+}
+
+/// Runs `gh` with `args` on the repository `cwd`'s `origin` remote names. Named, not left to `gh`: in a clone of a
+/// fork `gh` acts on the fork's parent, while the sidebar lists each folder's issues under its `origin`'s name. A
+/// folder without `origin` leaves the choice to `gh`.
+fn gh_on_origin(cwd: &Path, args: &[&str]) -> Result<String, String> {
+    let origin = run("git", cwd, &["remote", "get-url", "origin"]).ok();
+    run("gh", cwd, &on_repo(args, origin.as_deref().map(str::trim)))
+}
+
+/// `args` with `--repo <repo>` after them when there is one. `gh` takes a remote's whole address as a repository.
+pub(super) fn on_repo<'a>(args: &[&'a str], repo: Option<&'a str>) -> Vec<&'a str> {
+    let mut all = args.to_vec();
+    if let Some(repo) = repo.filter(|r| !r.is_empty()) {
+        all.extend(["--repo", repo]);
+    }
+    all
 }
 
 /// Whether `gh`'s error says the repository has GitHub issues turned off, which is the same as having none.
@@ -29,7 +46,7 @@ pub(super) fn issues_disabled(err: &str) -> bool {
 
 /// Issue `number` of the repository at `cwd` (see `shape_issue`).
 pub fn issue_detail(cwd: &Path, number: u32) -> Result<Value, String> {
-    let out = run("gh", cwd, &["issue", "view", &number.to_string(), "--json", "number,title,url,body,labels,comments"])?;
+    let out = gh_on_origin(cwd, &["issue", "view", &number.to_string(), "--json", "number,title,url,body,labels,comments"])?;
     let raw: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     Ok(shape_issue(&raw))
 }
@@ -68,17 +85,17 @@ pub fn issue_text(issue: &Value) -> String {
 /// when the repository has none) and posts `comment`. The issue list is asked again at its next poll.
 pub fn take_on_issue(cwd: &Path, number: u32, comment: &str) -> Result<(), String> {
     let n = number.to_string();
-    let relabel = || run("gh", cwd, &["issue", "edit", &n, "--remove-label", TRIAGE_LABEL, "--add-label", IN_PROGRESS_LABEL]);
+    let relabel = || gh_on_origin(cwd, &["issue", "edit", &n, "--remove-label", TRIAGE_LABEL, "--add-label", IN_PROGRESS_LABEL]);
     let relabelled = relabel().or_else(|e| {
         if !e.contains("not found") {
             return Err(e);
         }
-        run("gh", cwd, &["label", "create", IN_PROGRESS_LABEL, "--description", "A Harness ticket is working on it"])?;
+        gh_on_origin(cwd, &["label", "create", IN_PROGRESS_LABEL, "--description", "A Harness ticket is working on it"])?;
         relabel()
     });
     forget_kind(cwd, ISSUES);
     relabelled?;
-    run("gh", cwd, &["issue", "comment", &n, "--body", comment]).map(|_| ())
+    gh_on_origin(cwd, &["issue", "comment", &n, "--body", comment]).map(|_| ())
 }
 
 /// Closes `issue` (a number in the repository at `cwd`, or a URL) as not planned or completed, with `comment` if given.
@@ -87,7 +104,7 @@ pub fn close_issue(cwd: &Path, issue: &str, comment: Option<&str>, not_planned: 
     if let Some(c) = comment {
         args.extend(["--comment", c]);
     }
-    let closed = run("gh", cwd, &args).map(|_| ());
+    let closed = gh_on_origin(cwd, &args).map(|_| ());
     forget_kind(cwd, ISSUES);
     closed
 }
