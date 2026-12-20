@@ -91,21 +91,37 @@ use project_rows::*;
 // ISO 8601 UTC with milliseconds, e.g. 2026-12-05T14:03:07.412Z.
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
+/// How long a connection waits for another's lock before it fails with "database is locked". The app and each
+/// `harness` command an agent runs hold a connection of their own.
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Opens (creating if needed) the database at `path` and brings its schema up to date.
 /// Pass ":memory:" for an in-memory database.
 pub fn open(path: impl AsRef<Path>) -> Result<Connection, String> {
     let mut conn = Connection::open(path).map_err(err)?;
+    write_ahead(&conn);
+    conn.busy_timeout(LOCK_WAIT).map_err(err)?;
     migrate(&mut conn)?;
     Ok(conn)
 }
 
-/// Opens the app's existing database from outside the app (`harness queue add`), waiting up to 5 seconds for the
-/// app's writes rather than failing with "database is locked".
+/// Opens the app's existing database from outside the app (`harness queue add`), waiting for the app's writes
+/// (`LOCK_WAIT`) rather than failing with "database is locked".
 pub fn open_existing(path: impl AsRef<Path>) -> Result<Connection, String> {
     let mut conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(err)?;
-    conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(err)?;
+    conn.busy_timeout(LOCK_WAIT).map_err(err)?;
     migrate(&mut conn)?;
     Ok(conn)
+}
+
+/// Puts the database in write-ahead log mode, where a read never waits for a write nor a write for a read; the file
+/// keeps the mode, so every later connection has it. Best effort: the switch needs a moment when no other connection
+/// reads or writes, and a database that never gets one in the 5 seconds rusqlite waits by default stays as it was
+/// until a later start. Called before the longer `LOCK_WAIT` is set, so a locked database is not waited for twice.
+fn write_ahead(conn: &Connection) {
+    if let Err(e) = conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(())) {
+        eprintln!("Could not switch the database to write-ahead log mode: {e}");
+    }
 }
 
 pub fn migrate(conn: &mut Connection) -> Result<(), String> {

@@ -22,6 +22,7 @@ mod quality;
 mod slack;
 mod agent_prs;
 mod bundles;
+mod open;
 
 /// Reads item `id` through `to_queue_item`, archived or not.
 fn read_item(conn: &Connection, id: i64) -> rusqlite::Result<QueueItem> {
