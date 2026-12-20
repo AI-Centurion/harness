@@ -99,8 +99,8 @@ const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Pass ":memory:" for an in-memory database.
 pub fn open(path: impl AsRef<Path>) -> Result<Connection, String> {
     let mut conn = Connection::open(path).map_err(err)?;
-    conn.busy_timeout(LOCK_WAIT).map_err(err)?;
     write_ahead(&conn);
+    conn.busy_timeout(LOCK_WAIT).map_err(err)?;
     migrate(&mut conn)?;
     Ok(conn)
 }
@@ -116,7 +116,8 @@ pub fn open_existing(path: impl AsRef<Path>) -> Result<Connection, String> {
 
 /// Puts the database in write-ahead log mode, where a read never waits for a write nor a write for a read; the file
 /// keeps the mode, so every later connection has it. Best effort: the switch needs a moment when no other connection
-/// reads or writes, and a database that never gets one in `LOCK_WAIT` stays as it was until a later start.
+/// reads or writes, and a database that never gets one in the 5 seconds rusqlite waits by default stays as it was
+/// until a later start. Called before the longer `LOCK_WAIT` is set, so a locked database is not waited for twice.
 fn write_ahead(conn: &Connection) {
     if let Err(e) = conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(())) {
         eprintln!("Could not switch the database to write-ahead log mode: {e}");
