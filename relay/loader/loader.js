@@ -4,6 +4,7 @@
 import { deviceName, link as linkIn, pasted, room as roomIn } from "./address.js";
 import { serveFiles, getFile, startApp, workerInControl } from "./bridge.js";
 import { Link } from "./link.js";
+import { goDirect } from "./rtc.js";
 import { newKeyPair } from "./noise.js";
 import { askLink, askName, show } from "./screen.js";
 import { load, save } from "./store.js";
@@ -37,11 +38,17 @@ async function main() {
   }
   const hello = (first) => ({ name: r.name, ...(first && from ? { [from.kind]: from.code } : {}) });
   const socket = () => new WebSocket(`${location.origin.replace(/^http/, "ws")}/r/${room}/device`);
+  // A tunnel that moves off the relay onto a data channel straight to the Mac once one opens.
+  const tunnel = async (first) => {
+    const opened = await Link.open(socket(), r.device, r.mac, hello(first));
+    goDirect(opened.link);
+    return opened;
+  };
   // A new tunnel, after the last one closed.
-  const connect = async () => (await Link.open(socket(), r.device, r.mac, hello(false))).link;
+  const connect = async () => (await tunnel(false)).link;
   let opened;
   try {
-    opened = await Link.open(socket(), r.device, r.mac, hello(true));
+    opened = await tunnel(true);
   } catch (e) {
     show(e.asking ? "Waiting for the owner" : "Can't connect to Harness", e.message);
     return setTimeout(() => location.reload(), e.asking ? 10_000 : 5_000);
