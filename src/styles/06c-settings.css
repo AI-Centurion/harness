@@ -245,8 +245,9 @@
   gap: 8px;
 }
 
-/* The global input rule makes inputs fill their box, which put the checkbox on a line of its own. */
-.settings-row input[type="checkbox"]:not(.switch) {
+/* The global input rule makes inputs fill their box, which put the checkbox or radio on a line of its own. */
+.settings-row input[type="checkbox"]:not(.switch),
+.settings-row input[type="radio"] {
   flex: none;
   width: auto;
   margin: 0;

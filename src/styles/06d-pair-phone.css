@@ -42,8 +42,17 @@
   gap: 8px;
 }
 
-.pair-more .settings-row button {
+.pair .settings-row button {
   flex: none;
+}
+
+/* "Full access" and "Read access" each stay on one line; the pair of them wraps instead. */
+.pair-access {
+  flex-wrap: wrap;
+}
+
+.pair-access label {
+  white-space: nowrap;
 }
 
 .settings-move {

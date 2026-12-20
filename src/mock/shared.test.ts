@@ -129,3 +129,10 @@ test("phone access and the relay link are on while sharing is on, and off while 
   s.sharing = false;
   expect(answer.remote_access({})).toMatchObject({ on: false, relay: { state: "off" } });
 });
+
+test("the phones getting notifications are listed until removed", () => {
+  const answer = sharedAnswers(makeShared(OWNER_ME));
+  expect(answer.push_phones({})).toEqual([{ id: 1, label: "iPhone (Safari)", added_at: "2026-03-02T09:00:00Z" }]);
+  answer.remove_push_phone({ id: 1 });
+  expect(answer.push_phones({})).toEqual([]);
+});
