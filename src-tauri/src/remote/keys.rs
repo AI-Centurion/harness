@@ -7,8 +7,8 @@ use openssl::sign::Signer;
 
 use super::*;
 
-const ROOM_KEY: &str = "relay_room_key";
-const NOISE_KEY: &str = "relay_noise_key";
+pub(super) const ROOM_KEY: &str = "relay_room_key";
+pub(super) const NOISE_KEY: &str = "relay_noise_key";
 
 pub(crate) struct Keys {
     room_key: PKey<Private>,

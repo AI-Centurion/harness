@@ -36,6 +36,12 @@ pub struct Request {
     reason: String,
 }
 
+impl Request {
+    fn new(name: String, reason: String) -> Request {
+        Request { id: uuid::Uuid::new_v4().to_string(), name, reason }
+    }
+}
+
 /// Requests waiting for the user, each with where its path (or None, cancelled) goes.
 static PENDING: Mutex<Vec<(Request, Sender<Option<String>>)>> = Mutex::new(Vec::new());
 
@@ -102,10 +108,24 @@ fn serve(app: &AppHandle, mut stream: UnixStream) {
     let Ok(reader) = stream.try_clone() else { return };
     let mut lines = BufReader::new(reader).take(4096).lines();
     let (Some(Ok(name)), Some(Ok(reason))) = (lines.next(), lines.next()) else { return };
-    let request = Request { id: uuid::Uuid::new_v4().to_string(), name, reason };
+    let line = match wait(app, Request::new(name, reason), "An agent asks you to paste a secret", || closed(&stream)) {
+        Ok(path) => path,
+        Err(e) => format!("Error: {e}"),
+    };
+    let _ = stream.write_all(format!("{line}\n").as_bytes());
+}
+
+/// Shows the paste box for `name` with `reason`, for the app's own use, and waits for the user: the path of the file
+/// the value went to, which the caller deletes.
+pub fn ask(app: &AppHandle, name: &str, reason: &str) -> Result<String, String> {
+    wait(app, Request::new(name.into(), reason.into()), "Harness asks you to paste a secret", || false).map_err(str::to_string)
+}
+
+/// Shows `request`'s paste box until the user answers, cancels or `WAIT` passes, or `hung_up` says no one waits.
+fn wait(app: &AppHandle, request: Request, notice: &str, hung_up: impl Fn() -> bool) -> Result<String, &'static str> {
     let (tx, rx) = mpsc::channel();
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((request.clone(), tx));
-    crate::notify::send(app, "Harness", &format!("An agent asks you to paste a secret: {}", request.name), serde_json::json!({}));
+    crate::notify::send(app, "Harness", &format!("{notice}: {}", request.name), serde_json::json!({}));
     let start = Instant::now();
     let answer = loop {
         match rx.recv_timeout(Duration::from_secs(1)) {
@@ -113,16 +133,12 @@ fn serve(app: &AppHandle, mut stream: UnixStream) {
             Ok(None) | Err(RecvTimeoutError::Disconnected) => break Err("The user cancelled the request."),
             Err(RecvTimeoutError::Timeout) if start.elapsed() >= WAIT => break Err("No secret was pasted within 10 minutes."),
             // The command was stopped: take the box away.
-            Err(RecvTimeoutError::Timeout) if closed(&stream) => break Err(""),
+            Err(RecvTimeoutError::Timeout) if hung_up() => break Err(""),
             Err(RecvTimeoutError::Timeout) => {}
         }
     };
     take(&request.id);
-    let line = match answer {
-        Ok(path) => path,
-        Err(e) => format!("Error: {e}"),
-    };
-    let _ = stream.write_all(format!("{line}\n").as_bytes());
+    answer
 }
 
 /// Whether the requesting command hung up.

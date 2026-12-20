@@ -29,6 +29,7 @@ pub fn watch(app: AppHandle) {
 pub(super) fn step(app: &AppHandle) -> Result<(), String> {
     watch_disk(app);
     crate::context_map::step(app);
+    crate::tools::stop_closed_builds(app);
     // First, so no check below takes an agent that died (a Mac sleep, a crash, a quit) for a worker that stopped.
     restart_agents(app);
     if let Err(e) = sweep_server_folders(app) {

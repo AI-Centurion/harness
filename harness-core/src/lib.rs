@@ -11,6 +11,7 @@ pub mod agent;
 pub mod check;
 pub mod cli;
 pub mod code;
+pub mod codespace;
 pub mod db;
 pub mod git;
 pub mod global_metrics;

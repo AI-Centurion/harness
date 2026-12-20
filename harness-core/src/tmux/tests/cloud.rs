@@ -134,3 +134,12 @@ fn start_cloud_ends_the_session_when_the_command_cannot_start() {
 }
 
 // assistant
+
+#[test]
+fn a_keep_running_task_writes_the_value_privately_then_runs_the_command_in_the_background() {
+    let task = keep_running_task("Do it.", ("link", "it's"), "bash run.sh");
+    assert!(task.starts_with("Do it. "));
+    assert!(task.contains(r"`printf %s 'it'\''s' | (umask 077 && mkdir -p ~/.harness-build && cat > ~/.harness-build/link)`"), "{task}");
+    assert!(task.contains("run `bash run.sh` in the background"));
+    assert!(task.contains("Never print what you wrote to ~/.harness-build/link."));
+}

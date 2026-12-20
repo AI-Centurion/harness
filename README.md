@@ -121,17 +121,33 @@ about it now, and it reads the source to name the code that probably causes it; 
 also holds the Harness version. Once you confirm the draft, it files the issue here with the
 `triage` label and `bug` or `feature-request`.
 
-After filing, the issue reporter offers to build it. With the
-user's yes it forks this repository on their GitHub account (or reuses the fork), syncs the fork's
-`main`, clones it into `harness-fork` in the app's data folder, checks out `feature/<issue>-<words>`
-(`bug/…` for an issue labelled `bug`) and comments on the issue, which `community.yml` labels
-`in-progress`. It then runs `HARNESS_DEV=<issue> HARNESS_DEV_REPO=<clone> cargo tauri dev` as a
-server of the conversation. A debug build made with `HARNESS_DEV` set keeps its data in
-`dev.harness.desktop.dev-<issue>`, so it starts on a blank database, and at each start makes sure a
-production project for the clone exists with the issue proposed in its queue. It still shares
-`~/harness-harness` and the `harness-dev-` tmux sessions with any other development build. When the
-work is on the branch, the issue reporter pushes it and opens a pull request into this
-repository's `main` that closes the issue; nothing merges it but a maintainer.
+After filing, the issue reporter offers to build it, never on this Mac: it asks whether to use a
+GitHub Codespace (needs only a GitHub account) or a Claude Code cloud session, and which GitHub
+account builds it. The Mac's `gh` sign-in is the default; for another account the user pastes that
+account's token into Harness's paste box for this one build. The token stays in a file only the
+user can read under `cloud-tokens/` in the app's data folder, reaches `gh` only as `GH_TOKEN`, and
+is deleted when the build stops.
+
+`build_issue` then, from the Mac and as that account, forks this repository (or reuses the fork),
+syncs the fork's `main` and comments on the issue, which `community.yml` labels `in-progress`. It
+starts the environment on the fork, which runs `scripts/cloud-build.sh`: it checks out
+`feature/<issue>-<words>` (`bug/…` for an issue labelled `bug`), pushes it, installs what Linux
+needs, runs `npm ci`, `npm run build` and `cargo build`, and starts the development copy headless
+(`HARNESS_HEADLESS=1`, its window hidden, under `xvfb-run`). A debug build made with `HARNESS_DEV`
+set starts on a blank database and makes sure a production project for the checkout exists with the
+issue proposed in its queue. A codespace is made with `gh codespace create` and driven over
+`gh codespace ssh` from a server of the conversation, whose log holds the script's output. A Claude
+Code cloud session is started with `claude --cloud` on a task that runs the same script.
+
+`build_issue` answers with a link to the relay. Its key is made on the Mac and handed to the
+environment (a file written over `gh codespace ssh`, or the cloud session's task); the copy derives
+its relay room and keys from it, and any browser that brings the key is let in with full access and
+no approval. Before its first worker starts, sign in to Claude Code from a terminal in the copy.
+When the work is on the branch, `open_issue_pr` pushes it from the codespace and opens a pull
+request into this repository's `main` that closes the issue; nothing merges it but a maintainer.
+Every five minutes the app looks at each build's pull request; once it is closed or merged it
+deletes the codespace (or ends the cloud session's terminal here; the session itself ends from
+claude.ai/code or when idle), which ends the copy and with it the link.
 
 Repository settings this flow relies on, set by hand: under Settings → Actions → General, keep
 **Require approval for first-time contributors** (or the stricter "for all outside collaborators")
