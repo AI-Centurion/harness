@@ -4,6 +4,7 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::Mutex;
 
+use rusqlite::Connection;
 use tauri::{App, AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -31,9 +32,13 @@ fn report(app: &AppHandle, reason: &str) {
     for window in app.webview_windows().values() {
         let _ = window.hide();
     }
+    let mut message = format!("{reason}\n\nOpen Harness again.");
+    if log_file::wanted() {
+        message += &format!(" If it still does not start, the log has the details:\n{}", log_file::path().display());
+    }
     // Not `app.exit`: its Exit hook (main.rs) closes what a failed start never made.
     app.dialog()
-        .message(format!("{reason}\n\nOpen Harness again. If it still does not start, the log has the details:\n{}", log_file::path().display()))
+        .message(message)
         .title("Harness could not start")
         .kind(MessageDialogKind::Error)
         .buttons(MessageDialogButtons::OkCustom("Quit".into()))
@@ -47,6 +52,30 @@ fn start(app: &mut App) -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(&dir)?;
     agent::init(&dir);
     agent::watch();
+    let (conn, rules_talk) = open_database(app, &dir)?;
+    app.manage::<Db>(Mutex::new(conn));
+    start_background_work(app);
+    if let Some(talk) = rules_talk {
+        let handle = app.handle().clone();
+        std::thread::spawn(move || {
+            if let Err(e) = queue::start_conversation(&handle, &talk.project, &talk.text, &[], None, Some("chat")) {
+                eprintln!("Could not open the conversation about the new rules for agents: {e}");
+            }
+        });
+    }
+    Ok(())
+}
+
+/// The conversation to open when the rules for agents have a new default: the project it opens in and its first
+/// message.
+struct RulesTalk {
+    project: String,
+    text: String,
+}
+
+/// Opens the app's database and brings what is kept in it, and the files written from it, up to date. Also gives the
+/// conversation to open about the rules for agents, if one is due.
+fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>), Box<dyn Error>> {
     let conn = db::open(dir.join("harness.db"))?;
     if let Err(e) = harness_core::usage::import_files(&conn, &dir.join("usage")) {
         eprintln!("usage: {e}");
@@ -74,7 +103,7 @@ fn start(app: &mut App) -> Result<(), Box<dyn Error>> {
         .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
         .or(projects.first())
         .map(|p| p.id.clone());
-    let rules_talk = rules::sync(&conn, &dir, talk_in.is_some()).unwrap_or_else(|e| {
+    let rules_talk = rules::sync(&conn, dir, talk_in.is_some()).unwrap_or_else(|e| {
         eprintln!("Could not bring the rules for agents up to date: {e}");
         None
     });
@@ -87,7 +116,11 @@ fn start(app: &mut App) -> Result<(), Box<dyn Error>> {
     if let Err(e) = queue::announce_commands(&conn, HARNESS_COMMANDS) {
         eprintln!("Could not tell the running agents about new harness commands: {e}");
     }
-    app.manage::<Db>(Mutex::new(conn));
+    Ok((conn, talk_in.zip(rules_talk).map(|(project, text)| RulesTalk { project, text })))
+}
+
+/// Starts the watchers and the work done once at each start, and makes the state the commands use.
+fn start_background_work(app: &mut App) {
     let handle = app.handle().clone();
     std::thread::spawn(move || queue::retry_failed(&handle));
     // Working trees left from merges while the app was closed; on a thread, as it fetches and asks GitHub.
@@ -124,13 +157,4 @@ fn start(app: &mut App) -> Result<(), Box<dyn Error>> {
     merged_sync::start(app.handle().clone());
     notify::watch(app.handle().clone());
     secrets::start(app.handle().clone());
-    if let (Some(project), Some(text)) = (talk_in, rules_talk) {
-        let handle = app.handle().clone();
-        std::thread::spawn(move || {
-            if let Err(e) = queue::start_conversation(&handle, &project, &text, &[], None, Some("chat")) {
-                eprintln!("Could not open the conversation about the new rules for agents: {e}");
-            }
-        });
-    }
-    Ok(())
 }

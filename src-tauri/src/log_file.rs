@@ -19,7 +19,7 @@ pub(crate) fn path() -> PathBuf {
 /// a debug build, whose stderr `cargo tauri dev` shows, nor when a terminal is reading it. Best effort: without the
 /// file the app runs as before.
 pub(crate) fn start() {
-    if cfg!(debug_assertions) || std::io::stderr().is_terminal() {
+    if !wanted() {
         return;
     }
     if let Ok(mut log) = open(&path(), FULL) {
@@ -28,6 +28,11 @@ pub(crate) fn start() {
         // drops leaves descriptor 2 on the file.
         unsafe { libc::dup2(log.as_raw_fd(), libc::STDERR_FILENO) };
     }
+}
+
+/// Whether this process's stderr goes to the log: true once `start` has run in an installed app.
+pub(crate) fn wanted() -> bool {
+    !cfg!(debug_assertions) && !std::io::stderr().is_terminal()
 }
 
 /// The local time now, as `2026-12-19 16:04:33 -0700`.
