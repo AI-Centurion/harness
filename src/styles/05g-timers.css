@@ -54,3 +54,13 @@
 .timer-findings p {
   margin: 0 0 6px;
 }
+
+.timer-findings .timer-run {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

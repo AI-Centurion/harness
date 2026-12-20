@@ -10,12 +10,14 @@ type TimerPaneProps = {
   id: number | "new";
   // Starts a conversation in the project with `text`; false when it could not.
   onChat: (text: string) => Promise<boolean>;
+  // Shows the conversation of queue item `item`.
+  onRun: (item: number) => void;
   // Shows timer `id`, or, with null, leaves the pane once its timer is deleted.
   onOpen: (id: number | null) => void;
 };
 
 // A timer: its prompt and cron string in plain words, its findings, and the buttons that edit, pause and delete it.
-export function TimerPane({ project, id, onChat, onOpen }: TimerPaneProps) {
+export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps) {
   const [timer, setTimer] = useState<Timer | string | null>(null);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -84,7 +86,7 @@ export function TimerPane({ project, id, onChat, onOpen }: TimerPaneProps) {
           </>
         )}
         <h3>Findings</h3>
-        <TimerFindings project={project} timer={timer.id} onChat={onChat} />
+        <TimerFindings project={project} timer={timer.id} onChat={onChat} onRun={onRun} />
       </div>
     </div>
   );

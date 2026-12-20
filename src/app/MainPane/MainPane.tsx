@@ -204,6 +204,10 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
           project={selected!.id}
           id={view.timer}
           onChat={(text) => startConversation(selected!, text, [])}
+          onRun={(item) => {
+            setBriefId(item);
+            setShowBrief(false);
+          }}
           onOpen={(timer) => setView(timer === null ? { session: view.session } : { session: view.session, timer })}
         />
       );

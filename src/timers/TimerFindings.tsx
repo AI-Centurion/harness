@@ -7,10 +7,12 @@ type TimerFindingsProps = {
   timer: number;
   // Starts a conversation about a finding; false when it could not.
   onChat: (text: string) => Promise<boolean>;
+  // Shows the conversation of queue item `item`, the run that found it.
+  onRun: (item: number) => void;
 };
 
 // What the timer's runs found, newest first, polled while shown; each can start a conversation or become a ticket.
-export function TimerFindings({ project, timer, onChat }: TimerFindingsProps) {
+export function TimerFindings({ project, timer, onChat, onRun }: TimerFindingsProps) {
   const [findings, setFindings] = useState<TimerFinding[] | string | null>(null);
   // Each finding's Create ticket: adding, added, or the error that stopped it.
   const [tickets, setTickets] = useState<Record<number, "adding" | "added" | { error: string }>>({});
@@ -40,7 +42,7 @@ export function TimerFindings({ project, timer, onChat }: TimerFindingsProps) {
       {findings.map((f) => (
         <li key={f.id}>
           <p className="muted">
-            Run {f.run}, {shortTime(f.run_started)}
+            {f.queue_item === null ? `Run ${f.run}` : <button className="timer-run" onClick={() => onRun(f.queue_item!)}>Run {f.run}</button>}, {shortTime(f.run_started)}
           </p>
           <p className="timer-text">{f.text}</p>
           <div className="actions">

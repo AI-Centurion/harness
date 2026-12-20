@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 const settle = () => act(async () => {});
-const pane = (id: number | "new" = 1, onOpen = vi.fn(), onChat = vi.fn(async () => true)) => render(<TimerPane project="p" id={id} onChat={onChat} onOpen={onOpen} />);
+const pane = (id: number | "new" = 1, onOpen = vi.fn(), onChat = vi.fn(async () => true), onRun = vi.fn()) => render(<TimerPane project="p" id={id} onChat={onChat} onRun={onRun} onOpen={onOpen} />);
 const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
 
 test("shows the cron string in words, the prompt and the findings with their run", async () => {
@@ -38,7 +38,15 @@ test("shows the cron string in words, the prompt and the findings with their run
   expect(screen.getByText("Every hour")).toBeTruthy();
   expect(screen.getByText(/and the database/)).toBeTruthy();
   expect(screen.getByText("Disk full")).toBeTruthy();
-  expect(screen.getByText(/^Run 2,/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Run 2" })).toBeTruthy();
+});
+
+test("a finding's run opens the conversation that found it", async () => {
+  const onRun = vi.fn();
+  pane(1, vi.fn(), vi.fn(async () => true), onRun);
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Run 2" }));
+  expect(onRun).toHaveBeenCalledWith(40);
 });
 
 test("a finding's Chat starts a conversation about it, and Create ticket adds it to the queue once", async () => {
