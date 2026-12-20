@@ -6,10 +6,12 @@
 // with the id of the device they go to, which gets the rest. The frames are end-to-end encrypted between the page and
 // the Mac (relay/loader/noise.js): the relay only counts and forwards them.
 //
-// Text messages from the relay to the Mac: {"challenge"}, {"claimed":true}, {"open":id}, {"closed":id}. From the
-// Mac: {"signature"} answering the challenge, {"close":id} to drop a device.
+// Text messages from the relay to the Mac: {"challenge"}, {"claimed":true}, {"open":id}, {"closed":id}, and
+// {"usage":Usage} answering {"usage":true}. From the Mac: {"signature"} answering the challenge, {"close":id} to drop a
+// device, and {"phone":id,"key"} once a device has got in, naming the phone key it proved it holds. From then on the
+// relay counts that connection's bytes, both ways, against the phone's daily quota (limits.ts).
 
-import { RoomLimits } from "./limits";
+import { DAILY_BYTES, DailyBytes, nextMidnight, RoomLimits, type Store } from "./limits";
 
 // Under the 1 MiB a Workers WebSocket message may hold; a tunnel frame is at most 64 KiB and its id.
 export const MAX_FRAME = 128 * 1024;
@@ -27,9 +29,18 @@ export const CLOSE = {
   tooFast: 4029,
   full: 4013,
   refused: 4001,
+  overQuota: 4030,
 } as const;
 
-export type Role = { role: "claiming"; challenge: string } | { role: "mac" } | { role: "device"; id: string };
+const OVER_QUOTA = "This phone has used the relay's daily allowance. It resets at midnight UTC.";
+
+// `phone`: the key the Mac admitted the device by, once it has.
+export type Role = { role: "claiming"; challenge: string } | { role: "mac" } | { role: "device"; id: string; phone?: string };
+type DeviceRole = Extract<Role, { role: "device" }>;
+
+// One phone's bytes today; `resetsAt` is the next midnight UTC, in seconds.
+export type DeviceUsage = { device: string; bytes: number; quota: number; resetsAt: number };
+export type Usage = { quota: number; resetsAt: number; devices: DeviceUsage[] };
 
 // One accepted WebSocket.
 export interface Peer {
@@ -44,6 +55,7 @@ export interface Host {
   peers(): Peer[];
   random(bytes: number): Uint8Array;
   now(): number;
+  storage: Store;
 }
 
 export const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -64,12 +76,14 @@ export async function verifyClaim(room: string, challenge: string, signature: st
 
 export class Room {
   private limits: RoomLimits;
+  private daily: DailyBytes;
 
   constructor(
     private name: string,
     private host: Host,
   ) {
     this.limits = new RoomLimits(host.now());
+    this.daily = new DailyBytes(host.storage);
   }
 
   private with(role: Role["role"]) {
@@ -101,8 +115,8 @@ export class Room {
   async message(peer: Peer, data: string | Uint8Array) {
     const role = peer.role();
     if (role?.role === "claiming") return this.claim(peer, role.challenge, data);
-    if (role?.role === "mac") return this.fromMac(data);
-    if (role?.role === "device") return this.fromDevice(peer, role.id, data);
+    if (role?.role === "mac") return this.fromMac(peer, data);
+    if (role?.role === "device") return this.fromDevice(peer, role, data);
   }
 
   private async claim(peer: Peer, challenge: string, data: string | Uint8Array) {
@@ -115,24 +129,51 @@ export class Room {
     peer.send(JSON.stringify({ claimed: true }));
   }
 
-  private fromMac(data: string | Uint8Array) {
-    if (typeof data === "string") {
-      const close = parse(data)?.close;
-      if (typeof close === "string") this.device(close)?.close(CLOSE.dropped, "The Mac closed this connection.");
-      return;
-    }
+  private async fromMac(mac: Peer, data: string | Uint8Array) {
+    if (typeof data === "string") return this.macSaid(mac, parse(data) ?? {});
     if (data.length <= ID_BYTES || data.length > MAX_FRAME + ID_BYTES) return;
-    this.device(hex(data.subarray(0, ID_BYTES)))?.send(data.subarray(ID_BYTES));
+    const device = this.device(hex(data.subarray(0, ID_BYTES)));
+    if (device && (await this.counted(device, data.length - ID_BYTES))) device.send(data.subarray(ID_BYTES));
   }
 
-  private fromDevice(peer: Peer, id: string, data: string | Uint8Array) {
+  private async macSaid(mac: Peer, msg: Record<string, unknown>) {
+    if (typeof msg.close === "string") this.device(msg.close)?.close(CLOSE.dropped, "The Mac closed this connection.");
+    if (typeof msg.phone === "string" && typeof msg.key === "string") await this.admitted(msg.phone, msg.key);
+    if (msg.usage === true) mac.send(JSON.stringify({ usage: await this.usage() }));
+  }
+
+  // The Mac let the device in by its phone key: its bytes count against that phone's quota from now on.
+  private async admitted(id: string, phone: string) {
+    const device = this.device(id);
+    if (!device) return;
+    if (await this.daily.over(phone, this.host.now())) return device.close(CLOSE.overQuota, OVER_QUOTA);
+    device.setRole({ role: "device", id, phone });
+  }
+
+  private async usage(): Promise<Usage> {
+    const now = this.host.now();
+    const resetsAt = Math.floor(nextMidnight(now) / 1000);
+    const devices = (await this.daily.today(now)).map((d) => ({ ...d, quota: DAILY_BYTES, resetsAt }));
+    return { quota: DAILY_BYTES, resetsAt, devices };
+  }
+
+  // Counts `n` bytes to or from the device's phone; false, having closed the device, once that goes over its quota.
+  private async counted(device: Peer, n: number): Promise<boolean> {
+    const phone = (device.role() as DeviceRole).phone;
+    if (!phone || (await this.daily.add(phone, n, this.host.now()))) return true;
+    device.close(CLOSE.overQuota, OVER_QUOTA);
+    return false;
+  }
+
+  private async fromDevice(peer: Peer, role: DeviceRole, data: string | Uint8Array) {
     if (typeof data === "string") return;
     if (data.length > MAX_FRAME) return peer.close(CLOSE.tooBig, "That frame is too large.");
     if (!this.limits.allow(data.length, this.host.now())) return peer.close(CLOSE.tooFast, "Too much traffic for this room.");
     const mac = this.mac();
     if (!mac) return peer.close(CLOSE.macGone, "The Mac is not connected to the relay.");
+    if (!(await this.counted(peer, data.length))) return;
     const frame = new Uint8Array(ID_BYTES + data.length);
-    frame.set(Uint8Array.from(id.match(/../g)!, (h) => parseInt(h, 16)));
+    frame.set(Uint8Array.from(role.id.match(/../g)!, (h) => parseInt(h, 16)));
     frame.set(data, ID_BYTES);
     mac.send(frame);
   }

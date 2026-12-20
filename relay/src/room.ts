@@ -21,6 +21,7 @@ export class RoomObject extends DurableObject {
       peers: () => this.ctx.getWebSockets().map(peer),
       random: (n) => crypto.getRandomValues(new Uint8Array(n)),
       now: () => Date.now(),
+      storage: this.ctx.storage,
     });
     return this.room;
   }
