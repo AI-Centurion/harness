@@ -31,12 +31,7 @@ pub(super) fn publish(images: &[PathBuf]) -> Result<String, String> {
 /// In the empty folder `dir`, commits `images` to BRANCH on top of the one at `url`, if there is one, so the images
 /// already there stay, and pushes it. Gives back the names the images were committed under.
 fn push(dir: &Path, url: &str, images: &[PathBuf], stamp: &str) -> Result<Vec<String>, String> {
-    git(dir, &["init", "-q", &format!("--initial-branch={BRANCH}")])?;
-    if !git(dir, &["ls-remote", "--heads", url, BRANCH])?.trim().is_empty() {
-        git(dir, &["fetch", "-q", "--depth=1", url, BRANCH])?;
-        // Leaves the earlier images in the index, so the commit keeps them, without writing them to `dir`.
-        git(dir, &["reset", "-q", "FETCH_HEAD"])?;
-    }
+    start_on_branch(dir, url)?;
     let names = names(stamp, images);
     for (image, name) in images.iter().zip(&names) {
         std::fs::copy(image, dir.join(name)).map_err(|e| format!("Could not copy {}: {e}", image.display()))?;
@@ -46,6 +41,17 @@ fn push(dir: &Path, url: &str, images: &[PathBuf], stamp: &str) -> Result<Vec<St
     git(dir, &["-c", "user.name=Harness", "-c", "user.email=harness@users.noreply.github.com", "commit", "-q", "-m", "Screenshots for an issue filed from Harness"])?;
     git(dir, &["push", "-q", url, &format!("HEAD:refs/heads/{BRANCH}")])?;
     Ok(names)
+}
+
+/// Makes `dir` a repository on BRANCH, starting from the one at `url` when it has it.
+fn start_on_branch(dir: &Path, url: &str) -> Result<(), String> {
+    git(dir, &["init", "-q", &format!("--initial-branch={BRANCH}")])?;
+    if !git(dir, &["ls-remote", "--heads", url, BRANCH])?.trim().is_empty() {
+        git(dir, &["fetch", "-q", "--depth=1", url, BRANCH])?;
+        // Leaves the earlier images in the index, so the commit keeps them, without writing them to `dir`.
+        git(dir, &["reset", "-q", "FETCH_HEAD"])?;
+    }
+    Ok(())
 }
 
 /// Runs git in `dir`, signing in to GitHub with `gh`'s credentials only, never asking.
