@@ -23,6 +23,7 @@ import { SecretDialog } from "./SecretDialog";
 import { AskControls } from "./AskControls";
 import { AskMenu } from "./AskMenu";
 import { IssuePane } from "../../issues/IssuePane";
+import { TimerPane } from "../../timers/TimerPane";
 import { QueueOpenButton } from "./QueueOpenButton";
 
 type D = ReturnType<typeof usePhoneDrawers>;
@@ -196,6 +197,16 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
     if (view?.artifact !== undefined) return <ArtifactView url={view.artifact} name={view.label ?? view.artifact} />;
     if (view?.issue !== undefined && view.cwd !== undefined)
       return <IssuePane key={`${view.cwd}#issue${view.issue}`} project={selected!.id} cwd={view.cwd} number={view.issue} onChat={(text) => startConversation(selected!, text, [])} />;
+    if (view?.timer !== undefined)
+      return (
+        <TimerPane
+          key={`timer-${view.timer}`}
+          project={selected!.id}
+          id={view.timer}
+          onChat={(text) => startConversation(selected!, text, [])}
+          onOpen={(timer) => setView(timer === null ? { session: view.session } : { session: view.session, timer })}
+        />
+      );
     if (view?.pr !== undefined)
       return view.cwd ? (
         <DiffView
@@ -367,7 +378,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
             <SessionTerminal key={`assistant:${assistant}`} tmuxSession={assistant} shown={assistantShown && assistantTerminal && !setup} onLink={openTerminalLink} />
           )}
           {terminals.map((t) => (
-            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.run === undefined && !view?.metrics)} onLink={openTerminalLink} />
+            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.run === undefined && view?.timer === undefined && !view?.metrics)} onLink={openTerminalLink} />
           ))}
           {/* A queue worker or conversation runs in a tmux session of its own, which no row attaches. */}
           {paneTerminal && !terminals.includes(paneTerminal) && (

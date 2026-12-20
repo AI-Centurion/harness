@@ -6,7 +6,8 @@
 // `branch`: `file` is a path a branch of the repository at `cwd` changed, renamed from `from`; its diff is shown.
 // `issue`: an issue of the GitHub repository at the folder `cwd`, by number.
 // `run`: the session id of a System project helper run, whose transcript is shown, titled `label`.
-export type View = { session: string; pr?: number; cwd?: string; file?: string; tree?: boolean; branch?: string; from?: string; artifact?: string; issue?: number; run?: string; label?: string; metrics?: boolean; global?: boolean };
+// `timer`: one of the project's timers by id, or "new" for the form that adds one.
+export type View = { session: string; pr?: number; cwd?: string; file?: string; tree?: boolean; branch?: string; from?: string; artifact?: string; issue?: number; run?: string; timer?: number | "new"; label?: string; metrics?: boolean; global?: boolean };
 // A view read back from storage; a pull request, issue or file saved by an older version, without its folder, is dropped.
 export const readView = (v: any): View | null =>
   typeof v?.session === "string" && ((v.pr === undefined && v.issue === undefined && v.file === undefined) || typeof v.cwd === "string") ? v : null;

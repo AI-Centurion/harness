@@ -1,0 +1,21 @@
+// The mock back end's timer commands, as the browser mock (npm run mock) answers them.
+import { expect, test } from "vitest";
+import { timerAnswers } from "./timers";
+
+test("busy-queue has two timers that the pane can add to, change, pause and delete", async () => {
+  const t = timerAnswers(true);
+  expect(t.list_timers().map((x) => x.id)).toEqual([1, 2]);
+  expect(t.timer_findings({ id: 1 }).map((f) => f.id)).toEqual([3, 2, 1]);
+  expect(t.timer_findings({ id: 2 })).toEqual([]);
+  const added = t.add_timer({ project: "harness", cron: "* * * * *", prompt: "Ping" });
+  expect(added).toMatchObject({ id: 3, cron: "* * * * *", prompt: "Ping", paused: false });
+  expect(await t.update_timer({ id: 3, cron: "5 * * * *", prompt: "Pong" })).toMatchObject({ cron: "5 * * * *", prompt: "Pong" });
+  expect(await t.pause_timer({ id: 3, paused: true })).toMatchObject({ paused: true, next_fire: null });
+  t.delete_timer({ id: 3 });
+  expect(t.list_timers().map((x) => x.id)).toEqual([1, 2]);
+  await expect(t.update_timer({ id: 3, cron: "", prompt: "" })).rejects.toBe("There is no timer 3.");
+});
+
+test("other scenarios have no timers", () => {
+  expect(timerAnswers(false).list_timers()).toEqual([]);
+});
