@@ -153,6 +153,7 @@ fn start_background_work(app: &mut App) {
     queue::judge_prs(app.handle().clone());
     watch_usage(app.handle().clone());
     overnight::start(app.handle().clone());
+    timers::start(app.handle().clone());
     backup::start(app.handle().clone());
     merged_sync::start(app.handle().clone());
     notify::watch(app.handle().clone());

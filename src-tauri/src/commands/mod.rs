@@ -10,6 +10,7 @@ pub(crate) mod shared;
 pub(crate) mod slack;
 pub(crate) mod system;
 pub(crate) mod terminals;
+pub(crate) mod timers;
 
 #[cfg(test)]
 mod tests {

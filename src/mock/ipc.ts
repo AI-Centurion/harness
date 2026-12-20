@@ -12,6 +12,7 @@ import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
 import { systemAnswers } from "./system";
+import { timerAnswers } from "./timers";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
 
@@ -247,6 +248,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...backups,
     ...slackAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),
+    ...timerAnswers(s.name === "busy-queue"),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

@@ -28,6 +28,7 @@ mod slack;
 mod startup;
 mod system_runs;
 mod terminal;
+mod timers;
 mod tools;
 mod update;
 mod workspace;
@@ -159,6 +160,12 @@ fn main() {
             commands::slack::slack_threads,
             commands::system::list_system_runs,
             commands::system::start_feature_request,
+            commands::timers::list_timers,
+            commands::timers::add_timer,
+            commands::timers::update_timer,
+            commands::timers::pause_timer,
+            commands::timers::delete_timer,
+            commands::timers::timer_findings,
             commands::slack::slack_thread_messages,
             commands::slack::read_slack_thread,
             commands::slack::end_slack_thread,

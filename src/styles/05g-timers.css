@@ -1,0 +1,66 @@
+/* Timer pane: the cron and prompt form, and the findings log, each finding with its buttons under it. */
+.timer-view h2 {
+  overflow-wrap: anywhere;
+}
+
+.timer-view .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+}
+
+.timer-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.timer-form input,
+.timer-form textarea {
+  font: inherit;
+}
+
+.timer-form input {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.timer-form p {
+  margin: 0;
+}
+
+.timer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.timer-findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timer-findings li {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+
+.timer-findings p {
+  margin: 0 0 6px;
+}
+
+.timer-findings .timer-run {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

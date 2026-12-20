@@ -462,4 +462,13 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // writes the ticket's text into the issue after each triage and closes it when the item is archived. NULL for
     // every other item.
     "ALTER TABLE queue_items ADD COLUMN issue_url TEXT;",
+    // Project timers (db/timers.rs): a cron string and a prompt a conversation is started with each time it fires,
+    // paused or not, and when it last fired. Each fire is a run, with the conversation it started; the agent records
+    // each issue it finds as a finding of its run (`harness timer finding`).
+    "CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, cron TEXT NOT NULL,
+        prompt TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL, last_fired TEXT);
+    CREATE TABLE timer_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, timer INTEGER NOT NULL, queue_item INTEGER,
+        started TEXT NOT NULL);
+    CREATE TABLE timer_findings (id INTEGER PRIMARY KEY AUTOINCREMENT, run INTEGER NOT NULL, text TEXT NOT NULL,
+        created TEXT NOT NULL);",
 ];
