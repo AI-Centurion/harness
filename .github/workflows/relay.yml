@@ -38,7 +38,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Deploy
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.repository == 'codeallthethingz/harness-harness'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.repository == 'AI-Centurion/harness'
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

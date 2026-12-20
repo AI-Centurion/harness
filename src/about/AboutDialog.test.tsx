@@ -34,7 +34,7 @@ test("the GitHub link opens the repository in the browser", async () => {
   backend({ release_history: () => new Promise(() => {}), open_url: () => undefined });
   await openAbout();
   fireEvent.click(screen.getByRole("link", { name: "Harness on GitHub" }));
-  expect(calls("open_url")).toEqual([["open_url", { url: "https://github.com/codeallthethingz/harness-harness" }]]);
+  expect(calls("open_url")).toEqual([["open_url", { url: "https://github.com/AI-Centurion/harness" }]]);
 });
 
 test("a failed load says why", async () => {
@@ -68,8 +68,8 @@ test("lists each release with features, then fixes, then chores, and flags break
   expect(row.querySelector(".release-versions")!.textContent).toBe("1.0.*");
   const breaking = (v: string) => screen.getByRole("region", { name: `Version ${v}` }).querySelectorAll(".release-versions a");
   expect([...breaking("0.9.*")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-    ["0.9.*", "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.9.0"],
-    ["Breaking changes", "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.9.0"],
+    ["0.9.*", "https://github.com/AI-Centurion/harness/releases/tag/v0.9.0"],
+    ["Breaking changes", "https://github.com/AI-Centurion/harness/releases/tag/v0.9.0"],
   ]);
   expect(breaking("0.8.*")).toHaveLength(2);
 });
@@ -91,7 +91,7 @@ test("patch releases of one minor version make one X.Y.* row with all their item
   expect(rows.map((s) => s.getAttribute("aria-label"))).toEqual(["Version 0.123.*", "Version 0.122.*"]);
   const row = rows[0];
   expect([...row.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Featurefirst", "Bug fixsecond", "Choregone"]);
-  const tag = "https://github.com/codeallthethingz/harness-harness/releases/tag/v0.123.2";
+  const tag = "https://github.com/AI-Centurion/harness/releases/tag/v0.123.2";
   expect([...row.querySelectorAll(".release-versions a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
     ["0.123.*", tag],
     ["Breaking changes", tag],

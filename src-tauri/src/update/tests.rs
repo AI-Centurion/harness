@@ -16,7 +16,7 @@ fn dmg(url: &str) -> serde_json::Value {
 fn the_release_is_fetched_by_the_version_the_button_shows() {
     // GitHub's /releases/latest can still name 0.262.0 for a minute after 0.263.0 is published; the tag's own
     // address names the release the button shows.
-    assert_eq!(release_url("0.263.0"), "https://api.github.com/repos/codeallthethingz/harness-harness/releases/tags/v0.263.0");
+    assert_eq!(release_url("0.263.0"), "https://api.github.com/repos/AI-Centurion/harness/releases/tags/v0.263.0");
     assert_eq!(shown_version(&release("v0.263.0", json!([])), "0.263.0", [0, 262, 0]), Ok("0.263.0"));
 }
 

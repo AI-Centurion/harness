@@ -40,8 +40,8 @@ test("the notes describe the button, and list features, fixes and chores, but no
   ]);
   const links = [...popover().querySelectorAll("a")].map((a) => a.getAttribute("href"));
   expect(links).toEqual([
-    "https://github.com/codeallthethingz/harness-harness/releases/tag/v1.1.2",
-    "https://github.com/codeallthethingz/harness-harness/releases/tag/v1.0.0",
+    "https://github.com/AI-Centurion/harness/releases/tag/v1.1.2",
+    "https://github.com/AI-Centurion/harness/releases/tag/v1.0.0",
   ]);
 });
 
@@ -50,7 +50,7 @@ test("a release notes link opens in the browser", async () => {
   await versionLine({ ...AVAILABLE, notes: NOTES });
   const link = popover().querySelector("a")!;
   expect(fireEvent.click(link)).toBe(false);
-  expect(calls("open_url")).toEqual([["open_url", { url: "https://github.com/codeallthethingz/harness-harness/releases/tag/v1.1.2" }]]);
+  expect(calls("open_url")).toEqual([["open_url", { url: "https://github.com/AI-Centurion/harness/releases/tag/v1.1.2" }]]);
 });
 
 test("a link that fails to open is ignored", async () => {

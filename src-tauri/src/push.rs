@@ -20,7 +20,7 @@ use crate::{db, with_db, Db};
 /// The settings key of the VAPID private key: 32 bytes, base64url.
 const KEY: &str = "push_vapid_key";
 /// The VAPID contact push services may use about misbehaving senders: the project, never the user.
-const CONTACT: &str = "https://github.com/codeallthethingz/harness-harness";
+const CONTACT: &str = "https://github.com/AI-Centurion/harness";
 /// A notification the phone has not received within a day is dropped by the push service.
 const TTL: u32 = 24 * 60 * 60;
 /// Someone who moved the mouse, clicked or typed in Harness's Mac window this recently is at the Mac, so their phone stays quiet.
