@@ -34,8 +34,8 @@ type WorkGroupProps = {
 };
 
 // The Work group, shown in place of Pull requests, Agents and Working trees while Settings' switch is on (workView.ts):
-// pull requests, each with its agents and their trees under it; then the workers with no pull request, and the
-// conversations. A tree shows only under the agent that holds it. Pull requests and trees have a trash button.
+// pull requests, each with its agents (conversations among them) and their trees under it; then the workers with no
+// pull request, and the conversations with none. A tree shows only under the agent that holds it. Pull requests and trees have a trash button.
 export function WorkGroup({ project, shown, polls, running, repoList, agentRow, ...props }: WorkGroupProps) {
   const { arranged, loaded, grouping } = shown;
   const head = useRef<HTMLElement>(null);
