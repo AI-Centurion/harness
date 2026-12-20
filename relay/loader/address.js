@@ -1,13 +1,14 @@
-// What the page's address says: the room (the Mac's public key) in `/m/<room>/`, and a pairing or invite link's
-// `#pair=<code>.<Mac's Noise key>` or `#invite=<code>.<key>`.
+// What the page's address says: the room (the Mac's public key) in `/m/<room>/`, and a pairing, invite or build link's
+// `#pair=<code>.<Mac's Noise key>`, `#invite=<code>.<key>` or `#key=<code>.<key>`. A build link opens a development
+// copy of Harness built in a cloud environment, and works for every browser that opens it.
 
 export function room(pathname) {
   return pathname.match(/^\/m\/([A-Za-z0-9_-]{43})\/$/)?.[1] ?? null;
 }
 
-// `{ kind: "pair" | "invite", code, mac }` with the Mac's key as bytes, or null.
+// `{ kind: "pair" | "invite" | "key", code, mac }` with the Mac's key as bytes, or null.
 export function link(hash) {
-  const m = hash.match(/^#(pair|invite)=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/);
+  const m = hash.match(/^#(pair|invite|key)=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/);
   return m ? { kind: m[1], code: m[2], mac: fromB64url(m[3]) } : null;
 }
 

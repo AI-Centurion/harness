@@ -2,6 +2,10 @@
 //! (tools/contribute.rs starts it). Built with `HARNESS_DEV` set to the issue's number, it has a data folder, and so a
 //! database, of its own (harness_core::identifier). At each start it makes sure the clone at `HARNESS_DEV_REPO` is a
 //! production project with the issue proposed in its queue, for the contributor to accept.
+//!
+//! A copy built in a cloud environment also starts headless (`HARNESS_HEADLESS=1`): its window stays hidden, as the
+//! environment has no screen (scripts/cloud-build.sh runs it under Xvfb), and the contributor uses it through the build
+//! link the secret in the file at `HARNESS_DEV_LINK` gives (remote/build_link.rs).
 
 use std::path::Path;
 
@@ -15,12 +19,26 @@ pub(crate) const ISSUE_VAR: &str = "HARNESS_DEV";
 /// The variable holding the clone's folder. Not the folder the app runs from: a server runs on a copy of the clone.
 pub(crate) const REPO_VAR: &str = "HARNESS_DEV_REPO";
 
+/// The variable that, set to 1, keeps the window hidden.
+pub(crate) const HEADLESS_VAR: &str = "HARNESS_HEADLESS";
+/// The variable holding the path of the file with the build link's secret.
+pub(crate) const LINK_VAR: &str = "HARNESS_DEV_LINK";
+
+/// Whether this debug build was started headless.
+pub(crate) fn headless() -> bool {
+    cfg!(debug_assertions) && std::env::var(HEADLESS_VAR).is_ok_and(|v| v == "1")
+}
+
 /// In a debug build started in development mode, adds the clone's project and its proposed item when they are
-/// missing.
+/// missing, and sets up the build link when started with one.
 pub(crate) fn seed(conn: &Connection) -> Result<(), String> {
     let (Ok(issue), Ok(repo)) = (std::env::var(ISSUE_VAR), std::env::var(REPO_VAR)) else { return Ok(()) };
     if !cfg!(debug_assertions) {
         return Ok(());
+    }
+    if let Ok(file) = std::env::var(LINK_VAR) {
+        let secret = std::fs::read_to_string(&file).map_err(|e| format!("Could not read the build link's secret: {}", e.kind()))?;
+        crate::remote::seed_build_link(conn, secret.trim())?;
     }
     let issue: u64 = issue.trim().parse().map_err(|_| format!("{ISSUE_VAR} must be an issue number, not {issue}."))?;
     ensure_project(conn, &repo, issue, || issue_text(issue, Path::new(&repo)))

@@ -28,7 +28,13 @@ fn the_pull_request_closes_the_issue() {
 }
 
 #[test]
-fn the_dev_app_runs_in_development_mode_on_the_quoted_clone() {
-    let command = dev_command(12, Path::new("/Users/a b/it's"));
-    assert_eq!(command, r"npm ci && HARNESS_DEV=12 HARNESS_DEV_REPO='/Users/a b/it'\''s' cargo tauri dev");
+fn the_setup_script_gets_the_issue_and_the_quoted_branch() {
+    assert_eq!(setup_command(12, "feature/12-it's"), r"bash scripts/cloud-build.sh 12 'feature/12-it'\''s'");
+}
+
+#[test]
+fn a_cloud_session_writes_the_secret_where_the_setup_script_reads_it_then_runs_the_script() {
+    let task = cloud_task(12, "feature/12-x", "s3cret_-");
+    assert!(task.contains("printf %s 's3cret_-' | (umask 077 && mkdir -p ~/.harness-build && cat > ~/.harness-build/link)"));
+    assert!(task.contains("`bash scripts/cloud-build.sh 12 'feature/12-x'`"));
 }

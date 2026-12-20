@@ -1,5 +1,5 @@
 //! The issue the contribute tools build, and what they write from it: its branch, the start comment, the pull
-//! request's body and the development app's command.
+//! request's body, and the command and task that set up and run the development copy in a cloud environment.
 
 use super::*;
 
@@ -55,13 +55,22 @@ pub(super) fn pr_body(issue: u64) -> String {
     format!("Built with Harness in a fork.\n\nCloses #{issue}")
 }
 
-/// The server command: install, then build and run the app in development mode for `issue` from the clone `clone`.
-pub(super) fn dev_command(issue: u64, clone: &Path) -> String {
-    let repo = clone.to_string_lossy().replace('\'', r"'\''");
+/// What runs in the fork's clone in a cloud environment: scripts/cloud-build.sh, which checks out and pushes
+/// `branch`, builds, and keeps the headless development copy for `issue` running.
+pub(super) fn setup_command(issue: u64, branch: &str) -> String {
+    format!("bash scripts/cloud-build.sh {issue} {}", crate::tmux::shell_quote(branch))
+}
+
+/// What a Claude Code cloud session on the fork is started on: write the build link's secret where the setup script
+/// reads it, then run that script and keep it running. The secret is in the session's task, as nothing else reaches it.
+pub(super) fn cloud_task(issue: u64, branch: &str, secret: &str) -> String {
+    let put = harness_core::codespace::put_file_command("link");
     format!(
-        "npm ci && {}={issue} {}='{repo}' cargo tauri dev",
-        crate::dev_mode::ISSUE_VAR,
-        crate::dev_mode::REPO_VAR
+        "Set up a development copy of Harness for issue #{issue} and keep it running. In the repository's folder, run \
+         `printf %s '{secret}' | ({put})`, then run `{}` in the background with its output going to \
+         ~/.harness-build/log, and keep this session open while it runs. It takes several minutes; when \
+         ~/.harness-build/log ends with an error, say what it was. Never print the secret.",
+        setup_command(issue, branch)
     )
 }
 

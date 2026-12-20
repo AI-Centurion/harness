@@ -53,6 +53,7 @@ use tasks::*;
 use task_status::*;
 use github::*;
 use contribute::*;
+pub(crate) use contribute::stop_closed_builds;
 
 /// Kept as app state; absent when the server could not start.
 pub struct Tools {
@@ -95,7 +96,12 @@ const STATUSES: [&str; 4] = ["hold", "queued", "done", "failed"];
 const KINDS: [(&str, &str); 2] = [("feature", "feature-request"), ("bug", "bug")];
 /// The values an argument of this name may take, given to the model as its schema's `enum`.
 fn choices(arg: &str) -> Option<Vec<&'static str>> {
-    (arg == "kind").then(|| KINDS.iter().map(|k| k.0).collect())
+    match arg {
+        "kind" => Some(KINDS.iter().map(|k| k.0).collect()),
+        "environment" => Some(ENVIRONMENTS.to_vec()),
+        "account" => Some(ACCOUNTS.to_vec()),
+        _ => None,
+    }
 }
 
 const TOOLS: &[Tool] = &[
@@ -118,8 +124,8 @@ const TOOLS: &[Tool] = &[
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers, conversations and cloud sessions are stopped; nothing on disk changes.", args: &[ID] },
     Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
     Tool { name: "file_issue", ask: true, description: "Files a bug report or a feature request for the Harness app itself as a GitHub issue, labelled bug or feature-request.", args: &[("kind", "string", "bug or feature."), ("title", "string", "A short title."), ("body", "string", "The bug or the feature, in plain words.")] },
-    Tool { name: "build_issue", ask: true, description: "Starts building a filed Harness issue in the user's fork of Harness: forks Harness on GitHub or reuses the fork, brings its main up to date, clones it into Harness's data folder or updates the clone, checks out a branch for the issue, comments on the issue that the user started, and starts a development copy of Harness from the clone, with a blank database and the issue proposed in its queue.", args: &[ISSUE] },
-    Tool { name: "open_issue_pr", ask: true, description: "Pushes the issue's branch to the user's fork and opens a pull request from it into Harness that closes the issue.", args: &[ISSUE] },
+    Tool { name: "build_issue", ask: true, description: "Starts building a filed Harness issue in a cloud environment, never on this Mac: forks Harness on GitHub or reuses the fork, brings its main up to date, comments on the issue that the user started, and starts a GitHub Codespace or a Claude Code cloud session on the fork, which checks out a branch for the issue and runs a headless development copy of Harness with a blank database and the issue proposed in its queue. Returns a secret link that opens the copy in any browser; it stops working when the issue's pull request closes.", args: &[ISSUE, ("environment", "string", "Where to build: codespaces (a GitHub Codespace on the fork; needs only a GitHub account) or claude (a Claude Code cloud session)."), ("account", "string", "Which GitHub account builds it: mine (the one gh is signed in as on this Mac) or other (the user pastes that account's token into Harness's paste box for this build).")] },
+    Tool { name: "open_issue_pr", ask: true, description: "Pushes the issue's branch from its cloud environment to the fork and opens a pull request from it into Harness that closes the issue. When that pull request closes, the cloud environment is stopped and the build link stops working.", args: &[ISSUE] },
 ];
 
 mod chat;

@@ -68,6 +68,16 @@ fn launch(args: &[String]) -> Launch {
     }
 }
 
+/// The app's configuration, with the window hidden in a headless development copy: commands from the browser still
+/// run through it (remote/invoke.rs).
+fn context() -> tauri::Context {
+    let mut context = tauri::generate_context!();
+    if dev_mode::headless() {
+        context.config_mut().app.windows.iter_mut().for_each(|w| w.visible = false);
+    }
+    context
+}
+
 fn main() {
     // Claude Code running a session's status line or hook, or an agent one of its commands: no window then.
     let args: Vec<String> = std::env::args().collect();
@@ -332,7 +342,7 @@ fn main() {
             commands::queue::start_queue_item,
             commands::queue::set_queue_item
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while running Harness")
         .run(|app, event| {
             // Detach every tmux client; the tmux sessions themselves keep running. Also on Restart to update and Restart.
