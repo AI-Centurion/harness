@@ -95,6 +95,18 @@ for (const scenario of SCENARIOS) {
   });
 }
 
+test("the About dialog links a fork contributor's GitHub profile on their change's row", async ({ page }) => {
+  await open(page, "busy-queue");
+  if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
+  await page.getByRole("button", { name: "About Harness 0.0.0-mock" }).click();
+  const dialog = page.getByRole("dialog");
+  const contributor = dialog.getByRole("link", { name: "by @octo-contributor" });
+  await expect(contributor).toHaveAttribute("href", "https://github.com/octo-contributor");
+  await withinWidth(page, dialog.locator(".whats-new-item"));
+  expect(await clipped(page, ["dialog"])).toEqual([]);
+  await expect(dialog).toHaveScreenshot("about-contributor.png");
+});
+
 // The controls that change Harness, none of which someone invited to read it may see.
 const CHANGING = [".new", ".meta-open", ".more", ".add", ".settings-open", ".pair-open", ".ask-open", ".quality-switch", ".bar-new", ".bar-talk", ".ask-menu-button", ".queue-new", ".queue-head .queue-brief", ".queue-actions", ".brief-actions", ".log-send textarea", ".chat-end"];
 

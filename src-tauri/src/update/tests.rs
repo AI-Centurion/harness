@@ -57,7 +57,7 @@ fn a_tag_that_is_not_a_version_is_refused() {
 
 #[test]
 fn a_missing_download_waits_and_a_failure_is_kept() {
-    let notes = vec![Notes { version: "1.3.0".into(), items: vec!["fix: it".into()], published: None }];
+    let notes = vec![Notes { version: "1.3.0".into(), items: whats_new("## What's new\n- fix: it"), published: None }];
     let waiting = stopped("1.3.0".into(), notes.clone(), Stop::Later("not yet".into()));
     let State::Available { version, notes: kept, failed, waiting } = waiting else { panic!("not available") };
     assert_eq!((version.as_str(), kept.len(), failed, waiting.as_deref()), ("1.3.0", 1, None, Some("not yet")));

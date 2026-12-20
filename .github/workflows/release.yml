@@ -26,6 +26,8 @@ jobs:
   build:
     # A push whose commit is already released skips every step after Version and ends in seconds.
     name: Build .dmg
+    # Never in a fork: a contributor syncing their fork's main must not build or publish a release there.
+    if: github.repository == 'codeallthethingz/harness-harness'
     # macos-26 is an Apple Silicon (arm64) image; named instead of macos-latest so the image only changes when we change it.
     # Its Xcode has the macOS 26 SDK, which dictation (src-tauri/swift/Dictation.swift) needs to compile.
     runs-on: macos-26
@@ -247,6 +249,21 @@ jobs:
           gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body \
             | sed -nE 's|^\* (.+) by @[^ ]+ in https://github\.com/[^ ]+/pull/([0-9]+)$|- \1 (#\2)|p' > changes.md \
             || echo "::warning::Could not list the pull requests since the previous release; this release has no What's new section."
+          # A change from a fork's pull request ends with " Thanks @login (https://github.com/login)", which the app
+          # reads (contributor in update.rs) to link the contributor's profile. A pull request whose head repository is
+          # gone came from a fork that was deleted.
+          while IFS= read -r line; do
+            number=${line##*(#}
+            number=${number%)}
+            login=$(gh api "repos/$GH_REPO/pulls/$number" \
+              --jq 'select(.head.repo.full_name != .base.repo.full_name) | .user.login' 2>/dev/null) \
+              || echo "::warning::Could not read pull request #$number to credit its contributor."
+            if [ -n "$login" ]; then
+              line="$line Thanks @$login (https://github.com/$login)"
+            fi
+            printf '%s\n' "$line"
+          done < changes.md > credited.md
+          mv credited.md changes.md
           : > notes.md
           if [ -s changes.md ]; then
             { echo "## What's new"; echo; cat changes.md; echo; } > notes.md

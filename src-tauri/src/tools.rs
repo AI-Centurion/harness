@@ -41,6 +41,7 @@ mod projects;
 mod tasks;
 mod task_status;
 mod github;
+mod contribute;
 pub use chat_config::*;
 pub use config::*;
 use server::*;
@@ -51,6 +52,7 @@ use projects::*;
 use tasks::*;
 use task_status::*;
 use github::*;
+use contribute::*;
 
 /// Kept as app state; absent when the server could not start.
 pub struct Tools {
@@ -69,8 +71,8 @@ type ChatTokens = Arc<Mutex<HashMap<String, i64>>>;
 const SERVER: &str = "harness";
 /// The chat Claude's server name, so its tools are `mcp__harness_chat__<tool>`.
 const CHAT_SERVER: &str = "harness_chat";
-/// Where `request_feature` files issues; never taken from the model.
-pub(crate) const FEATURE_REPO: &str = "codeallthethingz/harness-harness";
+/// Where `file_issue` files issues and `build_issue` forks from; never taken from the model.
+pub(crate) const HARNESS_REPO: &str = "codeallthethingz/harness-harness";
 pub use harness_core::cli::MAX_TEXT;
 const MAX_TITLE: usize = 200;
 
@@ -84,10 +86,17 @@ struct Tool {
 }
 
 const ID: (&str, &str, &str) = ("id", "string", "The project's id, from list_projects.");
+const ISSUE: (&str, &str, &str) = ("issue", "integer", "The issue's number, from the link file_issue gave.");
 const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from list_tasks.");
 /// The states `set_task_status` may set, as the queue page lets the user: on hold, back in the queue, or, for a task
 /// waiting on its checks, done (archived) or failed.
 const STATUSES: [&str; 4] = ["hold", "queued", "done", "failed"];
+/// The kinds of issue `file_issue` files, each with the label it sets.
+const KINDS: [(&str, &str); 2] = [("feature", "feature-request"), ("bug", "bug")];
+/// The values an argument of this name may take, given to the model as its schema's `enum`.
+fn choices(arg: &str) -> Option<Vec<&'static str>> {
+    (arg == "kind").then(|| KINDS.iter().map(|k| k.0).collect())
+}
 
 const TOOLS: &[Tool] = &[
     Tool { name: "list_projects", ask: false, description: "Lists every project: id, name, whether archived, whether set to production quality, whether its queue is paused, and its project contexts (the repositories and folders linked to it).", args: &[] },
@@ -108,7 +117,9 @@ const TOOLS: &[Tool] = &[
     Tool { name: "unarchive_project", ask: false, description: "Brings an archived project back to the project list.", args: &[ID] },
     Tool { name: "archive_project", ask: true, description: "Archives a project: it leaves the project list and its queue workers, conversations and cloud sessions are stopped; nothing on disk changes.", args: &[ID] },
     Tool { name: "create_repository", ask: true, description: "Creates a new private GitHub repository, clones it into the project's folder and adds it to the project's project contexts.", args: &[ID, ("repository", "string", "owner/name of the new repository.")] },
-    Tool { name: "request_feature", ask: true, description: "Files a feature request for the Harness app itself as a GitHub issue.", args: &[("title", "string", "A short title."), ("body", "string", "What the user wants, in plain words.")] },
+    Tool { name: "file_issue", ask: true, description: "Files a bug report or a feature request for the Harness app itself as a GitHub issue, labelled bug or feature-request.", args: &[("kind", "string", "bug or feature."), ("title", "string", "A short title."), ("body", "string", "The bug or the feature, in plain words.")] },
+    Tool { name: "build_issue", ask: true, description: "Starts building a filed Harness issue in the user's fork of Harness: forks Harness on GitHub or reuses the fork, brings its main up to date, clones it into Harness's data folder or updates the clone, checks out a branch for the issue, comments on the issue that the user started, and starts a development copy of Harness from the clone, with a blank database and the issue proposed in its queue.", args: &[ISSUE] },
+    Tool { name: "open_issue_pr", ask: true, description: "Pushes the issue's branch to the user's fork and opens a pull request from it into Harness that closes the issue.", args: &[ISSUE] },
 ];
 
 mod chat;

@@ -246,7 +246,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_voice", Private),
     ("slack_threads", Private),
     ("list_system_runs", Private),
-    ("start_feature_request", Write),
+    ("start_issue_report", Write),
     ("list_timers", Private),
     ("timer_runs", Private),
     ("ticket_timer_finding", Write),

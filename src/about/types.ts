@@ -14,4 +14,6 @@ export type UpdateReport = {
 
 // published: an ISO date, only in the About dialog's list. items is empty for releases before 0.4.0, which the dialog leaves out.
 // latest: only on a group made by byMinor, the newest real version in it (the group's own version is the .0 tag, which may never have been published).
-export type ReleaseNotes = { version: string; items: string[]; published?: string; latest?: string };
+export type ReleaseNotes = { version: string; items: NoteItem[]; published?: string; latest?: string };
+// One change: its pull request title, and the GitHub login of whoever made it in a fork (Item in update/item.rs).
+export type NoteItem = { text: string; contributor?: string };

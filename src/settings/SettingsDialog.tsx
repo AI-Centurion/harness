@@ -163,7 +163,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 Show system project
               </label>
             </div>
-            <p className="muted">Lists System, where the triager, judge, context mapper, Slack and feature-request agents run.</p>
+            <p className="muted">Lists System, where the triager, judge, context mapper, Slack and issue-reporter agents run.</p>
             <ThemeSetting settings={settings} setSettings={setSettings} />
             <WorkViewSwitch settings={settings} setSettings={setSettings} />
             {!isRemote && <SharingSetting settings={settings} setSettings={setSettings} />}

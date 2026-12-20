@@ -147,3 +147,25 @@ fn the_hidden_slack_project_becomes_system_and_keeps_its_slack_conversations_mar
 fn project_name(conn: &Connection, id: &str) -> String {
     conn.query_row("SELECT name FROM projects WHERE id = ?1", [id], |r| r.get(0)).unwrap()
 }
+
+#[test]
+fn the_feature_requester_and_its_conversations_are_renamed_to_the_issue_reporter() {
+    let mut conn = migrated_until("persona = 'issue-reporter'");
+    conn.execute_batch(
+        "INSERT INTO projects (id, name, archived, created_at, updated_at, position, hidden) VALUES ('s', 'System', 0, '', '', 0, 1);
+         INSERT INTO queue_items (id, project_id, position, state, text, images, persona, role, created_at, updated_at) VALUES
+             (1, 's', 0, 'talking', 't', '[]', 'feature-requester', 'feature-request', '', ''),
+             (2, 's', 1, 'talking', 't', '[]', 'chat', 'slack', '', '');
+         INSERT INTO settings (key, value) VALUES
+             ('persona_store', '{\"personas\":[{\"name\":\"feature-requester\",\"role\":\"feature-requester\"}]}'),
+             ('plugin_access', '{\"allowed\":{\"feature-requester\":[\"p\"]}}'),
+             ('other', '\"feature-requester\"');",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    let rows = |sql: &str| conn.prepare(sql).unwrap().query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).unwrap().map(Result::unwrap).collect::<Vec<_>>();
+    assert_eq!(rows("SELECT persona, role FROM queue_items ORDER BY id"), [("issue-reporter".into(), "issue-report".into()), ("chat".into(), "slack".into())]);
+    assert_eq!(get_setting(&conn, "persona_store").unwrap().as_deref(), Some(r#"{"personas":[{"name":"issue-reporter","role":"issue-reporter"}]}"#));
+    assert_eq!(get_setting(&conn, "plugin_access").unwrap().as_deref(), Some(r#"{"allowed":{"issue-reporter":["p"]}}"#));
+    assert_eq!(get_setting(&conn, "other").unwrap().as_deref(), Some(r#""feature-requester""#));
+}

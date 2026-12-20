@@ -32,6 +32,11 @@
   gap: 8px;
 }
 
+/* A fork contributor's profile link, kept on one line. */
+.whats-new-contributor {
+  white-space: nowrap;
+}
+
 .whats-new-item svg {
   flex: none;
   width: 14px;

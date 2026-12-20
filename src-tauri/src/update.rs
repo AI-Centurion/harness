@@ -25,6 +25,7 @@ mod steps;
 mod download;
 mod swap;
 mod notes;
+mod item;
 mod versions;
 mod system;
 pub use check::*;
@@ -33,6 +34,7 @@ use steps::*;
 use download::*;
 use swap::*;
 pub use notes::*;
+pub use item::*;
 pub use versions::*;
 use system::*;
 
@@ -85,11 +87,11 @@ pub enum State {
     Dev,
 }
 
-/// One release's "What's new" items, as plain text.
+/// One release's "What's new" items.
 #[derive(Clone, serde::Serialize)]
 pub struct Notes {
     version: String,
-    items: Vec<String>,
+    items: Vec<Item>,
     /// When GitHub published it; only for the About dialog's list.
     #[serde(skip_serializing_if = "Option::is_none")]
     published: Option<String>,

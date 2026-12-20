@@ -10,7 +10,7 @@ const ROLES: Record<string, [ComponentType<{ label: string }>, string]> = {
   judge: [GavelIcon, "Judge"],
   triager: [QuestionIcon, "Triager"],
   "context-mapper": [MapIcon, "Context mapper"],
-  "feature-request": [LightbulbIcon, "Feature request"],
+  "issue-report": [LightbulbIcon, "Issue report"],
 };
 
 // The icon for `role`, its name read out and shown on hover; null for none or a role without one.
