@@ -485,4 +485,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     CREATE TABLE invite_links (code TEXT PRIMARY KEY, chat_id INTEGER NOT NULL, created_at TEXT NOT NULL);
     UPDATE settings SET key = 'sharing' WHERE key = 'tailnet_sharing';
     DELETE FROM settings WHERE key = 'remote_token';",
+    // A timer run keeps its agent's last answer once its conversation ends (src-tauri timers.rs `end_finished_run`),
+    // and a finding the queue item made from it with its Create ticket button. NULL for every run and finding before.
+    "ALTER TABLE timer_runs ADD COLUMN answer TEXT;
+    ALTER TABLE timer_findings ADD COLUMN ticket INTEGER;",
 ];

@@ -3,8 +3,11 @@ import cronstrue from "cronstrue";
 // A project's timer (db/timers.rs): each time `cron` matches, Harness starts a conversation in the project with
 // `prompt`. Times are ISO strings in UTC; `next_fire` is null while paused.
 export type Timer = { id: number; project: string; cron: string; prompt: string; paused: boolean; created: string; last_fired: string | null; next_fire: string | null };
-// One issue a timer's run recorded with `harness-command timer finding`; `queue_item` is the run's conversation.
-export type TimerFinding = { id: number; run: number; text: string; created: string; run_started: string; queue_item: number | null };
+// One issue a timer's run recorded with `harness-command timer finding`; `ticket` is the queue item its Create ticket made.
+export type TimerFinding = { id: number; run: number; text: string; created: string; ticket: number | null };
+// One fire of a timer (db/timer_runs.rs): `queue_item` is its conversation, `answer` its agent's last answer once
+// the agent finished, and `findings` what it recorded, oldest first.
+export type TimerRun = { id: number; started: string; queue_item: number | null; answer: string | null; findings: TimerFinding[] };
 
 // The cron string in plain words, such as "Every hour"; null when it is not one.
 export function plainCron(cron: string): string | null {
@@ -18,10 +21,27 @@ export function plainCron(cron: string): string | null {
 // A time the database wrote, as the pane shows it, such as "Dec 1, 2026 at 10:00 AM"; "never" for none.
 export const shortTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
 
-// A timer's row label: its prompt's first line, marked when paused.
+// The most words a timer's name keeps.
+const NAME_WORDS = 6;
+
+// A timer's name: its prompt's first sentence or clause (up to a newline, or a ".", ":" or ";" ending a word), at most
+// NAME_WORDS words with "…" when cut, marked when paused.
 export function timerName(t: Timer) {
-  const line = t.prompt.trim().split("\n")[0];
-  return t.paused ? `${line} (paused)` : line;
+  const words = t.prompt.trim().split(/[.:;](?=\s|$)|\n/)[0].split(/\s+/);
+  const name = words.length > NAME_WORDS ? `${words.slice(0, NAME_WORDS).join(" ")}…` : words.join(" ");
+  return t.paused ? `${name} (paused)` : name;
+}
+
+// The words that open a run's answer when Will should look at it (src-tauri timers.rs `ATTENTION`).
+const ATTENTION = "NEEDS ATTENTION";
+
+// Whether run `r` needs a look: its agent's answer starts with ATTENTION, or one of its findings became a ticket.
+export const needsAttention = (r: TimerRun) => !!r.answer?.trimStart().startsWith(ATTENTION) || r.findings.some((f) => f.ticket !== null);
+
+// A run's answer as one line for its folded row: the first line with words, past the ATTENTION marker.
+export function answerLine(answer: string) {
+  const text = answer.trimStart().startsWith(ATTENTION) ? answer.trimStart().slice(ATTENTION.length).replace(/^[\s:.,—-]+/, "") : answer;
+  return text.split("\n").find((l) => l.trim())?.trim() ?? "";
 }
 
 // Bumped after the pane adds, changes or deletes a timer, so the sidebar's Timers group asks again at once.

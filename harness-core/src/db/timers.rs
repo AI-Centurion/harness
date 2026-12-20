@@ -1,5 +1,5 @@
 //! Project timers: each holds a cron string and a prompt, and starts a conversation with that prompt each time it
-//! fires (src-tauri timers.rs). A fire is a run, and the agent records each issue it finds as a finding of its run.
+//! fires (src-tauri timers.rs). Each fire is a run (timer_runs.rs).
 
 use super::*;
 
@@ -14,17 +14,6 @@ pub struct Timer {
     pub created: String,
     pub last_fired: Option<String>,
     pub next_fire: Option<String>,
-}
-
-/// One finding, with the run it came from: when the run started and the conversation it started.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct TimerFinding {
-    pub id: i64,
-    pub run: i64,
-    pub text: String,
-    pub created: String,
-    pub run_started: String,
-    pub queue_item: Option<i64>,
 }
 
 const TIMER_COLUMNS: &str = "id, project, cron, prompt, paused, created, last_fired";
@@ -90,40 +79,4 @@ pub fn set_timer_paused(conn: &Connection, id: i64, paused: bool) -> Result<Time
     let resumed = if paused { "" } else { &format!(", last_fired = {NOW}") };
     conn.execute(&format!("UPDATE timers SET paused = ?2{resumed} WHERE id = ?1"), params![id, paused]).map_err(err)?;
     timer(conn, id)
-}
-
-/// Records that timer `timer` fired now: a run, and the timer's last fire. Returns the run's id.
-pub fn record_timer_run(conn: &Connection, timer: i64) -> Result<i64, String> {
-    conn.execute(&format!("UPDATE timers SET last_fired = {NOW} WHERE id = ?1"), [timer]).map_err(err)?;
-    conn.query_row(&format!("INSERT INTO timer_runs (timer, started) VALUES (?1, {NOW}) RETURNING id"), [timer], |r| r.get(0)).map_err(err)
-}
-
-/// Records that run `run` started conversation `item`.
-pub fn set_run_item(conn: &Connection, run: i64, item: i64) -> Result<(), String> {
-    conn.execute("UPDATE timer_runs SET queue_item = ?2 WHERE id = ?1", [run, item]).map(|_| ()).map_err(err)
-}
-
-/// The run that started conversation `item`, if a timer started it.
-pub fn run_for_item(conn: &Connection, item: i64) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT id FROM timer_runs WHERE queue_item = ?1 ORDER BY id DESC LIMIT 1", [item], |r| r.get(0)).optional().map_err(err)
-}
-
-/// Records finding `text` of run `run`; returns its id.
-pub fn add_timer_finding(conn: &Connection, run: i64, text: &str) -> Result<i64, String> {
-    conn.query_row(&format!("INSERT INTO timer_findings (run, text, created) VALUES (?1, ?2, {NOW}) RETURNING id"), params![run, text.trim()], |r| r.get(0)).map_err(err)
-}
-
-/// Each finding with its run, and its timer's project last.
-const FINDING_QUERY: &str = "SELECT f.id, f.run, f.text, f.created, r.started, r.queue_item
-    FROM timer_findings f JOIN timer_runs r ON r.id = f.run";
-
-fn to_finding(r: &Row) -> rusqlite::Result<TimerFinding> {
-    Ok(TimerFinding { id: r.get(0)?, run: r.get(1)?, text: r.get(2)?, created: r.get(3)?, run_started: r.get(4)?, queue_item: r.get(5)? })
-}
-
-/// The findings of timer `timer`'s runs, newest first.
-pub fn timer_findings(conn: &Connection, timer: i64) -> Result<Vec<TimerFinding>, String> {
-    let mut stmt = conn.prepare(&format!("{FINDING_QUERY} WHERE r.timer = ?1 ORDER BY f.id DESC")).map_err(err)?;
-    let rows = stmt.query_map([timer], to_finding).map_err(err)?;
-    rows.collect::<Result<_, _>>().map_err(err)
 }

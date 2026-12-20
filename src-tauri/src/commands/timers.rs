@@ -1,10 +1,11 @@
-//! The timer pane: a project's timers (db/timers.rs), changing them, and their findings. A finding's Chat and Create
-//! ticket buttons use start_conversation and add_queue_item. Prompts and findings may hold production details, so
-//! reads are Private and changes Write in access.rs.
+//! The timer pane: a project's timers (db/timers.rs), changing them, and their runs (db/timer_runs.rs). A finding's
+//! Chat button uses start_conversation. Prompts, answers and findings may hold production details, so reads are
+//! Private and changes Write in access.rs.
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
-use crate::db::{self, Timer, TimerFinding};
+use crate::commands::queue::{record_add, spawn_triager, write_then_triage};
+use crate::db::{self, Timer, TimerRun};
 use crate::{with_db, Db};
 
 /// Every timer, of every project, oldest first.
@@ -37,8 +38,31 @@ pub(crate) fn delete_timer(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::remove_timer(c, id))
 }
 
-/// Timer `id`'s findings, newest first.
+/// Timer `id`'s runs, newest first, each with its findings and its agent's last answer: saved once its conversation
+/// ended, else read from the transcript once the agent has finished its turn.
 #[tauri::command(async)]
-pub(crate) fn timer_findings(db: State<Db>, id: i64) -> Result<Vec<TimerFinding>, String> {
-    with_db(&db, |c| db::timer_findings(c, id))
+pub(crate) fn timer_runs(app: AppHandle, id: i64) -> Result<Vec<TimerRun>, String> {
+    let mut runs = with_db(&app.state::<Db>(), |c| db::timer_runs(c, id))?;
+    for run in runs.iter_mut().filter(|r| r.answer.is_none()) {
+        run.answer = crate::timers::unsaved_answer(&app, run);
+    }
+    Ok(runs)
+}
+
+/// Adds finding `id` to `project`'s queue as an item and starts its triager, as Add does, and records the item with
+/// the finding, so its run shows that it made a ticket.
+#[tauri::command]
+pub(crate) async fn ticket_timer_finding(app: AppHandle, project: String, id: i64) -> Result<(), String> {
+    write_then_triage(
+        app,
+        move |app| {
+            let db = app.state::<Db>();
+            let finding = with_db(&db, |c| db::timer_finding(c, id))?;
+            let (item, session) = record_add(&db, &project, &finding.text, &[], false)?;
+            with_db(&db, |c| db::set_finding_ticket(c, id, item))?;
+            Ok((item, session))
+        },
+        spawn_triager,
+    )
+    .await
 }

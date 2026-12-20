@@ -30,6 +30,7 @@ mod log_lines;
 mod message_text;
 mod background;
 mod panes;
+mod last_answer;
 pub use session::*;
 pub use list::*;
 pub use assistant::*;
@@ -45,6 +46,7 @@ use log_lines::*;
 use message_text::*;
 use background::*;
 pub use panes::*;
+pub use last_answer::*;
 
 #[cfg(test)]
 mod tests;

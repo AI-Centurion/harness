@@ -1,4 +1,5 @@
-/* Timer pane: the cron and prompt form, and the findings log, each finding with its buttons under it. */
+/* Timer pane: the cron and prompt form, the prompt folded under Details, and the runs, each folded to one row that
+   opens on its answer and its findings, each finding with its buttons under it. */
 .timer-view h2 {
   overflow-wrap: anywhere;
 }
@@ -40,22 +41,51 @@
   overflow-wrap: anywhere;
 }
 
+.timer-details > summary,
+.timer-runs summary {
+  cursor: pointer;
+}
+
+.timer-runs,
 .timer-findings {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.timer-findings li {
+.timer-runs > li {
   border-top: 1px solid var(--border);
   padding: 8px 0;
+}
+
+/* Folded, a run is one line: its time, its red dot when it needs a look, and its answer's first line. */
+.timer-runs summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timer-runs .dot {
+  display: inline-block;
+  margin: 0 6px 1px 0;
+}
+
+.timer-runs details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.timer-findings li {
+  border-top: 1px solid var(--border);
+  padding: 8px 0 8px 12px;
 }
 
 .timer-findings p {
   margin: 0 0 6px;
 }
 
-.timer-findings .timer-run {
+.timer-runs .timer-run {
+  display: block;
+  margin-bottom: 8px;
   padding: 0;
   border: 0;
   background: none;

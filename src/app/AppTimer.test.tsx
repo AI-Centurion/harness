@@ -9,7 +9,7 @@ test("a timer picked in the sidebar opens its pane, and deleting it goes back to
   let timers = [timer];
   serve({
     projects: [project("p1", "Alpha")],
-    more: { list_timers: () => timers, timer_findings: () => [], delete_timer: () => void (timers = []) },
+    more: { list_timers: () => timers, timer_runs: () => [], delete_timer: () => void (timers = []) },
   });
   select("p1");
   render(<App />);
