@@ -17,7 +17,10 @@ const person = (name: string, login: string): Invite => ({ name, login, added_at
 
 export const PEOPLE: Invite[] = [person("Daniel", "daniel@adeptmind.ai"), person("Priya", "priya@adeptmind.ai"), person("Sam", "sam@adeptmind.ai")];
 
-export const DEVICES: Device[] = [{ key: "k-wills-iphone", name: "Will's iPhone", access: "full", added_at: "2026-11-28T09:00:00Z" }];
+export const DEVICES: Device[] = [
+  { key: "k-wills-iphone", name: "Will's iPhone", access: "full", added_at: "2026-11-28T09:00:00Z" },
+  { key: "k-pixel-10", name: "Pixel 10", access: "read", added_at: "2026-11-20T09:00:00Z" },
+];
 
 // `projects` null: the chat's context is All, every project.
 const info = (id: number, title: string, projects: string[] | null): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", all: !projects, projects: projects ?? [], view: null, view_seq: 0, recent: [] });

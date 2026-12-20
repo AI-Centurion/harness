@@ -4,7 +4,7 @@ import { type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, t
 import { QrIcon } from "../icons";
 import { AccountUsageRows, Updates } from "../about";
 import { BreakAlert, HandsOnTime, NewPluginAlert, type Settings, SettingsDialog } from "../settings";
-import { PairPhoneDialog } from "../phone";
+import { PairPhoneDialog, PhoneUsageRows } from "../phone";
 import { NameField, ProjectRow } from "../project";
 import { ResizeHandle } from "./ResizeHandle";
 import type { Adds, Mutate, Setter } from "./types";
@@ -341,6 +341,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           <SettingsDialog onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
         )}
         <AccountUsageRows />
+        <PhoneUsageRows />
         {!isRemote && <HandsOnTime onOpen={() => showMetrics(true)} />}
         {!isRemote && <BreakAlert />}
         {!isRemote && <NewPluginAlert />}

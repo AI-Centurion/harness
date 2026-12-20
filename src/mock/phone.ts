@@ -1,10 +1,22 @@
 // The mock back end's answers about phone access (src/phone/remote.ts) and the owner's devices, reading and changing
-// `s`. The relay counts as connected whenever sharing is on.
+// `s`. The relay counts as connected whenever sharing is on. Each paired phone has relayed a fixed share of the quota.
 import type { PushPhone } from "../phone/remote";
 import type { Device } from "../sharing";
 import type { Shared } from "./shared";
 
 type Args = Record<string, unknown>;
+
+const GIB = 1024 ** 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RELAYED = [0.62, 0.08];
+
+// Each paired phone's bytes today against the relay's daily quota, resetting at the next midnight UTC.
+export function phoneUsage(s: Shared, now = Date.now()) {
+  const resetsAt = (Math.floor(now / DAY_MS) + 1) * (DAY_MS / 1000);
+  return s.devices
+    .filter((d) => d.access === "full" || d.access === "read")
+    .map((d, i) => ({ name: d.name, bytes: Math.round((RELAYED[i] ?? 0) * GIB), quota: GIB, resetsAt }));
+}
 
 export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   let pushPhones: PushPhone[] = [{ id: 1, label: "iPhone (Safari)", added_at: "2026-03-02T09:00:00Z" }];
@@ -12,6 +24,7 @@ export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     remote_access: () => ({ on: s.sharing, sharing: s.sharing, relay: { state: s.sharing ? "connected" : "off", error: null, retryIn: null } }),
     pairing_link: (a) => `https://relay.ai-centurion.io/m/mock-room/#pair=mock-${String(a.access)}.mock-key`,
     list_devices: () => s.devices,
+    phone_usage: () => phoneUsage(s),
     decide_device: (a) => void s.devices.forEach((d) => d.key === a.key && (d.access = a.access as Device["access"])),
     remove_device: (a) => {
       s.devices = s.devices.filter((d) => d.key !== a.key);

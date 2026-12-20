@@ -112,3 +112,12 @@
 .hands-on:focus-visible {
   background: var(--hover);
 }
+
+/* One row per paired phone: its name, a bar of the relay's daily allowance, and when that resets. */
+.phone-usage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+}
