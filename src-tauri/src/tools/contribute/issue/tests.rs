@@ -35,6 +35,7 @@ fn the_setup_script_gets_the_issue_and_the_quoted_branch() {
 #[test]
 fn a_cloud_session_writes_the_secret_where_the_setup_script_reads_it_then_runs_the_script() {
     let task = cloud_task(12, "feature/12-x", "s3cret_-");
+    assert!(task.starts_with("Set up a development copy of Harness for issue #12"));
     assert!(task.contains("printf %s 's3cret_-' | (umask 077 && mkdir -p ~/.harness-build && cat > ~/.harness-build/link)"));
     assert!(task.contains("`bash scripts/cloud-build.sh 12 'feature/12-x'`"));
 }

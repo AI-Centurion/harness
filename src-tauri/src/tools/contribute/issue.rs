@@ -62,16 +62,10 @@ pub(super) fn setup_command(issue: u64, branch: &str) -> String {
 }
 
 /// What a Claude Code cloud session on the fork is started on: write the build link's secret where the setup script
-/// reads it, then run that script and keep it running. The secret is in the session's task, as nothing else reaches it.
+/// reads it, then run that script and keep it running.
 pub(super) fn cloud_task(issue: u64, branch: &str, secret: &str) -> String {
-    let put = harness_core::codespace::put_file_command("link");
-    format!(
-        "Set up a development copy of Harness for issue #{issue} and keep it running. In the repository's folder, run \
-         `printf %s '{secret}' | ({put})`, then run `{}` in the background with its output going to \
-         ~/.harness-build/log, and keep this session open while it runs. It takes several minutes; when \
-         ~/.harness-build/log ends with an error, say what it was. Never print the secret.",
-        setup_command(issue, branch)
-    )
+    let goal = format!("Set up a development copy of Harness for issue #{issue} and keep it running.");
+    harness_core::tmux::keep_running_task(&goal, ("link", secret), &setup_command(issue, branch))
 }
 
 #[cfg(test)]

@@ -34,6 +34,7 @@ if [ -n "$missing" ]; then
 fi
 if ! command -v cargo >/dev/null; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  # shellcheck source=/dev/null
   . "$HOME/.cargo/env"
 fi
 command -v claude >/dev/null || npm install -g @anthropic-ai/claude-code

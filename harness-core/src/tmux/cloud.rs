@@ -62,6 +62,21 @@ pub fn start_cloud(folder: &str, text: &str, login: &Login) -> Result<String, St
     Err(format!("tmux sessions {base} to {base}-99 all exist already."))
 }
 
+/// A `start_cloud` task that keeps something running in the cloud session: write `value` to the file `name` in the
+/// session's `~/.harness-build`, readable only by its user, then run `command` in the repository's folder in the
+/// background with its output in `~/.harness-build/log`, and keep the session open while it runs. `value` is in the
+/// task because nothing else reaches the session; the task tells Claude never to print it.
+pub fn keep_running_task(goal: &str, (name, value): (&str, &str), command: &str) -> String {
+    let put = crate::codespace::put_file_command(name);
+    format!(
+        "{goal} In the repository's folder, run `printf %s {} | ({put})`, then run `{command}` in the background with \
+         its output going to ~/.harness-build/log, and keep this session open while it runs. It takes several \
+         minutes; when ~/.harness-build/log ends with an error, say what it was. Never print what you wrote to \
+         ~/.harness-build/{name}.",
+        shell_quote(value)
+    )
+}
+
 /// The `claude` command `start_cloud` runs for `text`: `--teleport` for a cloud session's ID or link, else `--cloud`
 /// with `text` as the task. An error for empty text or text starting with `-`.
 pub(super) fn build_cloud_command(text: &str) -> Result<String, String> {
