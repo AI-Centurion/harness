@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// The parts of a FEATURE_REPO issue the contribute tools read.
+/// The parts of a HARNESS_REPO issue the contribute tools read.
 pub(super) struct Issue {
     pub title: String,
     pub bug: bool,
@@ -13,7 +13,7 @@ pub(super) struct Issue {
 
 impl Issue {
     pub fn read(home: &Path, issue: u64) -> Result<Issue, String> {
-        let json = gh(home, &["issue", "view", &issue.to_string(), "--repo", FEATURE_REPO, "--json", "title,state,labels,comments"])?;
+        let json = gh(home, &["issue", "view", &issue.to_string(), "--repo", HARNESS_REPO, "--json", "title,state,labels,comments"])?;
         let found: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
         if found["state"] == "CLOSED" {
             return Err(format!("#{issue} is closed."));

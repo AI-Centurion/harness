@@ -274,7 +274,7 @@ const SlackIcon = ({ label }: { label?: string }) => (
 );
 
 // The System project's helper agents, each with a `label` read out and shown on hover: the judge's gavel, the
-// triager's question mark, the context mapper's folded map and the feature requester's light bulb.
+// triager's question mark, the context mapper's folded map and the issue reporter's light bulb.
 const GavelIcon = ({ label }: { label?: string }) => (
   <Icon label={label}>
     <path d="M5 1.8l3.2 3.2M3.4 3.4l3.2 3.2M4.2 2.6l3.2 3.2M5.8 5.8l4.4 4.4M1.5 10.5h4" />

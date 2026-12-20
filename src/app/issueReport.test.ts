@@ -5,7 +5,7 @@ import * as transport from "../transport";
 vi.mock("../transport", async (original) => ({ ...(await original<typeof transport>()), invoke: vi.fn() }));
 import { makeItem } from "../mock/fixtures";
 import type { QueueItem } from "../util";
-import { featureRequest } from "./featureRequest";
+import { issueReport } from "./issueReport";
 
 function deps() {
   let queue: QueueItem[] = [];
@@ -23,12 +23,12 @@ function deps() {
   return { d, queue: () => queue };
 }
 
-test("the feature request opens in the System project as the next brief", async () => {
-  const item = makeItem({ id: 7, project_id: "system", state: "talking", role: "feature-request" });
+test("the issue report opens in the System project as the next brief", async () => {
+  const item = makeItem({ id: 7, project_id: "system", state: "talking", role: "issue-report" });
   vi.mocked(transport.invoke).mockResolvedValueOnce(item);
   const { d, queue } = deps();
-  await featureRequest(d)();
-  expect(transport.invoke).toHaveBeenCalledWith("start_feature_request");
+  await issueReport(d)();
+  expect(transport.invoke).toHaveBeenCalledWith("start_issue_report");
   expect(queue()).toEqual([item]);
   expect(d.load).toHaveBeenCalledWith(true);
   expect(d.briefNext.current).toBe(7);
@@ -42,7 +42,7 @@ test("the feature request opens in the System project as the next brief", async 
 test("a failed start shows as the queue error and opens nothing", async () => {
   vi.mocked(transport.invoke).mockRejectedValueOnce("No account is free.");
   const { d } = deps();
-  await featureRequest(d)();
+  await issueReport(d)();
   expect(d.setQueueError).toHaveBeenCalledWith("No account is free.");
   expect(d.setSelectedId).not.toHaveBeenCalled();
 });

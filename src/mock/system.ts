@@ -1,4 +1,4 @@
-// The hidden System project, where Harness's helper agents run: a Slack thread's Claude and a feature request among
+// The hidden System project, where Harness's helper agents run: a Slack thread's Claude and an issue report among
 // its conversations, and the one-shot runs list_system_runs lists (system_runs.rs), each with its transcript. The
 // sidebar lists System only with Show system project on in Settings.
 import type { Entry } from "../log";
@@ -13,7 +13,7 @@ const talking = (over: Partial<QueueItem>) =>
 
 export const SYSTEM_ITEMS: QueueItem[] = [
   talking({ id: 300, name: "Slack: launch", description: "Slack: launch", role: "slack", agent_name: "deft-heron", agent_working: false, agent_asking: true, worker_pane: "%11", worker_session_id: "sid-slack-launch" }),
-  talking({ id: 301, name: "Feature request", description: "Feature request", role: "feature-request", agent_name: "keen-finch", agent_working: false, agent_asking: true, worker_pane: "%12", worker_session_id: "sid-feature-request" }),
+  talking({ id: 301, name: "Feature or bug", description: "Feature or bug", role: "issue-report", agent_name: "keen-finch", agent_working: false, agent_asking: true, worker_pane: "%12", worker_session_id: "sid-issue-report" }),
 ];
 
 const run = (id: number, role: string, title: string, started_at: string, ended_at: string | null, error: string | null = null): SystemRun => ({ id, role, title, session_id: `sid-run-${id}`, started_at, ended_at, error });
@@ -27,10 +27,10 @@ export const SYSTEM_RUNS: SystemRun[] = [
 ];
 
 export const SYSTEM_LOGS: Record<string, Entry[]> = {
-  "sid-feature-request": [
-    { key: "fr1:0", time: "2026-12-01T11:45:00Z", kind: "task", text: "I want to ask for a feature in Harness." },
-    { key: "fr2:0", time: "2026-12-01T11:45:10Z", kind: "text", text: "What should the feature do: what would you see or do, and when?" },
-    { key: "fr3:0", time: "2026-12-01T11:47:00Z", kind: "message", text: "Let me pin a project to the top of the sidebar." },
+  "sid-issue-report": [
+    { key: "fr1:0", time: "2026-12-01T11:45:00Z", kind: "task", text: "I want to report a bug or ask for a feature in Harness. I run Harness 1.0.0." },
+    { key: "fr2:0", time: "2026-12-01T11:45:10Z", kind: "text", text: "Are you reporting a bug, or asking for a feature?" },
+    { key: "fr3:0", time: "2026-12-01T11:47:00Z", kind: "message", text: "A feature: let me pin a project to the top of the sidebar." },
     { key: "fr4:0", time: "2026-12-01T11:47:20Z", kind: "text", text: "Here is the draft:\n\n**Pin a project to the top of the sidebar**\n\nA pinned project stays first in the sidebar, above the drag order, so the one I work in most is always in the same place.\n\nShall I file it?" },
   ],
   "sid-run-5": [
@@ -41,13 +41,13 @@ export const SYSTEM_LOGS: Record<string, Entry[]> = {
 
 let next = 302;
 
-// The System answers: its runs, and the feature-request conversation the version line's plus button starts.
+// The System answers: its runs, and the issue-report conversation the version line's plus button starts.
 export function systemAnswers(items: () => QueueItem[], setItems: (items: QueueItem[]) => void) {
   return {
     list_system_runs: () => SYSTEM_RUNS,
-    start_feature_request: () => {
+    start_issue_report: () => {
       const id = next++;
-      const item = talking({ id, text: "I want to ask for a feature in Harness.", worker_pane: `%${id}`, worker_session_id: `sid-feature-request-${id}`, name: "Feature request", description: "Feature request", role: "feature-request", agent_name: "new-finch", agent_working: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      const item = talking({ id, text: "I want to report a bug or ask for a feature in Harness. I run Harness 1.0.0.", worker_pane: `%${id}`, worker_session_id: `sid-issue-report-${id}`, name: "Feature or bug", description: "Feature or bug", role: "issue-report", agent_name: "new-finch", agent_working: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
       setItems([...items(), item]);
       return item;
     },

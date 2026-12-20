@@ -1,4 +1,4 @@
-//! Development mode: the app a contributor runs from their fork's clone while they build a feature request they filed
+//! Development mode: the app a contributor runs from their fork's clone while they build an issue they filed
 //! (tools/contribute.rs starts it). Built with `HARNESS_DEV` set to the issue's number, it has a data folder, and so a
 //! database, of its own (harness_core::identifier). At each start it makes sure the clone at `HARNESS_DEV_REPO` is a
 //! production project with the issue proposed in its queue, for the contributor to accept.
@@ -43,7 +43,7 @@ pub(crate) fn ensure_project(conn: &Connection, repo: &str, issue: u64, text: im
 /// The proposed item's text: the issue's title and body, and the branch of the clone the work goes on.
 fn issue_text(issue: u64, repo: &Path) -> Result<String, String> {
     let number = issue.to_string();
-    let json = git::run("gh", repo, &["issue", "view", &number, "--repo", crate::tools::FEATURE_REPO, "--json", "title,body"])?;
+    let json = git::run("gh", repo, &["issue", "view", &number, "--repo", crate::tools::HARNESS_REPO, "--json", "title,body"])?;
     let found: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
     let branch = git::run("git", repo, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     Ok(proposal(issue, found["title"].as_str().unwrap_or_default(), found["body"].as_str().unwrap_or_default(), branch.trim()))
@@ -53,7 +53,7 @@ pub(crate) fn proposal(issue: u64, title: &str, body: &str, branch: &str) -> Str
     format!(
         "{title}\n\n{body}\n\nBuild this on branch `{branch}`: open the pull request into `{branch}` in this fork, not into main. \
          It is issue #{issue} of {}.",
-        crate::tools::FEATURE_REPO
+        crate::tools::HARNESS_REPO
     )
 }
 

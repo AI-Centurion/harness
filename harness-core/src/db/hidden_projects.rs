@@ -1,6 +1,6 @@
 //! Hidden projects: kept out of every list the user picks a project from, still found by id. The only one is the
 //! System project, where every helper agent Harness starts is recorded: Slack thread conversations
-//! (src-tauri/src/slack/agent.rs), feature requests, and the one-shot runs of the triager, judge, context mapper and
+//! (src-tauri/src/slack/agent.rs), issue reports, and the one-shot runs of the triager, judge, context mapper and
 //! Slack triager (db/system_runs.rs). Settings' Show system project lists it with the others.
 
 use super::*;
@@ -35,8 +35,8 @@ pub fn system_project(conn: &Connection) -> Result<Project, String> {
 
 /// The `role` of a conversation a Slack thread started.
 pub const ROLE_SLACK: &str = "slack";
-/// The `role` of a conversation started from the feature-request button.
-pub const ROLE_FEATURE_REQUEST: &str = "feature-request";
+/// The `role` of a conversation started from the version line's plus button.
+pub const ROLE_ISSUE_REPORT: &str = "issue-report";
 
 /// The newest queue item marked as the helper agent `role`, archived or not; None when there is none.
 pub fn newest_with_role(conn: &Connection, role: &str) -> Result<Option<i64>, String> {

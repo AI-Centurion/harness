@@ -105,8 +105,8 @@
   color: inherit;
 }
 
-/* After the version: starts a feature-request conversation. A 24px target, its icon at the line's text size. */
-.request-feature {
+/* After the version: starts an issue-report conversation. A 24px target, its icon at the line's text size. */
+.report-issue {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -117,7 +117,7 @@
   color: inherit;
 }
 
-.request-feature:hover {
+.report-issue:hover {
   color: var(--fg);
 }
 

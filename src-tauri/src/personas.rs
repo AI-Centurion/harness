@@ -2,7 +2,7 @@
 //! (queue.rs): each a Claude Code agent definition (name, description, model, a short tool list, and instructions that
 //! replace the default system prompt), so an agent starts with a much smaller context than one with every tool. The
 //! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge, the assistant, the
-//! Slack triager, the Slack voice writer and the feature requester, whose instructions and model the user can change,
+//! Slack triager, the Slack voice writer and the issue reporter, whose instructions and model the user can change,
 //! but whose name and tools Harness fixes, since their answers must keep the shape Harness reads. The defaults are the files in `prompts/personas/` in this repository, copied into the
 //! settings table at first start; the table holds the user's edits. The JSON for `claude --agents` is written to the
 //! data folder, where each worker's command reads it. No Tauri.
@@ -26,7 +26,7 @@ const DEFAULTS: &[&str] = &[
     include_str!("../../prompts/personas/assistant.md"),
     include_str!("../../prompts/personas/slack-triager.md"),
     include_str!("../../prompts/personas/slack-voice.md"),
-    include_str!("../../prompts/personas/feature-requester.md"),
+    include_str!("../../prompts/personas/issue-reporter.md"),
 ];
 
 /// The roles of Harness's own agents, each the `role` of one shipped default.
@@ -36,8 +36,8 @@ pub const JUDGE: &str = "judge";
 pub const ASSISTANT: &str = "assistant";
 pub const SLACK_TRIAGER: &str = "slack-triager";
 pub const SLACK_VOICE: &str = "slack-voice";
-pub const FEATURE_REQUESTER: &str = "feature-requester";
-pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, ASSISTANT, SLACK_TRIAGER, SLACK_VOICE, FEATURE_REQUESTER];
+pub const ISSUE_REPORTER: &str = "issue-reporter";
+pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, ASSISTANT, SLACK_TRIAGER, SLACK_VOICE, ISSUE_REPORTER];
 
 /// Defaults no longer shipped: the conversation personas that `chat` replaced.
 const RETIRED: &[&str] = &["researcher", "actor"];
@@ -194,11 +194,11 @@ pub fn save(c: &Connection, personas: Vec<Persona>, pending: &[String]) -> Resul
 }
 
 /// The JSON for Claude Code's `--agents`: each persona's description, instructions, and its model and tools when set.
-/// Harness's own agents are left out, but for the feature requester, the one a conversation runs as.
+/// Harness's own agents are left out, but for the issue reporter, the one a conversation runs as.
 pub fn agents_json(personas: &[Persona]) -> String {
     let all: serde_json::Map<String, serde_json::Value> = personas
         .iter()
-        .filter(|p| p.role.is_empty() || p.role == FEATURE_REQUESTER)
+        .filter(|p| p.role.is_empty() || p.role == ISSUE_REPORTER)
         .map(|p| {
             let mut a = serde_json::json!({ "description": p.description, "prompt": p.body });
             if !p.model.is_empty() {

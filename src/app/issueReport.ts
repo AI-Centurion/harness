@@ -17,12 +17,12 @@ type Deps = {
   closeNav: () => void;
 };
 
-// The version line's plus button: starts a feature-request conversation in the hidden System project (made on first
+// The version line's plus button: starts an issue-report conversation in the hidden System project (made on first
 // use, so the project list loads again) and opens it there, whether the sidebar lists System or not.
-export function featureRequest(d: Deps) {
+export function issueReport(d: Deps) {
   return async () => {
     try {
-      const item = await invoke<QueueItem>("start_feature_request");
+      const item = await invoke<QueueItem>("start_issue_report");
       d.setQueueError(null);
       d.setAllQueue((w) => [...w, item]);
       await d.load(true);
