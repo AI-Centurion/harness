@@ -1,46 +1,46 @@
 import { expect, test } from "vitest";
 import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote } from "../chat";
-import type { Person } from "../sharing";
+import type { Invite } from "../sharing";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./shared";
 
-const request = { device: { id: "nNew", login: "will@x.com", name: "wills-iphone-16", os: "iOS" }, ip: "100.88.14.2", access: "asking" as const, asked_at: "2026-12-01 10:00:00" };
+const request = { key: "k-new", name: "Will's iPad", access: "asking" as const, added_at: "2026-12-01T10:00:00Z" };
 
 test("a scenario's sharing starts as copies, so changing one leaves the fixtures alone", () => {
   const s = makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS);
-  s.people[0].invited = true;
-  s.devices.paired.pop();
+  s.people[0].name = "Dan";
+  s.devices.pop();
   s.chats[0].invited.pop();
-  expect(PEOPLE[0].invited).toBe(false);
-  expect(DEVICES.paired).toHaveLength(1);
+  expect(PEOPLE[0].name).toBe("Daniel");
+  expect(DEVICES).toHaveLength(1);
   expect(CHATS[0].invited).toHaveLength(2);
-  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: { paired: [], requests: [] }, chats: [], sharing: true });
+  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: [], chats: [], sharing: true });
 });
 
 test("a guest reaches the projects of the chats they are invited to, each once", () => {
   expect(guestProjects(CHATS, GUEST_ME.login)).toEqual(["harness", "api"]);
-  expect(guestProjects(CHATS, "danielle@adeptmind.ai")).toEqual([]);
+  expect(guestProjects(CHATS, "nobody@adeptmind.ai")).toEqual([]);
 });
 
-test("invites are per chat: the people list marks those invited to the chat asked about", () => {
+test("invites are per chat, and taking one back leaves the other chats alone", () => {
   const s = makeShared(OWNER_ME, PEOPLE, undefined, CHATS);
   const answer = sharedAnswers(s);
   expect(answer.whoami({})).toBe(OWNER_ME);
-  const invited = (chat: number) => (answer.tailnet_people({ chat }) as Person[]).filter((p) => p.invited).map((p) => p.name);
-  answer.invite_people({ chat: 1, people: [{ login: "sam@adeptmind.ai", name: "Sam Reid" }, { login: "daniel@adeptmind.ai", name: "Daniel" }] });
+  const invited = (chat: number) => (answer.invites({ chat }) as Invite[]).map((p) => p.name);
   answer.remove_invite({ chat: 1, login: "priya@adeptmind.ai" });
-  expect(invited(1)).toEqual(["Daniel", "Sam Reid"]);
-  expect(invited(2)).toEqual(["Daniel", "Priya Shah", "Sam Reid"]);
-  expect(() => answer.tailnet_people({ chat: 9 })).toThrow("No chat 9: it ended, or was never started.");
+  expect(invited(1)).toEqual(["Daniel"]);
+  expect(invited(2)).toEqual(["Daniel", "Priya", "Sam"]);
+  expect(answer.create_invite_link({ chat: 3 })).toMatch(/^https:\/\/relay\.ai-centurion\.io\/m\/.+#invite=3\./);
+  expect(() => answer.invites({ chat: 9 })).toThrow("No chat 9: it ended, or was never started.");
 });
 
 test("answers to devices and their removal change the owner's devices", () => {
-  const s = makeShared(OWNER_ME, [], { ...DEVICES, requests: [request, { ...request, device: { ...request.device, id: "other" } }] });
+  const s = makeShared(OWNER_ME, [], [...DEVICES, request, { ...request, key: "other" }]);
   const answer = sharedAnswers(s);
-  answer.decide_device({ id: "nNew", access: "read" });
-  expect(s.devices.requests.map((r) => r.access)).toEqual(["read", "asking"]);
-  answer.remove_device({ id: "nPhone" });
-  answer.remove_device({ id: "other" });
-  expect(answer.device_requests({})).toEqual({ paired: [], requests: [{ ...request, access: "read" }] });
+  answer.decide_device({ key: "k-new", access: "read" });
+  expect(s.devices.map((d) => d.access)).toEqual(["full", "read", "asking"]);
+  answer.remove_device({ key: "k-wills-iphone" });
+  answer.remove_device({ key: "other" });
+  expect(answer.list_devices({})).toEqual([{ ...request, access: "read" }]);
 });
 
 test("the owner lists every chat, a guest only theirs", () => {
@@ -121,10 +121,11 @@ test("a vote started in a chat asks for ballots and posts its result in that cha
   expect(CHATS[0].votes).toHaveLength(1);
 });
 
-test("phone access gives the Mac's addresses while sharing is on, and none while it is off", () => {
+test("phone access and the relay link are on while sharing is on, and off while it is off", () => {
   const s = makeShared(OWNER_ME);
   const answer = sharedAnswers(s);
-  expect(answer.remote_access({})).toMatchObject({ on: true, https_url: "https://macbook.tail1234.ts.net:7879/" });
+  expect(answer.remote_access({})).toEqual({ on: true, sharing: true, relay: { state: "connected", error: null, retryIn: null } });
+  expect(answer.pairing_link({ access: "read" })).toContain("#pair=");
   s.sharing = false;
-  expect(answer.remote_access({})).toMatchObject({ on: false, url: null, https_url: null });
+  expect(answer.remote_access({})).toMatchObject({ on: false, relay: { state: "off" } });
 });

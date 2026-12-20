@@ -34,7 +34,7 @@ test("a chat with no projects cannot be shared yet, and says so", () => {
 test("an All chat's context button says All, people can be added, and it asks for no project", () => {
   chat(empty(WEEKLY));
   expect(button("Chat context: All projects").textContent).toBe("All");
-  expect(screen.getByText("Nobody is invited yet. Add people on your Tailscale network with the person button on this chat's tab; they read this chat's projects and chat here.")).toBeTruthy();
+  expect(screen.getByText("Nobody is invited yet. Send someone an invite link with the person button on this chat's tab; they read this chat's projects and chat here.")).toBeTruthy();
   fireEvent.click(button("People in Weekly review: 2"));
   expect(within(peopleDialog()!).getByRole("button", { name: "Add people" })).toBeTruthy();
 });
@@ -54,13 +54,13 @@ test("with no chats, the owner is told to start one and a guest that they are in
 
 test("the owner's chat with projects, nobody invited and no messages says how to invite", () => {
   chat(empty());
-  expect(screen.getByText("Nobody is invited yet. Add people on your Tailscale network with the person button on this chat's tab; they read this chat's projects and chat here.")).toBeTruthy();
+  expect(screen.getByText("Nobody is invited yet. Send someone an invite link with the person button on this chat's tab; they read this chat's projects and chat here.")).toBeTruthy();
 });
 
 test("on the phone, the empty chat says to invite from the Mac, and people cannot be added", () =>
   asPhone(() => {
     chat(empty());
-    expect(screen.getByText("Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac.")).toBeTruthy();
+    expect(screen.getByText("Nobody is invited yet. Invite people from Harness on the Mac.")).toBeTruthy();
     fireEvent.click(button("People in Site copy: 2"));
     expect(within(peopleDialog()!).queryByRole("button", { name: "Add people" })).toBeNull();
   }));

@@ -20,13 +20,14 @@ beforeEach(() => {
 });
 
 async function pairDialog(over: Record<string, Handler> = {}) {
-  const { PairPhoneDialog } = await load({}, { push_phones: () => [], ...over });
+  const { PairPhoneDialog } = await load({}, { push_phones: () => [], list_devices: () => [], ...over });
   const onClose = vi.fn();
   const view = render(<PairPhoneDialog onClose={onClose} />);
   await settle();
   return { ...view, onClose };
 }
 
+const LINK = "https://relay.ai-centurion.io/m/room/#pair=";
 const accessSwitch = () => screen.queryByRole("switch") as HTMLInputElement | null;
 
 test("Pair phone opens as a modal and shows nothing more until the Mac answers", async () => {
@@ -50,36 +51,50 @@ test("with phone access off, Pair phone offers to turn it on", async () => {
   expect(screen.queryByRole("button", { name: "Turn on phone access" })).toBeNull();
 });
 
-test("with phone access on over HTTPS, Pair phone shows the code, address, token and install hint", async () => {
-  await pairDialog({ remote_access: () => status(), push_phones: () => [] });
+test("with phone access on, Pair phone shows a QR code for a full-access pairing link, and the relay link", async () => {
+  await pairDialog({ remote_access: () => status(), pairing_link: (a: { access: string }) => `${LINK}${a.access}` });
   const svg = screen.getByRole("img", { name: "QR code for pairing your phone" });
   expect(svg.getAttribute("viewBox")).toMatch(/^0 0 \d+ \d+$/);
-  expect(screen.getByText("https://mac.tail.ts.net").tagName).toBe("STRONG");
-  expect(screen.getByText("0123456789abcdef0123456789abcdef").tagName).toBe("CODE");
-  screen.getByText(/^Android: to keep it on the home screen/);
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(calls("pairing_link")).toEqual([{ access: "full" }]);
+  expect(screen.getByText(`${LINK}full`).tagName).toBe("CODE");
+  expect(screen.getByRole("status").textContent).toBe("Connected to the relay at relay.ai-centurion.io.");
+  expect((screen.getByRole("radio", { name: "Full access" }) as HTMLInputElement).checked).toBe(true);
   screen.getByText(/^None\. On the phone, in Harness/);
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Make a new token", "Close"]);
+  screen.getByText("Paired devices");
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["", "New link", "Close"]);
 });
 
-test("without HTTPS, Pair phone shows the plain address and says why it cannot be installed", async () => {
-  await pairDialog({ remote_access: () => status({ https_url: null, https_error: "Turn on HTTPS certificates in Tailscale." }) });
-  screen.getByText("http://mac.tail.ts.net:4000");
-  expect(screen.getByRole("status").textContent).toBe("Not HTTPS, so it cannot be installed as an app on the phone. Turn on HTTPS certificates in Tailscale.");
-  expect(screen.queryByText(/^Android:/)).toBeNull();
+test("Read access and New link each make a new pairing link", async () => {
+  let n = 0;
+  await pairDialog({ remote_access: () => status(), pairing_link: (a: { access: string }) => `${LINK}${a.access}${++n}` });
+  fireEvent.click(screen.getByRole("radio", { name: "Read access" }));
+  await settle();
+  screen.getByText(`${LINK}read2`);
+  fireEvent.click(button("New link"));
+  await settle();
+  screen.getByText(`${LINK}read3`);
+  expect(calls("pairing_link")).toEqual([{ access: "full" }, { access: "read" }, { access: "read" }]);
 });
 
-test("with no address, Pair phone shows the Mac's error, or that Tailscale is not running", async () => {
-  await pairDialog({ remote_access: () => status({ url: null, https_url: null, error: "Tailscale is logged out." }) });
-  expect(screen.getByRole("status").textContent).toBe("Tailscale is logged out.");
-  expect(screen.queryByRole("img")).toBeNull();
-  expect(screen.queryByText("Phones getting notifications")).toBeNull();
-  expect(accessSwitch()?.checked).toBe(true);
-  cleanup();
-  await pairDialog({ remote_access: () => status({ url: null, https_url: null }) });
-  expect(screen.getByRole("status").textContent).toBe(
-    "Tailscale is not running on this Mac, so the phone cannot connect. Start it; this updates within seconds.",
-  );
+test("a pairing link that cannot be made shows why, with no QR code", async () => {
+  await pairDialog({ remote_access: () => status(), pairing_link: () => Promise.reject("database is locked") });
+  screen.getByText("database is locked");
+  expect(screen.queryByRole("img", { name: "QR code for pairing your phone" })).toBeNull();
+});
+
+test("while the relay cannot be reached, Pair phone says why and when it tries again", async () => {
+  await pairDialog({ remote_access: () => status({ relay: { state: "connecting", error: "timed out", retryIn: 8 } }) });
+  expect(screen.getByRole("status").textContent).toBe("Cannot reach the relay (timed out). Trying again in 8 s.");
+  expect(screen.getByRole("status").className).toBe("error");
+});
+
+test("paired devices are listed, and Remove takes one off", async () => {
+  let devices = [{ key: "k1", name: "Will's iPhone", access: "full", added_at: "2026-12-01T12:00:00Z" }];
+  await pairDialog({ remote_access: () => status(), list_devices: () => devices, remove_device: () => void (devices = []) });
+  fireEvent.click(button("Remove Will's iPhone"));
+  await settle();
+  expect(calls("remove_device")).toEqual([{ key: "k1" }]);
+  screen.getByText("None yet.");
 });
 
 test("the switch turns phone access off", async () => {
@@ -89,14 +104,6 @@ test("the switch turns phone access off", async () => {
   await settle();
   expect(calls("set_remote_access")).toEqual([{ on: false }]);
   button("Turn on phone access");
-});
-
-test("Make a new token shows the new token", async () => {
-  await pairDialog({ remote_access: () => status(), new_remote_token: () => status({ token: "ffffffffffffffffffffffffffffffff" }) });
-  fireEvent.click(button("Make a new token"));
-  await settle();
-  expect(calls("new_remote_token")).toEqual([undefined]);
-  screen.getByText("ffffffffffffffffffffffffffffffff");
 });
 
 test("phones getting notifications are listed, and Remove takes one off and checks again", async () => {
@@ -129,18 +136,18 @@ test("a failed call shows its error until the next good answer, and a failed pho
       if (phonesFail) throw "no list";
       return [phone(1, "iPhone (Safari)")];
     },
-    new_remote_token: () => {
-      if (failing) throw "Could not make a token";
-      return status();
+    set_remote_access: () => {
+      if (failing) throw "Could not save";
+      return status({ on: false });
     },
   });
   phonesFail = true;
-  fireEvent.click(button("Make a new token"));
+  fireEvent.click(accessSwitch()!);
   await settle();
-  expect(document.querySelector(".pair > .error")?.textContent).toBe("Could not make a token");
+  expect(document.querySelector(".pair > .error")?.textContent).toBe("Could not save");
   button("Remove iPhone (Safari)");
   failing = false;
-  fireEvent.click(button("Make a new token"));
+  fireEvent.click(accessSwitch()!);
   await settle();
   expect(document.querySelector(".pair > .error")).toBeNull();
 });
@@ -153,24 +160,16 @@ test("Pair phone checks again every 5 seconds, and on close stops and gives focu
   const stop = vi.spyOn(globalThis, "clearInterval");
   const { unmount, onClose } = await pairDialog({ remote_access: () => status() });
   expect(calls("remote_access").length).toBe(1);
-  const [tick, ms] = every.mock.calls.at(-1)!;
-  expect(ms).toBe(5000);
+  // The dialog's own check is the first to start; the device list starts its own once phone access shows as on.
+  const first = every.mock.calls.findIndex(([, ms]) => ms === 5000);
+  const [tick] = every.mock.calls[first];
   await act(async () => (tick as () => void)());
   expect(calls("remote_access").length).toBe(2);
   fireEvent.click(button("Close"));
   expect(onClose).toHaveBeenCalledTimes(1);
   opener.blur();
   unmount();
-  expect(stop).toHaveBeenCalledWith(every.mock.results.at(-1)!.value);
+  expect(stop).toHaveBeenCalledWith(every.mock.results[first].value);
   expect(document.activeElement).toBe(opener);
   opener.remove();
-});
-
-test("a development build says the phone gets the page in dist/; a release build does not", async () => {
-  await pairDialog({ remote_access: () => status() });
-  screen.getByText(/^This is a development build/);
-  cleanup();
-  vi.stubEnv("DEV", false);
-  await pairDialog({ remote_access: () => status() });
-  expect(screen.queryByText(/^This is a development build/)).toBeNull();
 });

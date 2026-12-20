@@ -16,7 +16,7 @@ export type Settings = {
   // of its weekly limit.
   overnight_enabled: boolean;
   overnight_threshold: number;
-  // Whether the people invited on the tailnet can read Harness and chat (remote.rs). On unless switched off here.
+  // Whether the people invited to a chat can read Harness and chat (remote.rs). On unless switched off here.
   sharing: boolean;
   // How many queue workers run at the same time, across all projects.
   agents_at_once: number;

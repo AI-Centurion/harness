@@ -9,5 +9,5 @@ export function DevicePrompt({ me }: { me: Whoami }) {
   const [closed, setClosed] = useState<string[]>([]);
   const request = asking(devices, closed);
   if (!request) return null;
-  return <NewDeviceDialog key={request.device.id} request={request} devices={devices} me={me} onDone={reload} onClose={() => setClosed((c) => [...c, request.device.id])} />;
+  return <NewDeviceDialog key={request.key} request={request} devices={devices} me={me} onDone={reload} onClose={() => setClosed((c) => [...c, request.key])} />;
 }

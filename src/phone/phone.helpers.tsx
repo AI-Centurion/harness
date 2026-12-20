@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import type { RemoteStatus } from "./remote";
 
 export type Handler = (args: any) => unknown;
 
@@ -137,15 +138,12 @@ export async function welcome(browser: Browser = {}, over: Record<string, Handle
   return view;
 }
 
-export type RemoteStatus = { on: boolean; url: string | null; https_url: string | null; https_error: string | null; token: string; error: string | null };
+export type { RemoteStatus } from "./remote";
 
 export const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   on: true,
-  url: "http://mac.tail.ts.net:4000",
-  https_url: "https://mac.tail.ts.net",
-  https_error: null,
-  token: "0123456789abcdef0123456789abcdef",
-  error: null,
+  sharing: true,
+  relay: { state: "connected", error: null, retryIn: null },
   ...over,
 });
 

@@ -18,8 +18,10 @@ pub(super) enum Secret {
 pub(super) const SECRETS: &[Secret] = &[
     // The phones' notification endpoints and their keys: anyone holding them can send this user's phones notifications.
     Secret::Table("push_subscriptions"),
-    // The token a phone opens Harness with over Tailscale (remote.rs).
-    Secret::Setting("remote_token"),
+    // The Mac's private keys for the relay room and the Noise tunnel (remote/keys.rs): anyone holding them can pose as
+    // this Mac to its phones and the people invited.
+    Secret::Setting("relay_room_key"),
+    Secret::Setting("relay_noise_key"),
     // The private key that signs the notifications (push.rs).
     Secret::Setting("push_vapid_key"),
     // The extra accounts' names, kinds and pauses (harness-core accounts.rs); their tokens are in the Keychain.

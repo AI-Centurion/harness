@@ -53,7 +53,7 @@ export default function Offline() {
       <div id="offline-text">
         <p>Check that:</p>
         <ul>
-          <li>Tailscale is connected on this phone.</li>
+          <li>This phone is online.</li>
           <li>Your laptop is on and connected.</li>
           <li>Harness is running on your laptop.</li>
         </ul>

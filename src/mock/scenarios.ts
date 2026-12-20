@@ -25,7 +25,7 @@ export type Scenario = {
   selected: string | null;
   // Every command fails, as when the back end cannot be reached.
   offline: boolean;
-  // Who the window is, the people on the tailnet and the owner's devices.
+  // Who the window is, the people invited and the owner's devices.
   shared: Shared;
   // Items finished in each local hour of today, 0 to 23, across all projects.
   closedPerHour: number[];

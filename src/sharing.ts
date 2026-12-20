@@ -1,5 +1,4 @@
-// Sharing Harness with people on the tailnet (src-tauri/src/commands/shared.rs): who this window is, the people the
-// owner can invite, and the owner's devices.
+// Sharing Harness through the relay (src-tauri/src/commands/shared/): who this window is, and the owner's devices.
 import { createContext, useContext, useEffect, useState } from "react";
 import { invoke } from "./transport";
 
@@ -10,28 +9,16 @@ export type Whoami = {
   access: Access;
   // The caller's name: theirs for read access, else the owner's.
   name: string;
-  // The caller's Tailscale login for read access, else "owner": the author their chat lines carry.
+  // The caller's device key for read and guest access, else "owner": the author their chat lines carry.
   login: string;
-  // The owner's name and this Mac's name on the tailnet; empty while phone access is off.
+  // The name of the Mac's user, and the Mac's name.
   owner: string;
   mac: string;
 };
 
-export type Person = {
-  login: string;
-  name: string;
-  // The device they used last.
-  device: string;
-  online: boolean;
-  last_seen: string | null;
-  invited: boolean;
-};
-
-export type Device = { id: string; login: string; name: string; os: string };
-export type Paired = { device: Device; paired_at: string };
-// `asking` until the owner answers `read` or `refused`.
-export type DeviceRequest = { device: Device; ip: string; access: "asking" | "read" | "refused"; asked_at: string };
-export type Devices = { paired: Paired[]; requests: DeviceRequest[] };
+// One of the owner's browsers, known by the public key it made when it opened a pairing link. `asking` until the owner
+// answers, when its pairing link was used already or too old.
+export type Device = { key: string; name: string; access: "full" | "read" | "asking" | "refused"; added_at: string };
 
 // Full until the back end says otherwise, so the owner's window never flashes read-only.
 export const OWNER: Whoami = { access: "full", name: "", login: "owner", owner: "", mac: "" };
@@ -49,13 +36,13 @@ export const isReadOnly = (me: Whoami) => me.access !== "full";
 export const MeContext = createContext<Whoami>(OWNER);
 export const useMe = () => useContext(MeContext);
 
-// The owner's devices, checked every 5 seconds while `on`, so a device asking to read shows within seconds.
+// The owner's devices, checked every 5 seconds while `on`, so a device asking for access shows within seconds.
 export function useDevices(on: boolean) {
-  const [devices, setDevices] = useState<Devices>({ paired: [], requests: [] });
+  const [devices, setDevices] = useState<Device[]>([]);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!on) return;
-    const check = () => invoke<Devices>("device_requests").then(setDevices, () => {});
+    const check = () => invoke<Device[]>("list_devices").then(setDevices, () => {});
     check();
     const timer = setInterval(check, 5000);
     return () => clearInterval(timer);
@@ -63,20 +50,24 @@ export function useDevices(on: boolean) {
   return { devices, reload: () => setTick((t) => t + 1) };
 }
 
+// A person invited to a chat: `login` is their browser's public key, `name` what they typed.
+export type Invite = { login: string; name: string; added_at: string };
+
+// The people invited to `chat`, checked every 5 seconds so someone who just opened their link shows.
+export function useInvites(chat: number) {
+  const [invites, setInvites] = useState<Invite[] | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const check = () => invoke<Invite[]>("invites", { chat }).then(setInvites, () => setInvites((i) => i ?? []));
+    check();
+    const timer = setInterval(check, 5000);
+    return () => clearInterval(timer);
+  }, [chat, tick]);
+  return { invites, reload: () => setTick((t) => t + 1) };
+}
+
 // The first device still waiting for an answer, leaving out those the owner closed the prompt for.
-export const asking = (devices: Devices, closed: string[]) =>
-  devices.requests.find((r) => r.access === "asking" && !closed.includes(r.device.id)) ?? null;
+export const asking = (devices: Device[], closed: string[]) => devices.find((d) => d.access === "asking" && !closed.includes(d.key)) ?? null;
 
-// When someone offline was last seen, as "last seen 3 days ago"; null when they are online or Tailscale does not say.
-export function lastSeen(p: Person, now = Date.now()) {
-  if (p.online || !p.last_seen) return null;
-  const days = Math.floor((now - Date.parse(p.last_seen)) / 86_400_000);
-  if (days < 1) return "last seen today";
-  return days === 1 ? "last seen yesterday" : `last seen ${days} days ago`;
-}
-
-// The people whose name, login or device has `query` in it, ignoring case.
-export function matching<P extends Person>(people: P[], query: string) {
-  const q = query.trim().toLowerCase();
-  return q ? people.filter((p) => [p.name, p.login, p.device].some((s) => s.toLowerCase().includes(q))) : people;
-}
+// The date a device or person was added, as "3 Dec".
+export const day = (at: string) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });

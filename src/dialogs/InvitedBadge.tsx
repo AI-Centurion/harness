@@ -1,12 +1,11 @@
-import { type Person, lastSeen } from "../sharing";
+import { type Invite, day } from "../sharing";
 
-// One invited group as a badge with just its name; the × takes the invite back.
-export function InvitedBadge({ person, busy, onRemove }: { person: Person; busy: boolean; onRemove: () => void }) {
-  const detail = [person.login, lastSeen(person)].filter(Boolean).join(" · ");
+// One invited person as a badge with just their name; the × takes the invite back.
+export function InvitedBadge({ invite, busy, onRemove }: { invite: Invite; busy: boolean; onRemove: () => void }) {
   return (
-    <li className="invite-badge" title={detail}>
-      <span>{person.name}</span>
-      <button type="button" disabled={busy} aria-label={`Remove ${person.name}`} onClick={onRemove}>
+    <li className="invite-badge" title={`invited ${day(invite.added_at)}`}>
+      <span>{invite.name}</span>
+      <button type="button" disabled={busy} aria-label={`Remove ${invite.name}`} onClick={onRemove}>
         ×
       </button>
     </li>

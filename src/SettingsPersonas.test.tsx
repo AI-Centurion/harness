@@ -356,7 +356,7 @@ test("the sound switch shows the saved value, sends the one ticked, and silences
   vi.unstubAllGlobals();
 });
 
-const SHARING = "Share Harness with the people you invite on your Tailscale network";
+const SHARING = "Share Harness with the people you invite";
 
 test("Sharing is on and disabled while the settings load", async () => {
   vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));

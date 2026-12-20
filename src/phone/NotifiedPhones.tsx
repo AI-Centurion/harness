@@ -1,18 +1,10 @@
 import { invoke } from "../transport";
 import { type PushPhone, type RemoteStatus, type RunRemote } from "./remote";
 
-export function PairedPhones({ phones, run }: { phones: PushPhone[]; run: RunRemote }) {
+// The phones getting notifications from this Mac, each with Remove.
+export function NotifiedPhones({ phones, run }: { phones: PushPhone[]; run: RunRemote }) {
   return (
     <>
-      <div className="settings-row">
-        <button className="close" onClick={() => run(invoke<RemoteStatus>("new_remote_token"))}>
-          Make a new token
-        </button>
-        <span className="muted">
-          Anyone who sees or photographs the code or token can pair a phone. A new token unpairs phones using the old
-          one and stops their notifications.
-        </span>
-      </div>
       <h3>Phones getting notifications</h3>
       {phones.length ? (
         <ul className="list accounts-list">
@@ -34,12 +26,6 @@ export function PairedPhones({ phones, run }: { phones: PushPhone[]; run: RunRem
         </ul>
       ) : (
         <p className="muted">None. On the phone, in Harness: Settings, then Turn on notifications.</p>
-      )}
-      {import.meta.env.DEV && (
-        <p className="muted">
-          This is a development build, so the phone gets the page in <code>dist/</code>, which{" "}
-          <code>npm run dev</code> rebuilds whenever the UI changes. Reload the phone's page after a change.
-        </p>
       )}
     </>
   );

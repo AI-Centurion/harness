@@ -33,8 +33,8 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
     if remote::phone_cut_off(&app) {
         out.push(warn(
             "The phone cannot connect".into(),
-            "Phone access is switched on, but Harness is not listening for the phone. Open Pair phone to see why; \
-             most often Tailscale is not running on the Mac."
+            "Phone access is switched on, but Harness is not connected to its relay. Open Pair phone to see why; \
+             most often this Mac is offline."
                 .into(),
             None,
         ));

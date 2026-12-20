@@ -15,6 +15,7 @@ import { type SettingsTab, SettingsTabs } from "./SettingsTabs";
 import { Personas } from "./Personas";
 import { SlackSettings } from "./SlackSettings";
 import { BackupSetting } from "./BackupSetting";
+import { SharingSetting } from "./SharingSetting";
 
 // `onSaved` gets the values once they are stored, so the app applies them without a restart.
 export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
@@ -165,25 +166,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
             <p className="muted">Lists System, where the triager, judge, context mapper, Slack and feature-request agents run.</p>
             <ThemeSetting settings={settings} setSettings={setSettings} />
             <WorkViewSwitch settings={settings} setSettings={setSettings} />
-            {!isRemote && (
-              <>
-                <div className="settings-row">
-                  <label>
-                    <input
-                      type="checkbox"
-                      disabled={!settings}
-                      checked={settings?.sharing ?? true}
-                      onChange={(e) => settings && setSettings({ ...settings, sharing: e.target.checked })}
-                    />{" "}
-                    Share Harness with the people you invite on your Tailscale network
-                  </label>
-                </div>
-                <p className="muted">
-                  They can read your projects and queues and talk with you in the chat. Switched off, the chat is hidden
-                  and only a paired phone gets in.
-                </p>
-              </>
-            )}
+            {!isRemote && <SharingSetting settings={settings} setSettings={setSettings} />}
             <div className="settings-row">
               <label className="folders-location">
                 Folders location{" "}
