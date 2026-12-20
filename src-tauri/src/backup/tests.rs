@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::encrypt::{derive, encrypt_file, HEADER_LEN, MAGIC, TAG_LEN};
 use super::snapshot::{looks_secret, Secret, SECRETS};
-use super::job::{claim_night, record, write_copies};
+use super::job::{add_to_system, claim_night, record, write_copies};
 use super::*;
 
 /// A new empty folder for one test.
@@ -168,4 +168,17 @@ fn the_status_shows_the_last_backup_or_its_error() {
     assert!(s.last_at.is_some() && s.error.is_none(), "{s:?}");
     disable(&c).unwrap();
     assert_eq!(choice(&c).unwrap(), Some(false));
+}
+
+#[test]
+fn the_clone_is_added_to_the_system_project_once() {
+    let c = db::open(":memory:").unwrap();
+    let clone = Path::new("/data/harness-db-backup");
+    add_to_system(&c, clone).unwrap();
+    add_to_system(&c, clone).unwrap();
+    let system = db::system_project(&c).unwrap();
+    let n: i64 = c
+        .query_row("SELECT COUNT(*) FROM project_contexts WHERE project_id = ?1 AND path = ?2", [&system.id, "/data/harness-db-backup"], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
 }
