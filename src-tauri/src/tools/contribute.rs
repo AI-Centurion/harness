@@ -46,6 +46,15 @@ pub(super) async fn build_issue(app: &AppHandle, args: &Value) -> Result<String,
     Ok(started_text(issue, label, &branch, &name, &link))
 }
 
+/// Forks HARNESS_REPO on the account in `token` (or `gh`'s own sign-in), or reuses its fork. Gives back the account's
+/// login and the fork, as owner/name.
+pub(super) fn fork_harness(token: Option<&Path>) -> Result<(String, String), String> {
+    let login = login(token)?;
+    gh_as(token, &["repo", "fork", HARNESS_REPO, "--clone=false"])?;
+    let fork = fork_of(token, &login)?;
+    Ok((login, fork))
+}
+
 /// `login`'s fork of HARNESS_REPO, as owner/name. Asked of GitHub, not built from HARNESS_REPO's name: a fork made
 /// before the repository was renamed, or renamed by its owner, keeps its own name.
 fn fork_of(token: Option<&Path>, login: &str) -> Result<String, String> {
@@ -67,9 +76,7 @@ fn stop_build(app: &AppHandle, issue: u64) -> Result<(), String> {
 /// account started it. Gives back the fork and the issue's branch.
 fn prepare_fork(home: &Path, token: Option<&Path>, issue: u64) -> Result<(String, String), String> {
     let found = Issue::read(home, issue)?;
-    let login = login(token)?;
-    gh_as(token, &["repo", "fork", HARNESS_REPO, "--clone=false"])?;
-    let fork = fork_of(token, &login)?;
+    let (login, fork) = fork_harness(token)?;
     gh_as(token, &["repo", "sync", &fork, "--branch", "main"])?;
     if !found.started_by(&login) {
         gh_as(token, &["issue", "comment", &issue.to_string(), "--repo", HARNESS_REPO, &format!("--body={}", started_comment(&login))])?;

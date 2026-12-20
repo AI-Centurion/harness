@@ -114,12 +114,24 @@ copy runs at a time, and its output goes to `$TMPDIR/harness-dev.log`. For a rel
 
 The plus button after the version at the bottom of the sidebar ("Feature or bug") starts a
 conversation in the System project with the issue reporter, told the running Harness version and
-given a fresh copy of this repository's source. It first asks whether you are reporting a bug or
-asking for a feature. For a feature it asks what the feature does and what it is worth. For a bug
-it asks what happened, what you expected, the steps that make it happen, how often, and what you do
-about it now, and it reads the source to name the code that probably causes it; the bug's issue
-also holds the Harness version. Once you confirm the draft, it files the issue here with the
+given a fresh copy of this repository's source. It opens with a warning that everything in the
+conversation is published on GitHub, so nothing sensitive should be pasted. It then asks whether
+you are reporting a bug or asking for a feature, and next asks one open question: describe the
+feature you want, or what happened, adding screenshots if you like. Only after that answer does it
+read the source and ask follow-up questions, only those your answer left open: for a feature, what
+it does and what it is worth; for a bug, what you expected, the steps that make it happen, how
+often, and what you do about it now. It names the code that probably causes a bug, and the bug's
+issue also holds the Harness version. Once you confirm the draft, it files the issue here with the
 `triage` label and `bug` or `feature-request`.
+
+Every screenshot pasted into the conversation is attached to the issue. `file_issue` accepts only
+images pasted in Harness (the app's `attachments` folder) or into Claude Code (its
+`/tmp/claude-<uid>/…/images/` folder), so no other file on the Mac can be published. It forks this
+repository on the account `gh` is signed in as (or reuses the fork), commits the images to the
+fork's `issue-images` branch, which shares no history with `main`, and pushes it with `gh`'s
+credentials; the issue shows each image by its raw URL on that branch. The images are public on
+your fork. If the push fails, no issue is filed. `gh issue create --attach` is not used, as it
+needs write access to this repository.
 
 After filing, the issue reporter offers to build it, never on this Mac: it asks whether to use a
 GitHub Codespace (needs only a GitHub account) or a Claude Code cloud session, and which GitHub
