@@ -21,10 +21,24 @@ fn fake_security(code: i32) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("log");
     let script = dir.join("security");
-    std::fs::write(&script, format!("#!/bin/sh\necho \"$@\" > '{}'\ncat >> '{}'\nexit {code}\n", log.display(), log.display())).unwrap();
+    let body = format!("echo \"$@\" > '{}'\ncat >> '{}'\nexit {code}\n", log.display(), log.display());
+    std::fs::write(&script, format!("#!/bin/sh\n[ \"$1\" = --probe ] && exit 0\n{body}")).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wait_until_runnable(&script);
     FAKE_SECURITY.with(|f| *f.borrow_mut() = Some(script.display().to_string()));
     log
+}
+
+/// Waits until `script` can be run. A child another test thread forks while the script is being written holds the
+/// script open for writing until that child runs its own program, and Linux refuses to run a file open for writing
+/// ("Text file busy").
+fn wait_until_runnable(script: &std::path::Path) {
+    for _ in 0..100 {
+        match std::process::Command::new(script).arg("--probe").status() {
+            Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(std::time::Duration::from_millis(10)),
+            _ => return,
+        }
+    }
 }
 
 fn missing_security() {
