@@ -52,14 +52,14 @@ test("the people button lists the people and Claude; the owner removes a person 
 });
 
 test("Add people opens the Invite dialog for the open chat, and closing it reloads the chats and goes back to the list", async () => {
-  backend({ tailnet_people: () => [] });
+  backend({ invites: () => [] });
   const shared = stub();
   chat(shared);
   fireEvent.click(button("People in Queue jump: 4"));
   fireEvent.click(within(peopleDialog()!).getByRole("button", { name: "Add people" }));
   expect(peopleDialog()).toBeNull();
   const dialog = document.querySelector("dialog.invite") as HTMLDialogElement;
-  await waitFor(() => expect(calls("tailnet_people")).toEqual([{ chat: 1 }]));
+  await waitFor(() => expect(calls("invites")).toEqual([{ chat: 1 }]));
   act(() => dialog.close());
   expect(shared.reload).toHaveBeenCalled();
   expect(document.querySelector("dialog.invite")).toBeNull();

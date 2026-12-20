@@ -1,47 +1,14 @@
 use super::*;
-use crate::db::shared::Device;
-
-fn peer(login: &str) -> Peer {
-    Peer { device: Device { id: "n1".into(), login: login.into(), name: "pixel".into(), os: "android".into() }, name: "Daniel".into() }
-}
 
 fn who(access: Access) -> Who {
-    Who { access, peer: Some(peer("daniel@x.com")), owner: Some("will@x.com".into()) }
-}
-
-#[test]
-fn granted_requests_pass_on_any_path() {
-    for access in [Access::Read, Access::Full] {
-        assert_eq!(admit(&Decision::Grant(access), false, "/call/list_queue", None, true), Admit::Pass(access));
-    }
-}
-
-#[test]
-fn without_access_only_pairing_and_public_files_pass() {
-    for d in [Decision::Refuse, Decision::Ask, Decision::Pair] {
-        assert_eq!(admit(&d, false, "/pair", None, false), Admit::Pass(Access::None));
-        assert_eq!(admit(&d, true, "/manifest.json", None, false), Admit::Pass(Access::None));
-        assert_eq!(admit(&d, false, "/manifest.json", None, false), Admit::Refuse);
-        assert_eq!(admit(&d, true, "/call/list_queue", Some(true), false), Admit::Refuse);
-        assert_eq!(admit(&d, false, "/", None, false), Admit::Refuse);
-    }
-}
-
-#[test]
-fn the_pairing_page_says_why() {
-    let page = |d, sent, stranger| admit(&d, true, "/", sent, stranger);
-    assert_eq!(page(Decision::Ask, None, false), Admit::PairPage(ASKING_NOTE));
-    assert_eq!(page(Decision::Pair, Some(true), false), Admit::PairPage(""));
-    assert_eq!(page(Decision::Refuse, Some(false), true), Admit::PairPage(NOT_INVITED_NOTE));
-    assert_eq!(page(Decision::Refuse, Some(false), false), Admit::PairPage(REFUSED_NOTE));
-    assert_eq!(page(Decision::Refuse, None, false), Admit::PairPage(""));
+    Who { access, peer: Peer { key: "daniel-key".into(), name: "Daniel".into() } }
 }
 
 #[test]
 fn a_reader_is_named_as_the_caller() {
     let mut args = serde_json::json!({ "id": 3 });
     name_caller(&mut args, &who(Access::Read)).unwrap();
-    assert_eq!(args, serde_json::json!({ "id": 3, "caller": { "login": "daniel@x.com", "name": "Daniel" } }));
+    assert_eq!(args, serde_json::json!({ "id": 3, "caller": { "login": "daniel-key", "name": "Daniel" } }));
 }
 
 #[test]
@@ -52,14 +19,14 @@ fn nobody_names_a_caller_themselves() {
     assert_eq!(args, serde_json::json!({}));
     let mut args = forged;
     name_caller(&mut args, &who(Access::Read)).unwrap();
-    assert_eq!(args["caller"]["login"], "daniel@x.com");
+    assert_eq!(args["caller"]["login"], "daniel-key");
 }
 
 #[test]
 fn a_guest_is_named_as_the_caller() {
     let mut args = serde_json::json!({ "caller": { "login": "will@x.com", "name": "Will" } });
     name_caller(&mut args, &who(Access::Guest)).unwrap();
-    assert_eq!(args["caller"]["login"], "daniel@x.com");
+    assert_eq!(args["caller"]["login"], "daniel-key");
 }
 
 #[test]
@@ -74,18 +41,6 @@ fn a_reader_cannot_type_into_or_resize_a_terminal() {
     assert_eq!(allowed(input(), Access::Read), Input { data: None, ping: Some(true), rows: None, cols: None });
 }
 
-#[test]
-fn only_the_owners_devices_pair() {
-    let mut w = who(Access::None);
-    assert!(pairable(&w).is_err());
-    w.peer = Some(peer("will@x.com"));
-    assert_eq!(pairable(&w).unwrap().device.id, "n1");
-    w.owner = None;
-    assert!(pairable(&w).is_err());
-    w.peer = None;
-    assert!(pairable(&w).is_err());
-}
-
 fn memory_db() -> Connection {
     crate::db::open(":memory:").unwrap()
 }
@@ -94,49 +49,34 @@ fn memory_db() -> Connection {
 fn sharing_is_on_until_switched_off() {
     let c = memory_db();
     let s = read(&c).unwrap();
-    assert!(s.sharing && !s.phone && s.listening());
+    assert!(s.sharing && !s.phone && s.linked());
     db::set_setting(&c, SHARING, "false").unwrap();
     let s = read(&c).unwrap();
-    assert!(!s.sharing && !s.listening());
+    assert!(!s.sharing && !s.linked());
     db::set_setting(&c, ON, "true").unwrap();
-    db::set_setting(&c, TOKEN, "t").unwrap();
     let s = read(&c).unwrap();
-    assert!(s.phone && s.listening());
-    assert_eq!(s.token, "t");
+    assert!(s.phone && s.linked());
     db::set_setting(&c, SHARING, "true").unwrap();
     assert!(sharing_on(&c).unwrap());
 }
 
 #[test]
-fn without_sharing_only_token_holders_get_in() {
+fn without_sharing_only_devices_with_full_access_get_in() {
     for d in [Decision::Grant(Access::Read), Decision::Grant(Access::Guest), Decision::Ask] {
         assert_eq!(unshared(d.clone(), true), d);
         assert_eq!(unshared(d, false), Decision::Refuse);
     }
-    for d in [Decision::Grant(Access::Full), Decision::Pair, Decision::Refuse] {
+    for d in [Decision::Grant(Access::Full), Decision::Refuse] {
         assert_eq!(unshared(d.clone(), false), d);
     }
 }
 
-#[test]
-fn the_https_address_starts_with_phone_access_and_stops_without_it() {
-    // phone, was, restarted, listening, https
-    assert_eq!(https_step(true, false, false, true, false), HttpsStep::Start);
-    assert_eq!(https_step(true, true, true, true, false), HttpsStep::Start);
-    assert_eq!(https_step(true, true, false, true, false), HttpsStep::Keep);
-    assert_eq!(https_step(true, false, true, false, false), HttpsStep::Keep);
-    assert_eq!(https_step(true, true, true, true, true), HttpsStep::Keep);
-    assert_eq!(https_step(false, true, false, true, true), HttpsStep::Stop);
-    assert_eq!(https_step(false, false, true, true, false), HttpsStep::Keep);
-}
-
-/// Projects A and B, and a chat about A that daniel@x.com (`who`) is invited to.
 fn guest_world() -> (Connection, String, String, i64) {
     let c = memory_db();
     let a = db::create_project(&c, "A").unwrap().id;
     let b = db::create_project(&c, "B").unwrap().id;
     let chat = shared::new_chat(&c, "About A", false, std::slice::from_ref(&a)).unwrap().id;
-    shared::invite(&c, chat, "daniel@x.com", "Daniel").unwrap();
+    shared::invite(&c, chat, "daniel-key", "Daniel").unwrap();
     (c, a, b, chat)
 }
 
@@ -173,7 +113,7 @@ fn the_owners_read_device_reaches_every_project() {
     let (c, a, b, _) = guest_world();
     for p in [&a, &b] {
         let Ok(Prepared::Run(args)) = prepare(&c, Access::Read, "list_queue", serde_json::json!({ "project": p })) else { panic!("refused") };
-        assert_eq!(args["caller"]["login"], "daniel@x.com");
+        assert_eq!(args["caller"]["login"], "daniel-key");
     }
     assert!(matches!(prepare(&c, Access::Read, "save_seen", serde_json::json!({})), Ok(Prepared::Skip)));
     assert!(matches!(prepare(&c, Access::Read, "list_queue", serde_json::json!({ "project": "not a project" })), Ok(Prepared::Run(_))));
@@ -197,7 +137,6 @@ fn a_guest_list_keeps_only_their_projects() {
     assert_eq!(guest_answer(&c, &who(Access::Read), "list_projects", list.clone()).unwrap(), list);
     assert_eq!(guest_answer(&c, &who(Access::Guest), "list_queue", list.clone()).unwrap(), list);
     assert!(guest_answer(&c, &who(Access::Guest), "list_projects", "not json".into()).is_err());
-    assert_eq!(guest_login(&Who { access: Access::Guest, peer: None, owner: None }), "");
 }
 
 #[test]

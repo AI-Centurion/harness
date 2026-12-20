@@ -1,29 +1,23 @@
-// The mock back end's answers about sharing Harness (src/sharing.ts): who the window is, the people on the tailnet,
-// the owner's devices and the chats. Invites, chats and answers to devices change the scenario's copy, so the dialogs
+// The mock back end's answers about sharing Harness (src/sharing.ts): who the window is, the people invited, the
+// owner's devices and the chats. Invites, chats and answers to devices change the scenario's copy, so the dialogs
 // can be tried.
 import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote, VoteResult } from "../chat";
-import type { Devices, Person, Whoami } from "../sharing";
+import type { Device, Invite, Whoami } from "../sharing";
+import { phoneAnswers } from "./phone";
 
 // A chat as the mock keeps it: what list_chats gives, its messages, the logins invited to it, and its open votes.
 export type MockChat = { info: ChatInfo; messages: ChatMessage[]; invited: string[]; votes: OpenVote[] };
-export type Shared = { me: Whoami; people: Person[]; devices: Devices; chats: MockChat[]; sharing: boolean };
+// `people`: everyone who has opened an invite link, with the name they typed; `invited` in each chat picks among them.
+export type Shared = { me: Whoami; people: Invite[]; devices: Device[]; chats: MockChat[]; sharing: boolean };
 
 export const OWNER_ME: Whoami = { access: "full", name: "Will", login: "owner", owner: "Will", mac: "wills-mbp" };
 export const GUEST_ME: Whoami = { access: "guest", name: "Daniel", login: "daniel@adeptmind.ai", owner: "Will", mac: "wills-mbp" };
 
-const person = (name: string, login: string, device: string, over: Partial<Person> = {}): Person => ({ name, login, device, online: true, last_seen: null, invited: false, ...over });
+const person = (name: string, login: string): Invite => ({ name, login, added_at: "2026-12-01T09:00:00Z" });
 
-export const PEOPLE: Person[] = [
-  person("Daniel", "daniel@adeptmind.ai", "daniels-mbp"),
-  person("Danielle Okafor", "danielle@adeptmind.ai", "danielles-mbp", { online: false, last_seen: "2026-11-28T09:00:00Z" }),
-  person("Priya Shah", "priya@adeptmind.ai", "priyas-mbp"),
-  person("Sam Reid", "sam@adeptmind.ai", "sams-mbp"),
-];
+export const PEOPLE: Invite[] = [person("Daniel", "daniel@adeptmind.ai"), person("Priya", "priya@adeptmind.ai"), person("Sam", "sam@adeptmind.ai")];
 
-export const DEVICES: Devices = {
-  paired: [{ device: { id: "nPhone", login: "will@adeptmind.ai", name: "wills-iphone", os: "iOS" }, paired_at: "2026-12-02 09:00:00" }],
-  requests: [],
-};
+export const DEVICES: Device[] = [{ key: "k-wills-iphone", name: "Will's iPhone", access: "full", added_at: "2026-11-28T09:00:00Z" }];
 
 // `projects` null: the chat's context is All, every project.
 const info = (id: number, title: string, projects: string[] | null): ChatInfo => ({ id, title, created_at: "2026-12-01 09:00:00", all: !projects, projects: projects ?? [], view: null, view_seq: 0, recent: [] });
@@ -92,8 +86,8 @@ export const CHATS: MockChat[] = [
 // The projects of the chats `login` is invited to, in the order the chats list them.
 export const guestProjects = (chats: MockChat[], login: string) => [...new Set(chats.filter((c) => c.invited.includes(login)).flatMap((c) => c.info.projects))];
 
-export function makeShared(me: Whoami, people: Person[] = [], devices: Devices = { paired: [], requests: [] }, chats: MockChat[] = []): Shared {
-  return { me, people: people.map((p) => ({ ...p })), devices: structuredClone(devices), chats: structuredClone(chats), sharing: true };
+export function makeShared(me: Whoami, people: Invite[] = [], devices: Device[] = [], chats: MockChat[] = []): Shared {
+  return { me, people: structuredClone(people), devices: structuredClone(devices), chats: structuredClone(chats), sharing: true };
 }
 
 type Args = Record<string, unknown>;
@@ -116,21 +110,12 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   const ballots = new Map<number, { name: string; choice: string }[]>();
   return {
     whoami: () => s.me,
-    remote_access: () => ({ on: s.sharing, url: s.sharing ? "http://100.64.0.7:7878/" : null, https_url: s.sharing ? "https://macbook.tail1234.ts.net:7879/" : null, https_error: null, token: "mock-token", error: null }),
-    tailnet_people: (a) => s.people.map((p) => ({ ...p, invited: find(a).invited.includes(p.login) })),
-    invite_people: (a) => {
-      const chat = find(a);
-      chat.invited = [...new Set([...chat.invited, ...(a.people as { login: string }[]).map((p) => p.login)])];
-    },
+    ...phoneAnswers(s),
+    invites: (a) => s.people.filter((p) => find(a).invited.includes(p.login)),
+    create_invite_link: (a) => `https://relay.ai-centurion.io/m/mock-room/#invite=${find(a).info.id}.mock-code.mock-key`,
     remove_invite: (a) => {
       const chat = find(a);
       chat.invited = chat.invited.filter((l) => l !== a.login);
-    },
-    device_requests: () => s.devices,
-    decide_device: (a) => void s.devices.requests.forEach((r) => r.device.id === a.id && (r.access = a.access as "read" | "refused")),
-    remove_device: (a) => {
-      s.devices.paired = s.devices.paired.filter((p) => p.device.id !== a.id);
-      s.devices.requests = s.devices.requests.filter((r) => r.device.id !== a.id);
     },
     list_chats: (): ChatList => ({ chats: visible().map(listed), sharing: s.sharing }),
     new_chat: (a) => {
@@ -154,7 +139,7 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     },
     chat_messages: (a): Chat => {
       const chat = find(a);
-      const invites = s.people.filter((p) => chat.invited.includes(p.login)).map((p) => ({ login: p.login, name: p.name.split(" ")[0], added_at: "2026-12-01T09:00:00Z" }));
+      const invites = s.people.filter((p) => chat.invited.includes(p.login));
       return { chat: listed(chat), messages: chat.messages, invites, votes: chat.votes };
     },
     post_chat: (a) => post(find(a), String(a.text), "message"),

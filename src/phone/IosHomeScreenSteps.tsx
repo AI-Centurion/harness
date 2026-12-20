@@ -11,8 +11,8 @@ export function IosHomeScreenSteps() {
         <li>Tap Add, then open Harness from its new icon on your Home Screen.</li>
       </ol>
       <p>
-        The Home Screen app keeps its data apart from this browser, so it may ask you to pair again. Enter the
-        pairing token shown under Pair phone in Harness on your Mac.
+        The Home Screen app keeps its data apart from this browser, so it asks you to pair again: copy a new link from
+        Pair phone in Harness on your Mac and paste it there.
       </p>
     </>
   );

@@ -20,8 +20,8 @@ pub(crate) struct Settings {
     /// above which a project's account is too busy for them.
     pub(super) overnight_enabled: bool,
     pub(super) overnight_threshold: u8,
-    /// Whether the people the owner invites on the tailnet can read Harness and chat (remote.rs `SHARING`).
-    pub(super) tailnet_sharing: bool,
+    /// Whether the people the owner invites can read Harness and chat (remote.rs `SHARING`).
+    pub(super) sharing: bool,
     /// How many queue workers run at the same time (queue.rs).
     pub(super) agents_at_once: usize,
     /// How many working trees queue workers and conversations share (queue.rs `pool_size`).

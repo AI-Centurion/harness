@@ -1,17 +1,13 @@
-//! Who may do what over the phone server (remote.rs): the access each request gets, worked out from the listener it
-//! came in on, the pairing token and the caller's Tailscale identity, and the label that says which commands each
-//! access may run.
-//!
-//! On loopback (behind `tailscale serve`) any process on the Mac can connect and claim any identity, so only the token
-//! counts there and the `Tailscale-User-Login` header is never read. On the Tailscale address Tailscale itself vouches
-//! for the peer: `tailscale whois` names the person and device behind its address.
+//! Who may do what from a phone or an invited person's browser (remote.rs): the access each tunnel gets, from the
+//! public key the browser proved it holds in the Noise handshake and what it brought with it (a pairing code from the
+//! Pair phone dialog, or an invite link), and the label that says which commands each access may run.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::db::shared::{self, Device};
+use crate::db::shared;
 
-/// What a request may do.
+/// What a tunnel may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Access {
@@ -20,111 +16,104 @@ pub enum Access {
     Read,
     /// A person invited to a chat: sees only their chats and the projects in them (guest.rs), and posts to their chats.
     Guest,
-    /// The owner, from a device holding the token.
+    /// The owner, from a device paired with Full access.
     Full,
 }
 
-/// Which listener a request came in on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Listener {
-    /// 127.0.0.1, behind `tailscale serve`'s HTTPS address.
-    Loopback,
-    /// The Mac's Tailscale address.
-    Tailnet,
-}
-
-/// Who is on the other end of a request on the Tailscale address, from `tailscale whois`.
+/// Who is on the other end of a tunnel.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Peer {
-    pub device: Device,
-    /// The person's display name.
+    /// The browser's public key, base64url.
+    pub key: String,
+    /// The device's name, or the name a guest typed.
     pub name: String,
 }
 
-/// Who runs a command with Read or Guest access: remote.rs `call` sets it in the command's arguments as `caller`. A command
-/// that takes `caller: Option<Caller>` gets None from the owner (the Mac's window, a paired phone, the assistant).
+/// Who runs a command with Read or Guest access: remote.rs `call` sets it in the command's arguments as `caller`. A
+/// command that takes `caller: Option<Caller>` gets None from the owner (the Mac's window, a paired phone, the
+/// assistant).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caller {
+    /// The caller's public key.
     pub login: String,
     pub name: String,
 }
 
-/// The access decision for one request, before the route is looked at.
+/// The access decision for one tunnel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Grant(Access),
-    /// The owner's device holds the token but was never paired on the Tailscale address: the pairing page pairs it.
-    Pair,
-    /// The owner's login on a device that is neither paired nor answered: the Mac is asked.
+    /// One of the owner's devices with a pairing code that was used or too old, until the owner answers on the Mac.
     Ask,
-    /// Nothing: the pairing page, or a refusal.
     Refuse,
 }
 
-/// What the database says about a peer's device and login.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Known<'a> {
-    pub pinned: bool,
-    pub invited: bool,
-    /// `asking`, `read` or `refused`, for one of the owner's devices that asked.
-    pub answer: Option<&'a str>,
+/// What a browser sends in the first handshake message.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Hello {
+    /// The pairing code from the Pair phone dialog's QR code, on the first connection.
+    pub pair: Option<String>,
+    /// The code from an invite link, on the guest's first connection.
+    pub invite: Option<String>,
+    /// The device's name, or the guest's.
+    #[serde(default)]
+    pub name: String,
 }
 
-/// The decision for a request. `token`: it carries the pairing token. `peer`: who `tailscale whois` says it is, on the
-/// Tailscale address only (None when whois failed). `owner`: the login signed in to Tailscale on this Mac.
-pub fn decide(listener: Listener, token: bool, peer: Option<&Peer>, owner: Option<&str>, known: Known) -> Decision {
-    let Listener::Tailnet = listener else {
-        return if token { Decision::Grant(Access::Full) } else { Decision::Refuse };
-    };
-    let Some(peer) = peer.filter(|p| !p.device.id.is_empty()) else { return Decision::Refuse };
-    let is_owner = owner.is_some_and(|o| !o.is_empty() && o == peer.device.login);
-    if token && known.pinned {
-        return Decision::Grant(Access::Full);
-    }
-    if token && is_owner {
-        return Decision::Pair;
-    }
-    if known.invited {
-        return Decision::Grant(Access::Guest);
-    }
-    if !is_owner {
-        return Decision::Refuse;
-    }
-    match known.answer {
+/// The decision for a key the database knows: `device`, the access given to one of the owner's devices (`full`,
+/// `read`, `asking` or `refused`); `invited`, whether it is a guest in a chat that has not ended.
+pub fn decide(device: Option<&str>, invited: bool) -> Decision {
+    match device {
+        Some("full") => Decision::Grant(Access::Full),
         Some("read") => Decision::Grant(Access::Read),
-        Some("refused") => Decision::Refuse,
-        _ => Decision::Ask,
+        Some("asking") => Decision::Ask,
+        Some(_) => Decision::Refuse,
+        None if invited => Decision::Grant(Access::Guest),
+        None => Decision::Refuse,
     }
 }
 
-/// `decide` with what the database knows about `peer`.
-pub fn decide_with(c: &Connection, listener: Listener, token: bool, peer: Option<&Peer>, owner: Option<&str>) -> Result<Decision, String> {
-    let answer;
-    let known = match peer.filter(|_| listener == Listener::Tailnet) {
-        Some(p) => {
-            answer = shared::device_access(c, &p.device.id)?;
-            Known { pinned: shared::is_pinned(c, &p.device.id)?, invited: shared::is_invited(c, &p.device.login)?, answer: answer.as_deref() }
+/// What came of a browser's first message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Admitted {
+    pub decision: Decision,
+    pub peer: Peer,
+    /// The device asked for the first time, so the Mac tells the owner.
+    pub asked: bool,
+}
+
+/// Uses up the pairing code or invite link `hello` brings, recording the device or the guest under `key`, then
+/// decides from what the database knows. `hash` turns a code into what the database keeps.
+pub fn admit(c: &Connection, key: &str, hello: &Hello, hash: impl Fn(&str) -> String) -> Result<Admitted, String> {
+    let name: String = hello.name.trim().chars().take(60).collect();
+    let mut asked = false;
+    if let Some(code) = &hello.pair {
+        match shared::take_pairing_code(c, &hash(code))? {
+            Some(access) => shared::add_device(c, key, or(&name, "Phone"), &access)?,
+            None if shared::device(c, key)?.is_none() => asked = shared::ask_access(c, key, or(&name, "Phone"))?,
+            None => {}
         }
-        None => Known::default(),
+    }
+    if let Some(code) = &hello.invite {
+        if let Some(chat) = shared::take_invite_link(c, &hash(code))? {
+            shared::invite(c, chat, key, or(&name, "Guest"))?;
+        }
+    }
+    let device = shared::device(c, key)?;
+    let decision = decide(device.as_ref().map(|d| d.access.as_str()), shared::is_invited(c, key)?);
+    let name = match (&device, &decision) {
+        (Some(d), _) => d.name.clone(),
+        (None, Decision::Grant(Access::Guest)) => shared::guest_name(c, key)?.unwrap_or_default(),
+        _ => name,
     };
-    Ok(decide(listener, token, peer, owner, known))
+    Ok(Admitted { decision, peer: Peer { key: key.into(), name }, asked })
 }
 
-/// Reads `tailscale whois --json <ip>`. None when nobody is signed in on the device (a tagged device) or it is not
-/// in the tailnet.
-pub fn parse_whois(json: &str) -> Option<Peer> {
-    let v: serde_json::Value = serde_json::from_str(json).ok()?;
-    let login = v["UserProfile"]["LoginName"].as_str().filter(|l| !l.is_empty() && *l != "tagged-devices")?;
-    let id = v["Node"]["StableID"].as_str().filter(|i| !i.is_empty())?;
-    let node = &v["Node"];
-    let name = node["ComputedName"].as_str().or(node["Hostinfo"]["Hostname"].as_str()).unwrap_or_else(|| node["Name"].as_str().unwrap_or_default().split('.').next().unwrap_or_default());
-    Some(Peer {
-        device: Device { id: id.into(), login: login.into(), name: name.into(), os: node["Hostinfo"]["OS"].as_str().unwrap_or_default().into() },
-        name: v["UserProfile"]["DisplayName"].as_str().filter(|n| !n.is_empty()).unwrap_or(login).into(),
-    })
+fn or<'a>(name: &'a str, fallback: &'a str) -> &'a str {
+    if name.is_empty() { fallback } else { name }
 }
 
-/// What a command does, for deciding who may run it over the phone server. Every command has one (see `LABELS`);
+/// What a command does, for deciding who may run it from a phone or a guest's browser. Every command has one (see `LABELS`);
 /// one without is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Label {
@@ -138,7 +127,7 @@ pub enum Label {
     Own,
     /// The chat: Read access may run it, and it may change the chat.
     Chat,
-    /// Never over the phone server: it acts on the Mac's screen, changes phone access, or has its own route.
+    /// Never from a phone or a guest's browser: it acts on the Mac's screen, changes phone access, or has its own route.
     Mac,
 }
 
@@ -248,7 +237,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("account_usage", Private),
     ("tickets_closed_today", Private),
     ("global_metrics", Private),
-    ("device_requests", Private),
+    ("list_devices", Private),
     ("folder_options", Private),
     ("get_plugins", Private),
     ("get_settings", Private),
@@ -280,7 +269,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("rank_repos", Private),
     ("repo_suggestions", Private),
     ("secret_requests", Private),
-    ("tailnet_people", Private),
+    ("invites", Private),
     // The owner's own view.
     ("save_collapsed_groups", Own),
     ("save_project_state", Own),
@@ -325,7 +314,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("end_cloud", Write),
     ("hold_queue_item", Write),
     ("interrupt_pane", Write),
-    ("invite_people", Write),
+    ("create_invite_link", Write),
     ("leave_checks", Write),
     ("merge_pull_request", Write),
     ("triage_issue", Write),
@@ -395,7 +384,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("pick_folder", Mac),
     ("place_artifact", Mac),
     // Phone access settings: changing them from a phone could lock it out. The list of phones is managed at the Mac.
-    ("new_remote_token", Mac),
+    ("pairing_link", Mac),
     ("push_phones", Mac),
     ("remote_access", Mac),
     ("remove_push_phone", Mac),

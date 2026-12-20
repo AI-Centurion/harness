@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import qrcode from "qrcode-generator";
 
-// The pairing link as a QR code. The token rides in the fragment (after #), which the browser never sends to the
-// server; the pairing page reads it from there (PAIR_PAGE in remote.rs). Encoded here, so the token goes nowhere else.
+// The pairing link as a QR code. The code and the Mac's key ride in the fragment (after #), which the browser never
+// sends to the relay; the loader reads them from there (relay/loader/address.js). Encoded here, so the link goes
+// nowhere else.
 export function PairingCode({ link }: { link: string }) {
   const { size, path } = useMemo(() => {
     const qr = qrcode(0, "M");

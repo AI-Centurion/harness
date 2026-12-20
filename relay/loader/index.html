@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#1c1c1e" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="/icon-192.png" />
+    <title>Harness</title>
+    <style>
+      body { margin: 0; font: 16px system-ui, sans-serif; background: #1c1c1e; color: #e7e5e4;
+        padding: calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 24px calc(20px + env(safe-area-inset-left)); }
+      h1 { margin: 0 0 16px; font-size: 22px; font-weight: 600; }
+      label { display: block; margin-bottom: 8px; }
+      input, button { font: inherit; min-height: 44px; box-sizing: border-box; }
+      input { width: 100%; max-width: 360px; padding: 0 12px; background: #2c2c2e; color: inherit; border: 1px solid #44403c; border-radius: 4px; }
+      button { margin-top: 12px; padding: 0 20px; background: none; color: #60a5fa; border: 1px solid #60a5fa; border-radius: 4px; }
+    </style>
+    <script type="module" src="/loader/loader.js"></script>
+  </head>
+  <body>
+    <main id="loader"><p>Connecting to Harness…</p></main>
+    <form id="name" hidden>
+      <h1>You're invited to a chat in Harness</h1>
+      <label for="person">Your name, as the others in the chat will see it</label>
+      <input id="person" name="person" autocomplete="name" required />
+      <button>Join</button>
+    </form>
+    <form id="paste" hidden>
+      <h1>This browser is not paired with this Harness</h1>
+      <p>Open a pairing or invite link from Harness on your Mac. On an iPhone's Home Screen app, copy the link and paste it here.</p>
+      <label for="pairing">Pairing or invite link</label>
+      <input id="pairing" name="pairing" type="url" autocomplete="off" required />
+      <p id="paste-wrong" hidden>That is not a pairing or invite link for this Harness.</p>
+      <button>Pair</button>
+    </form>
+  </body>
+</html>

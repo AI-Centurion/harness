@@ -5,7 +5,7 @@ export function AccessSwitch({ run }: { run: RunRemote }) {
   return (
     <div className="settings-row">
       <label>
-        Allow access from my phone over Tailscale
+        Allow access from my phone
         <input
           type="checkbox"
           role="switch"

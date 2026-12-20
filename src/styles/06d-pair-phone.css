@@ -1,4 +1,4 @@
-/* Wide enough for the QR code beside the address and token, so the dialog fits a short window. */
+/* Wide enough for the QR code beside the pairing link, so the dialog fits a short window. */
 .connect.pair {
   width: 540px;
 }
@@ -42,8 +42,17 @@
   gap: 8px;
 }
 
-.pair-more .settings-row button {
+.pair .settings-row button {
   flex: none;
+}
+
+/* "Full access" and "Read access" each stay on one line; the pair of them wraps instead. */
+.pair-access {
+  flex-wrap: wrap;
+}
+
+.pair-access label {
+  white-space: nowrap;
 }
 
 .settings-move {

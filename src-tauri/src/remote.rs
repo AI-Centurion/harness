@@ -1,117 +1,77 @@
-//! Lets a phone use the app over Tailscale, and the people the owner invites read it: an HTTP server on this Mac's
-//! Tailscale address serves the built UI, runs the window's own commands by name, and streams terminals over
-//! WebSockets. It listens while phone access (the Pair phone dialog) or sharing (Settings, on unless switched off) is
-//! on; the pairing token counts only while phone access is on, and invited people get in only while sharing is.
+//! Lets a phone use the app, and the people the owner invites read it, from anywhere. This Mac keeps one WebSocket
+//! open to its room on the relay (relay/, at relay.ai-centurion.io): the room is named by this Mac's public key, and
+//! only this Mac can claim it. A browser opens the room's page, and talks to this Mac over an end-to-end Noise tunnel
+//! carried by the relay, which sees only encrypted frames. Through the tunnel the browser fetches the built UI, runs
+//! the window's own commands by name and streams terminals.
 //!
-//! Anyone holding the pairing token can type into terminals here, so every request is checked in `guard`.
-//!
-//! The same server also answers on 127.0.0.1, behind `tailscale serve`, which gives it an HTTPS address on this Mac's
-//! tailnet name: a phone's browser installs a web app only from HTTPS. Tailscale holds and renews the certificate.
-//! The Tailscale app on macOS proxies only to loopback, not to the Tailscale address or a Unix socket, hence the
-//! loopback listener. Any process on this Mac can reach it and can send any Host and Origin, so for it those checks
-//! only stop web pages (DNS rebinding, other sites); the token is what keeps other processes out.
-//!
-//! On the Tailscale address, Tailscale names the person and device behind each connection (`tailscale whois`), so
-//! the owner can invite other people on the tailnet to read: see access.rs for who gets what.
+//! Each tunnel starts with a Noise IK handshake in which the browser proves it holds its device key: `access::admit`
+//! gives it access by that key. The link runs while phone access (the Pair phone dialog) or sharing (Settings, on
+//! unless switched off) is on; invited people get in only while sharing is.
 
-use std::collections::HashMap;
-use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use axum::body::Bytes;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::rejection::BytesRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, Request, State};
-use axum::http::header::{CONTENT_TYPE, COOKIE, HOST, ORIGIN, SET_COOKIE};
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
-use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::Router;
+use axum::http::StatusCode;
 use rusqlite::Connection;
-use tauri::async_runtime::JoinHandle;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
 use tauri::webview::InvokeRequest;
 use tauri::{AppHandle, Manager};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
-use crate::access::{self, Access, Caller, Decision, Listener, Peer, Verdict};
+use crate::access::{self, Access, Caller, Decision, Peer, Verdict};
 use crate::db::shared;
 use crate::terminal::Terminals;
 use crate::{db, with_db, Db};
 
 mod switches;
-mod refresh;
-mod tailscale_cli;
-mod https;
-mod address;
-mod server;
-mod admit;
-mod guard;
-mod pair;
+mod keys;
+mod names;
+mod links;
+mod relay_link;
+mod tunnel;
+mod session;
+mod setup_gate;
 mod call;
 mod invoke;
 mod terminal;
 mod page;
 pub use switches::*;
-pub use refresh::*;
-pub(crate) use tailscale_cli::*;
-use https::*;
-pub use address::*;
-use server::*;
-pub use admit::*;
-use guard::*;
-use pair::*;
+pub(crate) use keys::*;
+pub use names::*;
+pub use links::*;
+pub use relay_link::*;
+use tunnel::*;
+use session::*;
+use setup_gate::*;
 use call::*;
 pub(crate) use invoke::*;
 use terminal::*;
 use page::*;
 
-pub const PORT: u16 = 47615;
-/// The port of the HTTPS address on the tailnet name: not 443, which the user may serve something else on.
-const HTTPS_PORT: u16 = 47616;
-/// What `tailscale serve` proxies the HTTPS address to.
-const BACKEND: &str = "http://127.0.0.1:47615";
-/// Where the Tailscale app keeps its command-line tool, for when `tailscale` is not on the PATH.
-const TAILSCALE_APP: &str = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
-/// Served without the token: Chrome fetches the web app manifest, and the icons it and notifications name, without cookies.
-const PUBLIC: &[&str] = &["/manifest.json", "/icon-192.png", "/icon-512.png", "/icon-maskable.png", "/badge-96.png"];
-/// How often the Tailscale address is looked up again, so the server follows Tailscale starting, stopping or
-/// changing address. The Pair phone dialog also looks it up when it opens and every few seconds while open.
-const RECHECK: Duration = Duration::from_secs(10);
+/// The relay this Mac's room is on. HARNESS_RELAY replaces it, for a relay run with `wrangler dev`.
+pub fn relay_origin() -> String {
+    std::env::var("HARNESS_RELAY").unwrap_or_else(|_| "https://relay.ai-centurion.io".into())
+}
+
 /// Keys in the `settings` table.
 pub const ON: &str = "remote_access";
 /// Sharing with the people invited: on unless saved as "false".
-pub const SHARING: &str = "tailnet_sharing";
-pub const TOKEN: &str = "remote_token";
-const COOKIE_NAME: &str = "harness_token";
+pub const SHARING: &str = "sharing";
 
 pub struct Remote {
-    server: Mutex<Running>,
-    /// Bumped to close every open terminal socket: on a new token, and when the server stops.
+    /// The link to the relay, as the Pair phone dialog and Settings show it.
+    link: Mutex<LinkStatus>,
+    /// Bumped to make the link read the switches again.
+    changed: watch::Sender<()>,
+    /// Bumped to close every tunnel: as phone access or sharing goes off, and when a device is removed.
     epoch: watch::Sender<()>,
+    keys: OnceLock<Arc<Keys>>,
 }
 
 impl Default for Remote {
     fn default() -> Self {
-        Remote { server: Mutex::default(), epoch: watch::channel(()).0 }
+        Remote { link: Mutex::default(), changed: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new() }
     }
-}
-
-#[derive(Default)]
-struct Running {
-    /// The address the server listens on; None when it is not running.
-    ip: Option<Ipv4Addr>,
-    /// Phone access as last applied, so switching it off closes the paired phones' terminals.
-    phone: bool,
-    task: Option<JoinHandle<()>>,
-    error: Option<String>,
-    /// This Mac's tailnet name while the HTTPS address is set up, and the loopback server behind it.
-    https: Option<(String, JoinHandle<()>)>,
-    /// Why there is no HTTPS address.
-    https_error: Option<String>,
 }
 
 impl Remote {

@@ -259,6 +259,29 @@ test.describe("desktop", () => {
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("busy-queue-chat-people.png");
   });
+
+  test("busy-queue's Invite dialog makes a one-time link from the people dialog", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator("#chat").getByRole("tab", { name: "Billing launch" }).click();
+    await page.locator("#chat").getByRole("button", { name: "People in Billing launch: 5" }).click();
+    await page.getByRole("button", { name: "Add people" }).click();
+    const dialog = page.getByRole("dialog", { name: "Invite people to Billing launch" });
+    await dialog.getByRole("button", { name: "Create invite link" }).click();
+    await expect(dialog.getByRole("button", { name: "Create another invite link" })).toBeVisible();
+    await expect(dialog).toBeInViewport();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-invite.png");
+  });
+
+  test("busy-queue's Pair phone opens from the sidebar with a pairing link and the paired devices", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.getByRole("button", { name: "Pair phone" }).click();
+    const dialog = page.getByRole("dialog", { name: "Pair phone" });
+    await expect(dialog.getByText("Will's iPhone")).toBeVisible();
+    await expect(dialog).toBeInViewport();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-pair-phone.png");
+  });
 });
 
 test.describe("phone", () => {

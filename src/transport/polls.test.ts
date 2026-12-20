@@ -10,7 +10,7 @@ describe("polls", () => {
     reply("/call/list_projects", { status: 200, body: '"projects"' });
     await settle();
     expect(requests("/call/list_projects")).toHaveLength(0);
-    const check = hold("/sw.js");
+    const check = hold("ping");
     show(false);
     await settle();
     expect(requests("/call/list_projects")).toHaveLength(0);
@@ -22,7 +22,7 @@ describe("polls", () => {
   it("wait on when the page is hidden again before that check answers", async () => {
     await load({ hidden: true });
     const answer = t.poll("list_projects");
-    const check = hold("/sw.js");
+    const check = hold("ping");
     show(false);
     show(true);
     check.answer(200);

@@ -7,7 +7,7 @@ use super::*;
 pub struct ChatMessage {
     pub id: i64,
     pub chat_id: i64,
-    /// A Tailscale login, `owner` or `claude`.
+    /// A guest's public key (base64url), `owner` or `claude`.
     pub author: String,
     pub name: String,
     pub text: String,
@@ -20,7 +20,7 @@ pub struct ChatMessage {
 
 /// The author Claude's answers carry.
 pub const CLAUDE: &str = "claude";
-/// The author the owner's lines carry: their Tailscale login is not known while phone access is off.
+/// The author the owner's lines carry, from the Mac and from their paired devices alike.
 pub const OWNER: &str = "owner";
 /// The most messages `chat` returns: the newest.
 pub const CHAT_LIMIT: i64 = 500;

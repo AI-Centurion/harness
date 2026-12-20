@@ -1,55 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "../transport";
-import { readPairingUrl, type RemoteStatus } from "../phone";
-import { type Person, matching } from "../sharing";
+import { useInvites } from "../sharing";
 import type { ChatInfo } from "../chat";
-import { byName, type Group, nameKey } from "./byName";
-import { PersonRow } from "./PersonRow";
 import { InvitedBadge } from "./InvitedBadge";
 import { ShareLink } from "./ShareLink";
 
-// What the list of people to invite says when it is empty.
-function emptyMessage(query: string, onlineOnly: boolean) {
-  if (onlineOnly) return query ? `Nobody online matches “${query}”.` : "Nobody else is online.";
-  return query ? `Nobody on the network matches “${query}”.` : "Everyone on the network is invited.";
-}
-
-// Lets the owner invite people on the tailnet to `chat`, and take the invite back. Each change applies at once.
+// Lets the owner make one-time invite links to `chat`, and take an invite back. Each change applies at once.
 export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [people, setPeople] = useState<Person[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [onlineOnly, setOnlineOnly] = useState(false);
+  const { invites, reload } = useInvites(chat.id);
+  const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Undefined until Harness answers; null when phone access is off or the answer fails.
-  const [link, setLink] = useState<string | null | undefined>(undefined);
+  useEffect(() => dialog.current?.showModal(), []);
 
-  const load = () => invoke<Person[]>("tailnet_people", { chat: chat.id }).then(setPeople, (e) => (setPeople([]), setError(String(e))));
-  useEffect(() => {
-    dialog.current?.showModal();
-    load();
-    invoke<RemoteStatus>("remote_access").then((s) => setLink(readPairingUrl(s) ?? null), () => setLink(null));
-  }, []);
-
-  async function change(call: Promise<unknown>) {
+  async function change<T>(call: Promise<T>, then: (value: T) => void = () => {}) {
     setBusy(true);
     try {
-      await call;
+      then(await call);
       setError(null);
-      await load();
+      reload();
     } catch (e) {
       setError(String(e));
     }
     setBusy(false);
   }
-  const invite = (groups: Group[]) =>
-    change(invoke("invite_people", { chat: chat.id, people: groups.flatMap((g) => g.members).map(({ login, name }) => ({ login, name })) }));
-  const remove = (g: Group) => change(Promise.all(g.members.map((m) => invoke("remove_invite", { chat: chat.id, login: m.login }))));
+  const create = () => change(invoke<string>("create_invite_link", { chat: chat.id }), setLink);
+  const remove = (login: string) => change(invoke("remove_invite", { chat: chat.id, login }));
 
-  const groups = byName(people ?? []);
-  const invited = groups.filter((g) => g.invited);
-  const others = matching(groups.filter((g) => !g.invited && (!onlineOnly || g.online)), query);
   return (
     <dialog ref={dialog} className="connect invite" aria-labelledby="invite-title" onClose={onClose}>
       <h2 id="invite-title">Invite people to {chat.title}</h2>
@@ -60,46 +38,35 @@ export function InviteDialog({ chat, onClose }: { chat: ChatInfo; onClose: () =>
         </p>
       ) : (
         <p>
-          People on your Tailscale network. Everyone you invite joins this chat and can read the projects in it, and
-          nothing else in Harness. They can ask the chat's Claude; only you can message the Claude sessions in a project.
+          Everyone you invite joins this chat and can read the projects in it, and nothing else in Harness. They can ask
+          the chat's Claude; only you can message the Claude sessions in a project.
         </p>
       )}
-      <ShareLink url={link} />
+      <div className="settings-row">
+        <button type="button" className="close" disabled={busy} onClick={create}>
+          {link ? "Create another invite link" : "Create invite link"}
+        </button>
+      </div>
+      {link && (
+        <>
+          <ShareLink url={link} />
+          <p className="muted">
+            Send it to one person. It works once, for the first browser that opens it, within 7 days. They type their
+            name; nobody needs an account.
+          </p>
+        </>
+      )}
       <h3>Invited · read access</h3>
-      {invited.length ? (
+      {invites?.length ? (
         <ul className="invite-badges">
-          {invited.map((p) => (
-            <InvitedBadge key={nameKey(p.name)} person={p} busy={busy} onRemove={() => remove(p)} />
+          {invites.map((i) => (
+            <InvitedBadge key={i.login} invite={i} busy={busy} onRemove={() => remove(i.login)} />
           ))}
         </ul>
       ) : (
-        <p className="muted">{people ? "Nobody yet." : "Asking Tailscale…"}</p>
-      )}
-      <div className="settings-row invite-search">
-        <input type="search" aria-label="Add someone" placeholder="Add someone: name or email" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <label>
-          <input type="checkbox" role="switch" className="switch" aria-label="Online only" checked={onlineOnly} onChange={(e) => setOnlineOnly(e.target.checked)} />
-          <span>Online</span>
-        </label>
-        {others.length > 1 && query.trim() && (
-          <button type="button" className="close" disabled={busy} onClick={() => invite(others)}>
-            Invite all {others.length}
-          </button>
-        )}
-      </div>
-      {people && (
-        <ul className="list invite-people">
-          {others.map((p) => (
-            <PersonRow key={nameKey(p.name)} person={p} busy={busy} onClick={() => invite([p])} />
-          ))}
-          {!others.length && <li className="muted">{emptyMessage(query.trim(), onlineOnly)}</li>}
-        </ul>
+        <p className="muted">{invites ? "Nobody yet." : "Loading…"}</p>
       )}
       {error && <p className="error">{error}</p>}
-      <p className="muted">
-        People you invite open this link on a device signed in to your Tailscale network; Tailscale tells Harness who
-        they are, so they need no token. Devices with no signed-in person, such as servers, can't be invited.
-      </p>
       <div className="settings-row settings-actions">
         <button type="button" className="close" data-primary onClick={() => dialog.current?.close()}>
           Done

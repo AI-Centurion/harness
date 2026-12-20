@@ -15,7 +15,7 @@ export type ChatList = { chats: ChatInfo[]; sharing: boolean };
 export type ChatMessage = {
   id: number;
   chat_id: number;
-  // A Tailscale login, `owner` or `claude`.
+  // A guest's public key, `owner` or `claude`.
   author: string;
   name: string;
   text: string;

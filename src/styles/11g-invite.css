@@ -24,19 +24,20 @@ dialog.connect.invite {
   max-width: none;
 }
 
-/* The name and the detail share a line; the detail is cut off with an ellipsis before the name is. */
-.invite .person > span:first-child {
+/* A person or device row, in any dialog: the name and the detail share a line; the detail is cut off with an ellipsis
+   before the name is. */
+.person > span:first-child {
   display: flex;
   flex: 1;
   gap: 0.5ch;
   min-width: 0;
 }
 
-.invite .person > span:first-child > span:first-child {
+.person > span:first-child > span:first-child {
   flex: none;
 }
 
-.invite .person .muted {
+.person .muted {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

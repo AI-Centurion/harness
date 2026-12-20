@@ -14,5 +14,5 @@ test("the phone's Settings has no sharing switch", async () => {
   render(<SettingsDialog onClose={() => {}} onSaved={() => {}} />);
   await act(async () => {});
   expect(screen.getByRole("checkbox", { hidden: true, name: "Keep this Mac awake while Harness is open" })).toBeTruthy();
-  expect(screen.queryByRole("checkbox", { hidden: true, name: "Share Harness with the people you invite on your Tailscale network" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { hidden: true, name: "Share Harness with the people you invite" })).toBeNull();
 });

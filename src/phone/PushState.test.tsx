@@ -30,9 +30,9 @@ async function notificationStatus(browser: Browser, over: Record<string, Handler
   return screen.getByRole("status").textContent;
 }
 
-test("a page that is not a secure context asks for the https address", async () => {
+test("a page that is not a secure context asks to be opened from a pairing link", async () => {
   pushApi();
-  expect(await notificationStatus({ secure: false })).toMatch(/^Notifications need Harness's https:\/\/ address/);
+  expect(await notificationStatus({ secure: false })).toMatch(/^Notifications need an https:\/\/ page. Open Harness from a pairing link/);
 });
 
 test("an iPhone or iPad browser tab is asked to add Harness to the Home Screen first", async () => {

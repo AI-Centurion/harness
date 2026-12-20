@@ -1,6 +1,5 @@
-//! Sharing Harness over the tailnet: who is invited to read it, which of the owner's devices are paired or may read,
-//! and the chats between them and Claude, each about some of the owner's projects (remote.rs, guest.rs,
-//! commands/shared.rs).
+//! Sharing Harness: who is invited to read it, which of the owner's devices may use it, and the chats between them
+//! and Claude, each about some of the owner's projects (remote.rs, guest.rs, commands/shared.rs).
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};

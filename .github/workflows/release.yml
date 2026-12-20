@@ -271,7 +271,6 @@ jobs:
           ## What Harness needs on this Mac
 
           - `tmux`, `git`, `gh` (signed in with `gh auth login`) and `claude` (Claude Code).
-          - Tailscale, only for phone access.
 
           Harness looks for these on the `PATH` your login shell sets up, as a Terminal window would.
 

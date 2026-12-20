@@ -30,11 +30,30 @@ fn the_one_chat_there_was_becomes_chat_1_with_its_votes_and_without_its_delivery
     let chats = shared::chats(&conn).unwrap();
     assert_eq!(chats.iter().map(|c| (c.id, c.title.as_str())).collect::<Vec<_>>(), [(1, "Chat")]);
     assert!(chats[0].projects.is_empty());
-    assert_eq!(shared::invites(&conn, 1).unwrap().iter().map(|i| i.login.as_str()).collect::<Vec<_>>(), ["dan"]);
     assert_eq!(shared::chat(&conn, 1).unwrap().iter().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["hello"]);
     let tables: i64 = conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'chat_deliveries'", [], |r| r.get(0)).unwrap();
     assert_eq!(tables, 0);
     assert_eq!(shared::open_votes(&conn, 1).unwrap().iter().map(|v| v.id).collect::<Vec<_>>(), [5]);
+}
+
+#[test]
+fn tailnet_devices_invites_and_push_subscriptions_go_and_the_sharing_switch_stays() {
+    let mut conn = migrated_until("CREATE TABLE devices (");
+    conn.execute_batch(
+        "INSERT INTO chats (id, title, created_at) VALUES (1, 'Chat', '09:00');
+         INSERT INTO invites (chat_id, login, name, added_at) VALUES (1, 'dan@example.com', 'Dan', '09:00');
+         INSERT INTO push_subscriptions (endpoint, p256dh, auth, label, added_at) VALUES ('e', 'p', 'a', 'l', '09:00');
+         INSERT INTO settings (key, value) VALUES ('tailnet_sharing', 'false'), ('remote_token', 'abc');",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    assert!(shared::invites(&conn, 1).unwrap().is_empty());
+    assert!(shared::devices(&conn).unwrap().is_empty());
+    let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(count("SELECT COUNT(*) FROM push_subscriptions"), 0);
+    assert_eq!(count("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('paired_devices', 'device_access')"), 0);
+    assert_eq!(get_setting(&conn, "sharing").unwrap().as_deref(), Some("false"));
+    assert_eq!(get_setting(&conn, "remote_token").unwrap(), None);
 }
 
 #[test]

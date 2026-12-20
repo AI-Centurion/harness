@@ -1,8 +1,8 @@
-import { Component, type ErrorInfo, type ReactNode, StrictMode, useSyncExternalStore } from "react";
+import { Component, type ErrorInfo, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import Offline, { ConnectionBar } from "./Offline";
-import { connection, isRemote } from "./transport";
+import { isRemote } from "./transport";
 import { dragDialog, noAutocomplete } from "./util";
 import "./styles.css";
 import { restoreTheme } from "./settings/theme";
@@ -52,18 +52,6 @@ window.addEventListener(
   true,
 );
 
-// On a phone, in place of the app while the Mac's first-start setup is not finished: the Mac refuses the phone until then.
-function Root() {
-  const settingUp = useSyncExternalStore(connection.subscribe, connection.settingUp);
-  if (!settingUp) return <App />;
-  return (
-    <main className="offline">
-      <h1>Finish setting up Harness on the Mac</h1>
-      <p>Harness on the Mac is still being set up. This page opens by itself when that is done.</p>
-    </main>
-  );
-}
-
 // An exception while drawing would otherwise leave an empty window with no word of what went wrong.
 class Crash extends Component<{ children: ReactNode }, { error?: Error; stack?: string }> {
   state: { error?: Error; stack?: string } = {};
@@ -93,7 +81,7 @@ noAutocomplete();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Crash>
-      <Root />
+      <App />
     </Crash>
     {isRemote && (
       <>

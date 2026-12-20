@@ -19,7 +19,12 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-notification = "2.8.1"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws", "query"] }
-tokio = { version = "1", features = ["net", "macros", "sync"] }
+tokio = { version = "1", features = ["net", "macros", "sync", "time"] }
+# The Mac's link to the relay (remote/relay_link.rs): one outbound WebSocket, TLS from the system.
+tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# The Noise tunnel between the page and this Mac (remote/tunnel/), Noise_IK_25519_AESGCM_SHA256 on RustCrypto.
+snow = "=0.10.3"
 libc = "0.2"
 # Encrypts and signs notifications for phones; push.rs sends them with curl, so no HTTP client.
 web-push = { version = "0.11.0", default-features = false }

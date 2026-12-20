@@ -34,7 +34,7 @@ fn database_with_secrets(path: &Path) {
         [],
     )
     .unwrap();
-    for (key, value) in [("remote_token", "SECRET-REMOTE"), ("push_vapid_key", "SECRET-VAPID"), ("claude_accounts", "[\"SECRET-NAME\"]"), ("some_new_api_token", "SECRET-NEW"), ("model", "opus")] {
+    for (key, value) in [("relay_noise_key", "SECRET-NOISE"), ("push_vapid_key", "SECRET-VAPID"), ("claude_accounts", "[\"SECRET-NAME\"]"), ("some_new_api_token", "SECRET-NEW"), ("model", "opus")] {
         db::set_setting(&c, key, value).unwrap();
     }
 }
@@ -48,19 +48,20 @@ fn the_plain_copy_has_every_secret_blanked_and_the_encrypted_copy_keeps_them() {
     std::fs::create_dir_all(&work).unwrap();
     let (copy, encrypted) = write_copies(&live, &work, "the key").unwrap();
     let whole = decrypt(&std::fs::read(&encrypted).unwrap(), "the key").unwrap();
-    assert!(whole.windows(13).any(|w| w == b"SECRET-REMOTE"), "the encrypted copy must hold the whole database");
+    assert!(whole.windows(12).any(|w| w == b"SECRET-NOISE"), "the encrypted copy must hold the whole database");
     let bytes = std::fs::read(&copy).unwrap();
     assert!(!bytes.windows(6).any(|w| w == b"SECRET"), "a secret is left in the plain copy's file");
     let c = Connection::open(&copy).unwrap();
     assert_eq!(db::get_setting(&c, "model").unwrap().as_deref(), Some("opus"));
-    assert_eq!(db::get_setting(&c, "remote_token").unwrap().as_deref(), Some(""));
+    assert_eq!(db::get_setting(&c, "relay_noise_key").unwrap().as_deref(), Some(""));
     let phones: i64 = c.query_row("SELECT count(*) FROM push_subscriptions", [], |r| r.get(0)).unwrap();
     assert_eq!(phones, 0);
     assert!(!work.join(format!("{PLAIN}-wal")).exists(), "the copy must be one file");
 }
 
 /// Names that look like a secret's and are not one.
-const NOT_SECRETS: &[&str] = &["settings.key", "chat_deliveries.key"];
+/// `devices.key` is a device's public key.
+const NOT_SECRETS: &[&str] = &["settings.key", "chat_deliveries.key", "devices.key"];
 
 #[test]
 fn every_table_or_column_that_looks_secret_is_blanked_or_known_not_to_be() {

@@ -18,7 +18,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         show_system_project: read_bool_setting(c, SHOW_SYSTEM_PROJECT, false)?,
         overnight_enabled: overnight::enabled(c)?,
         overnight_threshold: overnight::threshold(c)?,
-        tailnet_sharing: remote::sharing_on(c)?,
+        sharing: remote::sharing_on(c)?,
         agents_at_once,
         working_trees_total,
         ram_gb,

@@ -228,5 +228,5 @@ function emptyHint(current: ChatInfo | null, owner: boolean, phone: boolean, sta
   if (!owner) return null;
   if (!current.all && !current.projects.length) return "Add a project to the chat to invite people to it. They read only the projects in it.";
   if (started) return null;
-  return phone ? "Nobody is invited yet. Invite people on your Tailscale network from Harness on the Mac." : "Nobody is invited yet. Add people on your Tailscale network with the person button on this chat's tab; they read this chat's projects and chat here.";
+  return phone ? "Nobody is invited yet. Invite people from Harness on the Mac." : "Nobody is invited yet. Send someone an invite link with the person button on this chat's tab; they read this chat's projects and chat here.";
 }

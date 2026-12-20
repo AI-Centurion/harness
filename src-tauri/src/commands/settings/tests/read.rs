@@ -18,7 +18,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert!(!s.show_system_project);
     assert!(!s.overnight_enabled);
     assert_eq!(s.overnight_threshold, 70);
-    assert!(s.tailnet_sharing);
+    assert!(s.sharing);
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
     assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
@@ -75,7 +75,7 @@ fn read_settings_gives_the_saved_values() {
     assert!(s.show_system_project);
     assert!(s.overnight_enabled);
     assert_eq!(s.overnight_threshold, 40);
-    assert!(!s.tailnet_sharing);
+    assert!(!s.sharing);
     assert_eq!(s.agents_at_once, 5);
     assert_eq!(s.working_trees_total, 12);
     assert_eq!((s.ram_gb, s.free_disk_gb), (Some(17), Some(101)));

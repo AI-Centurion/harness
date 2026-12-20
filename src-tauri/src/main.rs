@@ -117,10 +117,11 @@ fn main() {
             commands::projects::checkout_folder,
             commands::projects::folder_repos,
             commands::shared::whoami,
-            commands::shared::tailnet_people,
-            commands::shared::invite_people,
+            commands::shared::create_invite_link,
+            commands::shared::invites,
             commands::shared::remove_invite,
-            commands::shared::device_requests,
+            commands::shared::pairing_link,
+            commands::shared::list_devices,
             commands::shared::decide_device,
             commands::shared::remove_device,
             commands::shared::chat_messages,
@@ -196,7 +197,6 @@ fn main() {
             commands::settings::save_seen,
             commands::settings::remote_access,
             commands::settings::set_remote_access,
-            commands::settings::new_remote_token,
             commands::settings::push_status,
             commands::settings::push_subscribe,
             commands::settings::push_unsubscribe,
@@ -337,7 +337,6 @@ fn main() {
             if let RunEvent::Exit = event {
                 update::hold();
                 app.state::<Terminals>().close_all();
-                remote::stop(app);
             }
         });
 }

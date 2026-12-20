@@ -2,22 +2,17 @@
 
 use super::*;
 
-/// `save_attachment` for the phone and for guests, as its access label allows: the body is the image's bytes, read
-/// only up to `attachments::MAX`, so an oversized upload is cut off at that size and never held whole in memory or
-/// written to disk.
-pub(super) async fn attach(State(s): State<Server>, Extension(who): Extension<Who>, body: Result<Bytes, BytesRejection>) -> Response {
+/// `save_attachment` for a tunnel, as its access label allows: the message is the image's bytes, at most
+/// `attachments::MAX` and a little (tunnel/frames.rs `MAX_MESSAGE`), so `attachments::save` refuses one too large.
+pub(super) async fn attach(app: &AppHandle, who: &Who, body: Vec<u8>) -> Msg {
     if let Verdict::Refuse(e) = access::verdict("save_attachment", who.access) {
-        return reply(StatusCode::FORBIDDEN, &e);
+        return failed(StatusCode::FORBIDDEN, &e);
     }
-    let body = match body {
-        Ok(b) => b,
-        Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => return reply(e.status(), crate::attachments::TOO_LARGE),
-        Err(e) => return reply(e.status(), &e.body_text()),
-    };
-    match tauri::async_runtime::spawn_blocking(move || crate::attachments::save(&s.app, &body)).await {
-        Ok(Ok(path)) => reply(StatusCode::OK, &path),
-        Ok(Err(e)) => reply(StatusCode::BAD_REQUEST, &e),
-        Err(e) => reply(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    let app = app.clone();
+    match tauri::async_runtime::spawn_blocking(move || crate::attachments::save(&app, &body)).await {
+        Ok(Ok(path)) => answered(StatusCode::OK, serde_json::json!({}), serde_json::Value::from(path).to_string()),
+        Ok(Err(e)) => failed(StatusCode::BAD_REQUEST, &e),
+        Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     }
 }
 

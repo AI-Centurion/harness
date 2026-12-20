@@ -38,7 +38,7 @@ Compared with Claude Code on a phone: Remote Control and the Claude mobile app.
 
 | Feature | Harness | Claude Code |
 | --- | :---: | :---: |
-| Connects straight to your Mac over your own Tailscale network, with no Claude sign-in on the phone | ✅ | — |
+| Reaches your Mac from any network through Harness's relay, encrypted end to end, with no Claude sign-in on the phone | ✅ | — |
 | Notifications on the phone once you have left the Mac (no use of the Harness window for a minute), when something needs you: a worker or conversation asks a question, an agent asks for a key, or a pull request you wrote, review or have checked out becomes ready to merge | ✅ | 🟡 |
 | Each project's open pull requests, by default only the ones you wrote, review, commented on or have checked out, with CI state | ✅ | 🟡 |
 | Merge, Update and merge, and LGTM on a pull request | ✅ | — |
@@ -63,7 +63,7 @@ Releases are built for Macs with Apple Silicon. On an Intel Mac or on Linux, bui
    developer certificate, so macOS blocks it after download until you do this.
 4. Open Harness.
 
-It needs `tmux`, `claude`, `git` and `gh` (signed in) installed, and Tailscale for phone access.
+It needs `tmux`, `claude`, `git` and `gh` (signed in) installed.
 It looks for them on the `PATH` your login shell sets up, as a Terminal window would.
 
 ### Updates
@@ -202,11 +202,12 @@ with "Add repository…" are cloned into the project folder.
 
 
 **Phone** ("Pair phone" at the bottom of the sidebar)
-- Shows a QR code for opening Harness on a phone signed in to the same Tailscale network. The phone gets the same
-  projects, terminals, agents and pull requests, with a row of keys under the terminal.
+- Shows a QR code that pairs one phone, with full or read access, through Harness's relay at relay.ai-centurion.io.
+  The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
+  pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness
   to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the
-  phones getting notifications and has a Remove button for each; making a new pairing token removes all of them.
+  paired devices and the phones getting notifications, with a Remove button for each.
 
 <p>
   <img src="docs/screenshots/phone-sidebar.png" width="300" alt="Harness on a phone: the project list open, with the Checkout service project's agents and pull requests">
