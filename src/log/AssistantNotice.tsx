@@ -33,7 +33,7 @@ export function AssistantNotice({ error, session, state, onRetry, showTerminal }
     return (
       <p className="log-send muted" role="status">
         Meta is waiting for an answer in its terminal: it asks before it archives a project, creates a GitHub
-        repository or files a feature request, and Claude Code asks its own questions there too. Your message is kept
+        repository or files an issue, and Claude Code asks its own questions there too. Your message is kept
         until then. {showTerminal}
       </p>
     );

@@ -1,7 +1,8 @@
 name: Relay
 
 # Type-checks the relay on every pull request that changes it, and deploys it to relay.ai-centurion.io from main.
-# The deploy needs the repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts and Routes edit) and
+# A pull request, a fork's included, gets no secrets: only the deploy reads them, and it runs only on a push to this
+# repository's main. The deploy needs the repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts and Routes edit) and
 # CLOUDFLARE_ACCOUNT_ID.
 
 on:
@@ -37,7 +38,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Deploy
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.repository == 'codeallthethingz/harness-harness'
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

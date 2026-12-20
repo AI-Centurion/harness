@@ -12,6 +12,7 @@ import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
 import { systemAnswers } from "./system";
+import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
@@ -182,6 +183,7 @@ function answers(s: Scenario): Record<string, Answer> {
     get_pr_pins: () => ({ open_unpinned: [], closed_unpinned: [] }),
     setup_check: () => ({ items: [], restart: false, backup: backups.backup_status().enabled }),
     update_status: () => ({ version: "0.0.0-mock", status: { state: "up_to_date" } }),
+    release_history: () => RELEASE_HISTORY,
     health: none,
     account_usage: none,
     tickets_closed_today: () => s.closedPerHour,

@@ -69,8 +69,8 @@ export const report = (status: Status, version = "1.0.0") => ({ version, status 
 export const AVAILABLE = { state: "available", version: "1.1.0", notes: [], failed: null, waiting: null };
 
 export const NOTES = [
-  { version: "1.1.0", items: ["feat: shiny button", "fix(ui): crash on open", "chore: bump deps", "untagged change"], published: "2026-12-01T00:00:00Z", latest: "1.1.2" },
-  { version: "1.0.0", items: ["feat!: new start"] },
+  { version: "1.1.0", items: [{ text: "feat: shiny button" }, { text: "fix(ui): crash on open" }, { text: "chore: bump deps" }, { text: "untagged change" }], published: "2026-12-01T00:00:00Z", latest: "1.1.2" },
+  { version: "1.0.0", items: [{ text: "feat!: new start" }] },
 ];
 
 // Renders the version line with update_status answering `status` and health answering `health`.

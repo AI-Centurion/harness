@@ -31,14 +31,14 @@ test("shows nothing until the first update report arrives", () => {
   expect(calls("update_status")).toHaveLength(1);
 });
 
-test("the plus button after the version shows only when given and asks for a feature request", async () => {
+test("the plus button after the version shows only when given and starts a feature or bug report", async () => {
   await versionLine({ state: "up_to_date" });
-  expect(screen.queryByRole("button", { name: "Request a feature" })).toBeNull();
-  const requestFeature = vi.fn();
+  expect(screen.queryByRole("button", { name: "Feature or bug" })).toBeNull();
+  const reportIssue = vi.fn();
   backend({ update_status: () => report({ state: "up_to_date" }) });
-  render(<Updates requestFeature={requestFeature} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Request a feature" }));
-  expect(requestFeature).toHaveBeenCalledOnce();
+  render(<Updates reportIssue={reportIssue} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Feature or bug" }));
+  expect(reportIssue).toHaveBeenCalledOnce();
 });
 
 test("up to date: the version, no upgrade button, and the state read out only", async () => {

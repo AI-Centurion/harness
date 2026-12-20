@@ -1,0 +1,75 @@
+name: Community
+
+# Labels and assigns issues and pull requests, which a contributor without write access cannot do. It reads only the
+# event's own fields and never checks out or runs code, so pull_request_target, which runs with this repository's
+# token, runs nothing from a fork.
+# - A new issue gets bug or feature-request, from its title or its template's label.
+# - A comment carrying START_MARKER, which the Harness app posts when its user starts building the issue in their fork
+#   (tools/contribute.rs), gives the issue in-progress and assigns the commenter.
+# - A pull request from a fork gets community.
+# - A closed issue loses in-progress.
+on:
+  issues:
+    types: [opened, closed]
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+env:
+  START_MARKER: "<!-- harness:started -->"
+
+jobs:
+  label:
+    name: Label
+    if: github.repository == 'codeallthethingz/harness-harness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: New issue
+        if: github.event_name == 'issues' && github.event.action == 'opened'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          LABELS: ${{ join(github.event.issue.labels.*.name, ' ') }}
+        run: |
+          shopt -s nocasematch
+          if [[ " $LABELS " == *" bug "* || "$TITLE" =~ ^(bug|fix)[[:space:]:\(] ]]; then
+            label=bug
+          else
+            label=feature-request
+          fi
+          gh label create "$label" --description "Filed from Harness or by hand." 2>/dev/null || true
+          gh issue edit "$NUMBER" --add-label "$label"
+      - name: Started building
+        if: github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.comment.body, env.START_MARKER)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          LOGIN: ${{ github.event.comment.user.login }}
+        run: |
+          gh label create in-progress --description "A contributor is building this." 2>/dev/null || true
+          gh issue edit "$NUMBER" --add-label in-progress --add-assignee "$LOGIN"
+      - name: Pull request from a fork
+        if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create community --description "From a contributor's fork." 2>/dev/null || true
+          gh pr edit "$NUMBER" --add-label community
+      - name: Closed issue
+        if: github.event_name == 'issues' && github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'in-progress')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh issue edit "$NUMBER" --remove-label in-progress

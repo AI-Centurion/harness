@@ -12,18 +12,20 @@ fn with_harness(tools: &[&str]) -> serde_json::Value {
 #[test]
 fn defaults_parse_and_validate() {
     let all = defaults();
-    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "assistant", "slack-triager", "slack-voice", "feature-requester"]);
+    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "assistant", "slack-triager", "slack-voice", "issue-reporter"]);
     validate(&all, crate::tmux::MODELS).unwrap();
 }
 
 #[test]
-fn agents_json_holds_the_feature_requester_with_no_edit_tools_and_no_other_role() {
+fn agents_json_holds_the_issue_reporter_with_no_edit_tools_and_no_other_role() {
     let v: serde_json::Value = serde_json::from_str(&agents_json(&defaults())).unwrap();
     assert!(v.get(JUDGE).is_none());
     assert!(v.get(TRIAGER).is_none());
-    let tools = v[FEATURE_REQUESTER]["tools"].as_array().unwrap();
-    let request = crate::tools::names().into_iter().find(|n| n.ends_with("__request_feature")).unwrap();
-    assert!(tools.contains(&request.into()));
+    let tools = v[ISSUE_REPORTER]["tools"].as_array().unwrap();
+    for tool in ["file_issue", "build_issue", "open_issue_pr"] {
+        let name = crate::tools::names().into_iter().find(|n| n.ends_with(&format!("__{tool}"))).unwrap();
+        assert!(tools.contains(&name.into()), "{tool}");
+    }
     for edit in ["Edit", "Write", "Bash", "NotebookEdit"] {
         assert!(!tools.contains(&edit.into()), "{edit}");
     }

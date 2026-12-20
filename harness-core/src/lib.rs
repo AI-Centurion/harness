@@ -41,9 +41,21 @@ pub fn with_db<T>(db: &Db, f: impl FnOnce(&Connection) -> Result<T, String>) -> 
 }
 
 /// The app's identifier, naming its data folder; a debug build's differs, so `cargo tauri dev` never opens the
-/// installed app's database and queue.
+/// installed app's database and queue. A debug build made with `HARNESS_DEV` set (the issue number a contributor
+/// builds, see src-tauri/src/dev_mode.rs) has one of its own, so it starts on a blank database.
 pub fn identifier() -> &'static str {
-    if cfg!(debug_assertions) { "dev.harness.desktop.dev" } else { "dev.harness.desktop" }
+    static ID: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| identifier_for(cfg!(debug_assertions), option_env!("HARNESS_DEV")));
+    &ID
+}
+
+/// The identifier of a debug or release build, made with `HARNESS_DEV` set to `dev` or not.
+pub fn identifier_for(debug: bool, dev: Option<&str>) -> String {
+    match (debug, dev.map(str::trim).filter(|d| !d.is_empty())) {
+        (false, _) => "dev.harness.desktop".into(),
+        (true, None) => "dev.harness.desktop.dev".into(),
+        (true, Some(dev)) => format!("dev.harness.desktop.dev-{}", dev.replace(|c: char| !c.is_ascii_alphanumeric(), "-")),
+    }
 }
 
 /// The binary that runs the `harness` commands and hooks: `harness-command` next to the running binary `exe`, which
@@ -250,6 +262,15 @@ mod tests {
 
     fn strings(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_dev_mode_build_has_a_data_folder_of_its_own_and_a_release_build_ignores_it() {
+        assert_eq!(identifier_for(false, Some("12")), "dev.harness.desktop");
+        assert_eq!(identifier_for(true, None), "dev.harness.desktop.dev");
+        assert_eq!(identifier_for(true, Some(" ")), "dev.harness.desktop.dev");
+        assert_eq!(identifier_for(true, Some("12")), "dev.harness.desktop.dev-12");
+        assert_eq!(identifier_for(true, Some("../x")), "dev.harness.desktop.dev----x");
     }
 
     #[test]

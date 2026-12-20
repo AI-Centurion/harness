@@ -51,14 +51,14 @@ test("releases with no items are left out, which can leave none", async () => {
 });
 
 test("lists each release with features, then fixes, then chores, and flags breaking changes", async () => {
-  const items = ["chore: tidy", "fix: crash", "feat: thing", "no prefix here"];
+  const items = ["chore: tidy", "fix: crash", "feat: thing", "no prefix here"].map((text) => ({ text }));
   backend({
     release_history: () => ({
       seen: null,
       notes: [
         { version: "1.0.0", items },
-        { version: "0.9.0", items: ["feat(api)!: renamed"] },
-        { version: "0.8.0", items: ["fix: x", "docs: BREAKING CHANGE noted"] },
+        { version: "0.9.0", items: [{ text: "feat(api)!: renamed" }] },
+        { version: "0.8.0", items: [{ text: "fix: x" }, { text: "docs: BREAKING CHANGE noted" }] },
       ],
     }),
   });
@@ -79,9 +79,9 @@ test("patch releases of one minor version make one X.Y.* row with all their item
     release_history: () => ({
       seen: null,
       notes: [
-        { version: "0.123.2", items: ["fix: second"] },
-        { version: "0.123.1", items: ["feat: first", "chore!: gone"] },
-        { version: "0.122.0", items: ["feat: older"] },
+        { version: "0.123.2", items: [{ text: "fix: second" }] },
+        { version: "0.123.1", items: [{ text: "feat: first" }, { text: "chore!: gone" }] },
+        { version: "0.122.0", items: [{ text: "feat: older" }] },
       ],
     }),
   });
@@ -103,10 +103,10 @@ test("releases since the last one seen are gathered above, and left out below", 
     release_history: () => ({
       seen: "0.8.0",
       notes: [
-        { version: "1.1.0", items: ["feat: future"] },
-        { version: "1.0.0", items: ["feat: now"] },
-        { version: "0.9.0", items: ["fix: between"] },
-        { version: "0.8.0", items: ["fix: seen"] },
+        { version: "1.1.0", items: [{ text: "feat: future" }] },
+        { version: "1.0.0", items: [{ text: "feat: now" }] },
+        { version: "0.9.0", items: [{ text: "fix: between" }] },
+        { version: "0.8.0", items: [{ text: "fix: seen" }] },
       ],
     }),
   });
@@ -123,9 +123,9 @@ test("more than one skipped release is listed with commas", async () => {
     release_history: () => ({
       seen: "0.7.0",
       notes: [
-        { version: "1.0.0", items: ["feat: now"] },
-        { version: "0.9.0", items: ["fix: a"] },
-        { version: "0.8.0", items: ["fix: b"] },
+        { version: "1.0.0", items: [{ text: "feat: now" }] },
+        { version: "0.9.0", items: [{ text: "fix: a" }] },
+        { version: "0.8.0", items: [{ text: "fix: b" }] },
       ],
     }),
   });
@@ -136,8 +136,21 @@ test("more than one skipped release is listed with commas", async () => {
 });
 
 test("a seen version with only the running release lists no skipped ones", async () => {
-  backend({ release_history: () => ({ seen: "0.9", notes: [{ version: "1.0.0", items: ["feat: now"] }] }) });
+  backend({ release_history: () => ({ seen: "0.9", notes: [{ version: "1.0.0", items: [{ text: "feat: now" }] }] }) });
   await openAbout();
   const since = await screen.findByRole("region", { name: "New since you last looked" });
   expect(since.querySelector(".release-versions")!.textContent).toBe("1.0.0");
+});
+
+test("a change from a fork links its contributor's GitHub profile", async () => {
+  backend({
+    release_history: () => ({ seen: null, notes: [{ version: "1.0.0", items: [{ text: "feat: dark mode", contributor: "some-one" }, { text: "fix: crash" }] }] }),
+    open_url: () => undefined,
+  });
+  await openAbout();
+  const link = await screen.findByRole("link", { name: "by @some-one" });
+  expect(link.getAttribute("href")).toBe("https://github.com/some-one");
+  expect(screen.getAllByRole("link", { name: /^by @/ })).toHaveLength(1);
+  fireEvent.click(link);
+  expect(calls("open_url")).toEqual([["open_url", { url: "https://github.com/some-one" }]]);
 });

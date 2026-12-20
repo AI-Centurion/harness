@@ -53,31 +53,16 @@ pub fn history() -> Result<Vec<Notes>, String> {
     Ok(found.into_iter().map(|(_, n)| n).collect())
 }
 
-/// The "- " items under `NOTES_HEADING` in a release's text, as plain text: a Markdown link keeps only its text and
-/// release.yml's trailing " (#123)" goes. The text is anyone's who can publish a release, so it is capped and the app
-/// shows it only as text.
-pub(super) fn whats_new(body: &str) -> Vec<String> {
+/// The "- " items under `NOTES_HEADING` in a release's text (`item`). The text is anyone's who can publish a release,
+/// so it is capped and the app shows it only as text.
+pub(super) fn whats_new(body: &str) -> Vec<Item> {
     body.lines()
         .map(str::trim_end)
         .skip_while(|l| *l != NOTES_HEADING)
         .skip(1)
         .take_while(|l| !l.starts_with('#'))
         .filter_map(|l| l.strip_prefix("- "))
-        .map(|l| {
-            let text = unlink(l);
-            let number = |n: &str| n.strip_suffix(')').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-            let text = match text.rsplit_once(" (#") {
-                Some((title, n)) if number(n) => title,
-                _ => text.as_str(),
-            };
-            let text: String = text.chars().filter(|c| !c.is_control()).collect();
-            let text = text.trim();
-            match text.char_indices().nth(MAX_ITEM_CHARS) {
-                Some((i, _)) => format!("{}…", &text[..i]),
-                None => text.to_string(),
-            }
-        })
-        .filter(|t| !t.is_empty())
+        .filter_map(item)
         .take(MAX_ITEMS)
         .collect()
 }

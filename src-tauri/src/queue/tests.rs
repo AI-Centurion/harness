@@ -158,17 +158,18 @@ fn waits(name: &str, n: usize) -> Result<Option<Ahead>, String> {
 }
 
 #[test]
-fn a_conversation_runs_as_chat_unless_it_is_the_feature_requester() {
+fn a_conversation_runs_as_chat_unless_it_is_the_issue_reporter() {
     assert_eq!(conversation_persona(None), CONVERSATION_PERSONA);
     assert_eq!(conversation_persona(Some("researcher")), CONVERSATION_PERSONA);
     assert_eq!(conversation_persona(Some(personas::JUDGE)), CONVERSATION_PERSONA);
-    assert_eq!(conversation_persona(Some(personas::FEATURE_REQUESTER)), personas::FEATURE_REQUESTER);
+    assert_eq!(conversation_persona(Some(personas::ISSUE_REPORTER)), personas::ISSUE_REPORTER);
 }
 
 #[test]
-fn the_feature_request_opener_names_the_source_copy_or_why_it_is_missing() {
+fn the_issue_report_opener_names_the_version_and_the_source_copy_or_why_it_is_missing() {
     let data = Path::new("/data");
     assert_eq!(harness_source(data), Path::new("/data/harness-source"));
-    assert_eq!(feature_request_opener(Ok(&harness_source(data))), "I want to ask for a feature in Harness. Harness's source is at /data/harness-source.");
-    assert_eq!(feature_request_opener(Err("offline")), "I want to ask for a feature in Harness. Harness's source isn't available: offline");
+    let start = "I want to report a bug or ask for a feature in Harness. I run Harness 1.2.3.";
+    assert_eq!(issue_report_opener("1.2.3", Ok(&harness_source(data))), format!("{start} Harness's source is at /data/harness-source."));
+    assert_eq!(issue_report_opener("1.2.3", Err("offline")), format!("{start} Harness's source isn't available: offline"));
 }

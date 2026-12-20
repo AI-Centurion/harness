@@ -34,6 +34,18 @@ fn a_conversation_has_no_role_until_one_is_set() {
     let system = system_project(&conn).unwrap();
     let item = add_conversation(&conn, &system.id, "hi", &[], "chat").unwrap();
     assert_eq!(item.role, None);
-    set_item_role(&conn, item.id, ROLE_FEATURE_REQUEST).unwrap();
-    assert_eq!(queue_item(&conn, item.id).unwrap().role.as_deref(), Some(ROLE_FEATURE_REQUEST));
+    set_item_role(&conn, item.id, ROLE_ISSUE_REPORT).unwrap();
+    assert_eq!(queue_item(&conn, item.id).unwrap().role.as_deref(), Some(ROLE_ISSUE_REPORT));
+}
+
+#[test]
+fn the_newest_conversation_with_a_role_is_found() {
+    let conn = open(":memory:").unwrap();
+    let system = system_project(&conn).unwrap();
+    assert_eq!(newest_with_role(&conn, ROLE_ISSUE_REPORT).unwrap(), None);
+    let ids: Vec<i64> = (0..3).map(|_| add_conversation(&conn, &system.id, "hi", &[], "chat").unwrap().id).collect();
+    set_item_role(&conn, ids[0], ROLE_ISSUE_REPORT).unwrap();
+    set_item_role(&conn, ids[1], ROLE_ISSUE_REPORT).unwrap();
+    set_item_role(&conn, ids[2], ROLE_SLACK).unwrap();
+    assert_eq!(newest_with_role(&conn, ROLE_ISSUE_REPORT).unwrap(), Some(ids[1]));
 }
