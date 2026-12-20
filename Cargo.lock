@@ -821,6 +821,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "croner"
+version = "5.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ce2669da8c43cfc155b0dd009b7e179e9b38ced20406300f5fe109e7f62d0c1"
+dependencies = [
+ "chrono",
+ "jiff 1.1.0",
+ "serde",
+]
+
+[[package]]
 name = "crossbeam-channel"
 version = "0.5.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1946,7 +1957,9 @@ dependencies = [
 name = "harness-core"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "claude-codes",
+ "croner",
  "ct-codecs",
  "libc",
  "openssl",

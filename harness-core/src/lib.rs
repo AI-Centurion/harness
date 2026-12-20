@@ -25,6 +25,7 @@ pub mod search_path;
 pub mod secrets;
 pub mod servers;
 pub mod sessions;
+pub mod timers;
 pub mod tmux;
 pub mod usage;
 
@@ -94,6 +95,24 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "queue projects",
         about: "List the projects that are not archived: id, name and the paths of their project contexts.",
         run: |a| print(cli::queue_projects(a)),
+    },
+    HarnessCommand {
+        name: "timer add",
+        usage: "timer add \"<cron>\" <prompt file>",
+        about: "Add a timer to this project: each time the 5-field cron string <cron> matches (local time; \"0 * * * *\" is every hour, on the hour), Harness starts a conversation in the project with the file's text. Prints the timer's number.",
+        run: |a| print(cli::timer_add(a)),
+    },
+    HarnessCommand {
+        name: "timer remove",
+        usage: "timer remove <timer>",
+        about: "Remove timer <timer> with its findings.",
+        run: |a| print(cli::timer_remove(a)),
+    },
+    HarnessCommand {
+        name: "timer finding",
+        usage: "timer finding <file>",
+        about: "In a conversation a timer started: record the file's text as one finding of this run. Run it once per issue.",
+        run: |a| print(cli::timer_finding(a)),
     },
     HarnessCommand {
         name: "item tick",
@@ -256,7 +275,7 @@ mod tests {
 
     #[test]
     fn words_that_are_no_command_find_none() {
-        for a in [&[][..], &["queue"], &["queue", "list"], &["secret"], &["code"], &["bogus"], &["statusline", "/tmp"], &["-h"]] {
+        for a in [&[][..], &["queue"], &["queue", "list"], &["secret"], &["timer"], &["code"], &["bogus"], &["statusline", "/tmp"], &["-h"]] {
             assert!(find_command(&strings(a)).is_none(), "{a:?}");
         }
     }
@@ -320,7 +339,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "message", "server"] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);
