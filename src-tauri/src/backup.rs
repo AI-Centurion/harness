@@ -2,7 +2,8 @@
 //! a day, in the hour from 3 am, while backups are on in Settings, and right away when they are turned on. Each backup
 //! writes the month's folder with two copies of the database: `PLAIN`, with every secret blanked
 //! (`snapshot::SECRETS`), and `ENCRYPTED`, the whole database encrypted with the backup key (encrypt.rs), which the
-//! Keychain keeps so the backup runs unattended. There is no restore.
+//! Keychain keeps so the backup runs unattended. There is no restore. After each backup the clone is added to the System project's contexts, so
+//! System's agents can read the plain copy.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

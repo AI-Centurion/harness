@@ -47,9 +47,25 @@ pub(super) fn back_up(app: &AppHandle) {
         (_, None) => Err("Could not read the clock.".into()),
     };
     RUNNING.store(false, Ordering::SeqCst);
-    if let Err(e) = with_db(&app.state::<Db>(), |c| record(c, &result)) {
+    let clone = data_dir(app).ok().map(|dir| dir.join(CLONE));
+    let saved = with_db(&app.state::<Db>(), |c| {
+        if let (Ok(()), Some(clone)) = (&result, &clone) {
+            if let Err(e) = add_to_system(c, clone) {
+                eprintln!("backup: {e}");
+            }
+        }
+        record(c, &result)
+    });
+    if let Err(e) = saved {
         eprintln!("backup: {e}");
     }
+}
+
+/// Adds the backup clone to the System project's contexts, so its agents can read the backup; does nothing if it is already there.
+pub(super) fn add_to_system(c: &Connection, clone: &Path) -> Result<(), String> {
+    let system = db::system_project(c)?;
+    db::add_project_context(c, &system.id, &clone.to_string_lossy())?;
+    Ok(())
 }
 
 /// Saves the outcome of a backup: its time when it worked, else its error.
