@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, type View } from "../util";
 import { QrIcon } from "../icons";
@@ -30,15 +30,18 @@ function accountTag(project: Project): [string, string] | null {
   const provider = project.account_kind === "deepseek" ? "DeepSeek" : "Claude";
   return [project.account, `On the ${provider} account ${project.account}`];
 }
-// The agent work line among the projects: only those above it get agents. It drags like a project's name.
-function AgentLine({ dragClass }: { dragClass: string | undefined }) {
+// The agent work line among the projects: only those above it get agents. It drags like a project's name;
+// a plain click hides or shows the projects below it, and while they are hidden the label counts them.
+function AgentLine({ dragClass, hidden, onToggle }: { dragClass: string | undefined; hidden: number; onToggle: () => void }) {
   return (
     <li
       className={dragClass ? `agent-line ${dragClass}` : "agent-line"}
       data-id={AGENT_LINE}
-      title="Only the projects above this line get agents. Drag it, or drag a project across it."
+      title="Only the projects above this line get agents. Drag it, or drag a project across it. Click to hide or show the projects below."
+      aria-expanded={hidden === 0}
+      onClick={onToggle}
     >
-      <span className="agent-line-label">agent work line</span>
+      <span className="agent-line-label">agent work line{hidden > 0 ? ` (${hidden})` : ""}</span>
     </li>
   );
 }
@@ -119,7 +122,8 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   chatFocus?: ChatFocus | null;
   // The owner's open Slack conversations, pinned above the projects while Collaborate shows; `open` opens one's tab.
   slack?: { threads: SlackThread[]; current: SlackThread | null; open: (id: number) => void };
-}) {
+}) {  const [belowHidden, setBelowHidden] = useState(false);
+
   // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
   function showMetrics(global: boolean) {
     if (!view?.metrics) beforeMetrics.current = { project: selectedId, view };
@@ -227,8 +231,14 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           }}
         >
           {entries.map((id, i) => {
-            if (id === AGENT_LINE)
-              return chatFocus ? null : <AgentLine key={id} dragClass={dragClass(i)} />;
+            const lineIndex = entries.indexOf(AGENT_LINE);
+            if (id === AGENT_LINE) {
+              const below = entries.slice(lineIndex + 1).filter((e) => !chatFocus || chatFocus.projects.includes(e)).length;
+              return chatFocus ? null : (
+                <AgentLine key={id} dragClass={dragClass(i)} hidden={belowHidden ? below : 0} onToggle={() => setBelowHidden((h) => !h)} />
+              );
+            }
+            if (belowHidden && i > lineIndex) return null;
             const p = active.find((p) => p.id === id)!;
             return chatFocus && !chatFocus.projects.includes(p.id) ? null : (
               <ProjectRow
