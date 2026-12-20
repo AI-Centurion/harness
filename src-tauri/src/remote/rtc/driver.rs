@@ -1,14 +1,18 @@
-//! Runs one `str0m` peer on its UDP socket: datagrams in and out, its timers, and the data channel's messages to and
+//! Runs one `str0m` peer on its UDP sockets, one per local address: datagrams in and out, its timers, and the data channel's messages to and
 //! from the session. It ends, dropping its channels, when the channel or ICE closes, when the session lets go, or
 //! when no channel opened within `CONNECT_WITHIN`.
 
 use std::collections::VecDeque;
+use std::future::poll_fn;
+use std::io;
 use std::net::SocketAddr;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use str0m::channel::ChannelId;
 use str0m::net::{Protocol, Receive};
 use str0m::{Event, IceConnectionState, Input, Output, Rtc};
+use tokio::io::ReadBuf;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot};
 
@@ -34,21 +38,24 @@ struct Peer {
     to_session: mpsc::UnboundedSender<Vec<u8>>,
 }
 
-pub(super) async fn run(rtc: Rtc, socket: UdpSocket, local: SocketAddr, ends: Ends) {
+/// Each socket, with the address it is bound to.
+type Sockets = [(UdpSocket, SocketAddr)];
+
+pub(super) async fn run(rtc: Rtc, sockets: Vec<(UdpSocket, SocketAddr)>, ends: Ends) {
     let Ends { to_session, mut from_session, open } = ends;
     let mut peer = Peer { rtc, channel: None, pending: VecDeque::new(), open: Some(open), to_session };
     let give_up = Instant::now() + CONNECT_WITHIN;
     let mut buf = vec![0u8; 2048];
     loop {
-        let Some(wake) = peer.drain(&socket).await else { return };
+        let Some(wake) = peer.drain(&sockets).await else { return };
         if peer.channel.is_none() && Instant::now() >= give_up {
             return;
         }
         let input = tokio::select! {
-            got = socket.recv_from(&mut buf) => {
-                let Ok((n, source)) = got else { return };
+            got = recv(&sockets, &mut buf) => {
+                let Ok((n, source, destination)) = got else { return };
                 let Ok(contents) = buf[..n].try_into() else { continue };
-                Input::Receive(Instant::now(), Receive { proto: Protocol::Udp, source, destination: local, contents })
+                Input::Receive(Instant::now(), Receive { proto: Protocol::Udp, source, destination, contents })
             }
             frame = from_session.recv() => {
                 let Some(frame) = frame else { return };
@@ -66,13 +73,31 @@ pub(super) async fn run(rtc: Rtc, socket: UdpSocket, local: SocketAddr, ends: En
     }
 }
 
+/// The next datagram on any of `sockets`: its length in `buf`, who sent it, and the address it came to.
+async fn recv(sockets: &Sockets, buf: &mut [u8]) -> io::Result<(usize, SocketAddr, SocketAddr)> {
+    poll_fn(|cx| {
+        for (socket, local) in sockets {
+            let mut read = ReadBuf::new(buf);
+            if let Poll::Ready(got) = socket.poll_recv_from(cx, &mut read) {
+                return Poll::Ready(got.map(|source| (read.filled().len(), source, *local)));
+            }
+        }
+        Poll::Pending
+    })
+    .await
+}
+
 impl Peer {
     /// Sends what the peer has to send and acts on its events. Gives when it next needs a timeout; None once it ends.
-    async fn drain(&mut self, socket: &UdpSocket) -> Option<Instant> {
+    async fn drain(&mut self, sockets: &Sockets) -> Option<Instant> {
         loop {
             match self.rtc.poll_output().ok()? {
                 Output::Timeout(at) => return Some(at),
-                Output::Transmit(t) => drop(socket.send_to(&t.contents, t.destination).await),
+                Output::Transmit(t) => {
+                    if let Some((socket, _)) = sockets.iter().find(|(_, local)| *local == t.source) {
+                        let _ = socket.send_to(&t.contents, t.destination).await;
+                    }
+                }
                 Output::Event(event) => self.on(event)?,
             }
         }

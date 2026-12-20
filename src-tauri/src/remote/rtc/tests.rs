@@ -109,7 +109,7 @@ impl Page {
 #[test]
 fn carries_frames_both_ways_once_the_channel_opens() {
     tauri::async_runtime::block_on(async {
-        let socket = UdpSocket::bind((lan_ip().unwrap(), 0)).await.unwrap();
+        let socket = UdpSocket::bind((interfaces::addresses()[0], 0)).await.unwrap();
         let mut rtc = RtcConfig::new().build(Instant::now());
         rtc.add_local_candidate(Candidate::host(socket.local_addr().unwrap(), "udp").unwrap());
         let mut change = rtc.sdp_api();
@@ -134,4 +134,11 @@ fn carries_frames_both_ways_once_the_channel_opens() {
         let got = page.until(|e| if let Event::ChannelData(d) = e { Some(d.data) } else { None }).await;
         assert_eq!(got, big);
     });
+}
+
+#[test]
+fn offers_no_loopback_or_link_local_address() {
+    let found = interfaces::addresses();
+    assert!(!found.is_empty(), "this Mac has a network address");
+    assert!(found.iter().all(|ip| !ip.is_loopback() && !ip.to_string().starts_with("169.254.")));
 }

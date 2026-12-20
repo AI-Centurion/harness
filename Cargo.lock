@@ -2094,6 +2094,7 @@ dependencies = [
  "futures-util",
  "harness-core",
  "libc",
+ "nix",
  "openssl",
  "portable-pty",
  "rusqlite",
@@ -3162,6 +3163,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
