@@ -496,4 +496,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
     UPDATE queue_items SET role = 'issue-report' WHERE role = 'feature-request';
     UPDATE settings SET value = replace(value, '\"feature-requester\"', '\"issue-reporter\"')
         WHERE key IN ('persona_store', 'plugin_access');",
+    // A conversation asked to move to another project (`harness conversation move`, db/pending_moves.rs): the app's
+    // queue loop starts a conversation there that picks up from it, ends it, and deletes the row.
+    "CREATE TABLE pending_moves (item_id INTEGER PRIMARY KEY, project_id TEXT NOT NULL, created_at TEXT NOT NULL);",
 ];

@@ -104,6 +104,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: |a| print(cli::queue_move(a)),
     },
     HarnessCommand {
+        name: "conversation move",
+        usage: "conversation move <project name or id>",
+        about: "Move this conversation to another project: Harness starts a new conversation there that picks up from this one, and ends this one.",
+        run: |a| print(cli::conversation_move(a)),
+    },
+    HarnessCommand {
         name: "queue projects",
         usage: "queue projects",
         about: "List the projects that are not archived: id, name and the paths of their project contexts.",
