@@ -1,4 +1,5 @@
-//! What the contribute tools write and read: the issue, its branch, the comment and the pull request's body.
+//! The issue the contribute tools build, and what they write from it: its branch, the start comment, the pull
+//! request's body and the development app's command.
 
 use super::*;
 

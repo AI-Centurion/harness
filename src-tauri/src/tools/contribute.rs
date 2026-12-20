@@ -4,8 +4,8 @@
 
 use super::*;
 
-mod names;
-use names::*;
+mod issue;
+use issue::*;
 
 /// What a comment holds when someone starts building the issue; community.yml looks for it.
 const START_MARKER: &str = "<!-- harness:started -->";
@@ -29,21 +29,9 @@ pub(super) async fn build_feature(app: &AppHandle, args: &Value) -> Result<Strin
         let found = Issue::read(&home, issue)?;
         let login = login(&home)?;
         let fork = format!("{login}/{}", git::repo_name(FEATURE_REPO)?);
-        gh(&home, &["repo", "fork", FEATURE_REPO, "--clone=false"])?;
-        gh(&home, &["repo", "sync", &fork, "--branch", "main"])?;
-        if dir.join(".git").exists() {
-            git::run("git", &dir, &["fetch", "origin"])?;
-        } else {
-            gh(&home, &["repo", "clone", &fork, &dir.to_string_lossy()])?;
-        }
-        // So a pull request the development app's workers open goes to the fork, not to FEATURE_REPO.
-        gh(&dir, &["repo", "set-default", &fork])?;
+        update_fork(&home, &fork, &dir)?;
         let branch = branch_name(&found, issue);
-        if git::run("git", &dir, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {
-            git::run("git", &dir, &["checkout", &branch])?;
-        } else {
-            git::run("git", &dir, &["checkout", "-b", &branch, "origin/main"])?;
-        }
+        check_out(&dir, &branch)?;
         if !found.started_by(&login) {
             gh(&home, &["issue", "comment", &issue.to_string(), "--repo", FEATURE_REPO, &format!("--body={}", started_comment(&login))])?;
         }
@@ -56,6 +44,26 @@ pub(super) async fn build_feature(app: &AppHandle, args: &Value) -> Result<Strin
          its output is in {log}. Its project Harness #{issue} has the issue proposed in its queue.",
         clone.display()
     ))
+}
+
+/// Forks FEATURE_REPO as `fork`, or reuses the fork, syncs its main, and clones it into `dir` or fetches it there.
+fn update_fork(home: &Path, fork: &str, dir: &Path) -> Result<(), String> {
+    gh(home, &["repo", "fork", FEATURE_REPO, "--clone=false"])?;
+    gh(home, &["repo", "sync", fork, "--branch", "main"])?;
+    if dir.join(".git").exists() {
+        git::run("git", dir, &["fetch", "origin"])?;
+    } else {
+        gh(home, &["repo", "clone", fork, &dir.to_string_lossy()])?;
+    }
+    // So a pull request the development app's workers open goes to the fork, not to FEATURE_REPO.
+    gh(dir, &["repo", "set-default", fork]).map(|_| ())
+}
+
+/// Checks out `branch` in the clone `dir`, made from the fork's main the first time.
+fn check_out(dir: &Path, branch: &str) -> Result<(), String> {
+    let exists = git::run("git", dir, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok();
+    let args: &[&str] = if exists { &["checkout", branch] } else { &["checkout", "-b", branch, "origin/main"] };
+    git::run("git", dir, args).map(|_| ())
 }
 
 /// Starts `cargo tauri dev` on a copy of the clone, in development mode for `issue`, as a server of the newest feature
