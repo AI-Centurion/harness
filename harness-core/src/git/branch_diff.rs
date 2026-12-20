@@ -86,15 +86,17 @@ pub fn branch_changes(cwd: &Path, branch: &str) -> Result<Value, String> {
     Ok(serde_json::json!({ "base": base.name, "files": name_status(&out) }))
 }
 
-/// `{base, head, file}`: the name of the branch `branch` is compared with, the commit at its tip, and the diff of the
-/// file at `path` (renamed from `from`) since the branch left its base, as `parse_diff` gives it; null if it is unchanged.
+/// `{base, baseCommit, head, file}`: the name of the branch `branch` is compared with, the commit where the branch left
+/// it, the commit at its tip, and the diff of the file at `path` (renamed from `from`) since the branch left its base, as
+/// `parse_diff` gives it; null if it is unchanged.
 pub fn branch_file_diff(cwd: &Path, branch: &str, path: &str, from: Option<&str>) -> Result<Value, String> {
     if !repo_path_ok(path) || from.is_some_and(|f| !repo_path_ok(f)) {
         return Err("Not a file in this repository.".into());
     }
     let BranchRange { base, tip, range } = branch_range(cwd, branch)?;
     let file = range_file_diff(cwd, &range, path, from, CAPPED)?;
-    Ok(serde_json::json!({ "base": base.name, "head": tip, "file": file }))
+    let left = run("git", cwd, &["merge-base", &base.rev, &tip])?.trim().to_string();
+    Ok(serde_json::json!({ "base": base.name, "baseCommit": left, "head": tip, "file": file }))
 }
 
 /// The diff over git's `range` in the repository at `cwd` of the file at `path` (renamed from `from`), drawn within

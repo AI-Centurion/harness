@@ -6,8 +6,9 @@ import { type DiffFile } from "./types";
 import { DiffFiles } from "./DiffFiles";
 
 // One file a branch changed, as src-tauri/src/git.rs `branch_file_diff` gives it: the name of the branch it is compared
-// with, the commit at the branch's tip, and the file's diff, null if the branch no longer changes it.
-type BranchFile = { base: string; head: string; file: DiffFile | null };
+// with, the commit where the branch left it, the commit at the branch's tip, and the file's diff, null if the branch no
+// longer changes it.
+type BranchFile = { base: string; baseCommit: string; head: string; file: DiffFile | null };
 
 // The changes to `path` (renamed from `from`) on `branch` since it left its base branch, drawn open as a file of the
 // pull request page.
@@ -34,7 +35,7 @@ export function BranchFileDiff({ cwd, branch, path, from }: { cwd: string; branc
           </h2>
         </header>
         {answer.file ? (
-          <DiffFiles files={[answer.file]} source={{ cwd, head: answer.head, base: answer.base }} open />
+          <DiffFiles files={[answer.file]} source={{ cwd, head: answer.head, base: answer.baseCommit }} open />
         ) : (
           <p className="muted diff-note">This branch no longer changes {path}.</p>
         )}
