@@ -13,7 +13,7 @@ fn direct() -> (Direct, mpsc::UnboundedReceiver<Vec<u8>>, mpsc::UnboundedSender<
 fn answers_one_offer_a_tunnel() {
     let mut route = Route::default();
     assert!(route.free());
-    route.answering = true;
+    route.answering();
     assert!(!route.free());
     route.set(direct().0);
     assert!(!route.free());

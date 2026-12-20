@@ -39,7 +39,7 @@ pub(super) async fn serve(app: &AppHandle, device: &mut Device, who: Who, cipher
                 None => t.route.lost(),
             },
             open = opened(&mut t.route.open) => if open { t.moved().await } else { t.route.lost() },
-            Some((stream, result)) = offers.recv() => t.answered(stream, result),
+            Some((stream, result)) = offers.recv() => t.send_answer(stream, result),
             Some(reply) = outbox.recv() => t.reply(reply).await,
             _ = epoch.changed() => false,
         };
@@ -83,31 +83,36 @@ impl Tunnel<'_> {
 
     /// The page's offer of a data channel. The owner's devices only: the channel tells each side the other's address.
     fn offer(&mut self, stream: u32, msg: Msg) {
-        let refusal = if self.who.access == Access::Guest {
-            Some((StatusCode::FORBIDDEN, GUESTS_RELAYED))
-        } else if !self.route.free() {
-            Some((StatusCode::CONFLICT, ONE_CHANNEL))
-        } else {
-            None
-        };
-        if let Some((status, why)) = refusal {
+        if let Some((status, why)) = self.refusal() {
             let _ = self.replies.send(Reply { stream, msg: failed(status, why), end: true });
             return;
         }
-        self.route.answering = true;
+        self.route.answering();
         let sdp = msg.header["sdp"].as_str().unwrap_or_default().to_string();
         let answers = self.answers.clone();
         tauri::async_runtime::spawn(async move { drop(answers.send((stream, rtc::answer(&sdp).await))) });
     }
 
-    fn answered(&mut self, stream: u32, result: Result<(String, rtc::Direct), String>) -> bool {
+    /// Why an offer cannot be taken now, if it cannot.
+    fn refusal(&self) -> Option<(StatusCode, &'static str)> {
+        if self.who.access == Access::Guest {
+            Some((StatusCode::FORBIDDEN, GUESTS_RELAYED))
+        } else if !self.route.free() {
+            Some((StatusCode::CONFLICT, ONE_CHANNEL))
+        } else {
+            None
+        }
+    }
+
+    /// Replies to the page's offer with this Mac's answer, or with why there is none.
+    fn send_answer(&mut self, stream: u32, result: Result<(String, rtc::Direct), String>) -> bool {
         let msg = match result {
             Ok((sdp, direct)) => {
                 self.route.set(direct);
                 answered(StatusCode::OK, json!({ "sdp": sdp }), [])
             }
             Err(e) => {
-                self.route.answering = false;
+                self.route.unanswered();
                 failed(StatusCode::BAD_GATEWAY, &e)
             }
         };
@@ -119,7 +124,7 @@ impl Tunnel<'_> {
     async fn moved(&mut self) -> bool {
         let moved = Msg::new(json!({ "op": MOVED }), []);
         let sent = self.send(CONTROL, &moved, false).await;
-        self.route.sending = true;
+        self.route.mac_moved();
         sent
     }
 
@@ -133,9 +138,10 @@ impl Tunnel<'_> {
     async fn send(&mut self, stream: u32, msg: &Msg, end: bool) -> bool {
         for plain in frames(stream, msg, end) {
             let Ok(sealed) = self.cipher.seal(&plain) else { return false };
-            let sent = match self.route.sending {
-                true => self.route.send_direct(sealed),
-                false => self.device.link.send(Out::Frame(self.device.id, sealed)).await.is_ok(),
+            let sent = if self.route.sending {
+                self.route.send_direct(sealed)
+            } else {
+                self.device.link.send(Out::Frame(self.device.id, sealed)).await.is_ok()
             };
             if !sent {
                 return false;

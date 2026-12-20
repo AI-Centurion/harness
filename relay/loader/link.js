@@ -2,11 +2,9 @@
 // side is src-tauri/src/remote/session.rs. When the socket closes, every request waiting fails and every stream ends;
 // the page decides whether to open a new link.
 //
-// Once a data channel straight to the Mac opens (rtc.js), each side moves onto it: it sends `{"op":"moved"}` on
-// stream 0 through the relay, the last frame it sends there, and sends every later frame on the channel. Each side
-// reads the channel only after it reads the other's `moved` from the relay, so frames keep their order across the move.
-// The Mac's side is src-tauri/src/remote/session/route.rs.
+// Once a data channel straight to the Mac opens (rtc.js), the link moves onto it (move.js).
 import { Assembler, frames } from "./frames.js";
+import { CONTROL, isOpen, MOVED, moving } from "./move.js";
 import { initiate } from "./noise.js";
 
 // Why a link could not open: the Mac refused it, is asking its owner, or was not reachable.
@@ -18,11 +16,6 @@ export class Refused extends Error {
 }
 
 const json = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
-
-// The stream of the tunnel's own messages; requests are numbered from 1.
-const CONTROL = 0;
-const MOVED = "moved";
-const isOpen = (path) => path.readyState === WebSocket.OPEN || path.readyState === "open";
 
 export class Link {
   streams = new Map(); // stream → { message(header, body), end() }
@@ -87,42 +80,10 @@ export class Link {
     for (const plain of frames(stream, message, end)) if (isOpen(out)) out.send(await this.cipher.seal(plain));
   }
 
-  // Takes the open data channel `dc`; `close()` lets go of its connection. Moves this page's frames onto it, after
-  // everything already sent, and reads its frames once the Mac says it moved too.
-  useDirect(dc, close) {
-    if (this.closed || this.direct) return close();
-    this.direct = { dc, close };
-    dc.onmessage = (e) => (this.receiving = this.receiving.then(() => this.directFrame(new Uint8Array(e.data))));
-    dc.onclose = () => (this.reading || this.out === dc ? this.end() : this.dropDirect());
-    this.sending = this.sending.then(async () => {
-      if (this.direct?.dc !== dc || !isOpen(dc)) return;
-      await this.sendNow(CONTROL, { header: { op: MOVED } }, false);
-      this.out = dc;
-    });
-  }
-
-  directFrame(frame) {
-    if (this.reading) return this.arrived(frame);
-    this.held.push(frame);
-  }
-
-  async macMoved() {
-    if (!this.direct) return this.end();
-    this.reading = true;
-    for (const frame of this.held.splice(0)) await this.arrived(frame);
-  }
-
-  // The channel closed before either side moved onto it: the tunnel stays on the relay.
-  dropDirect() {
-    this.direct?.close();
-    this.direct = null;
-    this.held = [];
-  }
-
   // A stream: `onMessage(header, body)` for each message the Mac sends on it, `onEnd()` once it ends either way.
   stream(header, body, onMessage, onEnd) {
     const stream = this.next++;
-    if (this.closed) return void queueMicrotask(onEnd), { send() {}, end() {} };
+    if (this.closed) return (void queueMicrotask(onEnd), { send() {}, end() {} });
     this.streams.set(stream, { message: onMessage, end: onEnd });
     this.send(stream, { header, body }, false);
     return {
@@ -135,7 +96,12 @@ export class Link {
   request(header, body) {
     return new Promise((resolve, reject) => {
       let answer;
-      this.stream(header, body, (h, b) => (answer = { header: h, body: b }), () => (answer ? resolve(answer) : reject(new Error("The link closed."))));
+      this.stream(
+        header,
+        body,
+        (h, b) => (answer = { header: h, body: b }),
+        () => (answer ? resolve(answer) : reject(new Error("The link closed."))),
+      );
     });
   }
 
@@ -149,3 +115,5 @@ export class Link {
     this.onclose();
   }
 }
+
+Object.assign(Link.prototype, moving);

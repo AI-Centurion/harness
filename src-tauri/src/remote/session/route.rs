@@ -31,6 +31,16 @@ impl Route {
         !self.answering && self.outbound.is_none()
     }
 
+    /// An offer is being answered.
+    pub(super) fn answering(&mut self) {
+        self.answering = true;
+    }
+
+    /// The offer being answered came to nothing.
+    pub(super) fn unanswered(&mut self) {
+        self.answering = false;
+    }
+
     pub(super) fn set(&mut self, direct: Direct) {
         self.answering = false;
         self.inbound = Some(direct.inbound);
@@ -49,6 +59,11 @@ impl Route {
     pub(super) fn page_moved(&mut self) -> bool {
         self.reading = self.inbound.is_some();
         self.reading
+    }
+
+    /// This Mac's end opened and it told the page so: from now on its frames go on the channel.
+    pub(super) fn mac_moved(&mut self) {
+        self.sending = true;
     }
 
     /// Sends a sealed frame on the channel; false when it is gone. Only once this Mac moved.
