@@ -46,11 +46,11 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   await screen.findByText("#2 b2");
   await waitFor(() => expect(marks("#2 b2")).toContain("Would merge by itself: small and green"));
   expect(prList()).toEqual(["[No shared files]", "#2 b2", "#5 b5", "#4 b4", "[Shared files]", "#1 b1", "#3 b3", "#6 b6"]);
-  expect(marks("#2 b2")).toEqual(["Ready to merge", "Checks passed", "Would merge by itself: small and green"]);
+  expect(marks("#2 b2")).toEqual(["Ready to merge", "Open pull request", "Would merge by itself: small and green"]);
   expect(marks("#5 b5")).toEqual(["Merged"]);
-  expect(marks("#1 b1")).toEqual(["Checks failed", "You are a reviewer", "You have commented"]);
-  expect(marks("#3 b3")).toEqual(["Has conflicts"]);
-  expect(marks("#4 b4")).toEqual([]);
+  expect(marks("#1 b1")).toEqual(["Open pull request", "Checks failed", "You are a reviewer", "You have commented"]);
+  expect(marks("#3 b3")).toEqual(["Open pull request", "Has conflicts"]);
+  expect(marks("#4 b4")).toEqual(["Open pull request"]);
   expect(status("#4 b4")).toBe("Running checks");
   expect(prButton("#5 b5").style.getPropertyValue("--depth")).toBe("1");
   expect(prButton("#2 b2").getAttribute("style")).toBeNull();
@@ -69,7 +69,7 @@ test("lists pull requests that share no file first, with each row's marks", asyn
   expect(JSON.parse(localStorage.getItem("pullRequests")!)[cwd]).toHaveLength(6);
 });
 
-test("the open pull request is marked current; with no checks there are no blank marks", async () => {
+test("the open pull request is marked current; every open row has the open icon", async () => {
   const cwd = folder("r");
   backend({ pull_requests: () => [pr(1), pr(2)] });
   panel({ cwds: [cwd], view: { session: "p", pr: 2, cwd } });
@@ -77,15 +77,8 @@ test("the open pull request is marked current; with no checks there are no blank
   expect(prList()).toEqual(["[No shared files]", "#1 b1", "#2 b2"]);
   expect(prButton("#2 b2").getAttribute("aria-current")).toBe("true");
   expect(prButton("#1 b1").getAttribute("aria-current")).toBeNull();
-  expect(prButton("#1 b1").querySelector(".mark")).toBeNull();
+  expect(prButton("#1 b1").querySelectorAll(".mark")).toHaveLength(1);
   expect(screen.queryByText(/more…|Show all|Show fewer/)).toBeNull();
-});
-
-test("a row with no checks gets a blank mark when another row has one", async () => {
-  backend({ pull_requests: () => [pr(1), pr(2, { checks: { state: "passed", failing: [] } })] });
-  panel();
-  await screen.findByText("#1 b1");
-  expect(prButton("#1 b1").querySelector("span.mark")).toBeTruthy();
 });
 
 test("a blocked agent's dot and the project's count pulse; an agent that only asks keeps a steady dot", async () => {
@@ -140,14 +133,14 @@ test("agents on a pull request's branch show their step under the row, an idle a
     ],
   });
   await screen.findByText("#1 b1");
-  expect(marks("#1 b1")).toEqual(["Checks passed"]);
+  expect(marks("#1 b1")).toEqual(["Open pull request"]);
   expect(status("#1 b1")).toBe("Running tests");
   expect(status("#2 b2")).toBe("Working…");
-  expect(marks("#3 b3")).toEqual(["Waiting"]);
+  expect(marks("#3 b3")).toEqual(["Open pull request", "Waiting"]);
   expect(status("#3 b3")).toBeNull();
-  expect(marks("#4 b4")).toEqual([]);
+  expect(marks("#4 b4")).toEqual(["Open pull request"]);
   expect(status("#4 b4")).toBe("Working…");
-  expect(marks("#5 b5")).toEqual(["Waiting for its code quality ticket #42"]);
+  expect(marks("#5 b5")).toEqual(["Open pull request", "Waiting for its code quality ticket #42"]);
   expect(status("#5 b5")).toBe("Working…");
 });
 

@@ -141,6 +141,10 @@ button.item.nested {
   color: var(--warn);
 }
 
+.mark.open-pr-mark {
+  color: var(--icon);
+}
+
 .mark.merged {
   color: var(--icon);
 }

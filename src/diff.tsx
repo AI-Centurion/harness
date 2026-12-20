@@ -5,4 +5,8 @@ export type { ChatStarter } from "./diff/DiffView";
 export { BranchFileDiff } from "./diff/BranchFileDiff";
 export { MergedMark } from "./diff/MergedMark";
 export { ChecksMark } from "./diff/ChecksMark";
+export { OpenPrMark } from "./diff/OpenPrMark";
+export { ConflictMark } from "./diff/ConflictMark";
+export { FailedChecksMark } from "./diff/FailedChecksMark";
+export { BlockedMergeMark } from "./diff/BlockedMergeMark";
 export { RequestDialog } from "./diff/RequestDialog";
