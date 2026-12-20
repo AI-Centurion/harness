@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use futures_util::{SinkExt, StreamExt};
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Error as WsError, Message};
 
 use super::*;
 
@@ -110,80 +110,104 @@ fn ws_origin() -> String {
 }
 
 /// One connection to the relay, until it fails. Gives why.
+const RELAY_CLOSED: &str = "The relay closed the connection.";
+
 async fn connect(app: &AppHandle, backoff: &mut Backoff) -> String {
     match link(app, backoff).await {
-        Ok(()) => "The relay closed the connection.".into(),
+        Ok(()) => RELAY_CLOSED.into(),
         Err(e) => e,
     }
 }
 
+/// Each device in the room, by id: where its frames go, to its session.
+type Devices = HashMap<DeviceId, mpsc::UnboundedSender<Vec<u8>>>;
+
+/// Opens the room as its Mac, then carries frames between the relay and each device's session until the link drops.
 async fn link(app: &AppHandle, backoff: &mut Backoff) -> Result<(), String> {
     let keys = keys(app)?;
     let url = format!("{}/r/{}/mac", ws_origin(), keys.room);
     let (socket, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| format!("Cannot reach the relay: {e}"))?;
     let (mut sink, mut stream) = socket.split();
-    let challenge = expect(&mut stream, "challenge").await?;
-    let challenge = challenge.as_str().ok_or("The relay sent no challenge.")?;
-    let signature = keys.sign(&format!("harness-relay-claim:{}:{challenge}", keys.room))?;
-    let claim = serde_json::json!({ "signature": signature }).to_string();
-    sink.send(Message::Text(claim.into())).await.map_err(|e| e.to_string())?;
-    expect(&mut stream, "claimed").await?;
+    claim(&keys, &mut sink, &mut stream).await?;
     set_status(app, LinkStatus { state: LinkState::Connected, ..Default::default() });
     *backoff = Backoff::default();
 
     let (out, mut outbox) = mpsc::channel::<Out>(256);
-    let mut devices: HashMap<DeviceId, mpsc::UnboundedSender<Vec<u8>>> = HashMap::new();
+    let mut devices: Devices = HashMap::new();
     let mut ping = tokio::time::interval(Duration::from_secs(30));
     loop {
         tokio::select! {
-            msg = stream.next() => match msg.ok_or("The relay closed the connection.")?.map_err(|e| e.to_string())? {
+            msg = stream.next() => match msg.ok_or(RELAY_CLOSED)?.map_err(|e| e.to_string())? {
                 Message::Binary(frame) => {
                     if let Some(tx) = frame.get(..8).and_then(|id| devices.get(id)) {
                         let _ = tx.send(frame[8..].to_vec());
                     }
                 }
-                Message::Text(text) => {
-                    let msg: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-                    if let Some(id) = msg["open"].as_str().and_then(device_id) {
-                        let (tx, inbound) = mpsc::unbounded_channel();
-                        devices.insert(id, tx);
-                        tauri::async_runtime::spawn(session::run(app.clone(), Device { id, inbound, link: out.clone() }));
-                    } else if let Some(id) = msg["closed"].as_str().and_then(device_id) {
-                        devices.remove(&id);
-                    }
-                }
-                Message::Close(frame) => return Err(frame.map(|f| f.reason.to_string()).unwrap_or_else(|| "The relay closed the connection.".into())),
+                Message::Text(text) => device_came_or_went(app, &text, &mut devices, &out),
+                Message::Close(frame) => return Err(close_reason(frame)),
                 _ => {}
             },
-            Some(sent) = outbox.recv() => {
-                let msg = match sent {
-                    Out::Frame(id, bytes) => Message::Binary([&id[..], &bytes].concat().into()),
-                    Out::Close(id) => {
-                        devices.remove(&id);
-                        Message::Text(serde_json::json!({ "close": hex(&id) }).to_string().into())
-                    }
-                };
-                sink.send(msg).await.map_err(|e| e.to_string())?;
-            }
+            Some(sent) = outbox.recv() => sink.send(outgoing(sent, &mut devices)).await.map_err(|e| e.to_string())?,
             _ = ping.tick() => sink.send(Message::Ping(Default::default())).await.map_err(|e| e.to_string())?,
         }
     }
 }
 
+/// Proves to the relay that this Mac holds the room's key, by signing its challenge.
+async fn claim<K, S>(keys: &Keys, sink: &mut K, stream: &mut S) -> Result<(), String>
+where
+    K: futures_util::Sink<Message, Error = WsError> + Unpin,
+    S: futures_util::Stream<Item = Result<Message, WsError>> + Unpin,
+{
+    let challenge = expect(stream, "challenge").await?;
+    let challenge = challenge.as_str().ok_or("The relay sent no challenge.")?;
+    let signature = keys.sign(&format!("harness-relay-claim:{}:{challenge}", keys.room))?;
+    let claim = serde_json::json!({ "signature": signature }).to_string();
+    sink.send(Message::Text(claim.into())).await.map_err(|e| e.to_string())?;
+    expect(stream, "claimed").await.map(drop)
+}
+
+/// The relay's `{"open"}` starts a session for a device that joined the room; `{"closed"}` forgets one that left.
+fn device_came_or_went(app: &AppHandle, text: &str, devices: &mut Devices, out: &mpsc::Sender<Out>) {
+    let msg: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    if let Some(id) = msg["open"].as_str().and_then(device_id) {
+        let (tx, inbound) = mpsc::unbounded_channel();
+        devices.insert(id, tx);
+        tauri::async_runtime::spawn(session::run(app.clone(), Device { id, inbound, link: out.clone() }));
+    } else if let Some(id) = msg["closed"].as_str().and_then(device_id) {
+        devices.remove(&id);
+    }
+}
+
+/// What a session's frame or close becomes on the relay socket.
+fn outgoing(sent: Out, devices: &mut Devices) -> Message {
+    match sent {
+        Out::Frame(id, bytes) => Message::Binary([&id[..], &bytes].concat().into()),
+        Out::Close(id) => {
+            devices.remove(&id);
+            Message::Text(serde_json::json!({ "close": hex(&id) }).to_string().into())
+        }
+    }
+}
+
+fn close_reason(frame: Option<CloseFrame>) -> String {
+    frame.map(|f| f.reason.to_string()).unwrap_or_else(|| RELAY_CLOSED.into())
+}
+
 /// Waits for the relay's text message with `field`, and gives its value.
 async fn expect<S>(stream: &mut S, field: &str) -> Result<serde_json::Value, String>
 where
-    S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+    S: futures_util::Stream<Item = Result<Message, WsError>> + Unpin,
 {
     loop {
-        match stream.next().await.ok_or("The relay closed the connection.")?.map_err(|e| e.to_string())? {
+        match stream.next().await.ok_or(RELAY_CLOSED)?.map_err(|e| e.to_string())? {
             Message::Text(text) => {
                 let mut msg: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
                 if let Some(value) = msg.get_mut(field) {
                     return Ok(value.take());
                 }
             }
-            Message::Close(frame) => return Err(frame.map(|f| f.reason.to_string()).unwrap_or_else(|| "The relay closed the connection.".into())),
+            Message::Close(frame) => return Err(close_reason(frame)),
             _ => {}
         }
     }
