@@ -1,7 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "./transport";
-import { copyText } from "./clipboard";
-import { CopyIcon } from "./CopyIcon";
 import { usePoll } from "./util";
 import { highlight, lowlight, Markdown } from "./markdown";
 import { RequestDialog } from "./diff";
@@ -226,25 +224,6 @@ function FileText({ text, path }: { text: string; path: string }) {
   return <pre className="file-text">{body}</pre>;
 }
 
-// Copies the file's text; the icon turns to a tick for a second.
-function CopyFileButton({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      className="copy-file"
-      aria-label={done ? "Copied" : "Copy"}
-      title={done ? "Copied" : "Copy"}
-      onClick={async (ev) => {
-        if (!(await copyText(text, ev.currentTarget.parentElement!))) return;
-        setDone(true);
-        setTimeout(() => setDone(false), 1000);
-      }}
-    >
-      <CopyIcon done={done} />
-    </button>
-  );
-}
-
 export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: string; path: string; name: string; project: string; tree?: boolean; onSent: () => void }) {
   const [file] = usePoll<{ text: string; truncated: boolean }>(tree ? "read_file" : "read_markdown", cwd, true, 2000, undefined, path, 0, project);
   useShowPane({ kind: "file", key: tree ? `tree\n${project}\n${path}` : `md\n${cwd}\n${path}`, name, pane: null });
@@ -261,7 +240,6 @@ export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: stri
         <h2>{name}</h2>
         <div className="actions">
           <FileGitHubButton project={project} path={path} />
-          <CopyFileButton text={file.text} />
           <button ref={button} className="primary" onClick={() => setAsking(true)}>
             Request changes
           </button>
