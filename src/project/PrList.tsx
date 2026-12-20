@@ -73,7 +73,7 @@ export function PrList({ rows, arranged, grouping, pre, isOpen, relevant, rowKey
           onOpenAgent={(item) => onWorker?.(item)}
           remove={removable && <RemoveButton label={`Close #${p.number}`} />}
         >
-          <PrMark p={p} agents={workOn(workers, p.headRefName)} gap={arranged.markGap} />
+          <PrMark p={p} agents={workOn(workers, p.headRefName)} />
           <span className="label">{`${grouping === "branch" ? pre(p.cwd) : ""}#${p.number} ${p.headRefName}`}</span>
           <PrBadges p={p} workers={workers} verdicts={verdicts} commented={isCommentedOn(commented, p)} />
         </PrRow>,

@@ -1,4 +1,4 @@
-import { ChecksMark, MergedMark } from "../diff";
+import { BlockedMergeMark, ConflictMark, FailedChecksMark, MergedMark, OpenPrMark } from "../diff";
 import { type FolderPr } from "./folderPr";
 import { type AgentWork } from "./types";
 
@@ -17,10 +17,17 @@ export function prStatus(p: FolderPr, agents: AgentWork[]): PrStatus | null {
   return p.checks.state === "pending" ? { text: "Running checks" } : null;
 }
 
-// The mark before a pull request: merged, an agent waiting on it, or its checks.
-export function PrMark({ p, agents, gap }: { p: FolderPr; agents: AgentWork[]; gap: boolean }) {
+// The marks before a pull request: merged, or the open icon followed by what is wrong with it or an agent waiting on it.
+export function PrMark({ p, agents }: { p: FolderPr; agents: AgentWork[] }) {
   if (p.state === "MERGED") return <MergedMark />;
-  if (agents.length === 0 || p.checks.state === "pending" || agents.some((w) => w.working))
-    return <ChecksMark checks={p.checks} conflict={p.mergeable === "CONFLICTING"} gap={gap} locked={p.mergeStateStatus === "BLOCKED"} />;
-  return <span className="hourglass" role="img" aria-label="Waiting" title="Waiting">⏳</span>;
+  const waiting = agents.length > 0 && p.checks.state !== "pending" && !agents.some((w) => w.working);
+  return (
+    <>
+      <OpenPrMark />
+      {p.mergeable === "CONFLICTING" && <ConflictMark checks={p.checks} />}
+      {p.checks.state === "failed" && p.mergeable !== "CONFLICTING" && <FailedChecksMark failing={p.checks.failing} />}
+      {p.checks.state === "passed" && p.mergeStateStatus === "BLOCKED" && <BlockedMergeMark />}
+      {waiting && <span className="hourglass" role="img" aria-label="Waiting" title="Waiting">⏳</span>}
+    </>
+  );
 }
