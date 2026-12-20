@@ -489,4 +489,11 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // and a finding the queue item made from it with its Create ticket button. NULL for every run and finding before.
     "ALTER TABLE timer_runs ADD COLUMN answer TEXT;
     ALTER TABLE timer_findings ADD COLUMN ticket INTEGER;",
+    // The feature requester also takes bug reports, so its persona `feature-requester` is now `issue-reporter` and
+    // the conversations it holds have role `issue-report`, not `feature-request` (db/hidden_projects.rs). The user's
+    // personas (`persona_store`) and the plugins each persona may load (`plugin_access`) name it as a JSON string.
+    "UPDATE queue_items SET persona = 'issue-reporter' WHERE persona = 'feature-requester';
+    UPDATE queue_items SET role = 'issue-report' WHERE role = 'feature-request';
+    UPDATE settings SET value = replace(value, '\"feature-requester\"', '\"issue-reporter\"')
+        WHERE key IN ('persona_store', 'plugin_access');",
 ];

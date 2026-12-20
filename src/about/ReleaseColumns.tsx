@@ -20,7 +20,7 @@ export function ReleaseColumns({ notes }: { notes: ReleaseNotes[] }) {
           <section key={n.version} className="release-row" aria-label={`Version ${label}`}>
             <div className="release-versions">
               <span>{releaseLink(newest, label)}</span>
-              {n.items.some(isBreaking) && (
+              {n.items.some((i) => isBreaking(i.text)) && (
                 <a href={`${REPO}/releases/tag/v${newest}`} onClick={openLink}>
                   Breaking changes
                 </a>

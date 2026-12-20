@@ -8,10 +8,10 @@ pub(super) const CONVERSATION_PERSONA: &str = "chat";
 /// Conversations still in their first seconds, which `step` leaves alone while `watch_start` may move them to another model.
 pub(super) static STARTING_TALKS: LazyLock<Mutex<std::collections::HashSet<i64>>> = LazyLock::new(Mutex::default);
 
-/// The persona a conversation saved with persona `saved` runs as: the feature requester stays one, any other runs as
+/// The persona a conversation saved with persona `saved` runs as: the issue reporter stays one, any other runs as
 /// CONVERSATION_PERSONA.
 pub(super) fn conversation_persona(saved: Option<&str>) -> &'static str {
-    if saved == Some(personas::FEATURE_REQUESTER) { personas::FEATURE_REQUESTER } else { CONVERSATION_PERSONA }
+    if saved == Some(personas::ISSUE_REPORTER) { personas::ISSUE_REPORTER } else { CONVERSATION_PERSONA }
 }
 
 /// Starts a conversation in project `project` whose first message is `text` with `images`: a row in state `talking`

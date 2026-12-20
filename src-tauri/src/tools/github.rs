@@ -1,4 +1,4 @@
-//! The tools that use GitHub: cloning, creating a repository, and filing a feature request.
+//! The tools that use GitHub: cloning, creating a repository, and filing a bug report or feature request.
 
 use super::*;
 
@@ -28,27 +28,37 @@ pub(super) async fn create_repository(app: &AppHandle, args: &Value) -> Result<S
     add_to_project(app, &p, &path).await
 }
 
-/// The label every feature request carries, so a triage pass over FEATURE_REPO finds the new ones.
-pub(super) const FEATURE_LABEL: &str = "triage";
+/// The label every filed issue carries, so a triage pass over HARNESS_REPO finds the new ones.
+pub(super) const TRIAGE_LABEL: &str = "triage";
 
-/// Files the request in FEATURE_REPO with FEATURE_LABEL, making the label first when the repository lacks it.
-pub(super) async fn request_feature(app: &AppHandle, args: &Value) -> Result<String, String> {
+/// Files a bug report or feature request in HARNESS_REPO with TRIAGE_LABEL and its kind's label, making each label
+/// first when the repository lacks it.
+pub(super) async fn file_issue(app: &AppHandle, args: &Value) -> Result<String, String> {
+    let kind = kind_label(args)?;
     let title = format!("--title={}", text(args, "title", MAX_TITLE)?);
     let body = format!("--body={}", text(args, "body", MAX_TEXT)?);
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let url = blocking(move || {
-        label_ready(gh(&home, &["label", "create", FEATURE_LABEL, "--repo", FEATURE_REPO, "--description", "A feature request to triage."]))?;
-        gh(&home, &["issue", "create", "--repo", FEATURE_REPO, "--label", FEATURE_LABEL, &title, &body])
+        for label in [TRIAGE_LABEL, kind] {
+            label_ready(label, gh(&home, &["label", "create", label, "--repo", HARNESS_REPO, "--description", "Filed from Harness."]))?;
+        }
+        gh(&home, &["issue", "create", "--repo", HARNESS_REPO, "--label", TRIAGE_LABEL, "--label", kind, &title, &body])
     })
     .await?;
     Ok(format!("Filed {}", url.trim()))
 }
 
-/// Whether `gh label create`, run without `--force` so an existing label keeps its colour, left the label in place:
+/// The label of the `kind` argument, one of KINDS.
+pub(super) fn kind_label(args: &Value) -> Result<&'static str, String> {
+    let kind = args["kind"].as_str();
+    KINDS.iter().find(|k| Some(k.0) == kind).map(|k| k.1).ok_or_else(|| "kind must be bug or feature.".to_string())
+}
+
+/// Whether `gh label create`, run without `--force` so an existing label keeps its colour, left `label` in place:
 /// made, or there already.
-pub(super) fn label_ready(made: Result<String, String>) -> Result<(), String> {
+pub(super) fn label_ready(label: &str, made: Result<String, String>) -> Result<(), String> {
     match made {
-        Err(e) if !e.contains("already exists") => Err(format!("Could not make the {FEATURE_LABEL} label: {e}")),
+        Err(e) if !e.contains("already exists") => Err(format!("Could not make the {label} label: {e}")),
         _ => Ok(()),
     }
 }

@@ -139,8 +139,26 @@ fn a_config_names_its_route_and_token() {
 }
 
 #[test]
-fn the_triage_label_is_ready_when_made_or_already_there_and_any_other_failure_stops_the_request() {
-    assert_eq!(label_ready(Ok(String::new())), Ok(()));
-    assert_eq!(label_ready(Err("label with name \"triage\" already exists; use `--force` to update its color and description".into())), Ok(()));
-    assert_eq!(label_ready(Err("HTTP 403: Resource not accessible".into())), Err("Could not make the triage label: HTTP 403: Resource not accessible".into()));
+fn a_label_is_ready_when_made_or_already_there_and_any_other_failure_stops_the_filing() {
+    assert_eq!(label_ready("triage", Ok(String::new())), Ok(()));
+    assert_eq!(label_ready("triage", Err("label with name \"triage\" already exists; use `--force` to update its color and description".into())), Ok(()));
+    assert_eq!(label_ready("bug", Err("HTTP 403: Resource not accessible".into())), Err("Could not make the bug label: HTTP 403: Resource not accessible".into()));
+}
+
+#[test]
+fn an_issue_kind_sets_the_bug_or_feature_request_label_and_nothing_else_passes() {
+    assert_eq!(kind_label(&json!({ "kind": "bug" })), Ok("bug"));
+    assert_eq!(kind_label(&json!({ "kind": "feature" })), Ok("feature-request"));
+    for bad in [json!({}), json!({ "kind": "Bug" }), json!({ "kind": "feature-request" }), json!({ "kind": 1 })] {
+        assert_eq!(kind_label(&bad), Err("kind must be bug or feature.".into()), "{bad}");
+    }
+}
+
+#[test]
+fn the_file_issue_schema_lists_the_kinds_it_takes() {
+    let t = TOOLS.iter().find(|t| t.name == "file_issue").unwrap();
+    let s = schema(t);
+    assert_eq!(s["inputSchema"]["properties"]["kind"]["enum"], json!(["feature", "bug"]));
+    assert_eq!(s["inputSchema"]["required"], json!(["kind", "title", "body"]));
+    assert!(s["inputSchema"]["properties"]["title"].get("enum").is_none());
 }

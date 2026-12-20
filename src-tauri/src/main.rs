@@ -7,6 +7,7 @@ mod awake;
 mod chat;
 mod commands;
 mod context_map;
+mod dev_mode;
 mod dictation;
 mod files;
 mod guest;
@@ -160,7 +161,7 @@ fn main() {
             commands::settings::set_slack_voice,
             commands::slack::slack_threads,
             commands::system::list_system_runs,
-            commands::system::start_feature_request,
+            commands::system::start_issue_report,
             commands::timers::list_timers,
             commands::timers::add_timer,
             commands::timers::update_timer,
