@@ -22,7 +22,11 @@ export function TimerRuns({ project, timer, onChat, onRun }: TimerRunsProps) {
 
   useEffect(() => {
     let stopped = false;
-    const load = () => invoke<TimerRun[]>("timer_runs", { id: timer }).then((r) => !stopped && setRuns(r), (e) => !stopped && setRuns(String(e)));
+    const load = () =>
+      invoke<TimerRun[]>("timer_runs", { id: timer }).then(
+        (r) => !stopped && setRuns(r),
+        (e) => !stopped && setRuns(String(e)),
+      );
     load();
     const poll = setInterval(load, 15000);
     return () => {
@@ -37,28 +41,66 @@ export function TimerRuns({ project, timer, onChat, onRun }: TimerRunsProps) {
   return (
     <ol className="timer-runs">
       {runs.map((r) => (
-        <li key={r.id}>
-          <details>
-            <summary>
-              {needsAttention(r) && <span className="dot" aria-label="Needs attention" />}
-              <span className="muted">{shortTime(r.started)}</span> {r.answer === null ? <span className="muted">No answer yet.</span> : answerLine(r.answer)}
-            </summary>
-            {r.queue_item !== null && (
-              <button className="timer-run" onClick={() => onRun(r.queue_item!)}>
-                Open conversation
-              </button>
-            )}
-            {r.answer !== null && <Markdown text={r.answer} />}
-            {r.findings.length > 0 && (
-              <ol className="timer-findings">
-                {r.findings.map((f) => (
-                  <TimerFinding key={f.id} project={project} finding={f} onChat={onChat} onTicket={reload} />
-                ))}
-              </ol>
-            )}
-          </details>
-        </li>
+        <TimerRunRow
+          key={r.id}
+          run={r}
+          project={project}
+          onChat={onChat}
+          onRun={onRun}
+          onTicket={reload}
+        />
       ))}
     </ol>
+  );
+}
+
+type TimerRunRowProps = Omit<TimerRunsProps, "timer"> & {
+  run: TimerRun;
+  onTicket: () => void;
+};
+
+// One run, folded to its time, red dot and answer's first line.
+function TimerRunRow({
+  run: r,
+  project,
+  onChat,
+  onRun,
+  onTicket,
+}: TimerRunRowProps) {
+  return (
+    <li>
+      <details>
+        <summary>
+          {needsAttention(r) && (
+            <span className="dot" aria-label="Needs attention" />
+          )}
+          <span className="muted">{shortTime(r.started)}</span>{" "}
+          {r.answer === null ? (
+            <span className="muted">No answer yet.</span>
+          ) : (
+            answerLine(r.answer)
+          )}
+        </summary>
+        {r.queue_item !== null && (
+          <button className="timer-run" onClick={() => onRun(r.queue_item!)}>
+            Open conversation
+          </button>
+        )}
+        {r.answer !== null && <Markdown text={r.answer} />}
+        {r.findings.length > 0 && (
+          <ol className="timer-findings">
+            {r.findings.map((f) => (
+              <TimerFinding
+                key={f.id}
+                project={project}
+                finding={f}
+                onChat={onChat}
+                onTicket={onTicket}
+              />
+            ))}
+          </ol>
+        )}
+      </details>
+    </li>
   );
 }
