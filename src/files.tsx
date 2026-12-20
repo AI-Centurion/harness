@@ -226,6 +226,16 @@ function FileText({ text, path }: { text: string; path: string }) {
   return <pre className="file-text">{body}</pre>;
 }
 
+// A text file: Markdown rendered, anything else coloured as code, with a note when it was cut short.
+function FileContents({ file, path }: { file: { text: string; truncated: boolean }; path: string }) {
+  return (
+    <>
+      {/\.(md|markdown)$/i.test(path) ? <Markdown text={file.text} /> : <FileText text={file.text} path={path} />}
+      {file.truncated && <p className="muted">This file is longer than 256 KB; the rest is not shown.</p>}
+    </>
+  );
+}
+
 export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: string; path: string; name: string; project: string; tree?: boolean; onSent: () => void }) {
   // An image from a file tree is drawn, not polled as text.
   const image = !!tree && isImage(path);
@@ -250,16 +260,7 @@ export function FileView({ cwd, path, name, project, tree, onSent }: { cwd: stri
         </div>
       </header>
       <div className="log" tabIndex={0} aria-label={`Contents of ${name}`}>
-        {image ? (
-          <FileImage project={project} path={path} name={name} />
-        ) : (
-          file && (
-            <>
-              {/\.(md|markdown)$/i.test(path) ? <Markdown text={file.text} /> : <FileText text={file.text} path={path} />}
-              {file.truncated && <p className="muted">This file is longer than 256 KB; the rest is not shown.</p>}
-            </>
-          )
-        )}
+        {image ? <FileImage project={project} path={path} name={name} /> : file && <FileContents file={file} path={path} />}
       </div>
       {asking && (
         <RequestDialog
