@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { Markdown } from "../markdown";
 import { invoke } from "../transport";
 import { plainCron, shortTime, type Timer, timerName, timersChanged } from "./timers";
 import { TimerForm } from "./TimerForm";
-import { TimerFindings } from "./TimerFindings";
+import { TimerRuns } from "./TimerRuns";
 
 type TimerPaneProps = {
   project: string;
@@ -16,7 +17,8 @@ type TimerPaneProps = {
   onOpen: (id: number | null) => void;
 };
 
-// A timer: its prompt and cron string in plain words, its findings, and the buttons that edit, pause and delete it.
+// A timer: its cron string in plain words, its prompt folded under Details, its runs, and the buttons that edit,
+// pause and delete it.
 export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps) {
   const [timer, setTimer] = useState<Timer | string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -81,12 +83,14 @@ export function TimerPane({ project, id, onChat, onRun, onOpen }: TimerPaneProps
             <p className="muted">
               {timer.paused ? "Paused." : `Next run ${shortTime(timer.next_fire)}.`} Last run {shortTime(timer.last_fired)}.
             </p>
-            <h3>Prompt</h3>
-            <p className="timer-text">{timer.prompt}</p>
+            <details className="timer-details">
+              <summary>Details</summary>
+              <Markdown text={timer.prompt} />
+            </details>
           </>
         )}
-        <h3>Findings</h3>
-        <TimerFindings project={project} timer={timer.id} onChat={onChat} onRun={onRun} />
+        <h3>Runs</h3>
+        <TimerRuns project={project} timer={timer.id} onChat={onChat} onRun={onRun} />
       </div>
     </div>
   );
