@@ -52,3 +52,18 @@ fn a_write_does_not_wait_for_a_read_under_way_nor_a_read_for_a_write() {
 fn an_in_memory_database_opens_as_before() {
     assert_eq!(journal_mode(&open(":memory:").unwrap()), "memory");
 }
+
+#[test]
+fn a_database_another_connection_is_writing_keeps_its_mode_and_still_opens_later() {
+    let dir = folder("busy");
+    let path = dir.join("harness.db");
+    let writer = Connection::open(&path).unwrap();
+    writer.execute_batch("CREATE TABLE t (x); BEGIN EXCLUSIVE").unwrap();
+    let waiting = Connection::open(&path).unwrap();
+    waiting.busy_timeout(std::time::Duration::ZERO).unwrap();
+    write_ahead(&waiting);
+    writer.execute_batch("COMMIT").unwrap();
+    assert_eq!(journal_mode(&waiting), "delete");
+    assert_eq!(journal_mode(&open(&path).unwrap()), "wal");
+    std::fs::remove_dir_all(dir).unwrap();
+}
