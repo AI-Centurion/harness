@@ -11,6 +11,7 @@ mod builds;
 mod cloud_env;
 mod issue;
 pub(crate) use account::ACCOUNTS;
+use account::{gh_as, login};
 use builds::Record;
 pub(crate) use builds::stop_closed_builds;
 use cloud_env::*;
@@ -28,33 +29,44 @@ pub(super) async fn build_issue(app: &AppHandle, args: &Value) -> Result<String,
     let environment = args["environment"].as_str().unwrap_or_default().to_string();
     let label = backend(&environment)?.label();
     let account = args["account"].as_str().unwrap_or_default().to_string();
-    let app2 = app.clone();
-    let token = blocking(move || account::token_for(&app2, issue, &account)).await?;
-    let (home, app2, secret) = (crate::home(app)?, app.clone(), crate::remote::build_secret()?);
+    let (home, app, secret) = (crate::home(app)?, app.clone(), crate::remote::build_secret()?);
     let link = crate::remote::build_link(&secret)?;
-    let started = blocking(move || {
-        let found = Issue::read(&home, issue)?;
-        let token = token.as_deref();
-        let login = login(token)?;
-        let fork = format!("{login}/{}", git::repo_name(HARNESS_REPO)?);
-        gh_as(token, &["repo", "fork", HARNESS_REPO, "--clone=false"])?;
-        gh_as(token, &["repo", "sync", &fork, "--branch", "main"])?;
-        let branch = branch_name(&found, issue);
-        if !found.started_by(&login) {
-            gh_as(token, &["issue", "comment", &issue.to_string(), "--repo", HARNESS_REPO, &format!("--body={}", started_comment(&login))])?;
-        }
-        let db = app2.state::<Db>();
-        if let Some(old) = with_db(&db, |c| builds::find(c, issue))? {
-            with_db(&db, |c| builds::stop(c, &old))?;
-        }
-        let build = Build { issue, fork: &fork, branch: &branch, secret: &secret, token };
-        let name = backend(&environment)?.start(&app2, &build)?;
-        let record = Record { issue, backend: environment, env: name.clone(), fork: fork.clone(), branch: branch.clone(), token: token.map(Path::to_path_buf), pr: None };
-        with_db(&db, |c| builds::put(c, record))?;
+    let (branch, name) = blocking(move || {
+        // First, as stopping deletes the old build's token file, where a newly pasted token goes.
+        stop_build(&app, issue)?;
+        let token = account::token_for(&app, issue, &account)?;
+        let (fork, branch) = prepare_fork(&home, token.as_deref(), issue)?;
+        let build = Build { issue, fork: &fork, branch: &branch, secret: &secret, token: token.as_deref() };
+        let name = backend(&environment)?.start(&app, &build)?;
+        let record = Record { issue, backend: environment, env: name.clone(), fork, branch: branch.clone(), token, pr: None };
+        with_db(&app.state::<Db>(), |c| builds::put(c, record))?;
         Ok((branch, name))
     })
     .await?;
-    Ok(started_text(issue, label, &started.0, &started.1, &link))
+    Ok(started_text(issue, label, &branch, &name, &link))
+}
+
+/// Stops the build of `issue` under way, if there is one.
+fn stop_build(app: &AppHandle, issue: u64) -> Result<(), String> {
+    let db = app.state::<Db>();
+    match with_db(&db, |c| builds::find(c, issue))? {
+        Some(old) => with_db(&db, |c| builds::stop(c, &old)),
+        None => Ok(()),
+    }
+}
+
+/// As the account in `token`: forks HARNESS_REPO or reuses the fork, syncs its main, and says on `issue` that the
+/// account started it. Gives back the fork and the issue's branch.
+fn prepare_fork(home: &Path, token: Option<&Path>, issue: u64) -> Result<(String, String), String> {
+    let found = Issue::read(home, issue)?;
+    let login = login(token)?;
+    let fork = format!("{login}/{}", git::repo_name(HARNESS_REPO)?);
+    gh_as(token, &["repo", "fork", HARNESS_REPO, "--clone=false"])?;
+    gh_as(token, &["repo", "sync", &fork, "--branch", "main"])?;
+    if !found.started_by(&login) {
+        gh_as(token, &["issue", "comment", &issue.to_string(), "--repo", HARNESS_REPO, &format!("--body={}", started_comment(&login))])?;
+    }
+    Ok((fork, branch_name(&found, issue)))
 }
 
 /// What `build_issue` answers.
@@ -94,18 +106,6 @@ pub(super) async fn open_issue_pr(app: &AppHandle, args: &Value) -> Result<Strin
 /// The number at the end of a pull request's URL.
 fn pr_number(url: &str) -> Option<u64> {
     url.trim().rsplit('/').next()?.parse().ok()
-}
-
-/// Runs `gh` with `args`, as the account in the token file `token`, or as `gh`'s own sign-in.
-fn gh_as(token: Option<&Path>, args: &[&str]) -> Result<String, String> {
-    let mut command = harness_core::codespace::gh(token)?;
-    command.args(args);
-    harness_core::codespace::output(command, "")
-}
-
-/// The GitHub login the build runs as.
-fn login(token: Option<&Path>) -> Result<String, String> {
-    Ok(gh_as(token, &["api", "user", "--jq", ".login"])?.trim().to_string())
 }
 
 /// The `issue` argument as a number.

@@ -1,6 +1,6 @@
 //! Another GitHub account for one build: its token comes through the secrets paste box (secrets.rs), never through
 //! the chat, and is kept in a file of its own, readable only by the user, until the build stops (builds.rs `stop`).
-//! It reaches `gh` only as `GH_TOKEN` in the environment (harness_core::codespace::gh), never as an argument.
+//! It reaches `gh` only as `GH_TOKEN` in the environment (`gh_as`), never as an argument.
 
 use std::os::unix::fs::OpenOptionsExt;
 
@@ -43,4 +43,16 @@ pub(super) fn keep(dir: &Path, issue: u64, pasted: &Path) -> Result<PathBuf, Str
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).map_err(|e| format!("Could not save the token: {}", e.kind()))?;
     file.write_all(token.as_bytes()).map_err(|e| format!("Could not save the token: {}", e.kind()))?;
     Ok(path)
+}
+
+/// Runs `gh` with `args`, as the account in the token file `token`, or as `gh`'s own sign-in.
+pub(super) fn gh_as(token: Option<&Path>, args: &[&str]) -> Result<String, String> {
+    let mut command = harness_core::codespace::gh(token)?;
+    command.args(args);
+    harness_core::codespace::output(command, "")
+}
+
+/// The GitHub login the build runs as.
+pub(super) fn login(token: Option<&Path>) -> Result<String, String> {
+    Ok(gh_as(token, &["api", "user", "--jq", ".login"])?.trim().to_string())
 }
