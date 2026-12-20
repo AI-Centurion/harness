@@ -133,6 +133,14 @@ pub(crate) async fn read_file(db: State<'_, Db>, id: String, path: String) -> Re
     tauri::async_runtime::spawn_blocking(move || files::read_inside(Path::new(&path), &with_worktrees(contexts))).await.map_err(|e| e.to_string())?
 }
 
+/// An image file picked in a file tree in the left-hand navigation, as a `data:` URL, if it is inside one of the
+/// project's folders or their working trees.
+#[tauri::command]
+pub(crate) async fn read_file_image(db: State<'_, Db>, id: String, path: String) -> Result<String, String> {
+    let contexts = project_contexts(&db, &id)?;
+    tauri::async_runtime::spawn_blocking(move || files::read_image_inside(Path::new(&path), &with_worktrees(contexts))).await.map_err(|e| e.to_string())?
+}
+
 /// The GitHub page of a file the file viewer shows, if it is inside one of the project's folders or their working trees
 /// and its repository's `origin` is on GitHub; None otherwise.
 #[tauri::command]

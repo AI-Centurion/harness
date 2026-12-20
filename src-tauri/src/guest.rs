@@ -105,6 +105,7 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("pr_verdicts", Refuse),
     ("read_claude_image", Refuse),
     ("read_file", Refuse),
+    ("read_file_image", Refuse),
     ("file_github_url", Refuse),
     ("read_markdown", Refuse),
     ("release_history", Refuse),

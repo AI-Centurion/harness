@@ -61,6 +61,8 @@ fn branch_file_diff_draws_one_file_since_the_branch_left_its_base() {
     let tip = git(&dir, &["rev-parse", "b"]);
     let diff = branch_file_diff(&dir, "b", "b.txt", None).unwrap();
     assert_eq!(diff["base"], "main");
+    assert_eq!(diff["baseCommit"], git(&dir, &["merge-base", "main", "b"]).as_str());
+    assert_ne!(diff["baseCommit"], git(&dir, &["rev-parse", "main"]).as_str());
     assert_eq!(diff["head"], tip.as_str());
     assert_eq!(diff["file"]["status"], "added");
     assert_eq!(diff["file"]["lines"][1], serde_json::json!({ "kind": "add", "text": "+b", "new": 1 }));

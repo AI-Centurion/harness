@@ -32,6 +32,6 @@ fn pull_request_files_refuse_bad_paths_and_types_before_gh_runs() {
     let cwd = Path::new("/nonexistent-harness-test");
     assert_eq!(pull_request_text(cwd, "main", "../secret").unwrap_err(), "Not a file in this repository.");
     assert_eq!(pull_request_text(cwd, "a..b/..", "README.md").unwrap_err(), "Not a file in this repository.");
-    assert_eq!(pull_request_file_image(cwd, "main", "logo.svg").unwrap_err(), "Only PNG, JPEG, GIF and WebP files are shown.");
+    assert_eq!(pull_request_file_image(cwd, "main", "logo.bmp").unwrap_err(), "Only PNG, JPEG, GIF, WebP and SVG files are shown.");
     assert_eq!(pull_request_file_image(cwd, "main", "/abs/logo.png").unwrap_err(), "Not a file in this repository.");
 }

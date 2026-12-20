@@ -4,8 +4,18 @@ import { type FileSource, isImage } from "./files";
 import { CappedChanges } from "./CappedChanges";
 import { ImageChanges } from "./ImageChanges";
 
+// An image shows before and after; one stored as text (an SVG, or a Git LFS pointer) also shows its text changes.
 export function FileChanges({ f, source }: { f: DiffFile; source: FileSource }) {
-  if (f.binary && isImage(f.path)) return <ImageChanges f={f} source={source} />;
+  if (!isImage(f.path)) return <TextChanges f={f} source={source} />;
+  return (
+    <>
+      <ImageChanges f={f} source={source} />
+      {!f.binary && f.lines.length > 0 && <TextChanges f={f} source={source} />}
+    </>
+  );
+}
+
+function TextChanges({ f, source }: { f: DiffFile; source: FileSource }) {
   if (f.binary) return <p className="muted diff-note">Binary file, not shown.</p>;
   if (f.lines.length === 0 && f.left === 0) return <p className="muted diff-note">No changes to the text.</p>;
   // Keyed on the head commit, so a push drops lines loaded from the commit before.
