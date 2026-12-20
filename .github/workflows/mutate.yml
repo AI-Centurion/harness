@@ -50,7 +50,7 @@ jobs:
   mutate:
     name: Mutate ${{ inputs.files }}
     # Never in a fork, where a contributor's manual run would spend their own minutes on a copy.
-    if: github.repository == 'codeallthethingz/harness-harness'
+    if: github.repository == 'AI-Centurion/harness'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:

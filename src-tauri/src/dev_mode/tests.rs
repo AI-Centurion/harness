@@ -33,5 +33,5 @@ fn the_proposal_names_the_branch_to_build_on_and_the_issue() {
     let text = proposal(12, "Add a thing", "Details", "feature/12-add-a-thing");
     assert!(text.starts_with("Add a thing\n\nDetails\n\n"), "{text}");
     assert!(text.contains("into `feature/12-add-a-thing`"), "{text}");
-    assert!(text.contains("issue #12 of codeallthethingz/harness-harness"), "{text}");
+    assert!(text.contains("issue #12 of AI-Centurion/harness"), "{text}");
 }

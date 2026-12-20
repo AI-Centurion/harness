@@ -27,7 +27,7 @@ jobs:
     # A push whose commit is already released skips every step after Version and ends in seconds.
     name: Build .dmg
     # Never in a fork: a contributor syncing their fork's main must not build or publish a release there.
-    if: github.repository == 'codeallthethingz/harness-harness'
+    if: github.repository == 'AI-Centurion/harness'
     # macos-26 is an Apple Silicon (arm64) image; named instead of macos-latest so the image only changes when we change it.
     # Its Xcode has the macOS 26 SDK, which dictation (src-tauri/swift/Dictation.swift) needs to compile.
     runs-on: macos-26

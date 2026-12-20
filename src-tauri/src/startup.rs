@@ -99,11 +99,12 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     if let (Ok(dir), Ok(s)) = (data_dir(app.handle()), personas::sync(&conn)) {
         let _ = std::fs::write(dir.join(AGENTS_FILE), personas::agents_json(&s.personas));
     }
-    // Best effort too. The conversation about a new default opens in the harness-harness project, else the first.
+    // Best effort too. The conversation about a new default opens in the project that holds Harness's own checkout
+    // (a folder named harness, or harness-harness from before the repository was renamed), else the first.
     let projects = db::visible_projects(&conn, false).unwrap_or_default();
     let talk_in = projects
         .iter()
-        .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness-harness")))
+        .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness" || n == "harness-harness")))
         .or(projects.first())
         .map(|p| p.id.clone());
     let rules_talk = rules::sync(&conn, dir, talk_in.is_some()).unwrap_or_else(|e| {

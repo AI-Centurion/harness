@@ -46,6 +46,14 @@ pub(super) async fn build_issue(app: &AppHandle, args: &Value) -> Result<String,
     Ok(started_text(issue, label, &branch, &name, &link))
 }
 
+/// `login`'s fork of HARNESS_REPO, as owner/name. Asked of GitHub, not built from HARNESS_REPO's name: a fork made
+/// before the repository was renamed, or renamed by its owner, keeps its own name.
+fn fork_of(token: Option<&Path>, login: &str) -> Result<String, String> {
+    let jq = format!(".[] | select(.owner.login == \"{login}\") | .full_name");
+    let forks = gh_as(token, &["api", "--paginate", &format!("repos/{HARNESS_REPO}/forks"), "--jq", &jq])?;
+    forks.lines().next().map(str::to_string).ok_or_else(|| format!("GitHub lists no fork of {HARNESS_REPO} owned by {login}."))
+}
+
 /// Stops the build of `issue` under way, if there is one.
 fn stop_build(app: &AppHandle, issue: u64) -> Result<(), String> {
     let db = app.state::<Db>();
@@ -60,8 +68,8 @@ fn stop_build(app: &AppHandle, issue: u64) -> Result<(), String> {
 fn prepare_fork(home: &Path, token: Option<&Path>, issue: u64) -> Result<(String, String), String> {
     let found = Issue::read(home, issue)?;
     let login = login(token)?;
-    let fork = format!("{login}/{}", git::repo_name(HARNESS_REPO)?);
     gh_as(token, &["repo", "fork", HARNESS_REPO, "--clone=false"])?;
+    let fork = fork_of(token, &login)?;
     gh_as(token, &["repo", "sync", &fork, "--branch", "main"])?;
     if !found.started_by(&login) {
         gh_as(token, &["issue", "comment", &issue.to_string(), "--repo", HARNESS_REPO, &format!("--body={}", started_comment(&login))])?;

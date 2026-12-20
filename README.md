@@ -57,7 +57,7 @@ Releases are built for Macs with Apple Silicon. On an Intel Mac or on Linux, bui
 (below). Harness does not run on Windows.
 
 1. Download `Harness_<version>_aarch64.dmg` from the
-   [latest release](https://github.com/codeallthethingz/harness-harness/releases/latest).
+   [latest release](https://github.com/AI-Centurion/harness/releases/latest).
 2. Open the `.dmg` and drag Harness to Applications.
 3. In Terminal, run `xattr -cr /Applications/Harness.app`. The app is not signed with an Apple
    developer certificate, so macOS blocks it after download until you do this.
@@ -161,7 +161,7 @@ Every push to `main` publishes a release. GitHub Actions picks the next version 
 titles since the latest tag (a `feat` gives a minor bump, anything else a patch; a breaking change
 gives a minor bump below 1.0.0 and stops the run at 1.0.0 or above), builds
 `Harness_<version>_aarch64.dmg` (Apple Silicon only), tags the commit and attaches the `.dmg` to a
-new release on this repository's [Releases page](https://github.com/codeallthethingz/harness-harness/releases).
+new release on this repository's [Releases page](https://github.com/AI-Centurion/harness/releases).
 
 To publish a chosen version by hand, for example 1.0.0, from an up-to-date `main`:
 

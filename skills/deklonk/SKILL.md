@@ -167,7 +167,7 @@ the first run only: it tests again every mutant earlier runs already killed. Wit
 
 One worker, not the default of one per core: each worker builds the project in its own
 directory, so one per core ran out of memory
-([#493](https://github.com/codeallthethingz/harness-harness/pull/493)), and on a Rust
+([#493](https://github.com/AI-Centurion/harness/pull/493)), and on a Rust
 crate two workers took twice as long as one. This applies to local runs only.
 
 Afterwards `git status` shows no modified production file.
