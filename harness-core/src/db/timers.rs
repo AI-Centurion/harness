@@ -4,7 +4,7 @@
 use super::*;
 
 /// One timer. `next_fire` is when it fires next from now; None while paused.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Timer {
     pub id: i64,
     pub project: String,
@@ -114,8 +114,8 @@ pub fn add_timer_finding(conn: &Connection, run: i64, text: &str) -> Result<i64,
 }
 
 /// Each finding with its run, and its timer's project last.
-const FINDING_QUERY: &str = "SELECT f.id, f.run, f.text, f.created, r.started, r.queue_item, t.project
-    FROM timer_findings f JOIN timer_runs r ON r.id = f.run JOIN timers t ON t.id = r.timer";
+const FINDING_QUERY: &str = "SELECT f.id, f.run, f.text, f.created, r.started, r.queue_item
+    FROM timer_findings f JOIN timer_runs r ON r.id = f.run";
 
 fn to_finding(r: &Row) -> rusqlite::Result<TimerFinding> {
     Ok(TimerFinding { id: r.get(0)?, run: r.get(1)?, text: r.get(2)?, created: r.get(3)?, run_started: r.get(4)?, queue_item: r.get(5)? })
@@ -126,12 +126,4 @@ pub fn timer_findings(conn: &Connection, timer: i64) -> Result<Vec<TimerFinding>
     let mut stmt = conn.prepare(&format!("{FINDING_QUERY} WHERE r.timer = ?1 ORDER BY f.id DESC")).map_err(err)?;
     let rows = stmt.query_map([timer], to_finding).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
-}
-
-/// Finding `id` and the project of its timer; an error when there is none.
-pub fn timer_finding(conn: &Connection, id: i64) -> Result<(TimerFinding, String), String> {
-    conn.query_row(&format!("{FINDING_QUERY} WHERE f.id = ?1"), [id], |r| Ok((to_finding(r)?, r.get(6)?)))
-        .optional()
-        .map_err(err)?
-        .ok_or_else(|| format!("There is no finding {id}."))
 }

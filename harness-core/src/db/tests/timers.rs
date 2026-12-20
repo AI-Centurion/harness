@@ -49,17 +49,17 @@ fn a_runs_findings_are_listed_newest_first_with_the_run_and_its_conversation() {
     let found = timer_findings(&conn, t.id).unwrap();
     assert_eq!(found.iter().map(|f| f.id).collect::<Vec<_>>(), [second, first]);
     assert_eq!((found[0].text.as_str(), found[0].run, found[0].queue_item), ("500s from /login", run, Some(42)));
-    let (finding, project) = timer_finding(&conn, first).unwrap();
-    assert_eq!((finding.text.as_str(), project), ("Disk is 95% full.", t.project));
+    assert_eq!(found[1].text, "Disk is 95% full.");
 }
 
 #[test]
 fn removing_a_timer_removes_its_runs_and_findings() {
     let (conn, t) = with_timer();
     let run = record_timer_run(&conn, t.id).unwrap();
-    let finding = add_timer_finding(&conn, run, "x").unwrap();
+    add_timer_finding(&conn, run, "x").unwrap();
     remove_timer(&conn, t.id).unwrap();
     assert_eq!(timer(&conn, t.id).unwrap_err(), format!("There is no timer {}.", t.id));
-    assert!(timer_finding(&conn, finding).is_err());
+    let left: i64 = conn.query_row("SELECT (SELECT COUNT(*) FROM timer_runs) + (SELECT COUNT(*) FROM timer_findings)", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0);
     assert_eq!(remove_timer(&conn, t.id).unwrap_err(), format!("There is no timer {}.", t.id));
 }
