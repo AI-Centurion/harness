@@ -1,11 +1,13 @@
-//! Development mode: the app a contributor runs from their fork's clone while they build an issue they filed
-//! (tools/contribute.rs starts it). Built with `HARNESS_DEV` set to the issue's number, it has a data folder, and so a
-//! database, of its own (harness_core::identifier). At each start it makes sure the clone at `HARNESS_DEV_REPO` is a
-//! production project with the issue proposed in its queue, for the contributor to accept.
+//! Development mode: the app a contributor runs from a clone of Harness, either to build an issue they filed
+//! (tools/contribute.rs starts it) or in a codespace opened from the README (scripts/codespace.sh). Built with
+//! `HARNESS_DEV` set, it has a data folder, and so a database, of its own (harness_core::identifier). At each start it
+//! makes sure the clone at `HARNESS_DEV_REPO` is a production project; started with `HARNESS_DEV` set to an issue's
+//! number, the project is named for the issue and has it proposed in its queue, for the contributor to accept.
 //!
 //! A copy built in a cloud environment also starts headless (`HARNESS_HEADLESS=1`): its window stays hidden, as the
-//! environment has no screen (scripts/cloud-build.sh runs it under Xvfb), and the contributor uses it through the build
-//! link the secret in the file at `HARNESS_DEV_LINK` gives (remote/build_link.rs).
+//! environment has no screen (it runs under Xvfb), and the contributor uses it through the build link the secret in
+//! the file at `HARNESS_DEV_LINK` gives (remote/build_link.rs). The copy writes that link to the file `url` beside
+//! the secret, for a codespace to show.
 
 use std::path::Path;
 
@@ -29,32 +31,47 @@ pub(crate) fn headless() -> bool {
     cfg!(debug_assertions) && std::env::var(HEADLESS_VAR).is_ok_and(|v| v == "1")
 }
 
-/// In a debug build started in development mode, adds the clone's project and its proposed item when they are
-/// missing, and sets up the build link when started with one.
+/// In a debug build started in development mode, sets up the build link when started with one, and adds the
+/// clone's project, with the issue proposed when started for one, when it is missing.
 pub(crate) fn seed(conn: &Connection) -> Result<(), String> {
-    let (Ok(issue), Ok(repo)) = (std::env::var(ISSUE_VAR), std::env::var(REPO_VAR)) else { return Ok(()) };
     if !cfg!(debug_assertions) {
         return Ok(());
     }
     if let Ok(file) = std::env::var(LINK_VAR) {
-        let secret = std::fs::read_to_string(&file).map_err(|e| format!("Could not read the build link's secret: {}", e.kind()))?;
-        crate::remote::seed_build_link(conn, secret.trim())?;
+        seed_link(conn, Path::new(&file))?;
     }
+    let Ok(repo) = std::env::var(REPO_VAR) else { return Ok(()) };
+    let Ok(issue) = std::env::var(ISSUE_VAR) else { return ensure_project(conn, &repo, "Harness", || Ok(None)) };
     let issue: u64 = issue.trim().parse().map_err(|_| format!("{ISSUE_VAR} must be an issue number, not {issue}."))?;
-    ensure_project(conn, &repo, issue, || issue_text(issue, Path::new(&repo)))
+    ensure_project(conn, &repo, &format!("Harness #{issue}"), || issue_text(issue, Path::new(&repo)).map(Some))
 }
 
-/// Makes a production project for the clone `repo`, named for the issue, with `text` proposed in its queue; nothing
-/// when a project already has the clone, so an item the contributor changed or removed stays so.
-pub(crate) fn ensure_project(conn: &Connection, repo: &str, issue: u64, text: impl FnOnce() -> Result<String, String>) -> Result<(), String> {
+/// Makes this copy's keys the ones the secret in `file` gives, and writes the link they open to `url` beside it.
+fn seed_link(conn: &Connection, file: &Path) -> Result<(), String> {
+    let secret = std::fs::read_to_string(file).map_err(|e| format!("Could not read the build link's secret: {}", e.kind()))?;
+    crate::remote::seed_build_link(conn, secret.trim())?;
+    let link = crate::remote::build_link(secret.trim())?;
+    std::fs::write(file.with_file_name("url"), link).map_err(|e| format!("Could not write the build link: {}", e.kind()))
+}
+
+/// Makes a production project called `name` for the clone `repo`, with the text `proposal` gives, if any, proposed in
+/// its queue; nothing when a project already has the clone, so an item the contributor changed or removed stays so.
+pub(crate) fn ensure_project(
+    conn: &Connection,
+    repo: &str,
+    name: &str,
+    proposal: impl FnOnce() -> Result<Option<String>, String>,
+) -> Result<(), String> {
     if !db::projects_with_context(conn, repo)?.is_empty() {
         return Ok(());
     }
-    let text = text()?;
-    let project = db::create_project(conn, &format!("Harness #{issue}"))?;
+    let text = proposal()?;
+    let project = db::create_project(conn, name)?;
     db::add_project_context(conn, &project.id, repo)?;
     db::set_setting(conn, &db::production_key(&project.id), "1")?;
-    db::add_proposed_queue_item(conn, &project.id, &text)?;
+    if let Some(text) = text {
+        db::add_proposed_queue_item(conn, &project.id, &text)?;
+    }
     Ok(())
 }
 
