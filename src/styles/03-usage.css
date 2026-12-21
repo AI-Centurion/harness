@@ -35,7 +35,14 @@
   background: var(--accent);
 }
 
+.hands-on-charts {
+  display: flex;
+  gap: 6px;
+}
+
 .hands-on-bars {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 1px;
   height: 20px;
@@ -85,7 +92,7 @@
 }
 
 .hands-on-bars span {
-  width: 50%;
+  width: 100%;
   background: var(--accent);
 }
 
