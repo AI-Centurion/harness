@@ -34,7 +34,10 @@ export function TimersGroup({ project, open, rowKey, view, onView }: TimersGroup
         {timers.map((t) => (
           <li key={t.id} title={t.cron}>
             <FileButton
-              label={timerName(t)} nested={false} current={current === t.id} onOpen={() => onView({ session: rowKey, timer: t.id, label: timerName(t) })}
+              label={timerName(t)}
+              nested={false}
+              current={current === t.id}
+              onOpen={() => onView({ session: rowKey, timer: t.id, label: timerName(t) })}
               badge={<UnreadRuns n={t.unread} />}
             />
           </li>

@@ -18,6 +18,7 @@ pub struct Timer {
     pub unread: i64,
 }
 
+/// The columns `to_timer` reads, last the count of unread runs needing attention.
 fn timer_columns() -> String {
     format!("id, project, cron, prompt, paused, created, last_fired, ({})", super::timer_runs::unread_sql("timers.id"))
 }

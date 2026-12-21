@@ -109,7 +109,7 @@ test("a ticket that could not be added shows why and can be tried again", async 
 });
 
 test("a run whose finding became a ticket has a red dot; a run still going has no answer yet", async () => {
-  runs = [{ id: 3, started: "2026-12-01T11:00:00Z", queue_item: 41, answer: null, findings: [{ id: 6, run: 3, text: "Slow", created: "", ticket: 90 }] }];
+  runs = [{ id: 3, started: "2026-12-01T11:00:00Z", queue_item: 41, answer: null, findings: [{ id: 6, run: 3, text: "Slow", created: "", ticket: 90 }], seen: false }];
   backend();
   pane();
   await settle();
