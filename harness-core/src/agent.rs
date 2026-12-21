@@ -24,12 +24,14 @@ mod input;
 mod outbox;
 mod tail;
 mod requests;
+mod session;
 pub use start::*;
 pub use process::*;
 pub use input::*;
 pub use outbox::*;
 pub use tail::*;
 pub use requests::*;
+pub use session::{login_age, stranded};
 
 pub const PREFIX: &str = "json:";
 /// The flags that make `claude` talk stream-json on stdin and stdout and ask Harness for permissions.

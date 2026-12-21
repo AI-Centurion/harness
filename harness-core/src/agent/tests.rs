@@ -3,6 +3,7 @@ use super::*;
 mod outbox;
 mod tail;
 mod start;
+mod session;
 
 const INIT: &str = r#"{"type":"system","subtype":"init","session_id":"s1"}"#;
 const ASSISTANT: &str = r#"{"type":"assistant","message":{"id":"msg_1","role":"assistant","model":"claude-3","content":[{"type":"text","text":"Done."}]},"session_id":"s1"}"#;
