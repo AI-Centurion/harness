@@ -19,7 +19,7 @@ test("on the shared relay, setting up an own relay waits for the browser with a 
   const setStatus = vi.fn();
   render(<OwnRelaySetting status={status(null)} setStatus={setStatus} />);
   expect(screen.getByText(/pair your phones again/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Run the relay on my Cloudflare account" }));
+  fireEvent.click(screen.getByRole("button", { name: "Run the relay on my free Cloudflare account" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(vi.mocked(invoke).mock.calls).toEqual([["set_up_own_relay"], ["cancel_own_relay_sign_in"]]);
   await act(async () => finish(status("Will's Account")));
@@ -39,7 +39,7 @@ test("on an own relay, the account shows with the way back to the shared relay",
 test("a failed sign-in, or a failed update of the deployed relay, shows why", async () => {
   vi.mocked(invoke).mockRejectedValue("Cloudflare sign-in was cancelled.");
   const { rerender } = render(<OwnRelaySetting status={status(null)} setStatus={() => {}} />);
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run the relay on my Cloudflare account" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run the relay on my free Cloudflare account" })));
   expect(screen.getByText("Cloudflare sign-in was cancelled.")).toBeTruthy();
   rerender(<OwnRelaySetting status={status("Will's Account", "Your relay on Cloudflare could not be updated.")} setStatus={() => {}} />);
   expect(screen.getByText("Cloudflare sign-in was cancelled.")).toBeTruthy();
