@@ -7,7 +7,7 @@ import { poll } from "../transport";
 type AccountUsage = { account: string; windows: [[number, number] | null, [number, number] | null]; active: boolean };
 
 // "7pm", or "7:30pm" off the hour.
-const hourText = (d: Date) =>
+export const hourText = (d: Date) =>
   `${d.getHours() % 12 || 12}${d.getMinutes() ? `:${String(d.getMinutes()).padStart(2, "0")}` : ""}${d.getHours() < 12 ? "am" : "pm"}`;
 // "4th".
 const dayText = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
