@@ -17,6 +17,13 @@ pub(crate) fn list_devices(db: State<Db>) -> Result<Vec<shared::Device>, String>
     with_db(&db, shared::devices)
 }
 
+/// Each paired phone's bytes through the relay today, against the relay's daily quota.
+#[tauri::command(async)]
+pub(crate) fn phone_usage(app: AppHandle) -> Result<Vec<crate::remote::PhoneUsage>, String> {
+    let paired = with_db(&app.state::<Db>(), shared::devices)?;
+    Ok(crate::remote::phone_usage(&app, &paired))
+}
+
 /// Gives a device `full`, `read` or `refused` access. Every tunnel closes, so the device's next one has its new access.
 #[tauri::command(async)]
 pub(crate) fn decide_device(app: AppHandle, key: String, access: String) -> Result<(), String> {

@@ -10,7 +10,7 @@ import { backend, button, calls, dialog, stubDialogs } from "../sharing.helpers"
 stubDialogs();
 const request = (over: Partial<Device> = {}): Device => ({ key: "k-new", name: "Will's iPad", access: "asking", added_at: "2026-12-01T10:00:00Z", ...over });
 
-function deviceDialog(devices: Device[] = [request(), ...DEVICES, request({ key: "k-pc", name: "Office PC", access: "read" }), request({ key: "k-no", name: "Old phone", access: "refused" })]) {
+function deviceDialog(devices: Device[] = [request(), DEVICES[0], request({ key: "k-pc", name: "Office PC", access: "read" }), request({ key: "k-no", name: "Old phone", access: "refused" })]) {
   const onDone = vi.fn();
   const onClose = vi.fn();
   render(<NewDeviceDialog request={devices[0]} devices={devices} me={OWNER_ME} onDone={onDone} onClose={onClose} />);

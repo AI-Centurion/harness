@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote } from "../chat";
 import type { Invite } from "../sharing";
+import { phoneUsage } from "./phone";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, makeShared, sharedAnswers } from "./shared";
 
 const request = { key: "k-new", name: "Will's iPad", access: "asking" as const, added_at: "2026-12-01T10:00:00Z" };
@@ -11,7 +12,7 @@ test("a scenario's sharing starts as copies, so changing one leaves the fixtures
   s.devices.pop();
   s.chats[0].invited.pop();
   expect(PEOPLE[0].name).toBe("Daniel");
-  expect(DEVICES).toHaveLength(1);
+  expect(DEVICES).toHaveLength(2);
   expect(CHATS[0].invited).toHaveLength(2);
   expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: [], chats: [], sharing: true });
 });
@@ -34,13 +35,22 @@ test("invites are per chat, and taking one back leaves the other chats alone", (
 });
 
 test("answers to devices and their removal change the owner's devices", () => {
-  const s = makeShared(OWNER_ME, [], [...DEVICES, request, { ...request, key: "other" }]);
+  const s = makeShared(OWNER_ME, [], [DEVICES[0], request, { ...request, key: "other" }]);
   const answer = sharedAnswers(s);
   answer.decide_device({ key: "k-new", access: "read" });
   expect(s.devices.map((d) => d.access)).toEqual(["full", "read", "asking"]);
   answer.remove_device({ key: "k-wills-iphone" });
   answer.remove_device({ key: "other" });
   expect(answer.list_devices({})).toEqual([{ ...request, access: "read" }]);
+});
+
+test("each paired phone has relayed a share of the daily quota, and phones still asking have no line", () => {
+  const s = makeShared(OWNER_ME, [], [...DEVICES, request]);
+  const now = Date.UTC(2026, 11, 1, 19);
+  const usage = phoneUsage(s, now);
+  expect(usage.map((u) => [u.name, Math.round((u.bytes / u.quota) * 100)])).toEqual([["Will's iPhone", 62], ["Pixel 10", 8]]);
+  expect(usage[0].resetsAt).toBe(Date.UTC(2026, 11, 2) / 1000);
+  expect(phoneUsage(makeShared(OWNER_ME), now)).toEqual([]);
 });
 
 test("the owner lists every chat, a guest only theirs", () => {

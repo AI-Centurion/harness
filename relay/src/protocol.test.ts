@@ -1,16 +1,33 @@
 import { describe, expect, it } from "vitest";
+import { DAILY_BYTES, type Store } from "./daily";
 import { b64url, claimText, CLOSE, ID_BYTES, MAX_FRAME, Room, type Peer, type Role } from "./protocol";
 
 type Fake = Peer & { sent: (string | Uint8Array)[]; closedWith?: number };
 
-function fakeRoom(name: string) {
+// The Durable Object's storage, as a Map.
+function memoryStore(): Store & { map: Map<string, number> } {
+  const map = new Map<string, number>();
+  return {
+    map,
+    get: async (k) => map.get(k),
+    put: async (k, v) => void map.set(k, v),
+    list: async ({ prefix }) => new Map([...map].filter(([k]) => k.startsWith(prefix))),
+    delete: async (keys) => keys.forEach((k) => map.delete(k)),
+  };
+}
+
+// 2026-07-01 10:00 UTC.
+const START = Date.UTC(2026, 6, 1, 10);
+
+function fakeRoom(name: string, storage = memoryStore()) {
   const peers: Fake[] = [];
-  let now = 0;
+  let now = START;
   let counter = 0;
   const host = {
     peers: () => peers.filter((p) => p.closedWith === undefined),
     random: (n: number) => Uint8Array.from({ length: n }, () => ++counter),
     now: () => now,
+    storage,
   };
   const room = new Room(name, host);
   const join = () => {
@@ -31,7 +48,7 @@ function fakeRoom(name: string) {
     p.closedWith = 1000;
     room.closed(p);
   };
-  return { room, join, leave, tick: (ms: number) => (now += ms) };
+  return { room, join, leave, storage, tick: (ms: number) => (now += ms) };
 }
 
 async function macKey() {
@@ -42,9 +59,9 @@ async function macKey() {
   return { name, sign };
 }
 
-async function claimed() {
+async function claimed(storage = memoryStore()) {
   const key = await macKey();
-  const r = fakeRoom(key.name);
+  const r = fakeRoom(key.name, storage);
   const mac = r.join();
   r.room.macArrived(mac);
   const { challenge } = JSON.parse(mac.sent[0] as string);
@@ -161,5 +178,69 @@ describe("relay room", () => {
     r.room.deviceArrived(b);
     r.leave(again);
     expect(b.closedWith).toBe(CLOSE.macGone);
+  });
+});
+
+describe("daily quota per phone", () => {
+  const admit = (r: Awaited<ReturnType<typeof claimed>>, id: string, key: string) => r.room.message(r.mac, JSON.stringify({ phone: id, key }));
+  const usage = async (r: Awaited<ReturnType<typeof claimed>>) => {
+    await r.room.message(r.mac, JSON.stringify({ usage: true }));
+    return JSON.parse(r.mac.sent.at(-1) as string).usage;
+  };
+  const midnight = Date.UTC(2026, 6, 2) / 1000;
+
+  it("counts an admitted phone's bytes both ways and reports them with the quota and the next midnight UTC", async () => {
+    const r = await claimed();
+    const a = openDevice(r);
+    await r.room.message(a.device, new Uint8Array(5));
+    await admit(r, a.id, "pixel-key");
+    await r.room.message(a.device, new Uint8Array(7));
+    await r.room.message(r.mac, Uint8Array.from([...a.idBytes, 1, 2, 3]));
+    expect(await usage(r)).toEqual({
+      quota: DAILY_BYTES,
+      resetsAt: midnight,
+      devices: [{ device: "pixel-key", bytes: 10, quota: DAILY_BYTES, resetsAt: midnight }],
+    });
+  });
+
+  it("refuses a phone's frames once it goes over the quota, and turns it away when it comes back", async () => {
+    const storage = memoryStore();
+    const r = await claimed(storage);
+    const a = openDevice(r);
+    await admit(r, a.id, "pixel-key");
+    storage.map.set("bytes:2026-07-01:pixel-key", DAILY_BYTES - 4);
+    await r.room.message(a.device, new Uint8Array(4));
+    expect(a.device.closedWith).toBeUndefined();
+    const before = r.mac.sent.length;
+    await r.room.message(a.device, new Uint8Array(1));
+    expect(a.device.closedWith).toBe(CLOSE.overQuota);
+    expect(r.mac.sent.length).toBe(before);
+
+    const b = openDevice(r);
+    await admit(r, b.id, "pixel-key");
+    expect(b.device.closedWith).toBe(CLOSE.overQuota);
+  });
+
+  it("starts each phone's count again at midnight UTC, and the count outlives the room", async () => {
+    const storage = memoryStore();
+    const r = await claimed(storage);
+    const a = openDevice(r);
+    await admit(r, a.id, "pixel-key");
+    await r.room.message(a.device, new Uint8Array(9));
+    // The room wakes from hibernation: a new Room on the same storage.
+    const again = await claimed(storage);
+    expect((await usage(again)).devices).toEqual([{ device: "pixel-key", bytes: 9, quota: DAILY_BYTES, resetsAt: midnight }]);
+    again.tick(14 * 60 * 60 * 1000);
+    const next = await usage(again);
+    expect(next.devices).toEqual([]);
+    expect(next.resetsAt).toBe(midnight + 24 * 60 * 60);
+    expect([...storage.map.keys()]).toEqual([]);
+  });
+
+  it("does not count a device the Mac has not admitted", async () => {
+    const r = await claimed();
+    const a = openDevice(r);
+    await r.room.message(a.device, new Uint8Array(3));
+    expect((await usage(r)).devices).toEqual([]);
   });
 });

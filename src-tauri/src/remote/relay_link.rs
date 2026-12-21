@@ -50,7 +50,12 @@ pub(super) enum Out {
     Frame(DeviceId, Vec<u8>),
     /// Asks the relay to drop the device.
     Close(DeviceId),
+    /// Tells the relay the phone key the device got in by, so it counts the device's bytes against that phone.
+    Phone(DeviceId, String),
 }
+
+/// Asks the relay for its usage report (usage.rs).
+const ASK_USAGE: &str = r#"{"usage":true}"#;
 
 /// Keeps the link up while the switches say so, for as long as the app runs.
 pub fn watch(app: AppHandle) {
@@ -131,6 +136,7 @@ async fn link(app: &AppHandle, backoff: &mut Backoff) -> Result<(), String> {
     claim(&keys, &mut sink, &mut stream).await?;
     set_status(app, LinkStatus { state: LinkState::Connected, ..Default::default() });
     *backoff = Backoff::default();
+    sink.send(Message::Text(ASK_USAGE.into())).await.map_err(|e| e.to_string())?;
 
     let (out, mut outbox) = mpsc::channel::<Out>(256);
     let mut devices: Devices = HashMap::new();
@@ -143,12 +149,15 @@ async fn link(app: &AppHandle, backoff: &mut Backoff) -> Result<(), String> {
                         let _ = tx.send(frame[8..].to_vec());
                     }
                 }
-                Message::Text(text) => device_came_or_went(app, &text, &mut devices, &out),
+                Message::Text(text) => relay_said(app, &text, &mut devices, &out),
                 Message::Close(frame) => return Err(close_reason(frame)),
                 _ => {}
             },
             Some(sent) = outbox.recv() => sink.send(outgoing(sent, &mut devices)).await.map_err(|e| e.to_string())?,
-            _ = ping.tick() => sink.send(Message::Ping(Default::default())).await.map_err(|e| e.to_string())?,
+            _ = ping.tick() => {
+                sink.send(Message::Ping(Default::default())).await.map_err(|e| e.to_string())?;
+                sink.send(Message::Text(ASK_USAGE.into())).await.map_err(|e| e.to_string())?;
+            }
         }
     }
 }
@@ -167,9 +176,13 @@ where
     expect(stream, "claimed").await.map(drop)
 }
 
-/// The relay's `{"open"}` starts a session for a device that joined the room; `{"closed"}` forgets one that left.
-fn device_came_or_went(app: &AppHandle, text: &str, devices: &mut Devices, out: &mpsc::Sender<Out>) {
-    let msg: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+/// The relay's `{"open"}` starts a session for a device that joined the room; `{"closed"}` forgets one that left;
+/// `{"usage"}` is its usage report.
+fn relay_said(app: &AppHandle, text: &str, devices: &mut Devices, out: &mpsc::Sender<Out>) {
+    let mut msg: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    if let Some(Ok(report)) = msg.get_mut("usage").map(|u| serde_json::from_value(u.take())) {
+        return save_report(app, report);
+    }
     if let Some(id) = msg["open"].as_str().and_then(device_id) {
         let (tx, inbound) = mpsc::unbounded_channel();
         devices.insert(id, tx);
@@ -187,6 +200,7 @@ fn outgoing(sent: Out, devices: &mut Devices) -> Message {
             devices.remove(&id);
             Message::Text(serde_json::json!({ "close": hex(&id) }).to_string().into())
         }
+        Out::Phone(id, key) => Message::Text(serde_json::json!({ "phone": hex(&id), "key": key }).to_string().into()),
     }
 }
 

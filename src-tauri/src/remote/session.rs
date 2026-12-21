@@ -54,7 +54,9 @@ async fn handshake(app: &AppHandle, device: &mut Device) -> Option<(Who, Cipher)
     let (answer, who) = admit(app, &b64url(&key), &hello).await;
     let (msg2, cipher) = responder.answer(answer.to_string().as_bytes()).ok()?;
     device.link.send(Out::Frame(device.id, msg2)).await.ok()?;
-    Some((who?, cipher))
+    let who = who?;
+    device.link.send(Out::Phone(device.id, who.peer.key.clone())).await.ok()?;
+    Some((who, cipher))
 }
 
 /// The handshake's answer, and who the tunnel is for when they get in.
