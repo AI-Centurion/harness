@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "../App";
 import { project, serve, select, stored } from "./App.helpers";
 
-const timer = { id: 4, project: "p1", cron: "0 * * * *", prompt: "Check logs", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: null };
+const timer = { id: 4, project: "p1", cron: "0 * * * *", prompt: "Check logs", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: null, unread: 0 };
 
 test("a timer picked in the sidebar opens its pane, and deleting it goes back to the project's page", async () => {
   let timers = [timer];

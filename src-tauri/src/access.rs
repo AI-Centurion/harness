@@ -264,6 +264,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("list_timers", Private),
     ("timer_runs", Private),
     ("ticket_timer_finding", Write),
+    ("see_timer_run", Write),
     ("add_timer", Write),
     ("update_timer", Write),
     ("pause_timer", Write),

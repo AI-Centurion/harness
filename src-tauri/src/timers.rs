@@ -40,19 +40,17 @@ fn fire(app: &AppHandle, timer: &db::Timer) -> Result<(), String> {
     with_db(&db, |c| db::set_run_item(c, run, item.id))
 }
 
-/// The words that open a run's answer when Will should look at it; the timer pane marks that run (timers.ts).
-const ATTENTION: &str = "NEEDS ATTENTION";
-
 /// What a run's conversation is sent: the timer's prompt, then which run it is, how to report each issue, and how to
 /// flag an answer Will should look at.
 fn prompt(timer: &db::Timer, run: i64) -> String {
     format!(
         "{}\n\n---\nThis is run {run} of Harness timer {}, which fires on `{}`. Report each issue you find with \
 `harness-command timer finding <file>`: write one issue to a file and run it once per issue. Record nothing when you find none. \
-When Will should look at what you found, start your answer with `{ATTENTION}`. Harness ends this conversation once you answer.",
+When Will should look at what you found, start your answer with `{}`. Harness ends this conversation once you answer.",
         timer.prompt.trim(),
         timer.id,
-        timer.cron
+        timer.cron,
+        db::ATTENTION
     )
 }
 

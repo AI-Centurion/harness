@@ -22,6 +22,27 @@ pub struct TimerRun {
     pub queue_item: Option<i64>,
     pub answer: Option<String>,
     pub findings: Vec<TimerFinding>,
+    pub seen: bool,
+}
+
+/// The words that open a run's answer when Will should look at it (src-tauri timers.rs asks the agent for them; the
+/// timer pane marks that run, timers.ts).
+pub const ATTENTION: &str = "NEEDS ATTENTION";
+
+/// SQL for the number of runs of the timer in `timer` (a column) that need attention and are not seen: the answer
+/// starts with ATTENTION past leading whitespace, or one of its findings became a ticket. Matches `needsAttention`
+/// in timers.ts.
+pub(super) fn unread_sql(timer: &str) -> String {
+    format!(
+        "SELECT COUNT(*) FROM timer_runs r WHERE r.timer = {timer} AND NOT r.seen AND (
+            ltrim(r.answer, ' ' || char(9, 10, 13)) GLOB '{ATTENTION}*'
+            OR EXISTS (SELECT 1 FROM timer_findings f WHERE f.run = r.id AND f.ticket IS NOT NULL))"
+    )
+}
+
+/// Records that the user opened run `run`, so it no longer counts as unread.
+pub fn set_run_seen(conn: &Connection, run: i64) -> Result<(), String> {
+    conn.execute("UPDATE timer_runs SET seen = 1 WHERE id = ?1", [run]).map(|_| ()).map_err(err)
 }
 
 /// Records that timer `timer` fired now: a run, and the timer's last fire. Returns the run's id.
@@ -70,8 +91,8 @@ fn to_finding(r: &Row) -> rusqlite::Result<TimerFinding> {
 // shortcut: every run of the timer, however many; page them if an hourly timer's months of runs get slow to send.
 /// Every run of timer `timer`, newest first, each with its findings.
 pub fn timer_runs(conn: &Connection, timer: i64) -> Result<Vec<TimerRun>, String> {
-    let mut stmt = conn.prepare("SELECT id, started, queue_item, answer FROM timer_runs WHERE timer = ?1 ORDER BY id DESC").map_err(err)?;
-    let rows = stmt.query_map([timer], |r| Ok(TimerRun { id: r.get(0)?, started: r.get(1)?, queue_item: r.get(2)?, answer: r.get(3)?, findings: Vec::new() }));
+    let mut stmt = conn.prepare("SELECT id, started, queue_item, answer, seen FROM timer_runs WHERE timer = ?1 ORDER BY id DESC").map_err(err)?;
+    let rows = stmt.query_map([timer], |r| Ok(TimerRun { id: r.get(0)?, started: r.get(1)?, queue_item: r.get(2)?, answer: r.get(3)?, findings: Vec::new(), seen: r.get(4)? }));
     let mut runs: Vec<TimerRun> = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
     let mut stmt = conn
         .prepare("SELECT f.id, f.run, f.text, f.created, f.ticket FROM timer_findings f JOIN timer_runs r ON r.id = f.run WHERE r.timer = ?1 ORDER BY f.id")

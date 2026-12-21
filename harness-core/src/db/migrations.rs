@@ -503,4 +503,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // once the poller has put each in its tab, so a reaction Slack lists again opens nothing.
     "CREATE TABLE slack_reactions_handled (channel TEXT NOT NULL, ts TEXT NOT NULL, handled_at TEXT NOT NULL,
         PRIMARY KEY (channel, ts));",
+    // A timer run that needs attention shows a red unread mark in the sidebar until the user opens it
+    // (db/timer_runs.rs `set_run_seen`). Every run before counts as seen, so old runs do not all light up.
+    "ALTER TABLE timer_runs ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
+    UPDATE timer_runs SET seen = 1;",
 ];

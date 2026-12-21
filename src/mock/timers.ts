@@ -1,7 +1,7 @@
 // The timer commands: in busy-queue the harness project has an hourly log check with three runs, two of them flagged
-// with three findings between them, and a paused nightly one; the other scenarios have none. Adding, changing,
-// pausing and deleting change the list; Create ticket marks the finding.
-import type { Timer, TimerFinding, TimerRun } from "../timers/timers";
+// with three findings between them, the newest not yet opened, and a paused nightly one; the other scenarios have none.
+// Adding, changing, pausing and deleting change the list; Create ticket marks the finding; opening a run marks it seen.
+import { needsAttention, type Timer, type TimerFinding, type TimerRun } from "../timers/timers";
 
 type Args = Record<string, unknown>;
 
@@ -11,6 +11,7 @@ const timer = (over: Partial<Timer> & Pick<Timer, "id" | "cron" | "prompt">): Ti
   created: "2026-11-20T09:00:00Z",
   last_fired: "2026-12-01T11:00:00Z",
   next_fire: "2026-12-01T12:00:00Z",
+  unread: 0,
   ...over,
 });
 
@@ -25,7 +26,7 @@ export const TIMERS: Timer[] = [
 ];
 
 const finding = (id: number, run: number, text: string, ticket: number | null = null): TimerFinding => ({ id, run, text, created: "2026-12-01T11:00:00Z", ticket });
-const run = (id: number, started: string, answer: string | null, findings: TimerFinding[] = []): TimerRun => ({ id, started, queue_item: 40 + id, answer, findings });
+const run = (id: number, started: string, answer: string | null, findings: TimerFinding[] = []): TimerRun => ({ id, started, queue_item: 40 + id, answer, findings, seen: id < 3 });
 
 export const RUNS: Record<number, TimerRun[]> = {
   1: [
@@ -45,12 +46,14 @@ export function timerAnswers(busy: boolean) {
   let runs = busy ? RUNS : {};
   let next = 3;
   const find = (id: unknown) => timers.find((t) => t.id === id) ?? Promise.reject(`There is no timer ${id}.`);
+  const unread = (t: Timer) => (runs[t.id] ?? []).filter((r) => !r.seen && needsAttention(r)).length;
+  const mapRuns = (f: (r: TimerRun) => TimerRun) => (runs = Object.fromEntries(Object.entries(runs).map(([id, rs]) => [id, rs.map(f)])));
   const change = (id: unknown, over: Partial<Timer>) => {
     timers = timers.map((t) => (t.id === id ? { ...t, ...over } : t));
     return find(id);
   };
   return {
-    list_timers: () => timers,
+    list_timers: () => timers.map((t) => ({ ...t, unread: unread(t) })),
     add_timer: (a: Args) => {
       const t = timer({ id: next++, project: a.project as string, cron: a.cron as string, prompt: a.prompt as string, created: new Date().toISOString(), last_fired: null });
       timers = [...timers, t];
@@ -60,10 +63,7 @@ export function timerAnswers(busy: boolean) {
     pause_timer: (a: Args) => change(a.id, { paused: !!a.paused, next_fire: a.paused ? null : "2026-12-01T12:00:00Z" }),
     delete_timer: (a: Args) => void (timers = timers.filter((t) => t.id !== a.id)),
     timer_runs: (a: Args) => runs[a.id as number] ?? [],
-    ticket_timer_finding: (a: Args) => {
-      runs = Object.fromEntries(
-        Object.entries(runs).map(([id, rs]) => [id, rs.map((r) => ({ ...r, findings: r.findings.map((f) => (f.id === a.id ? { ...f, ticket: 90 } : f)) }))]),
-      );
-    },
+    ticket_timer_finding: (a: Args) => void mapRuns((r) => ({ ...r, findings: r.findings.map((f) => (f.id === a.id ? { ...f, ticket: 90 } : f)) })),
+    see_timer_run: (a: Args) => void mapRuns((r) => (r.id === a.id ? { ...r, seen: true } : r)),
   };
 }
