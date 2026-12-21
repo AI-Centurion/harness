@@ -49,10 +49,13 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
     start_items(app, &live)
 }
 
-/// Posts the messages left for conversations, then starts the queued items the limits and the memory leave room for.
+/// Posts the messages left for conversations and moves those that asked to (`carry_moves`), then starts the queued items the limits and the memory leave room for.
 fn start_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     if let Err(e) = deliver_messages(app, live) {
         eprintln!("queue: could not post the messages left for conversations: {e}");
+    }
+    if let Err(e) = carry_moves(app) {
+        eprintln!("queue: could not move the conversations that asked to move: {e}");
     }
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
