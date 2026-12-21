@@ -32,7 +32,7 @@ pub struct Workspace {
 }
 
 /// What the Slack tab shows. `mentions` is only true while signed in; `needs_resign_in` while the signed-in token
-/// lacks one of the scopes that post as the user, read images and find reacted messages. `reaction`: the emoji's name,
+/// lacks one of the scopes added since the first sign-ins (`NEEDED_SCOPES`). `reaction`: the emoji's name,
 /// without colons.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {

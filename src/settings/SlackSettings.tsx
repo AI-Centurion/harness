@@ -7,7 +7,7 @@ import { SignInAgain } from "../slack/SignInAgain";
 // The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
 type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes?: string[] };
 // `needs_resign_in`: signed in with a token that lacks a scope Harness now asks for (posting as the user, images,
-// reactions), so it needs a new sign-in. `reaction`: the emoji's name, without colons, that pulls a thread in.
+// reactions, custom emoji), so it needs a new sign-in. `reaction`: the emoji's name, without colons, that pulls a thread in.
 export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean; reaction: string };
 
 // The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, the reaction

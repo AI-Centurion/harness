@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
+import { emojiFor, useCustomEmoji } from "../slack/emoji";
+import { SlackEmoji } from "../slack/SlackEmoji";
 
 // The emoji that pulls a Slack thread into Harness when the user reacts with it to one of the thread's messages.
 // Saved when the field loses focus or on Enter; the back end keeps the name without colons. Below it, how many
-// messages already carry the emoji, so the user can pick one nobody uses.
+// messages already carry the emoji, so the user can pick one nobody uses. The emoji shows as Slack shows it, beside the
+// field (left out of the field's name) and in the text, where Slack knows it.
 export function SlackReaction({ emoji, save }: { emoji: string; save: (typed: string) => void }) {
+  const shown = useShownEmoji(emoji);
   const [typed, setTyped] = useState(emoji);
   const [uses, setUses] = useState<number | null>(null);
   useEffect(() => setTyped(emoji), [emoji]);
@@ -27,20 +31,32 @@ export function SlackReaction({ emoji, save }: { emoji: string; save: (typed: st
             onBlur={() => typed !== emoji && save(typed)}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
+          <span aria-hidden="true">{shown}</span>
         </label>
       </div>
-      {uses !== null && <p className="muted">{usesText(emoji, uses)}</p>}
+      {uses !== null && <p className="muted">{usesText(shown, uses)}</p>}
       <p id="slack-reaction-help" className="muted">
-        React to a message with :{emoji}: and Harness opens a Collaborate tab for its thread at its next check, even when
+        React to a message with {shown} and Harness opens a Collaborate tab for its thread at its next check, even when
         no one mentions you.
       </p>
     </>
   );
 }
 
+// `name` as Slack shows it, or as `:name:` when Slack has no such emoji.
+function useShownEmoji(name: string): ReactNode {
+  const found = emojiFor(name, useCustomEmoji());
+  return found ? <SlackEmoji name={name} emoji={found} /> : `:${name}:`;
+}
+
 // How popular the emoji already is, from Slack search, which only sees the conversations the user is in.
-function usesText(emoji: string, uses: number): string {
-  if (uses === 0) return `No message you can see in Slack has a :${emoji}: reaction yet.`;
+function usesText(emoji: ReactNode, uses: number): ReactNode {
+  if (uses === 0) return <>No message you can see in Slack has a {emoji} reaction yet.</>;
   const messages = uses === 1 ? "1 message" : `${uses.toLocaleString("en-US")} messages`;
-  return `${messages} you can see in Slack already have a :${emoji}: reaction. Pick an emoji nobody uses, so only your reactions pull in threads.`;
+  return (
+    <>
+      {messages} you can see in Slack already have a {emoji} reaction. Pick an emoji nobody uses, so only your reactions
+      pull in threads.
+    </>
+  );
 }
