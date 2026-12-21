@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAILY_BYTES, type Store } from "./limits";
+import { DAILY_BYTES, type Store } from "./daily";
 import { b64url, claimText, CLOSE, ID_BYTES, MAX_FRAME, Room, type Peer, type Role } from "./protocol";
 
 type Fake = Peer & { sent: (string | Uint8Array)[]; closedWith?: number };

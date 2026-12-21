@@ -7,11 +7,12 @@
 // the Mac (relay/loader/noise.js): the relay only counts and forwards them.
 //
 // Text messages from the relay to the Mac: {"challenge"}, {"claimed":true}, {"open":id}, {"closed":id}, and
-// {"usage":Usage} answering {"usage":true}. From the Mac: {"signature"} answering the challenge, {"close":id} to drop a
+// {"usage":Usage} (daily.ts) answering {"usage":true}. From the Mac: {"signature"} answering the challenge, {"close":id} to drop a
 // device, and {"phone":id,"key"} once a device has got in, naming the phone key it proved it holds. From then on the
-// relay counts that connection's bytes, both ways, against the phone's daily quota (limits.ts).
+// relay counts that connection's bytes, both ways, against the phone's daily quota (daily.ts).
 
-import { DAILY_BYTES, DailyBytes, nextMidnight, RoomLimits, type Store } from "./limits";
+import { DailyBytes, type Store } from "./daily";
+import { RoomLimits } from "./limits";
 
 // Under the 1 MiB a Workers WebSocket message may hold; a tunnel frame is at most 64 KiB and its id.
 export const MAX_FRAME = 128 * 1024;
@@ -38,9 +39,6 @@ const OVER_QUOTA = "This phone has used the relay's daily allowance. It resets a
 export type Role = { role: "claiming"; challenge: string } | { role: "mac" } | { role: "device"; id: string; phone?: string };
 type DeviceRole = Extract<Role, { role: "device" }>;
 
-// One phone's bytes today; `resetsAt` is the next midnight UTC, in seconds.
-export type DeviceUsage = { device: string; bytes: number; quota: number; resetsAt: number };
-export type Usage = { quota: number; resetsAt: number; devices: DeviceUsage[] };
 
 // One accepted WebSocket.
 export interface Peer {
@@ -139,7 +137,7 @@ export class Room {
   private async macSaid(mac: Peer, msg: Record<string, unknown>) {
     if (typeof msg.close === "string") this.device(msg.close)?.close(CLOSE.dropped, "The Mac closed this connection.");
     if (typeof msg.phone === "string" && typeof msg.key === "string") await this.admitted(msg.phone, msg.key);
-    if (msg.usage === true) mac.send(JSON.stringify({ usage: await this.usage() }));
+    if (msg.usage === true) mac.send(JSON.stringify({ usage: await this.daily.report(this.host.now()) }));
   }
 
   // The Mac let the device in by its phone key: its bytes count against that phone's quota from now on.
@@ -148,13 +146,6 @@ export class Room {
     if (!device) return;
     if (await this.daily.over(phone, this.host.now())) return device.close(CLOSE.overQuota, OVER_QUOTA);
     device.setRole({ role: "device", id, phone });
-  }
-
-  private async usage(): Promise<Usage> {
-    const now = this.host.now();
-    const resetsAt = Math.floor(nextMidnight(now) / 1000);
-    const devices = (await this.daily.today(now)).map((d) => ({ ...d, quota: DAILY_BYTES, resetsAt }));
-    return { quota: DAILY_BYTES, resetsAt, devices };
   }
 
   // Counts `n` bytes to or from the device's phone; false, having closed the device, once that goes over its quota.
