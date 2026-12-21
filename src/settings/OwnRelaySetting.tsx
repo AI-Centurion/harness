@@ -2,7 +2,6 @@ import { useState } from "react";
 import { invoke } from "../transport";
 import type { RemoteStatus } from "../phone";
 
-// Moving to another relay gives this Mac a new address.
 const MOVING = "Moving the relay changes this Mac's address: pair your phones again, and send new invite links.";
 
 // Which relay this Mac's room is on: the shared one, or one Harness deploys to the owner's own Cloudflare account

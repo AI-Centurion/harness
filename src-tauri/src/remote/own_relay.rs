@@ -72,6 +72,10 @@ fn save(c: &Connection, saved: &Saved) -> Result<(), String> {
     db::set_setting(c, KEY, &serde_json::to_string(saved).map_err(|e| e.to_string())?)
 }
 
+fn forget(c: &Connection) -> Result<(), String> {
+    c.execute("DELETE FROM settings WHERE key = ?1", [KEY]).map(drop).map_err(|e| e.to_string())
+}
+
 /// The own relay's address, while it is used.
 pub fn origin(c: &Connection) -> Option<String> {
     read(c).ok().flatten().map(|s| s.origin)
@@ -111,7 +115,7 @@ pub fn cancel_sign_in() {
 
 /// Goes back to the shared relay and forgets the Cloudflare tokens. The worker stays in the owner's account.
 pub fn use_shared(app: &AppHandle) -> Result<(), String> {
-    with_db(&app.state::<Db>(), |c| c.execute("DELETE FROM settings WHERE key = ?1", [KEY]).map(drop).map_err(|e| e.to_string()))?;
+    with_db(&app.state::<Db>(), forget)?;
     KEYCHAIN.delete(ACCESS)?;
     KEYCHAIN.delete(REFRESH)?;
     set_update_error(None);

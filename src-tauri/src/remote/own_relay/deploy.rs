@@ -52,10 +52,7 @@ pub fn deploy(token: &str, account: &str, room: &str, bundle: &Bundle) -> Result
     let tag = migration_tag(token, account);
     upload_worker(token, account, &metadata(room, &assets, tag.as_deref()), &bundle.worker, &scratch.0)?;
     let subdomain = subdomain(token, account)?;
-    let body = json!({ "enabled": true, "previews_enabled": false });
-    let headers = [("Cloudflare-Workers-Script-Api-Date", "2025-08-01")];
-    let url = format!("{API}/accounts/{account}/workers/scripts/{SCRIPT}/subdomain");
-    api::call(&Request { method: "POST", url, token, headers: &headers, body: Body::Json(&body) }, "give the relay its workers.dev address")?;
+    enable_workers_dev(token, account)?;
     Ok(format!("https://{SCRIPT}.{subdomain}.workers.dev"))
 }
 
@@ -68,13 +65,7 @@ fn upload_assets(token: &str, account: &str, bundle: &Bundle, dir: &Path) -> Res
     let mut done = upload_token.clone();
     let by_hash: BTreeMap<String, (&String, &String)> = bundle.assets.iter().map(|(p, b)| (asset_hash(p, b), (p, b))).collect();
     for bucket in session["buckets"].as_array().into_iter().flatten() {
-        let mut parts = Vec::new();
-        for hash in bucket.as_array().into_iter().flatten().filter_map(Value::as_str) {
-            let (path, content) = by_hash.get(hash).ok_or("Cloudflare asked for a file the relay does not have.")?;
-            let file = dir.join(hash);
-            std::fs::write(&file, content).map_err(|e| e.to_string())?;
-            parts.push(Part { name: hash.into(), file, mime: mime(path) });
-        }
+        let parts = bucket_parts(bucket, &by_hash, dir)?;
         let url = format!("{API}/accounts/{account}/workers/assets/upload?base64=true");
         let upload = Request { method: "POST", url, token: &upload_token, headers: &[], body: Body::Multipart(&parts) };
         let answer = api::call(&upload, "take the relay's files")?;
@@ -83,6 +74,18 @@ fn upload_assets(token: &str, account: &str, bundle: &Bundle, dir: &Path) -> Res
         }
     }
     Ok(done)
+}
+
+/// The files of one upload bucket, written to `dir` and named by hash.
+fn bucket_parts(bucket: &Value, by_hash: &BTreeMap<String, (&String, &String)>, dir: &Path) -> Result<Vec<Part>, String> {
+    let mut parts = Vec::new();
+    for hash in bucket.as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let (path, content) = by_hash.get(hash).ok_or("Cloudflare asked for a file the relay does not have.")?;
+        let file = dir.join(hash);
+        std::fs::write(&file, content).map_err(|e| e.to_string())?;
+        parts.push(Part { name: hash.into(), file, mime: mime(path) });
+    }
+    Ok(parts)
 }
 
 /// The tag of the last Durable Object migration the deployed worker ran; None when there is no worker yet.
@@ -113,6 +116,14 @@ fn subdomain(token: &str, account: &str) -> Result<String, String> {
     let body = json!({ "subdomain": new_subdomain(account) });
     let made = api::call(&Request { method: "PUT", url, token, headers: &[], body: Body::Json(&body) }, "make a workers.dev subdomain")?;
     Ok(text(&made["subdomain"]))
+}
+
+/// Serves the relay at its workers.dev address, without preview addresses.
+fn enable_workers_dev(token: &str, account: &str) -> Result<(), String> {
+    let body = json!({ "enabled": true, "previews_enabled": false });
+    let headers = [("Cloudflare-Workers-Script-Api-Date", "2025-08-01")];
+    let url = format!("{API}/accounts/{account}/workers/scripts/{SCRIPT}/subdomain");
+    api::call(&Request { method: "POST", url, token, headers: &headers, body: Body::Json(&body) }, "give the relay its workers.dev address").map(drop)
 }
 
 /// A workers.dev subdomain for an account that has none, from its id so another account does not take it.
