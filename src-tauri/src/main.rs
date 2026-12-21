@@ -14,6 +14,7 @@ mod guest;
 mod log_file;
 mod merged_sync;
 mod notify;
+mod oauth;
 mod backup;
 mod overnight;
 mod personas;

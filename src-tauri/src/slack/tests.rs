@@ -3,21 +3,7 @@ use std::collections::HashMap;
 use serde_json::json;
 
 use super::store::{self, Workspace};
-use super::{api, callback, oauth, pkce};
-
-#[test]
-fn the_challenge_is_the_rfc_7636_example() {
-    // RFC 7636 appendix B.
-    assert_eq!(pkce::challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").unwrap(), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-}
-
-#[test]
-fn random_tokens_are_43_url_safe_characters_and_differ() {
-    let (a, b) = (pkce::random_token().unwrap(), pkce::random_token().unwrap());
-    assert_eq!(a.len(), 43);
-    assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
-    assert_ne!(a, b);
-}
+use super::{api, oauth};
 
 #[test]
 fn the_authorize_url_asks_for_user_scopes_with_s256() {
@@ -26,17 +12,6 @@ fn the_authorize_url_asks_for_user_scopes_with_s256() {
     assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53682%2Fslack&state=st&code_challenge=ch&code_challenge_method=S256"));
     assert!(url.contains("%2Cchat%3Awrite%2Cfiles%3Aread%2Cfiles%3Awrite&redirect_uri="));
     assert!(!url.contains("&scope="));
-}
-
-#[test]
-fn only_a_get_of_slash_slack_carries_a_query() {
-    let q = callback::query("GET /slack?code=1.2%2B3&state=a+b HTTP/1.1").unwrap();
-    assert_eq!(q["code"], "1.2+3");
-    assert_eq!(q["state"], "a b");
-    assert_eq!(callback::query("GET /slack HTTP/1.1"), Some(HashMap::new()));
-    assert_eq!(callback::query("GET /favicon.ico HTTP/1.1"), None);
-    assert_eq!(callback::query("POST /slack?code=1 HTTP/1.1"), None);
-    assert_eq!(callback::query(""), None);
 }
 
 fn answer(pairs: &[(&str, &str)]) -> HashMap<String, String> {
