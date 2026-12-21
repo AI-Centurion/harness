@@ -257,6 +257,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("list_claude_accounts", Private),
     ("slack_status", Private),
     ("slack_voice", Private),
+    ("slack_reaction_uses", Private),
     ("slack_threads", Private),
     ("list_system_runs", Private),
     ("start_issue_report", Write),
@@ -413,6 +414,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_cancel_sign_in", Mac),
     ("slack_sign_out", Mac),
     ("set_slack_mentions", Mac),
+    ("set_slack_reaction", Mac),
     ("learn_slack_voice", Mac),
     ("set_slack_voice", Mac),
     // Backups push to the owner's GitHub and show the backup key: at the Mac only.

@@ -499,4 +499,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // A conversation asked to move to another project (`harness conversation move`, db/pending_moves.rs): the app's
     // queue loop starts a conversation there that picks up from it, ends it, and deletes the row.
     "CREATE TABLE pending_moves (item_id INTEGER PRIMARY KEY, project_id TEXT NOT NULL, created_at TEXT NOT NULL);",
+    // Slack messages the user reacted to with the emoji that pulls a thread into Harness (db/slack_reactions.rs),
+    // once the poller has put each in its tab, so a reaction Slack lists again opens nothing.
+    "CREATE TABLE slack_reactions_handled (channel TEXT NOT NULL, ts TEXT NOT NULL, handled_at TEXT NOT NULL,
+        PRIMARY KEY (channel, ts));",
 ];

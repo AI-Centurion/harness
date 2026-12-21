@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { SlackVoiceSection } from "./SlackVoice";
+import { SlackReaction } from "./SlackReaction";
 import { SignInAgain } from "../slack/SignInAgain";
 
 // The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
 type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes?: string[] };
-// `needs_resign_in`: signed in with a token that cannot post as the user, so Send to Slack needs a new sign-in.
-export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean };
+// `needs_resign_in`: signed in with a token that lacks a scope Harness now asks for (posting as the user, images,
+// reactions), so it needs a new sign-in. `reaction`: the emoji's name, without colons, that pulls a thread in.
+export type SlackStatus = { workspace: Workspace | null; mentions: boolean; needs_resign_in: boolean; reaction: string };
 
-// The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, and the guide
-// to the user's voice. Signing in and out and the box work on the Mac only; the phone shows the state.
+// The Settings tab for Slack: signing in to a workspace in the browser, signing out, the mentions box, the reaction
+// emoji, and the guide to the user's voice. Signing in and out, the box and the emoji work on the Mac only; the phone
+// shows the state.
 export function SlackSettings() {
   const [status, setStatus] = useState<SlackStatus | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -42,6 +45,12 @@ export function SlackSettings() {
         <MentionsBox
           on={status.mentions}
           set={(on) => run(() => invoke("set_slack_mentions", { on }).then(() => ({ ...status, mentions: on })))}
+        />
+      )}
+      {workspace && (
+        <SlackReaction
+          emoji={status.reaction}
+          save={(typed) => run(() => invoke<string>("set_slack_reaction", { emoji: typed }).then((reaction) => ({ ...status, reaction })))}
         />
       )}
       {error && <p className="error">{error}</p>}

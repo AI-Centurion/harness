@@ -1,4 +1,4 @@
-//! The Slack tab: the sign-in's state, signing in and out, the mentions box, and the guide to the user's voice.
+//! The Slack tab: the sign-in's state, signing in and out, the mentions box, the reaction emoji, and the guide to the user's voice.
 
 use super::*;
 use crate::slack;
@@ -31,6 +31,19 @@ pub(crate) fn slack_sign_out(db: State<Db>) -> Result<slack::Status, String> {
 #[tauri::command(async)]
 pub(crate) fn set_slack_mentions(db: State<Db>, on: bool) -> Result<(), String> {
     with_db(&db, |c| slack::set_mentions(c, on))
+}
+
+/// Saves the emoji that pulls a thread into Harness; returns its name as kept. Desktop window only: labelled Mac in
+/// access.rs.
+#[tauri::command(async)]
+pub(crate) fn set_slack_reaction(db: State<Db>, emoji: String) -> Result<String, String> {
+    with_db(&db, |c| slack::set_reaction(c, &emoji))
+}
+
+/// How many messages anyone has reacted to with `emoji`, so the user can pick one that is not already in use.
+#[tauri::command(async)]
+pub(crate) fn slack_reaction_uses(db: State<Db>, emoji: String) -> Result<u64, String> {
+    slack::reaction_uses(&db, &emoji)
 }
 
 #[tauri::command(async)]
