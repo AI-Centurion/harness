@@ -20,7 +20,7 @@ pub(super) fn image_paths(app: &AppHandle, args: &Value) -> Result<Vec<PathBuf>,
 /// Pushes `images` to BRANCH of the fork, made or reused, of `gh`'s signed-in account, and gives back the Markdown
 /// that shows them.
 pub(super) fn publish(images: &[PathBuf]) -> Result<String, String> {
-    let (_, fork) = fork_harness(None)?;
+    let (_, fork) = fork_harness()?;
     let dir = std::env::temp_dir().join(format!("harness-issue-images-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
     let pushed = push(&dir, &format!("https://github.com/{fork}.git"), images, &stamp());

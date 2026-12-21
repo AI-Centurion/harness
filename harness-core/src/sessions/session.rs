@@ -6,7 +6,7 @@ use super::*;
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub pid: u32,
-    /// Present only while Remote Control is on for the session; a cloud session has none.
+    /// Present only while Remote Control is on for the session.
     pub bridge_session_id: Option<String>,
     pub name: Option<String>,
     pub cwd: String,

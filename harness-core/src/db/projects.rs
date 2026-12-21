@@ -17,8 +17,6 @@ pub struct Project {
     pub project_contexts: Vec<Folder>,
     /// Files added under Important files, in the order they were added.
     pub files: Vec<String>,
-    /// Cloud sessions the app started for this project, oldest first; they may have ended since.
-    pub cloud_sessions: Vec<Folder>,
     /// The saved Claude account (see accounts.rs) its sessions start under; None for the main login.
     pub account: Option<String>,
     /// What `account` signs in to: Claude for the main login.
@@ -151,7 +149,7 @@ pub fn unarchive_project(conn: &Connection, id: &str) -> Result<Project, String>
 pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     // Unchecked because the shared connection is only ever borrowed immutably.
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for table in ["project_sessions", "project_contexts", "project_cloud_sessions", "project_files", "context_entries"] {
+    for table in ["project_sessions", "project_contexts", "project_files", "context_entries"] {
         tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id]).map_err(err)?;
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.

@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::db::{self, Project};
 use crate::{Db, with_db, home};
-use crate::{accounts, git, queue, servers, tmux, usage, workspace};
+use crate::{git, queue, servers, tmux, usage, workspace};
 
 #[tauri::command]
 pub(crate) async fn list_projects(app: AppHandle, include_archived: bool) -> Result<Vec<Project>, String> {
@@ -49,14 +49,13 @@ pub(crate) fn reorder_projects(db: State<Db>, ids: Vec<String>, below: Vec<Strin
     Ok(())
 }
 
-/// Archives the project, then closes its queue workers' and conversations' panes and ends its cloud sessions. A
-/// terminal attached to one exits with it. Archived first so a failure ends nothing; closing a pane cannot fail.
+/// Archives the project, then closes its queue workers' and conversations' panes. A terminal attached to one exits
+/// with it. Archived first so a failure ends nothing; closing a pane cannot fail.
 #[tauri::command(async)]
 pub(crate) fn archive_project(db: State<Db>, id: String) -> Result<Project, String> {
     let project = with_db(&db, |c| db::archive_project(c, &id))?;
     let items = with_db(&db, db::all_queue_items)?;
     items.iter().filter(|i| i.project_id == id).filter_map(|i| i.worker_pane.as_deref()).for_each(|p| drop(tmux::kill_pane(p)));
-    project.cloud_sessions.iter().filter_map(|f| f.tmux_session.as_ref()).for_each(|t| tmux::kill(t));
     Ok(project)
 }
 
@@ -222,51 +221,6 @@ pub(crate) fn set_project_production(db: State<Db>, id: String, production: bool
     with_db(&db, |c| db::set_setting(c, &db::production_key(&id), if production { "1" } else { "0" }))?;
     project.production = production;
     Ok(project)
-}
-
-#[derive(serde::Serialize)]
-pub(crate) struct CloudStarted {
-    name: String,
-    /// `text` named an existing cloud session, so `claude --teleport` runs, not `claude --cloud`.
-    teleport: bool,
-}
-
-/// Runs `claude --teleport <session ID>` when `text` is an existing cloud session's ID or link, else
-/// `claude --cloud <text>` (see `tmux::start_cloud`), in the folder (the home folder when `path` is empty)
-/// in a new tmux session, remembers it as one of the project's cloud sessions with `path` as given
-/// and returns its name.
-#[tauri::command(async)]
-pub(crate) fn start_cloud(app: AppHandle, db: State<Db>, id: String, path: String, text: String) -> Result<CloudStarted, String> {
-    let dir = if path.is_empty() { home(&app)?.to_string_lossy().into_owned() } else { path.clone() };
-    let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id).ok_or_else(|| format!("No project with id {id}."))?;
-    let account = with_db(&db, |c| accounts::pick_claude(c, project.choice()))?;
-    let login = accounts::direct_login(&db, &account)?;
-    let name = tmux::start_cloud(&dir, &text, &login)?;
-    with_db(&db, |c| db::add_cloud_session(c, &id, &path, &name))?;
-    Ok(CloudStarted { name, teleport: tmux::cloud_session_id(text.trim()).is_some() })
-}
-
-/// Ends one of the project's cloud sessions and forgets it.
-#[tauri::command(async)]
-pub(crate) fn end_cloud(db: State<Db>, id: String, name: String) -> Result<(), String> {
-    tmux::kill(&name);
-    with_db(&db, |c| db::remove_cloud_session(c, &id, &name))
-}
-
-/// `[owner/name, line]` once the session's pane shows that `claude --teleport` must run in a checkout of owner/name.
-#[tauri::command(async)]
-pub(crate) fn teleport_repo(name: String) -> Result<Option<(String, String)>, String> {
-    tmux::teleport_repo(&name)
-}
-
-/// The first of the project's folders whose `origin` is GitHub's `repo`, if any.
-#[tauri::command]
-pub(crate) async fn repo_folder(db: State<'_, Db>, id: String, repo: String) -> Result<Option<String>, String> {
-    let project = with_db(&db, |c| db::list_projects(c, true))?.into_iter().find(|p| p.id == id);
-    let paths: Vec<String> = project.map(|p| p.project_contexts.into_iter().map(|f| f.path).collect()).unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || paths.into_iter().find(|p| git::origin_is(Path::new(p), &repo)))
-        .await
-        .map_err(|e| e.to_string())
 }
 
 /// `owner/name` of each folder's `origin` remote, in order; `None` for a folder without one.
