@@ -16,6 +16,7 @@ mod oauth;
 mod people;
 mod poll;
 mod post;
+mod reactions;
 mod read;
 mod search;
 mod store;
@@ -29,7 +30,8 @@ pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
 pub use post::reply as post_reply;
-pub use store::{edit_voice, set_mentions, status, voice, Status, Voice};
+pub use reactions::uses as reaction_uses;
+pub use store::{edit_voice, set_mentions, set_reaction, status, voice, Status, Voice};
 pub use voice::learn as learn_voice;
 
 use crate::oauth::{callback::Redirect, keychain::Keychain};
@@ -49,14 +51,14 @@ const ACCESS: &str = "access";
 const REFRESH: &str = "refresh";
 
 /// The user scopes asked for: finding mentions and your messages (search), reading threads and the messages around a
-/// mention (history), telling channels from DMs (read), names and your user groups, downloading the images in messages
-/// (files:read), and sending text and images as you.
+/// mention (history), telling channels from DMs (read), names and your user groups, the messages you reacted to with
+/// Harness's emoji (reactions:read), downloading the images in messages (files:read), and sending text and images as you.
 const USER_SCOPES: &str = "search:read,channels:history,groups:history,im:history,mpim:history,channels:read,groups:read,\
-im:read,mpim:read,users:read,usergroups:read,chat:write,files:read,files:write";
+im:read,mpim:read,users:read,usergroups:read,reactions:read,chat:write,files:read,files:write";
 
-/// The scopes the Slack tab posts and reads images with, which sign-ins from before they were asked for lack, so the
-/// tab asks the user to sign in again (store.rs `Status`).
-const NEEDED_SCOPES: [&str; 3] = ["chat:write", "files:read", "files:write"];
+/// The scopes the Slack tab posts, reads images and finds reacted messages with, which sign-ins from before they were
+/// asked for lack, so the tab asks the user to sign in again (store.rs `Status`).
+const NEEDED_SCOPES: [&str; 4] = ["reactions:read", "chat:write", "files:read", "files:write"];
 
 #[cfg(test)]
 mod tests;

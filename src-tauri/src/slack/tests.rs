@@ -66,27 +66,29 @@ fn the_curl_config_quotes_values_and_sends_the_token_as_a_header() {
 }
 
 fn workspace() -> Workspace {
-    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0, scopes: ["search:read", "chat:write", "files:read", "files:write"].map(String::from).to_vec() }
+    Workspace { team_id: "T1".into(), team: "Acme".into(), url: "https://acme.slack.com/".into(), user_id: "U1".into(), user: "will".into(), expires_at: 0, scopes: ["search:read", "reactions:read", "chat:write", "files:read", "files:write"].map(String::from).to_vec() }
 }
 
 #[test]
 fn signing_in_switches_mentions_on_and_signing_out_forgets_both() {
     let c = crate::db::open(":memory:").unwrap();
-    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false });
+    assert_eq!(store::status(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false, reaction: "reindeer-harness".into() });
     assert!(store::set_mentions(&c, true).is_err());
-    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true, needs_resign_in: false });
+    assert_eq!(store::save(&c, &workspace()).unwrap(), store::Status { workspace: Some(workspace()), mentions: true, needs_resign_in: false, reaction: "reindeer-harness".into() });
     store::set_mentions(&c, false).unwrap();
     assert!(!store::status(&c).unwrap().mentions);
-    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false });
+    assert_eq!(store::clear(&c).unwrap(), store::Status { workspace: None, mentions: false, needs_resign_in: false, reaction: "reindeer-harness".into() });
 }
 
 #[test]
-fn a_sign_in_without_chat_write_or_files_read_or_from_before_scopes_were_kept_needs_signing_in_again() {
+fn a_sign_in_without_reactions_read_chat_write_or_files_read_or_from_before_scopes_were_kept_needs_signing_in_again() {
     let c = crate::db::open(":memory:").unwrap();
     store::save(&c, &Workspace { scopes: vec!["search:read".into()], ..workspace() }).unwrap();
     assert!(store::status(&c).unwrap().needs_resign_in);
     store::save(&c, &Workspace { scopes: ["chat:write", "files:write"].map(String::from).to_vec(), ..workspace() }).unwrap();
     assert!(store::status(&c).unwrap().needs_resign_in);
+    store::save(&c, &Workspace { scopes: ["chat:write", "files:read", "files:write"].map(String::from).to_vec(), ..workspace() }).unwrap();
+    assert!(store::status(&c).unwrap().needs_resign_in, "a sign-in without reactions:read signs in again");
     let old = serde_json::json!({ "team_id": "T1", "team": "Acme", "url": "", "user_id": "U1", "user": "will", "expires_at": 0 });
     crate::db::set_setting(&c, "slack_workspace", &old.to_string()).unwrap();
     assert!(store::status(&c).unwrap().needs_resign_in);
@@ -96,6 +98,7 @@ mod agent;
 mod files;
 mod format;
 mod mentions;
+mod reactions;
 mod tabs;
 mod triage;
 mod voice;

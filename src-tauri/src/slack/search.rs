@@ -58,7 +58,8 @@ fn passes(h: &Hit, me: &Me, test: Test) -> bool {
         }
 }
 
-fn hit(m: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
+/// A search match as a hit, or None without a channel or ts; `name` names the other person in a direct message.
+pub fn hit(m: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
     let channel = &m["channel"];
     let (id, ts, permalink) = (api::text(&channel["id"]), api::text(&m["ts"]), api::text(&m["permalink"]));
     if id.is_empty() || ts.is_empty() {

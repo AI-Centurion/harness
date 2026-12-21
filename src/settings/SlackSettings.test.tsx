@@ -1,4 +1,4 @@
-// Settings → Slack: signing in through the browser, signing out, and the mentions box.
+// Settings → Slack: signing in through the browser, signing out, the mentions box and the reaction emoji.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -66,4 +66,20 @@ test("the mentions box is saved as it changes, and Sign out forgets the workspac
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("button", { name: "Authorize with Slack" })).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("the reaction emoji starts as reindeer-harness and is saved without colons when the field is left", async () => {
+  backEnd(true);
+  render(<SlackSettings />);
+  const field = (await screen.findByRole("textbox", { name: "Reaction emoji" })) as HTMLInputElement;
+  expect(field.value).toBe("reindeer-harness");
+  expect(await screen.findByText("No message you can see in Slack has a :reindeer-harness: reaction yet.")).toBeTruthy();
+  fireEvent.change(field, { target: { value: ":eyes:" } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(field.value).toBe("eyes"));
+  expect(calls("set_slack_reaction")).toEqual([{ emoji: ":eyes:" }]);
+  expect(screen.getByText(/React to a message with :eyes:/)).toBeTruthy();
+  expect(await screen.findByText(/16,089 messages you can see in Slack already have a :eyes: reaction/)).toBeTruthy();
+  fireEvent.blur(field);
+  expect(calls("set_slack_reaction")).toHaveLength(1);
 });
