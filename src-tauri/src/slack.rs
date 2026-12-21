@@ -33,6 +33,7 @@ pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
 pub use post::reply as post_reply;
+pub use reactions::uses as reaction_uses;
 pub use store::{edit_voice, set_mentions, set_reaction, status, voice, Status, Voice};
 pub use voice::learn as learn_voice;
 

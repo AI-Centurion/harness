@@ -93,6 +93,7 @@ export function slackAnswers(signedIn: boolean) {
     slack_cancel_sign_in: () => null,
     slack_sign_out: () => (status = { ...SIGNED_OUT, reaction: status.reaction }),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
+    slack_reaction_uses: (a: Record<string, unknown>) => (a.emoji === "reindeer-harness" ? 0 : 16089),
     set_slack_reaction: (a: Record<string, unknown>) => (status = { ...status, reaction: reactionName(a.emoji as string) }).reaction,
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),

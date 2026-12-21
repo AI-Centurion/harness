@@ -40,6 +40,12 @@ pub(crate) fn set_slack_reaction(db: State<Db>, emoji: String) -> Result<String,
     with_db(&db, |c| slack::set_reaction(c, &emoji))
 }
 
+/// How many messages anyone has reacted to with `emoji`, so the user can pick one that is not already in use.
+#[tauri::command(async)]
+pub(crate) fn slack_reaction_uses(db: State<Db>, emoji: String) -> Result<u64, String> {
+    slack::reaction_uses(&db, &emoji)
+}
+
 #[tauri::command(async)]
 pub(crate) fn slack_voice(db: State<Db>) -> Result<Option<slack::Voice>, String> {
     with_db(&db, slack::voice)

@@ -168,6 +168,7 @@ fn main() {
             commands::settings::backup_key,
             commands::settings::set_slack_mentions,
             commands::settings::set_slack_reaction,
+            commands::settings::slack_reaction_uses,
             commands::settings::slack_voice,
             commands::settings::learn_slack_voice,
             commands::settings::set_slack_voice,

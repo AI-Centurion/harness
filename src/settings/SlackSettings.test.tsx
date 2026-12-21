@@ -73,11 +73,13 @@ test("the reaction emoji starts as reindeer-harness and is saved without colons 
   render(<SlackSettings />);
   const field = (await screen.findByRole("textbox", { name: "Reaction emoji" })) as HTMLInputElement;
   expect(field.value).toBe("reindeer-harness");
+  expect(await screen.findByText("No message you can see in Slack has a :reindeer-harness: reaction yet.")).toBeTruthy();
   fireEvent.change(field, { target: { value: ":eyes:" } });
   fireEvent.blur(field);
   await waitFor(() => expect(field.value).toBe("eyes"));
   expect(calls("set_slack_reaction")).toEqual([{ emoji: ":eyes:" }]);
   expect(screen.getByText(/React to a message with :eyes:/)).toBeTruthy();
+  expect(await screen.findByText(/16,089 messages you can see in Slack already have a :eyes: reaction/)).toBeTruthy();
   fireEvent.blur(field);
   expect(calls("set_slack_reaction")).toHaveLength(1);
 });

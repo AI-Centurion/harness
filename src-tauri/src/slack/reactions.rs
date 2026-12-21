@@ -4,7 +4,8 @@
 use serde_json::{json, Value};
 
 use super::search::{self, Hit};
-use super::{api, people};
+use super::{api, people, token};
+use crate::Db;
 
 /// Reactions per page.
 const PAGE: &str = "100";
@@ -86,4 +87,12 @@ pub fn as_hit(reacted: &Reacted, channel: &Value, name: &mut dyn FnMut(&str) -> 
         hit.thread_ts = thread_ts;
     }
     Some(hit)
+}
+
+/// How many messages carry `emoji` as anyone's reaction, in the conversations the user can see, from Slack search's
+/// `has::name:`; how popular the emoji already is. Search lags a little behind new reactions.
+pub fn uses(db: &Db, emoji: &str) -> Result<u64, String> {
+    let token = token::access(db)?;
+    let v = api::call("search.messages", Some(&token), &[("query", &format!("has::{emoji}:")), ("count", "1")])?;
+    Ok(v["messages"]["total"].as_u64().unwrap_or(0))
 }
