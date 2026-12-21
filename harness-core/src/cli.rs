@@ -196,7 +196,7 @@ pub(crate) fn app_db() -> Result<Connection, String> {
 }
 
 /// The app's data folder under home folder `home`: `data_dir` on macOS.
-pub(crate) fn app_data(home: &str) -> std::path::PathBuf {
+pub fn app_data(home: &str) -> std::path::PathBuf {
     Path::new(home).join(format!("Library/Application Support/{}", identifier()))
 }
 

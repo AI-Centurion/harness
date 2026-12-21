@@ -27,6 +27,7 @@ mod setup;
 mod shell_path;
 mod slack;
 mod startup;
+mod startup_animation;
 mod system_runs;
 mod terminal;
 mod timers;
@@ -90,6 +91,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(dictation::page_flag())
+        .plugin(startup_animation::page_flag())
         .setup(startup::run)
         .invoke_handler(tauri::generate_handler![
             commands::dictation::dictation_start,

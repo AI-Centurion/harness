@@ -6,6 +6,7 @@ import { isRemote } from "./transport";
 import { dragDialog, noAutocomplete } from "./util";
 import "./styles.css";
 import { restoreTheme } from "./settings/theme";
+import { StartupAnimation } from "./startup/StartupAnimation";
 
 // The theme the last start kept, before the first frame, so a light theme does not open on a dark flash.
 restoreTheme();
@@ -83,6 +84,7 @@ createRoot(document.getElementById("root")!).render(
     <Crash>
       <App />
     </Crash>
+    <StartupAnimation />
     {isRemote && (
       <>
         <ConnectionBar />
