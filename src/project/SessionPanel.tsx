@@ -1,10 +1,10 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { baseName, coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
+import { coldNote, collapsed, type PrVisibility, type PullRequest, type Repo, type Session, setWorktrees, subscribeCollapsed, useVerdicts, type View, type Worker } from "../util";
 import { BranchIcon, TreeIcon } from "../icons";
 import { Group } from "./Group";
 import { type FolderPr, prKey } from "./folderPr";
 import { usePolls } from "./usePolls";
-import { splitRepos, useFolderRepos } from "./useFolderRepos";
+import { repoLabel, splitRepos, useFolderRepos } from "./useFolderRepos";
 import { readCachedPrs } from "./prCleanup";
 import { usePullRequestPolls } from "./usePullRequestPolls";
 import { collectFoundFiles, groupFilesByFolder, listAddedFiles } from "./importantFiles";
@@ -68,11 +68,12 @@ type SessionPanelProps = {
 export function SessionPanel(props: SessionPanelProps) {
   const { project, session, rowKey, projectContexts, cwds, open, view, onView, workers = [] } = props;
   const multi = cwds.length > 1;
-  const pre = (cwd: string) => (multi ? `${baseName(cwd)} ` : "");
+  const folderRepos = useFolderRepos(projectContexts);
+  const label = (cwd: string) => repoLabel(folderRepos, cwd);
+  const pre = (cwd: string) => (multi ? `${label(cwd)} ` : "");
   const [repos, repoFetches, repoBusy] = usePolls<Repo>("git_repo", cwds, open, 5000);
   const { repoList, repoErrors } = splitRepos(repos, cwds, pre);
   const prs = readCachedPrs(cwds);
-  const folderRepos = useFolderRepos(projectContexts);
   // The pull request poll outlives this render; it reads the latest test through the ref.
   const relevantRef = useRef<(p: FolderPr) => boolean>(() => false);
   const polls = usePullRequestPolls(cwds, open, props.onPrs, relevantRef, pre);
@@ -96,7 +97,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const worktreeCount = repoList.reduce((n, r) => n + listShownTrees(r, workers).length, 0);
   // While Working trees is collapsed, each held tree shows under its agent instead.
   const treesShut = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(`${project}/Working trees`));
-  const shown = useShownPrs({ ...props, prs, workers, repoList, relevant });
+  const shown = useShownPrs({ ...props, prs, workers, repoList, relevant, label });
   const shownRows = shown.loaded ? shown.arranged.visible?.map((r) => r.pr) : undefined;
   const agentsHead = useRef<HTMLElement>(null);
   const workView = useWorkView();
@@ -171,7 +172,7 @@ export function SessionPanel(props: SessionPanelProps) {
           fetches={filesFetches}
           busy={filesBusy}
           count={countOnceKnown(filesKnown, files.length + addedRows.length)}
-          blocks={groupFilesByFolder(multi, cwds, files, addedRows)}
+          blocks={groupFilesByFolder(multi, cwds, files, addedRows, label)}
           cwds={cwds}
           rowKey={rowKey}
           view={view}
@@ -185,7 +186,7 @@ export function SessionPanel(props: SessionPanelProps) {
         </Group>
         {!workView && (
           <Group project={project} text="Working trees" icon={<TreeIcon />} fetches={repoFetches} busy={repoBusy} count={countOnceKnown(reposKnown, worktreeCount)}>
-            <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees)}</ul>
+            <ul className={multi ? "nested-trees" : undefined}>{renderTreeRows(repoList, multi, workers, trees, label)}</ul>
           </Group>
         )}
       </div>

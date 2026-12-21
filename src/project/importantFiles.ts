@@ -19,10 +19,10 @@ export function listAddedFiles(addedFiles: string[] | undefined, files: Importan
 }
 
 // With several contexts the files sit under a heading per context; the rest (the global CLAUDE.md) go last, unheaded.
-export function groupFilesByFolder(multi: boolean, cwds: string[], files: ImportantFile[], addedRows: AddedFile[]): FileBlock[] {
+export function groupFilesByFolder(multi: boolean, cwds: string[], files: ImportantFile[], addedRows: AddedFile[], label: (cwd: string) => string): FileBlock[] {
   if (!multi) return [{ heading: "", found: files, added: addedRows }];
   return [
-    ...cwds.map((c) => ({ heading: baseName(c), found: files.filter((f) => f.cwd === c && f.path.startsWith(c + "/")), added: addedRows.filter((f) => f.cwd === c) })),
+    ...cwds.map((c) => ({ heading: label(c), found: files.filter((f) => f.cwd === c && f.path.startsWith(c + "/")), added: addedRows.filter((f) => f.cwd === c) })),
     { heading: "", found: files.filter((f) => !f.path.startsWith(f.cwd + "/")), added: addedRows.filter((f) => !f.cwd) },
   ].filter((b) => b.found.length + b.added.length > 0);
 }

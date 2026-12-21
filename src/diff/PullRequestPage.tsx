@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { baseName, qualityItemOn, type QueueItem, useDialogButton, usePoll, workOn } from "../util";
+import { qualityItemOn, type QueueItem, useDialogButton, usePoll, workOn } from "../util";
 import { type PullRequestDiff, type Tokens } from "./types";
 import { type MergeFlow } from "./useMergeFlow";
 import { useKeptFiles } from "./useKeptFiles";
@@ -21,8 +21,9 @@ import { PinnedFacts } from "./PinnedFacts";
 import { usePrPins } from "./usePrPins";
 import { InfoDropdown } from "./InfoDropdown";
 import { DiffFiles } from "./DiffFiles";
+import { repoLabel, useFolderRepos } from "../project/useFolderRepos";
 
-const formatPrRef = (cwd: string, number: number, multi: boolean) => `${multi ? `${baseName(cwd)} ` : ""}#${number}`;
+const formatPrRef = (repo: string | undefined, number: number) => `${repo ? `${repo} ` : ""}#${number}`;
 
 // The worker kept for this pull request while its checks run, if any.
 const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find((w) => w.state === "checks" && w.branch === branch && w.worker_pane);
@@ -30,7 +31,8 @@ const findChecksHolder = (workers: QueueItem[], branch: string) => workers.find(
 // The loaded pull request: its heading, actions, pinned facts, description and files. A merged or closed pull request (a
 // child opened from its parent's commits) shows read-only, with only Open on GitHub, Chat and Info.
 export function PullRequestPage({ project, name, cwd, number, workers, multi, chat, onOpenPr, onSent, onWorker, pr, flow, refreshError, firstLoad }: DiffViewProps & { pr: PullRequestDiff; flow: MergeFlow; refreshError: string | null; firstLoad: boolean }) {
-  const ref = formatPrRef(cwd, number, multi);
+  const folderRepos = useFolderRepos(multi ? [cwd] : undefined);
+  const ref = formatPrRef(multi ? repoLabel(folderRepos, cwd) : undefined, number);
   // Input, output, cache read and cache write tokens of the sessions that worked on the branch (src-tauri/src/usage.rs).
   const [tokens] = usePoll<Tokens>("pull_request_tokens", cwd, pr.headRefName !== "", 30000, undefined, pr.headRefName);
   const files = useKeptFiles(pr);
