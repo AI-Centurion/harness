@@ -10,7 +10,7 @@ export function SlackReaction({ emoji, save }: { emoji: string; save: (typed: st
   useEffect(() => setTyped(emoji), [emoji]);
   useEffect(() => {
     setUses(null);
-    void invoke<number>("slack_reaction_uses", { emoji }).then(setUses, () => {});
+    void invoke<number>("slack_reaction_uses", { emoji }).then((n) => typeof n === "number" && setUses(n), () => {});
   }, [emoji]);
   return (
     <>
