@@ -1,4 +1,7 @@
-//! The Slack tab: the sign-in's state, signing in and out, the mentions box, the reaction emoji, and the guide to the user's voice.
+//! The Slack tab: the sign-in's state, signing in and out, the mentions box, the reaction emoji, the workspace's custom
+//! emoji, and the guide to the user's voice.
+
+use std::collections::HashMap;
 
 use super::*;
 use crate::slack;
@@ -44,6 +47,12 @@ pub(crate) fn set_slack_reaction(db: State<Db>, emoji: String) -> Result<String,
 #[tauri::command(async)]
 pub(crate) fn slack_reaction_uses(db: State<Db>, emoji: String) -> Result<u64, String> {
     slack::reaction_uses(&db, &emoji)
+}
+
+/// The workspace's custom emoji, each name with its image's address; empty when signed out or without `emoji:read`.
+#[tauri::command(async)]
+pub(crate) fn slack_custom_emoji(db: State<Db>) -> Result<HashMap<String, String>, String> {
+    slack::custom_emoji(&db)
 }
 
 #[tauri::command(async)]
