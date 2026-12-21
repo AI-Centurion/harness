@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn a_cloud_session_takes_the_main_login_for_a_deepseek_choice() {
+fn a_claude_pick_takes_the_main_login_for_a_deepseek_choice() {
     let c = with_deepseek();
     assert_eq!(pick_claude(&c, Some("ds")).unwrap(), MAIN);
     assert_eq!(pick_claude(&c, Some("a")).unwrap(), "a");

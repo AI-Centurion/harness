@@ -7,7 +7,6 @@ use std::rc::Rc;
 
 mod screen;
 mod send;
-mod cloud;
 mod assistant;
 
 // Fake tmux: the tests answer tmux calls themselves, so none reaches a tmux server or a cloud.
@@ -48,19 +47,6 @@ fn folder(test: &str, name: &str) -> PathBuf {
 // send
 
 const SHELL: &str = "show-options -gv default-shell";
-
-/// Answers start_cloud's calls: new-session with `new`, the default shell as /bin/zsh, and the rest as done.
-fn cloud_tmux(mut new: impl FnMut() -> Result<Output, String> + 'static) -> Rc<RefCell<Vec<String>>> {
-    fake(move |line| {
-        if line.starts_with("new-session") {
-            new()
-        } else if line == SHELL {
-            printed("/bin/zsh\n")
-        } else {
-            printed("")
-        }
-    })
-}
 
 /// The lines that mark DeepSeek's variables for removal from session `session`'s next pane, as a Claude login sends.
 fn no_deepseek(session: &str) -> String {

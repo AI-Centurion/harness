@@ -24,7 +24,6 @@ pub(super) fn with_sessions(conn: &Connection, mut project: Project) -> Result<P
     project.session_ids = read_project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
     project.project_contexts = read_project_rows(conn, "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
     project.files = read_project_rows(conn, "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
-    project.cloud_sessions = read_project_rows(conn, "SELECT path, tmux_session FROM project_cloud_sessions WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
     read_project_settings(conn, &mut project)?;
     project.queue = count_queue(conn, &id)?;
     Ok(project)
@@ -78,7 +77,6 @@ pub(super) fn to_project(row: &Row) -> rusqlite::Result<Project> {
         session_ids: Vec::new(),
         project_contexts: Vec::new(),
         files: Vec::new(),
-        cloud_sessions: Vec::new(),
         account: None,
         account_kind: crate::accounts::Kind::Claude,
         automatic: false,

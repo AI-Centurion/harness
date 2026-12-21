@@ -7,24 +7,8 @@ fn memory_db() -> Connection {
 
 /// The hash is the code itself here: what matters is that the same one is used to keep and to take a code.
 fn admit_with(c: &Connection, key: &str, pair: Option<&str>, invite: Option<&str>, name: &str) -> Admitted {
-    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), key: None, name: name.into() };
+    let hello = Hello { pair: pair.map(Into::into), invite: invite.map(Into::into), name: name.into() };
     admit(c, key, &hello, |code| code.to_string()).unwrap()
-}
-
-fn admit_by_link(c: &Connection, key: &str, link: &str) -> Decision {
-    let hello = Hello { key: Some(link.into()), ..Hello::default() };
-    admit(c, key, &hello, |code| code.to_string()).unwrap().decision
-}
-
-#[test]
-fn a_build_link_lets_in_every_browser_that_brings_its_key_with_full_access() {
-    let c = memory_db();
-    assert_eq!(admit_by_link(&c, "phone", "secret"), Decision::Refuse, "no build link was made here");
-    db::set_setting(&c, LINK_KEY, "secret").unwrap();
-    assert_eq!(admit_by_link(&c, "phone", "secret"), Decision::Grant(Access::Full));
-    assert_eq!(admit_by_link(&c, "mac", "secret"), Decision::Grant(Access::Full));
-    assert_eq!(admit_with(&c, "phone", None, None, "").decision, Decision::Grant(Access::Full), "later tunnels need no key");
-    assert_eq!(admit_by_link(&c, "stranger", "guess"), Decision::Refuse);
 }
 
 #[test]

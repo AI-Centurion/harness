@@ -22,7 +22,7 @@ fn agents_json_holds_the_issue_reporter_with_no_edit_tools_and_no_other_role() {
     assert!(v.get(JUDGE).is_none());
     assert!(v.get(TRIAGER).is_none());
     let tools = v[ISSUE_REPORTER]["tools"].as_array().unwrap();
-    for tool in ["file_issue", "build_issue", "open_issue_pr"] {
+    for tool in ["file_issue", "fix_issue"] {
         let name = crate::tools::names().into_iter().find(|n| n.ends_with(&format!("__{tool}"))).unwrap();
         assert!(tools.contains(&name.into()), "{tool}");
     }

@@ -1,4 +1,4 @@
-//! A project's contexts, important files and cloud sessions.
+//! A project's contexts and important files.
 
 use super::*;
 
@@ -126,23 +126,4 @@ pub fn added_files(conn: &Connection) -> Result<Vec<String>, String> {
     let mut stmt = conn.prepare("SELECT path FROM project_files").map_err(err)?;
     let paths = stmt.query_map([], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
     Ok(paths)
-}
-
-// shortcut: a row stays after its tmux session ends (the sidebar skips it); prune if the table grows.
-pub fn add_cloud_session(conn: &Connection, id: &str, path: &str, tmux_session: &str) -> Result<(), String> {
-    conn.execute(
-        "INSERT OR REPLACE INTO project_cloud_sessions (project_id, path, tmux_session) VALUES (?1, ?2, ?3)",
-        params![id, path, tmux_session],
-    )
-    .map(drop)
-    .map_err(err)
-}
-
-pub fn remove_cloud_session(conn: &Connection, id: &str, tmux_session: &str) -> Result<(), String> {
-    conn.execute(
-        "DELETE FROM project_cloud_sessions WHERE project_id = ?1 AND tmux_session = ?2",
-        params![id, tmux_session],
-    )
-    .map(drop)
-    .map_err(err)
 }

@@ -73,7 +73,7 @@ function TrimPromptsSwitch(props: { on: boolean | null; busy: boolean; run: Run;
         that its agents do not use: the reminders of your email address and of commit attribution, Claude Code's memory
         files, what session-start hooks print, the lists of agent types and skills, and the tools for sub-agents,
         workflows and wake-ups. Switched off, running sessions send their next request whole; sessions started while it
-        is off go straight to Anthropic. DeepSeek accounts and cloud sessions are never trimmed.
+        is off go straight to Anthropic. DeepSeek accounts are never trimmed.
       </p>
     </>
   );

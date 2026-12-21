@@ -15,7 +15,6 @@ export const makeProject = (id: string, name: string, over: Partial<Project> = {
   session_ids: [],
   project_contexts: [{ path: `/${id}`, tmux_session: null }],
   files: [],
-  cloud_sessions: [],
   account: null,
   account_kind: "claude",
   automatic: false,

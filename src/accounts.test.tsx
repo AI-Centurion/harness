@@ -127,7 +127,7 @@ test("Trim prompts shows the saved switch and turns on and off from its box", as
   const box = (await screen.findByRole("checkbox", { name: "Trim prompts" })) as HTMLInputElement;
   await waitFor(() => expect(box.disabled).toBe(false));
   expect(box.checked).toBe(false);
-  expect(screen.getByText(/DeepSeek accounts and cloud sessions are never trimmed/)).toBeTruthy();
+  expect(screen.getByText(/DeepSeek accounts are never trimmed/)).toBeTruthy();
   fireEvent.click(box);
   await waitFor(() => expect(box.checked).toBe(true));
   expect(calls("set_trim_prompts")).toEqual([{ on: true }]);
