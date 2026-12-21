@@ -1,6 +1,6 @@
 //! The account's fork of HARNESS_REPO: made or reused, then its main brought to upstream main's commit. The sync
-//! works through the REST API rather than `gh repo sync`, which fails on a fork whose main has no `main` branch or
-//! shares no history with upstream main (an old fork from before HARNESS_REPO's history was moved).
+//! works through the REST API rather than `gh repo sync`, which fails on a fork with no main branch or one whose
+//! main shares no history with upstream main (an old fork from before HARNESS_REPO's history was moved).
 
 use super::*;
 
@@ -31,18 +31,21 @@ pub(super) fn forked_from_harness(parents: &str) -> bool {
     parents.lines().any(|name| name.trim().eq_ignore_ascii_case(HARNESS_REPO))
 }
 
-/// Brings `fork`'s main to HARNESS_REPO's main: makes it when the fork has none, merges upstream into it, and when
-/// that cannot be done (no shared history), moves it to upstream main's commit.
+/// Brings `fork`'s main to HARNESS_REPO's main: makes it when the fork has none, else merges or moves it.
 pub(super) fn sync_main(token: Option<&Path>, login: &str, fork: &str) -> Result<(), String> {
     let sha = main_sha(token, HARNESS_REPO)?.ok_or(format!("{HARNESS_REPO} has no main branch."))?;
     let written = match main_sha(token, fork)? {
         Some(current) if current == sha => return Ok(()),
         None => gh_as(token, &["api", "-X", "POST", &format!("repos/{fork}/git/refs"), "-f", "ref=refs/heads/main", "-f", &format!("sha={sha}")]),
-        Some(_) => gh_as(token, &["api", "-X", "POST", &format!("repos/{fork}/merge-upstream"), "-f", "branch=main"]).or_else(|_| {
-            gh_as(token, &["api", "-X", "PATCH", &format!("repos/{fork}/git/refs/heads/main"), "-f", &format!("sha={sha}"), "-F", "force=true"])
-        }),
+        Some(_) => merge_or_move_main(token, fork, &sha),
     };
     written.map(drop).map_err(|e| sync_error(token, login, fork, e))
+}
+
+/// Merges upstream main into `fork`'s main, or, when GitHub cannot (no shared history), moves it to `sha`.
+fn merge_or_move_main(token: Option<&Path>, fork: &str, sha: &str) -> Result<String, String> {
+    gh_as(token, &["api", "-X", "POST", &format!("repos/{fork}/merge-upstream"), "-f", "branch=main"])
+        .or_else(|_| gh_as(token, &["api", "-X", "PATCH", &format!("repos/{fork}/git/refs/heads/main"), "-f", &format!("sha={sha}"), "-F", "force=true"]))
 }
 
 /// The commit `repo`'s main is on, or none when it has no main.
