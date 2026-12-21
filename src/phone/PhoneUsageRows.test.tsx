@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { PhoneUsageRows, resetsIn, type PhoneUsage } from "./PhoneUsageRows";
+import { hourText } from "../about/AccountUsageRows";
+import { PhoneUsageRows, type PhoneUsage } from "./PhoneUsageRows";
 
 const answer = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("../transport", () => ({ poll: vi.fn(async () => answer.rows) }));
@@ -8,16 +9,17 @@ vi.mock("../transport", () => ({ poll: vi.fn(async () => answer.rows) }));
 afterEach(cleanup);
 
 const GIB = 1024 ** 3;
-const inFiveHours = () => Math.floor(Date.now() / 1000) + 5 * 3600 - 30;
+const RESETS_AT = Math.floor(Date.now() / 1000) + 5 * 3600 - 30;
 
 test("each paired phone gets its name, a bar of the daily allowance, and when it resets", async () => {
-  answer.rows = [{ name: "Pixel 10", bytes: GIB / 4, quota: GIB, resetsAt: inFiveHours() }] satisfies PhoneUsage[];
+  answer.rows = [{ name: "Pixel 10", bytes: GIB / 4, quota: GIB, resetsAt: RESETS_AT }] satisfies PhoneUsage[];
   render(<PhoneUsageRows />);
-  const bar = await screen.findByRole("img", { name: /^Pixel 10: 268 MB of the relay's 1.1 GB daily allowance used \(25%\)$/ });
-  expect(bar.getAttribute("title")).toBe(bar.getAttribute("aria-label"));
-  expect((bar.firstChild as HTMLElement).style.width).toBe("25%");
+  const when = hourText(new Date(RESETS_AT * 1000));
+  const cell = await screen.findByRole("group", { name: `Pixel 10: 268 MB of the relay's 1.1 GB daily allowance used (25%), resets ${when}` });
+  expect(cell.getAttribute("title")).toBe(cell.getAttribute("aria-label"));
+  expect((cell.querySelector(".account-usage-bar")!.firstChild as HTMLElement).style.width).toBe("25%");
+  expect(cell.textContent).toBe(when);
   screen.getByText("Pixel 10");
-  screen.getByText("resets in 5h (midnight UTC)");
 });
 
 test("nothing shows without a paired phone", async () => {
@@ -25,9 +27,4 @@ test("nothing shows without a paired phone", async () => {
   const { container } = render(<PhoneUsageRows />);
   await Promise.resolve();
   expect(container.innerHTML).toBe("");
-});
-
-test("under an hour to go, the reset is in minutes", () => {
-  expect(resetsIn(1000, 1000 * 1000 - 40 * 60_000)).toBe("40m");
-  expect(resetsIn(1000, 1000 * 1000 + 5)).toBe("0m");
 });
