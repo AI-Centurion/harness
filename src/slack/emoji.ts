@@ -26,11 +26,15 @@ export function emojiFor(name: string, custom: CustomEmoji): Emoji | null {
   const own = custom[base];
   if (own && !own.startsWith("alias:")) return { url: own };
   const hex = hexFor(own ? own.slice("alias:".length) : base);
-  if (!hex) return null;
+  return hex ? { char: charFor(hex, TONES[tone]) } : null;
+}
+
+// The emoji with code points `hex`, with the skin-tone modifier `tone` after its first when given.
+function charFor(hex: string, tone: number | undefined): string {
   const points = hex.split("-").map((h) => parseInt(h, 16));
-  if (tone && TONES[tone]) points.splice(1, 0, TONES[tone]);
+  if (tone) points.splice(1, 0, tone);
   else if (points.length === 1) points.push(0xfe0f); // shown as an emoji, not as a text symbol
-  return { char: String.fromCodePoint(...points) };
+  return String.fromCodePoint(...points);
 }
 
 // `:name:` or `:name::skin-tone-N:` in Slack text.
