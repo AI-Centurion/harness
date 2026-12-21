@@ -20,8 +20,19 @@ export function phoneUsage(s: Shared, now = Date.now()) {
 
 export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   let pushPhones: PushPhone[] = [{ id: 1, label: "iPhone (Safari)", added_at: "2026-03-02T09:00:00Z" }];
+  let ownRelay = false;
+  const remoteAccess = () => ({
+    on: s.sharing,
+    sharing: s.sharing,
+    relay: { state: s.sharing ? "connected" : "off", error: null, retryIn: null },
+    relayOrigin: ownRelay ? "https://harness-relay.harness-1a2b3c4d.workers.dev" : "https://relay.ai-centurion.io",
+    ownRelay: { available: true, account: ownRelay ? "Will's Account" : null, signingIn: false, error: null },
+  });
   return {
-    remote_access: () => ({ on: s.sharing, sharing: s.sharing, relay: { state: s.sharing ? "connected" : "off", error: null, retryIn: null } }),
+    remote_access: remoteAccess,
+    set_up_own_relay: () => ((ownRelay = true), remoteAccess()),
+    use_shared_relay: () => ((ownRelay = false), remoteAccess()),
+    cancel_own_relay_sign_in: () => undefined,
     pairing_link: (a) => `https://relay.ai-centurion.io/m/mock-room/#pair=mock-${String(a.access)}.mock-key`,
     list_devices: () => s.devices,
     phone_usage: () => phoneUsage(s),

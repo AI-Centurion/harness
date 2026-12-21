@@ -8,7 +8,8 @@ afterEach(() => vi.useRealTimers());
 test("the relay link shows under the sharing switch once the Mac answers, and is checked again every 5 seconds", async () => {
   vi.useFakeTimers();
   let relay = { state: "connecting", error: null, retryIn: null };
-  vi.mocked(invoke).mockImplementation((async () => ({ on: true, sharing: true, relay })) as typeof invoke);
+  const ownRelay = { available: false, account: null, signingIn: false, error: null };
+  vi.mocked(invoke).mockImplementation((async () => ({ on: true, sharing: true, relay, relayOrigin: "https://relay.ai-centurion.io", ownRelay })) as typeof invoke);
   const { unmount } = render(<SharingSetting settings={null} setSettings={() => {}} />);
   expect(screen.queryByRole("status")).toBeNull();
   await act(async () => {});
