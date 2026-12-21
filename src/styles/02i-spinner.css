@@ -1,4 +1,4 @@
-/* Something is loading or running: the Harness wheel (src-tauri/icons/harness-mark.svg), turning.
+/* Something is loading or running: the Harness wheel, turning.
    The box is 8px like .orb and .hourglass, so names do not move; the wheel draws 14px over it. */
 .spinner {
   position: relative;
@@ -13,7 +13,7 @@
   position: absolute;
   inset: -3px;
   background: var(--muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 261 261'%3E%3Cpath fill-rule='evenodd' d='M130.5 0C202.573 0 261 58.4268 261 130.5C261 202.573 202.573 261 130.5 261C58.4268 261 0 202.573 0 130.5C0 58.4268 58.4268 0 130.5 0ZM130.5 22.748C70.9901 22.748 22.7481 70.9901 22.748 130.5C22.748 190.01 70.9901 238.252 130.5 238.252C190.01 238.252 238.252 190.01 238.252 130.5C238.252 70.9901 190.01 22.7481 130.5 22.748Z'/%3E%3Cpath d='M134.5 26.5L139.5 15L161.5 18L136.667 146H124L134.5 26.5Z'/%3E%3Cpath d='M130.75 135L142 131L130.75 246H110.5L130.75 135Z'/%3E%3Cpath d='M118 145.5L138 135L192 223L173.5 234L118 145.5Z'/%3E%3Cpath d='M8.3819 141.5L8.38188 125.019L128.107 132.554L128.107 145.971L8.3819 141.5Z'/%3E%3Cpath d='M141.5 147L131 127.353L250.911 107V127.353L141.5 147Z'/%3E%3Cpath d='M22.4998 78.5005L37.4998 58.0004L97 102L102.5 97L132 116.5L139 132.5L108 136.5L22.4998 78.5005Z'/%3E%3Cpath d='M129.5 143.5L132.5 141.5L172 140L169.5 145L242.5 148.499L236.5 172.999L129.5 143.5Z'/%3E%3Cpath d='M60.0001 32.5002L85.5 17.5001L137 119.5H108.5L60.0001 32.5002Z'/%3E%3Cpath d='M134.759 150L134.759 114.221L169.5 152L164.5 156L215.5 202L205 214L134.759 150Z'/%3E%3Cpath d='M198.997 35.5927L217 54L172 125L147.5 130L136 121L140 99L147.5 98.9996L198.997 35.5927Z'/%3E%3Cpath d='M130 133L137 149.001L78.5 233L63.5 222L130 133Z'/%3E%3Cpath d='M122 136L134.395 146L35.9997 207L24.9335 192.718L98.4999 149L98.5 142.5L122 136Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("../../src-tauri/icons/harness-mark.svg") center / contain no-repeat;
   animation: spin 1.2s linear infinite;
 }
 
