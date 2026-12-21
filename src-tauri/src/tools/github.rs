@@ -6,7 +6,7 @@ use super::*;
 mod fix_issue;
 mod fork;
 mod issue_images;
-pub(crate) use fork::*;
+use fork::*;
 use issue_images::*;
 pub(super) use fix_issue::*;
 

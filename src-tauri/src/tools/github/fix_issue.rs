@@ -20,8 +20,8 @@ pub(in crate::tools) async fn fix_issue(app: &AppHandle, args: &Value) -> Result
     let p = fork_project(app, &fork).await?;
     send_text(app, "add_task", &json!({ "id": p.id, "text": issue.task_text(number) })).await?;
     Ok(format!(
-        "Forked {HARNESS_REPO} as {fork} (or reused it), brought its main up to date, cloned it into project {} (id {}), \
-         and added #{number} to that project's queue, where it is triaged before a worker picks it up.",
+        "Forked {HARNESS_REPO} as {fork} (or reused it) and brought its main up to date. Project {} (id {}) holds the \
+         fork's clone; #{number} is in its queue, where it is triaged before a worker picks it up.",
         p.name, p.id
     ))
 }
@@ -47,6 +47,7 @@ async fn fork_project(app: &AppHandle, fork: &str) -> Result<db::Project, String
     Ok(p)
 }
 
+/// Whether one of `p`'s project contexts is a clone of GitHub's `repo`.
 fn holds_clone_of(p: &db::Project, repo: &str) -> bool {
     p.project_contexts.iter().any(|f| git::origin_is(Path::new(&f.path), repo))
 }

@@ -6,7 +6,7 @@ use super::*;
 
 /// Forks HARNESS_REPO on `gh`'s signed-in account, or reuses its fork. Gives back the account's
 /// login and the fork, as owner/name.
-pub(crate) fn fork_harness() -> Result<(String, String), String> {
+pub(super) fn fork_harness() -> Result<(String, String), String> {
     let login = login()?;
     run(&["repo", "fork", HARNESS_REPO, "--clone=false"])?;
     let fork = fork_of(&login)?;
