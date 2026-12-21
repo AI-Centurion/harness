@@ -60,6 +60,44 @@ fn a_dialog_with_unnumbered_choices_counts_as_a_prompt() {
 }
 
 #[test]
+fn dialogs_in_lowercase_count_as_prompts() {
+    let lines = |s: &str| s.lines().map(|l| l.trim().to_string()).collect::<Vec<_>>();
+    let add = "Adding a new directory: ~/harness-harness/projects/demo\n\
+        This session hasn't worked here before. Is this a directory you created or one you trust?\n\
+        Security guide\n\
+        ❯ No, leave it out\n\
+        Yes, add it\n\
+        enter to confirm · esc to cancel";
+    assert!(prompting_lines(&lines(add)));
+    assert!(prompting_lines(&lines(&add.replace("enter to confirm · esc to cancel", "esc to exit"))));
+    let permission = "Bash command\n  cargo test\n  do you want to proceed?\n  ❯ 1. Yes\n    2. No";
+    let (_, choices, selected) = dialog(&lines(permission)).unwrap();
+    assert_eq!((choices, selected), (vec!["Yes".to_string(), "No".to_string()], 0));
+    let unnumbered = "Fable now runs on usage credits\n\
+        ❯ Switch to Sonnet 5.5 and continue\n\
+        Continue with usage credits\n\
+        enter to confirm · esc to cancel";
+    let (text, choices, selected) = dialog(&lines(unnumbered)).unwrap();
+    assert_eq!((text.as_str(), choices.len(), selected), ("Fable now runs on usage credits", 2, 0));
+}
+
+#[test]
+fn the_trust_folder_dialog_counts_as_a_prompt() {
+    let screen = "Trust this folder?\n\
+        │ /Users/will/harness-harness/projects/0b538ac4/crm\n\
+        Files here can run code without asking. Learn more\n\
+        ❯ No, exit\n\
+        Yes, I trust this folder\n\
+        enter to confirm · esc to cancel";
+    let lines: Vec<String> = screen.lines().map(|l| l.trim().to_string()).collect();
+    assert!(prompting_lines(&lines));
+    let (text, choices, selected) = dialog(&lines).unwrap();
+    assert!(text.starts_with("Trust this folder?"), "{text}");
+    assert_eq!(choices, ["No, exit", "Yes, I trust this folder"]);
+    assert_eq!(selected, 0);
+}
+
+#[test]
 fn the_input_box_at_the_usage_limit_is_not_a_prompt() {
     // Rebuilt from a screenshot of a session at its usage limit: an echoed message, then the empty input box.
     let screen = "⎿  You've hit your 5-hour limit · resets 12:20pm (America/Vancouver)\n\

@@ -5,6 +5,7 @@ use super::*;
 /// Terminal path: reads the pane's screen; a `json:` agent answers this from its outbox (agent.rs).
 /// Whether the tmux pane `pane` (`%<number>`) shows one of Claude Code's choice prompts, a question or a
 /// permission prompt, where typed text and Enter would answer it. An error when the pane is gone.
+/// Words are matched ignoring case: Claude Code writes "Esc to cancel" or "esc to cancel" depending on its version.
 /// shortcut: read from the screen: a selected choice (`❯ `, numbered or not, with no rule line below it, as the input box has) with "Esc to cancel" or "Esc to exit" in
 /// the last 4 lines, or a selected numbered choice and a "Do you want to" line; a prompt Claude Code rewords is missed and the message is sent at once.
 pub fn prompting(pane: &str) -> Result<bool, String> {
@@ -18,14 +19,17 @@ pub(super) fn prompting_lines(lines: &[String]) -> bool {
         lines[..end].iter().rposition(|l| l.starts_with('❯'))
             .is_some_and(|at| lines[at].starts_with("❯ ") && !lines[at..end].iter().any(|l| l.chars().all(|c| c == '─' || c == '━')))
     })
-        || choice(lines) && lines.iter().any(|l| l.starts_with("Do you want to"))
+        || choice(lines) && lines.iter().any(|l| l.to_lowercase().starts_with("do you want to"))
 }
 
 /// The index of a dialog's footer in the last 4 lines: Claude Code ends a dialog with "Esc to cancel" or "Esc to exit",
-/// depending on the dialog and its version.
+/// depending on the dialog and its version, in any case.
 pub(super) fn footer(lines: &[String]) -> Option<usize> {
     let from = lines.len().saturating_sub(4);
-    lines[from..].iter().position(|l| l.contains("Esc to cancel") || l.contains("Esc to exit")).map(|i| from + i)
+    lines[from..].iter().position(|l| {
+        let l = l.to_lowercase();
+        l.contains("esc to cancel") || l.contains("esc to exit")
+    }).map(|i| from + i)
 }
 
 /// Terminal path: reads the pane's screen; a `json:` agent answers this from its outbox (agent.rs).
