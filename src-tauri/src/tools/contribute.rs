@@ -9,14 +9,18 @@ use super::*;
 mod account;
 mod builds;
 mod cloud_env;
+mod fork;
 mod issue;
+mod steps;
 pub(crate) use account::ACCOUNTS;
 use account::{gh_as, login};
 use builds::Record;
 pub(crate) use builds::stop_closed_builds;
 use cloud_env::*;
 pub(crate) use cloud_env::ENVIRONMENTS;
+pub(super) use fork::fork_harness;
 use issue::*;
+use steps::Steps;
 
 /// What a comment holds when someone starts building the issue; community.yml looks for it.
 const START_MARKER: &str = "<!-- harness:started -->";
@@ -35,32 +39,17 @@ pub(super) async fn build_issue(app: &AppHandle, args: &Value) -> Result<String,
         // First, as stopping deletes the old build's token file, where a newly pasted token goes.
         stop_build(&app, issue)?;
         let token = account::token_for(&app, issue, &account)?;
-        let (fork, branch) = prepare_fork(&home, token.as_deref(), issue)?;
+        let mut steps = Steps::default();
+        let (fork, branch) = prepare_fork(&home, token.as_deref(), issue, &mut steps).map_err(|e| steps.failed(e))?;
         let build = Build { issue, fork: &fork, branch: &branch, secret: &secret, token: token.as_deref() };
-        let name = backend(&environment)?.start(&app, &build)?;
+        let name = backend(&environment)?.start(&app, &build).map_err(|e| steps.failed(e))?;
+        steps.done(format!("started {label} {name}"));
         let record = Record { issue, backend: environment, env: name.clone(), fork, branch: branch.clone(), token, pr: None };
-        with_db(&app.state::<Db>(), |c| builds::put(c, record))?;
+        with_db(&app.state::<Db>(), |c| builds::put(c, record)).map_err(|e| steps.failed(e))?;
         Ok((branch, name))
     })
     .await?;
     Ok(started_text(issue, label, &branch, &name, &link))
-}
-
-/// Forks HARNESS_REPO on the account in `token` (or `gh`'s own sign-in), or reuses its fork. Gives back the account's
-/// login and the fork, as owner/name.
-pub(super) fn fork_harness(token: Option<&Path>) -> Result<(String, String), String> {
-    let login = login(token)?;
-    gh_as(token, &["repo", "fork", HARNESS_REPO, "--clone=false"])?;
-    let fork = fork_of(token, &login)?;
-    Ok((login, fork))
-}
-
-/// `login`'s fork of HARNESS_REPO, as owner/name. Asked of GitHub, not built from HARNESS_REPO's name: a fork made
-/// before the repository was renamed, or renamed by its owner, keeps its own name.
-fn fork_of(token: Option<&Path>, login: &str) -> Result<String, String> {
-    let jq = format!(".[] | select(.owner.login == \"{login}\") | .full_name");
-    let forks = gh_as(token, &["api", "--paginate", &format!("repos/{HARNESS_REPO}/forks"), "--jq", &jq])?;
-    forks.lines().next().map(str::to_string).ok_or_else(|| format!("GitHub lists no fork of {HARNESS_REPO} owned by {login}."))
 }
 
 /// Stops the build of `issue` under way, if there is one.
@@ -73,13 +62,19 @@ fn stop_build(app: &AppHandle, issue: u64) -> Result<(), String> {
 }
 
 /// As the account in `token`: forks HARNESS_REPO or reuses the fork, syncs its main, and says on `issue` that the
-/// account started it. Gives back the fork and the issue's branch.
-fn prepare_fork(home: &Path, token: Option<&Path>, issue: u64) -> Result<(String, String), String> {
+/// account started it, adding each step to `steps` once done. Gives back the fork and the issue's branch.
+fn prepare_fork(home: &Path, token: Option<&Path>, issue: u64, steps: &mut Steps) -> Result<(String, String), String> {
     let found = Issue::read(home, issue)?;
     let (login, fork) = fork_harness(token)?;
-    gh_as(token, &["repo", "sync", &fork, "--branch", "main"])?;
-    if !found.started_by(&login) {
+    steps.done(format!("forked {HARNESS_REPO} as {fork} (or reused it)"));
+    fork::sync_main(token, &login, &fork)?;
+    steps.done(format!("synced {fork}'s main with {HARNESS_REPO}'s"));
+    // The comment is posted as `login` below, so a retry finds it under the same login and does not post again.
+    if found.started_by(&login) {
+        steps.done(format!("found {login}'s start comment already on #{issue}"));
+    } else {
         gh_as(token, &["issue", "comment", &issue.to_string(), "--repo", HARNESS_REPO, &format!("--body={}", started_comment(&login))])?;
+        steps.done(format!("posted the start comment on #{issue} as {login}"));
     }
     Ok((fork, branch_name(&found, issue)))
 }
@@ -107,7 +102,8 @@ pub(super) async fn open_issue_pr(app: &AppHandle, args: &Value) -> Result<Strin
         let found = Issue::read(&home, issue)?;
         backend(&record.backend)?.push(&record)?;
         let token = record.token.clone();
-        let head = format!("{}:{}", login(token.as_deref())?, record.branch);
+        // The fork's owner, not the token's login now: the branch was pushed to `record.fork`.
+        let head = format!("{}:{}", fork_owner(&record.fork), record.branch);
         let (title, body) = (format!("--title={}", found.title), format!("--body={}", pr_body(issue)));
         let url = gh_as(token.as_deref(), &["pr", "create", "--repo", HARNESS_REPO, "--base", "main", "--head", &head, &title, &body])?;
         record.pr = pr_number(&url);
@@ -116,6 +112,11 @@ pub(super) async fn open_issue_pr(app: &AppHandle, args: &Value) -> Result<Strin
     })
     .await?;
     Ok(format!("Opened {}", url.trim()))
+}
+
+/// The owner part of an owner/name repository.
+fn fork_owner(fork: &str) -> &str {
+    fork.split('/').next().unwrap_or(fork)
 }
 
 /// The number at the end of a pull request's URL.

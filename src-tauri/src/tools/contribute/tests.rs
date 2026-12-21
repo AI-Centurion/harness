@@ -68,3 +68,35 @@ fn the_answer_gives_the_link_and_says_to_keep_it_private() {
     assert!(text.contains("share it with no one"));
     assert!(text.contains("fix/5-x"));
 }
+
+#[test]
+fn only_a_fork_whose_parent_or_source_is_harness_is_taken() {
+    assert!(fork::forked_from_harness(&format!("{HARNESS_REPO}\n{HARNESS_REPO}\n")));
+    assert!(fork::forked_from_harness(&format!("someone/harness\n{HARNESS_REPO}\n")));
+    assert!(!fork::forked_from_harness("codeallthethingz/harness-harness\ncodeallthethingz/harness-harness\n"));
+    assert!(!fork::forked_from_harness("null\nnull\n"));
+}
+
+#[test]
+fn a_failure_says_which_steps_already_happened() {
+    let mut steps = Steps::default();
+    assert_eq!(steps.failed("HTTP 404".into()), "HTTP 404");
+    steps.done("forked it".into());
+    steps.done("posted the start comment".into());
+    let text = steps.failed("Could not start the codespace.".into());
+    assert!(text.starts_with("Could not start the codespace. Already done: forked it; posted the start comment."));
+    assert!(text.contains("no second comment"));
+}
+
+#[test]
+fn the_start_comment_is_found_only_under_the_login_that_posted_it() {
+    let comment = |login: &str| serde_json::json!({ "author": { "login": login }, "body": started_comment(login) });
+    let found = Issue::from_json(&serde_json::json!({ "title": "t", "comments": [comment("me")] }));
+    assert!(found.started_by("me"));
+    assert!(!found.started_by("other"));
+}
+
+#[test]
+fn the_pull_request_head_is_the_fork_owner() {
+    assert_eq!(fork_owner("codeallthethingz/harness-harness"), "codeallthethingz");
+}
