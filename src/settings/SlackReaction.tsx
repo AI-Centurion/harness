@@ -6,7 +6,7 @@ import { SlackEmoji } from "../slack/SlackEmoji";
 // The emoji that pulls a Slack thread into Harness when the user reacts with it to one of the thread's messages.
 // Saved when the field loses focus or on Enter; the back end keeps the name without colons. Below it, how many
 // messages already carry the emoji, so the user can pick one nobody uses. The emoji shows as Slack shows it, beside the
-// field and in the text, where Slack knows it.
+// field (left out of the field's name) and in the text, where Slack knows it.
 export function SlackReaction({ emoji, save }: { emoji: string; save: (typed: string) => void }) {
   const shown = useShownEmoji(emoji);
   const [typed, setTyped] = useState(emoji);
@@ -31,8 +31,8 @@ export function SlackReaction({ emoji, save }: { emoji: string; save: (typed: st
             onBlur={() => typed !== emoji && save(typed)}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
+          <span aria-hidden="true">{shown}</span>
         </label>
-        {shown}
       </div>
       {uses !== null && <p className="muted">{usesText(shown, uses)}</p>}
       <p id="slack-reaction-help" className="muted">
