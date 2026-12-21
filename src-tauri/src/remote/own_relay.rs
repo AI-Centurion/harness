@@ -128,6 +128,7 @@ pub fn use_shared(app: &AppHandle) -> Result<(), String> {
 pub fn update(app: AppHandle) {
     std::thread::spawn(move || {
         if let Err(e) = redeploy(&app) {
+            eprintln!("own relay update failed: {e}");
             set_update_error(Some(e));
         }
     });

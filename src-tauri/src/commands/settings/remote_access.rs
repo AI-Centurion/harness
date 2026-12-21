@@ -18,7 +18,7 @@ pub(crate) fn set_remote_access(app: AppHandle, db: State<Db>, on: bool) -> Resu
 /// Signs in to Cloudflare and moves this Mac's room to a relay deployed on the owner's account (remote/own_relay.rs).
 #[tauri::command(async)]
 pub(crate) fn set_up_own_relay(app: AppHandle) -> Result<remote::Status, String> {
-    remote::own_relay::set_up(&app)?;
+    remote::own_relay::set_up(&app).inspect_err(|e| eprintln!("own relay setup failed: {e}"))?;
     remote::status(&app)
 }
 
