@@ -16,12 +16,12 @@ test("Send to Slack fails until the busy queue signs in again, then answers afte
   await vi.advanceTimersByTimeAsync(1);
   await sending;
   expect(answered).toBe(true);
-  expect(slack.slack_sign_out()).toEqual({ workspace: null, mentions: false, needs_resign_in: false });
+  expect(slack.slack_sign_out()).toEqual({ workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness" });
 });
 
 test("signed out, the mock has no conversations and needs no new sign-in", () => {
   const slack = slackAnswers(false);
-  expect(slack.slack_status()).toEqual({ workspace: null, mentions: false, needs_resign_in: false });
+  expect(slack.slack_status()).toEqual({ workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness" });
   expect(slack.slack_threads()).toEqual([]);
 });
 

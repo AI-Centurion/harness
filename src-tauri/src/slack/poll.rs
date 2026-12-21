@@ -1,8 +1,10 @@
-//! Every 45 seconds while signed in with mentions on: searches for what calls on the user, opens a tab for each new
-//! conversation (or adds to the one it belongs to), reads the newer messages of every open tab, and triages new tabs.
+//! Every 45 seconds while signed in with mentions on: searches for what calls on the user and lists the messages they
+//! reacted to with Harness's emoji, opens a tab for each new conversation (or adds to the one it belongs to), reads
+//! the newer messages of every open tab, and triages new tabs.
 //!
-//! Only messages newer than when mentions were first polled count, less ten minutes, since search can lag behind;
-//! a message any tab already holds is skipped, so a tab the user ended opens again only for a new mention.
+//! Only mentions newer than when mentions were first polled count, less ten minutes, since search can lag behind;
+//! a mention any tab already holds is skipped, so a tab the user ended opens again only for a new mention. A reacted
+//! message counts whatever its age, once: it is noted as handled when it is in its tab.
 
 use std::time::Duration;
 
@@ -10,6 +12,7 @@ use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
 use super::message::{self, Me};
+use super::reactions::{self, Reacted};
 use super::search::{self, Hit};
 use super::{people, read, store, token, triage};
 use crate::db::{self, NewSlackThread, SlackThread};
@@ -49,6 +52,7 @@ fn once(app: &AppHandle) -> Result<(), String> {
     if let Some(newest) = hits.iter().map(|h| h.ts.as_str()).max().filter(|ts| *ts > seen.as_str()) {
         with_db(&db, |c| db::set_setting(c, SEEN_KEY, newest))?;
     }
+    take_reacted(&db, &token, &me, &status.reaction)?;
     for thread in with_db(&db, db::open_slack_threads)? {
         catch_up(&db, &token, &me, &thread)?;
     }
@@ -90,6 +94,25 @@ fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     if with_db(db, |c| db::slack_message_seen(c, &hit.channel, &hit.ts))? {
         return Ok(());
     }
+    route(db, token, me, hit)
+}
+
+/// Puts each message the user reacted to with `emoji` and that is not handled yet in its tab, as `take` does, even
+/// when a tab already holds it, and notes it handled. One that fails is tried again at the next check.
+fn take_reacted(db: &Db, token: &str, me: &Me, emoji: &str) -> Result<(), String> {
+    let mut is_new = |r: &Reacted| with_db(db, |c| db::slack_reaction_handled(c, &r.channel, &r.ts)).map(|handled| !handled);
+    for reacted in reactions::list(token, &me.id, emoji, &mut is_new)? {
+        let routed = reactions::hit(token, &reacted).and_then(|hit| route(db, token, me, &hit));
+        match routed {
+            Ok(()) => with_db(db, |c| db::mark_slack_reaction_handled(c, &reacted.channel, &reacted.ts))?,
+            Err(e) => eprintln!("Slack: the message reacted to at {} in {}: {e}", reacted.ts, reacted.channel),
+        }
+    }
+    Ok(())
+}
+
+/// Puts `hit` in the tab `take` describes.
+fn route(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     match with_db(db, |c| find_tab(c, hit))? {
         Some(thread) => add_to(db, token, me, &thread, hit),
         None => open(db, token, me, hit),

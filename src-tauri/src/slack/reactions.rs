@@ -1,0 +1,81 @@
+//! The messages the user reacted to with Harness's emoji, from `reactions.list`, which lists only the signed-in user's
+//! reactions. Each becomes the same `Hit` a search gives, so it goes to its tab the way a mention does.
+
+use serde_json::{json, Value};
+
+use super::search::{self, Hit};
+use super::{api, people};
+
+/// Reactions per page.
+const PAGE: &str = "100";
+
+/// The most pages one check reads.
+const MAX_PAGES: usize = 5;
+
+/// A reacted message: its channel's ID, its ts, and the message as `reactions.list` gives it.
+pub struct Reacted {
+    pub channel: String,
+    pub ts: String,
+    pub message: Value,
+}
+
+/// The messages `user` reacted to with `emoji` that `is_new` lets through. Pages are read until one holds no such
+/// message, or `MAX_PAGES` have been.
+pub fn list(token: &str, user: &str, emoji: &str, is_new: &mut dyn FnMut(&Reacted) -> Result<bool, String>) -> Result<Vec<Reacted>, String> {
+    let (mut found, mut cursor) = (Vec::new(), String::new());
+    for _ in 0..MAX_PAGES {
+        let v = api::call("reactions.list", Some(token), &[("full", "true"), ("limit", PAGE), ("cursor", &cursor)])?;
+        let page = new_on_page(&v, user, emoji, is_new)?;
+        cursor = api::text(&v["response_metadata"]["next_cursor"]);
+        let done = page.is_empty() || cursor.is_empty();
+        found.extend(page);
+        if done {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+/// The messages on a page of `reactions.list` that `user` reacted to with `emoji` and that `is_new` lets through.
+pub fn new_on_page(v: &Value, user: &str, emoji: &str, is_new: &mut dyn FnMut(&Reacted) -> Result<bool, String>) -> Result<Vec<Reacted>, String> {
+    let mut page = Vec::new();
+    for item in reacted(v, user, emoji) {
+        if is_new(&item)? {
+            page.push(item);
+        }
+    }
+    Ok(page)
+}
+
+/// The messages in a `reactions.list` answer that `user` reacted to with `emoji`. Files and file comments are left out.
+pub fn reacted(v: &Value, user: &str, emoji: &str) -> Vec<Reacted> {
+    let items = v["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let mine = |m: &Value| {
+        let reactions = m["reactions"].as_array().map(Vec::as_slice).unwrap_or_default();
+        reactions.iter().any(|r| r["name"] == emoji && r["users"].as_array().is_some_and(|us| us.iter().any(|u| u == user)))
+    };
+    let items = items.iter().filter(|i| i["type"] == "message" && mine(&i["message"]));
+    let reacted = |i: &Value| Reacted { channel: api::text(&i["channel"]), ts: api::text(&i["message"]["ts"]), message: i["message"].clone() };
+    items.map(reacted).filter(|r| !r.channel.is_empty() && !r.ts.is_empty()).collect()
+}
+
+/// `reacted` as a search hit, with its channel from `conversations.info`.
+pub fn hit(token: &str, reacted: &Reacted) -> Result<Hit, String> {
+    let v = api::call("conversations.info", Some(token), &[("channel", &reacted.channel)])?;
+    as_hit(reacted, &v["channel"], &mut |user| people::name(token, user)).ok_or_else(|| "Slack listed a reaction without its message.".into())
+}
+
+/// `reacted` in `channel` as a search hit; `name` names the other person in a direct message. The message says its
+/// thread, unlike a search hit, so that is taken over the link.
+pub fn as_hit(reacted: &Reacted, channel: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
+    let (mut m, mut channel) = (reacted.message.clone(), channel.clone());
+    channel["id"] = json!(reacted.channel);
+    m["channel"] = channel;
+    let mut hit = search::hit(&m, name)?;
+    let thread_ts = api::text(&m["thread_ts"]);
+    if !thread_ts.is_empty() {
+        hit.in_thread = true;
+        hit.thread_ts = thread_ts;
+    }
+    Some(hit)
+}

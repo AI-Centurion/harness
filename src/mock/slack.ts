@@ -54,11 +54,16 @@ const LEARNED_VOICE: SlackVoice = {
   learned_at: 1765900000,
 };
 
-const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false };
+const SIGNED_OUT: SlackStatus = { workspace: null, mentions: false, needs_resign_in: false, reaction: "reindeer-harness" };
 
 // `threads` with thread `id` changed by `over`, and Claude given every one of its `messages`.
 function markSeen(threads: SlackThread[], id: number, messages: SlackMessage[], over: Partial<SlackThread>) {
   return threads.map((t) => (t.id === id ? { ...t, ...over, seen_ts: messages.at(-1)?.ts ?? null } : t));
+}
+
+// The emoji's name in `typed`, as the back end keeps it (slack/store.rs `reaction_name`).
+function reactionName(typed: string): string {
+  return typed.trim().replace(/^:+|:+$/g, "").trim() || "reindeer-harness";
 }
 
 // `voice` with its guide set to `guide`, trimmed; no voice when `guide` is blank.
@@ -81,13 +86,14 @@ export function slackAnswers(signedIn: boolean) {
     threads = markSeen(threads, id, messages[id] ?? [], over);
     return threads.find((t) => t.id === id);
   };
-  let status: SlackStatus = signedIn ? { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : SIGNED_OUT;
+  let status: SlackStatus = signedIn ? { ...SIGNED_OUT, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: true } : SIGNED_OUT;
   return {
     slack_status: () => status,
-    slack_sign_in: () => (status = { workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
+    slack_sign_in: () => (status = { ...status, workspace: SLACK_WORKSPACE, mentions: true, needs_resign_in: false }),
     slack_cancel_sign_in: () => null,
-    slack_sign_out: () => (status = SIGNED_OUT),
+    slack_sign_out: () => (status = { ...SIGNED_OUT, reaction: status.reaction }),
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
+    set_slack_reaction: (a: Record<string, unknown>) => (status = { ...status, reaction: reactionName(a.emoji as string) }).reaction,
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
     set_slack_voice: (a: Record<string, unknown>) => (voice = replaceGuide(voice, a.guide as string)),

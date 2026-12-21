@@ -1,5 +1,5 @@
 //! What Harness keeps about the Slack sign-in in its settings table: the workspace and the user, never a token,
-//! whether new mentions are processed, and the guide to the user's voice, which signing out keeps.
+//! whether new mentions are processed, the emoji that pulls a thread into Harness, and the guide to the user's voice, which signing out keeps.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,10 @@ use crate::db;
 const WORKSPACE_KEY: &str = "slack_workspace";
 const MENTIONS_KEY: &str = "slack_mentions";
 const VOICE_KEY: &str = "slack_voice";
+const REACTION_KEY: &str = "slack_reaction";
+
+/// The emoji the user reacts with to pull a message's thread into Harness, until they pick another.
+const DEFAULT_REACTION: &str = "reindeer-harness";
 
 /// The workspace signed in to, and as whom.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -28,19 +32,22 @@ pub struct Workspace {
 }
 
 /// What the Slack tab shows. `mentions` is only true while signed in; `needs_resign_in` while the signed-in token
-/// lacks one of the scopes that post as the user and read images.
+/// lacks one of the scopes that post as the user, read images and find reacted messages. `reaction`: the emoji's name,
+/// without colons.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
     pub workspace: Option<Workspace>,
     pub mentions: bool,
     pub needs_resign_in: bool,
+    pub reaction: String,
 }
 
 pub fn status(c: &Connection) -> Result<Status, String> {
     let workspace: Option<Workspace> = db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
     let mentions = workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
     let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| NEEDED_SCOPES.iter().any(|n| !w.scopes.iter().any(|s| s == n)));
-    Ok(Status { workspace, mentions, needs_resign_in })
+    let reaction = db::get_setting(c, REACTION_KEY)?.unwrap_or_else(|| DEFAULT_REACTION.into());
+    Ok(Status { workspace, mentions, needs_resign_in, reaction })
 }
 
 /// Keeps `workspace` after a sign-in, with mentions switched on.
@@ -67,6 +74,19 @@ pub fn set_mentions(c: &Connection, on: bool) -> Result<(), String> {
         return Err("Sign in to Slack first.".into());
     }
     db::set_setting(c, MENTIONS_KEY, if on { "true" } else { "false" })
+}
+
+/// Keeps the emoji `typed` names, as `:name:` or `name`, and returns its name; a blank one brings back the default.
+pub fn set_reaction(c: &Connection, typed: &str) -> Result<String, String> {
+    let name = reaction_name(typed);
+    db::set_setting(c, REACTION_KEY, &name)?;
+    Ok(name)
+}
+
+/// The emoji's name in `typed`, without spaces or the colons around it.
+pub fn reaction_name(typed: &str) -> String {
+    let name = typed.trim().trim_matches(':').trim();
+    if name.is_empty() { DEFAULT_REACTION.into() } else { name.into() }
 }
 
 /// The guide to how the user writes, and what it was learned from.

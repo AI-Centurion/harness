@@ -413,6 +413,7 @@ pub const LABELS: &[(&str, Label)] = &[
     ("slack_cancel_sign_in", Mac),
     ("slack_sign_out", Mac),
     ("set_slack_mentions", Mac),
+    ("set_slack_reaction", Mac),
     ("learn_slack_voice", Mac),
     ("set_slack_voice", Mac),
     // Backups push to the owner's GitHub and show the backup key: at the Mac only.
