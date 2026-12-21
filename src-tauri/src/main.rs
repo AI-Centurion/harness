@@ -14,6 +14,7 @@ mod guest;
 mod log_file;
 mod merged_sync;
 mod notify;
+mod oauth;
 mod backup;
 mod overnight;
 mod personas;
@@ -214,6 +215,9 @@ fn main() {
             commands::settings::save_seen,
             commands::settings::remote_access,
             commands::settings::set_remote_access,
+            commands::settings::set_up_own_relay,
+            commands::settings::cancel_own_relay_sign_in,
+            commands::settings::use_shared_relay,
             commands::settings::push_status,
             commands::settings::push_subscribe,
             commands::settings::push_unsubscribe,

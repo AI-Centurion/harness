@@ -144,6 +144,8 @@ export const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   on: true,
   sharing: true,
   relay: { state: "connected", error: null, retryIn: null },
+  relayOrigin: "https://relay.ai-centurion.io",
+  ownRelay: { available: false, account: null, signingIn: false, error: null },
   ...over,
 });
 

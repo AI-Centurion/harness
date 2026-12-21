@@ -32,7 +32,7 @@ pub(crate) fn build_secret() -> Result<String, String> {
 pub(crate) fn build_link(secret: &str) -> Result<String, String> {
     let room = public(&derived(secret, "room"), Id::ED25519)?;
     let noise = public(&derived(secret, "noise"), Id::X25519)?;
-    Ok(format!("{}/m/{room}/#key={}.{noise}", relay_origin(), link_code(secret)))
+    Ok(format!("{}/m/{room}/#key={}.{noise}", shared_relay_origin(), link_code(secret)))
 }
 
 /// Makes this copy's keys the ones `secret` gives, keeps the hash of the link's key, and turns phone access on so the

@@ -1,23 +1,20 @@
 //! Slack: signing in to one workspace as the user, with OAuth and PKCE (no client secret, so the client ID ships in
-//! Harness). The browser goes to Slack's consent page; Slack sends it back to a listener on localhost (callback.rs),
-//! and the code it carries is traded for a user token (api.rs). The tokens go to the Keychain (keychain.rs); the
+//! Harness). The browser goes to Slack's consent page; Slack sends it back to a listener on localhost (crate::oauth),
+//! and the code it carries is traded for a user token (api.rs). The tokens go to the Keychain (crate::oauth); the
 //! workspace's name, the user's and whether mentions are processed go to the settings table (store.rs).
 
 mod agent;
 mod agent_prompt;
 mod api;
-mod callback;
 mod channel;
 mod emoji;
 mod files;
 mod format;
 mod images;
-mod keychain;
 mod locked;
 mod message;
 mod oauth;
 mod people;
-mod pkce;
 mod poll;
 mod post;
 mod reactions;
@@ -39,11 +36,21 @@ pub use reactions::uses as reaction_uses;
 pub use store::{edit_voice, set_mentions, set_reaction, status, voice, Status, Voice};
 pub use voice::learn as learn_voice;
 
+use crate::oauth::{callback::Redirect, keychain::Keychain};
+
 /// The Harness Slack app's client ID. Not a secret: every sign-in link carries it.
 const CLIENT_ID: &str = "92743494643.12943569636338";
 
 /// The localhost ports registered as redirect URLs in the Slack app, tried in order until one is free.
 const PORTS: [u16; 3] = [53682, 53683, 53684];
+
+static REDIRECT: Redirect = Redirect { service: "Slack", ports: &PORTS, path: "/slack" };
+
+/// The Keychain service the tokens are saved under. A dev build keeps its sign-in in its own data folder, so it keeps
+/// its tokens apart too: sharing them, its sign-in, sign-out or renewal would use up the installed app's.
+const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness Slack (dev)" } else { "Harness Slack" }, service: "Slack" };
+const ACCESS: &str = "access";
+const REFRESH: &str = "refresh";
 
 /// The user scopes asked for: finding mentions and your messages (search), reading threads and the messages around a
 /// mention (history), telling channels from DMs (read), names and your user groups, the messages you reacted to with

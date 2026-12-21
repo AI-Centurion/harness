@@ -154,7 +154,7 @@ fn a_copy_seeded_with_a_build_secret_has_the_room_and_keys_its_link_names() {
     seed_build_link(&c, &secret).unwrap();
     let (keys, link) = (load_keys(&c).unwrap(), build_link(&secret).unwrap());
     let (address, fragment) = link.split_once("#key=").unwrap();
-    assert_eq!(address, format!("{}/m/{}/", relay_origin(), keys.room));
+    assert_eq!(address, format!("{}/m/{}/", shared_relay_origin(), keys.room));
     let (code, noise) = fragment.split_once('.').unwrap();
     assert_eq!(noise, keys.noise_public);
     assert_eq!(db::get_setting(&c, access::LINK_KEY).unwrap(), Some(code_hash(code)));

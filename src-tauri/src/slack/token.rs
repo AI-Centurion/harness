@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::store::{self, Workspace};
-use super::{api, keychain};
+use super::{api, ACCESS, KEYCHAIN, REFRESH};
 use crate::{with_db, Db};
 
 /// Renew this long before the token runs out, in seconds.
@@ -19,9 +19,9 @@ pub fn access(db: &Db) -> Result<String, String> {
     let _one = RENEWING.lock().unwrap_or_else(|e| e.into_inner());
     let workspace = with_db(db, store::status)?.workspace.ok_or("Not signed in to Slack.")?;
     if !needs_renewal(&workspace, now()) {
-        return keychain::read(keychain::ACCESS).ok_or_else(|| "The Slack token is not in the Keychain. Sign in to Slack again.".into());
+        return KEYCHAIN.read(ACCESS).ok_or_else(|| "The Slack token is not in the Keychain. Sign in to Slack again.".into());
     }
-    let refresh = keychain::read(keychain::REFRESH).ok_or("The Slack sign-in ran out. Sign in to Slack again.")?;
+    let refresh = KEYCHAIN.read(REFRESH).ok_or("The Slack sign-in ran out. Sign in to Slack again.")?;
     let tokens = match api::refresh(&refresh) {
         Ok(tokens) => tokens,
         Err(e) => return renewed_elsewhere(&refresh).ok_or_else(|| format!("The Slack sign-in could not be renewed ({e}). Sign in to Slack again.")),
@@ -34,8 +34,8 @@ pub fn access(db: &Db) -> Result<String, String> {
 /// The access token another Harness saved after renewing with `used` first, as when the old app and the new one
 /// overlap at a restart; `RENEWING` only keeps renewals apart within one process.
 fn renewed_elsewhere(used: &str) -> Option<String> {
-    keychain::read(keychain::REFRESH).filter(|now| now != used)?;
-    keychain::read(keychain::ACCESS)
+    KEYCHAIN.read(REFRESH).filter(|now| now != used)?;
+    KEYCHAIN.read(ACCESS)
 }
 
 pub fn needs_renewal(workspace: &Workspace, now: i64) -> bool {
@@ -44,9 +44,9 @@ pub fn needs_renewal(workspace: &Workspace, now: i64) -> bool {
 
 /// Keeps both tokens in the Keychain; a refresh token Slack did not send keeps the one there.
 pub fn save(tokens: &api::Tokens) -> Result<(), String> {
-    keychain::save(keychain::ACCESS, &tokens.access)?;
+    KEYCHAIN.save(ACCESS, &tokens.access)?;
     if !tokens.refresh.is_empty() {
-        keychain::save(keychain::REFRESH, &tokens.refresh)?;
+        KEYCHAIN.save(REFRESH, &tokens.refresh)?;
     }
     Ok(())
 }

@@ -20,7 +20,7 @@ export function PairingDetails({ status }: { status: RemoteStatus }) {
     <div className="pair-main">
       {link && <PairingCode link={link} />}
       <div>
-        <RelayStatus relay={status.relay} />
+        <RelayStatus relay={status.relay} origin={status.relayOrigin} />
         <AccessChoice access={access} setAccess={setAccess} />
         <p>Scan with the phone's camera, or open this link on the phone:</p>
         {link && <ShareLink url={link} />}

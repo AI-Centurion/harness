@@ -1,5 +1,5 @@
-//! The random values a PKCE sign-in needs: the verifier Harness keeps, the challenge Slack is shown, and the state
-//! that ties Slack's answer to this sign-in.
+//! The random values a PKCE sign-in needs: the verifier Harness keeps, the challenge the service is shown, and the
+//! state that ties the service's answer to this sign-in.
 
 use ct_codecs::{Base64UrlSafeNoPadding, Encoder};
 

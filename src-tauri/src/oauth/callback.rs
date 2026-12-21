@@ -1,12 +1,11 @@
-//! The listener Slack sends the browser back to: `http://localhost:<port>/slack?code=…&state=…`. It listens on the
-//! loopback addresses only, IPv4 and IPv6, since a browser may resolve `localhost` to either.
+//! The listener a service sends the browser back to after its consent page: `http://localhost:<port><path>?code=…`.
+//! It listens on the loopback addresses only, IPv4 and IPv6, since a browser may resolve `localhost` to either.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-use super::PORTS;
 
 /// How often the listener looks for a connection and for a cancel.
 const TICK: Duration = Duration::from_millis(100);
@@ -15,58 +14,67 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// The most of a request that is read; the request line comes first.
 const MAX_REQUEST: usize = 8192;
 
-const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Harness</title>\
-<body style=\"font:16px -apple-system,sans-serif;margin:4em\"><p>Slack has answered. You can close this tab and go back to Harness.</p>";
+/// Where one service sends the browser back: the ports registered with it, tried in order until one is free, and the
+/// path. `service` names it in what the user reads.
+pub struct Redirect {
+    pub service: &'static str,
+    pub ports: &'static [u16],
+    pub path: &'static str,
+}
 
 pub struct Listener {
     sockets: Vec<TcpListener>,
     port: u16,
+    redirect: &'static Redirect,
 }
 
-/// Listens on the first of PORTS that is free.
-pub fn bind() -> Result<Listener, String> {
-    for port in PORTS {
+/// Listens on the first of the redirect's ports that is free.
+pub fn bind(redirect: &'static Redirect) -> Result<Listener, String> {
+    let ports = redirect.ports;
+    for &port in ports {
         let Ok(v4) = TcpListener::bind(("127.0.0.1", port)) else { continue };
         let sockets: Vec<_> = [Some(v4), TcpListener::bind(("::1", port)).ok()].into_iter().flatten().collect();
         for s in &sockets {
             s.set_nonblocking(true).map_err(|e| e.to_string())?;
         }
-        return Ok(Listener { sockets, port });
+        return Ok(Listener { sockets, port, redirect });
     }
     Err(format!(
-        "Ports {} to {} are all in use, so Slack could not send the browser back to Harness. Close what uses them and try again.",
-        PORTS[0],
-        PORTS[PORTS.len() - 1]
+        "Ports {} to {} are all in use, so {} could not send the browser back to Harness. Close what uses them and try again.",
+        ports[0],
+        ports[ports.len() - 1],
+        redirect.service
     ))
 }
 
 impl Listener {
     pub fn redirect_uri(&self) -> String {
-        format!("http://localhost:{}/slack", self.port)
+        format!("http://localhost:{}{}", self.port, self.redirect.path)
     }
 
-    /// The query of the first request for `/slack`, waiting until `deadline` or until `cancelled` says so. Any other
+    /// The query of the first request for the redirect's path, waiting until `deadline` or until `cancelled` says so. Any other
     /// request (a favicon) gets a 404 and the wait goes on.
     pub fn wait(&self, deadline: Instant, cancelled: impl Fn() -> bool) -> Result<HashMap<String, String>, String> {
         while Instant::now() < deadline {
             if cancelled() {
-                return Err("Slack sign-in was cancelled.".into());
+                return Err(format!("{} sign-in was cancelled.", self.redirect.service));
             }
             for socket in &self.sockets {
                 if let Ok((stream, _)) = socket.accept() {
-                    if let Some(query) = answer(stream) {
+                    if let Some(query) = answer(stream, self.redirect) {
                         return Ok(query);
                     }
                 }
             }
             std::thread::sleep(TICK);
         }
-        Err("Slack did not send the browser back in time. Try again.".into())
+        Err(format!("{} did not send the browser back in time. Try again.", self.redirect.service))
     }
 }
 
-/// Reads one request from `stream` and answers it: the page for `/slack`, a 404 for anything else.
-fn answer(mut stream: TcpStream) -> Option<HashMap<String, String>> {
+/// Reads one request from `stream` and answers it: a page saying the service has answered for the redirect's path, a 404
+/// for anything else.
+fn answer(mut stream: TcpStream, redirect: &Redirect) -> Option<HashMap<String, String>> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let mut buf = vec![0u8; MAX_REQUEST];
@@ -78,21 +86,31 @@ fn answer(mut stream: TcpStream) -> Option<HashMap<String, String>> {
         }
     }
     let request = String::from_utf8_lossy(&buf[..len]);
-    let query = query(request.lines().next().unwrap_or_default());
+    let query = query(request.lines().next().unwrap_or_default(), redirect.path);
     let response = match query {
-        Some(_) => format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}", PAGE.len()),
+        Some(_) => {
+            let page = page(redirect.service);
+            format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len())
+        }
         None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
     };
     let _ = stream.write_all(response.as_bytes());
     query
 }
 
-/// The query of a request line `GET /slack?… HTTP/1.1`, decoded; None for any other request.
-pub fn query(request_line: &str) -> Option<HashMap<String, String>> {
+fn page(service: &str) -> String {
+    format!(
+        "<!doctype html><meta charset=utf-8><title>Harness</title><body style=\"font:16px -apple-system,sans-serif;margin:4em\">\
+<p>{service} has answered. You can close this tab and go back to Harness.</p>"
+    )
+}
+
+/// The query of a request line `GET <path>?… HTTP/1.1`, decoded; None for any other request.
+pub fn query(request_line: &str, path_wanted: &str) -> Option<HashMap<String, String>> {
     let mut parts = request_line.split(' ');
     let (method, target) = (parts.next()?, parts.next()?);
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    if method != "GET" || path != "/slack" {
+    if method != "GET" || path != path_wanted {
         return None;
     }
     let pairs = query.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, "")));

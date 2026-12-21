@@ -134,10 +134,16 @@ test("a vote started in a chat asks for ballots and posts its result in that cha
 test("phone access and the relay link are on while sharing is on, and off while it is off", () => {
   const s = makeShared(OWNER_ME);
   const answer = sharedAnswers(s);
-  expect(answer.remote_access({})).toEqual({ on: true, sharing: true, relay: { state: "connected", error: null, retryIn: null } });
+  expect(answer.remote_access({})).toMatchObject({ on: true, sharing: true, relay: { state: "connected", error: null, retryIn: null }, relayOrigin: "https://relay.ai-centurion.io" });
   expect(answer.pairing_link({ access: "read" })).toContain("#pair=");
   s.sharing = false;
   expect(answer.remote_access({})).toMatchObject({ on: false, relay: { state: "off" } });
+});
+
+test("setting up an own relay moves the room to it until the shared relay is chosen again", () => {
+  const answer = sharedAnswers(makeShared(OWNER_ME));
+  expect(answer.set_up_own_relay({})).toMatchObject({ relayOrigin: "https://harness-relay.harness-1a2b3c4d.workers.dev", ownRelay: { account: "Will's Account" } });
+  expect(answer.use_shared_relay({})).toMatchObject({ relayOrigin: "https://relay.ai-centurion.io", ownRelay: { account: null } });
 });
 
 test("the phones getting notifications are listed until removed", () => {

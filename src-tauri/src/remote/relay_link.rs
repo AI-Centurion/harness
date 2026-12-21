@@ -1,6 +1,6 @@
 //! This Mac's WebSocket to its room on the relay: it claims the room by signing the relay's challenge with the room's
 //! key, starts a tunnel (session.rs) for each device that joins, and passes frames between them. It reconnects with
-//! backoff while phone access or sharing is on.
+//! backoff while phone access or sharing is on, and connects again at once when the relay in use changes.
 
 use std::collections::HashMap;
 
@@ -61,6 +61,7 @@ const ASK_USAGE: &str = r#"{"usage":true}"#;
 pub fn watch(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut changed = app.state::<Remote>().changed.subscribe();
+        let mut moved = app.state::<Remote>().moved.subscribe();
         let mut backoff = Backoff::default();
         loop {
             if !linked(&app) {
@@ -73,12 +74,17 @@ pub fn watch(app: AppHandle) {
             let error = tokio::select! {
                 e = connect(&app, &mut backoff) => e,
                 _ = until_off(&app, &mut changed) => continue,
+                _ = wait_for(&mut moved) => {
+                    backoff = Backoff::default();
+                    continue;
+                }
             };
             let wait = backoff.next();
             set_status(&app, LinkStatus { state: LinkState::Connecting, error: Some(error), retry_in: Some(wait.as_secs()) });
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = until_off(&app, &mut changed) => {}
+                _ = wait_for(&mut moved) => backoff = Backoff::default(),
             }
         }
     });
@@ -105,8 +111,8 @@ async fn until_off(app: &AppHandle, changed: &mut watch::Receiver<()>) {
 }
 
 /// The relay's address for WebSockets.
-fn ws_origin() -> String {
-    let origin = relay_origin();
+fn ws_origin(app: &AppHandle) -> String {
+    let origin = relay_origin(app);
     match origin.split_once("://") {
         Some(("http", rest)) => format!("ws://{rest}"),
         Some((_, rest)) => format!("wss://{rest}"),
@@ -130,7 +136,7 @@ type Devices = HashMap<DeviceId, mpsc::UnboundedSender<Vec<u8>>>;
 /// Opens the room as its Mac, then carries frames between the relay and each device's session until the link drops.
 async fn link(app: &AppHandle, backoff: &mut Backoff) -> Result<(), String> {
     let keys = keys(app)?;
-    let url = format!("{}/r/{}/mac", ws_origin(), keys.room);
+    let url = format!("{}/r/{}/mac", ws_origin(app), keys.room);
     let (socket, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| format!("Cannot reach the relay: {e}"))?;
     let (mut sink, mut stream) = socket.split();
     claim(&keys, &mut sink, &mut stream).await?;

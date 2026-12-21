@@ -406,6 +406,10 @@ pub const LABELS: &[(&str, Label)] = &[
     ("remote_access", Mac),
     ("remove_push_phone", Mac),
     ("set_remote_access", Mac),
+    // Moving to another relay signs in to the owner's Cloudflare account in the Mac's browser.
+    ("set_up_own_relay", Mac),
+    ("cancel_own_relay_sign_in", Mac),
+    ("use_shared_relay", Mac),
     // Claude accounts are managed at the Mac only.
     ("add_claude_account", Mac),
     ("remove_claude_account", Mac),
