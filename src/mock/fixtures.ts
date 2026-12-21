@@ -181,8 +181,8 @@ export const makeCappedFile = (drawn?: number): DiffFile => {
   return { path: "src/generated/schema.ts", from: "src/generated/schema.ts", status: "added", binary: false, add: 125, del: 0, lines: shown, left: lines.length - shown.length };
 };
 
-// The pull request page's view of `pr` (commands/prs.rs `pull_request_diff`): open, mergeable, with a changed file and
-// an added one drawn in part.
+// The pull request page's view of `pr` (commands/prs.rs `pull_request_diff`): open, mergeable, with a changed file, an
+// added one drawn in part and a changed image.
 export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {}): PullRequestDiff => ({
   number: pr.number,
   title: pr.title,
@@ -220,6 +220,7 @@ export const makePrDiff = (pr: PullRequest, over: Partial<PullRequestDiff> = {})
       ],
     },
     makeCappedFile(6),
+    { path: "docs/logo.png", from: "docs/logo.png", status: "", binary: true, add: 0, del: 0, left: 0, lines: [] },
   ],
   commits: [],
   ...over,

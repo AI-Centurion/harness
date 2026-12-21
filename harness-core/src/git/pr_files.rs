@@ -3,7 +3,7 @@
 use super::*;
 
 /// Largest image `pull_request_image` returns.
-pub(super) const IMAGE_MAX: usize = 10 << 20;
+pub const IMAGE_MAX: usize = 10 << 20;
 
 /// The `(owner, repo, ref, path)` of a file a GitHub image link points at, or None for any other link:
 /// `https://github.com/OWNER/REPO/blob/REF/PATH`, `.../raw/REF/PATH` or `https://raw.githubusercontent.com/OWNER/REPO/REF/PATH`,
@@ -88,18 +88,18 @@ pub fn pull_request_text(cwd: &Path, reference: &str, path: &str) -> Result<Stri
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// A pull request's PNG, JPEG, GIF or WebP file at `reference`, as a `data:` URL: an image file in its diff, or one a
-/// Markdown file in it links to.
+/// A PNG, JPEG, GIF, WebP or SVG file at commit or branch `reference`, as a `data:` URL: an image file in a pull
+/// request's or a branch's diff, or one a Markdown file in it links to. A commit this repository has is read here, so a
+/// branch that was never pushed shows too; anything else comes from GitHub. A Git LFS pointer shows the image it stands for.
 pub fn pull_request_file_image(cwd: &Path, reference: &str, path: &str) -> Result<String, String> {
-    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    if !["png", "jpg", "jpeg", "gif", "webp"].contains(&ext.as_str()) {
-        return Err("Only PNG, JPEG, GIF and WebP files are shown.".into());
+    if !is_image_path(path) {
+        return Err("Only PNG, JPEG, GIF, WebP and SVG files are shown.".into());
     }
-    let bytes = repo_file(cwd, reference, path)?;
-    if bytes.len() > IMAGE_MAX {
-        return Err(format!("The image is larger than {} MB.", IMAGE_MAX >> 20));
-    }
-    data_url(&bytes)
+    let bytes = match local_blob(cwd, reference, path) {
+        Some(bytes) => bytes,
+        None => repo_file(cwd, reference, path)?,
+    };
+    image_data_url(path, &lfs_resolved(cwd, bytes)?)
 }
 
 /// An image's bytes as a `data:` URL, its type read from the bytes, not the name.

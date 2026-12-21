@@ -108,7 +108,20 @@ test("an image file shows as an image: before and after when changed, one when a
   expect(((await screen.findByAltText("logo2.webp")) as HTMLImageElement).src).toBe("data:image/png;base64,aaa-logo2.webp");
   expect([...container.querySelectorAll("figcaption")].map((c) => c.textContent)).toEqual(["Before", "After"]);
   expect(calls("pull_request_file_image")).toContainEqual({ cwd: "/src/widgets", reference: "main", path: "old.gif" });
-  // A Git LFS pointer is text, so it shows as text.
+  // A Git LFS pointer is text: the Mac swaps it for its image, and its text changes show below.
   fireEvent.click(button(/lfs\.jpg/));
+  expect(((await screen.findByAltText("lfs.jpg")) as HTMLImageElement).src).toBe("data:image/png;base64,aaa-lfs.jpg");
   expect(container.querySelector(".diff-body")!.textContent).toBe("1+oid sha256:1");
+});
+
+test("an SVG shows before and after, with its text changes below", async () => {
+  backend({
+    pull_request_diff: () => prd({ files: [file({ path: "logo.svg", from: "logo.svg", lines: [{ kind: "add", text: "+<svg/>", new: 1 }] })] }),
+    pull_request_file_image: ({ reference }) => `data:image/svg+xml;base64,${reference}`,
+  });
+  const { container } = view();
+  await screen.findByText(/Add things/);
+  fireEvent.click(button(/logo\.svg/));
+  expect((await screen.findAllByAltText("logo.svg")).map((i) => (i as HTMLImageElement).src)).toEqual(["data:image/svg+xml;base64,main", "data:image/svg+xml;base64,aaa"]);
+  expect(container.querySelector(".diff-body")!.textContent).toBe("1+<svg/>");
 });

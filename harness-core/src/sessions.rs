@@ -31,6 +31,7 @@ mod message_text;
 mod background;
 mod panes;
 mod last_answer;
+mod conversation_text;
 pub use session::*;
 pub use list::*;
 pub use assistant::*;
@@ -47,6 +48,7 @@ use message_text::*;
 use background::*;
 pub use panes::*;
 pub use last_answer::*;
+pub use conversation_text::*;
 
 #[cfg(test)]
 mod tests;

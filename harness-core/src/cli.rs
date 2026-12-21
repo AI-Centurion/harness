@@ -1,5 +1,6 @@
 //! The commands an agent or a script runs as `harness <command>` that work on the app's database and files without the
-//! app: `queue add`, `queue cleanup`, `item tick`, `message`, `worktree` and the `timer` commands (cli/timers.rs).
+//! app: `queue add`, `queue cleanup`, `item tick`, `message`, `worktree`, `conversation move`
+//! (cli/conversation_move.rs) and the `timer` commands (cli/timers.rs).
 
 use std::path::Path;
 
@@ -9,6 +10,8 @@ use crate::{db, git, identifier, queue};
 
 mod timers;
 pub use timers::*;
+mod conversation_move;
+pub use conversation_move::*;
 
 /// The most bytes of free text a tool takes.
 pub const MAX_TEXT: usize = 20_000;
