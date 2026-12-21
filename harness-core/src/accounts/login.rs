@@ -98,7 +98,7 @@ pub fn login(db: &crate::Db, account: &str) -> Result<Login, String> {
 
 /// The login of `account`, straight to the API: the main login's for `MAIN`, else the saved account's, its kind read
 /// from the database and its secret from the Keychain. The database is let go first, as the Keychain can wait on the
-/// user. A cloud session takes it, as it does not run on this Mac.
+/// user.
 pub fn direct_login(db: &crate::Db, account: &str) -> Result<Login, String> {
     let kind = crate::with_db(db, |c| kind(c, account))?;
     login_as(account, kind)

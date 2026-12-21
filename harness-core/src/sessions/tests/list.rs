@@ -19,7 +19,7 @@ fn list_shows_running_project_sessions_with_their_state() {
     let claude = sessions_folder("list");
     let got = listed(&claude);
     std::fs::remove_dir_all(&claude).unwrap();
-    assert_eq!(got.keys().collect::<Vec<_>>(), ["asker", "cloud", "live", "near", "plain"]);
+    assert_eq!(got.keys().collect::<Vec<_>>(), ["asker", "live", "near", "plain"]);
 
     let (live, question) = &got["live"];
     assert_eq!(question.as_deref(), Some("Shall I push?"));
@@ -36,12 +36,6 @@ fn list_shows_running_project_sessions_with_their_state() {
 
     let (near, _) = &got["near"];
     assert_eq!((&near["working"], &near["asking"], &near["tmuxSession"]), (&serde_json::json!(true), &serde_json::json!(false), &serde_json::json!(format!("{}-2", crate::tmux::ASSISTANT))));
-
-    // A cloud session has no Remote Control id, and this one no transcript yet.
-    let (cloud, question) = &got["cloud"];
-    assert_eq!(question, &None);
-    assert_eq!(cloud, &serde_json::json!({"pid": std::process::id(), "bridgeSessionId": null, "name": "cloud", "cwd": "/c", "sessionId": "S2",
-        "tmuxSession": format!("{}cloud-7", crate::tmux::PREFIX), "tmuxPane": "%999902", "working": false, "asking": false, "asked": null, "blocked": null, "fable": false, "cold": null}));
 
     // A tmux name with no pane part gives the session but no pane.
     let (plain, _) = &got["plain"];

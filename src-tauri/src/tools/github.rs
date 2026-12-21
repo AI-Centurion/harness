@@ -1,9 +1,14 @@
-//! The tools that use GitHub: cloning, creating a repository, and filing a bug report or feature request.
+//! The tools that use GitHub: cloning, creating a repository, filing a bug report or feature request, and setting
+//! up a fix for one.
 
 use super::*;
 
+mod fix_issue;
+mod fork;
 mod issue_images;
+pub(crate) use fork::*;
 use issue_images::*;
+pub(super) use fix_issue::*;
 
 /// Clones the `repository` argument into project `p`'s folder and gives back where it went.
 pub(super) async fn clone_github_repo(app: &AppHandle, p: &db::Project, args: &Value) -> Result<String, String> {

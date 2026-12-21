@@ -11,8 +11,7 @@ pub(super) const SETTING_UP: &str = "Harness on the Mac is still being set up. T
 pub(super) async fn setup_done(app: &AppHandle) -> bool {
     // When the last check finished.
     static LAST: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::const_new(None);
-    // A headless development copy has no window to show the setup page in; its browser is let in to finish setting up.
-    if crate::setup::done() || crate::dev_mode::headless() {
+    if crate::setup::done() {
         return true;
     }
     let mut last = LAST.lock().await;

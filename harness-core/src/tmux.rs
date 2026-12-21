@@ -1,4 +1,4 @@
-//! Starting queue workers, conversations, the assistant and cloud sessions in tmux sessions, reading and typing into
+//! Starting queue workers, conversations and the assistant in tmux sessions, reading and typing into
 //! their panes, and listing tmux sessions. No Tauri.
 //!
 //! This is the terminal path. An agent started as `claude -p` with stream-json (agent.rs, a `json:` handle) has no
@@ -13,7 +13,6 @@ use crate::accounts::Login;
 mod typing;
 mod screen;
 mod trust;
-mod cloud;
 mod panes;
 mod rules;
 mod start;
@@ -21,7 +20,6 @@ mod assistant;
 pub use typing::*;
 pub use screen::*;
 pub use trust::*;
-pub use cloud::*;
 pub use panes::*;
 pub use rules::*;
 pub use start::*;

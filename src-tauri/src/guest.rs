@@ -109,9 +109,7 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("file_github_url", Refuse),
     ("read_markdown", Refuse),
     ("release_history", Refuse),
-    ("repo_folder", Refuse),
     ("slack_custom_emoji", Refuse),
-    ("teleport_repo", Refuse),
     ("tmux_sessions", Refuse),
     ("update_status", Refuse),
 ];
