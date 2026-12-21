@@ -5,7 +5,7 @@ use super::*;
 
 /// A branch the moving conversation had in progress, and its pull request when the conversation recorded one.
 #[derive(Debug, PartialEq)]
-pub(super) struct Handoff {
+pub(super) struct BranchInProgress {
     pub branch: String,
     pub pr: Option<String>,
 }
@@ -33,9 +33,9 @@ fn carry_move(app: &AppHandle, pending: &db::PendingMove) -> Result<(), String> 
     let from = projects.iter().find(|p| p.id == item.project_id).map_or("another project", |p| p.name.as_str());
     let session = transcript_path(app, &item).ok_or("its Claude session file could not be found")?;
     let transcript = write_transcript(&data_dir(app)?, item.id, &session)?;
-    let text = handoff_message(from, &transcript, &session, &handoffs(&item));
-    let m = tmux::MODELS.iter().position(|x| Some(*x) == item.model.as_deref()).unwrap_or(0);
-    begin(app, &pending.project_id, &text, &[], m, conversation_persona(item.persona.as_deref()))?;
+    let text = handoff_message(from, &transcript, &session, &branches_in_progress(&item));
+    let model = tmux::MODELS.iter().position(|x| Some(*x) == item.model.as_deref()).unwrap_or(0);
+    begin(app, &pending.project_id, &text, &[], model, conversation_persona(item.persona.as_deref()))?;
     crate::commands::terminals::end_conversation(app, &item)
 }
 
@@ -52,14 +52,14 @@ pub(super) fn write_transcript(data: &Path, id: i64, session: &Path) -> Result<P
 
 /// The branch conversation `item` works on: the one checked out in the tree it took (`harness worktree`), else the one
 /// recorded on it; with its pull request when it recorded one.
-fn handoffs(item: &QueueItem) -> Vec<Handoff> {
+fn branches_in_progress(item: &QueueItem) -> Vec<BranchInProgress> {
     let checked_out = item.worktree.as_deref().and_then(|t| crate::git::feature_branch(Path::new(t)));
-    checked_out.or_else(|| item.branch.clone()).map(|branch| Handoff { branch, pr: item.pr_url.clone() }).into_iter().collect()
+    checked_out.or_else(|| item.branch.clone()).map(|branch| BranchInProgress { branch, pr: item.pr_url.clone() }).into_iter().collect()
 }
 
 /// The first message of a conversation that picks up from one in project `from`, whose messages are in `transcript`
 /// and whose whole session file is `session`, with the branches it had in progress.
-pub(super) fn handoff_message(from: &str, transcript: &Path, session: &Path, branches: &[Handoff]) -> String {
+pub(super) fn handoff_message(from: &str, transcript: &Path, session: &Path, branches: &[BranchInProgress]) -> String {
     let mut text = format!(
         "This conversation continues one that ran in project {from}; Harness moved it here.\n\n\
          To get up to speed, read the previous conversation: its user and agent messages, without tool calls, are in {}.\n\

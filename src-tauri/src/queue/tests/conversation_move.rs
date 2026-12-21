@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn the_handoff_message_names_the_project_both_files_and_each_branch_with_its_command() {
     let (t, s) = (Path::new("/d/conversation-moves/7.md"), Path::new("/c/projects/x/s1.jsonl"));
-    let branches = [Handoff { branch: "fix-a".into(), pr: Some("https://github.com/o/r/pull/3".into()) }, Handoff { branch: "fix-b".into(), pr: None }];
+    let branches = [BranchInProgress { branch: "fix-a".into(), pr: Some("https://github.com/o/r/pull/3".into()) }, BranchInProgress { branch: "fix-b".into(), pr: None }];
     assert_eq!(
         handoff_message("Alpha", t, s, &branches),
         "This conversation continues one that ran in project Alpha; Harness moved it here.\n\n\
