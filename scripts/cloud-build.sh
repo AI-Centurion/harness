@@ -39,10 +39,5 @@ if ! command -v cargo >/dev/null; then
 fi
 command -v claude >/dev/null || npm install -g @anthropic-ai/claude-code
 
-# The browser gets its pages from dist/, as a development build embeds none.
-npm ci
-npm run build
-# HARNESS_DEV at build time gives the copy a data folder, and so a database, of its own.
-HARNESS_DEV="$issue" cargo build -p harness
-export HARNESS_DEV="$issue" HARNESS_DEV_REPO="$PWD" HARNESS_HEADLESS=1 HARNESS_DEV_LINK="$link"
-exec xvfb-run --auto-servernum target/debug/harness
+export HARNESS_DEV="$issue"
+exec bash scripts/dev-copy.sh "$issue" "$link"

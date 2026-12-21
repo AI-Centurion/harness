@@ -1,0 +1,7 @@
+{
+  "name": "Harness",
+  "image": "ghcr.io/ai-centurion/harness-dev:latest",
+  "hostRequirements": { "cpus": 4 },
+  "postStartCommand": "bash scripts/codespace.sh start",
+  "postAttachCommand": "bash scripts/codespace.sh link"
+}
