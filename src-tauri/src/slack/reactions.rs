@@ -1,6 +1,8 @@
 //! The messages the user reacted to with Harness's emoji, from `reactions.list`, which lists only the signed-in user's
 //! reactions. Each becomes the same `Hit` a search gives, so it goes to its tab the way a mention does.
 
+use std::collections::HashSet;
+
 use serde_json::{json, Value};
 
 use super::search::{self, Hit};
@@ -56,16 +58,16 @@ pub fn new_on_page(v: &Value, user: &str, emoji: &str, is_new: &mut dyn FnMut(&R
 /// are left out.
 pub fn reacted(v: &Value, user: &str, emoji: &str) -> Vec<Reacted> {
     let items = v["items"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let mine = |m: &Value| {
-        let reactions = m["reactions"].as_array().map(Vec::as_slice).unwrap_or_default();
-        reactions.iter().any(|r| r["name"] == emoji && r["users"].as_array().is_some_and(|us| us.iter().any(|u| u == user)))
-    };
-    let items = items.iter().filter(|i| i["type"] == "message" && mine(&i["message"]));
-    let reacted = |i: &Value| Reacted { channel: api::text(&i["channel"]), ts: api::text(&i["message"]["ts"]), message: i["message"].clone() };
-    let mut found: Vec<Reacted> = items.map(reacted).filter(|r| !r.channel.is_empty() && !r.ts.is_empty()).collect();
-    let mut seen = std::collections::HashSet::new();
-    found.retain(|r| seen.insert((r.channel.clone(), r.ts.clone())));
-    found
+    let mut seen = HashSet::new();
+    let messages = items.iter().filter(|i| i["type"] == "message" && has_reaction(&i["message"], user, emoji));
+    let found = messages.map(|i| Reacted { channel: api::text(&i["channel"]), ts: api::text(&i["message"]["ts"]), message: i["message"].clone() });
+    found.filter(|r| !r.channel.is_empty() && !r.ts.is_empty() && seen.insert((r.channel.clone(), r.ts.clone()))).collect()
+}
+
+/// Whether `user` is among those who reacted to `message` with `emoji`.
+fn has_reaction(message: &Value, user: &str, emoji: &str) -> bool {
+    let reactions = message["reactions"].as_array().map(Vec::as_slice).unwrap_or_default();
+    reactions.iter().any(|r| r["name"] == emoji && r["users"].as_array().is_some_and(|users| users.iter().any(|u| u == user)))
 }
 
 /// `reacted` as a search hit, with its channel from `conversations.info`.
