@@ -43,7 +43,7 @@ fn set_age(path: &Path, age: Duration) {
     file.set_modified(std::time::SystemTime::now() - age).unwrap();
 }
 
-/// A `claude` folder whose `sessions/` holds four sessions `list` shows and seven it leaves out.
+/// A `claude` folder whose `sessions/` holds four sessions `list` shows and five it leaves out.
 fn sessions_folder(name: &str) -> PathBuf {
     let claude = fresh_dir(name);
     let me = std::process::id();
@@ -51,7 +51,6 @@ fn sessions_folder(name: &str) -> PathBuf {
     std::fs::create_dir_all(&sessions).unwrap();
     let session = |file: &str, v: Value| std::fs::write(sessions.join(file), v.to_string()).unwrap();
     session("live.json", serde_json::json!({"pid": me, "bridgeSessionId": "b1", "name": "live", "cwd": "/w", "sessionId": "S1", "tmux": "proj:@1.%999901"}));
-    session("cloud.json", serde_json::json!({"pid": me, "name": "cloud", "cwd": "/c", "sessionId": "S2", "tmux": format!("{}cloud-7:@2.%999902", crate::tmux::PREFIX)}));
     session("plain.json", serde_json::json!({"pid": me, "bridgeSessionId": "b3", "name": "plain", "cwd": "/p", "tmux": "proj:@1"}));
     session("asker.json", serde_json::json!({"pid": me, "bridgeSessionId": "b4", "name": "asker", "cwd": "/a", "sessionId": "S3"}));
     // Only the assistant's own tmux session is left out, not one whose name starts the same.
@@ -59,7 +58,6 @@ fn sessions_folder(name: &str) -> PathBuf {
     session("assistant.json", serde_json::json!({"pid": me, "bridgeSessionId": "b6", "name": "assistant", "cwd": "/", "tmux": format!("{}:@1.%999904", crate::tmux::ASSISTANT)}));
     session("dead.json", serde_json::json!({"pid": 99_999_999, "bridgeSessionId": "b7", "name": "dead", "cwd": "/"}));
     session("local.json", serde_json::json!({"pid": me, "name": "local", "cwd": "/", "tmux": "other:@1.%999905"}));
-    session("named-cloud.json", serde_json::json!({"pid": me, "name": "named-cloud", "cwd": "/", "tmux": "x-harness-cloud-1:@1.%999906"}));
     session("notes.txt", serde_json::json!({"pid": me, "bridgeSessionId": "b8", "name": "notes", "cwd": "/"}));
     std::fs::write(sessions.join("broken.json"), "{").unwrap();
 

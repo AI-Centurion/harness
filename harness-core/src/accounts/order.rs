@@ -42,8 +42,7 @@ pub fn at_threshold(c: &Connection, account: &str, now: u64) -> Result<bool, Str
     Ok(crate::usage::limited_until(c, account, now, thresholds(c)?.of(account))?.is_some())
 }
 
-/// `pick`'s account, or the main login when that is a DeepSeek account: for cloud sessions, which run on Anthropic's
-/// servers under a claude.ai login and cannot be pointed at DeepSeek's API.
+/// `pick`'s account, or the main login when that is a DeepSeek account: for runs that need a Claude login.
 pub fn pick_claude(c: &Connection, choice: Option<&str>) -> Result<String, String> {
     let account = pick(c, choice)?;
     Ok(if kind(c, &account)? == Kind::DeepSeek { MAIN.into() } else { account })

@@ -49,7 +49,6 @@ export const project = (over: Partial<Project> = {}): Project => ({
   session_ids: [],
   project_contexts: [],
   files: [],
-  cloud_sessions: [],
   account: null,
   account_kind: "claude",
   automatic: false,

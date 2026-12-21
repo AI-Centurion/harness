@@ -7,7 +7,7 @@ fn a_new_project_has_no_links_and_follows_the_app_wide_switches() {
     let got = rename_project(&conn, &p.id, "q").unwrap();
     let want = Project { name: "q".into(), updated_at: got.updated_at.clone(), automatic: true, ..p };
     assert_eq!(got, want);
-    assert_eq!((got.session_ids.len(), got.project_contexts.len(), got.files.len(), got.cloud_sessions.len()), (0, 0, 0, 0));
+    assert_eq!((got.session_ids.len(), got.project_contexts.len(), got.files.len()), (0, 0, 0));
     assert_eq!((got.account, got.production, got.dependabot_prs, got.dependabot_overrides.len(), got.pr_visibility.len(), got.queue), (None, false, true, 0, 0, 0));
 }
 
@@ -27,8 +27,6 @@ fn a_project_reads_its_links_in_order_and_its_settings() {
     for f in ["/z.md", "/y.md"] {
         add_file(&conn, &p.id, f).unwrap();
     }
-    add_cloud_session(&conn, &p.id, "/c2", "t2").unwrap();
-    add_cloud_session(&conn, &p.id, "/c1", "t1").unwrap();
     set_setting(&conn, &account_key(&p.id), "work").unwrap();
     set_setting(&conn, &production_key(&p.id), "1").unwrap();
     set_setting(&conn, &dependabot_prs_key(&p.id), "0").unwrap();
@@ -46,7 +44,6 @@ fn a_project_reads_its_links_in_order_and_its_settings() {
     assert_eq!(got.session_ids, ["s2", "s1"]);
     assert_eq!(got.project_contexts, [folder("/b", None), folder("/a", Some("old"))]);
     assert_eq!(got.files, ["/z.md", "/y.md"]);
-    assert_eq!(got.cloud_sessions, [folder("/c2", Some("t2")), folder("/c1", Some("t1"))]);
     assert_eq!((got.account.as_deref(), got.account_kind, got.production, got.dependabot_prs, got.queue), (Some("work"), crate::accounts::Kind::Claude, true, false, 3));
     assert_eq!(got.dependabot_overrides, HashMap::from([("/a".to_string(), true), ("/b".to_string(), false)]));
     assert_eq!(got.pr_visibility, HashMap::from([("/a".to_string(), PrVisibility::None), ("/b".to_string(), PrVisibility::All)]));

@@ -59,7 +59,7 @@ pub(super) fn pane_command(shell: &str, command: &str) -> Vec<String> {
 }
 
 /// Starts a queue worker (queue.rs): `command` in a new detached session `name` in `folder`, signed in with `login`, and
-/// returns its pane id. Unlike a cloud session's, no shell is left in the pane, so it closes when `claude` ends.
+/// returns its pane id. No shell is left in the pane, so it closes when `claude` ends.
 pub fn start_worker(name: &str, folder: &str, login: &Login, command: &str) -> Result<String, String> {
     // A debug build's workers get its prefix, so their names never meet the installed app's `queue-item-<id>`.
     let name = &if cfg!(debug_assertions) { format!("{PREFIX}{name}") } else { name.to_string() };

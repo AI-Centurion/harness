@@ -507,4 +507,6 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // (db/timer_runs.rs `set_run_seen`). Every run before counts as seen, so old runs do not all light up.
     "ALTER TABLE timer_runs ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
     UPDATE timer_runs SET seen = 1;",
+    // Cloud sessions (`claude --cloud` and `--teleport` run from a project) are gone from the app.
+    "DROP TABLE project_cloud_sessions;",
 ];
