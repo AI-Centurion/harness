@@ -160,17 +160,23 @@
 
 .diff-images {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 16px;
   margin: 8px 32px 16px;
 }
 
+/* Before and After share the row equally, and one narrower than its share leaves the rest to the other: shrinking by
+   width instead would all but erase an icon beside a screenshot. */
 .diff-images figure {
+  flex: 1;
+  min-width: 0;
+  max-width: max-content;
   margin: 0;
-  max-width: 100%;
 }
 
 .diff-images img {
+  /* Not stretched to the height of the button around it, which is taller than a small image on a phone. */
+  align-self: flex-start;
   max-width: 100%;
   height: auto;
 }
