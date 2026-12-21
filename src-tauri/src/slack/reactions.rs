@@ -9,8 +9,12 @@ use super::{api, people};
 /// Reactions per page.
 const PAGE: &str = "100";
 
-/// The most pages one check reads.
-const MAX_PAGES: usize = 5;
+/// The most pages one check reads. Slack's docs give no order, but a live call (December 2026) listed reactions newest
+/// first whatever the message's age: a week-old message reacted to after today's came first. Each reaction is its own
+/// item, so a message with two of the user's reactions is listed twice. Anything reacted to since the last check is
+/// on the first page, so a check stops at the first page with nothing new; the second page is for a burst of more
+/// than a page of reactions between two checks.
+const MAX_PAGES: usize = 2;
 
 /// A reacted message: its channel's ID, its ts, and the message as `reactions.list` gives it.
 pub struct Reacted {
@@ -47,7 +51,8 @@ pub fn new_on_page(v: &Value, user: &str, emoji: &str, is_new: &mut dyn FnMut(&R
     Ok(page)
 }
 
-/// The messages in a `reactions.list` answer that `user` reacted to with `emoji`. Files and file comments are left out.
+/// The messages in a `reactions.list` answer that `user` reacted to with `emoji`, each once. Files and file comments
+/// are left out.
 pub fn reacted(v: &Value, user: &str, emoji: &str) -> Vec<Reacted> {
     let items = v["items"].as_array().map(Vec::as_slice).unwrap_or_default();
     let mine = |m: &Value| {
@@ -56,7 +61,10 @@ pub fn reacted(v: &Value, user: &str, emoji: &str) -> Vec<Reacted> {
     };
     let items = items.iter().filter(|i| i["type"] == "message" && mine(&i["message"]));
     let reacted = |i: &Value| Reacted { channel: api::text(&i["channel"]), ts: api::text(&i["message"]["ts"]), message: i["message"].clone() };
-    items.map(reacted).filter(|r| !r.channel.is_empty() && !r.ts.is_empty()).collect()
+    let mut found: Vec<Reacted> = items.map(reacted).filter(|r| !r.channel.is_empty() && !r.ts.is_empty()).collect();
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|r| seen.insert((r.channel.clone(), r.ts.clone())));
+    found
 }
 
 /// `reacted` as a search hit, with its channel from `conversations.info`.

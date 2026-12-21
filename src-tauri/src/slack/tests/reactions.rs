@@ -17,7 +17,7 @@ fn ts(found: &[Reacted]) -> Vec<&str> {
 }
 
 #[test]
-fn only_messages_i_reacted_to_with_the_emoji_count() {
+fn only_messages_i_reacted_to_with_the_emoji_count_each_once() {
     let v = page(json!([
         item("C1", "1.1", json!([{ "name": "reindeer-harness", "users": ["U1"], "count": 1 }])),
         item("C1", "1.2", json!([{ "name": "reindeer-harness", "users": ["U2"], "count": 1 }])),
@@ -25,6 +25,7 @@ fn only_messages_i_reacted_to_with_the_emoji_count() {
         item("C1", "1.4", json!([{ "name": "eyes", "users": ["U1"] }, { "name": "reindeer-harness", "users": ["U3", "U1"] }])),
         { "type": "file", "file": { "reactions": [{ "name": "reindeer-harness", "users": ["U1"] }] } },
         item("", "1.5", json!([{ "name": "reindeer-harness", "users": ["U1"] }])),
+        item("C1", "1.1", json!([{ "name": "reindeer-harness", "users": ["U1"] }])),
     ]));
     assert_eq!(ts(&reacted(&v, "U1", "reindeer-harness")), ["1.1", "1.4"]);
 }
