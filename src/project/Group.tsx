@@ -14,9 +14,9 @@ const WAVE_STEP = 25;
 // `busy` 2 s after the wave ends, a spinner shows until it finishes. Collapsed, neither plays, and
 // expanding plays one pass. Screen readers get the words from the label. Collapsed, the group is only a
 // small button with its icon and `count`, the rows it hides (undefined while the list is not loaded yet),
-// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses. `waiting`, how many rows wait
-// for the user, is a red count after the heading's words, and takes the dot's place while collapsed. `headRef` gets the
-// heading, or the small button while collapsed.
+// which the panel's styles move to a row at its foot; a red or blue `dot` sits inside the parentheses. `waiting`, how
+// many rows wait for the user, is a red count after the heading's words, and takes the dot's place while collapsed.
+// `headRef` gets the heading, or the small button while collapsed.
 export function Group({
   project,
   text,
@@ -53,17 +53,17 @@ export function Group({
     const timer = setTimeout(() => setSlow(true), WAVE_MS + WAVE_STEP * (text.length - 1) + 2000);
     return () => clearTimeout(timer);
   }, [fetches, busy, shut, text]);
-  const waits = waiting && waiting.count > 0 ? waiting : undefined;
+  const shownWaiting = waiting && waiting.count > 0 ? waiting : undefined;
   if (shut) {
-    const label = [text, count !== undefined && `${count} hidden`, waits?.label, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
+    const label = [text, count !== undefined && `${count} hidden`, shownWaiting?.label, dot && (dot === "unread" ? "something here changed" : "something here is waiting for you")].filter(Boolean).join(", ");
     return (
       <button ref={headRef as Ref<HTMLButtonElement>} className="shut" aria-label={label} title={label} aria-expanded={false} onClick={() => toggleCollapsed(key)}>
         {icon}
-        {(count !== undefined || dot || waits) && (
+        {(count !== undefined || dot || shownWaiting) && (
           <span aria-hidden="true">
             ({count}
             {dot && <Dot kind={dot} />}
-            {waits && <span className="waiting">{waits.count}</span>})
+            {shownWaiting && <span className="waiting">{shownWaiting.count}</span>})
           </span>
         )}
       </button>
@@ -81,9 +81,9 @@ export function Group({
             ))}
           </span>
         </button>
-        {waits && (
-          <span className="waiting" role="img" aria-label={waits.label} title={waits.label}>
-            {waits.count}
+        {shownWaiting && (
+          <span className="waiting" role="img" aria-label={shownWaiting.label} title={shownWaiting.label}>
+            {shownWaiting.count}
           </span>
         )}
         {action}
