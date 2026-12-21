@@ -9,7 +9,7 @@
   place-items: center;
   overflow: hidden;
   background: var(--bg);
-  animation: startup-leave 0.45s 2.95s both;
+  animation: startup-fade 0.45s 2.95s both;
 }
 
 /* A dialog opened during the start is drawn above every z-index; it shows with the app. */
@@ -29,7 +29,7 @@
 }
 
 .startup-claude {
-  animation: startup-leave 0.55s 1.25s both;
+  animation: startup-fade 0.55s 1.25s both;
 }
 
 /* Hidden once the mark covers it, so no orange shows at the mark's edge. */
@@ -43,7 +43,7 @@
 }
 
 .startup-mark {
-  animation: startup-leave 0.55s 1.25s both reverse;
+  animation: startup-fade 0.55s 1.25s both reverse;
 }
 
 @keyframes startup-appear {
@@ -53,7 +53,7 @@
   }
 }
 
-@keyframes startup-leave {
+@keyframes startup-fade {
   from {
     opacity: 1;
     animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0);
