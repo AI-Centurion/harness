@@ -31,6 +31,13 @@
   overflow-wrap: anywhere;
 }
 
+/* One of the workspace's own emoji, as high as the line it is in. */
+img.slack-emoji {
+  height: 1.25em;
+  width: auto;
+  vertical-align: -0.25em;
+}
+
 .chat-line[data-mention="true"] {
   border-left: 3px solid var(--warn);
   padding-left: 6px;

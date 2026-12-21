@@ -4,7 +4,7 @@
 // its Claude, which has then seen every message. The busy queue's sign-in is from before Send to Slack, so it needs
 // signing in again; until then Send to Slack and the reply box fail as the Mac would. After it, Send to Slack answers
 // after a second and the reply box at once, adding the reply to its conversation. The message images show from fixtures
-// either way.
+// either way. The workspace has one custom emoji, the default reaction :reindeer-harness:.
 import type { SlackStatus } from "../settings/SlackSettings";
 import type { SlackVoice } from "../settings/SlackVoice";
 import type { SlackMessage, SlackThread } from "../slack/types";
@@ -16,6 +16,11 @@ export const SLACK_WORKSPACE = { team_id: "T0ACME", team: "Acme", url: "https://
 const CHART = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160"><rect width="320" height="160" fill="#f4f4f5"/><g fill="#6366f1"><rect x="30" y="110" width="30" height="30"/><rect x="80" y="30" width="30" height="110" fill="#ef4444"/><rect x="130" y="105" width="30" height="35"/><rect x="180" y="112" width="30" height="28"/><rect x="230" y="108" width="30" height="32"/></g><text x="20" y="24" font-family="sans-serif" font-size="14" fill="#27272a">Invoices sent per hour</text></svg>`,
 )}`;
+// The workspace's custom emoji: a reindeer's head with antlers, as Slack would serve the image.
+const REINDEER = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g stroke="#92400e" stroke-width="4" stroke-linecap="round" fill="none"><path d="M22 26 14 8M18 16 8 14M42 26l8-18M46 16l10-2"/></g><ellipse cx="32" cy="38" rx="14" ry="18" fill="#b45309"/><circle cx="32" cy="52" r="6" fill="#ef4444"/><circle cx="26" cy="34" r="2.5" fill="#1c1917"/><circle cx="38" cy="34" r="2.5" fill="#1c1917"/></svg>`,
+)}`;
+const CUSTOM_EMOJI = { "reindeer-harness": REINDEER, harness: "alias:reindeer-harness" };
 const CHART_FILE = { id: "F0CHART", name: "invoices-per-hour.png", mimetype: "image/png", url: "https://files.slack.com/files-pri/T0ACME-F0CHART/invoices-per-hour.png" };
 
 const thread = (over: Partial<SlackThread>): SlackThread => ({ id: 1, channel: "C1", channel_name: "#billing", thread_ts: "1765900000.000100", reply_to: "thread", in_thread: true, direct: false, permalink: "https://acme.slack.com/archives/C1/p1765900000000100", triaged: true, triage_error: null, unread: 0, projects: [], agent_item: null, seen_ts: null, mention_only: false, mentions: 1, ...over });
@@ -34,11 +39,11 @@ export const SLACK_THREADS: SlackThread[] = [
 const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
   1: [
     { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices for December went out twice for some customers.", mention: false, files: [] },
-    { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check the billing retry job?\nIt ran at 02:00 and again at 02:05.", mention: true, files: [] },
+    { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check the billing retry job? :eyes:\nIt ran at 02:00 and again at 02:05.", mention: true, files: [] },
     { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list: https://acme.example/invoices", mention: false, files: [] },
     { ts: "1765900180.000400", user: "U1", name: "ann", text: "", mention: false, files: [CHART_FILE] },
   ],
-  2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist?", mention: true, files: [] }],
+  2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist? :+1::skin-tone-3: :reindeer-harness:", mention: true, files: [] }],
   3: [{ ts: "1765907200.000300", user: "U2", name: "bob", text: "@me is the launch post ready to go out?", mention: true, files: [] }],
 };
 
@@ -95,6 +100,7 @@ export function slackAnswers(signedIn: boolean) {
     set_slack_mentions: (a: Record<string, unknown>) => void (status = { ...status, mentions: a.on as boolean }),
     slack_reaction_uses: (a: Record<string, unknown>) => (a.emoji === "reindeer-harness" ? 0 : 16089),
     set_slack_reaction: (a: Record<string, unknown>) => (status = { ...status, reaction: reactionName(a.emoji as string) }).reaction,
+    slack_custom_emoji: () => (status.workspace ? CUSTOM_EMOJI : {}),
     slack_voice: () => voice,
     learn_slack_voice: () => (voice = LEARNED_VOICE),
     set_slack_voice: (a: Record<string, unknown>) => (voice = replaceGuide(voice, a.guide as string)),

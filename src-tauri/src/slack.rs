@@ -7,6 +7,7 @@ mod agent;
 mod agent_prompt;
 mod api;
 mod channel;
+mod emoji;
 mod files;
 mod format;
 mod images;
@@ -26,6 +27,7 @@ mod triage_prompt;
 mod voice;
 
 pub use agent::{bring_in as bring_in_claude, send as send_to_slack, update as update_claude};
+pub use emoji::custom as custom_emoji;
 pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
 pub use poll::start as start_polling;
@@ -52,13 +54,29 @@ const REFRESH: &str = "refresh";
 
 /// The user scopes asked for: finding mentions and your messages (search), reading threads and the messages around a
 /// mention (history), telling channels from DMs (read), names and your user groups, the messages you reacted to with
-/// Harness's emoji (reactions:read), downloading the images in messages (files:read), and sending text and images as you.
+/// Harness's emoji (reactions:read), downloading the images in messages (files:read), sending text and images as you,
+/// and the workspace's custom emoji, to show `:name:` as its image (emoji:read). Asked for now, so that features to come
+/// need no further sign-in: reacting as you (reactions:write), people's profiles (users.profile:read), the workspace's
+/// name and icon (team:read), and a channel's pinned messages and bookmarks (pins:read, bookmarks:read). No `admin.*`
+/// or `identity.*` scope: those make the sign-in fail.
 const USER_SCOPES: &str = "search:read,channels:history,groups:history,im:history,mpim:history,channels:read,groups:read,\
-im:read,mpim:read,users:read,usergroups:read,reactions:read,chat:write,files:read,files:write";
+im:read,mpim:read,users:read,usergroups:read,reactions:read,chat:write,files:read,files:write,emoji:read,reactions:write,\
+users.profile:read,team:read,pins:read,bookmarks:read";
 
-/// The scopes the Slack tab posts, reads images and finds reacted messages with, which sign-ins from before they were
-/// asked for lack, so the tab asks the user to sign in again (store.rs `Status`).
-const NEEDED_SCOPES: [&str; 4] = ["reactions:read", "chat:write", "files:read", "files:write"];
+/// The scopes added since the first sign-ins, which sign-ins from before they were asked for lack, so the tab asks the
+/// user to sign in again (store.rs `Status`).
+const NEEDED_SCOPES: [&str; 10] = [
+    "reactions:read",
+    "chat:write",
+    "files:read",
+    "files:write",
+    "emoji:read",
+    "reactions:write",
+    "users.profile:read",
+    "team:read",
+    "pins:read",
+    "bookmarks:read",
+];
 
 #[cfg(test)]
 mod tests;
