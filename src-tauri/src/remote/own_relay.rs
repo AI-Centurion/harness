@@ -15,15 +15,15 @@ use crate::oauth::{callback::Redirect, keychain::Keychain};
 
 /// The Harness OAuth client registered with Cloudflare. Not a secret: every sign-in link carries it. Settings offers
 /// an own relay only once it is set.
-const CLIENT_ID: &str = "";
+const CLIENT_ID: &str = "59aa90f3988e01fde037d4fc97ba1dac";
 
 /// The localhost ports registered as redirect URLs of the OAuth client, tried in order until one is free.
 const PORTS: [u16; 3] = [53692, 53693, 53694];
 static REDIRECT: Redirect = Redirect { service: "Cloudflare", ports: &PORTS, path: "/cloudflare" };
 
-/// Reading the account the relay goes to, deploying the worker with its Durable Object and workers.dev address, and
-/// a refresh token so updates deploy without a new sign-in.
-const SCOPES: &str = "account:read workers_scripts:write offline_access";
+/// Workers Edit: deploying the worker with its Durable Object and workers.dev address. Cloudflare's own clients take
+/// scope names like `workers_scripts:write`; a registered client takes only the dot names its page lists.
+const SCOPES: &str = "workers-scripts.edit";
 
 /// A dev build keeps its tokens apart from the installed app's, as it keeps its settings apart.
 const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness Cloudflare (dev)" } else { "Harness Cloudflare" }, service: "Cloudflare" };
