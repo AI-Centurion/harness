@@ -18,6 +18,14 @@ test("busy-queue has two timers that the pane can add to, change, pause and dele
   await expect(t.update_timer({ id: 3, cron: "", prompt: "" })).rejects.toBe("There is no timer 3.");
 });
 
+test("busy-queue's newest flagged run is unread until it is opened", () => {
+  const t = timerAnswers(true);
+  expect(t.list_timers().map((x) => x.unread)).toEqual([1, 0]);
+  t.see_timer_run({ id: 3 });
+  expect(t.list_timers()[0].unread).toBe(0);
+  expect(t.timer_runs({ id: 1 })[0].seen).toBe(true);
+});
+
 test("other scenarios have no timers", () => {
   expect(timerAnswers(false).list_timers()).toEqual([]);
 });

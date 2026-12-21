@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
+import { toggleCollapsed } from "../util";
 import { TimersGroup } from "./TimersGroup";
 import { type Timer, timersChanged } from "./timers";
 
 let n = 0;
 let project = "";
-const timer = (id: number, prompt: string, over: Partial<Timer> = {}): Timer => ({ id, project, cron: "0 * * * *", prompt, paused: false, created: "", last_fired: null, next_fire: null, ...over });
+const timer = (id: number, prompt: string, over: Partial<Timer> = {}): Timer => ({ id, project, cron: "0 * * * *", prompt, paused: false, created: "", last_fired: null, next_fire: null, unread: 0, ...over });
 
 beforeEach(() => {
   n++;
@@ -42,4 +43,16 @@ test("shows the error when the timers cannot be read", async () => {
   render(<TimersGroup project={project} open rowKey="row" view={null} onView={vi.fn()} />);
   await settle();
   expect(screen.getByText("no database")).toBeTruthy();
+});
+
+test("a timer with unread runs needing attention shows their red count, and the folded group a red dot", async () => {
+  vi.mocked(invoke).mockImplementation((async () => [timer(1, "Check logs", { unread: 2 }), timer(2, "Quiet")]) as typeof invoke);
+  render(<TimersGroup project={project} open rowKey="row" view={null} onView={vi.fn()} />);
+  await settle();
+  const badge = screen.getByRole("img", { name: "2 unread runs need attention" });
+  expect([badge.className, badge.textContent]).toEqual(["waiting", "2"]);
+  expect(screen.getByRole("button", { name: "Quiet" }).querySelector(".waiting")).toBeNull();
+  await act(() => toggleCollapsed(`${project}/Timers`));
+  const shut = screen.getByRole("button", { expanded: false });
+  expect([shut.getAttribute("aria-label"), !!shut.querySelector(".dot")]).toEqual(["Timers, 2 hidden, something here is waiting for you", true]);
 });

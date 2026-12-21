@@ -21,10 +21,10 @@ function backend(over: Record<string, (a: any) => unknown> = {}) {
 }
 
 beforeEach(() => {
-  timer = { id: 1, project: "p", cron: "0 * * * *", prompt: "Check logs\n\n1. the API\n   - its `500s`", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: "2026-12-01T10:00:00Z" };
+  timer = { id: 1, project: "p", cron: "0 * * * *", prompt: "Check logs\n\n1. the API\n   - its `500s`", paused: false, created: "2026-12-01T09:00:00Z", last_fired: null, next_fire: "2026-12-01T10:00:00Z", unread: 1 };
   runs = [
-    { id: 2, started: "2026-12-01T10:00:00Z", queue_item: 40, answer: "NEEDS ATTENTION: disk is full\n\n- api-1", findings: [{ id: 5, run: 2, text: "Disk full", created: "2026-12-01T10:00:00Z", ticket: null }] },
-    { id: 1, started: "2026-12-01T09:00:00Z", queue_item: null, answer: "no issues", findings: [] },
+    { id: 2, started: "2026-12-01T10:00:00Z", queue_item: 40, answer: "NEEDS ATTENTION: disk is full\n\n- api-1", findings: [{ id: 5, run: 2, text: "Disk full", created: "2026-12-01T10:00:00Z", ticket: null }], seen: false },
+    { id: 1, started: "2026-12-01T09:00:00Z", queue_item: null, answer: "no issues", findings: [], seen: false },
   ];
   vi.mocked(invoke).mockClear();
   backend();
@@ -55,6 +55,24 @@ test("lists every run folded to its answer's first line, with a red dot on one t
   expect(runRow("no issues").querySelector(".dot")).toBeNull();
   expect(runRow("disk is full").querySelector("ul li")?.textContent).toBe("api-1");
   expect(screen.getByText("Disk full")).toBeTruthy();
+});
+
+test("opening an unseen run that needs attention marks it seen once; opening another run does not", async () => {
+  backend({ see_timer_run: () => void (runs = runs.map((r) => (r.id === 2 ? { ...r, seen: true } : r))) });
+  pane();
+  await settle();
+  const open = async (text: string) => {
+    fireEvent.click(runRow(text).querySelector("summary")!);
+    await settle();
+  };
+  await open("no issues");
+  expect(calls("see_timer_run")).toEqual([]);
+  await open("disk is full");
+  expect(calls("see_timer_run")).toEqual([{ id: 2 }]);
+  expect(runRow("disk is full").querySelector("summary .dot")).toBeTruthy();
+  await open("disk is full");
+  await open("disk is full");
+  expect(calls("see_timer_run")).toEqual([{ id: 2 }]);
 });
 
 test("a run's link opens its conversation; a run without one has no link", async () => {

@@ -14,14 +14,18 @@ pub struct Timer {
     pub created: String,
     pub last_fired: Option<String>,
     pub next_fire: Option<String>,
+    /// How many of its runs need attention and are not seen yet (timer_runs.rs `unread_sql`).
+    pub unread: i64,
 }
 
-const TIMER_COLUMNS: &str = "id, project, cron, prompt, paused, created, last_fired";
+fn timer_columns() -> String {
+    format!("id, project, cron, prompt, paused, created, last_fired, ({})", super::timer_runs::unread_sql("timers.id"))
+}
 
 fn to_timer(r: &Row) -> rusqlite::Result<Timer> {
     let (cron, paused): (String, bool) = (r.get(2)?, r.get(4)?);
     let next_fire = (!paused).then(|| crate::timers::next_after(&cron, chrono::Utc::now())).flatten().map(crate::timers::format_time);
-    Ok(Timer { id: r.get(0)?, project: r.get(1)?, cron, prompt: r.get(3)?, paused, created: r.get(5)?, last_fired: r.get(6)?, next_fire })
+    Ok(Timer { id: r.get(0)?, project: r.get(1)?, cron, prompt: r.get(3)?, paused, created: r.get(5)?, last_fired: r.get(6)?, next_fire, unread: r.get(7)? })
 }
 
 /// The cron string and prompt a timer may be saved with, trimmed; an error when the cron string does not parse or the
@@ -46,7 +50,7 @@ pub fn add_timer(conn: &Connection, project: &str, cron: &str, prompt: &str) -> 
 
 /// Timer `id`; an error when there is none.
 pub fn timer(conn: &Connection, id: i64) -> Result<Timer, String> {
-    conn.query_row(&format!("SELECT {TIMER_COLUMNS} FROM timers WHERE id = ?1"), [id], to_timer).optional().map_err(err)?.ok_or_else(|| format!("There is no timer {id}."))
+    conn.query_row(&format!("SELECT {} FROM timers WHERE id = ?1", timer_columns()), [id], to_timer).optional().map_err(err)?.ok_or_else(|| format!("There is no timer {id}."))
 }
 
 /// Removes timer `id` with its runs and their findings; an error when there is none.
@@ -62,7 +66,7 @@ pub fn remove_timer(conn: &Connection, id: i64) -> Result<(), String> {
 
 /// The timers of `project`, or of every project for None, oldest first.
 pub fn list_timers(conn: &Connection, project: Option<&str>) -> Result<Vec<Timer>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {TIMER_COLUMNS} FROM timers WHERE ?1 IS NULL OR project = ?1 ORDER BY id")).map_err(err)?;
+    let mut stmt = conn.prepare(&format!("SELECT {} FROM timers WHERE ?1 IS NULL OR project = ?1 ORDER BY id", timer_columns())).map_err(err)?;
     let rows = stmt.query_map([project], to_timer).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
