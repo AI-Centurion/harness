@@ -4,11 +4,15 @@ use super::*;
 
 /// What the Pair phone dialog and Settings show.
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     /// Phone access.
     pub(super) on: bool,
     pub(super) sharing: bool,
     pub(super) relay: LinkStatus,
+    /// The address of the relay in use.
+    pub(super) relay_origin: String,
+    pub(super) own_relay: own_relay::Status,
 }
 
 /// The saved switches.
@@ -35,8 +39,8 @@ pub fn sharing_on(c: &Connection) -> Result<bool, String> {
 
 /// The switches and the link as they are now.
 pub fn status(app: &AppHandle) -> Result<Status, String> {
-    let switches = with_db(&app.state::<Db>(), read)?;
-    Ok(Status { on: switches.phone, sharing: switches.sharing, relay: link_status(app) })
+    let (switches, own) = with_db(&app.state::<Db>(), |c| Ok((read(c)?, own_relay::status(c))))?;
+    Ok(Status { on: switches.phone, sharing: switches.sharing, relay: link_status(app), relay_origin: relay_origin(app), own_relay: own })
 }
 
 /// After a switch is saved: closes every tunnel, so each gets in again only as the switches now allow, and makes the

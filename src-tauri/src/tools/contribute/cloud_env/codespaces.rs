@@ -44,7 +44,7 @@ impl CloudEnv for Codespaces {
 /// archived. It starts in the build's own folder, which holds nothing.
 fn start_server(app: &AppHandle, issue: u64, command: &str) -> Result<(), String> {
     let (home, folder) = (crate::home(app)?, build_folder(app, issue)?);
-    let url = crate::remote::relay_origin();
+    let url = crate::remote::shared_relay_origin();
     let launch = harness_core::servers::Launch { name: SERVER, url: &url, command, user_facing: false };
     with_db(&app.state::<Db>(), |c| {
         let system = db::system_project(c)?;
