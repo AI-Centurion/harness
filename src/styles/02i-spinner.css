@@ -1,0 +1,24 @@
+/* Something is loading or running: the Harness wheel, turning.
+   The box is 8px like .orb and .hourglass, so names do not move; the wheel draws 14px over it. */
+.spinner {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+}
+
+.spinner::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  background: var(--muted);
+  mask: url("../../src-tauri/icons/harness-mark.svg") center / contain no-repeat;
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
