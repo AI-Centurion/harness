@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { answerLine, needsAttention, plainCron, subscribeTimers, type Timer, timerName, type TimerRun, timersChanged, timersVersion } from "./timers";
+import { answerLine, isUnread, needsAttention, plainCron, subscribeTimers, type Timer, timerName, type TimerRun, timersChanged, timersVersion } from "./timers";
 
 test("plainCron says a cron string in words, and null for one it cannot read", () => {
   expect(plainCron("0 * * * *")).toBe("Every hour");
@@ -17,13 +17,21 @@ test("a timer is named by its prompt's first sentence or clause, at most six wor
   expect(timerName({ ...t, prompt: "Look for slow queries from the night's batch jobs" })).toBe("Look for slow queries from the…");
 });
 
-test("a run needs attention when its answer starts with the marker or a finding became a ticket", () => {
-  const run: TimerRun = { id: 1, started: "", queue_item: null, answer: "no issues", findings: [], seen: false };
+const run: TimerRun = { id: 1, started: "", queue_item: null, answer: "no issues", findings: [], seen: false };
+const flagged = { ...run, answer: "\nNEEDS ATTENTION\n1. Disk" };
+const found = { ...run, findings: [{ id: 1, run: 1, text: "x", created: "", ticket: null }] };
+
+test("a run needs attention only when its answer starts with the marker", () => {
   expect(needsAttention(run)).toBe(false);
   expect(needsAttention({ ...run, answer: null })).toBe(false);
-  expect(needsAttention({ ...run, answer: "\nNEEDS ATTENTION\n1. Disk" })).toBe(true);
-  expect(needsAttention({ ...run, findings: [{ id: 1, run: 1, text: "x", created: "", ticket: null }] })).toBe(false);
-  expect(needsAttention({ ...run, findings: [{ id: 1, run: 1, text: "x", created: "", ticket: 7 }] })).toBe(true);
+  expect(needsAttention(flagged)).toBe(true);
+  expect(needsAttention(found)).toBe(false);
+});
+
+test("a run is unread while it has the marker or a finding and is not seen; a quiet run never is", () => {
+  expect([run, flagged, found].map(isUnread)).toEqual([false, true, true]);
+  expect([run, flagged, found].map((r) => isUnread({ ...r, seen: true }))).toEqual([false, false, false]);
+  expect(isUnread({ ...found, findings: [{ ...found.findings[0], ticket: 7 }] })).toBe(true);
 });
 
 test("a run's answer line is its first line with words, past the attention marker", () => {

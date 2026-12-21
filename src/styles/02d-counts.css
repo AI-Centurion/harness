@@ -95,7 +95,8 @@
 }
 
 .line,
-.item.pr {
+.item.pr,
+.item.file {
   position: relative;
 }
 

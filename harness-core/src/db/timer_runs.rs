@@ -25,22 +25,21 @@ pub struct TimerRun {
     pub seen: bool,
 }
 
-/// The words that open a run's answer when Will should look at it (src-tauri timers.rs asks the agent for them; the
-/// timer pane marks that run, timers.ts).
+/// The words that open a run's answer when it has an important error (src-tauri timers.rs asks the agent for them; the
+/// timer pane shows a warning triangle on that run, timers.ts).
 pub const ATTENTION: &str = "NEEDS ATTENTION";
 
-/// SQL for the number of runs of the timer in `timer` (a column) that need attention and are not seen: the answer
-/// starts with ATTENTION past leading whitespace, or one of its findings became a ticket. Matches `needsAttention`
-/// in timers.ts.
+/// SQL for the number of unread runs of the timer in `timer` (a column): not seen, and with something to see, which is
+/// an answer that starts with ATTENTION past leading whitespace, or a finding. Matches `isUnread` in timers.ts.
 pub(super) fn unread_sql(timer: &str) -> String {
     format!(
         "SELECT COUNT(*) FROM timer_runs r WHERE r.timer = {timer} AND NOT r.seen AND (
             ltrim(r.answer, ' ' || char(9, 10, 13)) GLOB '{ATTENTION}*'
-            OR EXISTS (SELECT 1 FROM timer_findings f WHERE f.run = r.id AND f.ticket IS NOT NULL))"
+            OR EXISTS (SELECT 1 FROM timer_findings f WHERE f.run = r.id))"
     )
 }
 
-/// Records that the user opened run `run`, so it no longer counts as unread.
+/// Records that the user clicked run `run`, so it no longer counts as unread.
 pub fn set_run_seen(conn: &Connection, run: i64) -> Result<(), String> {
     conn.execute("UPDATE timer_runs SET seen = 1 WHERE id = ?1", [run]).map(|_| ()).map_err(err)
 }
