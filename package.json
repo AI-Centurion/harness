@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch & vite; s=$?; kill $!; exit $s",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-relay.js",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "lint": "oxlint -A all -D react/rules-of-hooks --react-plugin src",
