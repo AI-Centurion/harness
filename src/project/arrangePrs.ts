@@ -23,15 +23,16 @@ type PrArrangement = {
   grouping: PrGrouping;
   cwds: string[];
   workers: Worker[];
+  label: (cwd: string) => string;
 };
 
 // The pull requests the list shows, grouped and nested, with the group's count and dot.
-export function arrangePrs({ prs, mode, loaded, relevant, isOpen, all, grouping, cwds, workers }: PrArrangement) {
+export function arrangePrs({ prs, mode, loaded, relevant, isOpen, all, grouping, cwds, workers, label }: PrArrangement) {
   const shownPrs = filterPrs(prs, mode, loaded, (p) => relevant(p) || isOpen(p), all);
   // The open pull request stays listed, but does not take the button away when it is one Show fewer would hide.
   const hasOthers = !!prs && loaded && prs.some((p) => mode(p.cwd) === "relevant" && !relevant(p));
   const ready = (p: FolderPr) => relevant(p) && !!p.readyToMerge;
-  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds);
+  const nested = shownPrs && groupPrs(shownPrs, grouping, cwds, label);
   return {
     visible: nested,
     hasOthers,

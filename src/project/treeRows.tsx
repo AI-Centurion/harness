@@ -1,4 +1,4 @@
-import { baseName, type Worker } from "../util";
+import { type Worker } from "../util";
 import { isSlot, isTriageCopy, moveName, treeLabel } from "./trees";
 import { type FileTrees, type FolderRepo } from "./types";
 
@@ -16,11 +16,11 @@ export function makeHeldTreeTest(treesShut: boolean, repoList: FolderRepo[], wor
 }
 
 // With several folders, each folder's trees sit under its name.
-export function renderTreeRows(repoList: FolderRepo[], multi: boolean, workers: Worker[], trees: FileTrees) {
+export function renderTreeRows(repoList: FolderRepo[], multi: boolean, workers: Worker[], trees: FileTrees, label: (cwd: string) => string) {
   return repoList.flatMap((r) => {
     const listed = listShownTrees(r, workers);
     return [
-      ...(multi && listed.length ? [<li key={"th" + r.cwd} className="file-context">{baseName(r.cwd)}</li>] : []),
+      ...(multi && listed.length ? [<li key={"th" + r.cwd} className="file-context">{label(r.cwd)}</li>] : []),
       ...listed.flatMap((w) => [
         <li key={w.path} className={multi ? "item tree nested" : "item tree"} title={w.path} style={{ viewTransitionName: moveName(w.path) }}>
           {trees.expandLabel(w.path, treeLabel(w, findTreeHolder(workers, w.path)))}

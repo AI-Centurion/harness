@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../transport";
-import { type Repo } from "../util";
+import { baseName, type Repo } from "../util";
 import { type FolderRepo } from "./types";
 
 // The folders' git answers split into the repositories that loaded and the errors of those that did not.
@@ -15,6 +15,9 @@ export function splitRepos(repos: Record<string, Repo | string>, cwds: string[],
   });
   return { repoList, repoErrors };
 }
+
+// A folder's repository name on GitHub (`harness` for AI-Centurion/harness), or the folder's name when it has none.
+export const repoLabel = (folderRepos: Record<string, string>, cwd: string) => folderRepos[cwd]?.split("/").pop() || baseName(cwd);
 
 // owner/name of each context folder's origin remote, for its row in Project context.
 export function useFolderRepos(projectContexts?: string[]) {

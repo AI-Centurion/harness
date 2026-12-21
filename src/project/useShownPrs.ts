@@ -18,11 +18,12 @@ type ShownPrsInput = {
   prHere: SharedRowProps["prHere"];
   repoList: FolderRepo[];
   relevant: (p: FolderPr) => boolean;
+  label: (cwd: string) => string;
 };
 
 // The pull requests the Pull requests group lists, with its Show all and grouping choices. The panel reads it too,
 // so a collapsed Agents group can put each agent under its pull request's row.
-export function useShownPrs({ project, cwds, open, rowKey, view, workers, prVisibility, prHere, repoList, relevant, ...props }: ShownPrsInput) {
+export function useShownPrs({ project, cwds, open, rowKey, view, workers, prVisibility, prHere, repoList, relevant, label, ...props }: ShownPrsInput) {
   const [all, setAll] = useState(false);
   const [grouping, setGrouping] = usePrGrouping(project);
   // Leaving the session (another session, another project, or folding this one) folds the list back.
@@ -34,7 +35,7 @@ export function useShownPrs({ project, cwds, open, rowKey, view, workers, prVisi
   // A pull request another project's queue item is on is listed there, unless it is the one open here.
   const prs = props.prs?.filter((p) => prHere(p.cwd, p) || isOpen(p));
   const loaded = repoList.length > 0;
-  const arranged = arrangePrs({ prs, mode: prVisibility, loaded, relevant, isOpen, all, grouping, cwds, workers });
+  const arranged = arrangePrs({ prs, mode: prVisibility, loaded, relevant, isOpen, all, grouping, cwds, workers, label });
   return { arranged, isOpen, loaded, all, setAll, grouping, setGrouping };
 }
 export type ShownPrs = ReturnType<typeof useShownPrs>;
