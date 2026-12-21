@@ -85,13 +85,13 @@ test("only the conversation a Slack thread brought Claude in as gets a reply tar
 });
 
 test("a sign-in without chat:write shows the notice, and signing in again clears it", async () => {
-  const signedIn = (needs_resign_in: boolean) => ({ workspace: { team_id: "T", team: "Acme", url: "", user_id: "U", user: "me", expires_at: 0 }, mentions: true, needs_resign_in });
+  const signedIn = (needs_resign_in: boolean) => ({ workspace: { team_id: "T", team: "Acme", url: "", user_id: "U", user: "me", expires_at: 0 }, mentions: true, needs_resign_in, reaction: "reindeer-harness" });
   backEnd({ slack_status: () => signedIn(true), slack_sign_in: () => signedIn(false), slack_voice: () => null });
   render(<SignInAgainNotice />);
   render(<SlackSettings />);
-  await waitFor(() => expect(screen.getAllByText("Sign in to Slack again so Harness can show images and post as you.")).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText("Sign in to Slack again so Harness can show images and your workspace's emoji, and post as you.")).toHaveLength(2));
   fireEvent.click(screen.getAllByRole("button", { name: "Sign in again" })[0]);
-  await waitFor(() => expect(screen.getAllByText("Sign in to Slack again so Harness can show images and post as you.")).toHaveLength(1));
+  await waitFor(() => expect(screen.getAllByText("Sign in to Slack again so Harness can show images and your workspace's emoji, and post as you.")).toHaveLength(1));
 });
 
 test("a block that mounts again while its send is on its way says Sending…, then how the send ended", async () => {
@@ -126,7 +126,7 @@ test("the notice stays hidden when the sign-in's state can't be read, and shows 
   fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
   expect(await screen.findByText("The sign-in was cancelled.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Sign in again" }).hasAttribute("disabled")).toBe(false);
-  expect(screen.getByText("Sign in to Slack again so Harness can show images and post as you.")).toBeTruthy();
+  expect(screen.getByText("Sign in to Slack again so Harness can show images and your workspace's emoji, and post as you.")).toBeTruthy();
 });
 
 test("a block whose text changes while its send is on its way offers to send the new text, with no error shown", async () => {

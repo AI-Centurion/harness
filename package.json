@@ -18,6 +18,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "cronstrue": "^3.71.0",
+    "emojibase-data": "^18.0.0",
     "hast-util-to-jsx-runtime": "^2.3.7",
     "lowlight": "^3.3.0",
     "mermaid": "^12.4.1",
