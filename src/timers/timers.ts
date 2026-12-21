@@ -1,13 +1,14 @@
 import cronstrue from "cronstrue";
 
 // A project's timer (db/timers.rs): each time `cron` matches, Harness starts a conversation in the project with
-// `prompt`. Times are ISO strings in UTC; `next_fire` is null while paused.
-export type Timer = { id: number; project: string; cron: string; prompt: string; paused: boolean; created: string; last_fired: string | null; next_fire: string | null };
+// `prompt`. Times are ISO strings in UTC; `next_fire` is null while paused. `unread` counts its runs that need
+// attention and that the user has not opened.
+export type Timer = { id: number; project: string; cron: string; prompt: string; paused: boolean; created: string; last_fired: string | null; next_fire: string | null; unread: number };
 // One issue a timer's run recorded with `harness-command timer finding`; `ticket` is the queue item its Create ticket made.
 export type TimerFinding = { id: number; run: number; text: string; created: string; ticket: number | null };
 // One fire of a timer (db/timer_runs.rs): `queue_item` is its conversation, `answer` its agent's last answer once
-// the agent finished, and `findings` what it recorded, oldest first.
-export type TimerRun = { id: number; started: string; queue_item: number | null; answer: string | null; findings: TimerFinding[] };
+// the agent finished, `findings` what it recorded, oldest first, and `seen` whether the user has opened it.
+export type TimerRun = { id: number; started: string; queue_item: number | null; answer: string | null; findings: TimerFinding[]; seen: boolean };
 
 // The cron string in plain words, such as "Every hour"; null when it is not one.
 export function plainCron(cron: string): string | null {
@@ -32,10 +33,11 @@ export function timerName(t: Timer) {
   return t.paused ? `${name} (paused)` : name;
 }
 
-// The words that open a run's answer when Will should look at it (src-tauri timers.rs `ATTENTION`).
+// The words that open a run's answer when Will should look at it (db/timer_runs.rs `ATTENTION`).
 const ATTENTION = "NEEDS ATTENTION";
 
 // Whether run `r` needs a look: its agent's answer starts with ATTENTION, or one of its findings became a ticket.
+// db/timer_runs.rs `unread_sql` counts the same runs.
 export const needsAttention = (r: TimerRun) => !!r.answer?.trimStart().startsWith(ATTENTION) || r.findings.some((f) => f.ticket !== null);
 
 // A run's answer as one line for its folded row: the first line with words, past the ATTENTION marker.
@@ -44,7 +46,7 @@ export function answerLine(answer: string) {
   return text.split("\n").find((l) => l.trim())?.trim() ?? "";
 }
 
-// Bumped after the pane adds, changes or deletes a timer, so the sidebar's Timers group asks again at once.
+// Bumped after the pane adds, changes or deletes a timer, or opens an unread run, so the sidebar's Timers group asks again at once.
 const listeners = new Set<() => void>();
 let version = 0;
 

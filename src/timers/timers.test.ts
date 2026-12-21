@@ -18,7 +18,7 @@ test("a timer is named by its prompt's first sentence or clause, at most six wor
 });
 
 test("a run needs attention when its answer starts with the marker or a finding became a ticket", () => {
-  const run: TimerRun = { id: 1, started: "", queue_item: null, answer: "no issues", findings: [] };
+  const run: TimerRun = { id: 1, started: "", queue_item: null, answer: "no issues", findings: [], seen: false };
   expect(needsAttention(run)).toBe(false);
   expect(needsAttention({ ...run, answer: null })).toBe(false);
   expect(needsAttention({ ...run, answer: "\nNEEDS ATTENTION\n1. Disk" })).toBe(true);

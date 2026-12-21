@@ -182,6 +182,7 @@ fn main() {
             commands::timers::delete_timer,
             commands::timers::timer_runs,
             commands::timers::ticket_timer_finding,
+            commands::timers::see_timer_run,
             commands::slack::slack_thread_messages,
             commands::slack::read_slack_thread,
             commands::slack::end_slack_thread,

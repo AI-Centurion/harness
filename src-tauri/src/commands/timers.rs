@@ -49,6 +49,12 @@ pub(crate) fn timer_runs(app: AppHandle, id: i64) -> Result<Vec<TimerRun>, Strin
     Ok(runs)
 }
 
+/// Records that the user opened run `id`, so it no longer counts in its timer's unread mark.
+#[tauri::command(async)]
+pub(crate) fn see_timer_run(db: State<Db>, id: i64) -> Result<(), String> {
+    with_db(&db, |c| db::set_run_seen(c, id))
+}
+
 /// Adds finding `id` to `project`'s queue as an item and starts its triager, as Add does, and records the item with
 /// the finding, so its run shows that it made a ticket.
 #[tauri::command]
