@@ -48,9 +48,10 @@ pub(crate) fn seed(conn: &Connection) -> Result<(), String> {
 
 /// Makes this copy's keys the ones the secret in `file` gives, and writes the link they open to `url` beside it.
 fn seed_link(conn: &Connection, file: &Path) -> Result<(), String> {
-    let secret = std::fs::read_to_string(file).map_err(|e| format!("Could not read the build link's secret: {}", e.kind()))?;
-    crate::remote::seed_build_link(conn, secret.trim())?;
-    let link = crate::remote::build_link(secret.trim())?;
+    let read = std::fs::read_to_string(file).map_err(|e| format!("Could not read the build link's secret: {}", e.kind()))?;
+    let secret = read.trim();
+    crate::remote::seed_build_link(conn, secret)?;
+    let link = crate::remote::build_link(secret)?;
     std::fs::write(file.with_file_name("url"), link).map_err(|e| format!("Could not write the build link: {}", e.kind()))
 }
 
