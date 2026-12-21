@@ -38,7 +38,7 @@ fn an_api_answer_gives_its_result_or_its_errors() {
 fn the_consent_page_asks_for_the_scopes_with_s256() {
     let url = sign_in::authorize_url("http://localhost:53692/cloudflare", "st", "ch");
     assert!(url.starts_with("https://dash.cloudflare.com/oauth2/auth?response_type=code&client_id="));
-    assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53692%2Fcloudflare&scope=account%3Aread%20"));
+    assert!(url.contains("&redirect_uri=http%3A%2F%2Flocalhost%3A53692%2Fcloudflare&scope=workers-scripts.edit&"));
     assert!(url.ends_with("&state=st&code_challenge=ch&code_challenge_method=S256"));
 }
 
