@@ -8,6 +8,20 @@ and the repositories' pull requests, branches and files.
 It is built with [Tauri 2](https://v2.tauri.app/): a React + TypeScript front end in `src/` and a
 Rust back end in `src-tauri/`.
 
+## Try it in a GitHub Codespace
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/AI-Centurion/harness?quickstart=1)
+
+The link makes a codespace on your GitHub account, from your free monthly Codespaces hours. It starts
+from the image `ghcr.io/ai-centurion/harness-dev` (`.devcontainer/Dockerfile`, published by
+`devcontainer-image.yml`), and `scripts/codespace.sh` builds Harness and runs a development copy
+headless with a database of its own and this checkout as a production project. When the copy is up,
+the codespace's terminal prints a link to it on the relay; anyone with the link has full access, so
+keep it to yourself. Run `claude` in that terminal once to sign in before the first worker starts.
+The copy stops with the codespace, which GitHub stops after 30 minutes without terminal activity
+unless you raise the idle timeout in your Codespaces settings. To push branches you need write
+access to this repository; without it GitHub offers to fork it when you push.
+
 ## Harness and Claude Code
 
 Every session Harness shows is a Claude Code session. These tables list only what Harness adds to Claude Code.
