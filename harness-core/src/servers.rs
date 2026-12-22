@@ -3,7 +3,8 @@
 //! A user-facing server is for the user to look at: the project's row lists it, where Delete stops it and deletes its
 //! copy (`stop`), and it keeps running when its agent ends. Any other is the agent's own, for its tests and builds:
 //! hidden, and stopped when its agent ends. A user-facing server is stopped once its queue item is archived. The app's
-//! queue watcher does both (`stop_ended_servers`), and deletes the folders no server owns (`sweep_folders`).
+//! queue watcher does both (`stop_ended_servers`), and ends the processes and deletes the folders no server owns
+//! (`sweep_folders`).
 
 use std::fs::File;
 use std::os::unix::process::CommandExt;
@@ -19,6 +20,7 @@ use crate::db;
 mod browser;
 mod cli;
 mod ending;
+mod leftover_processes;
 mod sweep;
 pub use browser::open_in_browser;
 pub use cli::{check_launch, server_cli, Launch};
@@ -33,9 +35,10 @@ const STOP_GRACE: Duration = Duration::from_secs(3);
 static UNREAPED: Mutex<Vec<libc::pid_t>> = Mutex::new(Vec::new());
 
 /// The folder under `home` holding every server's folder: `<project id>/<name>`, with the copy of the working tree in
-/// `tree` and the server's output in `server.log`.
+/// `tree` and the server's output in `server.log`. A development build has its own: it has its own database too, so in
+/// a shared folder it would take the installed app's servers for ones nobody owns (`sweep_folders`).
 pub fn servers_root(home: &Path) -> PathBuf {
-    home.join("harness-harness/servers")
+    home.join(if cfg!(debug_assertions) { "harness-harness/servers-dev" } else { "harness-harness/servers" })
 }
 
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree

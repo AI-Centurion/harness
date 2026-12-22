@@ -1,7 +1,7 @@
 //! Stops the servers whose work has ended: an agent's own (`harness server` without `--user-facing`) once its agent
 //! ends, a user-facing one once its item is archived. The watcher does it on each step, so it catches every way an
 //! agent or item ends, at once when the ending nudges it, and the servers left from before an app start on the first.
-//! It also deletes, from time to time, the server folders no server owns.
+//! From time to time it also ends the processes and deletes the server folders no server owns.
 
 use std::time::Instant;
 
@@ -25,7 +25,7 @@ pub(super) fn has_agent(items: &[QueueItem], live: &HashSet<String>, id: i64) ->
     in_pane || switching(id) || STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&id)
 }
 
-/// Deletes the server folders no server owns, on the first step and every `SWEEP_EVERY` after it.
+/// Ends the processes and deletes the server folders no server owns, on the first step and every `SWEEP_EVERY` after it.
 pub(super) fn sweep_server_folders(app: &AppHandle) -> Result<(), String> {
     if !sweep_due(&mut LAST_SWEEP.lock().unwrap_or_else(|e| e.into_inner()), Instant::now()) {
         return Ok(());

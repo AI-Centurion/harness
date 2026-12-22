@@ -5,6 +5,9 @@ use super::*;
 use std::os::unix::fs::symlink;
 
 mod ending;
+#[cfg(target_os = "macos")]
+mod leftover_processes;
+mod listed_processes;
 mod start_for_caller;
 mod sweep;
 
