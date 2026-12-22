@@ -49,11 +49,6 @@
   margin-left: 3px;
 }
 
-/* The wheel at 10px, the visible size of the robot or bubble's drawing, over the same 8px box. */
-.agent-row .line > .spinner::before {
-  inset: -1px;
-}
-
 /* A conversation's name field, in place of its line: as wide as the row, starting where the line does. */
 .agent-row > .field {
   flex: 1;
