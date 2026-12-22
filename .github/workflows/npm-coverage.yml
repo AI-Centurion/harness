@@ -12,7 +12,7 @@ on:
           - npm run coverage
           - npx vitest run --coverage
   push:
-    branches: [main]
+    branches: [main, coverage-on-github]
 
 run-name: ${{ inputs.command || format('Coverage of {0}', github.sha) }}
 
