@@ -527,4 +527,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
         started_at TEXT NOT NULL, conclusion TEXT, finished_at TEXT, errors TEXT, reported_at TEXT);",
     // What a run on GitHub left for its agent, such as a coverage table (run_on_github/result.rs).
     "ALTER TABLE github_runs ADD COLUMN message TEXT;",
+    // The sizes recorded so far are mostly of web searches and page reads, not of agents' first prompts
+    // (proxy/first_prompt.rs), and do not say which.
+    "DELETE FROM prompt_sizes;",
 ];
