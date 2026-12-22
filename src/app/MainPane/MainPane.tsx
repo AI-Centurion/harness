@@ -23,6 +23,7 @@ import { SecretDialog } from "./SecretDialog";
 import { AskControls } from "./AskControls";
 import { AskMenu } from "./AskMenu";
 import { IssuePane } from "../../issues/IssuePane";
+import { JiraPane } from "../../jira/JiraPane";
 import { TimerPane } from "../../timers/TimerPane";
 import { QueueOpenButton } from "./QueueOpenButton";
 
@@ -32,7 +33,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, allQueue, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // Collaborations with unread messages, on the queue button while they show under the queue.
@@ -92,6 +93,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
   openWorker: Q["openWorker"];
   workerAsked: Q["workerAsked"];
   projectWorkers: Q["projectWorkers"];
+  allQueue: Q["allQueue"];
   queueError: Q["queueError"];
   setQueueError: Q["setQueueError"];
   queueCall: Q["queueCall"];
@@ -158,6 +160,19 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
     if (metricsShown && selected) return <MetricsPane key={selected.id} project={selected} onClose={closeMetrics} />;
     // A helper run in System: that project has no folder, so this comes before the empty check.
     if (view?.run !== undefined) return agentPage(<LogView key={`run-${view.run}`} sessionId={view.run} transcript={view.run} agent={{ name: view.label ?? "Helper run", working: false }} />);
+    // Issues too open in a project with no folder.
+    if (selected && view?.jiraIssue !== undefined)
+      return (
+        <JiraPane
+          key={view.jiraIssue}
+          project={selected.id}
+          url={view.jiraIssue}
+          hasTicket={allQueue.some((i) => i.jira_url === view.jiraIssue)}
+          onChat={(text) => startConversation(selected, text, [])}
+        />
+      );
+    if (selected && view?.ticketIssue !== undefined)
+      return <IssuePane key={`ticket${view.ticketIssue}`} project={selected.id} ticket={view.ticketIssue} onChat={(text) => startConversation(selected, text, [])} />;
     // Nothing in it: no folder and no session running.
     if (selected && !selected.project_contexts.length && projectRows(selected).every((r) => r.project)) {
       const a = adds(selected);
@@ -371,7 +386,7 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
         {/* Inert under an open drawer, so a terminal cannot take focus (and open the keyboard) behind it. */}
         <div className="panes" inert={(queueOpen && queueLayout.matches) || (navOpen && phoneLayout.matches)}>
           {terminals.map((t) => (
-            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.run === undefined && view?.timer === undefined && !view?.metrics)} onLink={openTerminalLink} />
+            <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.issue === undefined && view?.ticketIssue === undefined && view?.jiraIssue === undefined && view?.run === undefined && view?.timer === undefined && !view?.metrics)} onLink={openTerminalLink} />
           ))}
           {/* A queue worker or conversation runs in a tmux session of its own, which no row attaches. */}
           {paneTerminal && !terminals.includes(paneTerminal) && (

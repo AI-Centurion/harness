@@ -1,0 +1,58 @@
+/* The Jira issue pane and the sidebar's Jira group. */
+.jira-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 12px;
+}
+
+.jira-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.jira-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.jira-comment-box {
+  margin-top: 16px;
+}
+
+.jira-comment-box textarea {
+  width: 100%;
+  min-height: 80px;
+}
+
+.jira-empty {
+  padding: 4px 16px 4px 27px; /* in line with the heading's text */
+  font-size: 0.8em;
+}
+
+/* Settings → Jira: one field per line, its label above it. */
+.jira-settings form > label {
+  display: block;
+  margin-top: 12px;
+}
+
+.jira-settings button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* A completed ticket's issue that is still open. */
+.queue-issue-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.queue-issue-error p {
+  flex: 1 0 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,7 @@
 import { type ReactNode, useRef } from "react";
 import { isRemote } from "../transport";
 
-const ALL_TABS = ["General", "Limits", "Remote connection", "Accounts", "Personas", "Slack", "Backups"] as const;
+const ALL_TABS = ["General", "Limits", "Remote connection", "Accounts", "Personas", "Slack", "Jira", "Backups"] as const;
 export type SettingsTab = (typeof ALL_TABS)[number];
 
 // The remote connection is set up on the Mac only.

@@ -1,44 +1,39 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { invoke } from "../transport";
 import { ExternalIcon, GitHubIcon } from "../icons";
 import { openLink } from "../util/links";
 import { useDescription } from "../diff/useDescription";
 import { dropIssue, type Issue } from "./issues";
 import { IssueComments } from "./IssueComments";
+import { useCachedIssue } from "./useCachedIssue";
 import { RequestDialog } from "../diff/RequestDialog";
 
 type IssuePaneProps = {
   project: string;
-  cwd: string;
-  number: number;
   // Starts a conversation in the project with `text`; false when it could not.
   onChat: (text: string) => Promise<boolean>;
-};
+} & (
+  // An issue of the repository at the folder `cwd`, by number.
+  | { cwd: string; number: number; ticket?: undefined }
+  // The issue linked to a queue item, by the item's id. The item settles the issue, so Triage and Won't fix are left out.
+  | { cwd?: undefined; number?: undefined; ticket: number }
+);
 
 // What happened to the issue from this pane: still open, added to the queue, or closed.
 type Outcome = "open" | "queued" | "closed";
 
-export function IssuePane({ project, cwd, number, onChat }: IssuePaneProps) {
-  const [issue, setIssue] = useState<Issue | string | null>(null);
+// A GitHub issue, shown from the saved copy while GitHub answers.
+export function IssuePane({ project, cwd, number, ticket, onChat }: IssuePaneProps) {
+  const linked = ticket !== undefined;
+  const { issue, error: loadError } = useCachedIssue<Issue>(linked ? "saved_ticket_issue" : "saved_issue", linked ? "ticket_issue" : "issue_detail", linked ? { id: ticket } : { cwd, number });
   const [outcome, setOutcome] = useState<Outcome>("open");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
 
-  useEffect(() => {
-    let stopped = false;
-    invoke<Issue>("issue_detail", { cwd, number }).then(
-      (i) => !stopped && setIssue(i),
-      (e) => !stopped && setIssue(String(e)),
-    );
-    return () => {
-      stopped = true;
-    };
-  }, [cwd, number]);
-  const body = useDescription(typeof issue === "object" && issue ? issue.body : "", cwd);
+  const body = useDescription(issue?.body ?? "", cwd ?? "");
 
-  if (issue === null) return <p className="muted">Loading…</p>;
-  if (typeof issue === "string") return <p className="muted">{issue}</p>;
+  if (!issue) return <p className="muted">{loadError ?? "Loading…"}</p>;
 
   async function triage(i: Issue) {
     setBusy(true);
@@ -67,7 +62,7 @@ export function IssuePane({ project, cwd, number, onChat }: IssuePaneProps) {
           <button disabled={busy} onClick={() => onChat(issue.text)}>
             Chat
           </button>
-          {outcome === "open" && (
+          {outcome === "open" && !linked && (
             <>
               <button disabled={busy} onClick={() => setAsking(true)}>
                 Won't fix
@@ -83,6 +78,7 @@ export function IssuePane({ project, cwd, number, onChat }: IssuePaneProps) {
         {outcome === "queued" && <p className="muted">Added to the queue; the issue is now labelled “in progress”.</p>}
         {outcome === "closed" && <p className="muted">Closed as not planned.</p>}
         {error && <p className="error">{error}</p>}
+        {loadError && <p className="error">Showing the saved copy: {loadError}</p>}
         {issue.labels.length > 0 && (
           <ul className="issue-labels" aria-label="Labels">
             {issue.labels.map((l) => (
@@ -91,7 +87,7 @@ export function IssuePane({ project, cwd, number, onChat }: IssuePaneProps) {
           </ul>
         )}
         {body || <p className="muted">No description.</p>}
-        <IssueComments comments={issue.comments} cwd={cwd} />
+        <IssueComments comments={issue.comments} cwd={cwd ?? ""} />
       </div>
       {asking && (
         <RequestDialog

@@ -11,6 +11,7 @@ import { globalMetrics } from "./globalMetrics";
 import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
+import { jiraAnswers } from "./jira";
 import { systemAnswers } from "./system";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
@@ -241,6 +242,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...backups,
     ...slackAnswers(s.name === "busy-queue"),
     ...issueAnswers(s.name === "busy-queue", HARNESS),
+    ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
