@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "../transport";
 import { type View } from "../util";
 import { JiraIcon } from "../icons";
@@ -92,7 +93,12 @@ function ConnectedJiraGroup({ project, open, rowKey, view, onView }: JiraGroupPr
           ))}
         </ul>
       </Group>
-      {adding && <AddJiraProjectDialog project={project} added={(added ?? []).map((p) => p.code)} onAdded={load} onClose={() => setAdding(false)} />}
+      {/* In the body, as the sidebar panel's margins would move it off centre. */}
+      {adding &&
+        createPortal(
+          <AddJiraProjectDialog project={project} added={(added ?? []).map((p) => p.code)} onAdded={load} onClose={() => setAdding(false)} />,
+          document.body,
+        )}
     </>
   );
 }

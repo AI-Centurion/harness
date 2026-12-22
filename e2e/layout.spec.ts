@@ -174,6 +174,8 @@ test.describe("desktop", () => {
     await jiraProjectButton(page).click();
     const dialog = page.getByRole("dialog", { name: "Add a Jira project" });
     await expect(dialog.getByRole("button", { name: "Operations (OPS)" })).toBeVisible();
+    const box = (await dialog.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(1);
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("busy-queue-add-jira-project.png");
   });
