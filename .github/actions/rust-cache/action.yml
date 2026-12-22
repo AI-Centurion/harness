@@ -26,5 +26,5 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: rust-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+        key: rust-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
         restore-keys: ${{ github.ref != 'refs/heads/main' && format('rust-dependencies-{0}-{1}-{2}-', runner.os, runner.arch, steps.rust.outputs.version) || '' }}
