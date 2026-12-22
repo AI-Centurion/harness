@@ -55,6 +55,10 @@
   overflow-wrap: anywhere;
 }
 
+.issue-filters :is(input, select, textarea) {
+  margin-top: 4px;
+}
+
 .issue-filters :is(select, textarea) {
   display: block;
   width: 100%;

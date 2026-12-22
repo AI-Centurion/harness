@@ -182,6 +182,13 @@ test.describe("desktop", () => {
     expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(1);
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("busy-queue-add-jira-project.png");
+    await dialog.getByRole("button", { name: "Operations (OPS)" }).click();
+    const addButton = page.getByRole("dialog", { name: "Add Operations" }).getByRole("button", { name: "Add" });
+    await expect(addButton).toBeFocused();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#nav .jira-issues").getByText("Operations", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("busy-queue's filtered Jira project shows its filters on one line and edits them", async ({ page }) => {
