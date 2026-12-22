@@ -15,25 +15,11 @@ fn the_inbox_gives_back_the_messages_and_images_sent() {
     let agent = agent("sent");
     assert_eq!(sent_messages("json:sent").unwrap(), []);
     write_first_inbox(&agent, Some("The brief")).unwrap();
-    let image = ImageBlock {
-        source: ImageSource {
-            source_type: ImageSourceType::Base64,
-            media_type: MediaType::Png,
-            data: "aGk=".into(),
-        },
-    };
-    let inbox = read_to_string(agent.join("inbox.jsonl"))
-        + &line(&user_message("", vec![image])).unwrap()
-        + &line(&ClaudeInput::interrupt("i1")).unwrap();
+    let image = ImageBlock { source: ImageSource { source_type: ImageSourceType::Base64, media_type: MediaType::Png, data: "aGk=".into() } };
+    let inbox = read_to_string(agent.join("inbox.jsonl")) + &line(&user_message("", vec![image])).unwrap() + &line(&ClaudeInput::interrupt("i1")).unwrap();
     std::fs::write(agent.join("inbox.jsonl"), inbox).unwrap();
-    let message = |text: &str, images: &[&[u8]]| SentMessage {
-        text: text.into(),
-        images: images.iter().map(|i| i.to_vec()).collect(),
-    };
-    assert_eq!(
-        sent_messages("json:sent").unwrap(),
-        [message("The brief", &[]), message("", &[b"hi"])]
-    );
+    let message = |text: &str, images: &[&[u8]]| SentMessage { text: text.into(), images: images.iter().map(|i| i.to_vec()).collect() };
+    assert_eq!(sent_messages("json:sent").unwrap(), [message("The brief", &[]), message("", &[b"hi"])]);
     remove_inbox("json:sent").unwrap();
     remove_inbox("json:sent").unwrap();
     assert_eq!(sent_messages("json:sent").unwrap(), []);
@@ -48,13 +34,7 @@ fn a_turn_has_ended_once_its_result_is_the_last_of_the_turn() {
     };
     assert!(ended("json:no-outbox"));
     assert!(ends(&[INIT, ASSISTANT, RESULT]));
-    assert!(ends(&[
-        INIT,
-        ASSISTANT,
-        RESULT,
-        r#"{"type":"system","subtype":"commands_changed"}"#,
-        r#"{"type":"keep_alive"}"#
-    ]));
+    assert!(ends(&[INIT, ASSISTANT, RESULT, r#"{"type":"system","subtype":"commands_changed"}"#, r#"{"type":"keep_alive"}"#]));
     assert!(!ends(&[INIT, ASSISTANT]));
     assert!(!ends(&[RESULT, INIT]));
     assert!(!ends(&[RESULT, INIT, ASSISTANT, NOTIFICATION]));

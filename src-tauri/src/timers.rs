@@ -36,8 +36,7 @@ fn tick(app: &AppHandle) -> Result<(), String> {
 fn fire(app: &AppHandle, timer: &db::Timer) -> Result<(), String> {
     let db = app.state::<Db>();
     let run = with_db(&db, |c| db::record_timer_run(c, timer.id))?;
-    let item =
-        queue::start_conversation(app, &timer.project, &prompt(timer, run), &[], None, None)?;
+    let item = queue::start_conversation(app, &timer.project, &prompt(timer, run), &[], None, None)?;
     with_db(&db, |c| db::set_run_item(c, run, item.id))
 }
 
@@ -61,16 +60,9 @@ mod tests {
 
     #[test]
     fn a_runs_prompt_is_the_timers_prompt_then_how_to_report_findings_and_flag_attention() {
-        let timer = db::Timer {
-            id: 3,
-            cron: "0 * * * *".into(),
-            prompt: "Read the logs.\n".into(),
-            ..Default::default()
-        };
+        let timer = db::Timer { id: 3, cron: "0 * * * *".into(), prompt: "Read the logs.\n".into(), ..Default::default() };
         let text = prompt(&timer, 12);
-        assert!(text.starts_with(
-            "Read the logs.\n\n---\nThis is run 12 of Harness timer 3, which fires on `0 * * * *`."
-        ));
+        assert!(text.starts_with("Read the logs.\n\n---\nThis is run 12 of Harness timer 3, which fires on `0 * * * *`."));
         assert!(text.contains("`harness-command timer finding <file>`"));
         assert!(text.contains("start your answer with `NEEDS ATTENTION`"));
     }

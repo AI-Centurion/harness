@@ -7,10 +7,7 @@ use super::*;
 
 /// `list_projects` without the hidden ones: the projects the user sees and picks from.
 pub fn visible_projects(conn: &Connection, include_archived: bool) -> Result<Vec<Project>, String> {
-    Ok(list_projects(conn, include_archived)?
-        .into_iter()
-        .filter(|p| !p.hidden)
-        .collect())
+    Ok(list_projects(conn, include_archived)?.into_iter().filter(|p| !p.hidden).collect())
 }
 
 /// The name of the hidden project every helper agent runs in.
@@ -19,11 +16,7 @@ pub const SYSTEM_PROJECT: &str = "System";
 /// The hidden project named System, made the first time it is needed.
 pub fn system_project(conn: &Connection) -> Result<Project, String> {
     let found = conn
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM projects WHERE hidden = 1 AND name = ?1"),
-            [SYSTEM_PROJECT],
-            to_project,
-        )
+        .query_row(&format!("SELECT {COLUMNS} FROM projects WHERE hidden = 1 AND name = ?1"), [SYSTEM_PROJECT], to_project)
         .optional()
         .map_err(err)?;
     let project = match found {
@@ -47,21 +40,10 @@ pub const ROLE_ISSUE_REPORT: &str = "issue-report";
 
 /// The newest queue item marked as the helper agent `role`, archived or not; None when there is none.
 pub fn newest_with_role(conn: &Connection, role: &str) -> Result<Option<i64>, String> {
-    conn.query_row(
-        "SELECT id FROM queue_items WHERE role = ?1 ORDER BY id DESC LIMIT 1",
-        [role],
-        |r| r.get(0),
-    )
-    .optional()
-    .map_err(err)
+    conn.query_row("SELECT id FROM queue_items WHERE role = ?1 ORDER BY id DESC LIMIT 1", [role], |r| r.get(0)).optional().map_err(err)
 }
 
 /// Marks queue item `id` as the helper agent `role`.
 pub fn set_item_role(conn: &Connection, id: i64, role: &str) -> Result<(), String> {
-    conn.execute(
-        "UPDATE queue_items SET role = ?2 WHERE id = ?1",
-        params![id, role],
-    )
-    .map(|_| ())
-    .map_err(err)
+    conn.execute("UPDATE queue_items SET role = ?2 WHERE id = ?1", params![id, role]).map(|_| ()).map_err(err)
 }

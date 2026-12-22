@@ -32,12 +32,7 @@ pub fn run_on_github(commands: &[String]) -> Result<String, String> {
 type StartRun<'a> = &'a dyn Fn(&Path, &str, &str, &str) -> Result<StartedGithubRun, StartFailure>;
 
 /// `run_on_github` from `folder`, for the item `calling_item` gives with the app's database.
-fn run_from(
-    folder: &Path,
-    commands: &[String],
-    calling_item: &dyn Fn() -> Result<(Connection, i64), String>,
-    start: StartRun,
-) -> Result<String, String> {
+fn run_from(folder: &Path, commands: &[String], calling_item: &dyn Fn() -> Result<(Connection, i64), String>, start: StartRun) -> Result<String, String> {
     if commands.is_empty() {
         return Err(crate::usage("run-on-github"));
     }
@@ -56,9 +51,7 @@ fn run_from(
     }
     if !accepted.is_empty() {
         if let Err(reason) = start_all(folder, &accepted, calling_item, start, &mut answer) {
-            answer
-                .not_started
-                .extend(accepted.iter().map(|a| format!("{}: {reason}", a.command)));
+            answer.not_started.extend(accepted.iter().map(|a| format!("{}: {reason}", a.command)));
         }
     }
     answer.into_result()
@@ -79,9 +72,7 @@ fn start_all(
     let mut runs = vec![];
     for AcceptedCommand { command, workflow } in accepted {
         if db::awaits_github_command(&conn, item_id, command, &commit.hash)? {
-            answer
-                .started
-                .push(format!("{command}  (started before, on the same commit)"));
+            answer.started.push(format!("{command}  (started before, on the same commit)"));
             continue;
         }
         match start(folder, workflow, &commit.branch, command) {
@@ -90,21 +81,12 @@ fn start_all(
                 runs.push(run);
             }
             Err(StartFailure::NotAvailable) => answer.not_accepted.push(command.clone()),
-            Err(StartFailure::Failed(reason)) => {
-                answer.not_started.push(format!("{command}: {reason}"))
-            }
+            Err(StartFailure::Failed(reason)) => answer.not_started.push(format!("{command}: {reason}")),
         }
     }
-    let request = db::GithubRequest {
-        item_id,
-        repository,
-        branch: commit.branch,
-        commit: commit.hash,
-    };
+    let request = db::GithubRequest { item_id, repository, branch: commit.branch, commit: commit.hash };
     // The runs go on without a record, but nobody would hear of them.
-    db::add_github_runs(&conn, &request, &runs).map_err(|e| {
-        format!("the runs started, but Harness could not save them, so no result will come: {e}")
-    })
+    db::add_github_runs(&conn, &request, &runs).map_err(|e| format!("the runs started, but Harness could not save them, so no result will come: {e}"))
 }
 
 /// What became of each command, a line for each.
@@ -126,17 +108,9 @@ impl Answer {
             (self.not_started, "Not started. Do not run these on this Mac: put right what is named, then give them to `harness-command run-on-github`:"),
             (self.not_accepted, "No GitHub workflow accepts these commands. Run them on this Mac:"),
         ];
-        let text: Vec<String> = parts
-            .into_iter()
-            .filter(|(lines, _)| !lines.is_empty())
-            .map(|(lines, title)| format!("{title}\n  {}", lines.join("\n  ")))
-            .collect();
+        let text: Vec<String> = parts.into_iter().filter(|(lines, _)| !lines.is_empty()).map(|(lines, title)| format!("{title}\n  {}", lines.join("\n  "))).collect();
         let text = text.join("\n\n");
-        if failed {
-            Err(text)
-        } else {
-            Ok(text)
-        }
+        if failed { Err(text) } else { Ok(text) }
     }
 }
 

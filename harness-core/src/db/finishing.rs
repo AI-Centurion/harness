@@ -47,11 +47,7 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
     let tx = conn.unchecked_transaction().map_err(err)?;
     // Found before the insert, which would match itself; a pull request no item opened starts its own group.
     let parent = item_for_pr(&tx, n.folder, n.number)?;
-    tx.execute(
-        "UPDATE queue_items SET position = position + 1 WHERE project_id = ?1 AND position >= ?2",
-        params![n.project, n.position],
-    )
-    .map_err(err)?;
+    tx.execute("UPDATE queue_items SET position = position + 1 WHERE project_id = ?1 AND position >= ?2", params![n.project, n.position]).map_err(err)?;
     let id = tx
         .query_row(
             &format!(
@@ -86,13 +82,7 @@ pub fn add_finishing_item(conn: &Connection, n: &NewFinishing) -> Result<i64, St
 
 /// Sets the text, description and pull requests of a `conflict` item that has not started; false when it has (or is gone),
 /// so a worker that started in between keeps the item it was given.
-pub fn update_merged_item(
-    conn: &Connection,
-    id: i64,
-    text: &str,
-    description: &str,
-    prs: &[MergedPr],
-) -> Result<bool, String> {
+pub fn update_merged_item(conn: &Connection, id: i64, text: &str, description: &str, prs: &[MergedPr]) -> Result<bool, String> {
     let prs = serde_json::to_string(prs).map_err(|e| e.to_string())?;
     let n = conn
         .execute(
@@ -106,13 +96,7 @@ pub fn update_merged_item(
 /// Conflict item `id`, whose worker is running, resolves pull requests `prs` too, under the new text `text` and
 /// description `description`. A worker that reported done goes back to `working`, so the item waits for its next
 /// report. False when the worker was closed in between.
-pub fn update_started_merged_item(
-    conn: &Connection,
-    id: i64,
-    text: &str,
-    description: &str,
-    prs: &[MergedPr],
-) -> Result<bool, String> {
+pub fn update_started_merged_item(conn: &Connection, id: i64, text: &str, description: &str, prs: &[MergedPr]) -> Result<bool, String> {
     let prs = serde_json::to_string(prs).map_err(|e| e.to_string())?;
     let n = conn
         .execute(

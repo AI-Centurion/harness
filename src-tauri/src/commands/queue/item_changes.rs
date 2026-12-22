@@ -45,14 +45,7 @@ pub(crate) fn retry_work(db: State<Db>, id: i64) -> Result<(), String> {
 /// The new brief puts the item at the bottom of the queue (db::finish_triage).
 #[tauri::command]
 pub(crate) async fn revise_queue_item(app: AppHandle, id: i64, note: String) -> Result<(), String> {
-    write_then_triage(
-        app,
-        move |app| {
-            record_request_changes(&app.state::<Db>(), id, &note).map(|session| (id, session))
-        },
-        spawn_triager,
-    )
-    .await
+    write_then_triage(app, move |app| record_request_changes(&app.state::<Db>(), id, &note).map(|session| (id, session)), spawn_triager).await
 }
 
 /// Moves held item `id` back to Triaging with the user's `note`, kept in its history, and a "message" event; returns
@@ -64,9 +57,7 @@ pub(super) fn record_request_changes(db: &Db, id: i64, note: &str) -> Result<Str
     }
     let session = uuid::Uuid::new_v4().to_string();
     with_db(db, |c| db::start_triage(c, id, &session, Some(note)))?;
-    with_db(db, |c| {
-        db::add_queue_note(c, id, &format!("Requested changes:\n\n{note}"))
-    })?;
+    with_db(db, |c| db::add_queue_note(c, id, &format!("Requested changes:\n\n{note}")))?;
     with_db(db, |c| db::add_event(c, id, "action", Some("message")))?;
     Ok(session)
 }
@@ -89,12 +80,7 @@ pub(crate) async fn edit_queue_brief(app: AppHandle, id: i64, brief: String) -> 
 /// Writes `brief` to item `id`'s brief file at `path` and moves the item to Triaging marked as edited
 /// (`db::edit_queue_brief`), both or neither; keeps the old brief in its history and an "edited brief" event. Returns
 /// its triager's session.
-pub(super) fn record_brief_edit(
-    db: &Db,
-    path: &Path,
-    id: i64,
-    brief: &str,
-) -> Result<String, String> {
+pub(super) fn record_brief_edit(db: &Db, path: &Path, id: i64, brief: &str) -> Result<String, String> {
     let brief = brief.trim();
     if brief.is_empty() {
         return Err("Write the ticket.".to_string());
@@ -102,30 +88,16 @@ pub(super) fn record_brief_edit(
     let old = std::fs::read_to_string(path).unwrap_or_default();
     let session = uuid::Uuid::new_v4().to_string();
     if !save_and_start_triage(db, path, id, brief, &session)? {
-        return Err(format!(
-            "Task {id} has been taken by a worker, so its ticket can't change. Add a note instead."
-        ));
+        return Err(format!("Task {id} has been taken by a worker, so its ticket can't change. Add a note instead."));
     }
-    with_db(db, |c| {
-        db::add_queue_note(
-            c,
-            id,
-            &format!("Brief before it was edited:\n\n{}", old.trim()),
-        )
-    })?;
+    with_db(db, |c| db::add_queue_note(c, id, &format!("Brief before it was edited:\n\n{}", old.trim())))?;
     with_db(db, |c| db::add_event(c, id, "action", Some("edited brief")))?;
     Ok(session)
 }
 
 /// Moves item `id` to triage under `session` and writes `brief` to `path`, both or neither. False when a worker has
 /// taken the item.
-fn save_and_start_triage(
-    db: &Db,
-    path: &Path,
-    id: i64,
-    brief: &str,
-    session: &str,
-) -> Result<bool, String> {
+fn save_and_start_triage(db: &Db, path: &Path, id: i64, brief: &str, session: &str) -> Result<bool, String> {
     with_db(db, |c| {
         let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
         if !db::edit_queue_brief(&tx, id, session)? {
@@ -139,10 +111,7 @@ fn save_and_start_triage(
 
 /// Writes `brief` to `path`, making its folder first.
 fn save_brief(path: &Path, brief: &str) -> Result<(), String> {
-    let saved = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|_| std::fs::write(path, format!("{brief}\n")));
+    let saved = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(path, format!("{brief}\n")));
     saved.map_err(|e| format!("Could not save the ticket: {e}"))
 }
 
@@ -155,17 +124,8 @@ pub(crate) fn hold_queue_item(db: State<Db>, id: i64) -> Result<(), String> {
 /// Moves a queued or held item to the bottom of another project's queue and starts its triager there, as its brief was
 /// written for the old project. Starting the triager nudges the queue, so the old project may start its next item.
 #[tauri::command]
-pub(crate) async fn move_queue_item_to_project(
-    app: AppHandle,
-    id: i64,
-    project: String,
-) -> Result<(), String> {
-    write_then_triage(
-        app,
-        move |app| record_move(&app.state::<Db>(), id, &project).map(|session| (id, session)),
-        spawn_triager,
-    )
-    .await
+pub(crate) async fn move_queue_item_to_project(app: AppHandle, id: i64, project: String) -> Result<(), String> {
+    write_then_triage(app, move |app| record_move(&app.state::<Db>(), id, &project).map(|session| (id, session)), spawn_triager).await
 }
 
 /// Moves item `id` to `project` and back to Triaging (`move_item`); returns its triager's session.
@@ -189,9 +149,7 @@ pub(crate) fn set_queue_item_overnight(db: State<Db>, id: i64, on: bool) -> Resu
     with_db(&db, |c| {
         db::set_queue_overnight(c, id, on)?;
         // A stopped item never starts overnight, so marking it puts it back in the queue.
-        if on {
-            db::retry_work(c, id)?;
-        }
+        if on { db::retry_work(c, id)?; }
         Ok(())
     })?;
     queue::nudge();

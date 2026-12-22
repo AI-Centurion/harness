@@ -30,26 +30,14 @@ fn build_dictation() {
         .arg(out.join("libharness_dictation.a"))
         .status()
         .expect("could not run swiftc to build dictation; it comes with Xcode or its command line tools");
-    assert!(
-        status.success(),
-        "swift/Dictation.swift did not build; it needs the macOS 26 SDK (Xcode 26) or newer"
-    );
-    let swiftc = Command::new("xcrun")
-        .args(["--find", "swiftc"])
-        .output()
-        .expect("could not run xcrun");
+    assert!(status.success(), "swift/Dictation.swift did not build; it needs the macOS 26 SDK (Xcode 26) or newer");
+    let swiftc = Command::new("xcrun").args(["--find", "swiftc"]).output().expect("could not run xcrun");
     let swiftc = PathBuf::from(String::from_utf8_lossy(&swiftc.stdout).trim());
-    let toolchain = swiftc
-        .parent()
-        .and_then(|bin| bin.parent())
-        .expect("swiftc is in a toolchain's bin folder");
+    let toolchain = swiftc.parent().and_then(|bin| bin.parent()).expect("swiftc is in a toolchain's bin folder");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=harness_dictation");
     println!("cargo:rustc-link-search=native=/usr/lib/swift");
-    println!(
-        "cargo:rustc-link-search=native={}",
-        toolchain.join("lib/swift/macosx").display()
-    );
+    println!("cargo:rustc-link-search=native={}", toolchain.join("lib/swift/macosx").display());
     // Rust links for a macOS older than Swift's concurrency library was part of, so the linker records that library
     // as `@rpath/libswift_Concurrency.dylib`; this is where macOS keeps it.
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
@@ -63,42 +51,22 @@ fn build_dictation() {
 fn build_harness_command() {
     let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
     let manifest = PathBuf::from(env("CARGO_MANIFEST_DIR"));
-    let root = manifest
-        .parent()
-        .expect("src-tauri is in the workspace folder");
+    let root = manifest.parent().expect("src-tauri is in the workspace folder");
     let (target, release) = (env("TARGET"), env("PROFILE") == "release");
     // A relative CARGO_TARGET_DIR is taken from the workspace folder, where this app is built.
-    let workspace_target =
-        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |d| root.join(d));
+    let workspace_target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |d| root.join(d));
     let target_dir = workspace_target.join("harness-command");
     let mut cargo = Command::new(env("CARGO"));
-    cargo
-        .current_dir(root)
-        .args([
-            "build",
-            "--locked",
-            "-p",
-            "harness-command",
-            "--target",
-            &target,
-            "--target-dir",
-        ])
-        .arg(&target_dir);
+    cargo.current_dir(root).args(["build", "--locked", "-p", "harness-command", "--target", &target, "--target-dir"]).arg(&target_dir);
     if release {
         cargo.arg("--release");
     }
-    let status = cargo
-        .status()
-        .expect("could not run cargo to build harness-command");
+    let status = cargo.status().expect("could not run cargo to build harness-command");
     assert!(status.success(), "harness-command did not build");
-    let built = target_dir
-        .join(&target)
-        .join(if release { "release" } else { "debug" })
-        .join("harness-command");
+    let built = target_dir.join(&target).join(if release { "release" } else { "debug" }).join("harness-command");
     let binaries = manifest.join("binaries");
     std::fs::create_dir_all(&binaries).expect("could not make src-tauri/binaries");
-    std::fs::copy(&built, binaries.join(format!("harness-command-{target}")))
-        .expect("could not copy harness-command");
+    std::fs::copy(&built, binaries.join(format!("harness-command-{target}"))).expect("could not copy harness-command");
     println!("cargo:rerun-if-changed=../harness-core");
     println!("cargo:rerun-if-changed=../harness-command");
     println!("cargo:rerun-if-changed=../Cargo.lock");

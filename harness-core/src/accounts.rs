@@ -12,21 +12,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::db;
 
-mod add_remove;
 mod keychain;
 mod kind;
-mod login;
 mod order;
+mod login;
 mod saved;
 mod thresholds;
-pub use add_remove::*;
+mod add_remove;
 use keychain::*;
 pub use keychain::{backup_key, delete_jira_token, jira_token, save_backup_key, save_jira_token};
 pub use kind::*;
-pub use login::*;
 pub use order::*;
+pub use login::*;
 pub use saved::*;
 pub use thresholds::*;
+pub use add_remove::*;
 
 /// Settings key of the saved names, a JSON array in the order they were added.
 const NAMES: &str = "claude_accounts";
@@ -47,11 +47,7 @@ pub const AUTO: &str = "@auto";
 impl db::Project {
     /// What `pick` starts its sessions on: Automatic when it is on for the project, else its saved account.
     pub fn choice(&self) -> Option<&str> {
-        if self.automatic {
-            Some(AUTO)
-        } else {
-            self.account.as_deref()
-        }
+        if self.automatic { Some(AUTO) } else { self.account.as_deref() }
     }
 }
 

@@ -6,12 +6,7 @@ use super::*;
 /// `security` command it is written into.
 pub(super) fn validate_name(name: &str) -> Result<&str, String> {
     let name = name.trim();
-    if name.is_empty()
-        || name.len() > 32
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-    {
+    if name.is_empty() || name.len() > 32 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
         return Err("Give the account a name of 1 to 32 letters, digits, \"-\", \"_\" or \".\", with no spaces.".into());
     }
     Ok(name)
@@ -22,30 +17,14 @@ pub(super) fn validate_name(name: &str) -> Result<&str, String> {
 pub(super) fn validate_secret(kind: Kind, secret: &str) -> Result<&str, String> {
     let secret = secret.trim();
     let (max, extra, hint): (_, &[u8], _) = match kind {
-        Kind::Claude => (
-            500,
-            b"-_.~+/=",
-            "the whole token `claude setup-token` prints",
-        ),
-        Kind::DeepSeek => (
-            200,
-            b"-_",
-            "the whole API key DeepSeek's platform shows when you create it",
-        ),
+        Kind::Claude => (500, b"-_.~+/=", "the whole token `claude setup-token` prints"),
+        Kind::DeepSeek => (200, b"-_", "the whole API key DeepSeek's platform shows when you create it"),
     };
     if secret.is_empty() {
         return Err(format!("Paste the {}.", kind.secret_name()));
     }
-    if !(20..=max).contains(&secret.len())
-        || !secret
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
-    {
-        return Err(format!(
-            "That does not look like a {} {}. Copy {hint}, and nothing else.",
-            kind.label(),
-            kind.secret_name()
-        ));
+    if !(20..=max).contains(&secret.len()) || !secret.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b)) {
+        return Err(format!("That does not look like a {} {}. Copy {hint}, and nothing else.", kind.label(), kind.secret_name()));
     }
     Ok(secret)
 }
@@ -68,17 +47,11 @@ pub fn add(c: &Connection, name: &str, kind: Kind, secret: &str) -> Result<(), S
         .spawn()
         .map_err(|e| format!("Could not run {}: {e}", security()))?;
     // -U replaces an item a removal left behind.
-    let line = format!(
-        "add-generic-password -U -s \"{}\" -a \"{name}\" -w \"{token}\"\n",
-        kind.service()
-    );
+    let line = format!("add-generic-password -U -s \"{}\" -a \"{name}\" -w \"{token}\"\n", kind.service());
     let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
     let ok = child.wait().map(|s| s.success()).unwrap_or(false);
     if !ok || !matches!(written, Some(Ok(()))) {
-        return Err(format!(
-            "The Keychain did not save the {}.",
-            kind.secret_name()
-        ));
+        return Err(format!("The Keychain did not save the {}.", kind.secret_name()));
     }
     set_kind(c, name, Some(kind))?;
     list.push(name.to_string());

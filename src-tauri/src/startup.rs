@@ -35,10 +35,7 @@ fn report(app: &AppHandle, reason: &str) {
     }
     let mut message = format!("{reason}\n\nOpen Harness again.");
     if log_file::wanted() {
-        message += &format!(
-            " If it still does not start, the log has the details:\n{}",
-            log_file::path().display()
-        );
+        message += &format!(" If it still does not start, the log has the details:\n{}", log_file::path().display());
     }
     // Not `app.exit`: its Exit hook (main.rs) closes what a failed start never made.
     app.dialog()
@@ -62,14 +59,7 @@ fn start(app: &mut App) -> Result<(), Box<dyn Error>> {
     if let Some(talk) = rules_talk {
         let handle = app.handle().clone();
         std::thread::spawn(move || {
-            if let Err(e) = queue::start_conversation(
-                &handle,
-                &talk.project,
-                &talk.text,
-                &[],
-                None,
-                Some("chat"),
-            ) {
+            if let Err(e) = queue::start_conversation(&handle, &talk.project, &talk.text, &[], None, Some("chat")) {
                 eprintln!("Could not open the conversation about the new rules for agents: {e}");
             }
         });
@@ -112,13 +102,7 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     let projects = db::visible_projects(&conn, false).unwrap_or_default();
     let talk_in = projects
         .iter()
-        .find(|p| {
-            p.project_contexts.iter().any(|f| {
-                Path::new(&f.path)
-                    .file_name()
-                    .is_some_and(|n| n == "harness" || n == "harness-harness")
-            })
-        })
+        .find(|p| p.project_contexts.iter().any(|f| Path::new(&f.path).file_name().is_some_and(|n| n == "harness" || n == "harness-harness")))
         .or(projects.first())
         .map(|p| p.id.clone());
     let rules_talk = rules::sync(&conn, dir, talk_in.is_some()).unwrap_or_else(|e| {
@@ -134,12 +118,7 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     if let Err(e) = queue::announce_commands(&conn, HARNESS_COMMANDS) {
         eprintln!("Could not tell the running agents about new harness commands: {e}");
     }
-    Ok((
-        conn,
-        talk_in
-            .zip(rules_talk)
-            .map(|(project, text)| RulesTalk { project, text }),
-    ))
+    Ok((conn, talk_in.zip(rules_talk).map(|(project, text)| RulesTalk { project, text })))
 }
 
 /// Ends the in-app assistant that Harness no longer has, when an earlier version left it running.

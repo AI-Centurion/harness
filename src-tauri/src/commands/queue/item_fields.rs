@@ -59,20 +59,12 @@ pub(crate) async fn set_automerge(db: State<'_, Db>, id: i64, on: bool) -> Resul
 
 /// Changes an item's `model` (one of tmux::MODELS), `size` (one of queue::SIZES) or `persona` (a persona's name, or empty for none).
 #[tauri::command(async)]
-pub(crate) fn set_queue_item(
-    db: State<Db>,
-    id: i64,
-    field: String,
-    value: String,
-) -> Result<(), String> {
+pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: String) -> Result<(), String> {
     with_db(&db, |c| {
         let known = match field.as_str() {
             "model" => tmux::MODELS.contains(&value.as_str()),
             "size" => queue::SIZES.contains(&value.as_str()),
-            _ => {
-                value.is_empty()
-                    || personas::for_work(&personas::load(c)?.personas).any(|p| p.name == value)
-            }
+            _ => value.is_empty() || personas::for_work(&personas::load(c)?.personas).any(|p| p.name == value),
         };
         if !known {
             return Err(format!("There is no {field} named {value}."));
@@ -80,10 +72,7 @@ pub(crate) fn set_queue_item(
         db::set_queue_choice(c, id, &field, &value)?;
         // A worker running without a terminal changes model now; one in a terminal keeps it until its next start.
         if field == "model" && !value.is_empty() {
-            if let Some(pane) = db::queue_item(c, id)?
-                .worker_pane
-                .filter(|p| agent::is_json(p) && agent::alive(p))
-            {
+            if let Some(pane) = db::queue_item(c, id)?.worker_pane.filter(|p| agent::is_json(p) && agent::alive(p)) {
                 let _ = agent::set_model(&pane, &value);
             }
         }

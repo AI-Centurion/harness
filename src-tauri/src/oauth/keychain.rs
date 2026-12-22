@@ -16,15 +16,8 @@ impl Keychain {
     /// Saves `token` under `account`. A token holds only letters, digits, `.`, `-`, `_` and `:`, so it cannot break out
     /// of the quotes of the command `security -i` reads.
     pub fn save(&self, account: &str, token: &str) -> Result<(), String> {
-        if token.is_empty()
-            || !token
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'))
-        {
-            return Err(format!(
-                "{} sent a token in a form Harness does not expect, so it was not saved.",
-                self.service
-            ));
+        if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':')) {
+            return Err(format!("{} sent a token in a form Harness does not expect, so it was not saved.", self.service));
         }
         // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
         let mut child = Command::new(SECURITY)
@@ -35,17 +28,11 @@ impl Keychain {
             .spawn()
             .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
         // -U replaces the token of an earlier sign-in.
-        let line = format!(
-            "add-generic-password -U -s \"{}\" -a \"{account}\" -w \"{token}\"\n",
-            self.item
-        );
+        let line = format!("add-generic-password -U -s \"{}\" -a \"{account}\" -w \"{token}\"\n", self.item);
         let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
         let ok = child.wait().map(|s| s.success()).unwrap_or(false);
         if !ok || !matches!(written, Some(Ok(()))) {
-            return Err(format!(
-                "The Keychain did not save the {} token.",
-                self.service
-            ));
+            return Err(format!("The Keychain did not save the {} token.", self.service));
         }
         Ok(())
     }
@@ -53,14 +40,7 @@ impl Keychain {
     /// The token saved under `account`, if there is one.
     pub fn read(&self, account: &str) -> Option<String> {
         let out = Command::new(SECURITY)
-            .args([
-                "find-generic-password",
-                "-s",
-                self.item,
-                "-a",
-                account,
-                "-w",
-            ])
+            .args(["find-generic-password", "-s", self.item, "-a", account, "-w"])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()
@@ -78,10 +58,7 @@ impl Keychain {
             .map_err(|e| format!("Could not run {SECURITY}: {e}"))?;
         // 44: no such item, which is the state wanted.
         if !out.status.success() && out.status.code() != Some(44) {
-            return Err(format!(
-                "The Keychain did not delete the {} token.",
-                self.service
-            ));
+            return Err(format!("The Keychain did not delete the {} token.", self.service));
         }
         Ok(())
     }

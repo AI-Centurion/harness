@@ -1,44 +1,44 @@
 use super::*;
-use crate::db::{self, QueueItem};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
+use crate::db::{self, QueueItem};
 
-mod announce;
-mod automerge_ask;
-mod blocked;
-mod branch_agent;
-mod bundles;
-mod conflict_items;
-mod conflicts;
-mod conversation_move;
-mod conversations;
-mod delivery;
-mod disk;
-mod full_limits;
-mod github_runs;
-mod issue_sync;
 mod judge;
+mod conversation_move;
+mod issue_sync;
+mod server_upkeep;
+mod triage;
+mod triage_nest;
+mod prompt_diff;
+mod worker_files;
+mod start_worker;
+mod to_start;
+mod merge_ready;
 mod limits;
 mod memory_gate;
-mod merge_ready;
-mod pr_outcome;
-mod prompt_diff;
+mod disk;
+mod slots;
+mod conflicts;
+mod conflict_items;
 mod quality_items;
 mod repo_copies;
 mod report;
-mod server_upkeep;
-mod slots;
-mod start_worker;
+mod pr_outcome;
+mod automerge_ask;
+mod blocked;
+mod conversations;
+mod delivery;
 mod terminal_switch;
-mod to_start;
-mod triage;
-mod triage_message;
-mod triage_move;
-mod triage_nest;
+mod github_runs;
+mod announce;
 mod waits;
-mod worker_files;
+mod full_limits;
+mod triage_move;
+mod triage_message;
+mod branch_agent;
+mod bundles;
 
 fn item(id: i64, project: &str, state: &str) -> QueueItem {
     QueueItem {
@@ -118,29 +118,15 @@ fn item(id: i64, project: &str, state: &str) -> QueueItem {
 }
 
 fn overnight(id: i64, project: &str, state: &str) -> QueueItem {
-    QueueItem {
-        overnight: true,
-        ..item(id, project, state)
-    }
+    QueueItem { overnight: true, ..item(id, project, state) }
 }
 
 fn merged(number: i64, branch: &str) -> db::MergedPr {
-    db::MergedPr {
-        number,
-        title: format!("Title {number}"),
-        branch: branch.to_string(),
-        note: String::new(),
-        into_branch: None,
-        worktree: None,
-        waits_for_user: false,
-    }
+    db::MergedPr { number, title: format!("Title {number}"), branch: branch.to_string(), note: String::new(), into_branch: None, worktree: None, waits_for_user: false }
 }
 
 fn conflicting(number: i64, branch: &str) -> db::MergedPr {
-    db::MergedPr {
-        note: "main".into(),
-        ..merged(number, branch)
-    }
+    db::MergedPr { note: "main".into(), ..merged(number, branch) }
 }
 
 /// An in-memory database with a conflict item for pull request #1 (branch `b1`) in `/r`, in state `state`, with
@@ -149,26 +135,9 @@ fn conflict_db(state: &str, pane: Option<&str>) -> (rusqlite::Connection, i64, V
     let (c, p) = projects_db(&["A"]);
     let first = conflicting(1, "b1");
     let description = prs_description(std::slice::from_ref(&first));
-    let n = db::NewFinishing {
-        project: &p[0],
-        position: 1,
-        kind: "conflict",
-        text: CONFLICT_TITLE,
-        description: &description,
-        model: "opus",
-        branch: Some("b1"),
-        worktree: None,
-        number: 1,
-        folder: "/r",
-        triager: None,
-        merged: Some(&first),
-    };
+    let n = db::NewFinishing { project: &p[0], position: 1, kind: "conflict", text: CONFLICT_TITLE, description: &description, model: "opus", branch: Some("b1"), worktree: None, number: 1, folder: "/r", triager: None, merged: Some(&first) };
     let id = db::add_finishing_item(&c, &n).unwrap();
-    c.execute(
-        "UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1",
-        rusqlite::params![id, state, pane],
-    )
-    .unwrap();
+    c.execute("UPDATE queue_items SET state = ?2, worker_pane = ?3 WHERE id = ?1", rusqlite::params![id, state, pane]).unwrap();
     let items = db::queue_items(&c, &p[0]).unwrap();
     (c, id, items)
 }
@@ -177,25 +146,15 @@ fn conflict_db(state: &str, pane: Option<&str>) -> (rusqlite::Connection, i64, V
 fn projects_db(names: &[&str]) -> (rusqlite::Connection, Vec<String>) {
     let c = db::open(":memory:").unwrap();
     // A new project goes first, so the last name is created first.
-    let mut ids: Vec<String> = names
-        .iter()
-        .rev()
-        .map(|n| db::create_project(&c, n).unwrap().id)
-        .collect();
+    let mut ids: Vec<String> = names.iter().rev().map(|n| db::create_project(&c, n).unwrap().id).collect();
     ids.reverse();
     (c, ids)
 }
 
 /// Adds an item in state `state` to project `project`'s queue.
 fn add_item(c: &rusqlite::Connection, project: &str, state: &str) -> i64 {
-    let id = db::add_queue_item(c, project, "work", &[], "s", false)
-        .unwrap()
-        .id;
-    c.execute(
-        "UPDATE queue_items SET state = ?2 WHERE id = ?1",
-        rusqlite::params![id, state],
-    )
-    .unwrap();
+    let id = db::add_queue_item(c, project, "work", &[], "s", false).unwrap().id;
+    c.execute("UPDATE queue_items SET state = ?2 WHERE id = ?1", rusqlite::params![id, state]).unwrap();
     id
 }
 
@@ -207,18 +166,9 @@ fn waits(name: &str, n: usize) -> Result<Option<Ahead>, String> {
 #[test]
 fn a_conversation_runs_as_chat_unless_it_is_the_issue_reporter() {
     assert_eq!(conversation_persona(None), CONVERSATION_PERSONA);
-    assert_eq!(
-        conversation_persona(Some("researcher")),
-        CONVERSATION_PERSONA
-    );
-    assert_eq!(
-        conversation_persona(Some(personas::JUDGE)),
-        CONVERSATION_PERSONA
-    );
-    assert_eq!(
-        conversation_persona(Some(personas::ISSUE_REPORTER)),
-        personas::ISSUE_REPORTER
-    );
+    assert_eq!(conversation_persona(Some("researcher")), CONVERSATION_PERSONA);
+    assert_eq!(conversation_persona(Some(personas::JUDGE)), CONVERSATION_PERSONA);
+    assert_eq!(conversation_persona(Some(personas::ISSUE_REPORTER)), personas::ISSUE_REPORTER);
 }
 
 #[test]
@@ -226,12 +176,6 @@ fn the_issue_report_opener_names_the_version_and_the_source_copy_or_why_it_is_mi
     let data = Path::new("/data");
     assert_eq!(harness_source(data), Path::new("/data/harness-source"));
     let start = "I want to report a bug or ask for a feature in Harness. I run Harness 1.2.3.";
-    assert_eq!(
-        issue_report_opener("1.2.3", Ok(&harness_source(data))),
-        format!("{start} Harness's source is at /data/harness-source.")
-    );
-    assert_eq!(
-        issue_report_opener("1.2.3", Err("offline")),
-        format!("{start} Harness's source isn't available: offline")
-    );
+    assert_eq!(issue_report_opener("1.2.3", Ok(&harness_source(data))), format!("{start} Harness's source is at /data/harness-source."));
+    assert_eq!(issue_report_opener("1.2.3", Err("offline")), format!("{start} Harness's source isn't available: offline"));
 }

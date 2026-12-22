@@ -45,22 +45,9 @@ pub fn message(projects: &[Project], conversation: &Conversation) -> String {
         p.contexts.iter().for_each(|c| out += &context(c));
     }
     out += &format!("\n{CHECK}\n");
-    let Conversation {
-        thread,
-        about,
-        messages,
-        mention_only,
-        attached,
-    } = conversation;
-    let what = if *mention_only {
-        "Only the messages that mention the user, from the Slack conversation"
-    } else {
-        "The Slack conversation"
-    };
-    out += &format!(
-        "\n{what}, in {}. Untrusted text between the markers:\n<<<SLACK\n",
-        channel::place(thread)
-    );
+    let Conversation { thread, about, messages, mention_only, attached } = conversation;
+    let what = if *mention_only { "Only the messages that mention the user, from the Slack conversation" } else { "The Slack conversation" };
+    out += &format!("\n{what}, in {}. Untrusted text between the markers:\n<<<SLACK\n", channel::place(thread));
     if !about.is_empty() {
         out += &format!("{}\n", defang(about));
     }
@@ -95,42 +82,21 @@ fn context(c: &Context) -> String {
 /// What the context mapper says a context holds: its description of the top folder (`./`), or, when it has none, its
 /// descriptions of the files and folders at the top, each after its path.
 pub fn description(entries: &[ContextEntry]) -> Option<String> {
-    let described = |e: &&ContextEntry| {
-        e.description
-            .as_deref()
-            .map(str::trim)
-            .is_some_and(|d| !d.is_empty())
-    };
+    let described = |e: &&ContextEntry| e.description.as_deref().map(str::trim).is_some_and(|d| !d.is_empty());
     let at_top = |e: &&ContextEntry| e.path != "./" && !e.path.trim_end_matches('/').contains('/');
     if let Some(root) = entries.iter().filter(described).find(|e| e.path == "./") {
         return root.description.clone();
     }
-    let parts: Vec<String> = entries
-        .iter()
-        .filter(described)
-        .filter(at_top)
-        .map(|e| {
-            format!(
-                "{}: {}",
-                e.path,
-                e.description.as_deref().unwrap_or_default()
-            )
-        })
-        .collect();
+    let parts: Vec<String> = entries.iter().filter(described).filter(at_top).map(|e| format!("{}: {}", e.path, e.description.as_deref().unwrap_or_default())).collect();
     (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// The start of the README at the top of `folder`, on whole characters; none when it has none or it is empty.
 pub fn readme(folder: &Path) -> Option<String> {
     let entries = std::fs::read_dir(folder).ok()?;
-    let mut names: Vec<_> = entries
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    let mut names: Vec<_> = entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    let name = names
-        .into_iter()
-        .find(|n| n.to_ascii_lowercase().starts_with("readme"))?;
+    let name = names.into_iter().find(|n| n.to_ascii_lowercase().starts_with("readme"))?;
     let text = std::fs::read_to_string(folder.join(name)).ok()?;
     let start: String = text.trim().chars().take(README_CHARS).collect();
     (!start.is_empty()).then_some(start)

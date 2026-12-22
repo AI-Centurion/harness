@@ -5,16 +5,8 @@ use super::*;
 /// The "What's new" items of each release after the running version up to `new`, newest first. Empty when GitHub
 /// cannot be reached or no release has the section: the notes are never a reason for an update to fail.
 pub(super) fn notes(app: &AppHandle, new: &str) -> Vec<Notes> {
-    let (running, Some(new)) = (running(app), parse(new)) else {
-        return Vec::new();
-    };
-    let Ok(answer) = curl(&[
-        "--max-time",
-        "30",
-        "--header",
-        "Accept: application/vnd.github+json",
-        RELEASES,
-    ]) else {
+    let (running, Some(new)) = (running(app), parse(new)) else { return Vec::new() };
+    let Ok(answer) = curl(&["--max-time", "30", "--header", "Accept: application/vnd.github+json", RELEASES]) else {
         return Vec::new();
     };
     let releases: Vec<serde_json::Value> = serde_json::from_slice(&answer).unwrap_or_default();
@@ -26,16 +18,7 @@ pub(super) fn notes(app: &AppHandle, new: &str) -> Vec<Notes> {
             let version = tag.strip_prefix('v').unwrap_or(tag);
             let v = parse(version).filter(|v| *v > running && *v <= new)?;
             let items = whats_new(r["body"].as_str()?);
-            (!items.is_empty()).then(|| {
-                (
-                    v,
-                    Notes {
-                        version: version.into(),
-                        items,
-                        published: None,
-                    },
-                )
-            })
+            (!items.is_empty()).then(|| (v, Notes { version: version.into(), items, published: None }))
         })
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0));
@@ -53,15 +36,8 @@ pub(super) fn notes(app: &AppHandle, new: &str) -> Vec<Notes> {
 /// Every release, newest first, with its date and "What's new" items, for the About dialog. Releases before v0.4.0
 /// have no such section, so their list is empty.
 pub fn history() -> Result<Vec<Notes>, String> {
-    let answer = curl(&[
-        "--max-time",
-        "30",
-        "--header",
-        "Accept: application/vnd.github+json",
-        ALL_RELEASES,
-    ])?;
-    let releases: Vec<serde_json::Value> = serde_json::from_slice(&answer)
-        .map_err(|e| format!("Could not read GitHub's answer: {e}"))?;
+    let answer = curl(&["--max-time", "30", "--header", "Accept: application/vnd.github+json", ALL_RELEASES])?;
+    let releases: Vec<serde_json::Value> = serde_json::from_slice(&answer).map_err(|e| format!("Could not read GitHub's answer: {e}"))?;
     let mut found: Vec<([u64; 3], Notes)> = releases
         .iter()
         .filter(|r| r["draft"] != true && r["prerelease"] != true)
@@ -70,14 +46,7 @@ pub fn history() -> Result<Vec<Notes>, String> {
             let version = tag.strip_prefix('v').unwrap_or(tag);
             let items = r["body"].as_str().map(whats_new).unwrap_or_default();
             let published = r["published_at"].as_str().map(String::from);
-            Some((
-                parse(version)?,
-                Notes {
-                    version: version.into(),
-                    items,
-                    published,
-                },
-            ))
+            Some((parse(version)?, Notes { version: version.into(), items, published }))
         })
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0));
@@ -104,9 +73,7 @@ pub(super) fn unlink(line: &str) -> String {
     let mut rest = line;
     while let Some(open) = rest.find('[') {
         let after = &rest[open + 1..];
-        let Some((text, tail)) = after.split_once("](") else {
-            break;
-        };
+        let Some((text, tail)) = after.split_once("](") else { break };
         let Some(close) = tail.find(')') else { break };
         if text.contains('[') {
             out.push_str(&rest[..=open]);

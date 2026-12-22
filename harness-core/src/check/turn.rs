@@ -22,17 +22,10 @@ pub struct Turn {
 /// the wait ran out.
 pub fn take(path: &Path, longest: Duration, say: &dyn Fn(&str)) -> Option<Turn> {
     let without_lock = |e: &dyn Display| {
-        say(&format!(
-            "Could not wait for other checks on this Mac, so these run now: {e}"
-        ));
+        say(&format!("Could not wait for other checks on this Mac, so these run now: {e}"));
         Some(Turn { _lock: None })
     };
-    let file = match OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path)
-    {
+    let file = match OpenOptions::new().create(true).truncate(false).write(true).open(path) {
         Ok(file) => file,
         Err(e) => return without_lock(&e),
     };
@@ -46,10 +39,7 @@ pub fn take(path: &Path, longest: Duration, say: &dyn Fn(&str)) -> Option<Turn> 
             Err(TryLockError::WouldBlock) => {}
         }
         if !waiting {
-            say(&format!(
-                "Waiting for another check on this Mac to finish, for at most {}s.",
-                longest.as_secs()
-            ));
+            say(&format!("Waiting for another check on this Mac to finish, for at most {}s.", longest.as_secs()));
             waiting = true;
         }
         std::thread::sleep(LOOK_AGAIN);

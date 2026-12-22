@@ -21,11 +21,11 @@ mod app_db;
 mod capture;
 mod http;
 mod trim;
+pub use capture::{capture_paths, PROMPT_CAPTURES};
+pub use trim::trim;
 use app_db::*;
 use capture::*;
-pub use capture::{capture_paths, PROMPT_CAPTURES};
 use http::*;
-pub use trim::trim;
 
 /// Settings key of the Trim prompts switch: "false" off; on when never saved.
 pub const TRIM_PROMPTS: &str = "trim_prompts";
@@ -36,11 +36,7 @@ const QUIT_PATH: &str = "/harness-proxy/quit";
 
 /// The proxy's port on this Mac; a debug build's differs, so it never meets the installed app's proxy.
 pub fn port() -> u16 {
-    if cfg!(debug_assertions) {
-        47818
-    } else {
-        47817
-    }
+    if cfg!(debug_assertions) { 47818 } else { 47817 }
 }
 
 /// Whether the Trim prompts switch is on.
@@ -57,11 +53,7 @@ pub fn set_enabled(c: &Connection, on: bool) -> Result<(), String> {
 /// The proxy's base URL once it runs the build of `harness-command` next to this binary: started, or restarted when
 /// another build answers. None when it cannot run, as when that binary is missing or the port is someone else's.
 pub fn ensure() -> Option<String> {
-    ensure_beside(
-        std::env::current_exe().ok()?,
-        port(),
-        Duration::from_secs(5),
-    )
+    ensure_beside(std::env::current_exe().ok()?, port(), Duration::from_secs(5))
 }
 
 /// `ensure` for the binary `exe` on `port`, waiting up to `wait` for a proxy it starts.
@@ -72,12 +64,7 @@ fn ensure_beside(exe: PathBuf, port: u16, wait: Duration) -> Option<String> {
 }
 
 /// `ensure` on `port` for the build `build`, starting the proxy with `start` and waiting up to `wait` for it to answer.
-fn ensure_with(
-    port: u16,
-    build: &str,
-    wait: Duration,
-    start: impl FnOnce() -> Option<()>,
-) -> Option<String> {
+fn ensure_with(port: u16, build: &str, wait: Duration, start: impl FnOnce() -> Option<()>) -> Option<String> {
     let url = format!("http://127.0.0.1:{port}");
     match local_request(port, "GET", STATUS_PATH) {
         Some(answer) if answer == build => return Some(url),
@@ -102,14 +89,8 @@ fn ensure_with(
 fn spawn(binary: &Path) -> Option<()> {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
-    let mut child = Command::new(binary)
-        .arg(crate::PROXY_COMMAND)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .ok()?;
+    let mut child =
+        Command::new(binary).arg(crate::PROXY_COMMAND).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().ok()?;
     // Reaped here should it end while this process still runs.
     std::thread::spawn(move || child.wait());
     Some(())
@@ -118,29 +99,18 @@ fn spawn(binary: &Path) -> Option<()> {
 /// What tells one build of `binary` from another: its size and the time it was written.
 fn build_of(binary: &Path) -> Option<String> {
     let meta = std::fs::metadata(binary).ok()?;
-    let written = meta
-        .modified()
-        .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?;
+    let written = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
     Some(format!("{}-{}", meta.len(), written.as_nanos()))
 }
 
 /// The body of a request to the proxy on this Mac; empty when something else answers on `port`, None when nothing does.
 fn local_request(port: u16, method: &str, path: &str) -> Option<String> {
-    let mut stream =
-        TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1)).ok()?;
+    let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1)).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     write!(stream, "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").ok()?;
     let mut reply = String::new();
     stream.read_to_string(&mut reply).ok()?;
-    Some(
-        reply
-            .strip_prefix("HTTP/1.1 200 OK\r\n")
-            .and_then(|r| r.split_once("\r\n\r\n"))
-            .map_or("", |(_, body)| body)
-            .to_string(),
-    )
+    Some(reply.strip_prefix("HTTP/1.1 200 OK\r\n").and_then(|r| r.split_once("\r\n\r\n")).map_or("", |(_, body)| body).to_string())
 }
 
 /// `harness-command proxy`: serves on `port` until asked to stop, then lets the requests it is relaying finish.
@@ -150,9 +120,7 @@ pub fn serve_cli() -> i32 {
 
 /// `serve_cli` as the binary `exe` on `port`, waiting up to `wait` for the port to come free.
 fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
-    let Some(build) = exe.and_then(|exe| build_of(&exe)) else {
-        return 1;
-    };
+    let Some(build) = exe.and_then(|exe| build_of(&exe)) else { return 1 };
     let (settings, sizes) = (settings_db(), settings_db());
     let captures = settings_db().with_file_name(PROMPT_CAPTURES);
     let proxy = Proxy {
@@ -160,9 +128,7 @@ fn serve_as(exe: Option<PathBuf>, port: u16, wait: Duration) -> i32 {
         upstream: Upstream::anthropic(),
         trims: Box::new(move || trims(&settings)),
         prompt_size: Box::new(move |bytes_in, bytes_out| record_size(&sizes, bytes_in, bytes_out)),
-        save_prompt: Box::new(move |session, body_in, body_out| {
-            save_capture(&captures, session, body_in, body_out)
-        }),
+        save_prompt: Box::new(move |session, body_in, body_out| save_capture(&captures, session, body_in, body_out)),
     };
     match bind(port, wait) {
         Some(listener) => {
@@ -246,19 +212,10 @@ fn handle(mut client: TcpStream, proxy: &Proxy) -> Handled {
             Handled::Quit
         }
         _ => {
-            let first_in =
-                is_first_prompt(&request).then(|| (request.body.clone(), session_of(&request)));
-            let request = if (proxy.trims)() {
-                trimmed(request)
-            } else {
-                request
-            };
+            let first_in = is_first_prompt(&request).then(|| (request.body.clone(), session_of(&request)));
+            let request = if (proxy.trims)() { trimmed(request) } else { request };
             if relay(&request, &proxy.upstream, &mut client).is_err() {
-                let _ = client.write_all(&plain_reply(
-                    502,
-                    "Bad Gateway",
-                    "The Harness proxy could not reach the API.",
-                ));
+                let _ = client.write_all(&plain_reply(502, "Bad Gateway", "The Harness proxy could not reach the API."));
             }
             if let Some((body_in, session)) = first_in {
                 (proxy.prompt_size)(body_in.len(), request.body.len());
@@ -289,22 +246,18 @@ fn trimmed(mut request: Request) -> Request {
 
 /// Whether `request` is one `trim` cuts: a Messages or token-count POST.
 fn is_trimmed(request: &Request) -> bool {
-    request.method == "POST"
-        && ["/v1/messages", "/v1/messages/count_tokens"].contains(&api_path(request))
+    request.method == "POST" && ["/v1/messages", "/v1/messages/count_tokens"].contains(&api_path(request))
 }
 
 /// Whether `request` sends a conversation's first prompt to the model: a Messages POST, not a token count, whose
 /// body's `messages` holds exactly one message. Later turns resend the whole conversation and are not counted.
 fn is_first_prompt(request: &Request) -> bool {
-    request.method == "POST"
-        && api_path(request) == "/v1/messages"
-        && has_one_message(&request.body)
+    request.method == "POST" && api_path(request) == "/v1/messages" && has_one_message(&request.body)
 }
 
 /// Whether `body` reads as JSON whose `messages` is an array of one.
 fn has_one_message(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .is_ok_and(|b| b["messages"].as_array().is_some_and(|m| m.len() == 1))
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|b| b["messages"].as_array().is_some_and(|m| m.len() == 1))
 }
 
 /// `request`'s path without its query.

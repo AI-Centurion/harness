@@ -51,11 +51,7 @@ pub struct GithubRun {
 }
 
 /// Saves `runs`, just started for `request`.
-pub fn add_github_runs(
-    conn: &Connection,
-    request: &GithubRequest,
-    runs: &[StartedGithubRun],
-) -> Result<(), String> {
+pub fn add_github_runs(conn: &Connection, request: &GithubRequest, runs: &[StartedGithubRun]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     for run in runs {
         tx.execute(
@@ -88,86 +84,44 @@ fn github_runs(conn: &Connection, condition: &str) -> Result<Vec<GithubRun>, Str
          FROM github_runs WHERE {condition} ORDER BY request_id, run_id"
     );
     let mut stmt = conn.prepare(&sql).map_err(err)?;
-    let runs = stmt
-        .query_map([], github_run)
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err);
+    let runs = stmt.query_map([], github_run).map_err(err)?.collect::<Result<_, _>>().map_err(err);
     runs
 }
 
 fn github_run(r: &Row) -> rusqlite::Result<GithubRun> {
     let (finished_at, errors, message) = (r.get(10)?, r.get(11)?, r.get(12)?);
     Ok(GithubRun {
-        started: StartedGithubRun {
-            run_id: r.get(0)?,
-            command: r.get(1)?,
-            url: r.get(2)?,
-        },
+        started: StartedGithubRun { run_id: r.get(0)?, command: r.get(1)?, url: r.get(2)? },
         request_id: r.get(3)?,
         item_id: r.get(4)?,
         repository: r.get(5)?,
         branch: r.get(6)?,
         commit: r.get(7)?,
         overdue: r.get(8)?,
-        result: r
-            .get::<_, Option<String>>(9)?
-            .map(|conclusion| GithubRunResult {
-                conclusion,
-                finished_at,
-                errors,
-                message,
-            }),
+        result: r.get::<_, Option<String>>(9)?.map(|conclusion| GithubRunResult { conclusion, finished_at, errors, message }),
         seconds: r.get(13)?,
     })
 }
 
 /// Saves how run `run_id` ended.
-pub fn finish_github_run(
-    conn: &Connection,
-    run_id: i64,
-    result: &GithubRunResult,
-) -> Result<(), String> {
+pub fn finish_github_run(conn: &Connection, run_id: i64, result: &GithubRunResult) -> Result<(), String> {
     let sql = "UPDATE github_runs SET conclusion = ?2, finished_at = ?3, errors = ?4, message = ?5 WHERE run_id = ?1";
-    conn.execute(
-        sql,
-        params![
-            run_id,
-            result.conclusion,
-            result.finished_at,
-            result.errors,
-            result.message
-        ],
-    )
-    .map(drop)
-    .map_err(err)
+    conn.execute(sql, params![run_id, result.conclusion, result.finished_at, result.errors, result.message]).map(drop).map_err(err)
 }
 
 /// Records that the results of request `request_id` were left for its agent.
 pub fn set_github_request_reported(conn: &Connection, request_id: i64) -> Result<(), String> {
-    conn.execute(
-        &format!("UPDATE github_runs SET reported_at = {NOW} WHERE request_id = ?1"),
-        [request_id],
-    )
-    .map(drop)
-    .map_err(err)
+    conn.execute(&format!("UPDATE github_runs SET reported_at = {NOW} WHERE request_id = ?1"), [request_id]).map(drop).map_err(err)
 }
 
 /// Whether item `item_id` has a run whose result it was not sent yet.
 pub fn awaits_github(conn: &Connection, item_id: i64) -> Result<bool, String> {
-    let sql =
-        "SELECT EXISTS (SELECT 1 FROM github_runs WHERE item_id = ?1 AND reported_at IS NULL)";
+    let sql = "SELECT EXISTS (SELECT 1 FROM github_runs WHERE item_id = ?1 AND reported_at IS NULL)";
     conn.query_row(sql, [item_id], |r| r.get(0)).map_err(err)
 }
 
 /// Whether item `item_id` started `command` on `commit` before and was not sent its result yet.
-pub fn awaits_github_command(
-    conn: &Connection,
-    item_id: i64,
-    command: &str,
-    commit: &str,
-) -> Result<bool, String> {
+pub fn awaits_github_command(conn: &Connection, item_id: i64, command: &str, commit: &str) -> Result<bool, String> {
     let sql = "SELECT EXISTS (SELECT 1 FROM github_runs WHERE item_id = ?1 AND command = ?2 AND commit_hash = ?3 AND reported_at IS NULL)";
-    conn.query_row(sql, params![item_id, command, commit], |r| r.get(0))
-        .map_err(err)
+    conn.query_row(sql, params![item_id, command, commit], |r| r.get(0)).map_err(err)
 }

@@ -8,10 +8,7 @@ use std::time::Duration;
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
-use super::{
-    choice, compress, encrypt, repo, snapshot, CLONE, ENCRYPTED, ERROR, LAST_AT, LAST_DAY, PLAIN,
-    RUNNING, WORK,
-};
+use super::{choice, compress, encrypt, repo, snapshot, CLONE, ENCRYPTED, ERROR, LAST_AT, LAST_DAY, PLAIN, RUNNING, WORK};
 use crate::commands::settings::data_dir;
 use crate::{accounts, db, overnight, usage, with_db, Db};
 
@@ -26,9 +23,7 @@ pub fn start(app: AppHandle) {
 }
 
 fn tick(app: &AppHandle) -> Result<(), String> {
-    let Some((today, hour)) = overnight::local_now() else {
-        return Ok(());
-    };
+    let Some((today, hour)) = overnight::local_now() else { return Ok(()) };
     if with_db(&app.state::<Db>(), |c| claim_night(c, &today, hour))? {
         back_up(app);
     }
@@ -86,29 +81,22 @@ pub(super) fn record(c: &Connection, result: &Result<(), String>) -> Result<(), 
 
 /// Backs up the database in the data folder `dir` into `month`'s folder of the repository.
 fn run(dir: &Path, month: &str) -> Result<(), String> {
-    let key = accounts::backup_key()?.ok_or(
-        "The backup key is not in the Keychain. Turn backups off and on again in Settings.",
-    )?;
+    let key = accounts::backup_key()?.ok_or("The backup key is not in the Keychain. Turn backups off and on again in Settings.")?;
     let work = dir.join(WORK);
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let result =
-        write_copies(&dir.join("harness.db"), &work, &key).and_then(|(plain, encrypted)| {
-            let clone = dir.join(CLONE);
-            repo::ensure(&clone)?;
-            repo::publish(&clone, month, &[(&plain, PLAIN), (&encrypted, ENCRYPTED)])
-        });
+    let result = write_copies(&dir.join("harness.db"), &work, &key).and_then(|(plain, encrypted)| {
+        let clone = dir.join(CLONE);
+        repo::ensure(&clone)?;
+        repo::publish(&clone, month, &[(&plain, PLAIN), (&encrypted, ENCRYPTED)])
+    });
     let _ = std::fs::remove_dir_all(&work);
     result
 }
 
 /// Copies the database at `live` into `work`, without its caches, and makes the two copies from it, each compressed:
 /// the encrypted one, then the plain one once its secrets are blanked.
-pub(super) fn write_copies(
-    live: &Path,
-    work: &Path,
-    key: &str,
-) -> Result<(PathBuf, PathBuf), String> {
+pub(super) fn write_copies(live: &Path, work: &Path, key: &str) -> Result<(PathBuf, PathBuf), String> {
     let database = work.join("harness.db");
     let compressed = work.join("harness.db.xz");
     let plain = work.join(PLAIN);

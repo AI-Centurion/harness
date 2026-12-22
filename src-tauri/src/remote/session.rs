@@ -13,8 +13,8 @@ use super::*;
 mod requests;
 mod route;
 mod serve;
-use requests::start;
 pub(super) use requests::{answered, failed};
+use requests::start;
 use serve::serve;
 
 /// Who a tunnel is for, and what they may do.
@@ -55,44 +55,25 @@ async fn handshake(app: &AppHandle, device: &mut Device) -> Option<(Who, Cipher)
     let (msg2, cipher) = responder.answer(answer.to_string().as_bytes()).ok()?;
     device.link.send(Out::Frame(device.id, msg2)).await.ok()?;
     let who = who?;
-    device
-        .link
-        .send(Out::Phone(device.id, who.peer.key.clone()))
-        .await
-        .ok()?;
+    device.link.send(Out::Phone(device.id, who.peer.key.clone())).await.ok()?;
     Some((who, cipher))
 }
 
 /// The handshake's answer, and who the tunnel is for when they get in.
-async fn admit(
-    app: &AppHandle,
-    key: &str,
-    hello: &access::Hello,
-) -> (serde_json::Value, Option<Who>) {
+async fn admit(app: &AppHandle, key: &str, hello: &access::Hello) -> (serde_json::Value, Option<Who>) {
     let db = app.state::<Db>();
-    let sharing = with_db(&db, switches::read)
-        .map(|s| s.sharing)
-        .unwrap_or(false);
+    let sharing = with_db(&db, switches::read).map(|s| s.sharing).unwrap_or(false);
     let admitted = match with_db(&db, |c| access::admit(c, key, hello, code_hash)) {
         Ok(a) => a,
         Err(e) => return (json!({ "refused": e }), None),
     };
     if admitted.asked {
-        let body = format!(
-            "{} wants to read your Harness. Allow or refuse it in Harness.",
-            admitted.peer.name
-        );
+        let body = format!("{} wants to read your Harness. Allow or refuse it in Harness.", admitted.peer.name);
         crate::notify::send(app, "A new device wants read access", &body, json!({}));
     }
     match unshared(admitted.decision, sharing) {
         Decision::Grant(_) if !setup_done(app).await => (json!({ "refused": SETTING_UP }), None),
-        Decision::Grant(access) => (
-            json!({ "access": access }),
-            Some(Who {
-                access,
-                peer: admitted.peer,
-            }),
-        ),
+        Decision::Grant(access) => (json!({ "access": access }), Some(Who { access, peer: admitted.peer })),
         Decision::Ask => (json!({ "asking": true, "message": ASKING }), None),
         Decision::Refuse => (json!({ "refused": REFUSED }), None),
     }

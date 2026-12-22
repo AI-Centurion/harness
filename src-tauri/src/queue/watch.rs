@@ -14,17 +14,15 @@ pub fn nudge() {
 /// Looks at every queue when Harness starts, when nudged, and every few seconds, which also catches a reordered
 /// project list and a worker's pane closing: reads workers' reports, then starts what `to_start` says.
 pub fn watch(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        if let Err(e) = step(&app) {
-            eprintln!("queue: {e}");
+    std::thread::spawn(move || {
+        loop {
+            if let Err(e) = step(&app) {
+                eprintln!("queue: {e}");
+            }
+            let woken = WAKE.0.lock().unwrap_or_else(|e| e.into_inner());
+            let mut woken = WAKE.1.wait_timeout_while(woken, Duration::from_secs(5), |w| !*w).map(|(w, _)| w).unwrap_or_else(|e| e.into_inner().0);
+            *woken = false;
         }
-        let woken = WAKE.0.lock().unwrap_or_else(|e| e.into_inner());
-        let mut woken = WAKE
-            .1
-            .wait_timeout_while(woken, Duration::from_secs(5), |w| !*w)
-            .map(|(w, _)| w)
-            .unwrap_or_else(|e| e.into_inner().0);
-        *woken = false;
     });
 }
 
@@ -37,18 +35,14 @@ pub(super) fn step(app: &AppHandle) -> Result<(), String> {
         eprintln!("queue: could not delete the server folders no server owns: {e}");
     }
     // Without tmux's list, every worker would look gone.
-    let Some(mut live) = sessions::live_panes() else {
-        return Ok(());
-    };
+    let Some(mut live) = sessions::live_panes() else { return Ok(()) };
     live.extend(crate::agent::live());
     // An item that fails its check still lets the servers of ended agents and archived items stop.
     let checked = check_items(app, &live);
     let db = app.state::<Db>();
     let after_reports = with_db(&db, db::all_queue_items)?;
     if let Err(e) = stop_ended_servers(app, &after_reports, &live) {
-        eprintln!(
-            "queue: could not stop the servers whose agent ended or whose item was archived: {e}"
-        );
+        eprintln!("queue: could not stop the servers whose agent ended or whose item was archived: {e}");
     }
     checked?;
     start_items(app, &live)
@@ -75,20 +69,8 @@ fn start_items(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
         f.retain(|id| items.iter().any(|i| i.id == *id && i.state == "queued"));
         f.iter().copied().collect()
     };
-    let picked = to_start(
-        &ids,
-        &items,
-        &|p| limits.get(p).copied().unwrap_or(total),
-        total,
-        night(),
-        &|id| files(app, id),
-    )
-    .0;
-    let gate = memory_gate(
-        &oldest_first(&picked, &forced, &items),
-        &items,
-        memory_short(memory_pressure()),
-    );
+    let picked = to_start(&ids, &items, &|p| limits.get(p).copied().unwrap_or(total), total, night(), &|id| files(app, id)).0;
+    let gate = memory_gate(&oldest_first(&picked, &forced, &items), &items, memory_short(memory_pressure()));
     for id in gate.mark {
         with_db(&db, |c| db::set_waiting(c, id, Some(MEMORY_SHORT)))?;
     }

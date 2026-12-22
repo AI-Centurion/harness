@@ -24,31 +24,13 @@ pub(super) const METRIC_SEL: &str = "WITH sel AS (SELECT i.id, i.deleted, i.kind
     kept AS (SELECT id FROM sel WHERE deleted = 0) ";
 
 /// Runs `sql` after `METRIC_SEL` with the filters bound, and `:arg` when given.
-pub(super) fn metric_rows<T>(
-    conn: &Connection,
-    project: &str,
-    f: &MetricFilters,
-    sql: &str,
-    arg: Option<&str>,
-    map: impl FnMut(&Row) -> rusqlite::Result<T>,
-) -> Result<Vec<T>, String> {
+pub(super) fn metric_rows<T>(conn: &Connection, project: &str, f: &MetricFilters, sql: &str, arg: Option<&str>, map: impl FnMut(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>, String> {
     let mut stmt = conn.prepare(&format!("{METRIC_SEL}{sql}")).map_err(err)?;
-    let mut p: Vec<(&str, &dyn rusqlite::ToSql)> = vec![
-        (":project", &project),
-        (":from", &f.from),
-        (":to", &f.to),
-        (":mode", &f.mode),
-        (":model", &f.model),
-        (":kind", &f.kind),
-    ];
+    let mut p: Vec<(&str, &dyn rusqlite::ToSql)> = vec![(":project", &project), (":from", &f.from), (":to", &f.to), (":mode", &f.mode), (":model", &f.model), (":kind", &f.kind)];
     if let Some(a) = &arg {
         p.push((":arg", a));
     }
-    let rows = stmt
-        .query_map(p.as_slice(), map)
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err);
+    let rows = stmt.query_map(p.as_slice(), map).map_err(err)?.collect::<Result<_, _>>().map_err(err);
     rows
 }
 
@@ -107,54 +89,26 @@ pub struct DayFigures {
 
 /// The archive day (`YYYY-MM-DD`) of an item, from `archived_at` as `NOW` writes it.
 pub(super) fn archive_day(a: &Archived) -> &str {
-    a.item
-        .archived_at
-        .as_deref()
-        .map_or("", |t| t.get(..10).unwrap_or(t))
+    a.item.archived_at.as_deref().map_or("", |t| t.get(..10).unwrap_or(t))
 }
 
 /// `kept`'s finished items by archive day, with the days between that have none as zeros.
-pub(super) fn daily_figures(
-    conn: &Connection,
-    kept: &[Archived],
-) -> Result<Vec<DayFigures>, String> {
-    let mut days: std::collections::BTreeMap<String, DayFigures> =
-        std::collections::BTreeMap::new();
-    for a in kept
-        .iter()
-        .filter(|a| a.item.kind.as_deref() != Some("conversation"))
-    {
+pub(super) fn daily_figures(conn: &Connection, kept: &[Archived]) -> Result<Vec<DayFigures>, String> {
+    let mut days: std::collections::BTreeMap<String, DayFigures> = std::collections::BTreeMap::new();
+    for a in kept.iter().filter(|a| a.item.kind.as_deref() != Some("conversation")) {
         let d = days.entry(archive_day(a).into()).or_default();
         d.finished += 1;
         d.queued += a.times.queued;
         d.checks += a.times.checks;
     }
-    let (Some(first), Some(last)) = (
-        days.keys().next().cloned(),
-        days.keys().next_back().cloned(),
-    ) else {
-        return Ok(vec![]);
-    };
+    let (Some(first), Some(last)) = (days.keys().next().cloned(), days.keys().next_back().cloned()) else { return Ok(vec![]) };
     Ok(days_between(conn, &first, &last)?
         .into_iter()
         .map(|day| {
             let d = days.remove(&day).unwrap_or_default();
-            let avg = |sum: f64| {
-                if d.finished > 0 {
-                    sum / d.finished as f64
-                } else {
-                    0.0
-                }
-            };
+            let avg = |sum: f64| if d.finished > 0 { sum / d.finished as f64 } else { 0.0 };
             let (queued, checks) = (avg(d.queued), avg(d.checks));
-            DayFigures {
-                queued_text: span(queued),
-                checks_text: span(checks),
-                queued,
-                checks,
-                finished: d.finished,
-                day,
-            }
+            DayFigures { queued_text: span(queued), checks_text: span(checks), queued, checks, finished: d.finished, day }
         })
         .collect())
 }
@@ -162,11 +116,7 @@ pub(super) fn daily_figures(
 /// Every day (`YYYY-MM-DD`) from `first` to `last`, both included.
 pub fn days_between(conn: &Connection, first: &str, last: &str) -> Result<Vec<String>, String> {
     let mut stmt = conn.prepare("WITH RECURSIVE d(day) AS (SELECT ?1 UNION ALL SELECT date(day, '+1 day') FROM d WHERE day < ?2) SELECT day FROM d").map_err(err)?;
-    let all = stmt
-        .query_map([first, last], |r| r.get(0))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err);
+    let all = stmt.query_map([first, last], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err);
     all
 }
 
@@ -174,55 +124,21 @@ pub fn days_between(conn: &Connection, first: &str, last: &str) -> Result<Vec<St
 /// answered, GitHub Actions, resolving conflicts.
 pub(super) fn time_figures(a: &Archived) -> [(&'static str, f64); 8] {
     let t = &a.times;
-    let v = [
-        t.queued,
-        t.working,
-        t.total,
-        a.usage.agent_secs,
-        t.waiting,
-        t.questions.iter().sum(),
-        t.checks,
-        t.conflict,
-    ];
+    let v = [t.queued, t.working, t.total, a.usage.agent_secs, t.waiting, t.questions.iter().sum(), t.checks, t.conflict];
     std::array::from_fn(|n| (TIME_FIGURES[n], v[n]))
 }
 
-pub(super) const TIME_FIGURES: [&str; 8] = [
-    "queued",
-    "working",
-    "total",
-    "agent",
-    "waiting",
-    "questions",
-    "checks",
-    "conflict",
-];
+pub(super) const TIME_FIGURES: [&str; 8] = ["queued", "working", "total", "agent", "waiting", "questions", "checks", "conflict"];
 
 /// The archived items the filters keep and not discarded, with their times.
-pub(super) fn kept_items(
-    conn: &Connection,
-    project: &str,
-    f: &MetricFilters,
-) -> Result<Vec<Archived>, String> {
-    let ids: std::collections::HashSet<i64> =
-        metric_rows(conn, project, f, "SELECT id FROM kept", None, |r| r.get(0))?
-            .into_iter()
-            .collect();
-    Ok(
-        archived_queue_items(conn, project, false, &ArchivePage::ALL)?
-            .into_iter()
-            .filter(|a| ids.contains(&a.item.id))
-            .collect(),
-    )
+pub(super) fn kept_items(conn: &Connection, project: &str, f: &MetricFilters) -> Result<Vec<Archived>, String> {
+    let ids: std::collections::HashSet<i64> = metric_rows(conn, project, f, "SELECT id FROM kept", None, |r| r.get(0))?.into_iter().collect();
+    Ok(archived_queue_items(conn, project, false, &ArchivePage::ALL)?.into_iter().filter(|a| ids.contains(&a.item.id)).collect())
 }
 
 /// The project's archived items in figures, narrowed by `f`. Times come from each item's events (`times`), which SQL
 /// cannot add up; the rest is counted in SQL.
-pub fn project_metrics(
-    conn: &Connection,
-    project: &str,
-    f: &MetricFilters,
-) -> Result<Metrics, String> {
+pub fn project_metrics(conn: &Connection, project: &str, f: &MetricFilters) -> Result<Metrics, String> {
     let mut m = Metrics::default();
     let kept = kept_items(conn, project, f)?;
     m.items = kept.len() as i64;
@@ -234,8 +150,7 @@ pub fn project_metrics(
     for k in TIME_FIGURES {
         let t = m.times.get(k).copied().unwrap_or_default();
         let per = if m.items > 0 { t / m.items as f64 } else { 0.0 };
-        m.time_texts
-            .insert(k.into(), format!("{} · {} per item", span(t), span(per)));
+        m.time_texts.insert(k.into(), format!("{} · {} per item", span(t), span(per)));
     }
     m.daily = daily_figures(conn, &kept)?;
     (m.finished, m.discarded, m.conversations) = metric_rows(
@@ -289,10 +204,6 @@ pub fn project_metrics(
     let mut stmt = conn
         .prepare("SELECT DISTINCT u.model FROM queue_usage u JOIN queue_items i ON i.id = u.item_id WHERE i.project_id = ?1 AND i.archived_at IS NOT NULL AND u.model IS NOT NULL ORDER BY u.model")
         .map_err(err)?;
-    m.models = stmt
-        .query_map([project], |r| r.get(0))
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err)?;
+    m.models = stmt.query_map([project], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
     Ok(m)
 }

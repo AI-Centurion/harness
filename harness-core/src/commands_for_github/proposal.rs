@@ -16,9 +16,7 @@ pub fn propose(conn: &Connection, commands: &[CommandToMove]) -> Result<Vec<i64>
     for project in db::visible_projects(conn, false)? {
         for folder in &project.project_contexts {
             if let Some(repository) = git::origin_owner_name(Path::new(&folder.path)) {
-                projects
-                    .entry(repository)
-                    .or_insert_with(|| project.id.clone());
+                projects.entry(repository).or_insert_with(|| project.id.clone());
             }
         }
     }
@@ -31,11 +29,7 @@ pub fn propose(conn: &Connection, commands: &[CommandToMove]) -> Result<Vec<i64>
             }
         }
         if !new.is_empty() {
-            items.push(db::add_proposed_queue_item(
-                conn,
-                project,
-                &proposal(repository, &new),
-            )?);
+            items.push(db::add_proposed_queue_item(conn, project, &proposal(repository, &new))?);
         }
     }
     Ok(items)
@@ -43,15 +37,8 @@ pub fn propose(conn: &Connection, commands: &[CommandToMove]) -> Result<Vec<i64>
 
 /// The queue item that proposes moving `commands` of `repository`.
 fn proposal(repository: &str, commands: &[&CommandToMove]) -> String {
-    let names = commands
-        .iter()
-        .map(|c| c.name)
-        .collect::<Vec<_>>()
-        .join(", ");
-    let entries: String = commands
-        .iter()
-        .map(|c| format!("\n\n{}\n{}", c.name, figures(c)))
-        .collect();
+    let names = commands.iter().map(|c| c.name).collect::<Vec<_>>().join(", ");
+    let entries: String = commands.iter().map(|c| format!("\n\n{}\n{}", c.name, figures(c))).collect();
     format!(
         "Run {repository}'s {names} on GitHub instead of this Mac\n\n\
          Harness recorded what agents' commands cost and found these to move:{entries}\n\n\

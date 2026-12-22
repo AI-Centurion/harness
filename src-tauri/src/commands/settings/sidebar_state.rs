@@ -6,9 +6,7 @@ use super::*;
 #[tauri::command(async)]
 pub(crate) fn get_collapsed_groups(db: State<Db>) -> Result<Option<Vec<String>>, String> {
     let saved = with_db(&db, |c| db::get_setting(c, "collapsed_groups"))?;
-    saved
-        .map(|v| serde_json::from_str(&v).map_err(|e| e.to_string()))
-        .transpose()
+    saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()
 }
 
 /// Stored as a JSON array of strings under `collapsed_groups`.
@@ -30,22 +28,15 @@ pub(super) fn check_collapsed_groups(groups: &[String]) -> Result<(), String> {
 /// What the user last saw of each thing that can turn blue (`unreadKey` → rank, see `seen` in App.tsx), shared by
 /// the Mac's window and the phone; None when never saved.
 #[tauri::command(async)]
-pub(crate) fn get_seen(
-    db: State<Db>,
-) -> Result<Option<std::collections::BTreeMap<String, i8>>, String> {
+pub(crate) fn get_seen(db: State<Db>) -> Result<Option<std::collections::BTreeMap<String, i8>>, String> {
     let saved = with_db(&db, |c| db::get_setting(c, "seen"))?;
-    saved
-        .map(|v| serde_json::from_str(&v).map_err(|e| e.to_string()))
-        .transpose()
+    saved.map(|v| serde_json::from_str(&v).map_err(|e| e.to_string())).transpose()
 }
 
 /// Merges the changed entries into the map stored under `seen`, under the database lock, so two devices saving at
 /// once each keep the other's entries.
 #[tauri::command(async)]
-pub(crate) fn save_seen(
-    db: State<Db>,
-    changed: std::collections::BTreeMap<String, i8>,
-) -> Result<(), String> {
+pub(crate) fn save_seen(db: State<Db>, changed: std::collections::BTreeMap<String, i8>) -> Result<(), String> {
     check_seen(&changed)?;
     with_db(&db, |c| {
         let mut seen: std::collections::BTreeMap<String, i8> = match db::get_setting(c, "seen")? {
@@ -53,21 +44,14 @@ pub(crate) fn save_seen(
             None => Default::default(),
         };
         seen.extend(changed);
-        db::set_setting(
-            c,
-            "seen",
-            &serde_json::to_string(&seen).map_err(|e| e.to_string())?,
-        )
+        db::set_setting(c, "seen", &serde_json::to_string(&seen).map_err(|e| e.to_string())?)
     })
 }
 
 /// A key holds a session id, a tmux session or an agent name; ranks run 0 to 3 (itemRank in queue.tsx), and -1 marks
 /// a key whose rank fell before it was opened (UNOPENED in useWaiting.ts).
 pub(super) fn check_seen(changed: &std::collections::BTreeMap<String, i8>) -> Result<(), String> {
-    if changed
-        .iter()
-        .any(|(k, &r)| k.is_empty() || k.len() > 1000 || !(-1..=3).contains(&r))
-    {
+    if changed.iter().any(|(k, &r)| k.is_empty() || k.len() > 1000 || !(-1..=3).contains(&r)) {
         return Err("Each seen key must be 1 to 1000 bytes, and each rank -1 to 3.".into());
     }
     Ok(())

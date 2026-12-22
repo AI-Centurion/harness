@@ -2,8 +2,7 @@
 
 use super::*;
 
-pub(super) const NO_PAGE: &str =
-    "No such page. In a development build, run `npm run build` so there is a page to serve.";
+pub(super) const NO_PAGE: &str = "No such page. In a development build, run `npm run build` so there is a page to serve.";
 
 /// A file of the built UI, embedded in the app at build time, as the window loads it: its bytes and type.
 pub(super) fn page_file(app: &AppHandle, path: &str) -> Option<(Vec<u8>, String)> {
@@ -27,9 +26,7 @@ pub(super) fn dev_file(path: &str) -> Option<(Vec<u8>, String)> {
         p => p,
     };
     // The path comes from the network: canonicalize resolves `..` and symlinks, so anything outside dist/ fails here.
-    let file = std::fs::canonicalize(root.join(relative))
-        .ok()
-        .filter(|f| f.starts_with(&root) && f.is_file())?;
+    let file = std::fs::canonicalize(root.join(relative)).ok().filter(|f| f.starts_with(&root) && f.is_file())?;
     let bytes = std::fs::read(&file).ok()?;
     let mime = tauri::utils::mime_type::MimeType::parse(&bytes, &file.to_string_lossy());
     Some((bytes, mime))

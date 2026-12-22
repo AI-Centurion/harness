@@ -3,8 +3,7 @@
 use super::*;
 
 /// The one answer to a browser while the Mac's first-start setup is not finished; the loader shows it.
-pub(super) const SETTING_UP: &str =
-    "Harness on the Mac is still being set up. Try again once that is done.";
+pub(super) const SETTING_UP: &str = "Harness on the Mac is still being set up. Try again once that is done.";
 
 /// Whether the Mac's setup is finished. Until it is, this runs the Mac window's own check, one at a time and at most
 /// every 2 seconds, so the answer does not depend on the window polling (it stops when hidden to the tray or before

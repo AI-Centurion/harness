@@ -8,20 +8,10 @@ pub fn owner_name() -> String {
         if pw.is_null() {
             return String::new();
         }
-        let text = |p: *const libc::c_char| {
-            if p.is_null() {
-                String::new()
-            } else {
-                std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
-            }
-        };
+        let text = |p: *const libc::c_char| if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned() };
         let full = text((*pw).pw_gecos);
         let full = full.split(',').next().unwrap_or_default().trim();
-        if full.is_empty() {
-            text((*pw).pw_name)
-        } else {
-            full.to_string()
-        }
+        if full.is_empty() { text((*pw).pw_name) } else { full.to_string() }
     }
 }
 

@@ -17,9 +17,7 @@ impl Processes for SystemProcesses {
         let mut size = 0;
         let read = |buffer: *mut c_void, size: &mut usize, name: &mut [c_int; 3]| {
             // SAFETY: `name` holds 3 integers, and `buffer` is null or has room for `size` bytes.
-            unsafe {
-                libc::sysctl(name.as_mut_ptr(), 3, buffer, size, std::ptr::null_mut(), 0) == 0
-            }
+            unsafe { libc::sysctl(name.as_mut_ptr(), 3, buffer, size, std::ptr::null_mut(), 0) == 0 }
         };
         if !read(std::ptr::null_mut(), &mut size, &mut name) {
             return None;
@@ -38,10 +36,7 @@ impl Processes for SystemProcesses {
         if unsafe { libc::proc_pid_rusage(id, libc::RUSAGE_INFO_V4, (&raw mut info).cast()) } != 0 {
             return None;
         }
-        let ticks = info.ri_user_time
-            + info.ri_system_time
-            + info.ri_child_user_time
-            + info.ri_child_system_time;
+        let ticks = info.ri_user_time + info.ri_system_time + info.ri_child_user_time + info.ri_child_system_time;
         Some(ProcessUsage {
             processor_seconds: ticks as f64 * seconds_per_tick(),
             memory_bytes: info.ri_phys_footprint,
@@ -53,25 +48,15 @@ impl Processes for SystemProcesses {
         let info: libc::proc_vnodepathinfo = process_info(id, libc::PROC_PIDVNODEPATHINFO)?;
         // SAFETY: the system ends the path with a zero byte; libc splits its 1024 bytes into rows, which lie in a row.
         let path = unsafe { CStr::from_ptr(info.pvi_cdir.vip_path.as_ptr().cast()) };
-        Some(PathBuf::from(std::ffi::OsStr::from_bytes(path.to_bytes())))
-            .filter(|p| p.is_absolute())
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(path.to_bytes()))).filter(|p| p.is_absolute())
     }
 }
 
 /// The process `id`, None when it has ended.
 pub fn process_entry(id: i32) -> Option<ProcessEntry> {
     let info: libc::proc_bsdinfo = process_info(id, libc::PROC_PIDTBSDINFO)?;
-    let name: Vec<u8> = info
-        .pbi_comm
-        .iter()
-        .map(|&c| c as u8)
-        .take_while(|&b| b != 0)
-        .collect();
-    Some(ProcessEntry {
-        id,
-        parent: info.pbi_ppid as i32,
-        name: String::from_utf8_lossy(&name).into_owned(),
-    })
+    let name: Vec<u8> = info.pbi_comm.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect();
+    Some(ProcessEntry { id, parent: info.pbi_ppid as i32, name: String::from_utf8_lossy(&name).into_owned() })
 }
 
 /// The ids of every running process, with room for some that start between the two calls.
@@ -101,11 +86,7 @@ fn joined_arguments(bytes: &[u8]) -> Option<String> {
     let count = c_int::from_ne_bytes(count.try_into().ok()?) as usize;
     let after_path = &rest[rest.iter().position(|&b| b == 0)?..];
     let arguments = &after_path[after_path.iter().position(|&b| b != 0)?..];
-    let arguments: Vec<_> = arguments
-        .split(|&b| b == 0)
-        .take(count)
-        .map(String::from_utf8_lossy)
-        .collect();
+    let arguments: Vec<_> = arguments.split(|&b| b == 0).take(count).map(String::from_utf8_lossy).collect();
     Some(arguments.join(" "))
 }
 

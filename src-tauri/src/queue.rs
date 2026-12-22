@@ -18,127 +18,127 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
-use crate::commands::settings::data_dir;
 use crate::db::{self, QueueItem};
+use crate::commands::settings::data_dir;
 use crate::{accounts, home, personas, prompts, sessions, tmux, with_db, workspace, Db};
 
-mod agent_limits;
-mod agent_prs;
-mod automerge_ask;
-mod branch_handoff;
-mod brief_files;
 mod briefs;
-mod bundle_prompt;
-mod bundles;
-mod check_pr;
-mod check_worker;
-mod claude_command;
-mod conflicts;
-mod conversation_branch;
-mod conversation_move;
-mod conversations;
-mod delivery;
-mod disk;
 mod finishing;
-mod folders;
-mod force_start;
-mod full_limits;
-mod github_runs;
-mod issue_report;
-mod issue_sync;
-mod item_checks;
-mod judge;
-mod list;
-mod memory_gate;
-mod merge_ready;
-mod merging;
-mod off_limits;
-mod pr_events;
-mod pr_outcome;
-mod prompt_diff;
-mod repo_copies;
-mod report;
-mod restack;
-mod restart;
-mod server_upkeep;
-mod slots;
-mod start_worker;
-mod stopped;
 mod taken;
-mod terminal_switch;
-mod to_start;
-mod triage;
-mod triage_finish;
-mod triage_message;
-mod triage_nest;
+mod branch_handoff;
+mod repo_copies;
+mod conflicts;
+mod folders;
+mod brief_files;
+mod list;
+mod merge_ready;
+mod agent_prs;
 mod triage_rules;
-mod unread_messages;
-mod usage_records;
+mod stopped;
+mod triage;
+mod triage_message;
+mod triage_finish;
+mod automerge_ask;
+mod triage_nest;
+mod bundles;
+mod restack;
+mod bundle_prompt;
+mod force_start;
+mod agent_limits;
+mod to_start;
 mod waits;
+mod full_limits;
 mod watch;
+mod memory_gate;
+mod usage_records;
+mod prompt_diff;
 mod worker_files;
+mod report;
+mod check_worker;
+mod pr_outcome;
+mod check_pr;
+mod pr_events;
+mod merging;
+mod start_worker;
 mod worker_prompt;
 mod worker_trees;
-pub use agent_limits::*;
-pub(crate) use agent_prs::*;
-use automerge_ask::*;
-use branch_handoff::*;
-pub use brief_files::*;
+mod slots;
+mod off_limits;
+mod restart;
+mod delivery;
+mod github_runs;
+mod disk;
+mod terminal_switch;
+mod unread_messages;
+mod claude_command;
+mod conversations;
+mod conversation_move;
+mod issue_report;
+mod conversation_branch;
+mod judge;
+mod server_upkeep;
+mod item_checks;
+mod issue_sync;
 use briefs::*;
-use bundle_prompt::*;
-use bundles::*;
-use check_pr::*;
-use check_worker::*;
-use claude_command::*;
-use conflicts::*;
-use conversation_branch::*;
-use conversation_move::*;
-pub use conversations::*;
-pub use delivery::*;
-use disk::*;
 pub use finishing::*;
-use folders::*;
-pub use force_start::*;
-pub use full_limits::*;
-pub use github_runs::*;
-pub use issue_report::*;
-pub(crate) use issue_sync::*;
-use item_checks::*;
-pub use judge::*;
-pub use list::*;
-use memory_gate::*;
-pub(crate) use merge_ready::*;
-use merging::*;
-pub use off_limits::*;
-use pr_events::*;
-use pr_outcome::*;
-pub use prompt_diff::*;
-use report::*;
-use restack::*;
-use restart::*;
-use server_upkeep::*;
-pub use slots::*;
-use start_worker::*;
-use stopped::*;
 pub use taken::*;
-pub use terminal_switch::*;
-pub use to_start::*;
-pub use triage::*;
-use triage_finish::*;
-use triage_message::*;
-use triage_nest::*;
+use branch_handoff::*;
+use conflicts::*;
+use folders::*;
+pub use brief_files::*;
+pub use list::*;
+pub(crate) use merge_ready::*;
+pub(crate) use agent_prs::*;
 use triage_rules::*;
-use unread_messages::*;
-pub use usage_records::*;
+use stopped::*;
+pub use triage::*;
+use triage_message::*;
+use triage_finish::*;
+use automerge_ask::*;
+use triage_nest::*;
+use bundles::*;
+use restack::*;
+use bundle_prompt::*;
+pub use force_start::*;
+pub use agent_limits::*;
+pub use to_start::*;
 pub use waits::*;
+pub use full_limits::*;
 pub use watch::*;
+use memory_gate::*;
+pub use usage_records::*;
+pub use prompt_diff::*;
 pub use worker_files::*;
+use report::*;
+use check_worker::*;
+use pr_outcome::*;
+use check_pr::*;
+use pr_events::*;
+use merging::*;
+use start_worker::*;
 use worker_prompt::*;
 use worker_trees::*;
+pub use slots::*;
+pub use off_limits::*;
+use restart::*;
+pub use delivery::*;
+pub use github_runs::*;
+use disk::*;
+pub use terminal_switch::*;
+use unread_messages::*;
+use claude_command::*;
+pub use conversations::*;
+use conversation_move::*;
+pub use issue_report::*;
+use conversation_branch::*;
+pub use judge::*;
+use server_upkeep::*;
+use item_checks::*;
+pub(crate) use issue_sync::*;
 
 pub(crate) use harness_core::queue::{
-    clean_pools, holder, is_code_quality, move_item, pool_size, take_slot_for, worker_checkout,
-    SlotHooks, CODE_QUALITY, TREES_MAX, TREES_MIN, WORKING_TREES_TOTAL,
+    clean_pools, holder, is_code_quality, move_item, pool_size, take_slot_for, worker_checkout, SlotHooks, TREES_MAX, TREES_MIN, CODE_QUALITY,
+    WORKING_TREES_TOTAL,
 };
 
 pub const SIZES: &[&str] = &["paper cut", "small", "large", "x-large"];
@@ -152,10 +152,7 @@ pub(crate) const QUEUE_LINK: &str = "https://harness.invalid/queue/";
 
 /// The rule every queue worker and conversation gets: queue item numbers are links that open the item in Harness.
 fn queue_link_rules() -> String {
-    prompts::fill(
-        prompts::text(include_str!("../../prompts/queue-links.md")),
-        &[("queue", QUEUE_LINK)],
-    )
+    prompts::fill(prompts::text(include_str!("../../prompts/queue-links.md")), &[("queue", QUEUE_LINK)])
 }
 
 /// Every worker's instructions after the project's own; the same on every start, so the prompt cache holds.
@@ -165,11 +162,7 @@ const WORKER_RULES: &str = prompts::text(include_str!("../../prompts/worker.md")
 /// order, each item's position and whether it is such an item): below the run of them at the top, above everything
 /// else.
 fn front_position(items: &[(i64, bool)]) -> i64 {
-    items
-        .iter()
-        .find(|(_, front)| !front)
-        .or(items.last())
-        .map_or(1, |&(p, front)| if front { p + 1 } else { p })
+    items.iter().find(|(_, front)| !front).or(items.last()).map_or(1, |&(p, front)| if front { p + 1 } else { p })
 }
 
 #[cfg(test)]

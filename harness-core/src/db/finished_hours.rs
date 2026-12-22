@@ -13,9 +13,7 @@ pub fn finished_per_hour_today(conn: &Connection) -> Result<[i64; 24], String> {
              GROUP BY 1",
         )
         .map_err(err)?;
-    let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
-        .map_err(err)?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(err)?;
     let mut hours = [0; 24];
     for row in rows {
         let (hour, count) = row.map_err(err)?;

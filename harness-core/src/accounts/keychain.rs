@@ -49,14 +49,7 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
         )
     };
     let out = Command::new(security())
-        .args([
-            "find-generic-password",
-            "-s",
-            kind.service(),
-            "-a",
-            name,
-            "-w",
-        ])
+        .args(["find-generic-password", "-s", kind.service(), "-a", name, "-w"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -66,9 +59,7 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
     if !out.status.success() {
         return Err(missing());
     }
-    validate_secret(kind, &token)
-        .map(String::from)
-        .map_err(|_| missing())
+    validate_secret(kind, &token).map(String::from).map_err(|_| missing())
 }
 
 /// A secret Harness keeps one of in the Keychain, with the app's identifier as the account, so a dev build keeps its own.

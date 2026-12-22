@@ -25,12 +25,7 @@ pub struct SlackFile {
 
 /// Saves the messages not saved yet, counting each new one as unread unless the user `me` sent it; returns how many
 /// were new.
-pub fn add_slack_messages(
-    conn: &Connection,
-    thread: i64,
-    me: &str,
-    messages: &[SlackMessage],
-) -> Result<usize, String> {
+pub fn add_slack_messages(conn: &Connection, thread: i64, me: &str, messages: &[SlackMessage]) -> Result<usize, String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     let (mut added, mut unread) = (0, 0);
     for m in messages {
@@ -45,11 +40,7 @@ pub fn add_slack_messages(
             unread += new;
         }
     }
-    tx.execute(
-        "UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1",
-        params![thread, unread as i64],
-    )
-    .map_err(err)?;
+    tx.execute("UPDATE slack_threads SET unread = unread + ?2 WHERE id = ?1", params![thread, unread as i64]).map_err(err)?;
     tx.commit().map_err(err)?;
     Ok(added)
 }
@@ -67,28 +58,14 @@ pub fn slack_message_seen(conn: &Connection, channel: &str, ts: &str) -> Result<
 /// The newest message's ts, which the next read of the thread starts after. Slack's ts are all ten digits, a dot and six
 /// digits, so they sort as text.
 pub fn latest_slack_ts(conn: &Connection, thread: i64) -> Result<Option<String>, String> {
-    conn.query_row(
-        "SELECT MAX(ts) FROM slack_messages WHERE thread_id = ?1",
-        [thread],
-        |r| r.get(0),
-    )
-    .map_err(err)
+    conn.query_row("SELECT MAX(ts) FROM slack_messages WHERE thread_id = ?1", [thread], |r| r.get(0)).map_err(err)
 }
 
 /// The thread's messages, oldest first.
 pub fn slack_messages(conn: &Connection, thread: i64) -> Result<Vec<SlackMessage>, String> {
     let mut stmt = conn.prepare("SELECT ts, user, name, text, mention, files FROM slack_messages WHERE thread_id = ?1 ORDER BY ts").map_err(err)?;
     let files = |json: String| serde_json::from_str(&json).unwrap_or_default();
-    let rows = stmt.query_map([thread], |r| {
-        Ok(SlackMessage {
-            ts: r.get(0)?,
-            user: r.get(1)?,
-            name: r.get(2)?,
-            text: r.get(3)?,
-            mention: r.get(4)?,
-            files: files(r.get(5)?),
-        })
-    });
+    let rows = stmt.query_map([thread], |r| Ok(SlackMessage { ts: r.get(0)?, user: r.get(1)?, name: r.get(2)?, text: r.get(3)?, mention: r.get(4)?, files: files(r.get(5)?) }));
     let messages = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err);
     messages
 }

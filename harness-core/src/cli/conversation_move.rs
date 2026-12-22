@@ -8,31 +8,16 @@ use crate::db;
 /// `harness conversation move <project name or id>`, run by a conversation, found from `caller_pane`: records that it
 /// moves to that project, and says what happens next.
 pub fn conversation_move(args: &[String]) -> Result<String, String> {
-    conversation_move_in(
-        std::env::var("HOME").ok().as_deref(),
-        caller_pane().as_deref(),
-        args,
-    )
+    conversation_move_in(std::env::var("HOME").ok().as_deref(), caller_pane().as_deref(), args)
 }
 
 /// `conversation_move` with the home folder `home`, None when HOME is not set, run from tmux pane `pane`.
-fn conversation_move_in(
-    home: Option<&str>,
-    pane: Option<&str>,
-    args: &[String],
-) -> Result<String, String> {
-    let [project] = args else {
-        return Err(crate::usage("conversation move"));
-    };
-    let pane =
-        pane.ok_or("Not run by Harness: only a Harness conversation can move to another project.")?;
+fn conversation_move_in(home: Option<&str>, pane: Option<&str>, args: &[String]) -> Result<String, String> {
+    let [project] = args else { return Err(crate::usage("conversation move")) };
+    let pane = pane.ok_or("Not run by Harness: only a Harness conversation can move to another project.")?;
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
-    let item = db::pane_item(&conn, pane)?
-        .map(|id| db::queue_item(&conn, id))
-        .transpose()?;
-    let item = item.filter(|i| i.state == "talking").ok_or(
-        "This pane is not a Harness conversation: only a conversation can move to another project.",
-    )?;
+    let item = db::pane_item(&conn, pane)?.map(|id| db::queue_item(&conn, id)).transpose()?;
+    let item = item.filter(|i| i.state == "talking").ok_or("This pane is not a Harness conversation: only a conversation can move to another project.")?;
     let projects = db::visible_projects(&conn, false)?;
     let target = find_project(&projects, project)?;
     if target.id == item.project_id {

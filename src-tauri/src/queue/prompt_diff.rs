@@ -34,31 +34,17 @@ pub fn prompt_diff(data: &Path, session: &str) -> Option<String> {
 /// The text a person reads in a Messages request body: each `system` block, each message's text, then the tool
 /// names, each under a line that names it. The body as it is when it does not read as JSON.
 pub(super) fn readable_text(body: &[u8]) -> String {
-    let Ok(body) = serde_json::from_slice::<Value>(body) else {
-        return String::from_utf8_lossy(body).into_owned();
-    };
+    let Ok(body) = serde_json::from_slice::<Value>(body) else { return String::from_utf8_lossy(body).into_owned() };
     let mut out = String::new();
     for (n, text) in texts(&body["system"]).iter().enumerate() {
         out += &format!("=== system {} ===\n{text}\n", n + 1);
     }
-    for (n, message) in body["messages"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+    for (n, message) in body["messages"].as_array().into_iter().flatten().enumerate() {
         let role = message["role"].as_str().unwrap_or("message");
         out += &format!("=== {role} message {} ===\n", n + 1);
-        texts(&message["content"])
-            .iter()
-            .for_each(|t| out += &format!("{t}\n"));
+        texts(&message["content"]).iter().for_each(|t| out += &format!("{t}\n"));
     }
-    let tools: Vec<&str> = body["tools"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|t| t["name"].as_str())
-        .collect();
+    let tools: Vec<&str> = body["tools"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
     if !tools.is_empty() {
         out += &format!("=== tools ===\n{}\n", tools.join("\n"));
     }
@@ -89,10 +75,7 @@ pub(super) fn diff_lines(old: &str, new: &str) -> Vec<String> {
                 ChangeTag::Insert => '+',
                 ChangeTag::Equal => ' ',
             };
-            lines.push(format!(
-                "{sign}{}",
-                change.value().trim_end_matches(['\n', '\r'])
-            ));
+            lines.push(format!("{sign}{}", change.value().trim_end_matches(['\n', '\r'])));
         }
     }
     lines
@@ -100,11 +83,7 @@ pub(super) fn diff_lines(old: &str, new: &str) -> Vec<String> {
 
 /// `lines` in a fenced code block of `language`, its fence longer than any run of backticks in them.
 pub(super) fn fenced(language: &str, lines: &[String]) -> String {
-    let longest = lines
-        .iter()
-        .map(|l| l.split(|c| c != '`').map(str::len).max().unwrap_or(0))
-        .max()
-        .unwrap_or(0);
+    let longest = lines.iter().map(|l| l.split(|c| c != '`').map(str::len).max().unwrap_or(0)).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
     format!("{fence}{language}\n{}\n{fence}\n", lines.join("\n"))
 }

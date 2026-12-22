@@ -1,11 +1,11 @@
 use super::*;
 
 mod add_remove;
+mod order;
+mod login;
+mod secrets;
 mod backup_key;
 mod jira_token;
-mod login;
-mod order;
-mod secrets;
 
 /// A made-up DeepSeek key, built at run time so secret scanners do not take it for a real one.
 fn fake_key() -> String {
@@ -22,16 +22,8 @@ fn fake_security(code: i32) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("log");
     let script = dir.join("security");
-    let body = format!(
-        "echo \"$@\" > '{}'\ncat >> '{}'\nexit {code}\n",
-        log.display(),
-        log.display()
-    );
-    std::fs::write(
-        &script,
-        format!("#!/bin/sh\n[ \"$1\" = --probe ] && exit 0\n{body}"),
-    )
-    .unwrap();
+    let body = format!("echo \"$@\" > '{}'\ncat >> '{}'\nexit {code}\n", log.display(), log.display());
+    std::fs::write(&script, format!("#!/bin/sh\n[ \"$1\" = --probe ] && exit 0\n{body}")).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     wait_until_runnable(&script);
     FAKE_SECURITY.with(|f| *f.borrow_mut() = Some(script.display().to_string()));
@@ -44,9 +36,7 @@ fn fake_security(code: i32) -> std::path::PathBuf {
 fn wait_until_runnable(script: &std::path::Path) {
     for _ in 0..100 {
         match std::process::Command::new(script).arg("--probe").status() {
-            Err(e) if e.raw_os_error() == Some(26) => {
-                std::thread::sleep(std::time::Duration::from_millis(10))
-            }
+            Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(std::time::Duration::from_millis(10)),
             _ => return,
         }
     }
@@ -61,10 +51,7 @@ fn usage_at(c: &Connection, used: &[(&str, f64)]) {
     c.execute("DELETE FROM account_usage", []).unwrap();
     let later = crate::usage::now() + 1000;
     for (account, percent) in used {
-        let five = crate::usage::Window {
-            percent: Some(*percent),
-            resets: Some(later),
-        };
+        let five = crate::usage::Window { percent: Some(*percent), resets: Some(later) };
         crate::usage::record(c, account, five, crate::usage::Window::default(), 1).unwrap();
     }
 }

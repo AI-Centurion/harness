@@ -4,13 +4,7 @@ use super::*;
 
 /// Saves what session `session` of item `id`, in `role` (triager, worker or conversation), used so far, over what an
 /// earlier save of it recorded.
-pub fn save_usage(
-    conn: &Connection,
-    id: i64,
-    role: &str,
-    session: &str,
-    u: &crate::sessions::Usage,
-) -> Result<(), String> {
+pub fn save_usage(conn: &Connection, id: i64, role: &str, session: &str, u: &crate::sessions::Usage) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     let attempt: i64 = tx
         .query_row(
@@ -23,31 +17,12 @@ pub fn save_usage(
     let [input, output, cache_read, cache_write] = u.tokens.map(|t| t as i64);
     tx.execute(
         "INSERT OR REPLACE INTO queue_usage VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![
-            id,
-            role,
-            attempt,
-            session,
-            u.model,
-            input,
-            output,
-            cache_read,
-            cache_write,
-            u.agent_secs
-        ],
+        params![id, role, attempt, session, u.model, input, output, cache_read, cache_write, u.agent_secs],
     )
     .map_err(err)?;
-    tx.execute(
-        "DELETE FROM queue_tool_calls WHERE item_id = ?1 AND role = ?2 AND attempt = ?3",
-        params![id, role, attempt],
-    )
-    .map_err(err)?;
+    tx.execute("DELETE FROM queue_tool_calls WHERE item_id = ?1 AND role = ?2 AND attempt = ?3", params![id, role, attempt]).map_err(err)?;
     for ((tool, program), calls) in &u.tools {
-        tx.execute(
-            "INSERT INTO queue_tool_calls VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![id, role, attempt, tool, program, calls],
-        )
-        .map_err(err)?;
+        tx.execute("INSERT INTO queue_tool_calls VALUES (?1, ?2, ?3, ?4, ?5, ?6)", params![id, role, attempt, tool, program, calls]).map_err(err)?;
     }
     tx.commit().map_err(err)
 }
@@ -95,14 +70,7 @@ pub struct ToolCount {
 
 /// Tool calls by the project's archived items, most called first; `mode`, `model` (of the session that made them) and
 /// the archive dates `from` and `to` (`YYYY-MM-DD`, inclusive) narrow it when given.
-pub fn tool_counts(
-    conn: &Connection,
-    project: &str,
-    mode: Option<&str>,
-    model: Option<&str>,
-    from: Option<&str>,
-    to: Option<&str>,
-) -> Result<Vec<ToolCount>, String> {
+pub fn tool_counts(conn: &Connection, project: &str, mode: Option<&str>, model: Option<&str>, from: Option<&str>, to: Option<&str>) -> Result<Vec<ToolCount>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT t.tool, t.program, SUM(t.calls), COUNT(DISTINCT t.item_id)
@@ -116,14 +84,7 @@ pub fn tool_counts(
         )
         .map_err(err)?;
     let rows = stmt
-        .query_map(params![project, mode, model, from, to], |r| {
-            Ok(ToolCount {
-                tool: r.get(0)?,
-                program: r.get(1)?,
-                calls: r.get(2)?,
-                items: r.get(3)?,
-            })
-        })
+        .query_map(params![project, mode, model, from, to], |r| Ok(ToolCount { tool: r.get(0)?, program: r.get(1)?, calls: r.get(2)?, items: r.get(3)? }))
         .map_err(err)?
         .collect::<Result<_, _>>()
         .map_err(err);

@@ -40,19 +40,13 @@ pub(super) async fn rename_project(app: &AppHandle, args: &Value) -> Result<Stri
 
 pub(super) fn set_project_production(app: &AppHandle, args: &Value) -> Result<String, String> {
     let p = project(app, args)?;
-    let production = args["production"]
-        .as_bool()
-        .ok_or("production must be true or false.")?;
+    let production = args["production"].as_bool().ok_or("production must be true or false.")?;
     crate::commands::projects::set_project_production(app.state::<Db>(), p.id, production)?;
     Ok(production_reply(production))
 }
 
 pub(super) fn production_reply(production: bool) -> String {
-    String::from(if production {
-        "Set to production quality."
-    } else {
-        "Set to prototype."
-    })
+    String::from(if production { "Set to production quality." } else { "Set to prototype." })
 }
 
 pub(super) async fn add_project_context(app: &AppHandle, args: &Value) -> Result<String, String> {
@@ -76,20 +70,13 @@ pub(super) async fn local_folder(app: &AppHandle, given: &str) -> Result<String,
     let given = given.to_string();
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     // As Settings shows it, the default included.
-    let saved = with_db(
-        &app.state::<Db>(),
-        crate::commands::projects::folders_location,
-    )?;
+    let saved = with_db(&app.state::<Db>(), crate::commands::projects::folders_location)?;
     let path = blocking(move || crate::workspace::folder(&home, &saved, &given)).await?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 /// `archive_project` or `unarchive_project`, which are also the window commands' names.
-pub(super) async fn set_archived(
-    app: &AppHandle,
-    name: &str,
-    args: &Value,
-) -> Result<String, String> {
+pub(super) async fn set_archived(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {
     let p = project(app, args)?;
     command(app, name, json!({ "id": p.id })).await?;
     Ok("Done.".into())

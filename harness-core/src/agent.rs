@@ -3,12 +3,12 @@
 //! `outbox.jsonl` (Claude's stdout), `stderr.log`, and `pid` (the process group). Its handle, stored where a tmux pane
 //! id goes (`queue_items.worker_pane`), is `json:<name>`.
 
-use crate::accounts::{Kind, Login};
 use claude_codes::{
-    ClaudeInput, ClaudeOutput, ContentBlock, ControlRequest, ControlRequestPayload, ImageBlock,
-    ImageSource, ImageSourceType, InitializeRequest, MediaType, TextBlock, ToolPermissionRequest,
+    ClaudeInput, ClaudeOutput, ContentBlock, ControlRequest, ControlRequestPayload, ImageBlock, ImageSource, ImageSourceType, InitializeRequest, MediaType,
+    TextBlock, ToolPermissionRequest,
 };
 use rusqlite::Connection;
+use crate::accounts::{Kind, Login};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -18,22 +18,22 @@ use std::process::{Command, Stdio};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
+mod start;
+mod process;
 mod input;
 mod outbox;
-mod process;
+mod tail;
 mod requests;
 mod sent_messages;
 mod session;
-mod start;
-mod tail;
+pub use start::*;
+pub use process::*;
 pub use input::*;
 pub use outbox::*;
-pub use process::*;
+pub use tail::*;
 pub use requests::*;
 pub use sent_messages::*;
 pub use session::{login_age, stranded};
-pub use start::*;
-pub use tail::*;
 
 pub const PREFIX: &str = "json:";
 /// The flags that make `claude` talk stream-json on stdin and stdout and ask Harness for permissions.
@@ -60,11 +60,7 @@ pub fn is_json(handle: &str) -> bool {
 /// The folder of agent `handle`. Handles come from the page and the phone, so the name is checked to be a plain
 /// folder name.
 fn dir(handle: &str) -> Result<PathBuf, String> {
-    let name = handle.strip_prefix(PREFIX).filter(|n| {
-        !n.is_empty()
-            && n.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    });
+    let name = handle.strip_prefix(PREFIX).filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
     let name = name.ok_or("This is not an agent Harness runs.")?;
     Ok(ROOT.get().ok_or("Agents are not set up yet.")?.join(name))
 }

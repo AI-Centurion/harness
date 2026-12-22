@@ -28,19 +28,10 @@ pub struct Reacted {
 
 /// The messages `user` reacted to with `emoji` that `is_new` lets through. Pages are read until one holds no such
 /// message, or `MAX_PAGES` have been.
-pub fn list(
-    token: &str,
-    user: &str,
-    emoji: &str,
-    is_new: &mut dyn FnMut(&Reacted) -> Result<bool, String>,
-) -> Result<Vec<Reacted>, String> {
+pub fn list(token: &str, user: &str, emoji: &str, is_new: &mut dyn FnMut(&Reacted) -> Result<bool, String>) -> Result<Vec<Reacted>, String> {
     let (mut found, mut cursor) = (Vec::new(), String::new());
     for _ in 0..MAX_PAGES {
-        let v = api::call(
-            "reactions.list",
-            Some(token),
-            &[("full", "true"), ("limit", PAGE), ("cursor", &cursor)],
-        )?;
+        let v = api::call("reactions.list", Some(token), &[("full", "true"), ("limit", PAGE), ("cursor", &cursor)])?;
         let page = new_on_page(&v, user, emoji, is_new)?;
         cursor = api::text(&v["response_metadata"]["next_cursor"]);
         let done = page.is_empty() || cursor.is_empty();
@@ -53,12 +44,7 @@ pub fn list(
 }
 
 /// The messages on a page of `reactions.list` that `user` reacted to with `emoji` and that `is_new` lets through.
-pub fn new_on_page(
-    v: &Value,
-    user: &str,
-    emoji: &str,
-    is_new: &mut dyn FnMut(&Reacted) -> Result<bool, String>,
-) -> Result<Vec<Reacted>, String> {
+pub fn new_on_page(v: &Value, user: &str, emoji: &str, is_new: &mut dyn FnMut(&Reacted) -> Result<bool, String>) -> Result<Vec<Reacted>, String> {
     let mut page = Vec::new();
     for item in reacted(v, user, emoji) {
         if is_new(&item)? {
@@ -73,57 +59,26 @@ pub fn new_on_page(
 pub fn reacted(v: &Value, user: &str, emoji: &str) -> Vec<Reacted> {
     let items = v["items"].as_array().map(Vec::as_slice).unwrap_or_default();
     let mut seen = HashSet::new();
-    let messages = items
-        .iter()
-        .filter(|i| i["type"] == "message" && has_reaction(&i["message"], user, emoji));
-    let found = messages.map(|i| Reacted {
-        channel: api::text(&i["channel"]),
-        ts: api::text(&i["message"]["ts"]),
-        message: i["message"].clone(),
-    });
-    found
-        .filter(|r| {
-            !r.channel.is_empty()
-                && !r.ts.is_empty()
-                && seen.insert((r.channel.clone(), r.ts.clone()))
-        })
-        .collect()
+    let messages = items.iter().filter(|i| i["type"] == "message" && has_reaction(&i["message"], user, emoji));
+    let found = messages.map(|i| Reacted { channel: api::text(&i["channel"]), ts: api::text(&i["message"]["ts"]), message: i["message"].clone() });
+    found.filter(|r| !r.channel.is_empty() && !r.ts.is_empty() && seen.insert((r.channel.clone(), r.ts.clone()))).collect()
 }
 
 /// Whether `user` is among those who reacted to `message` with `emoji`.
 fn has_reaction(message: &Value, user: &str, emoji: &str) -> bool {
-    let reactions = message["reactions"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    reactions.iter().any(|r| {
-        r["name"] == emoji
-            && r["users"]
-                .as_array()
-                .is_some_and(|users| users.iter().any(|u| u == user))
-    })
+    let reactions = message["reactions"].as_array().map(Vec::as_slice).unwrap_or_default();
+    reactions.iter().any(|r| r["name"] == emoji && r["users"].as_array().is_some_and(|users| users.iter().any(|u| u == user)))
 }
 
 /// `reacted` as a search hit, with its channel from `conversations.info`.
 pub fn hit(token: &str, reacted: &Reacted) -> Result<Hit, String> {
-    let v = api::call(
-        "conversations.info",
-        Some(token),
-        &[("channel", &reacted.channel)],
-    )?;
-    as_hit(reacted, &v["channel"], &mut |user| {
-        people::name(token, user)
-    })
-    .ok_or_else(|| "Slack listed a reaction without its message.".into())
+    let v = api::call("conversations.info", Some(token), &[("channel", &reacted.channel)])?;
+    as_hit(reacted, &v["channel"], &mut |user| people::name(token, user)).ok_or_else(|| "Slack listed a reaction without its message.".into())
 }
 
 /// `reacted` in `channel` as a search hit; `name` names the other person in a direct message. The message says its
 /// thread, unlike a search hit, so that is taken over the link.
-pub fn as_hit(
-    reacted: &Reacted,
-    channel: &Value,
-    name: &mut dyn FnMut(&str) -> String,
-) -> Option<Hit> {
+pub fn as_hit(reacted: &Reacted, channel: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
     let (mut m, mut channel) = (reacted.message.clone(), channel.clone());
     channel["id"] = json!(reacted.channel);
     m["channel"] = channel;
@@ -140,10 +95,6 @@ pub fn as_hit(
 /// `has::name:`; how popular the emoji already is. Search lags a little behind new reactions.
 pub fn uses(db: &Db, emoji: &str) -> Result<u64, String> {
     let token = token::access(db)?;
-    let v = api::call(
-        "search.messages",
-        Some(&token),
-        &[("query", &format!("has::{emoji}:")), ("count", "1")],
-    )?;
+    let v = api::call("search.messages", Some(&token), &[("query", &format!("has::{emoji}:")), ("count", "1")])?;
     Ok(v["messages"]["total"].as_u64().unwrap_or(0))
 }

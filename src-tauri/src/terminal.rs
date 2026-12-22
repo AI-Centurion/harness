@@ -20,12 +20,7 @@ struct Term {
 pub struct Terminals(Mutex<HashMap<String, Term>>);
 
 fn size(rows: u16, cols: u16) -> PtySize {
-    PtySize {
-        rows,
-        cols,
-        pixel_width: 0,
-        pixel_height: 0,
-    }
+    PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }
 }
 
 impl Terminals {
@@ -43,14 +38,7 @@ impl Terminals {
         // `=` makes tmux match the name exactly rather than as a prefix or pattern. `-T hyperlinks` has tmux pass
         // OSC 8 links on to xterm.js, which its terminal-features do not grant xterm-256color by default.
         // `-u`: an app started by macOS has no locale, and tmux then draws `_` for every non-ASCII character.
-        cmd.args([
-            "-u",
-            "-T",
-            "hyperlinks",
-            "attach-session",
-            "-t",
-            &format!("={session}"),
-        ]);
+        cmd.args(["-u", "-T", "hyperlinks", "attach-session", "-t", &format!("={session}")]);
         // The app is often started from inside tmux, and tmux refuses to nest when TMUX is set.
         cmd.env_remove("TMUX");
         self.spawn(id, cmd, rows, cols, on_output)
@@ -67,9 +55,7 @@ impl Terminals {
         cols: u16,
         mut on_output: impl FnMut(Vec<u8>) + Send + 'static,
     ) -> Result<(), String> {
-        let pair = native_pty_system()
-            .openpty(size(rows, cols))
-            .map_err(|e| e.to_string())?;
+        let pair = native_pty_system().openpty(size(rows, cols)).map_err(|e| e.to_string())?;
         cmd.env("TERM", "xterm-256color");
         let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
         drop(pair.slave);
@@ -83,14 +69,7 @@ impl Terminals {
             // The end of output: the program exited (or was closed). The setup page offers to start it again.
             on_output(Vec::new());
         });
-        let old = self.lock()?.insert(
-            id.to_string(),
-            Term {
-                master: pair.master,
-                writer,
-                child,
-            },
-        );
+        let old = self.lock()?.insert(id.to_string(), Term { master: pair.master, writer, child });
         if let Some(t) = old {
             kill(t);
         }
@@ -157,11 +136,7 @@ mod tests {
     /// Spawns `cmd` as `id` and returns the chunks it prints.
     fn spawn(terms: &Terminals, id: &str, cmd: CommandBuilder) -> Receiver<Vec<u8>> {
         let (tx, rx) = channel();
-        terms
-            .spawn(id, cmd, 24, 80, move |chunk| {
-                let _ = tx.send(chunk);
-            })
-            .unwrap();
+        terms.spawn(id, cmd, 24, 80, move |chunk| { let _ = tx.send(chunk); }).unwrap();
         rx
     }
 
@@ -169,9 +144,7 @@ mod tests {
     fn until_end(rx: &Receiver<Vec<u8>>) -> String {
         let mut out = Vec::new();
         loop {
-            let chunk = rx
-                .recv_timeout(Duration::from_secs(5))
-                .expect("the end of output");
+            let chunk = rx.recv_timeout(Duration::from_secs(5)).expect("the end of output");
             if chunk.is_empty() {
                 return String::from_utf8_lossy(&out).into_owned();
             }
@@ -191,11 +164,7 @@ mod tests {
     #[test]
     fn spawn_passes_long_output_on_whole() {
         let terms = Terminals::default();
-        let out = until_end(&spawn(
-            &terms,
-            "a",
-            sh("i=0; while [ $i -lt 4000 ]; do printf 0123456789; i=$((i+1)); done; echo"),
-        ));
+        let out = until_end(&spawn(&terms, "a", sh("i=0; while [ $i -lt 4000 ]; do printf 0123456789; i=$((i+1)); done; echo")));
         assert_eq!(out.matches("0123456789").count(), 4000, "{}", out.len());
         terms.close_all();
     }
@@ -217,10 +186,7 @@ mod tests {
         let terms = Terminals::default();
         let old = spawn(&terms, "a", sh("echo ready; exec sleep 30"));
         let first = old.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(
-            String::from_utf8_lossy(&first).contains("ready"),
-            "{first:?}"
-        );
+        assert!(String::from_utf8_lossy(&first).contains("ready"), "{first:?}");
         let new = spawn(&terms, "a", sh("exec sleep 30"));
         until_end(&old);
         assert_eq!(terms.lock().unwrap().len(), 1);

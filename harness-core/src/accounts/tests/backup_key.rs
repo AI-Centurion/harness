@@ -7,17 +7,8 @@ fn the_backup_key_goes_to_the_keychain_on_stdin() {
     let log = fake_security(0);
     save_backup_key("abc-DEF_123").unwrap();
     let written = std::fs::read_to_string(log).unwrap();
-    assert!(
-        written.starts_with("-i\n"),
-        "the key must not be an argument: {written}"
-    );
-    assert!(
-        written.contains(&format!(
-            "-s \"dev.harness.backup\" -a \"{}\" -w \"abc-DEF_123\"",
-            crate::identifier()
-        )),
-        "{written}"
-    );
+    assert!(written.starts_with("-i\n"), "the key must not be an argument: {written}");
+    assert!(written.contains(&format!("-s \"dev.harness.backup\" -a \"{}\" -w \"abc-DEF_123\"", crate::identifier())), "{written}");
 }
 
 #[test]
@@ -30,10 +21,7 @@ fn a_key_the_keychain_line_cannot_quote_is_refused() {
 #[test]
 fn a_failed_save_is_an_error() {
     fake_security(1);
-    assert_eq!(
-        save_backup_key("abc"),
-        Err("The Keychain did not save the backup key.".into())
-    );
+    assert_eq!(save_backup_key("abc"), Err("The Keychain did not save the backup key.".into()));
 }
 
 #[test]

@@ -38,11 +38,7 @@ pub struct Request {
 
 impl Request {
     fn new(name: String, reason: String) -> Request {
-        Request {
-            id: uuid::Uuid::new_v4().to_string(),
-            name,
-            reason,
-        }
+        Request { id: uuid::Uuid::new_v4().to_string(), name, reason }
     }
 }
 
@@ -84,10 +80,7 @@ pub fn start(app: AppHandle) {
 /// Deletes the files older than `KEEP`: newer ones may belong to another Harness that is still running.
 fn remove_old(dir: &Path) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .is_ok_and(|t| t.elapsed().unwrap_or_default() >= KEEP);
+        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().unwrap_or_default() >= KEEP);
         if old && entry.file_name() != SOCKET {
             let _ = std::fs::remove_file(entry.path());
         }
@@ -112,13 +105,9 @@ fn claim(dir: &Path, ours: &mut Option<u64>) -> Option<UnixListener> {
 
 /// One request: reads the name and reason lines, waits for the user, and writes back the path or an error line.
 fn serve(app: &AppHandle, mut stream: UnixStream) {
-    let Ok(reader) = stream.try_clone() else {
-        return;
-    };
+    let Ok(reader) = stream.try_clone() else { return };
     let mut lines = BufReader::new(reader).take(4096).lines();
-    let (Some(Ok(name)), Some(Ok(reason))) = (lines.next(), lines.next()) else {
-        return;
-    };
+    let (Some(Ok(name)), Some(Ok(reason))) = (lines.next(), lines.next()) else { return };
     let line = match wait(app, Request::new(name, reason), || closed(&stream)) {
         Ok(path) => path,
         Err(e) => format!("Error: {e}"),
@@ -127,32 +116,16 @@ fn serve(app: &AppHandle, mut stream: UnixStream) {
 }
 
 /// Shows `request`'s paste box until the user answers, cancels or `WAIT` passes, or `hung_up` says no one waits.
-fn wait(
-    app: &AppHandle,
-    request: Request,
-    hung_up: impl Fn() -> bool,
-) -> Result<String, &'static str> {
+fn wait(app: &AppHandle, request: Request, hung_up: impl Fn() -> bool) -> Result<String, &'static str> {
     let (tx, rx) = mpsc::channel();
-    PENDING
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push((request.clone(), tx));
-    crate::notify::send(
-        app,
-        "Harness",
-        &format!("An agent asks you to paste a secret: {}", request.name),
-        serde_json::json!({}),
-    );
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((request.clone(), tx));
+    crate::notify::send(app, "Harness", &format!("An agent asks you to paste a secret: {}", request.name), serde_json::json!({}));
     let start = Instant::now();
     let answer = loop {
         match rx.recv_timeout(Duration::from_secs(1)) {
             Ok(Some(path)) => break Ok(path),
-            Ok(None) | Err(RecvTimeoutError::Disconnected) => {
-                break Err("The user cancelled the request.")
-            }
-            Err(RecvTimeoutError::Timeout) if start.elapsed() >= WAIT => {
-                break Err("No secret was pasted within 10 minutes.")
-            }
+            Ok(None) | Err(RecvTimeoutError::Disconnected) => break Err("The user cancelled the request."),
+            Err(RecvTimeoutError::Timeout) if start.elapsed() >= WAIT => break Err("No secret was pasted within 10 minutes."),
             // The command was stopped: take the box away.
             Err(RecvTimeoutError::Timeout) if hung_up() => break Err(""),
             Err(RecvTimeoutError::Timeout) => {}
@@ -166,14 +139,7 @@ fn wait(
 fn closed(stream: &UnixStream) -> bool {
     let mut byte = 0u8;
     // SAFETY: reads at most one byte into `byte`, which outlives the call; MSG_PEEK leaves it in the socket.
-    let n = unsafe {
-        libc::recv(
-            stream.as_raw_fd(),
-            (&mut byte as *mut u8).cast(),
-            1,
-            libc::MSG_PEEK | libc::MSG_DONTWAIT,
-        )
-    };
+    let n = unsafe { libc::recv(stream.as_raw_fd(), (&mut byte as *mut u8).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
     n == 0
 }
 
@@ -185,12 +151,7 @@ fn take(id: &str) -> Option<Sender<Option<String>>> {
 
 /// The requests waiting for the user, oldest first.
 pub fn requests() -> Vec<Request> {
-    PENDING
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .map(|(r, _)| r.clone())
-        .collect()
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(r, _)| r.clone()).collect()
 }
 
 /// Writes `value` to a new file only this user can read, hands its path to the waiting command, and deletes the file
@@ -199,18 +160,10 @@ pub fn save(id: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
         return Err("Paste the secret first.".into());
     }
-    let tx =
-        take(id).ok_or("This request is no longer waiting: the agent stopped or it timed out.")?;
+    let tx = take(id).ok_or("This request is no longer waiting: the agent stopped or it timed out.")?;
     let fail = |e: std::io::Error| format!("Could not save the secret on the Mac: {e}");
-    let path = make_dir()
-        .map_err(fail)?
-        .join(uuid::Uuid::new_v4().simple().to_string());
-    let written = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)
-        .and_then(|mut f| f.write_all(value.as_bytes()));
+    let path = make_dir().map_err(fail)?.join(uuid::Uuid::new_v4().simple().to_string());
+    let written = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).and_then(|mut f| f.write_all(value.as_bytes()));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&path);
         return Err(fail(e));
@@ -287,10 +240,7 @@ mod tests {
         let dir = TempDir::new();
         let mut ours = None;
         answer(claim(dir.path(), &mut ours).unwrap());
-        assert!(
-            claim(dir.path(), &mut ours).is_none(),
-            "bound again while its own socket was in place"
-        );
+        assert!(claim(dir.path(), &mut ours).is_none(), "bound again while its own socket was in place");
         // Another app replaced the socket, then quit.
         std::fs::remove_file(dir.path().join(SOCKET)).unwrap();
         drop(UnixListener::bind(dir.path().join(SOCKET)).unwrap());

@@ -1,13 +1,7 @@
 use super::*;
 
 fn items(conn: &Connection, project: &str, n: usize) -> Vec<i64> {
-    (0..n)
-        .map(|i| {
-            add_queue_item(conn, project, &format!("t{i}"), &[], "s", false)
-                .unwrap()
-                .id
-        })
-        .collect()
+    (0..n).map(|i| add_queue_item(conn, project, &format!("t{i}"), &[], "s", false).unwrap().id).collect()
 }
 
 fn lead_of(conn: &Connection, id: i64) -> Option<i64> {
@@ -25,14 +19,7 @@ fn a_bundle_holds_its_lead_and_four_nested_tickets() {
     assert!(nest_item(&conn, ids[5], ids[0]).is_err());
     // Nesting a ticket already in the bundle again does not count it twice.
     nest_item(&conn, ids[4], ids[0]).unwrap();
-    assert_eq!(
-        nested_items(&conn, ids[0])
-            .unwrap()
-            .iter()
-            .map(|i| i.id)
-            .collect::<Vec<_>>(),
-        ids[1..5]
-    );
+    assert_eq!(nested_items(&conn, ids[0]).unwrap().iter().map(|i| i.id).collect::<Vec<_>>(), ids[1..5]);
     unnest_item(&conn, ids[1]).unwrap();
     assert_eq!(lead_of(&conn, ids[1]), None);
     nest_item(&conn, ids[5], ids[0]).unwrap();
@@ -46,23 +33,13 @@ fn nesting_is_refused_under_a_nested_ticket_for_a_lead_and_outside_todo() {
     let ids = items(&conn, &p.id, 4);
     let other = items(&conn, &q.id, 1)[0];
     nest_item(&conn, ids[1], ids[0]).unwrap();
-    assert!(
-        nest_item(&conn, ids[2], ids[1]).is_err(),
-        "under a nested ticket"
-    );
+    assert!(nest_item(&conn, ids[2], ids[1]).is_err(), "under a nested ticket");
     assert!(nest_item(&conn, ids[0], ids[2]).is_err(), "a lead");
     assert!(nest_item(&conn, ids[2], ids[2]).is_err(), "itself");
     assert!(nest_item(&conn, other, ids[0]).is_err(), "another project");
-    conn.execute(
-        "UPDATE queue_items SET state = 'review' WHERE id = ?1",
-        [ids[3]],
-    )
-    .unwrap();
+    conn.execute("UPDATE queue_items SET state = 'review' WHERE id = ?1", [ids[3]]).unwrap();
     assert!(nest_item(&conn, ids[3], ids[0]).is_err(), "out of Todo");
-    assert!(
-        nest_item(&conn, ids[2], ids[3]).is_err(),
-        "under a ticket out of Todo"
-    );
+    assert!(nest_item(&conn, ids[2], ids[3]).is_err(), "under a ticket out of Todo");
 }
 
 #[test]
@@ -70,8 +47,7 @@ fn editing_or_archiving_ends_nesting() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
     let ids = items(&conn, &p.id, 3);
-    conn.execute("UPDATE queue_items SET state = 'queued'", [])
-        .unwrap();
+    conn.execute("UPDATE queue_items SET state = 'queued'", []).unwrap();
     nest_item(&conn, ids[1], ids[0]).unwrap();
     nest_item(&conn, ids[2], ids[0]).unwrap();
     assert!(edit_queue_text(&conn, ids[1], "new text", "s2").unwrap());
@@ -85,39 +61,22 @@ fn a_nested_ticket_starts_with_its_lead_and_fails_alone() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
     let ids = items(&conn, &p.id, 3);
-    conn.execute("UPDATE queue_items SET state = 'queued'", [])
-        .unwrap();
+    conn.execute("UPDATE queue_items SET state = 'queued'", []).unwrap();
     nest_item(&conn, ids[1], ids[0]).unwrap();
     nest_item(&conn, ids[2], ids[0]).unwrap();
     assert!(start_nested(&conn, ids[1], "b1").unwrap());
-    assert!(
-        !start_nested(&conn, ids[1], "b1").unwrap(),
-        "already started"
-    );
+    assert!(!start_nested(&conn, ids[1], "b1").unwrap(), "already started");
     assert!(start_nested(&conn, ids[2], "b2").unwrap());
     let one = queue_item(&conn, ids[1]).unwrap();
-    assert_eq!(
-        (
-            one.state.as_str(),
-            one.branch.as_deref(),
-            one.worker_pane.as_deref()
-        ),
-        ("working", Some("b1"), None)
-    );
+    assert_eq!((one.state.as_str(), one.branch.as_deref(), one.worker_pane.as_deref()), ("working", Some("b1"), None));
     fail_nested(&conn, ids[1], "no").unwrap();
     let one = queue_item(&conn, ids[1]).unwrap();
     assert_eq!((one.state.as_str(), one.lead_id), ("work_failed", None));
     requeue_nested(&conn, ids[2]).unwrap();
     let two = queue_item(&conn, ids[2]).unwrap();
-    assert_eq!(
-        (two.state.as_str(), two.branch.as_deref(), two.lead_id),
-        ("queued", Some("b2"), Some(ids[0]))
-    );
+    assert_eq!((two.state.as_str(), two.branch.as_deref(), two.lead_id), ("queued", Some("b2"), Some(ids[0])));
     start_nested(&conn, ids[2], "b2").unwrap();
     unnest_bundle(&conn, ids[0]).unwrap();
     let two = queue_item(&conn, ids[2]).unwrap();
-    assert_eq!(
-        (two.state.as_str(), two.branch, two.lead_id),
-        ("queued", None, None)
-    );
+    assert_eq!((two.state.as_str(), two.branch, two.lead_id), ("queued", None, None));
 }

@@ -41,8 +41,7 @@ pub struct NewServer<'a> {
     pub branch: Option<&'a str>,
 }
 
-const SERVER_COLUMNS: &str =
-    "id, project_id, name, url, pid, folder, started_at, user_facing, item_id, branch";
+const SERVER_COLUMNS: &str = "id, project_id, name, url, pid, folder, started_at, user_facing, item_id, branch";
 
 fn to_server(r: &Row) -> rusqlite::Result<Server> {
     Ok(Server {
@@ -87,50 +86,27 @@ pub fn agent_servers(conn: &Connection) -> Result<Vec<Server>, String> {
 
 /// Every server for the user to look at whose queue item is archived, merged or not: done with, so stopped.
 pub fn servers_of_archived_items(conn: &Connection) -> Result<Vec<Server>, String> {
-    servers_where(
-        conn,
-        "user_facing = 1 AND item_id IN (SELECT id FROM queue_items WHERE archived_at IS NOT NULL)",
-    )
+    servers_where(conn, "user_facing = 1 AND item_id IN (SELECT id FROM queue_items WHERE archived_at IS NOT NULL)")
 }
 
 fn servers_where(conn: &Connection, filter: &str) -> Result<Vec<Server>, String> {
-    let mut stmt = conn
-        .prepare(&format!(
-            "SELECT {SERVER_COLUMNS} FROM servers WHERE {filter} ORDER BY project_id, id"
-        ))
-        .map_err(err)?;
+    let mut stmt = conn.prepare(&format!("SELECT {SERVER_COLUMNS} FROM servers WHERE {filter} ORDER BY project_id, id")).map_err(err)?;
     let rows = stmt.query_map([], to_server).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
 /// Server `id`; None when there is none.
 pub fn server(conn: &Connection, id: i64) -> Result<Option<Server>, String> {
-    conn.query_row(
-        &format!("SELECT {SERVER_COLUMNS} FROM servers WHERE id = ?1"),
-        [id],
-        to_server,
-    )
-    .optional()
-    .map_err(err)
+    conn.query_row(&format!("SELECT {SERVER_COLUMNS} FROM servers WHERE id = ?1"), [id], to_server).optional().map_err(err)
 }
 
 /// Project `project`'s server called `name`; None when there is none.
-pub fn server_named(
-    conn: &Connection,
-    project: &str,
-    name: &str,
-) -> Result<Option<Server>, String> {
-    conn.query_row(
-        &format!("SELECT {SERVER_COLUMNS} FROM servers WHERE project_id = ?1 AND name = ?2"),
-        [project, name],
-        to_server,
-    )
-    .optional()
-    .map_err(err)
+pub fn server_named(conn: &Connection, project: &str, name: &str) -> Result<Option<Server>, String> {
+    conn.query_row(&format!("SELECT {SERVER_COLUMNS} FROM servers WHERE project_id = ?1 AND name = ?2"), [project, name], to_server)
+        .optional()
+        .map_err(err)
 }
 
 pub fn delete_server(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM servers WHERE id = ?1", [id])
-        .map(drop)
-        .map_err(err)
+    conn.execute("DELETE FROM servers WHERE id = ?1", [id]).map(drop).map_err(err)
 }

@@ -21,9 +21,7 @@ fn look_at_github_runs(app: &AppHandle) -> Result<(), String> {
     let (db, folder) = (app.state::<Db>(), home(app)?);
     for run in with_db(&db, db::unfinished_github_runs)? {
         if let Some(result) = read_result(&folder, &run) {
-            with_db(&db, |c| {
-                db::finish_github_run(c, run.started.run_id, &result)
-            })?;
+            with_db(&db, |c| db::finish_github_run(c, run.started.run_id, &result))?;
         }
     }
     with_db(&db, report_github_runs)
@@ -36,9 +34,7 @@ pub(super) fn report_github_runs(conn: &Connection) -> Result<(), String> {
         let (item_id, message) = (request[0].item_id, results_message(request));
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         match db::queue_item(&tx, item_id) {
-            Ok(item) if gets_messages(&item) => {
-                db::add_pending_message(&tx, item_id, &message, true).map(drop)?
-            }
+            Ok(item) if gets_messages(&item) => db::add_pending_message(&tx, item_id, &message, true).map(drop)?,
             Ok(_) => db::add_queue_note(&tx, item_id, &message)?,
             Err(e) => eprintln!("runs on GitHub: item {item_id}: {e}; dropped its results."),
         }

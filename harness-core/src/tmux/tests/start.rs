@@ -15,10 +15,7 @@ fn start_tmux(fail: &'static str) -> Rc<RefCell<Vec<String>>> {
 #[test]
 fn a_worker_starts_in_its_own_session_on_its_account() {
     let log = start_tmux("");
-    assert_eq!(
-        start_worker("w", "/f", &Login::main(), "claude --x").as_deref(),
-        Ok("%7")
-    );
+    assert_eq!(start_worker("w", "/f", &Login::main(), "claude --x").as_deref(), Ok("%7"));
     let set = "set-environment -t '=harness-dev-w'";
     assert_eq!(
         calls(&log),
@@ -38,33 +35,19 @@ fn a_worker_starts_in_its_own_session_on_its_account() {
 #[test]
 fn a_worker_tmux_gives_no_session_leaves_nothing_to_end() {
     let log = start_tmux("new-session");
-    assert_eq!(
-        start_worker("w", "/f", &Login::main(), "claude"),
-        Err("refused".into())
-    );
+    assert_eq!(start_worker("w", "/f", &Login::main(), "claude"), Err("refused".into()));
     assert_eq!(calls(&log).len(), 1);
 }
 
 #[test]
 fn a_worker_that_cannot_start_leaves_no_session() {
     for (fail, error) in [
-        (
-            "source-file",
-            "Could not give the session the account: tmux refused the command.",
-        ),
+        ("source-file", "Could not give the session the account: tmux refused the command."),
         ("respawn-pane", "refused"),
         ("display-message", "The worker ended as it started."),
     ] {
         let log = start_tmux(fail);
-        assert_eq!(
-            start_worker("w", "/f", &Login::main(), "claude"),
-            Err(error.into()),
-            "{fail}"
-        );
-        assert_eq!(
-            calls(&log).last().unwrap(),
-            "kill-session -t =harness-dev-w",
-            "{fail}"
-        );
+        assert_eq!(start_worker("w", "/f", &Login::main(), "claude"), Err(error.into()), "{fail}");
+        assert_eq!(calls(&log).last().unwrap(), "kill-session -t =harness-dev-w", "{fail}");
     }
 }

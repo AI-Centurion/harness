@@ -56,3 +56,4 @@ pub(super) const SHOW_SYSTEM_PROJECT: &str = "show_system_project";
 
 /// The setting key of the Work group switch; off unless saved as "true".
 pub(super) const WORK_VIEW: &str = "work_view";
+

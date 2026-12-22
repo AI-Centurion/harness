@@ -23,43 +23,40 @@ use crate::db::shared;
 use crate::terminal::Terminals;
 use crate::{db, with_db, Db};
 
-mod call;
-mod invoke;
+mod switches;
 mod keys;
-mod links;
 mod names;
-pub mod own_relay;
-mod page;
+mod links;
 mod relay_link;
+pub mod own_relay;
+mod tunnel;
 mod rtc;
 mod session;
 mod setup_gate;
-mod switches;
+mod call;
+mod invoke;
 mod terminal;
-mod tunnel;
+mod page;
 mod usage;
-use call::*;
-pub(crate) use invoke::*;
+pub use switches::*;
 pub(crate) use keys::*;
-pub use links::*;
 pub use names::*;
-use page::*;
+pub use links::*;
 pub use relay_link::*;
+use tunnel::*;
 use session::*;
 use setup_gate::*;
-pub use switches::*;
+use call::*;
+pub(crate) use invoke::*;
 use terminal::*;
-use tunnel::*;
-use usage::*;
+use page::*;
 pub use usage::{phone_usage, PhoneUsage};
+use usage::*;
 
 /// The relay this Mac's room is on, once the owner has set it up (own_relay.rs). Until then HARNESS_RELAY can name one
 /// run with `wrangler dev`.
 pub fn relay_origin(app: &AppHandle) -> Option<String> {
-    with_db(&app.state::<Db>(), |c| Ok(own_relay::origin(c)))
-        .ok()
-        .flatten()
-        .or_else(|| std::env::var("HARNESS_RELAY").ok())
+    with_db(&app.state::<Db>(), |c| Ok(own_relay::origin(c))).ok().flatten().or_else(|| std::env::var("HARNESS_RELAY").ok())
 }
 
 /// Keys in the `settings` table.
@@ -83,14 +80,7 @@ pub struct Remote {
 
 impl Default for Remote {
     fn default() -> Self {
-        Remote {
-            link: Mutex::default(),
-            changed: watch::channel(()).0,
-            moved: watch::channel(()).0,
-            epoch: watch::channel(()).0,
-            keys: OnceLock::new(),
-            usage: Mutex::default(),
-        }
+        Remote { link: Mutex::default(), changed: watch::channel(()).0, moved: watch::channel(()).0, epoch: watch::channel(()).0, keys: OnceLock::new(), usage: Mutex::default() }
     }
 }
 

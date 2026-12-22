@@ -15,9 +15,7 @@ impl Backoff {
     pub(in crate::remote) fn next(&mut self) -> Duration {
         let base = FIRST.saturating_mul(1 << self.tries.min(16)).min(MOST);
         self.tries += 1;
-        let jitter = super::super::random_bytes::<2>()
-            .map(|b| u16::from_be_bytes(b) as u64)
-            .unwrap_or(0);
+        let jitter = super::super::random_bytes::<2>().map(|b| u16::from_be_bytes(b) as u64).unwrap_or(0);
         Duration::from_millis(base / 2 + jitter % (base / 2 + 1))
     }
 }

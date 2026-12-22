@@ -30,9 +30,7 @@ fn turn(v: &Value) -> Option<String> {
 
 /// Who wrote the prompt `content` and its text, as the log shows it (`message`).
 fn prompt(content: &Value) -> Option<(&'static str, String)> {
-    let raw = content
-        .as_str()
-        .map_or_else(|| texts(content).join("\n\n"), String::from);
+    let raw = content.as_str().map_or_else(|| texts(content).join("\n\n"), String::from);
     match message(&raw)? {
         Kind::Message { text, auto } => Some((if auto { "Harness" } else { "User" }, text)),
         _ => None,
@@ -42,12 +40,7 @@ fn prompt(content: &Value) -> Option<(&'static str, String)> {
 /// The text blocks of message content `content`.
 fn texts(content: &Value) -> Vec<String> {
     let blocks = content.as_array().map_or(&[][..], Vec::as_slice);
-    blocks
-        .iter()
-        .filter(|b| b["type"] == "text")
-        .filter_map(|b| b["text"].as_str())
-        .map(String::from)
-        .collect()
+    blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).map(String::from).collect()
 }
 
 #[cfg(test)]

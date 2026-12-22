@@ -47,12 +47,7 @@ pub fn check(v: Value, what: &str) -> Result<Value, String> {
 
 /// The error codes in an answer from Cloudflare's API.
 pub fn codes(v: &Value) -> Vec<i64> {
-    v["errors"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e["code"].as_i64())
-        .collect()
+    v["errors"].as_array().into_iter().flatten().filter_map(|e| e["code"].as_i64()).collect()
 }
 
 /// The messages in an answer from Cloudflare's API, with their codes.
@@ -61,19 +56,9 @@ fn errors(v: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|e| {
-            format!(
-                "{} ({})",
-                e["message"].as_str().unwrap_or("no reason given"),
-                e["code"]
-            )
-        })
+        .map(|e| format!("{} ({})", e["message"].as_str().unwrap_or("no reason given"), e["code"]))
         .collect();
-    if all.is_empty() {
-        "no reason given".into()
-    } else {
-        all.join("; ")
-    }
+    if all.is_empty() { "no reason given".into() } else { all.join("; ") }
 }
 
 /// Sends the request; the JSON it answers, whatever the HTTP status.
@@ -84,16 +69,9 @@ pub fn send(request: &Request) -> Result<Value, String> {
 
 /// curl's config for the request: HTTPS only, at most 60 seconds.
 pub fn config(r: &Request) -> String {
-    let mut config = format!(
-        "url = {}\nproto = \"=https\"\nmax-time = 60\nsilent\nrequest = {}\n",
-        quote(&r.url),
-        r.method
-    );
+    let mut config = format!("url = {}\nproto = \"=https\"\nmax-time = 60\nsilent\nrequest = {}\n", quote(&r.url), r.method);
     if !r.token.is_empty() {
-        config += &format!(
-            "header = {}\n",
-            quote(&format!("Authorization: Bearer {}", r.token))
-        );
+        config += &format!("header = {}\n", quote(&format!("Authorization: Bearer {}", r.token)));
     }
     for (name, value) in r.headers {
         config += &format!("header = {}\n", quote(&format!("{name}: {value}")));
@@ -111,10 +89,7 @@ pub fn config(r: &Request) -> String {
         }
         Body::Multipart(parts) => {
             for p in *parts {
-                config += &format!(
-                    "form = {}\n",
-                    quote(&format!("{}=@{};type={}", p.name, p.file.display(), p.mime))
-                );
+                config += &format!("form = {}\n", quote(&format!("{}=@{};type={}", p.name, p.file.display(), p.mime)));
             }
         }
     }
@@ -123,13 +98,7 @@ pub fn config(r: &Request) -> String {
 
 /// A value in curl's config syntax: in double quotes, with backslashes, quotes and line breaks escaped.
 fn quote(s: &str) -> String {
-    format!(
-        "\"{}\"",
-        s.replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\n', "\\n")
-            .replace('\r', "\\r")
-    )
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "\\r"))
 }
 
 /// Runs curl with `config` on its standard input; what it wrote out.

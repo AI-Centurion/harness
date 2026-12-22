@@ -5,30 +5,13 @@ use super::*;
 /// Records what pull request `pr` of `item`, in `folder`, shows: a conflict that started or cleared, the checks run
 /// once its checks end (`checks`), and the head branch when a worker opened its own pull request
 /// from another's branch.
-pub(super) fn note_pr_changes(
-    app: &AppHandle,
-    folder: &str,
-    item: &QueueItem,
-    pr: &Value,
-    checks: &Value,
-) -> Result<(), String> {
+pub(super) fn note_pr_changes(app: &AppHandle, folder: &str, item: &QueueItem, pr: &Value, checks: &Value) -> Result<(), String> {
     let db = app.state::<Db>();
-    if let Some(event) = conflict_event(
-        pr,
-        with_db(&db, |c| {
-            db::last_event(c, item.id, &["conflict", "conflict_cleared"])
-        })?
-        .as_deref(),
-    ) {
+    if let Some(event) = conflict_event(pr, with_db(&db, |c| db::last_event(c, item.id, &["conflict", "conflict_cleared"]))?.as_deref()) {
         with_db(&db, |c| db::add_event(c, item.id, event, None))?;
     }
     if matches!(checks["state"].as_str(), Some("passed" | "failed")) {
-        if let Err(e) = record_checks_run(
-            app,
-            folder,
-            item.id,
-            pr["headRefOid"].as_str().unwrap_or_default(),
-        ) {
+        if let Err(e) = record_checks_run(app, folder, item.id, pr["headRefOid"].as_str().unwrap_or_default()) {
             eprintln!("queue: item {}: checks: {e}", item.id);
         }
     }
@@ -41,17 +24,9 @@ pub(super) fn note_pr_changes(
 /// Adds what `item`'s pull request `pr` (`number`, in `folder`) calls for: for an open pull request that merges by itself
 /// (`merges_itself`), its merge once its checks pass and its worker has finished (`merge_when_ready`, `worker_finished`),
 /// after which the next poll sees it merged and archives the item.
-pub(super) fn add_pr_follow_ups(
-    app: &AppHandle,
-    folder: &str,
-    item: &QueueItem,
-    number: i64,
-    pr: &Value,
-) -> Result<(), String> {
+pub(super) fn add_pr_follow_ups(app: &AppHandle, folder: &str, item: &QueueItem, number: i64, pr: &Value) -> Result<(), String> {
     if merges_itself(item, pr) {
-        let finished = worker_finished(&with_db(&app.state::<Db>(), |c| {
-            Ok(agent_of(c, item.clone()))
-        })?);
+        let finished = worker_finished(&with_db(&app.state::<Db>(), |c| Ok(agent_of(c, item.clone())))?);
         merge_when_ready(app, folder, number, pr, finished)?;
     }
     Ok(())
@@ -60,8 +35,7 @@ pub(super) fn add_pr_follow_ups(
 /// Whether `pr` is the open pull request of an item Harness merges once its checks pass: one the user turned automerge
 /// on for, or a code-quality item, unless its pull requests wait for the user (`no_automerge`).
 pub(super) fn merges_itself(item: &QueueItem, pr: &Value) -> bool {
-    ((is_code_quality(item.kind.as_deref()) && !item.no_automerge) || item.automerge)
-        && pr["state"] == "OPEN"
+    ((is_code_quality(item.kind.as_deref()) && !item.no_automerge) || item.automerge) && pr["state"] == "OPEN"
 }
 
 /// Whether `agent`, the item that runs an item's worker (`agent_of`), has finished: its worker is closed, as it is once
@@ -71,34 +45,20 @@ pub(super) fn worker_finished(agent: &QueueItem) -> bool {
 }
 
 /// Closes `item`'s worker in `pane` (empty for none) and archives the item.
-pub(super) fn archive_checked_item(
-    app: &AppHandle,
-    item: &QueueItem,
-    pane: &str,
-) -> Result<(), String> {
+pub(super) fn archive_checked_item(app: &AppHandle, item: &QueueItem, pane: &str) -> Result<(), String> {
     if !pane.is_empty() {
         let _ = tmux::kill_pane(pane);
     }
     record_usage(app, item);
-    with_db(&app.state::<Db>(), |c| {
-        db::archive_queue_item(c, item.id, false)
-    })?;
+    with_db(&app.state::<Db>(), |c| db::archive_queue_item(c, item.id, false))?;
     close_linked_issue(app, item.id, false);
     remove_brief(app, item.id);
-    CHECKED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&item.id);
+    CHECKED.lock().unwrap_or_else(|e| e.into_inner()).remove(&item.id);
     Ok(())
 }
 
 /// Adds to item `id`'s brief that its pull request `number` (`pr`) was closed without a merge, so a retry's worker knows.
-pub(super) fn note_closed_pr(
-    app: &AppHandle,
-    id: i64,
-    number: i64,
-    pr: &Value,
-) -> Result<(), String> {
+pub(super) fn note_closed_pr(app: &AppHandle, id: i64, number: i64, pr: &Value) -> Result<(), String> {
     use std::io::Write;
     let url = pr["url"].as_str().unwrap_or_default();
     let note = format!("\n\n## Earlier pull request\nPull request #{number} ({url}) was closed without being merged. Open a new pull request for this work.\n");
@@ -120,41 +80,17 @@ pub(super) fn close_worker(app: &AppHandle, item: &QueueItem, pane: &str) {
 
 /// Tells `item`'s worker that the checks (`checks`) of its pull request `pr` (`number`) failed when its
 /// pane is in `live`; otherwise puts the item back in the queue for a new worker.
-pub(super) fn report_failure(
-    app: &AppHandle,
-    item: &QueueItem,
-    number: i64,
-    live: &std::collections::HashSet<String>,
-    pr: &Value,
-    checks: &Value,
-) -> Result<(), String> {
+pub(super) fn report_failure(app: &AppHandle, item: &QueueItem, number: i64, live: &std::collections::HashSet<String>, pr: &Value, checks: &Value) -> Result<(), String> {
     let head = pr["headRefOid"].as_str().unwrap_or_default();
-    let failing: Vec<&str> = checks["failing"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|f| f.as_str())
-        .collect();
-    let failure = prompts::fill(
-        CHECKS_FAILED,
-        &[
-            ("number", &number.to_string()),
-            ("failing", &failing.join(", ")),
-        ],
-    );
+    let failing: Vec<&str> = checks["failing"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
+    let failure = prompts::fill(CHECKS_FAILED, &[("number", &number.to_string()), ("failing", &failing.join(", "))]);
     let db = app.state::<Db>();
     // A nested ticket's failure goes to its bundle's worker while that runs.
     let agent = with_db(&db, |c| Ok(agent_of(c, item.clone())))?;
     let pane = agent.worker_pane.as_deref().unwrap_or_default();
     if live.contains(pane) {
-        tmux::send_auto(
-            pane,
-            &[],
-            &format!("{failure} Do not write the report again."),
-        )?;
-        with_db(&db, |c| {
-            db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head)
-        })?;
+        tmux::send_auto(pane, &[], &format!("{failure} Do not write the report again."))?;
+        with_db(&db, |c| db::saw_checks(c, item.id, pr["url"].as_str().unwrap_or_default(), head))?;
     } else {
         record_usage(app, item);
         with_db(&db, |c| db::requeue_checks(c, item.id, head, &failure))?;

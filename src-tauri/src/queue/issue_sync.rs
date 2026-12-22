@@ -8,13 +8,8 @@ use super::*;
 
 /// Writes item `id`'s ticket, just saved by its triager, into the issue it was made from, if any.
 pub(crate) fn push_ticket_to_issue(app: &AppHandle, id: i64) {
-    let Some(url) = linked_issue(app, id) else {
-        return;
-    };
-    let description = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))
-        .ok()
-        .and_then(|i| i.description)
-        .unwrap_or_default();
+    let Some(url) = linked_issue(app, id) else { return };
+    let description = with_db(&app.state::<Db>(), |c| db::queue_item(c, id)).ok().and_then(|i| i.description).unwrap_or_default();
     let body = ticket_text(id, &description, &brief(app, id));
     std::thread::spawn(move || log_failure(id, harness_core::git::set_issue_body(&url, &body)));
 }
@@ -79,12 +74,6 @@ fn log_failure(id: i64, done: Result<(), String>) {
 
 /// An issue's description for ticket `id`: the ticket's description and brief, then a link to the ticket.
 pub(super) fn ticket_text(id: i64, description: &str, brief: &str) -> String {
-    let parts: Vec<&str> = [description.trim(), brief.trim()]
-        .into_iter()
-        .filter(|p| !p.is_empty())
-        .collect();
-    format!(
-        "{}\n\n---\nHarness ticket [T{id}]({QUEUE_LINK}{id})\n",
-        parts.join("\n\n")
-    )
+    let parts: Vec<&str> = [description.trim(), brief.trim()].into_iter().filter(|p| !p.is_empty()).collect();
+    format!("{}\n\n---\nHarness ticket [T{id}]({QUEUE_LINK}{id})\n", parts.join("\n\n"))
 }

@@ -11,21 +11,11 @@ pub(super) const REPO: &str = "harness-db-backup";
 /// The branch the backups go to.
 const BRANCH: &str = "main";
 /// Who the backup commits are by, so a commit needs no git identity set up on this Mac.
-const AUTHOR: [&str; 4] = [
-    "-c",
-    "user.name=Harness backup",
-    "-c",
-    "user.email=backup@harness.invalid",
-];
+const AUTHOR: [&str; 4] = ["-c", "user.name=Harness backup", "-c", "user.email=backup@harness.invalid"];
 /// The commits are never signed, as signing may ask for a passphrase no one is there to type at 3 am.
 const NO_SIGNING: [&str; 2] = ["-c", "commit.gpgsign=false"];
 /// gh gives git the user's GitHub sign-in for an HTTPS remote; an SSH remote ignores it.
-const GH_CREDENTIALS: [&str; 4] = [
-    "-c",
-    "credential.helper=",
-    "-c",
-    "credential.helper=!gh auth git-credential",
-];
+const GH_CREDENTIALS: [&str; 4] = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
 
 const README: &str = "# Harness database backups\n\n\
 Written by Harness once a day at 3 am: one folder per month, holding\n\n\
@@ -44,24 +34,11 @@ pub(super) fn ensure(clone: &Path) -> Result<(), String> {
     if clone.join(".git").is_dir() {
         return Ok(());
     }
-    let parent = clone
-        .parent()
-        .ok_or("The backup folder has no parent folder.")?;
+    let parent = clone.parent().ok_or("The backup folder has no parent folder.")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     if git::run("gh", parent, &["repo", "view", REPO, "--json", "name"]).is_err() {
-        git::run(
-            "gh",
-            parent,
-            &[
-                "repo",
-                "create",
-                REPO,
-                "--private",
-                "--description",
-                "Harness database backups",
-            ],
-        )
-        .map_err(|e| format!("Could not create the {REPO} repository on GitHub: {e}"))?;
+        git::run("gh", parent, &["repo", "create", REPO, "--private", "--description", "Harness database backups"])
+            .map_err(|e| format!("Could not create the {REPO} repository on GitHub: {e}"))?;
     }
     let _ = std::fs::remove_dir_all(clone);
     git::clone(REPO, clone).map_err(|e| format!("Could not clone {REPO}: {e}"))
@@ -71,10 +48,7 @@ pub(super) fn ensure(clone: &Path) -> Result<(), String> {
 /// else, so a copy under a name no longer written does not stay; commits and pushes. When `month` has no folder yet and an earlier month has, squashes and force-pushes first.
 pub(super) fn publish(clone: &Path, month: &str, files: &[(&Path, &str)]) -> Result<(), String> {
     if git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() {
-        git(
-            clone,
-            &["symbolic-ref", "HEAD", &format!("refs/heads/{BRANCH}")],
-        )?;
+        git(clone, &["symbolic-ref", "HEAD", &format!("refs/heads/{BRANCH}")])?;
     }
     let folder = clone.join(month);
     if !folder.exists() && !earlier_months(clone, month)?.is_empty() {
@@ -83,8 +57,7 @@ pub(super) fn publish(clone: &Path, month: &str, files: &[(&Path, &str)]) -> Res
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     for (file, name) in files {
-        std::fs::copy(file, folder.join(name))
-            .map_err(|e| format!("Could not copy {name} into the backup: {e}"))?;
+        std::fs::copy(file, folder.join(name)).map_err(|e| format!("Could not copy {name} into the backup: {e}"))?;
     }
     std::fs::write(clone.join("README.md"), README).map_err(|e| e.to_string())?;
     commit(clone, &format!("Back up {month}"))?;
@@ -104,11 +77,7 @@ pub(super) fn earlier_months(clone: &Path, month: &str) -> Result<Vec<String>, S
 
 fn is_month(name: &str) -> bool {
     let b = name.as_bytes();
-    b.len() == 7
-        && b[4] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || c.is_ascii_digit())
+    b.len() == 7 && b[4] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || c.is_ascii_digit())
 }
 
 /// Replaces the history with one commit holding what is there now, the earlier months, and force-pushes it.
@@ -122,29 +91,15 @@ fn squash(clone: &Path, month: &str) -> Result<(), String> {
 /// Commits everything in `clone`; nothing when nothing changed.
 fn commit(clone: &Path, message: &str) -> Result<(), String> {
     git(clone, &["add", "-A"])?;
-    if git(clone, &["diff", "--cached", "--quiet"]).is_ok()
-        && git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok()
-    {
+    if git(clone, &["diff", "--cached", "--quiet"]).is_ok() && git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok() {
         return Ok(());
     }
-    git(
-        clone,
-        &[
-            &AUTHOR[..],
-            &NO_SIGNING[..],
-            &["commit", "--quiet", "-m", message],
-        ]
-        .concat(),
-    )
+    git(clone, &[&AUTHOR[..], &NO_SIGNING[..], &["commit", "--quiet", "-m", message]].concat())
 }
 
 fn push(clone: &Path, force: bool) -> Result<(), String> {
     let refspec = format!("HEAD:{BRANCH}");
-    let mut args = [
-        &GH_CREDENTIALS[..],
-        &["push", "--quiet", "origin", &refspec],
-    ]
-    .concat();
+    let mut args = [&GH_CREDENTIALS[..], &["push", "--quiet", "origin", &refspec]].concat();
     if force {
         args.push("--force");
     }

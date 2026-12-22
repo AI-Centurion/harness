@@ -19,12 +19,7 @@ pub struct SystemRun {
 const LISTED: i64 = 100;
 
 /// Records that `role` started a run titled `title` in Claude Code session `session_id`; returns the run's id.
-pub fn start_system_run(
-    conn: &Connection,
-    role: &str,
-    title: &str,
-    session_id: &str,
-) -> Result<i64, String> {
+pub fn start_system_run(conn: &Connection, role: &str, title: &str, session_id: &str) -> Result<i64, String> {
     conn.query_row(
         &format!("INSERT INTO system_runs (role, title, session_id, started_at) VALUES (?1, ?2, ?3, {NOW}) RETURNING id"),
         params![role, title, session_id],
@@ -35,12 +30,9 @@ pub fn start_system_run(
 
 /// Records that run `id` ended, with the error it failed with if it did.
 pub fn end_system_run(conn: &Connection, id: i64, error: Option<&str>) -> Result<(), String> {
-    conn.execute(
-        &format!("UPDATE system_runs SET ended_at = {NOW}, error = ?2 WHERE id = ?1"),
-        params![id, error],
-    )
-    .map(|_| ())
-    .map_err(err)
+    conn.execute(&format!("UPDATE system_runs SET ended_at = {NOW}, error = ?2 WHERE id = ?1"), params![id, error])
+        .map(|_| ())
+        .map_err(err)
 }
 
 /// The error of a run that was still going when Harness quit.
@@ -48,12 +40,9 @@ pub const QUIT_DURING_RUN: &str = "Harness quit during the run.";
 
 /// At app start: ends every run left without an end, as no run outlives the app.
 pub fn end_unfinished_system_runs(conn: &Connection) -> Result<(), String> {
-    conn.execute(
-        &format!("UPDATE system_runs SET ended_at = {NOW}, error = ?1 WHERE ended_at IS NULL"),
-        [QUIT_DURING_RUN],
-    )
-    .map(|_| ())
-    .map_err(err)
+    conn.execute(&format!("UPDATE system_runs SET ended_at = {NOW}, error = ?1 WHERE ended_at IS NULL"), [QUIT_DURING_RUN])
+        .map(|_| ())
+        .map_err(err)
 }
 
 /// The latest runs, newest first.

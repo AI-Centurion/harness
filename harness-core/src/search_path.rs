@@ -22,18 +22,12 @@ pub fn with_dir(path: &str, dir: &str) -> String {
 
 /// `path` with `dir` first, and nowhere else.
 pub fn with_first(path: &str, dir: &str) -> String {
-    std::iter::once(dir)
-        .chain(path.split(':').filter(|d| !d.is_empty() && *d != dir))
-        .collect::<Vec<_>>()
-        .join(":")
+    std::iter::once(dir).chain(path.split(':').filter(|d| !d.is_empty() && *d != dir)).collect::<Vec<_>>().join(":")
 }
 
 /// The program `name` in the first folder of `path` (a PATH) that has one.
 pub fn find(path: &str, name: &str) -> Option<std::path::PathBuf> {
-    path.split(':')
-        .filter(|d| !d.is_empty())
-        .map(|d| Path::new(d).join(name))
-        .find(|p| p.is_file())
+    path.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join(name)).find(|p| p.is_file())
 }
 
 /// Where rustup installs `cargo` and `rustc` for the user whose home folder is `home`.
@@ -44,11 +38,7 @@ pub fn cargo_dir(home: &str) -> String {
 /// `path` with `home`'s ~/.cargo/bin at the end when `is_dir` says that folder exists.
 pub fn with_cargo(path: &str, home: &str, is_dir: impl Fn(&str) -> bool) -> String {
     let cargo = cargo_dir(home);
-    if is_dir(&cargo) {
-        with_dir(path, &cargo)
-    } else {
-        path.to_string()
-    }
+    if is_dir(&cargo) { with_dir(path, &cargo) } else { path.to_string() }
 }
 
 /// This process's PATH with ~/.cargo/bin added when that folder exists, and this binary's folder (`command_dir`) first.
@@ -96,10 +86,7 @@ mod tests {
 
     #[test]
     fn with_first_puts_the_folder_first_once() {
-        assert_eq!(
-            with_first("/usr/bin:/x/bin:/bin", "/x/bin"),
-            "/x/bin:/usr/bin:/bin"
-        );
+        assert_eq!(with_first("/usr/bin:/x/bin:/bin", "/x/bin"), "/x/bin:/usr/bin:/bin");
         assert_eq!(with_first("/usr/bin", "/x/bin"), "/x/bin:/usr/bin");
         assert_eq!(with_first("", "/x/bin"), "/x/bin");
     }
@@ -107,10 +94,7 @@ mod tests {
     #[test]
     fn command_dir_is_the_running_binarys_folder() {
         let exe = std::env::current_exe().unwrap();
-        assert_eq!(
-            command_dir().as_deref(),
-            exe.parent().and_then(Path::to_str)
-        );
+        assert_eq!(command_dir().as_deref(), exe.parent().and_then(Path::to_str));
     }
 
     #[test]
@@ -120,18 +104,12 @@ mod tests {
 
     #[test]
     fn with_cargo_appends_the_folder_when_it_exists() {
-        assert_eq!(
-            with_cargo("/usr/bin", "/h", |d| d == "/h/.cargo/bin"),
-            "/usr/bin:/h/.cargo/bin"
-        );
+        assert_eq!(with_cargo("/usr/bin", "/h", |d| d == "/h/.cargo/bin"), "/usr/bin:/h/.cargo/bin");
     }
 
     #[test]
     fn with_cargo_does_not_append_the_folder_twice() {
-        assert_eq!(
-            with_cargo("/h/.cargo/bin:/usr/bin", "/h", |_| true),
-            "/h/.cargo/bin:/usr/bin"
-        );
+        assert_eq!(with_cargo("/h/.cargo/bin:/usr/bin", "/h", |_| true), "/h/.cargo/bin:/usr/bin");
     }
 
     #[test]
@@ -140,24 +118,16 @@ mod tests {
     }
 
     #[test]
-    fn for_agents_puts_the_commands_folder_first_keeps_the_process_path_and_adds_cargo_only_when_it_exists(
-    ) {
+    fn for_agents_puts_the_commands_folder_first_keeps_the_process_path_and_adds_cargo_only_when_it_exists() {
         let path = std::env::var("PATH").unwrap_or_default();
         let cargo = cargo_dir(&std::env::var("HOME").unwrap_or_default());
         let dir = command_dir().unwrap();
         let agents = for_agents();
         assert!(agents.starts_with(&format!("{dir}:")), "{agents}");
-        assert_eq!(
-            agents.split(':').filter(|d| *d == dir).count(),
-            1,
-            "{agents}"
-        );
+        assert_eq!(agents.split(':').filter(|d| *d == dir).count(), 1, "{agents}");
         for d in path.split(':').filter(|d| !d.is_empty()) {
             assert!(contains(&agents, d), "{d} in {agents}");
         }
-        assert_eq!(
-            contains(&agents, &cargo),
-            contains(&path, &cargo) || Path::new(&cargo).is_dir()
-        );
+        assert_eq!(contains(&agents, &cargo), contains(&path, &cargo) || Path::new(&cargo).is_dir());
     }
 }

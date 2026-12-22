@@ -2,10 +2,7 @@ use super::*;
 
 /// A fresh folder in the temp folder.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "harness-issue-images-test-{name}-{}",
-        uuid::Uuid::new_v4()
-    ));
+    let dir = std::env::temp_dir().join(format!("harness-issue-images-test-{name}-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -41,14 +38,8 @@ fn a_push_makes_the_branch_then_a_later_one_keeps_the_images_already_there() {
     let image = source.join("shot.png");
     std::fs::write(&image, b"\x89PNG\r\n\x1a\n").unwrap();
 
-    assert_eq!(
-        push(&scratch("first"), &url, &[image.clone()], "1").unwrap(),
-        ["1-1.png"]
-    );
-    assert_eq!(
-        push(&scratch("second"), &url, &[image], "2").unwrap(),
-        ["2-1.png"]
-    );
+    assert_eq!(push(&scratch("first"), &url, &[image.clone()], "1").unwrap(), ["1-1.png"]);
+    assert_eq!(push(&scratch("second"), &url, &[image], "2").unwrap(), ["2-1.png"]);
     assert_eq!(files_on_branch(&remote), ["1-1.png", "2-1.png"]);
 }
 

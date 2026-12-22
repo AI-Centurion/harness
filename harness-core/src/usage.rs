@@ -38,17 +38,12 @@ const UNKNOWN_RESET: u64 = 5 * 60 * 60;
 const WEEK: u64 = 7 * 24 * 60 * 60;
 
 pub fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// The time now in unix milliseconds, as usage readings are timed.
 pub fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// The app's database, next to the usage folder `dir` in the app's data folder, opened from a hook outside the app.
@@ -60,25 +55,18 @@ fn open_db(dir: &Path) -> Option<Connection> {
 /// a DeepSeek account's session, which has no Claude limits to write.
 fn account() -> Option<String> {
     let deepseek = std::env::var(crate::accounts::KIND_VAR).is_ok_and(|k| k == "deepseek");
-    std::env::var("HARNESS_ACCOUNT")
-        .ok()
-        .filter(|a| is_account(a) && !deepseek)
+    std::env::var("HARNESS_ACCOUNT").ok().filter(|a| is_account(a) && !deepseek)
 }
 
 /// Whether `a` can be an account name the app gave.
 fn is_account(a: &str) -> bool {
-    !a.is_empty()
-        && a.len() <= 40
-        && a.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+    !a.is_empty() && a.len() <= 40 && a.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
 }
 
 /// Replaces `path` whole, so a reader never sees half a file.
 fn write(path: &Path, text: &str) {
     let tmp = path.with_extension("tmp");
-    let _ = std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))
-        .and_then(|_| std::fs::write(&tmp, text))
-        .and_then(|_| std::fs::rename(&tmp, path));
+    let _ = std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).and_then(|_| std::fs::write(&tmp, text)).and_then(|_| std::fs::rename(&tmp, path));
 }
 
 #[cfg(test)]

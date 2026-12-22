@@ -11,11 +11,7 @@ pub(super) static CACHE: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(
 /// to use, as git's config lists them (shared by a repository's working trees, equal in two clones of it).
 /// A folder without remotes is its own repository.
 pub(super) fn repo_key(cwd: &Path) -> String {
-    match run(
-        "git",
-        cwd,
-        &["config", "--get-regexp", r"^remote\..*\.(url|gh-resolved)$"],
-    ) {
+    match run("git", cwd, &["config", "--get-regexp", r"^remote\..*\.(url|gh-resolved)$"]) {
         Ok(out) => {
             let mut lines: Vec<String> = out.lines().map(str::to_lowercase).collect();
             lines.sort();
@@ -27,23 +23,13 @@ pub(super) fn repo_key(cwd: &Path) -> String {
 
 pub(super) fn slot(cwd: &Path, kind: &str) -> Slot {
     let key = format!("{kind} {}", repo_key(cwd));
-    CACHE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(key)
-        .or_default()
-        .clone()
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().clone()
 }
 
 /// `fetch`'s answer for the repository at `cwd`, or the last one if it is younger than `max_age`.
 /// Errors are kept too (a folder that is not on GitHub stays that way), except GitHub's hourly limit:
 /// while it lasts, `limit` answers and nothing is fetched.
-pub(super) fn cached(
-    cwd: &Path,
-    kind: &str,
-    max_age: Duration,
-    fetch: impl FnOnce() -> Result<Value, String>,
-) -> Result<Value, String> {
+pub(super) fn cached(cwd: &Path, kind: &str, max_age: Duration, fetch: impl FnOnce() -> Result<Value, String>) -> Result<Value, String> {
     limited()?;
     let slot = slot(cwd, kind);
     let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());

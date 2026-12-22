@@ -20,9 +20,5 @@ fn a_log_is_appended_to_until_it_is_full_and_then_set_aside() {
 fn the_time_is_written_as_a_date_a_time_and_an_offset() {
     let now = now();
     let parts: Vec<&str> = now.split(' ').collect();
-    assert_eq!(
-        parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
-        [10, 8, 5],
-        "{now}"
-    );
+    assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [10, 8, 5], "{now}");
 }
