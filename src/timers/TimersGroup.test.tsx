@@ -45,14 +45,21 @@ test("shows the error when the timers cannot be read", async () => {
   expect(screen.getByText("no database")).toBeTruthy();
 });
 
-test("a timer with unread runs needing attention shows their red count, and the folded group a red dot", async () => {
-  vi.mocked(invoke).mockImplementation((async () => [timer(1, "Check logs", { unread: 2 }), timer(2, "Quiet")]) as typeof invoke);
+test("a timer with unread runs has a red dot, and the heading, open or folded, counts such timers, not their runs", async () => {
+  let all = [timer(1, "Check logs", { unread: 5 }), timer(2, "Quiet"), timer(3, "Slow queries", { unread: 1 })];
+  vi.mocked(invoke).mockImplementation((async () => all) as typeof invoke);
   render(<TimersGroup project={project} open rowKey="row" view={null} onView={vi.fn()} />);
   await settle();
-  const badge = screen.getByRole("img", { name: "2 unread runs need attention" });
-  expect([badge.className, badge.textContent]).toEqual(["waiting", "2"]);
-  expect(screen.getByRole("button", { name: "Quiet" }).querySelector(".waiting")).toBeNull();
+  const row = (name: string) => screen.getByText(name).closest("button")!;
+  expect(row("Check logs").querySelector(".gutter > .dot")!.getAttribute("aria-label")).toBe("Unread runs");
+  expect(row("Quiet").querySelector(".dot")).toBeNull();
+  expect(screen.getByRole("img", { name: "2 timers with unread runs" }).textContent).toBe("2");
+  all = all.map((t) => (t.id === 1 ? { ...t, unread: 0 } : t));
+  timersChanged();
+  await settle();
+  expect(row("Check logs").querySelector(".dot")).toBeNull();
+  expect(screen.getByRole("img", { name: "1 timer with unread runs" }).textContent).toBe("1");
   await act(() => toggleCollapsed(`${project}/Timers`));
   const shut = screen.getByRole("button", { expanded: false });
-  expect([shut.getAttribute("aria-label"), !!shut.querySelector(".dot")]).toEqual(["Timers, 2 hidden, something here is waiting for you", true]);
+  expect([shut.getAttribute("aria-label"), shut.querySelector(".waiting")!.textContent]).toEqual(["Timers, 3 hidden, 1 timer with unread runs", "1"]);
 });

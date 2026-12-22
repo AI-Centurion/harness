@@ -47,7 +47,7 @@ test("shows the cron string in words, and the prompt as Markdown under a closed 
   expect(details.querySelector("ol li ul li code")?.textContent).toBe("500s");
 });
 
-test("lists every run folded to its answer's first line, with a red dot on one that needs attention", async () => {
+test("lists every run folded to its answer's first line, with a red dot on an unread one", async () => {
   pane();
   await settle();
   expect(runRow("disk is full").open).toBe(false);
@@ -57,22 +57,46 @@ test("lists every run folded to its answer's first line, with a red dot on one t
   expect(screen.getByText("Disk full")).toBeTruthy();
 });
 
-test("opening an unseen run that needs attention marks it seen once; opening another run does not", async () => {
-  backend({ see_timer_run: () => void (runs = runs.map((r) => (r.id === 2 ? { ...r, seen: true } : r))) });
+const click = async (text: string) => {
+  fireEvent.click(runRow(text).querySelector("summary")!);
+  await settle();
+};
+const marks = (text: string) => [...runRow(text).querySelectorAll("summary [role=img]")].map((e) => e.getAttribute("aria-label"));
+const markSeen = () => backend({ see_timer_run: ({ id }) => void (runs = runs.map((r) => (r.id === id ? { ...r, seen: true } : r))) });
+
+test("clicking an unread run clears its dot only, and leaves its triangle; opening the timer or a quiet run clears none", async () => {
+  runs = [{ ...runs[0], id: 3, answer: "one finding", findings: [{ ...runs[0].findings[0], id: 6, run: 3 }] }, ...runs];
+  markSeen();
   pane();
   await settle();
-  const open = async (text: string) => {
-    fireEvent.click(runRow(text).querySelector("summary")!);
-    await settle();
-  };
-  await open("no issues");
+  await click("no issues");
   expect(calls("see_timer_run")).toEqual([]);
-  await open("disk is full");
+  expect([marks("one finding"), marks("disk is full"), marks("no issues")]).toEqual([["Unread"], ["Unread", "Important error"], []]);
+  await click("disk is full");
   expect(calls("see_timer_run")).toEqual([{ id: 2 }]);
-  expect(runRow("disk is full").querySelector("summary .dot")).toBeTruthy();
-  await open("disk is full");
-  await open("disk is full");
+  expect([marks("one finding"), marks("disk is full")]).toEqual([["Unread"], ["Important error"]]);
+  await click("disk is full");
   expect(calls("see_timer_run")).toEqual([{ id: 2 }]);
+});
+
+test("a run opened before its findings arrive becomes unread, and clears when clicked again", async () => {
+  vi.useFakeTimers();
+  try {
+    runs = [{ ...runs[1], id: 3, answer: null }];
+    markSeen();
+    pane();
+    await settle();
+    await click("No answer yet.");
+    expect(calls("see_timer_run")).toEqual([]);
+    runs = [{ ...runs[0], findings: [{ id: 6, run: 3, text: "Slow", created: "", ticket: null }] }];
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(marks("No answer yet.")).toEqual(["Unread"]);
+    await click("No answer yet.");
+    expect(calls("see_timer_run")).toEqual([{ id: 3 }]);
+    expect(marks("No answer yet.")).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a run's link opens its conversation; a run without one has no link", async () => {
