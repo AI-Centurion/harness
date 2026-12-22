@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use harness_core::proxy::{capture_paths, PROMPT_CAPTURES};
+use harness_core::proxy::{capture_paths, is_first_prompt_body, PROMPT_CAPTURES};
 use serde_json::Value;
 use similar::{ChangeTag, TextDiff};
 
@@ -11,10 +11,14 @@ use similar::{ChangeTag, TextDiff};
 const CONTEXT_LINES: usize = 3;
 
 /// Markdown of session `session`'s first request before and after trimming, from the proxy's copies in `data`: a
-/// heading with both sizes, then a `diff` block. None when either copy is missing.
+/// heading with both sizes, then a `diff` block. None when either copy is missing, or when
+/// they are of a web search or page read, which older versions saved in its place.
 pub fn prompt_diff(data: &Path, session: &str) -> Option<String> {
     let (path_in, path_out) = capture_paths(&data.join(PROMPT_CAPTURES), session);
     let (body_in, body_out) = (std::fs::read(path_in).ok()?, std::fs::read(path_out).ok()?);
+    if !is_first_prompt_body(&body_in) {
+        return None;
+    }
     let (text_in, text_out) = (readable_text(&body_in), readable_text(&body_out));
     let mut out = format!(
         "## First request, before and after trimming\n\nBefore: {} bytes · After: {} bytes · Cut: {} bytes\n\n",

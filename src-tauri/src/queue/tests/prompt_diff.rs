@@ -4,9 +4,9 @@ use super::*;
 
 const BEFORE: &str = r#"{"system":[{"type":"text","text":"You are Claude.\n# Memory\nold notes\n# Tone\nBe brief."}],
 "messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"text","text":"reminder"}]}],
-"tools":[{"name":"Agent"},{"name":"Bash"}]}"#;
+"tools":[{"name":"Agent"},{"name":"Bash","input_schema":{}}]}"#;
 const AFTER: &str = r#"{"system":[{"type":"text","text":"You are Claude.\n# Tone\nBe brief."}],
-"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"tools":[{"name":"Bash"}]}"#;
+"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"tools":[{"name":"Bash","input_schema":{}}]}"#;
 
 #[test]
 fn readable_text_has_the_system_blocks_the_messages_and_the_tool_names() {
@@ -49,6 +49,10 @@ fn prompt_diff_reads_both_copies_and_gives_sizes_and_a_diff_block() {
     std::fs::write(captures.join("s2.in.json"), AFTER).unwrap();
     std::fs::write(captures.join("s2.out.json"), AFTER).unwrap();
     assert!(prompt_diff(&data, "s2").unwrap().ends_with("Trimming changed nothing in this request.\n"));
+    let web_search = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"web_search","type":"web_search_20250305"}]}"#;
+    std::fs::write(captures.join("s3.in.json"), web_search).unwrap();
+    std::fs::write(captures.join("s3.out.json"), web_search).unwrap();
+    assert_eq!(prompt_diff(&data, "s3"), None, "a web search is not the first prompt");
     std::fs::remove_dir_all(&data).unwrap();
 }
 
