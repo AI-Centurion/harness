@@ -125,6 +125,10 @@ test("guest has no sidebar, and the chat tabs are only the guest's chats", async
 
 // The + on the heading of the sidebar's Jira group.
 const jiraProjectButton = (page: Page) => page.locator("#nav").getByRole("button", { name: "Add a Jira project" });
+const openIssueFilters = async (page: Page) => {
+  await page.locator("#nav").getByRole("button", { name: /^Filter the issues of Mobile apps/ }).click();
+  return page.getByRole("dialog", { name: /^Filter the issues of Mobile apps/ });
+};
 const openJiraSettings = async (page: Page) => {
   await page.locator("#nav").getByRole("button", { name: "Settings" }).click();
   await page.getByRole("dialog").getByRole("tab", { name: "Jira" }).click();
@@ -148,7 +152,7 @@ test.describe("desktop", () => {
   test("busy-queue's Jira issues list in the sidebar, Show all adds the others with Load more, and one opens beside them", async ({ page }) => {
     await open(page, "busy-queue");
     const issues = page.locator("#nav .jira-issues");
-    await issues.getByRole("button", { name: "Show all" }).click();
+    await issues.getByRole("button", { name: "Show all" }).first().click();
     await expect(issues.getByRole("button", { name: "Load more of the other issues in Web" })).toHaveCount(1);
     await issues.getByRole("button", { name: "Show fewer" }).click();
     await issues.getByRole("button", { name: /^WEB-91/ }).click();
@@ -178,6 +182,18 @@ test.describe("desktop", () => {
     expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(1);
     expect(await clipped(page, ["dialog"])).toEqual([]);
     await expect(page).toHaveScreenshot("busy-queue-add-jira-project.png");
+  });
+
+  test("busy-queue's filtered Jira project shows its filters on one line and edits them", async ({ page }) => {
+    await open(page, "busy-queue");
+    await expect(page.locator("#nav").getByTitle(/^Epic: MOB-9 .* JQL: /)).toBeVisible();
+    const dialog = await openIssueFilters(page);
+    await dialog.getByLabel("JQL query").fill("(priority = High");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(dialog.getByLabel("JQL query")).toHaveValue("(priority = High");
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-jira-filters.png");
   });
 
   test("Settings connects Jira and shows who is connected", async ({ page }) => {
@@ -378,6 +394,16 @@ test.describe("phone", () => {
     await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-91/, level: 2 })).toBeInViewport();
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-jira-issue.png");
+  });
+
+  test("busy-queue's Jira filters fit", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator(".nav-open-button").click();
+    const dialog = await openIssueFilters(page);
+    await expect(dialog.getByLabel("Epic")).toHaveValue("MOB-9");
+    await withinWidth(page, dialog.getByRole("button"));
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-jira-filters.png");
   });
 
   test("Settings' Jira tab fits", async ({ page }) => {

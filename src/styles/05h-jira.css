@@ -30,10 +30,44 @@
   font-size: 0.8em;
 }
 
-/* Settings → Jira: one field per line, its label above it. */
+/* What a Jira project's issues are filtered by, under its name; the whole text is in its tooltip. */
+.issue-filters-text {
+  padding: 0 16px 4px 27px;
+  overflow: hidden;
+  font-size: 0.8em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Settings → Jira and a Jira project's filters: one field per line, its label above it. */
+.issue-filters > label,
 .jira-settings form > label {
   display: block;
   margin-top: 12px;
+}
+
+.issue-filters p {
+  margin: 0;
+}
+
+.issue-filters .error {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.issue-filters :is(select, textarea) {
+  display: block;
+  width: 100%;
+}
+
+.issue-filters textarea {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
 }
 
 .jira-settings button.primary {

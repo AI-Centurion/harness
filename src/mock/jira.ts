@@ -1,7 +1,10 @@
 // The Jira commands: busy-queue starts connected to acme.atlassian.net with the Jira project Web on Harness, which holds
-// more open issues than one page; the other scenarios start with Jira not connected. Connecting answers at once, and
+// more open issues than one page, and Mobile apps, whose issues are filtered; the other scenarios start with Jira not connected. Connecting answers at once, and
 // refuses the token "wrong". Triage drops an issue from the list, and a comment shows on its issue. One issue belongs to
-// the ticket dark-mode-toggle (scenarios.ts), so no list has it.
+// the ticket dark-mode-toggle (scenarios.ts), so no list has it. The mock does not apply a JQL query, but refuses one with
+// unbalanced parentheses or an ORDER BY.
+import type { Epic } from "../jira/EpicSelect";
+import { type FilteredJiraProject, type IssueFilters, NO_FILTERS } from "../jira/issueFilters";
 import type { JiraIssue, JiraProject } from "../jira/jira";
 import type { JiraAccount } from "../jira/jiraAccount";
 
@@ -14,7 +17,20 @@ export const JIRA_PROJECTS: JiraProject[] = [
   { code: "WEB", name: "Web" },
   { code: "OPS", name: "Operations" },
   { code: "MOB", name: "Mobile apps for customers and partners" },
+  { code: "PAY", name: "Payments" },
 ];
+const ADDED_AT_START: FilteredJiraProject[] = [
+  { ...JIRA_PROJECTS[0], filters: NO_FILTERS },
+  { ...JIRA_PROJECTS[2], filters: { epic_key: "MOB-9", epic_title: "Fewer steps to sign in", search_term: "", label: "release", jql: "priority >= Medium" } },
+];
+// The epics of each Jira project, with the keys of their issues.
+const EPICS: Record<string, (Epic & { issues: string[] })[]> = {
+  WEB: [
+    { key: "WEB-90", title: "A checkout that works on every phone", issues: ["WEB-91"] },
+    { key: "WEB-13", title: "Help pages people can find", issues: ["WEB-80", "WEB-79"] },
+  ],
+  MOB: [{ key: "MOB-9", title: "Fewer steps to sign in", issues: ["MOB-31", "MOB-30"] }],
+};
 export const DARK_MODE_ISSUE = `${BROWSE}/WEB-12`;
 
 type FullIssue = JiraIssue & Required<Pick<JiraIssue, "comments" | "text">>;
@@ -40,11 +56,24 @@ export const JIRA_ISSUES: FullIssue[] = [
   issue("WEB-88", "Show the delivery date in the order confirmation"),
   issue("WEB-12", "Offer a dark theme", { body: "Customers ask for a dark theme in their account settings.", status: "In Progress", type: "Story" }),
   ...Array.from({ length: 60 }, (_, i) => issue(`WEB-${80 - i}`, `Update the help page for release ${60 - i}`, { assignee: i % 2 ? "Bo Chen" : null })).filter((i) => i.key !== "WEB-12"),
+  issue("MOB-31", "Keep people signed in after an update", { labels: ["release"] }),
+  issue("MOB-30", "Sign in with a fingerprint", { assignee: "Bo Chen", labels: ["release"] }),
+  issue("MOB-24", "Show the app's version in its settings"),
 ];
+
+function checkJql(jql: string) {
+  if (jql.split("(").length !== jql.split(")").length) throw "Jira answered: Error in the JQL Query: Expecting ')' before the end of the query.";
+  if (/\border\s+by\b/i.test(jql)) throw "Take ORDER BY out of the JQL query: the newest issues are always listed first.";
+}
+
+function matches({ key, title, body, labels }: FullIssue, { epic_key, search_term, label }: IssueFilters) {
+  const inEpic = Object.values(EPICS).flat().some((epic) => epic.key === epic_key && epic.issues.includes(key));
+  return (!epic_key || inEpic) && `${title} ${body}`.toLowerCase().includes(search_term.toLowerCase()) && (!label || labels.includes(label));
+}
 
 export function jiraAnswers(connected: boolean) {
   let account = connected ? JIRA_ACCOUNT : null;
-  let added = connected ? [JIRA_PROJECTS[0]] : [];
+  let added = connected ? ADDED_AT_START : [];
   let issues = JIRA_ISSUES;
   const ticketed = new Set([DARK_MODE_ISSUE]);
   const find = (url: unknown) => issues.find((i) => i.url === url);
@@ -57,10 +86,18 @@ export function jiraAnswers(connected: boolean) {
     disconnect_jira: () => void (account = null),
     search_jira_projects: ({ search }: Args) => JIRA_PROJECTS.filter((p) => `${p.name} ${p.code}`.toLowerCase().includes((search as string).toLowerCase())),
     jira_projects: ({ project }: Args) => (project === "harness" ? added : []),
-    add_jira_project: ({ code, name }: Args) => void (added = [...added, { code: code as string, name: name as string }]),
+    jira_epics: ({ code }: Args) => (EPICS[code as string] ?? []).map(({ key, title }) => ({ key, title })),
+    add_jira_project: ({ code, name, filters }: Args) => {
+      checkJql((filters as IssueFilters).jql);
+      added = [...added, { code: code as string, name: name as string, filters: filters as IssueFilters }];
+    },
+    set_jira_project_filters: ({ code, filters }: Args) => {
+      checkJql((filters as IssueFilters).jql);
+      added = added.map((p) => (p.code === code ? { ...p, filters: filters as IssueFilters } : p));
+    },
     remove_jira_project: ({ code }: Args) => void (added = added.filter((p) => p.code !== code)),
-    jira_issues: ({ code, others, limit }: Args) => {
-      const found = issues.filter((i) => i.key.startsWith(`${code}-`) && !ticketed.has(i.url) && (i.assignee !== ME) === others);
+    jira_issues: ({ code, others, filters, limit }: Args) => {
+      const found = issues.filter((i) => i.key.startsWith(`${code}-`) && !ticketed.has(i.url) && (i.assignee !== ME) === others && matches(i, filters as IssueFilters));
       return { issues: found.slice(0, limit as number).map(({ key, title, url }) => ({ key, title, url })), more: found.length > (limit as number) };
     },
     saved_jira_issue: ({ url }: Args) => find(url) ?? null,
