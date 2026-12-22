@@ -7,6 +7,7 @@ mod awake;
 mod chat;
 mod commands;
 mod context_map;
+mod dev_window;
 mod dictation;
 mod files;
 mod guest;
@@ -86,7 +87,10 @@ fn main() {
     log_file::start();
     // First, while this is the only thread: it sets PATH, which other threads may be reading.
     shell_path::fix();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!dev_window::starts_minimized());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -339,7 +343,7 @@ fn main() {
             commands::queue::start_queue_item,
             commands::queue::set_queue_item
         ])
-        .build(tauri::generate_context!())
+        .build(dev_window::context(tauri::generate_context!()))
         .expect("error while running Harness")
         .run(|app, event| {
             // Detach every tmux client; the tmux sessions themselves keep running. Also on Restart to update and Restart.

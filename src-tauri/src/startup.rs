@@ -19,6 +19,7 @@ use crate::*;
 /// failed start is shown in a dialog instead, and the app quits when the dialog is closed.
 pub(crate) fn run(app: &mut App) -> Result<(), Box<dyn Error>> {
     eprintln!("Harness {}", app.package_info().version);
+    dev_window::minimize(app);
     if let Err(e) = start(app) {
         report(app.handle(), &e.to_string());
     }
