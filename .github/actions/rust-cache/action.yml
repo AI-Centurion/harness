@@ -1,5 +1,10 @@
 name: Rust cache
-description: Restores the Rust dependencies compiled for the tests. Runs after checkout.
+description: Restores the Rust dependencies compiled for the tests or for clippy. Runs after checkout.
+
+inputs:
+  name:
+    description: What the cache's key starts with. Clippy has a cache of its own, as it compiles the dependencies another way.
+    default: rust-dependencies
 
 outputs:
   key:
@@ -16,8 +21,9 @@ runs:
       id: rust
       shell: bash
       run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-    # Every run reads this cache, only main saves it (check.yml, after its tests). main never starts from an older
-    # one: it would save that one's outdated dependencies again, and the cache would grow with each Cargo.lock.
+    # Every run reads this cache, only main saves it (check.yml after its tests, cargo-clippy.yml after clippy). main
+    # never starts from an older one: it would save that one's outdated dependencies again, and the cache would grow
+    # with each Cargo.lock.
     - name: Restore the compiled dependencies
       id: cache
       uses: actions/cache/restore@v6
@@ -26,5 +32,5 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: rust-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
-        restore-keys: ${{ github.ref != 'refs/heads/main' && format('rust-dependencies-{0}-{1}-{2}-', runner.os, runner.arch, steps.rust.outputs.version) || '' }}
+        key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-{1}-{2}-{3}-', inputs.name, runner.os, runner.arch, steps.rust.outputs.version) || '' }}

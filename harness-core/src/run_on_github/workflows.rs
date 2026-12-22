@@ -70,6 +70,7 @@ mod tests {
         assert_eq!(accepted("cargo test --workspace"), full_run);
         assert_eq!(accepted("  cargo  test --workspace 2>&1"), full_run);
         assert_eq!(accepted("npm test"), Some(("npm test".to_string(), "npm-test.yml".to_string())));
+        assert_eq!(accepted("cargo clippy --workspace --all-targets"), Some(("cargo clippy --workspace --all-targets".to_string(), "cargo-clippy.yml".to_string())));
         assert_eq!(accepted("cargo test one_test"), None);
         assert_eq!(accepting_workflow(&root.join("harness-core"), "cargo test"), None);
     }
