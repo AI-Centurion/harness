@@ -527,6 +527,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
         started_at TEXT NOT NULL, conclusion TEXT, finished_at TEXT, errors TEXT, reported_at TEXT);",
     // What a run on GitHub left for its agent, such as a coverage table (run_on_github/result.rs).
     "ALTER TABLE github_runs ADD COLUMN message TEXT;",
+    // The sizes recorded so far are mostly of web searches and page reads, not of agents' first prompts
+    // (proxy/first_prompt.rs), and do not say which.
+    "DELETE FROM prompt_sizes;",
     // The Jira projects listed in each Harness project's sidebar (db/jira_projects.rs); `code` is Jira's project key.
     "CREATE TABLE jira_projects (project_id TEXT NOT NULL, site TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL,
         added_at TEXT NOT NULL, PRIMARY KEY (project_id, site, code));",
