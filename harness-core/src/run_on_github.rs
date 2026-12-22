@@ -20,9 +20,9 @@ use crate::{cli, git};
 use start::{start_run, PushedCommit, StartFailure, WorkflowInputs};
 use workflows::AcceptedCommand;
 
-/// `harness-command run-on-github [--pull-request <number>] "<command>" ...`: starts the commands GitHub workflows accept and says which of the
-/// others to run on this Mac. Returns without waiting for a run. An error when nothing was started and something
-/// should have been, for no command, and for one that is more than one.
+/// `harness-command run-on-github [--pull-request <number>] "<command>" ...`: starts the commands GitHub workflows
+/// accept and says which of the others to run on this Mac. Returns without waiting for a run. An error when nothing was
+/// started and something should have been, for no command, and for one that is more than one.
 pub fn run_on_github(args: &[String]) -> Result<String, String> {
     let (pull_request, commands) = take_pull_request(args)?;
     let folder = std::env::current_dir().map_err(|e| e.to_string())?;
