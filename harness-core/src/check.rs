@@ -50,11 +50,12 @@ pub fn run_cli(args: &[String]) -> i32 {
     };
     let path = child_path();
     let mut plan = plan(&text, &sides, dir);
+    // Only an agent is sent GitHub's results; anyone else's check runs every step here.
+    let on_github = if crate::cli::calling_item().is_ok() { take_steps_for_github(&mut plan.steps, dir) } else { vec![] };
+    // After GitHub's steps are taken out, as a narrowed command is none a workflow accepts.
     if all_flags.is_empty() {
         affected::narrow(&mut plan.steps, dir);
     }
-    // Only an agent is sent GitHub's results; anyone else's check runs every step here.
-    let on_github = if crate::cli::calling_item().is_ok() { take_steps_for_github(&mut plan.steps, dir) } else { vec![] };
     let asked = Instant::now();
     let Some(_turn) = take_turn() else {
         eprintln!("Nothing was checked: another check on this Mac is still running. Run this command again.");

@@ -88,12 +88,12 @@ fn the_plan_builds_dist_and_adds_clippy_only_for_the_rust_side_and_installs_only
 #[test]
 fn only_the_steps_a_github_workflow_accepts_are_left_to_github() {
     let commands = |steps: &[Step]| steps.iter().map(|s| s.command.clone()).collect::<Vec<_>>();
-    let mut steps = vec![Step::new("rust", "cargo test --workspace"), Step::new("clippy", CLIPPY)];
+    let mut steps = vec![Step::new("typecheck", "npm test"), Step::new("rust", "cargo test --workspace"), Step::new("clippy", CLIPPY)];
     let dir = temp_dir("no-workflows");
     assert!(take_steps_for_github(&mut steps, &dir).is_empty());
-    assert_eq!(steps.len(), 2);
+    assert_eq!(steps.len(), 3);
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    assert_eq!(take_steps_for_github(&mut steps, root), ["cargo test --workspace"]);
+    assert_eq!(take_steps_for_github(&mut steps, root), ["npm test", "cargo test --workspace"]);
     assert_eq!(commands(&steps), [CLIPPY]);
     std::fs::remove_dir_all(&dir).unwrap();
 }

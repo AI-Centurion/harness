@@ -1,0 +1,51 @@
+name: Linux packages
+description: Installs the Linux packages Tauri and the tmux tests need, from a cache of the files they install. Runs after checkout.
+
+runs:
+  using: composite
+  steps:
+    # Installing takes about 30 s and downloading only 2 s of it, so the cache holds the installed files, not the .deb
+    # files. They fit only the runner image they were installed on, so its version is in the key. Every run reads the
+    # cache, only main saves it.
+    - name: Name the cache
+      id: packages
+      shell: bash
+      run: |
+        packages="libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux"
+        echo "names=$packages" >> "$GITHUB_OUTPUT"
+        echo "key=linux-packages-${{ runner.arch }}-$ImageOS-$ImageVersion-$(echo "$packages" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Restore the installed files
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/linux-packages.tar
+        key: ${{ steps.packages.outputs.key }}
+    - name: Unpack the installed files
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: sudo tar -xf ~/linux-packages.tar -C /
+    - name: Install the packages
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # Skip the man-db index rebuild that dpkg triggers after every install.
+        echo 'set man-db/auto-update false' | sudo debconf-communicate
+        sudo dpkg-reconfigure man-db
+        sudo apt-get update
+        touch ~/before-install
+        sudo apt-get install -y --no-install-recommends ${{ steps.packages.outputs.names }}
+    # Every file the install changed: the packages' own, what their install scripts made (such as the library index
+    # /etc/ld.so.cache), and dpkg's record of them.
+    - name: Collect the installed files
+      if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo find /usr /etc /var/lib/dpkg -xdev -cnewer ~/before-install \( -type f -o -type l \) -print0 |
+          sudo tar -cf ~/linux-packages.tar --null --files-from=-
+        sudo chown "$USER" ~/linux-packages.tar
+    - name: Save the installed files
+      if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/linux-packages.tar
+        key: ${{ steps.packages.outputs.key }}
