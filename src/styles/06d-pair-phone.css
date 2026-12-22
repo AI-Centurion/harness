@@ -46,15 +46,6 @@
   flex: none;
 }
 
-/* "Full access" and "Read access" each stay on one line; the pair of them wraps instead. */
-.pair-access {
-  flex-wrap: wrap;
-}
-
-.pair-access label {
-  white-space: nowrap;
-}
-
 .settings-move {
   display: flex;
   gap: 8px;
