@@ -3,7 +3,7 @@
 // can be tried.
 import type { Chat, ChatInfo, ChatList, ChatMessage, OpenVote, VoteResult } from "../chat";
 import type { Device, Invite, Whoami } from "../sharing";
-import { phoneAnswers } from "./phone";
+import { phoneAnswers, RELAY } from "./phone";
 
 // A chat as the mock keeps it: what list_chats gives, its messages, the logins invited to it, and its open votes.
 export type MockChat = { info: ChatInfo; messages: ChatMessage[]; invited: string[]; votes: OpenVote[] };
@@ -115,7 +115,7 @@ export function sharedAnswers(s: Shared): Record<string, (a: Args) => unknown> {
     whoami: () => s.me,
     ...phoneAnswers(s),
     invites: (a) => s.people.filter((p) => find(a).invited.includes(p.login)),
-    create_invite_link: (a) => `https://relay.ai-centurion.io/m/mock-room/#invite=${find(a).info.id}.mock-code.mock-key`,
+    create_invite_link: (a) => `${RELAY}/m/mock-room/#invite=${find(a).info.id}.mock-code.mock-key`,
     remove_invite: (a) => {
       const chat = find(a);
       chat.invited = chat.invited.filter((l) => l !== a.login);

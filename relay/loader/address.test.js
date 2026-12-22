@@ -4,7 +4,7 @@ import { deviceName, link, pasted, room } from "./address.js";
 const ROOM = "A".repeat(43);
 const OTHER = "B".repeat(43);
 const KEY = "C".repeat(43);
-const ORIGIN = "https://relay.ai-centurion.io";
+const ORIGIN = "https://harness-relay.x.workers.dev";
 
 test("the room is the 43 characters in /m/<room>/, and nothing else is one", () => {
   expect(room(`/m/${ROOM}/`)).toBe(ROOM);

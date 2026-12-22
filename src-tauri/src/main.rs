@@ -204,7 +204,6 @@ fn main() {
             commands::settings::set_remote_access,
             commands::settings::set_up_own_relay,
             commands::settings::cancel_own_relay_sign_in,
-            commands::settings::use_shared_relay,
             commands::settings::push_status,
             commands::settings::push_subscribe,
             commands::settings::push_unsubscribe,

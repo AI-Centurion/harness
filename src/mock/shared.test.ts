@@ -30,7 +30,7 @@ test("invites are per chat, and taking one back leaves the other chats alone", (
   answer.remove_invite({ chat: 1, login: "priya@adeptmind.ai" });
   expect(invited(1)).toEqual(["Daniel"]);
   expect(invited(2)).toEqual(["Daniel", "Priya", "Sam"]);
-  expect(answer.create_invite_link({ chat: 3 })).toMatch(/^https:\/\/relay\.ai-centurion\.io\/m\/.+#invite=3\./);
+  expect(answer.create_invite_link({ chat: 3 })).toMatch(/^https:\/\/harness-relay\.harness-1a2b3c4d\.workers\.dev\/m\/.+#invite=3\./);
   expect(() => answer.invites({ chat: 9 })).toThrow("No chat 9: it ended, or was never started.");
 });
 
@@ -134,16 +134,10 @@ test("a vote started in a chat asks for ballots and posts its result in that cha
 test("phone access and the relay link are on while sharing is on, and off while it is off", () => {
   const s = makeShared(OWNER_ME);
   const answer = sharedAnswers(s);
-  expect(answer.remote_access({})).toMatchObject({ on: true, sharing: true, relay: { state: "connected", error: null, retryIn: null }, relayOrigin: "https://relay.ai-centurion.io" });
+  expect(answer.remote_access({})).toMatchObject({ on: true, sharing: true, relay: { state: "connected", error: null, retryIn: null }, relayOrigin: "https://harness-relay.harness-1a2b3c4d.workers.dev" });
   expect(answer.pairing_link({ access: "read" })).toContain("#pair=");
   s.sharing = false;
   expect(answer.remote_access({})).toMatchObject({ on: false, relay: { state: "off" } });
-});
-
-test("setting up an own relay moves the room to it until the shared relay is chosen again", () => {
-  const answer = sharedAnswers(makeShared(OWNER_ME));
-  expect(answer.set_up_own_relay({})).toMatchObject({ relayOrigin: "https://harness-relay.harness-1a2b3c4d.workers.dev", ownRelay: { account: "Will's Account" } });
-  expect(answer.use_shared_relay({})).toMatchObject({ relayOrigin: "https://relay.ai-centurion.io", ownRelay: { account: null } });
 });
 
 test("the phones getting notifications are listed until removed", () => {

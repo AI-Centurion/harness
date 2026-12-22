@@ -7,7 +7,7 @@ import { backend, button, calls, dialog, fail, handlers, stubDialogs } from "../
 
 stubDialogs();
 const QUEUE_JUMP = CHATS[0].info;
-const LINK = "https://relay.ai-centurion.io/m/room/#invite=1.code.key";
+const LINK = "https://harness-relay.x.workers.dev/m/room/#invite=1.code.key";
 
 // Daniel and Priya are invited to Queue jump.
 function inviteDialog(people = PEOPLE.slice(0, 2)) {
