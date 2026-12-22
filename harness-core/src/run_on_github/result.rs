@@ -1,0 +1,135 @@
+//! Reading how a run on GitHub ended, and the message that tells the agent.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::check::error_lines;
+use crate::db::{GithubRun, GithubRunResult};
+use crate::pr::report::failing_lines;
+use crate::{cli, git, prompts};
+
+/// The conclusion saved for a run whose end Harness never learned.
+const UNKNOWN: &str = "unknown";
+
+const RESULTS: &str = prompts::text(include_str!("../../../prompts/messages/github-results.md"));
+
+/// How `run` ended, read from GitHub in `folder`; None while it goes on or GitHub does not answer. A run that was
+/// deleted, or that started too long ago (`overdue`), ends as `UNKNOWN`.
+pub fn read_result(folder: &Path, run: &GithubRun) -> Option<GithubRunResult> {
+    read_result_with(run, &|args| git::run("gh", folder, args))
+}
+
+/// `read_result`, running `gh` with the arguments `gh` is given.
+fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, String>) -> Option<GithubRunResult> {
+    let id = run.started.run_id.to_string();
+    let view = ["run", "view", &id, "--repo", &run.repository];
+    let answer = gh(&[&view[..], &["--json", "status,conclusion,updatedAt"]].concat());
+    let deleted = answer.as_ref().is_err_and(|e| e.contains("HTTP 404"));
+    let finished = answer.ok().and_then(|a| serde_json::from_str::<Value>(&a).ok()).filter(|a| a["status"] == "completed");
+    let Some(finished) = finished else {
+        return (deleted || run.overdue).then(|| GithubRunResult { conclusion: UNKNOWN.into(), finished_at: None, errors: None });
+    };
+    let conclusion = finished["conclusion"].as_str().unwrap_or(UNKNOWN).to_string();
+    let errors = (conclusion != "success").then(|| match gh(&[&view[..], &["--log-failed"]].concat()) {
+        Ok(log) => error_lines(&failing_lines(&log, usize::MAX)),
+        Err(e) => format!("The log could not be read: {e}"),
+    });
+    Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors })
+}
+
+/// The message with the results of `runs`, all of one request, cut to the longest text an agent is sent.
+pub fn results_message(runs: &[GithubRun]) -> String {
+    let Some(first) = runs.first() else { return String::new() };
+    let summary: Vec<String> = runs.iter().map(summary_line).collect();
+    let errors = runs.iter().filter_map(|r| Some((r, r.result.as_ref()?.errors.as_deref()?.trim()))).filter(|(_, e)| !e.is_empty());
+    let errors: String = errors.map(|(r, e)| format!("\n\n--- {} ---\n{e}", r.started.command)).collect();
+    let commit = first.commit.get(..8).unwrap_or(&first.commit);
+    let results = format!("{}{errors}", summary.join("\n"));
+    let message = prompts::fill(RESULTS, &[("branch", &first.branch), ("commit", commit), ("results", &results)]);
+    message.chars().take(cli::MAX_TEXT).collect()
+}
+
+/// `` - `cargo test` passed in 2m 35s: <url> ``
+fn summary_line(run: &GithubRun) -> String {
+    let conclusion = run.result.as_ref().map_or(UNKNOWN, |r| r.conclusion.as_str());
+    let outcome = match conclusion {
+        "success" => "passed",
+        "failure" => "failed",
+        "cancelled" => "was cancelled",
+        "timed_out" => "ran out of time",
+        UNKNOWN => "has no result: GitHub no longer says how it ended",
+        other => other,
+    };
+    let time = run.seconds.map(|s| s.round() as i64).map(|s| format!(" in {}m {}s", s / 60, s % 60)).unwrap_or_default();
+    format!("- `{}` {outcome}{time}: {}", run.started.command, run.started.url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::StartedGithubRun;
+
+    fn run(overdue: bool) -> GithubRun {
+        GithubRun {
+            started: StartedGithubRun { run_id: 7, command: "cargo test".into(), url: "https://github.com/a/b/actions/runs/7".into() },
+            request_id: 7,
+            item_id: 1,
+            repository: "a/b".into(),
+            branch: "fix".into(),
+            commit: "0123456789abcdef".into(),
+            overdue,
+            result: None,
+            seconds: None,
+        }
+    }
+
+    fn result(conclusion: &str, errors: Option<&str>) -> GithubRunResult {
+        GithubRunResult { conclusion: conclusion.into(), finished_at: None, errors: errors.map(String::from) }
+    }
+
+    #[test]
+    fn a_passed_run_ends_without_its_log_being_read() {
+        let gh = |args: &[&str]| {
+            assert_eq!(args[..5], ["run", "view", "7", "--repo", "a/b"]);
+            assert!(!args.contains(&"--log-failed"));
+            Ok(r#"{"status":"completed","conclusion":"success","updatedAt":"2026-12-22T05:00:00Z"}"#.to_string())
+        };
+        let passed = GithubRunResult { finished_at: Some("2026-12-22T05:00:00Z".into()), ..result("success", None) };
+        assert_eq!(read_result_with(&run(false), &gh), Some(passed));
+    }
+
+    #[test]
+    fn a_failed_run_ends_with_its_error_lines_or_why_there_are_none() {
+        let with_log = |log: Result<String, String>| {
+            let gh = |args: &[&str]| if args.contains(&"--log-failed") { log.clone() } else { Ok(r#"{"status":"completed","conclusion":"failure"}"#.into()) };
+            read_result_with(&run(false), &gh)
+        };
+        let log = "run\tcargo\t2026-12-22T05:00:00.0000000Z test a ... ok\nrun\tcargo\t2026-12-22T05:00:00.0000000Z test b ... FAILED\n";
+        assert_eq!(with_log(Ok(log.into())), Some(result("failure", Some("test b ... FAILED"))));
+        assert_eq!(with_log(Err("gone".into())), Some(result("failure", Some("The log could not be read: gone"))));
+    }
+
+    #[test]
+    fn a_run_that_goes_on_or_cannot_be_read_has_no_result_until_it_is_overdue_or_deleted() {
+        let running = |_: &[&str]| Ok(r#"{"status":"in_progress","conclusion":""}"#.to_string());
+        let offline = |_: &[&str]| Err("error connecting to api.github.com".to_string());
+        let deleted = |_: &[&str]| Err("failed to get run: HTTP 404: Not Found".to_string());
+        assert_eq!(read_result_with(&run(false), &running), None);
+        assert_eq!(read_result_with(&run(false), &offline), None);
+        assert_eq!(read_result_with(&run(true), &offline), Some(result(UNKNOWN, None)));
+        assert_eq!(read_result_with(&run(false), &deleted), Some(result(UNKNOWN, None)));
+    }
+
+    #[test]
+    fn one_message_gives_every_result_with_the_commit_and_the_error_lines() {
+        let passed = GithubRun { result: Some(result("success", None)), seconds: Some(155.2), ..run(false) };
+        let failed = GithubRun { result: Some(result("failure", Some("test b ... FAILED"))), ..run(false) };
+        let message = results_message(&[passed, failed]);
+        assert!(message.contains("commit 01234567 of branch fix"), "{message}");
+        assert!(message.contains("- `cargo test` passed in 2m 35s: https://github.com/a/b/actions/runs/7\n- `cargo test` failed: "), "{message}");
+        assert!(message.contains("--- cargo test ---\ntest b ... FAILED"), "{message}");
+        let long = GithubRun { result: Some(result("failure", Some(&"x".repeat(cli::MAX_TEXT)))), ..run(false) };
+        assert_eq!(results_message(&[long]).chars().count(), cli::MAX_TEXT);
+    }
+}

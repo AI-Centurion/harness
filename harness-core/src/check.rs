@@ -18,6 +18,7 @@ pub use run::{run_parallel, run_step, Outcome};
 pub use step_record::StepRecords;
 pub use workflow::{steps_from_workflow, Side, Step, NPM_CI};
 
+use crate::run_on_github::accepting_workflow;
 use crate::search_path;
 
 /// The workflow whose steps `check` runs, from the working tree's root.
@@ -52,6 +53,8 @@ pub fn run_cli(args: &[String]) -> i32 {
     if all_flags.is_empty() {
         affected::narrow(&mut plan.steps, dir);
     }
+    // Only an agent is sent GitHub's results; anyone else's check runs every step here.
+    let on_github = if crate::cli::calling_item().is_ok() { take_steps_for_github(&mut plan.steps, dir) } else { vec![] };
     let asked = Instant::now();
     let Some(_turn) = take_turn() else {
         eprintln!("Nothing was checked: another check on this Mac is still running. Run this command again.");
@@ -65,6 +68,9 @@ pub fn run_cli(args: &[String]) -> i32 {
     }
     let mut failed = false;
     run_parallel(&plan.steps, &path, &records, |outcome| failed |= !report(outcome));
+    for command in on_github {
+        println!("– {command} not run: GitHub runs it. Commit, push, then: harness-command run-on-github \"{command}\"");
+    }
     i32::from(failed)
 }
 
@@ -105,6 +111,13 @@ pub fn plan(text: &str, sides: &[Side], dir: &Path) -> Plan {
         steps.push(Step::new("clippy", CLIPPY));
     }
     Plan { setup, steps }
+}
+
+/// Takes out of `steps` those a GitHub workflow in `dir` accepts (run_on_github.rs), and gives their commands.
+fn take_steps_for_github(steps: &mut Vec<Step>, dir: &Path) -> Vec<String> {
+    let (on_github, here): (Vec<Step>, Vec<Step>) = std::mem::take(steps).into_iter().partition(|s| accepting_workflow(dir, &s.command).is_some());
+    *steps = here;
+    on_github.into_iter().map(|s| s.command).collect()
 }
 
 /// The sides `args` name: `--rust`, `--ui`, or both when there is no flag. None for any other argument.

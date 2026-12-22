@@ -361,6 +361,14 @@ pub(crate) fn caller_pane() -> Option<String> {
     std::env::var("HARNESS_PANE").or_else(|_| std::env::var("TMUX_PANE")).ok().filter(|p| !p.is_empty())
 }
 
+/// The app's database, and the queue worker or conversation this command runs in.
+pub(crate) fn calling_item() -> Result<(Connection, i64), String> {
+    let pane = caller_pane().ok_or("not run by a Harness worker or conversation, so nobody would get the results")?;
+    let conn = app_db()?;
+    let item = db::pane_item(&conn, &pane)?.ok_or("this pane is not a Harness worker or conversation, so nobody would get the results")?;
+    Ok((conn, item))
+}
+
 /// The conversation in this tmux pane (`caller_pane`): its project, model and first line.
 fn conversation(conn: &Connection) -> Result<(String, Option<String>, String), String> {
     let pane = caller_pane().ok_or("Not run by Harness: only a Harness conversation can add a queue item.")?;

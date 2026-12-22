@@ -146,13 +146,13 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     HarnessCommand {
         name: "check",
         usage: "check [--rust | --ui] [--all]",
-        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again.",
+        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. For an agent, a step that a GitHub workflow accepts is not run here; the check names it and how to start it there. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again.",
         run: check::run_cli,
     },
     HarnessCommand {
         name: "run-on-github",
         usage: "run-on-github \"<command>\" [\"<command>\" ...]",
-        about: "Ask, before running tests, a build or screenshots, whether a GitHub workflow accepts each <command>, so that it need not run on this Mac. Answers at once and names the commands to run here. Give one command per argument, not a chain (`a && b`), from the folder it runs in.",
+        about: "Run tests, a build or screenshots on GitHub instead of on this Mac: starts each <command> a GitHub workflow accepts, on the branch's pushed commit, so commit and push first. Returns at once and names the commands to run here. Harness sends you one message with the results when all it started have finished, so go on or end your turn. Give one command per argument, not a chain (`a && b`), from the folder it runs in.",
         run: |a| print(run_on_github::run_on_github(a)),
     },
     HarnessCommand {

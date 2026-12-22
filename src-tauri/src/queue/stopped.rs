@@ -10,7 +10,7 @@ pub(super) fn json_asking(transcript_asking: bool, transcript_asked: bool, pendi
 }
 
 /// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)
-/// before it wrote its report, and it is neither `asking` nor `working` (waiting on its own background task). A failed
+/// before it wrote its report, and it is neither `asking` nor `working` (or waiting on its own background task or on GitHub). A failed
 /// command does not end a turn, so only the end of the whole turn counts.
 pub(super) fn has_stopped(working: bool, asking: bool, reported: bool, turn_ended: impl FnOnce() -> bool) -> bool {
     !working && !asking && !reported && turn_ended()
