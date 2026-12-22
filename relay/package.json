@@ -4,8 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "rm -rf dist && node assets.js dist",
-    "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && wrangler deploy"
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
