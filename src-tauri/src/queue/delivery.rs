@@ -19,13 +19,11 @@ pub(super) fn runs_agent(item: &QueueItem) -> bool {
 }
 
 /// What to do with a message for item `item` (None when the item is gone), given the panes and agents that run
-/// (`live`), whether the queue leaves the item alone for now (`settling`: `left_alone`), and whether Harness wrote the
-/// message (`harness`): only those go to a queue worker; any other goes to a conversation alone. A `harness message` is
-/// flagged as Harness's, but main.rs `message_cli` leaves it only for a conversation. An
-/// agent that died is not live until `restart_agents`, which runs first in every `step`, has resumed it; the message
-/// waits until then. A worker with no pane has ended; a conversation with none is starting.
-pub(super) fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, settling: bool, harness: bool) -> Delivery<'a> {
-    let Some(item) = item.filter(|i| runs_agent(i) && (harness || i.state == "talking")) else { return Delivery::Drop };
+/// (`live`) and whether the queue leaves the item alone for now (`settling`: `left_alone`). An agent that died is not
+/// live until `restart_agents`, which runs first in every `step`, has resumed it; the message waits until then. A worker
+/// with no pane has ended; a conversation with none is starting.
+pub(super) fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, settling: bool) -> Delivery<'a> {
+    let Some(item) = item.filter(|i| runs_agent(i)) else { return Delivery::Drop };
     match item.worker_pane.as_deref() {
         Some(pane) if live.contains(pane) && !settling => Delivery::Post(pane),
         None if item.state != "talking" => Delivery::Drop,
@@ -34,20 +32,21 @@ pub(super) fn delivery<'a>(item: Option<&'a QueueItem>, live: &HashSet<String>, 
 }
 
 /// Posts each message left for an item's agent into it: one Harness wrote (`announce_commands`, or a `harness message`
-/// left for a conversation by main.rs) after Harness's horse, so the log shows it as Harness's; any other as the user's
-/// own message, the way the app sends one typed in it. A message that cannot be posted yet, or whose posting failed, stays for the
-/// next step; one for an agent that has ended is dropped.
+/// left for a conversation by main.rs) after Harness's horse, so the log shows it as Harness's; any other, such as one a
+/// switch kept (`keep_unread_messages`), as the user's own message, the way the app sends one typed in it. A
+/// message that cannot be posted yet, or whose posting failed, stays for the next step; one for an agent that has ended
+/// is dropped.
 pub(super) fn deliver_messages(app: &AppHandle, live: &HashSet<String>) -> Result<(), String> {
     let db = app.state::<Db>();
     for message in with_db(&db, db::pending_messages)? {
         // A message for a nested ticket goes to its bundle's worker while that runs.
         let item = with_db(&db, |c| db::queue_item(c, message.item_id).map(|i| agent_of(c, i))).ok();
         let settling = item.as_ref().is_some_and(|i| left_alone(app, i));
-        match delivery(item.as_ref(), live, settling, message.harness) {
+        match delivery(item.as_ref(), live, settling) {
             Delivery::Wait => continue,
             Delivery::Post(pane) => {
-                let send = if message.harness { tmux::send_auto } else { tmux::send };
-                if let Err(e) = send(pane, &[], &message.text) {
+                let sent = if message.harness { tmux::send_auto(pane, &[], &message.text) } else { crate::commands::terminals::send_message(app, pane, &message.text) };
+                if let Err(e) = sent {
                     eprintln!("queue: item {}: could not post the message left for it: {e}", message.item_id);
                     continue;
                 }

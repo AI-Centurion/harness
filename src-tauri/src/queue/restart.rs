@@ -10,7 +10,7 @@ pub(super) static RESTARTED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::
 pub(super) const RESTART_AGAIN: Duration = Duration::from_secs(60);
 
 /// Told to an agent started again mid-turn because it outlived the login session it ran in.
-const LOGIN_ENDED: &str = "Your last turn was cut off: the Mac's login session ended while you ran, which left you unable to look up web addresses, start browsers or reach other system services. Harness has started you again in the new session. Check what you had done and whether any command failed for that reason, then go on.";
+pub(super) const LOGIN_ENDED: &str = "Your last turn was cut off: the Mac's login session ended while you ran, which left you unable to look up web addresses, start browsers or reach other system services. Harness has started you again in the new session. Check what you had done and whether any command failed for that reason, then go on.";
 
 /// Starts again each worker and conversation whose agent without a terminal has died (a Mac sleep, a crash, a quit)
 /// or is stranded in a login session that has ended (`agent::stranded`), resuming its session on the account it ran on;

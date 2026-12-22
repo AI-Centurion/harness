@@ -24,6 +24,7 @@ mod input;
 mod outbox;
 mod tail;
 mod requests;
+mod sent_messages;
 mod session;
 pub use start::*;
 pub use process::*;
@@ -31,6 +32,7 @@ pub use input::*;
 pub use outbox::*;
 pub use tail::*;
 pub use requests::*;
+pub use sent_messages::*;
 pub use session::{login_age, stranded};
 
 pub const PREFIX: &str = "json:";

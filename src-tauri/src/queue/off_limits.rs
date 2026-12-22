@@ -69,7 +69,7 @@ pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem
     let go_on = item.state == "working" && !report_path(app, item.id)?.exists();
     let json = crate::agent::is_json(pane);
     if go_on && !json {
-        command += &format!(" {}", tmux::shell_quote(CONTINUE));
+        command = add_first_message(&command, CONTINUE);
     }
     save_launch(&data_dir(app)?, item.id, &command)?;
     if !json {
