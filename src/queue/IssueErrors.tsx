@@ -6,7 +6,7 @@ import { openLink } from "../util/links";
 // A completed ticket whose issue could not be marked done (db/issue_links.rs `IssueError`).
 type IssueError = { id: number; url: string; error: string };
 
-const tracker = (url: string) => (url.startsWith("https://github.com/") ? "GitHub" : "Jira");
+const failure = (url: string) => (url.startsWith("https://github.com/") ? "GitHub issue was not closed" : "Jira issue was not marked done");
 
 // The project's completed tickets whose GitHub or Jira issue is still open because closing it failed, each until dismissed.
 export function IssueErrors({ project }: { project: string }) {
@@ -31,7 +31,7 @@ export function IssueErrors({ project }: { project: string }) {
   return errors.map(({ id, url, error }) => (
     <div key={id} className="queue-issue-error" role="alert">
       <p className="error">
-        T{id} is complete, but its {tracker(url)} issue was not marked done: {error}
+        T{id} is complete, but its {failure(url)}: {error}
       </p>
       <button onClick={() => openLink(url, true)}>Open issue</button>
       {!readOnly && <button onClick={() => dismiss(id)}>Dismiss</button>}

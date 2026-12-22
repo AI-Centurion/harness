@@ -123,7 +123,7 @@ test("guest has no sidebar, and the chat tabs are only the guest's chats", async
   await expect(page.locator("#chat").getByRole("tab")).toHaveText(["Queue jump", "Billing launch"]);
 });
 
-// The sidebar's Jira group, its heading's + button being the way to it.
+// The + on the heading of the sidebar's Jira group.
 const jiraProjectButton = (page: Page) => page.locator("#nav").getByRole("button", { name: "Add a Jira project" });
 const openJiraSettings = async (page: Page) => {
   await page.locator("#nav").getByRole("button", { name: "Settings" }).click();
@@ -187,7 +187,7 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("empty-jira-settings.png");
     await dialog.getByLabel("Site address").fill("acme.atlassian.net");
     await dialog.getByLabel("Email you sign in to Jira with").fill("sam@acme.example");
-    await dialog.getByLabel("API token").fill("token");
+    await dialog.getByRole("textbox", { name: "API token" }).fill("token");
     await dialog.getByRole("button", { name: "Connect" }).click();
     await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
     await expect(page).toHaveScreenshot("empty-jira-connected.png");

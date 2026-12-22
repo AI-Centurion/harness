@@ -18,7 +18,7 @@ test("each failure names its ticket and tracker, opens its issue, and goes when 
   serve();
   render(<IssueErrors project="p" />);
   expect(await screen.findByText("T12 is complete, but its Jira issue was not marked done: Jira offers no done status.")).toBeTruthy();
-  expect(screen.getByText("T13 is complete, but its GitHub issue was not marked done: GitHub did not answer.")).toBeTruthy();
+  expect(screen.getByText("T13 is complete, but its GitHub issue was not closed: GitHub did not answer.")).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: "Open issue" })[0]);
   expect(calls("open_url")).toEqual([{ url: jira.url }]);
   fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]);
