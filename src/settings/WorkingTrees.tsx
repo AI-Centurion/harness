@@ -1,6 +1,8 @@
 import { type CSSProperties } from "react";
 import { type Settings } from "./types";
 import { BuildCaches } from "./BuildCaches";
+import { HelpTip } from "../HelpTip";
+import { HELP_LINKS } from "../helpLinks";
 
 const TREES_MIN = 4;
 const TREES_MAX = 16;
@@ -29,6 +31,13 @@ export function WorkingTrees({ settings, setSettings }: { settings: Settings | n
             onBlur={() => setTotal(shown)}
           />
         </label>
+        <HelpTip about="Working trees" id="working-trees-help" links={[HELP_LINKS.worktrees]}>
+          <p>
+            Each queue item and each conversation that changes files works in a working tree of its own, a separate
+            checkout of the repository. Queue workers and conversations take any free one.
+          </p>
+          <p>The build caches of free working trees are cleared when free disk space falls below 10 GB.</p>
+        </HelpTip>
         <input
           type="range"
           min={TREES_MIN}
@@ -46,10 +55,6 @@ export function WorkingTrees({ settings, setSettings }: { settings: Settings | n
           </span>
         )}
       </div>
-      <p id="working-trees-help" className="muted">
-        Each queue item and each conversation that changes files works in a working tree of its own, a separate checkout
-        of the repository. Queue workers and conversations take any free one.
-      </p>
       <BuildCaches caches={settings?.build_caches ?? null} />
     </>
   );

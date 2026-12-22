@@ -3,6 +3,8 @@ import { invoke, isRemote } from "./transport";
 import { PauseIcon, PlayIcon } from "./icons";
 import type { Settings } from "./settings";
 import type { Account, AccountKind } from "./util";
+import { HelpTip } from "./HelpTip";
+import { HELP_LINKS } from "./helpLinks";
 
 const DEEPSEEK_NOTE =
   "Runs on DeepSeek's models. Its main model can't read images, so image attachments are turned off in sessions on it.";
@@ -24,27 +26,31 @@ type Run = (call: () => Promise<unknown>) => Promise<void>;
 function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run: Run; setAutomatic: (on: boolean) => void }) {
   const { automatic, busy, run, setAutomatic } = props;
   return (
-    <>
-      <div className="settings-row">
-        <label>
-          <input
-            type="checkbox"
-            aria-describedby="automatic-help"
-            disabled={automatic === null || busy}
-            checked={automatic ?? true}
-            onChange={(e) => {
-              const on = e.target.checked;
-              run(() => invoke("set_automatic", { on }).then(() => setAutomatic(on)));
-            }}
-          />{" "}
-          Automatic
-        </label>
-      </div>
-      <p id="automatic-help" className="muted">
-        Projects run on Main login, then move to the next account below when one reaches its switch threshold (the
-        "Switch at" share of its five-hour or weekly usage), and back once it is below that again. A project's settings or its menu can turn this on or off for that project alone.
-      </p>
-    </>
+    <div className="settings-row">
+      <label>
+        <input
+          type="checkbox"
+          aria-describedby="automatic-help"
+          disabled={automatic === null || busy}
+          checked={automatic ?? true}
+          onChange={(e) => {
+            const on = e.target.checked;
+            run(() => invoke("set_automatic", { on }).then(() => setAutomatic(on)));
+          }}
+        />{" "}
+        Automatic
+      </label>
+      <HelpTip about="Automatic" id="automatic-help" links={[HELP_LINKS.usageLimits]}>
+        <p>
+          Projects run on Main login, then move to the next account below when one reaches its switch threshold (the
+          "Switch at" share of its five-hour or weekly usage), and back once it is below that again.
+        </p>
+        <p>
+          With Automatic off, a project's sessions run on the account chosen in its settings. A project's settings or its
+          menu can turn this on or off for that project alone.
+        </p>
+      </HelpTip>
+    </div>
   );
 }
 
@@ -52,30 +58,33 @@ function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run:
 function TrimPromptsSwitch(props: { on: boolean | null; busy: boolean; run: Run; setOn: (on: boolean) => void }) {
   const { on, busy, run, setOn } = props;
   return (
-    <>
-      <div className="settings-row">
-        <label>
-          <input
-            type="checkbox"
-            aria-describedby="trim-prompts-help"
-            disabled={on === null || busy}
-            checked={on ?? true}
-            onChange={(e) => {
-              const next = e.target.checked;
-              run(() => invoke("set_trim_prompts", { on: next }).then(() => setOn(next)));
-            }}
-          />{" "}
-          Trim prompts
-        </label>
-      </div>
-      <p id="trim-prompts-help" className="muted">
-        Sessions on Claude accounts send their requests through Harness, which cuts what Claude Code adds to each one
-        that its agents do not use: the reminders of your email address and of commit attribution, Claude Code's memory
-        files, what session-start hooks print, the lists of agent types and skills, and the tools for sub-agents,
-        workflows and wake-ups. Switched off, running sessions send their next request whole; sessions started while it
-        is off go straight to Anthropic. DeepSeek accounts are never trimmed.
-      </p>
-    </>
+    <div className="settings-row">
+      <label>
+        <input
+          type="checkbox"
+          aria-describedby="trim-prompts-help"
+          disabled={on === null || busy}
+          checked={on ?? true}
+          onChange={(e) => {
+            const next = e.target.checked;
+            run(() => invoke("set_trim_prompts", { on: next }).then(() => setOn(next)));
+          }}
+        />{" "}
+        Trim prompts
+      </label>
+      <HelpTip about="Trim prompts" id="trim-prompts-help">
+        <p>
+          Sessions on Claude accounts send their requests through Harness, which cuts what Claude Code adds to each one
+          that its agents do not use: the reminders of your email address and of commit attribution, Claude Code's memory
+          files, what session-start hooks print, the lists of agent types and skills, and the tools for sub-agents,
+          workflows and wake-ups.
+        </p>
+        <p>
+          Switched off, running sessions send their next request whole; sessions started while it is off go straight to
+          Anthropic. DeepSeek accounts are never trimmed.
+        </p>
+      </HelpTip>
+    </div>
   );
 }
 
@@ -205,20 +214,26 @@ function AddAccount({ busy, run }: { busy: boolean; run: Run }) {
   }
 
   return (
-    <>
-      <form className="settings-row accounts-form" onSubmit={add}>
-        <select aria-label="Account kind" value={kind} disabled={busy} onChange={(e) => setKind(e.target.value as AccountKind)}>
-          <option value="claude">Claude</option>
-          <option value="deepseek">DeepSeek</option>
-        </select>
-        <input aria-label="Account name" placeholder="Name" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} />
-        <input ref={token} type="password" aria-label={secret} placeholder={secret} autoComplete="off" spellCheck={false} />
-        <button className="close" type="submit" disabled={busy || !name.trim()}>
-          Add account
-        </button>
-      </form>
-      {kind === "deepseek" && <p className="muted">{DEEPSEEK_NOTE}</p>}
-    </>
+    <form className="settings-row accounts-form" onSubmit={add}>
+      <select aria-label="Account kind" value={kind} disabled={busy} onChange={(e) => setKind(e.target.value as AccountKind)}>
+        <option value="claude">Claude</option>
+        <option value="deepseek">DeepSeek</option>
+      </select>
+      <input aria-label="Account name" placeholder="Name" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} />
+      <input ref={token} type="password" aria-label={secret} placeholder={secret} autoComplete="off" spellCheck={false} />
+      <button className="close" type="submit" disabled={busy || !name.trim()}>
+        Add account
+      </button>
+      {kind === "deepseek" ? (
+        <HelpTip about="Add a DeepSeek account" links={[HELP_LINKS.deepseek]}>
+          {DEEPSEEK_NOTE}
+        </HelpTip>
+      ) : (
+        <HelpTip about="Add a Claude account" links={[HELP_LINKS.authentication]}>
+          {HOW_TO_ADD}
+        </HelpTip>
+      )}
+    </form>
   );
 }
 
@@ -233,20 +248,20 @@ function MainLogin({ children }: { children?: ReactNode }) {
 }
 
 const HOW_TO_ADD = (
-  <details className="muted">
-    <summary>How to add another Claude account (Pro, Max, Team or Enterprise)</summary>
+  <>
+    <p>To add another Claude account (Pro, Max, Team or Enterprise):</p>
     <ol>
       <li>In your web browser, sign in to claude.ai with that account.</li>
       <li>
         In Terminal, run <code>claude setup-token</code>. It opens the browser: approve access there with that account.
       </li>
-      <li>Copy the token it prints and paste it below with a short name.</li>
+      <li>Copy the token it prints and paste it here with a short name.</li>
     </ol>
     <p>
       The token lasts one year and is stored only in this Mac's Keychain. The account signed in on this Mac stays as it
       is. Sessions on an added account cannot use Remote Control or the claude.ai connectors.
     </p>
-  </details>
+  </>
 );
 
 // Saved at once, not with Settings' Save. Only names and kinds come back from the back end, never a token or API key.
@@ -326,8 +341,6 @@ function ClaudeAccounts() {
     <div className="accounts">
       <h3>Accounts</h3>
       {automaticSwitch}
-      <p className="muted">With Automatic off, a project's sessions run on the account chosen in its settings.</p>
-      {HOW_TO_ADD}
       <ul className="list accounts-list">
         <MainLogin>
           <SwitchAt name={MAIN} label="Main login" percent={threshold(MAIN)} busy={busy} run={run} />

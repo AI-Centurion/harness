@@ -5,6 +5,7 @@ import { PersonaEditor } from "./PersonaEditor";
 import { ConfirmPersonaDelete } from "./ConfirmPersonaDelete";
 import { PersonaSummary } from "./PersonaSummary";
 import { PluginMatrix } from "./PluginMatrix";
+import { HelpTip } from "../HelpTip";
 
 // The Personas section of Settings. An open persona is edited as a draft: its Save puts the draft in the list,
 // Cancel drops it. The list is kept with the other settings and stored by the dialog's Save.
@@ -29,13 +30,22 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
   const missingDefaults = settings.default_personas.filter((d) => !list.some((p) => p.name === d.name));
   return (
     <div className="accounts">
-      <h3 id="personas-title">Personas</h3>
+      <div className="settings-heading">
+        <h3 id="personas-title">Personas</h3>
+        <HelpTip about="Personas">
+          <p>
+            Most work on a project's queue, and the triager picks one for each new item. A short list of tools means an
+            agent starts with less in its context than one with every tool.
+          </p>
+          <p>
+            The ones marked Harness are Harness's own agents: you can change their instructions and model, but not their
+            name or tools, and they cannot be deleted.
+          </p>
+          <p>Changes take effect when an agent next starts.</p>
+        </HelpTip>
+      </div>
       <p className="muted">
-        Every kind of agent Harness starts. Most work on a project's queue, and the triager picks one for each new item.
-        Each has its own model, its own instructions and a short list of tools, so it starts with less in its context
-        than an agent with every tool. The ones marked Harness are Harness's own agents: you can change their
-        instructions and model, but not their name or tools, and they cannot be deleted. Changes take effect when an
-        agent next starts.
+        Every kind of agent Harness starts, each with its own model, instructions and tools.
       </p>
       <ul className="list accounts-list" aria-labelledby="personas-title">
         {list.map((persona, i) => (

@@ -6,8 +6,7 @@ export function BuildCaches({ caches }: { caches: { slot: string; bytes: number 
   const total = caches.reduce((sum, c) => sum + c.bytes, 0);
   return (
     <p className="muted build-caches">
-      Build caches take {gb(total)} ({caches.map((c) => `${c.slot} ${gb(c.bytes)}`).join(", ")}). The caches of free
-      working trees are cleared when free disk space falls below 10 GB.
+      Build caches take {gb(total)} ({caches.map((c) => `${c.slot} ${gb(c.bytes)}`).join(", ")}).
     </p>
   );
 }

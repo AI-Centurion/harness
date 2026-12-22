@@ -101,3 +101,71 @@
     animation: none;
   }
 }
+
+/* A "?" sits right after its label; what follows it goes to the row's end. */
+.settings-row > .help {
+  margin-right: auto;
+}
+
+/* A label with a pick list is no wider than the list, so its "?" sits beside it. */
+.folders-location:has(select) {
+  flex: none;
+}
+
+/* The "?" beside it leaves the label less room, which wrapped its words. */
+.slack-settings label:has(> input:not([type="checkbox"])) {
+  white-space: nowrap;
+}
+
+/* A section heading with its "?". */
+.settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-row + .settings-heading {
+  margin-top: 20px;
+}
+
+.settings-heading h4 {
+  margin: 0;
+}
+
+/* What a "?" opens (HelpTip.tsx, which places it), over the dialog it is in. */
+.help-bubble {
+  position: fixed;
+  inset: auto;
+  max-width: calc(100vw - 12px);
+  max-height: 45vh;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  font-size: 12px;
+  font-weight: normal;
+  white-space: normal;
+  color: var(--fg);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+}
+
+.help-bubble p {
+  margin: 0;
+}
+
+.help-bubble p + p,
+.help-bubble ol {
+  margin: 8px 0;
+}
+
+.help-bubble ol {
+  padding-left: 20px;
+}
+
+.help-bubble a {
+  display: block;
+  margin-top: 8px;
+  color: var(--accent);
+}

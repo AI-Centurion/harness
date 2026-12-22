@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
+import { HelpTip } from "../HelpTip";
 
 // The guide to how the user writes (slack/store.rs `Voice`): learned from `messages` of their messages at
 // `learned_at` (seconds), both 0 when the user wrote it.
@@ -40,10 +41,15 @@ export function SlackVoiceSection() {
   const edited = draft.trim() !== (voice?.guide ?? "");
   return (
     <section className="slack-voice">
-      <h4>Your voice</h4>
+      <div className="settings-heading">
+        <h4>Your voice</h4>
+        <HelpTip about="Your voice">
+          Learn my voice reads your last 200 messages in public channels, never direct messages or private channels. You
+          can edit the guide.
+        </HelpTip>
+      </div>
       <p className="muted">
-        Learn my voice reads your last 200 messages in public channels, never direct messages or private channels, and
-        has Claude write a guide to how you write. You can edit it.
+        A guide to how you write, which Claude learns from your Slack messages.
       </p>
       {!isRemote && (
         <div className="settings-row">
