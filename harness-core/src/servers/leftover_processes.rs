@@ -4,15 +4,16 @@
 use std::path::{Path, PathBuf};
 
 use super::{end_group, is_running};
-use crate::command_runs::{ProcessEntry, Processes, SystemProcesses};
+use crate::command_runs::{ProcessEntry, Processes};
 
 /// The process id of launchd, which becomes the parent of a server's shell once the command that started it ends.
 const LAUNCHD: i32 = 1;
 
-/// Ends each server's process group that runs from a `<project>/<name>` folder under `root` that `abandoned` accepts.
-pub(super) fn end_leftover_processes(root: &Path, abandoned: impl Fn(&Path) -> bool) {
-    for process in SystemProcesses.list().iter().filter(|p| p.parent == LAUNCHD) {
-        let folder = SystemProcesses.current_folder(process.id).and_then(|f| server_folder(root, &f));
+/// Ends each server's process group among `processes` that runs from a `<project>/<name>` folder under `root` that
+/// `abandoned` accepts.
+pub(super) fn end_leftover_processes(processes: &impl Processes, root: &Path, abandoned: impl Fn(&Path) -> bool) {
+    for process in processes.list().iter().filter(|p| p.parent == LAUNCHD) {
+        let folder = processes.current_folder(process.id).and_then(|f| server_folder(root, &f));
         if folder.is_some_and(|f| abandoned(&f)) {
             server_group(process).into_iter().for_each(end_group);
         }
