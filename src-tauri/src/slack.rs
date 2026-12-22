@@ -10,6 +10,7 @@ mod channel;
 mod emoji;
 mod files;
 mod format;
+mod forwarded;
 mod images;
 mod locked;
 mod message;

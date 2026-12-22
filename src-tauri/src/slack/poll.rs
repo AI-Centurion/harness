@@ -136,7 +136,7 @@ pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>,
 fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
     with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
     catch_up(db, token, me, thread)?;
-    let found = message::kept(&hit.raw, &mut |user| people::name(token, user), me, hit.direct);
+    let found = message::read(&hit.raw, token, me, hit.direct);
     with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, found.as_slice())).map(|_| ())
 }
 
@@ -156,12 +156,27 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
     })
 }
 
-/// Saves the messages `thread` gained since its newest saved one.
+/// Saves the messages `thread` gained since its newest saved one, and the forwarded messages it is missing.
 fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), String> {
     let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
     let follows = with_db(db, |c| follows_conversation(c, thread))?;
     let messages = read::newer(token, me, thread, &after, follows)?;
-    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, &messages)).map(|_| ())
+    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, &messages))?;
+    if with_db(db, |c| db::slack_forwards_missing(c, thread.id))? {
+        // Tried again at the next check; the thread is up to date either way.
+        if let Err(e) = add_missing_forwards(db, token, me, thread, follows) {
+            eprintln!("Slack: the forwarded messages of {}: {e}", thread.channel_name);
+        }
+    }
+    Ok(())
+}
+
+/// Reads `thread`, saved before Harness kept forwarded messages, once more for those among its messages.
+fn add_missing_forwards(db: &Db, token: &str, me: &Me, thread: &SlackThread, follows: bool) -> Result<(), String> {
+    let (first, last) = with_db(db, |c| Ok((db::earliest_slack_ts(c, thread.id)?, db::latest_slack_ts(c, thread.id)?)))?;
+    let saved = first.zip(last).filter(|_| follows);
+    let messages = read::forwards(token, me, thread, saved.as_ref().map(|(first, last)| (first.as_str(), last.as_str())))?;
+    with_db(db, |c| db::add_missing_slack_forwards(c, thread.id, &messages))
 }
 
 /// Whether `thread` follows its whole conversation: it is its direct message's one tab, or its replies go to the

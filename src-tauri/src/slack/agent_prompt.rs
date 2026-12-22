@@ -4,7 +4,8 @@
 
 use std::collections::HashMap;
 
-use super::channel;
+use super::format::defang;
+use super::{channel, forwarded};
 use crate::db::{SlackMessage, SlackThread, REPLY_CHANNEL};
 use crate::prompts;
 
@@ -38,15 +39,14 @@ fn project_lines(projects: &[Project]) -> String {
     projects.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
-/// The messages between the SLACK markers, each as `name: text` and a line per image, with a closing marker inside
+/// The messages between the SLACK markers, each as `name: text`, a line per image and what it forwards, with a closing marker inside
 /// one broken up.
 fn fenced(messages: &[SlackMessage], images: &ImagePaths) -> String {
-    let defang = |s: &str| s.replace("SLACK>>>", "SLACK> > >");
     let image = |f: &crate::db::SlackFile| match images.get(&f.id) {
         Some(path) => format!("  [image {}: {path}]\n", defang(&f.name)),
         None => format!("  [image {}: could not be downloaded]\n", defang(&f.name)),
     };
-    let message = |m: &SlackMessage| format!("{}: {}\n{}", m.name, defang(&m.text), m.files.iter().map(image).collect::<String>());
+    let message = |m: &SlackMessage| format!("{}: {}\n{}{}", m.name, defang(&m.text), m.files.iter().map(image).collect::<String>(), forwarded::prompt_lines(m));
     format!("<<<SLACK\n{}SLACK>>>", messages.iter().map(message).collect::<String>())
 }
 

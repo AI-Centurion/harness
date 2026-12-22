@@ -19,6 +19,10 @@ fn names(id: &str) -> String {
     }
 }
 
+fn channels(_: &str) -> Option<String> {
+    None
+}
+
 fn found(matches: Value) -> Value {
     json!({ "ok": true, "messages": { "matches": matches } })
 }
@@ -92,18 +96,18 @@ fn only_hits_since_the_last_seen_less_ten_minutes_count_each_once_oldest_first()
 
 #[test]
 fn a_kept_message_is_readable_and_marks_a_mention() {
-    let m = kept(&json!({ "ts": "1.1", "user": "U2", "text": "<@U1> &amp; <@U3>" }), &mut names, &me(), false).unwrap();
+    let m = kept(&json!({ "ts": "1.1", "user": "U2", "text": "<@U1> &amp; <@U3>" }), &mut names, &mut channels, &me(), false).unwrap();
     assert_eq!((m.name.as_str(), m.text.as_str(), m.mention), ("ann", "@U1 & @bob", true));
-    let plain = kept(&json!({ "ts": "1.2", "user": "U2", "text": "no one" }), &mut names, &me(), false).unwrap();
+    let plain = kept(&json!({ "ts": "1.2", "user": "U2", "text": "no one" }), &mut names, &mut channels, &me(), false).unwrap();
     assert!(!plain.mention);
-    let direct = kept(&json!({ "ts": "1.3", "user": "U2", "text": "no one" }), &mut names, &me(), true).unwrap();
+    let direct = kept(&json!({ "ts": "1.3", "user": "U2", "text": "no one" }), &mut names, &mut channels, &me(), true).unwrap();
     assert!(direct.mention);
-    let mine = kept(&json!({ "ts": "1.4", "user": "U1", "text": "<@U1>" }), &mut names, &me(), true).unwrap();
+    let mine = kept(&json!({ "ts": "1.4", "user": "U1", "text": "<@U1>" }), &mut names, &mut channels, &me(), true).unwrap();
     assert!(!mine.mention);
-    let bot = kept(&json!({ "ts": "1.5", "bot_id": "B1", "username": "deploybot", "text": "done" }), &mut names, &me(), false).unwrap();
+    let bot = kept(&json!({ "ts": "1.5", "bot_id": "B1", "username": "deploybot", "text": "done" }), &mut names, &mut channels, &me(), false).unwrap();
     assert_eq!((bot.name.as_str(), bot.user.as_str()), ("deploybot", ""));
-    assert!(kept(&json!({ "ts": "1.6", "user": "U2", "subtype": "channel_join", "text": "<@U2> has joined" }), &mut names, &me(), false).is_none());
-    assert!(kept(&json!({ "ts": "1.7", "user": "U2", "text": " " }), &mut names, &me(), false).is_none());
+    assert!(kept(&json!({ "ts": "1.6", "user": "U2", "subtype": "channel_join", "text": "<@U2> has joined" }), &mut names, &mut channels, &me(), false).is_none());
+    assert!(kept(&json!({ "ts": "1.7", "user": "U2", "text": " " }), &mut names, &mut channels, &me(), false).is_none());
 }
 
 #[test]
@@ -113,10 +117,10 @@ fn a_kept_message_keeps_its_images_and_one_with_only_an_image_is_kept() {
         { "id": "F2", "name": "notes.pdf", "mimetype": "application/pdf", "url_private": "https://files.slack.com/files-pri/T1-F2/notes.pdf" },
         { "id": "F3", "mode": "hidden_by_limit" },
     ]);
-    let m = kept(&json!({ "ts": "1.8", "user": "U2", "text": "", "files": files }), &mut names, &me(), false).unwrap();
+    let m = kept(&json!({ "ts": "1.8", "user": "U2", "text": "", "files": files }), &mut names, &mut channels, &me(), false).unwrap();
     assert_eq!(m.files.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.mimetype.as_str())).collect::<Vec<_>>(), [("F1", "chart.png", "image/png")]);
     assert_eq!(m.files[0].url, "https://files.slack.com/files-pri/T1-F1/chart.png");
-    assert!(kept(&json!({ "ts": "1.9", "user": "U2", "text": "", "files": [files[1]] }), &mut names, &me(), false).is_none());
+    assert!(kept(&json!({ "ts": "1.9", "user": "U2", "text": "", "files": [files[1]] }), &mut names, &mut channels, &me(), false).is_none());
 }
 
 #[test]

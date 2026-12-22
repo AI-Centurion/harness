@@ -1,14 +1,15 @@
 import { Fragment, useRef } from "react";
-import { hhmm } from "../chat/format";
 import { openLink } from "../util";
+import { ForwardedMessage } from "./ForwardedMessage";
 import { SlackImages } from "./SlackImages";
 import { SlackText } from "./SlackText";
+import { slackTime } from "./slackTime";
 import { type SlackMessage, type SlackThread } from "./types";
 import { unseenFrom } from "./unseen";
 import { useSlackScroll } from "./useSlackScroll";
 
 // A Slack conversation: an Open in Slack link and the messages as plain text (other
-// people's words: no pictures and no HTML) with each web address a link that opens in the browser, and their images,
+// people's words: no pictures and no HTML) with each web address a link that opens in the browser, the messages they forward, and their images,
 // each mention of the user marked. Claude sees none of it until the user brings Claude in; once in, a line marks where
 // the messages Claude has not been given start. Open in Slack opens the message's link in the browser, which hands it
 // to the Slack app. `unread`: how many of the newest messages were unread when the conversation showed; the list starts
@@ -31,13 +32,16 @@ export function SlackView({ thread, messages, unread }: { thread: SlackThread; m
             {line === i && <UnseenLine />}
             <li className="chat-line" data-mention={m.mention} data-first-unread={i === firstUnread || undefined}>
               <div className="chat-meta">
-                <span className="chat-name">{m.name}</span> <time>{hhmm(slackTime(m.ts))}</time>
+                <span className="chat-name">{m.name}</span> <time>{slackTime(m.ts)}</time>
               </div>
               {m.text && (
                 <div className="chat-text slack-text">
                   <SlackText text={m.text} />
                 </div>
               )}
+              {m.forwarded.map((f, n) => (
+                <ForwardedMessage key={n} message={f} forwardedAt={m.ts} />
+              ))}
               <SlackImages thread={thread.id} files={m.files} />
             </li>
           </Fragment>
@@ -47,9 +51,6 @@ export function SlackView({ thread, messages, unread }: { thread: SlackThread; m
     </>
   );
 }
-
-// A Slack ts, seconds since 1970, as the ISO time `hhmm` reads.
-const slackTime = (ts: string) => new Date(Number(ts) * 1000).toISOString();
 
 const UnseenLine = () => (
   <li className="slack-unseen" role="separator">

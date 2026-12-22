@@ -544,4 +544,10 @@ pub(super) const MIGRATIONS: &[&str] = &[
      ALTER TABLE jira_projects ADD COLUMN search_term TEXT NOT NULL DEFAULT '';
      ALTER TABLE jira_projects ADD COLUMN label TEXT NOT NULL DEFAULT '';
      ALTER TABLE jira_projects ADD COLUMN jql TEXT NOT NULL DEFAULT '';",
+    // The messages each Slack message forwards (db/slack_messages.rs `ForwardedSlackMessage`), as a JSON array.
+    // `forwards_missing`: the thread was saved before, when a message that only forwards another was left out, so its
+    // messages are read from Slack once more (src-tauri/src/slack/poll.rs `add_missing_forwards`).
+    "ALTER TABLE slack_messages ADD COLUMN forwarded TEXT NOT NULL DEFAULT '[]';
+     ALTER TABLE slack_threads ADD COLUMN forwards_missing INTEGER NOT NULL DEFAULT 0;
+     UPDATE slack_threads SET forwards_missing = 1;",
 ];
