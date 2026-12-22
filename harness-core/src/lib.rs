@@ -11,7 +11,9 @@ pub mod agent;
 pub mod check;
 pub mod cli;
 pub mod code;
+pub mod command_runs;
 pub mod db;
+pub mod folder_sizes;
 pub mod git;
 pub mod global_metrics;
 pub mod go_cache;
@@ -236,6 +238,8 @@ pub const HOOK_COMMANDS: &[(&str, &str)] = &[
     ("stop-failure", "Hook for a turn that ended in an error: records the failed turn."),
     ("turn-end", "Hook for a finished turn: records the turn's end."),
     ("compact-start", "Hook for a compaction's start: records when it started."),
+    ("command-start", "Hook before a Bash command: records its start."),
+    ("command-end", "Hook after a Bash command passed or failed: records its end."),
 ];
 
 /// Runs the hook or command `args` (the words after the program's name) names, and gives its exit code; None when

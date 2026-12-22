@@ -5,6 +5,7 @@ mod access;
 mod attachments;
 mod awake;
 mod chat;
+mod command_costs;
 mod commands;
 mod context_map;
 mod dev_window;

@@ -3,8 +3,9 @@
 use super::*;
 
 /// The `--settings` JSON that makes `command_binary` the status line, the rate-limit hook, the hook of every other failed
-/// turn, the hook of every turn's end and the hook of every compaction's start, writing into `dir`, and lets sandboxed
-/// commands reach the secrets socket and kache's (`unix_sockets`) and write where builds write (`writable_paths`).
+/// turn, the hook of every turn's end, of every compaction's start and of every Bash command's start and end
+/// (command_runs.rs), writing into `dir`, and lets sandboxed commands reach the secrets socket and kache's
+/// (`unix_sockets`) and write where builds write (`writable_paths`).
 pub fn settings(dir: &Path) -> Result<String, String> {
     let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
     let exe = crate::command_binary(std::env::current_exe().map_err(|e| e.to_string())?);
@@ -15,6 +16,7 @@ pub fn settings(dir: &Path) -> Result<String, String> {
             crate::tmux::shell_quote(&dir.to_string_lossy())
         )
     };
+    let bash = |what: &str| json!([{ "matcher": "Bash", "hooks": [{ "type": "command", "command": run(what) }] }]);
     Ok(json!({
         "statusLine": { "type": "command", "command": run("statusline") },
         "hooks": { "StopFailure": [
@@ -27,7 +29,7 @@ pub fn settings(dir: &Path) -> Result<String, String> {
         ], "PreCompact": [
             // No matcher: `auto` and `manual` alike.
             { "hooks": [{ "type": "command", "command": run("compact-start") }] }
-        ] },
+        ], "PreToolUse": bash("command-start"), "PostToolUse": bash("command-end"), "PostToolUseFailure": bash("command-end") },
         "sandbox": {
             // So `harness secret request` reaches the app from a sandboxed Bash command.
             "network": { "allowUnixSockets": unix_sockets(&home) },

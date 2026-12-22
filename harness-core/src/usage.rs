@@ -1,6 +1,6 @@
 //! Each Claude account's usage limits, as Claude Code reports them, in the app's database (db/account_usage.rs), and
 //! what each session's hooks record in a folder of the app's data folder. The app binary itself is the status line and
-//! the `StopFailure`, `Stop` and `PreCompact` hook of every Claude session it starts (`harness statusline <folder>`,
+//! the `StopFailure`, `Stop`, `PreCompact` and Bash command (command_runs.rs) hook of every Claude session it starts (`harness statusline <folder>`,
 //! `harness limit-hit <folder>`, `harness stop-failure <folder>`, `harness turn-end <folder>` and
 //! `harness compact-start <folder>`, see `settings`); the account comes from the session's `HARNESS_ACCOUNT` (see
 //! `tmux::set_account`). The folder's files hold times only: in `stops` the time and error type of each session's last

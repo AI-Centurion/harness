@@ -130,8 +130,12 @@ fn steps_run_at_once_and_each_gives_its_output_and_result() {
     let steps = [Step::new("a", "sleep 1; echo one"), Step::new("b", "sleep 1; echo two >&2; exit 3")];
     let start = Instant::now();
     let mut outcomes = Vec::new();
-    run_parallel(&steps, &std::env::var("PATH").unwrap(), |o| outcomes.push((o.command.clone(), o.passed, o.output.clone())));
+    let records = StepRecords { files: temp_dir("step-records"), waited: Duration::from_secs(2) };
+    run_parallel(&steps, &std::env::var("PATH").unwrap(), &records, |o| outcomes.push((o.command.clone(), o.passed, o.output.clone())));
     assert!(start.elapsed() < Duration::from_millis(1900), "{:?}", start.elapsed());
     outcomes.sort();
     assert_eq!(outcomes.iter().map(|(_, passed, output)| (*passed, output.as_str())).collect::<Vec<_>>(), [(true, "one\n"), (false, "two\n")]);
+    let names = std::fs::read_dir(&records.files).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+    let (starts, ends): (Vec<_>, Vec<_>) = names.partition(|n| n.ends_with(".start.json"));
+    assert_eq!((starts.len(), ends.len()), (2, 2), "{starts:?} {ends:?}");
 }

@@ -18,6 +18,8 @@ pub(super) enum Secret {
 pub(super) const SECRETS: &[Secret] = &[
     // The phones' notification endpoints and their keys: anyone holding them can send this user's phones notifications.
     Secret::Table("push_subscriptions"),
+    // The commands agents ran: one may hold a password or a token typed into it.
+    Secret::Table("command_runs"),
     // The Mac's private keys for the relay room and the Noise tunnel (remote/keys.rs): anyone holding them can pose as
     // this Mac to its phones and the people invited.
     Secret::Setting("relay_room_key"),
