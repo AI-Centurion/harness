@@ -58,16 +58,24 @@
   padding: 8px 0;
 }
 
-/* Folded, a run is one line: its time, its red dot when it needs a look, and its answer's first line. */
+/* Folded, a run is one line: its marks, its time and its answer's first line. */
 .timer-runs summary {
+  position: relative;
+  padding-left: 30px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.timer-runs .dot {
-  display: inline-block;
-  margin: 0 6px 1px 0;
+/* The red dot and the warning triangle each keep their place, so rows line up whichever they have. */
+.timer-runs .gutter {
+  left: 0;
+  width: 24px;
+  align-items: center;
+}
+
+.timer-runs .gutter .mark {
+  margin-left: auto;
 }
 
 .timer-runs details[open] > summary {

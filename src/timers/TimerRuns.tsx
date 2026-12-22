@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { MarkIcon, WARNING_PATH } from "../diff/MarkIcon";
 import { Markdown } from "../markdown";
+import { Dot } from "../queue";
 import { invoke } from "../transport";
-import { answerLine, needsAttention, shortTime, type TimerRun, timersChanged } from "./timers";
+import { answerLine, isUnread, needsAttention, shortTime, type TimerRun, timersChanged } from "./timers";
 import { TimerFinding } from "./TimerFinding";
 
 type TimerRunsProps = {
@@ -13,18 +15,19 @@ type TimerRunsProps = {
   onRun: (item: number) => void;
 };
 
-// Every run of the timer, newest first, polled while shown. Each is folded to its time, a red dot when it needs a
-// look, and its answer's first line; opened, it shows the whole answer, its findings and a link to its conversation.
-// Opening an unseen run that needs a look marks it seen, which clears its timer's red count in the sidebar.
+// Every run of the timer, newest first, polled while shown. Each is folded to a red dot while unread, a warning
+// triangle when it has an important error, its time and its answer's first line; opened, it shows the whole answer, its
+// findings and a link to its conversation. Clicking an unread run marks that run seen, which clears its dot.
 export function TimerRuns({ project, timer, onChat, onRun }: TimerRunsProps) {
   const [runs, setRuns] = useState<TimerRun[] | string | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  // Records that the user opened run `r` when it needs a look and was not seen, then has the sidebar and the runs ask again.
+  // Records that the user clicked run `r`, then has the sidebar and the runs ask again. A run with nothing to see is left
+  // unseen, so an answer or finding that arrives later still shows as unread.
   const see = useCallback(
     (r: TimerRun) => {
-      if (r.seen || !needsAttention(r)) return;
-      // A failure (a guest may not write) leaves the mark until the next open.
+      if (!isUnread(r)) return;
+      // A failure (a guest may not write) leaves the mark until the next click.
       invoke("see_timer_run", { id: r.id }).then(
         () => {
           timersChanged();
@@ -64,7 +67,7 @@ export function TimerRuns({ project, timer, onChat, onRun }: TimerRunsProps) {
           onChat={onChat}
           onRun={onRun}
           onTicket={reload}
-          onOpen={see}
+          onSee={see}
         />
       ))}
     </ol>
@@ -74,25 +77,27 @@ export function TimerRuns({ project, timer, onChat, onRun }: TimerRunsProps) {
 type TimerRunRowProps = Omit<TimerRunsProps, "timer"> & {
   run: TimerRun;
   onTicket: () => void;
-  onOpen: (r: TimerRun) => void;
+  onSee: (r: TimerRun) => void;
 };
 
-// One run, folded to its time, red dot and answer's first line.
+// One run, folded to its marks, time and answer's first line. A click that folds it counts as seeing it too, since its
+// findings may arrive while it is open.
 function TimerRunRow({
   run: r,
   project,
   onChat,
   onRun,
   onTicket,
-  onOpen,
+  onSee,
 }: TimerRunRowProps) {
   return (
     <li>
-      <details onToggle={(e) => e.currentTarget.open && onOpen(r)}>
-        <summary>
-          {needsAttention(r) && (
-            <span className="dot" aria-label="Needs attention" />
-          )}
+      <details>
+        <summary onClick={() => onSee(r)}>
+          <span className="gutter">
+            {isUnread(r) && <Dot kind="asking" label="Unread" />}
+            {needsAttention(r) && <MarkIcon tone="failed" label="Important error" tooltip="Important error" path={WARNING_PATH} />}
+          </span>
           <span className="muted">{shortTime(r.started)}</span>{" "}
           {r.answer === null ? (
             <span className="muted">No answer yet.</span>

@@ -9,8 +9,8 @@ import { type SlackThread } from "./types";
 
 // A tab for each open Slack conversation, before the chats' tabs, with an orange dot while it has unread messages, red
 // while its Claude waits on the user (its id is in `waiting`). The
-// picked one carries its projects' button, which changes them, and the End button, which closes it until a new mention
-// opens it again.
+// picked one carries its projects' button, which changes them, and the End button, which ends its Claude and
+// closes it until a new mention opens it again.
 export function SlackTabs({ threads, waiting, current, projects, onPick, onEnd, onProjects }: { threads: SlackThread[]; waiting: Set<number>; current: SlackThread | null; projects: ChatProject[]; onPick: (id: number) => void; onEnd: (id: number) => void; onProjects: (id: number, projects: string[]) => Promise<unknown> }) {
   const [choosing, setChoosing] = useState(false);
   const named = (t: SlackThread) => t.projects.map((id) => projects.find((p) => p.id === id)).filter((p) => p !== undefined);
@@ -28,7 +28,7 @@ export function SlackTabs({ threads, waiting, current, projects, onPick, onEnd, 
             {picked && (
               <>
                 <ContextButton named={named(t)} onClick={() => setChoosing(true)} />
-                <button className="chat-tab-icon chat-end" aria-label={`End ${channelName(t)}`} title="End: a new mention opens it again" onClick={() => onEnd(t.id)}>
+                <button className="chat-tab-icon chat-end" aria-label={`End ${channelName(t)}`} title={t.agent_item === null ? "End: a new mention opens it again" : "End, with its Claude: a new mention opens it again"} onClick={() => onEnd(t.id)}>
                   ×
                 </button>
               </>
