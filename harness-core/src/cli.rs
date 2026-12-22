@@ -278,15 +278,13 @@ const TRY_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 /// How many tries `worktree` makes: one at once, then one every `TRY_EVERY` for 2 minutes.
 const TRIES: u32 = 13;
 
-/// What `worktree` says when every working tree stayed in use for all its `TRIES`. The item keeps its place in the line.
-const ALL_IN_USE: &str = "All working trees stayed in use for 2 minutes. Run this command again to keep waiting; this item keeps its place in the line.";
-
 /// Tries `take` for a working tree, calling `pause` between tries, up to `TRIES` times. Each time it gets none, records
 /// on `item` why it waits (which keeps its place in the line). Returns at once with what to do when the disk is too
-/// full, and with `ALL_IN_USE` after the last try.
+/// full, and after the last try with why that one got none and how to keep waiting.
 fn try_for_tree(conn: &Connection, item: &db::QueueItem, take: &dyn Fn() -> Result<git::Take, String>, pause: &dyn Fn(std::time::Duration)) -> Result<std::path::PathBuf, String> {
+    let mut reason = String::new();
     for attempt in 1..=TRIES {
-        let reason = match take()? {
+        reason = match take()? {
             git::Take::Got(slot) => return Ok(slot),
             git::Take::Wait(reason) => reason,
         };
@@ -298,10 +296,10 @@ fn try_for_tree(conn: &Connection, item: &db::QueueItem, take: &dyn Fn() -> Resu
             pause(TRY_EVERY);
         }
     }
-    Err(ALL_IN_USE.to_string())
+    Err(format!("No working tree after 2 minutes: {reason}. Run this command again to keep waiting; this item keeps its place in the line."))
 }
 
-/// The working tree a worker's `item` still holds: the one recorded on it, while its folder is there.
+/// The working tree `item` still holds: the one recorded on it, while its folder is there.
 fn kept_tree(item: &db::QueueItem) -> Option<&str> {
     item.worktree.as_deref().filter(|w| Path::new(w).is_dir())
 }
@@ -318,32 +316,44 @@ fn worker_answer(tree: &Path, branch: &str, report: &Path, restored: bool) -> St
     format!("Folder: {}\nBranch: {branch}\nReport file: {}{restored}\nWork only in that folder.", tree.display(), report.display())
 }
 
-/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: takes a slot of the
-/// pool (queue.rs `take_slot_for`) for that repository with `<branch>` checked out, made from the default
-/// branch if it does not exist, records it on the conversation `item`, and returns its path. While none is free, or the
-/// disk is too full, or an older conversation waits, it waits and tries again, as `try_for_tree` does.
-// shortcut: a conversation holds one slot; a second `harness worktree` moves its hold to the new one, so the first can
-// be taken while its agent still works there. Store several per item if conversations run parallel agents.
+/// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: gets a
+/// working tree of that repository with `<branch>` checked out (`take_for_conversation`), and returns its path. While
+/// there is none, it waits and tries again, as `try_for_tree` does.
+// shortcut: a conversation holds one slot; a second `harness worktree` switches that slot to the new branch, or, when it
+// has unsaved work, moves the hold to another slot, so the first can be taken, even while an agent still works there.
+// Store several per item if conversations run parallel agents.
 fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) -> Result<String, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     // The main checkout, also when run inside a linked working tree, so the pool is the repository's.
     let folder = git::main_checkout(&cwd).ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    let slot = try_for_tree(conn, item, &|| {
-        let items = db::all_queue_items(conn)?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-        if !queue::conversations_turn(&items, item.id, now) {
-            return Ok(git::Take::Wait("another conversation has waited longer".to_string()));
-        }
-        let size = queue::pool_size(conn)?;
-        let hooks = queue::SlotHooks {
-            items: &|| db::all_queue_items(conn),
-            hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
-            took: &|id, slot| db::take_tree(conn, id, slot),
-        };
-        queue::take_slot_for(Path::new(&home), &folder, item, git::Checkout::Branch(branch), size, true, false, &hooks)
-    }, &std::thread::sleep)?;
+    let slot = try_for_tree(conn, item, &|| take_for_conversation(conn, item.id, Path::new(&home), &folder, branch), &std::thread::sleep)?;
     Ok(slot.display().to_string())
+}
+
+/// One try for a working tree of the repository at `folder` with `branch` checked out, made from the default branch if
+/// it does not exist, for conversation `id`; records the tree on it, which ends its wait. The tree it already holds
+/// comes first (queue.rs `reuse_slot_for`), whoever waits, as that takes nothing from the others. Otherwise a slot of
+/// the pool under home folder `home` (queue.rs `take_slot_for`), once no other conversation has waited longer.
+fn take_for_conversation(conn: &Connection, id: i64, home: &Path, folder: &str, branch: &str) -> Result<git::Take, String> {
+    let hooks = queue::SlotHooks {
+        items: &|| db::all_queue_items(conn),
+        hold: &|slot| db::set_worktree(conn, id, Some(slot)),
+        took: &|id, slot| db::take_tree(conn, id, slot),
+    };
+    // Read on each try: its tree may have changed since the last one.
+    let item = db::queue_item(conn, id)?;
+    if let Some(tree) = kept_tree(&item) {
+        if let Some(take) = queue::reuse_slot_for(home, folder, id, tree, branch, &hooks)? {
+            return Ok(take);
+        }
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    if !queue::conversations_turn(&db::all_queue_items(conn)?, id, now) {
+        return Ok(git::Take::Wait("another conversation has waited longer".to_string()));
+    }
+    let size = queue::pool_size(conn)?;
+    queue::take_slot_for(home, folder, &item, git::Checkout::Branch(branch), size, true, false, &hooks)
 }
 
 /// The tmux pane, or the `json:` handle of the agent without a terminal (agent.rs `start`), this command runs in.
