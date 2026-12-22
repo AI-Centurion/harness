@@ -1,5 +1,5 @@
-//! The database copy a backup starts from, taken with SQLite's online backup API, and the plain copy's blanking of
-//! every secret the database holds.
+//! The database copy a backup starts from, taken with SQLite's online backup API, the emptying of the tables no copy
+//! keeps, and the plain copy's blanking of every secret the database holds.
 
 use std::path::Path;
 
@@ -30,6 +30,12 @@ pub(super) const SECRETS: &[Secret] = &[
     Secret::Setting("claude_accounts_paused"),
 ];
 
+/// The tables no copy keeps: each caches what GitHub holds, and the app fetches it again when it is missing.
+pub(super) const CACHES: &[&str] = &[
+    // Each pull request's page as last fetched, with its diff: most of the database's size.
+    "pr_views",
+];
+
 /// Words that make a setting's key, a table's or a column's name look like it holds a secret, taken by `_`-separated
 /// part: a setting whose key has one is blanked even when `SECRETS` does not name it.
 pub(super) const SECRET_WORDS: &[&str] = &["token", "secret", "key", "password", "passphrase", "credential", "credentials", "auth"];
@@ -48,6 +54,16 @@ pub(super) fn take(live: &Path, to: &Path) -> Result<(), String> {
     // A single file: the copy keeps the live database's WAL mode otherwise.
     let copy = Connection::open(to).map_err(|e| e.to_string())?;
     copy.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(())).map_err(|e| e.to_string())
+}
+
+/// Empties every table in `CACHES` in the database at `path`, then rewrites the file without the freed pages.
+pub(super) fn empty_caches(path: &Path) -> Result<(), String> {
+    let c = Connection::open(path).map_err(|e| e.to_string())?;
+    let err = |e: rusqlite::Error| format!("Could not leave the caches out of the backup: {e}");
+    for table in CACHES {
+        c.execute(&format!("DELETE FROM \"{table}\""), []).map_err(err)?;
+    }
+    c.execute_batch("VACUUM").map_err(err)
 }
 
 /// Blanks every secret in the database at `path` (`SECRETS`, and any setting whose key `looks_secret`), then rewrites
