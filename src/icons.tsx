@@ -299,13 +299,6 @@ const LightbulbIcon = ({ label }: { label?: string }) => (
   </Icon>
 );
 
-// Always amber (02g-icons.css .warning-icon).
-const WarningIcon = ({ label }: { label: string }) => (
-  <Icon label={label} className="warning-icon">
-    <path d="M6 1.5 11 10.5H1zM6 4.8v2.7M6 9v.1" />
-  </Icon>
-);
-
 const TalkIcon = () => (
   <Icon>
     <BubbleShape />
@@ -365,4 +358,4 @@ const BranchIcon = () => (
   </Icon>
 );
 
-export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon, WarningIcon };
+export { AgentBubbles, AgentIcon, ArtifactIcon, BranchIcon, CodeIcon, CommentIcon, ContextIcon, ConversationIcon, DocumentIcon, ExternalIcon, FileIcon, GavelIcon, GitHubIcon, GridIcon, Icon, ImageIcon, LightbulbIcon, ListIcon, MapIcon, MenuIcon, MicIcon, PauseIcon, PencilIcon, PersonIcon, PlayIcon, PlusIcon, PullIcon, QrIcon, QuestionIcon, QueueIcon, ReviewIcon, ServerIcon, SidebarIcon, SlackIcon, TalkIcon, TimerIcon, TrashIcon, TreeIcon, VoteIcon };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { WarningIcon } from "../icons";
+import { MarkIcon, WARNING_PATH } from "../diff/MarkIcon";
 import { Markdown } from "../markdown";
 import { Dot } from "../queue";
 import { invoke } from "../transport";
@@ -96,7 +96,7 @@ function TimerRunRow({
         <summary onClick={() => onSee(r)}>
           <span className="gutter">
             {isUnread(r) && <Dot kind="asking" label="Unread" />}
-            {needsAttention(r) && <WarningIcon label="Important error" />}
+            {needsAttention(r) && <MarkIcon tone="failed" label="Important error" tooltip="Important error" path={WARNING_PATH} />}
           </span>
           <span className="muted">{shortTime(r.started)}</span>{" "}
           {r.answer === null ? (

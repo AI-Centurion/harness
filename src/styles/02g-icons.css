@@ -52,8 +52,7 @@ svg.icon.agent-icon {
   padding: 0;
 }
 
-svg.icon.chat-icon,
-svg.icon.warning-icon {
+svg.icon.chat-icon {
   color: var(--warn);
 }
 

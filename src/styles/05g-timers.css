@@ -74,6 +74,10 @@
   align-items: center;
 }
 
+.timer-runs .gutter .mark {
+  margin-left: auto;
+}
+
 .timer-runs details[open] > summary {
   margin-bottom: 8px;
 }
