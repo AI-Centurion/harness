@@ -1,7 +1,8 @@
-// The timer commands: in busy-queue the harness project has an hourly log check with three runs, two of them flagged
-// with three findings between them, the newest not yet opened, and a paused nightly one; the other scenarios have none.
-// Adding, changing, pausing and deleting change the list; Create ticket marks the finding; opening a run marks it seen.
-import { needsAttention, type Timer, type TimerFinding, type TimerRun } from "../timers/timers";
+// The timer commands: in busy-queue the harness project has an hourly log check with a flagged run and a findings-only
+// run, both unread, and a quiet one; and a paused nightly check with an unread findings-only run and a flagged run already
+// seen. The other scenarios have none. Adding, changing, pausing and deleting change the list; Create ticket marks the
+// finding; clicking an unread run marks it seen.
+import { isUnread, type Timer, type TimerFinding, type TimerRun } from "../timers/timers";
 
 type Args = Record<string, unknown>;
 
@@ -26,7 +27,7 @@ export const TIMERS: Timer[] = [
 ];
 
 const finding = (id: number, run: number, text: string, ticket: number | null = null): TimerFinding => ({ id, run, text, created: "2026-12-01T11:00:00Z", ticket });
-const run = (id: number, started: string, answer: string | null, findings: TimerFinding[] = []): TimerRun => ({ id, started, queue_item: 40 + id, answer, findings, seen: id < 3 });
+const run = (id: number, started: string, answer: string | null, findings: TimerFinding[] = [], seen = false): TimerRun => ({ id, started, queue_item: 40 + id, answer, findings, seen });
 
 export const RUNS: Record<number, TimerRun[]> = {
   1: [
@@ -39,6 +40,10 @@ export const RUNS: Record<number, TimerRun[]> = {
     ]),
     run(1, "2026-12-01T09:00:00Z", "09:00: no issues."),
   ],
+  2: [
+    run(5, "2026-11-28T02:30:00Z", "One slow query, recorded as a finding.", [finding(4, 5, "The nightly export's query on `messages` took 48 s: it has no index on `created`.")]),
+    run(4, "2026-11-27T02:30:00Z", "NEEDS ATTENTION: the nightly export did not finish.", [], true),
+  ],
 };
 
 export function timerAnswers(busy: boolean) {
@@ -46,7 +51,7 @@ export function timerAnswers(busy: boolean) {
   let runs = busy ? RUNS : {};
   let next = 3;
   const find = (id: unknown) => timers.find((t) => t.id === id) ?? Promise.reject(`There is no timer ${id}.`);
-  const unread = (t: Timer) => (runs[t.id] ?? []).filter((r) => !r.seen && needsAttention(r)).length;
+  const unread = (t: Timer) => (runs[t.id] ?? []).filter(isUnread).length;
   const mapRuns = (f: (r: TimerRun) => TimerRun) => (runs = Object.fromEntries(Object.entries(runs).map(([id, rs]) => [id, rs.map(f)])));
   const change = (id: unknown, over: Partial<Timer>) => {
     timers = timers.map((t) => (t.id === id ? { ...t, ...over } : t));
