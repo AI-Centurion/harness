@@ -94,7 +94,9 @@ test("on the phone a guest opens the chat from the top bar, as a drawer, and a l
     const chat = document.getElementById("chat")!;
     expect(chat.className).toBe("chat drawer");
     expect(document.querySelector("#queue #chat")).toBeNull();
-    const link = screen.getByRole("link", { name: "T103" });
+    // The unread count comes with the list of chats; the open chat's messages are read only after that, so they can still
+    // be on their way when the drawer opens.
+    const link = await screen.findByRole("link", { name: "T103" });
     link.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(link);
     expect(document.getElementById("chat")).toBeNull();
