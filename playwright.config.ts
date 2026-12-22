@@ -10,7 +10,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+  // Above Playwright's 30 and 5 seconds: a Mac busy with other agents' builds can take longer to load the app.
+  timeout: 120_000,
+  expect: { timeout: 30_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
   // UTC, so the chat's clock times match the screenshots wherever they are taken.
   use: { baseURL: `http://localhost:${port}/mock.html`, timezoneId: "UTC" },
   projects: [
