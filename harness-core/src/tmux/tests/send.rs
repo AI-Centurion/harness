@@ -77,13 +77,14 @@ fn send_pastes_every_image_before_looking_for_their_markers() {
 }
 
 #[test]
-fn send_presses_enter_after_5_seconds_when_no_marker_shows() {
+fn paste_images_stops_waiting_when_no_marker_shows_in_time() {
     let log = fake(|line| if line.starts_with("capture-pane") { printed("❯") } else { printed("") });
+    let marker_wait = std::time::Duration::from_millis(200);
     let started = std::time::Instant::now();
-    assert_eq!(send("%3", &["/a.png".into()], "x"), Ok(()));
+    assert_eq!(paste_images("%3", &["/a.png".into()], marker_wait), Ok(()));
     let took = started.elapsed();
-    assert!(took >= std::time::Duration::from_secs(5) && took < std::time::Duration::from_secs(7), "{took:?}");
-    assert_eq!(calls(&log).last().unwrap(), "send-keys -t %3 Enter");
+    assert!(took >= marker_wait && took < std::time::Duration::from_secs(2), "{took:?}");
+    assert!(calls(&log).iter().filter(|c| c.starts_with("capture-pane")).count() > 2, "the screen is read again while waiting");
 }
 
 #[test]

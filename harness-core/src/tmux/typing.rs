@@ -1,6 +1,10 @@
 //! Typing into a pane: prompts, images, answers and interrupts. Terminal path.
 
 use super::*;
+use std::time::{Duration, Instant};
+
+/// How long `send` waits for the markers of the images it pasted.
+const IMAGE_MARKER_WAIT: Duration = Duration::from_secs(5);
 
 /// Types `text` into the tmux pane `pane` (`%<number>`) as one bracketed paste, so several lines
 /// arrive as one prompt, then presses Enter. Each of `images` (saved image paths) goes first, as a paste of
@@ -15,7 +19,7 @@ pub fn send(pane: &str, images: &[String], text: &str) -> Result<(), String> {
     }
     check_pane(pane)?;
     if !images.is_empty() {
-        paste_images(pane, images)?;
+        paste_images(pane, images, IMAGE_MARKER_WAIT)?;
     }
     if !text.is_empty() {
         paste(pane, text)?;
@@ -34,18 +38,18 @@ pub fn send_auto(pane: &str, images: &[String], text: &str) -> Result<(), String
 }
 
 /// Pastes each of `images` into `pane`, each followed by a space, then waits until the screen shows a new
-/// `[Image #…]` marker for each, or 5 s have passed.
-pub(super) fn paste_images(pane: &str, images: &[String]) -> Result<(), String> {
+/// `[Image #…]` marker for each, or `marker_wait` has passed.
+pub(super) fn paste_images(pane: &str, images: &[String], marker_wait: Duration) -> Result<(), String> {
     let before = count_image_markers(pane)?;
     for path in images {
         paste(pane, path)?;
         tmux_ok(&["send-keys", "-t", pane, "-l", " "])?;
     }
-    // shortcut: counts markers on the visible screen and sends anyway after 5 s, so a marker scrolled off the
-    // screen meanwhile only delays the send; read the input box itself if that delay shows up.
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while count_image_markers(pane)? < before + images.len() && std::time::Instant::now() < until {
-        std::thread::sleep(std::time::Duration::from_millis(100));
+    // shortcut: counts markers on the visible screen and sends anyway after `marker_wait`, so a marker scrolled off
+    // the screen meanwhile only delays the send; read the input box itself if that delay shows up.
+    let until = Instant::now() + marker_wait;
+    while count_image_markers(pane)? < before + images.len() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
     }
     Ok(())
 }
@@ -96,7 +100,7 @@ pub fn answer(pane: &str, answers: &[Answer]) -> Result<(), String> {
     let key = |k: &str, literal: bool| -> Result<(), String> {
         let args: &[&str] = if literal { &["send-keys", "-t", pane, "-l", k] } else { &["send-keys", "-t", pane, k] };
         tmux_ok(args)?;
-        std::thread::sleep(std::time::Duration::from_millis(250));
+        std::thread::sleep(Duration::from_millis(250));
         Ok(())
     };
     if answers[0].screen {
