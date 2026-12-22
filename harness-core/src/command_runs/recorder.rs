@@ -1,5 +1,6 @@
 //! Follows every started command until it ends.
 
+use super::running_processes::RunningProcesses;
 use super::*;
 use std::time::Duration;
 
@@ -63,10 +64,13 @@ impl Recorder {
             if self.look_at(&id, &started, &running, now_ms) {
                 continue;
             }
-            let Some(outcome) = outcome(&started, ended.as_ref(), self.seen.get(&id), &running, now_ms) else { continue };
+            match state_when_not_running(&started, ended.as_ref(), self.seen.get(&id), &running, now_ms) {
+                CommandState::Awaited => continue,
+                CommandState::NeverRan => {}
+                CommandState::Finished(command) => finished.extend(Some(command).filter(|c| c.seconds >= SHORTEST_RECORDED_SECONDS)),
+            }
             run_files::remove(&self.files, &id);
             self.seen.remove(&id);
-            finished.extend(outcome.filter(|f| f.seconds >= SHORTEST_RECORDED_SECONDS));
         }
         finished
     }
@@ -92,83 +96,34 @@ impl Recorder {
     }
 }
 
-/// How a command that is not running went: None while its process or its end may still come, Some(None) when it never
-/// ran.
-fn outcome(
+/// How it stands with a command that no look finds running.
+enum CommandState {
+    /// Its first process or its end may still come.
+    Awaited,
+    /// The user denied it, or its agent ended first.
+    NeverRan,
+    Finished(FinishedCommand),
+}
+
+fn state_when_not_running(
     started: &StartedCommand,
     ended: Option<&EndedCommand>,
     seen: Option<&SeenCommand>,
     running: &RunningProcesses,
     now_ms: i64,
-) -> Option<Option<FinishedCommand>> {
+) -> CommandState {
     let observed = |s: &SeenCommand| (s.last_ms - s.first_ms) as f64 / 1000.0;
     let (seconds, passed) = match (ended, seen) {
         (Some(end), Some(seen)) if seen.last_ms > end.ended_ms + BACKGROUND_AFTER_MS => (observed(seen), None),
         (Some(end), _) => (end.seconds.unwrap_or((end.ended_ms - started.started_ms) as f64 / 1000.0), end.passed),
         (None, Some(seen)) if now_ms - seen.last_ms >= WAIT_FOR_END_MS => (observed(seen), None),
-        (None, Some(_)) => return None,
+        (None, Some(_)) => return CommandState::Awaited,
         (None, None) => {
             let (RootProcess::Id(starter) | RootProcess::ChildOf { parent: starter }) = started.root;
             let may_start = running.is_running(starter) && now_ms - started.started_ms < WAIT_FOR_PROCESS_MS;
-            return (!may_start).then_some(None);
+            return if may_start { CommandState::Awaited } else { CommandState::NeverRan };
         }
     };
     let folder = seen.and_then(|s| s.folder.clone()).unwrap_or_else(|| PathBuf::from(&started.folder));
-    Some(Some(FinishedCommand { started: started.clone(), folder, seconds, passed, usage: seen.map(|s| s.totals.usage()) }))
-}
-
-/// The processes running at one look.
-struct RunningProcesses<'a> {
-    processes: &'a dyn Processes,
-    ids: HashSet<i32>,
-    children: HashMap<i32, Vec<i32>>,
-}
-
-impl RunningProcesses<'_> {
-    fn new(processes: &dyn Processes) -> RunningProcesses<'_> {
-        let (mut ids, mut children) = (HashSet::new(), HashMap::<i32, Vec<i32>>::new());
-        for process in processes.list() {
-            ids.insert(process.id);
-            children.entry(process.parent).or_default().push(process.id);
-        }
-        RunningProcesses { processes, ids, children }
-    }
-
-    fn is_running(&self, id: i32) -> bool {
-        self.ids.contains(&id)
-    }
-
-    fn children_of(&self, id: i32) -> &[i32] {
-        self.children.get(&id).map_or(&[], Vec::as_slice)
-    }
-
-    /// The first process of `started`, not one in `taken`, which are other commands'.
-    fn root_of(&self, started: &StartedCommand, taken: &HashSet<i32>) -> Option<i32> {
-        match started.root {
-            RootProcess::Id(id) => self.is_running(id).then_some(id),
-            RootProcess::ChildOf { parent } => {
-                let command = letters_and_digits(&started.command);
-                let holds_command = |id: &i32| self.processes.arguments(*id).is_some_and(|a| letters_and_digits(&a).contains(&command));
-                self.children_of(parent).iter().copied().filter(|id| !taken.contains(id)).find(holds_command)
-            }
-        }
-    }
-
-    /// What process `root` and every process below it use.
-    fn usage_under(&self, root: i32) -> Vec<(i32, ProcessUsage)> {
-        let mut ids = vec![root];
-        let mut next = 0;
-        while let Some(&id) = ids.get(next) {
-            // The list is not read in one instant, so a reused id could make it loop.
-            let new: Vec<i32> = self.children_of(id).iter().copied().filter(|c| !ids.contains(c)).collect();
-            ids.extend(new);
-            next += 1;
-        }
-        ids.into_iter().filter_map(|id| Some((id, self.processes.usage(id)?))).collect()
-    }
-}
-
-/// `text` without its quotes, backslashes and spaces, which the agent changes when it hands a command to the shell.
-fn letters_and_digits(text: &str) -> String {
-    text.chars().filter(|c| c.is_alphanumeric()).collect()
+    CommandState::Finished(FinishedCommand { started: started.clone(), folder, seconds, passed, usage: seen.map(|s| s.totals.usage()) })
 }
