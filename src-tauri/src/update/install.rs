@@ -22,6 +22,7 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
     match update(app, &version) {
         Ok(()) => {
             *lock(app) = State::Restarting { version };
+            crate::startup_animation::skip_after_update();
             app.request_restart();
             Ok(())
         }

@@ -2,9 +2,8 @@
 
 use super::*;
 
-/// Running sessions with Remote Control on, and the app's cloud sessions (`claude --teleport` runs
-/// without Remote Control), read from `claude` (the `~/.claude` directory); `usage` is the folder of usage.rs, where
-/// failed turns are recorded. A missing or unreadable directory gives none.
+/// Running sessions with Remote Control on, read from `claude` (the `~/.claude` directory); `usage` is the folder of
+/// usage.rs, where failed turns are recorded. A missing or unreadable directory gives none.
 pub fn list(claude: &Path, usage: &Path) -> Vec<Session> {
     let Ok(entries) = std::fs::read_dir(claude.join("sessions")) else {
         return Vec::new();
@@ -21,13 +20,11 @@ pub fn list(claude: &Path, usage: &Path) -> Vec<Session> {
         .collect()
 }
 
-/// Whether `s` is a running project session: Remote Control on or a Harness cloud session, and not the assistant.
+/// Whether `s` is a running project session: Remote Control on, and not the assistant.
 pub(super) fn is_project_session(s: &Session) -> bool {
-    // `<tmux::PREFIX>cloud-` is the prefix `tmux::start_cloud` gives a cloud session's tmux session.
-    let harness = |prefix: &str| s.tmux.as_deref().is_some_and(|t| t.starts_with(prefix));
     // The assistant is never a project's session, even with Remote Control on.
     let assistant = s.tmux.as_deref().is_some_and(|t| t.split(':').next() == Some(crate::tmux::ASSISTANT));
-    (s.bridge_session_id.is_some() || harness(&format!("{}cloud-", crate::tmux::PREFIX))) && !assistant && is_running(s.pid)
+    s.bridge_session_id.is_some() && !assistant && is_running(s.pid)
 }
 
 /// Fills in `s`'s tmux names, its state from its transcript and any question on screen.

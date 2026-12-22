@@ -108,24 +108,18 @@ fn serve(app: &AppHandle, mut stream: UnixStream) {
     let Ok(reader) = stream.try_clone() else { return };
     let mut lines = BufReader::new(reader).take(4096).lines();
     let (Some(Ok(name)), Some(Ok(reason))) = (lines.next(), lines.next()) else { return };
-    let line = match wait(app, Request::new(name, reason), "An agent asks you to paste a secret", || closed(&stream)) {
+    let line = match wait(app, Request::new(name, reason), || closed(&stream)) {
         Ok(path) => path,
         Err(e) => format!("Error: {e}"),
     };
     let _ = stream.write_all(format!("{line}\n").as_bytes());
 }
 
-/// Shows the paste box for `name` with `reason`, for the app's own use, and waits for the user: the path of the file
-/// the value went to, which the caller deletes.
-pub fn ask(app: &AppHandle, name: &str, reason: &str) -> Result<String, String> {
-    wait(app, Request::new(name.into(), reason.into()), "Harness asks you to paste a secret", || false).map_err(str::to_string)
-}
-
 /// Shows `request`'s paste box until the user answers, cancels or `WAIT` passes, or `hung_up` says no one waits.
-fn wait(app: &AppHandle, request: Request, notice: &str, hung_up: impl Fn() -> bool) -> Result<String, &'static str> {
+fn wait(app: &AppHandle, request: Request, hung_up: impl Fn() -> bool) -> Result<String, &'static str> {
     let (tx, rx) = mpsc::channel();
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((request.clone(), tx));
-    crate::notify::send(app, "Harness", &format!("{notice}: {}", request.name), serde_json::json!({}));
+    crate::notify::send(app, "Harness", &format!("An agent asks you to paste a secret: {}", request.name), serde_json::json!({}));
     let start = Instant::now();
     let answer = loop {
         match rx.recv_timeout(Duration::from_secs(1)) {

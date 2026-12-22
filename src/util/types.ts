@@ -11,8 +11,6 @@ export type Project = {
   project_contexts: Folder[];
   // Files the user added under Important files, in the order added.
   files: string[];
-  // Cloud sessions the app started, each with its folder and tmux session (they may have ended).
-  cloud_sessions: Folder[];
   // The saved account its sessions start under while Automatic is off; null for the main login.
   account: string | null;
   // What `account` signs in to; "claude" for the main login.
@@ -72,10 +70,9 @@ export const prVisibility = (p: Project, cwd: string): PrVisibility => p.pr_visi
 // A folder added to a project, with the tmux session an older version of the app last started in it (it may have ended).
 export type Folder = { path: string; tmux_session: string | null };
 
-// A Claude Code session on this computer with Remote Control on, or one of the app's cloud sessions.
+// A Claude Code session on this computer with Remote Control on.
 export type Session = {
   pid: number;
-  // Null for a cloud session, which runs without Remote Control.
   bridgeSessionId: string | null;
   name: string | null;
   cwd: string;
@@ -107,10 +104,10 @@ export type Asked = {
 };
 
 // A line under a project: the project itself (`project`), which holds its folders, workers and pull requests; a
-// session an older version of the app started in one of its folders (`old`), while it runs; a running cloud session
-// (`cloud`), or a hand-linked session. `tmux` is the tmux session its terminal attaches to, if one is running. `cwds`
+// session an older version of the app started in one of its folders (`old`), while it runs; or a hand-linked
+// session. `tmux` is the tmux session its terminal attaches to, if one is running. `cwds`
 // are the folders whose pull requests stand for the row.
-export type Row = { key: string; project?: true; old?: Folder; cloud?: Folder; session?: Session; tmux: string | null; cwds: string[] };
+export type Row = { key: string; project?: true; old?: Folder; session?: Session; tmux: string | null; cwds: string[] };
 
 // What `setup_check` returns: each thing Harness needs on the Mac, and whether some of it was installed after the app
 // started, so the app can run it only after a restart.

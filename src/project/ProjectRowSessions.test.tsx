@@ -18,32 +18,29 @@ test("a dragged row carries its drag class", () => {
   expect(document.querySelector("li.row")!.className).toBe("row dragging");
 });
 
-test("rows without a session are named for their folder or cloud session, and marked for why they do not run", () => {
+test("rows without a session are named for their folder, and marked for why they do not run", () => {
   const rows: Row[] = [
     { key: "o", old: { path: `/t${n}/old-repo`, tmux_session: null }, tmux: null, cwds: [] },
-    { key: "c", cloud: { path: `/t${n}/cloudy`, tmux_session: null }, tmux: null, cwds: [] },
-    { key: "c2", cloud: { path: "", tmux_session: null }, tmux: null, cwds: [] },
     { key: "u", tmux: "t", cwds: [] },
     { key: "u2", tmux: null, cwds: [] },
   ];
   row({ selected: true, rows });
   const lines = [...document.querySelectorAll(".row-line")];
-  expect(lines.map((l) => l.querySelector(".who")!.textContent)).toEqual(["old-repo", "cloudy (cloud)", "Cloud session", "Untitled session", "Untitled session"]);
-  expect(lines.map((l) => l.querySelector(".ring")!.getAttribute("aria-label"))).toEqual(["Not running", "Cloud session", "Cloud session", "Starting", "Not running"]);
-  expect(lines.map((l) => l.getAttribute("title"))).toEqual([`/t${n}/old-repo`, `/t${n}/cloudy`, null, null, null]);
-  expect(lines.map((l) => !!l.querySelector(".copy-address"))).toEqual([true, false, false, false, false]);
-  expect(lines.map((l) => l.querySelector(".line")!.getAttribute("aria-expanded"))).toEqual([null, null, null, null, null]);
+  expect(lines.map((l) => l.querySelector(".who")!.textContent)).toEqual(["old-repo", "Untitled session", "Untitled session"]);
+  expect(lines.map((l) => l.querySelector(".ring")!.getAttribute("aria-label"))).toEqual(["Not running", "Starting", "Not running"]);
+  expect(lines.map((l) => l.getAttribute("title"))).toEqual([`/t${n}/old-repo`, null, null]);
+  expect(lines.map((l) => !!l.querySelector(".copy-address"))).toEqual([true, false, false]);
+  expect(lines.map((l) => l.querySelector(".line")!.getAttribute("aria-expanded"))).toEqual([null, null, null]);
   expect(document.querySelectorAll(".dot").length).toBe(0);
 });
 
 test("a session's own name wins over its folder's", () => {
   const rows: Row[] = [
     { key: "o", old: { path: `/t${n}/old-repo`, tmux_session: null }, session: session({ name: "Mine" }), tmux: null, cwds: [`/t${n}/r`] },
-    { key: "c", cloud: { path: `/t${n}/cloudy`, tmux_session: null }, session: session({ name: null }), tmux: null, cwds: [`/t${n}/r`] },
     { key: "o2", old: { path: `/t${n}/plain`, tmux_session: null }, session: session({ name: null }), tmux: null, cwds: [`/t${n}/r`] },
   ];
   row({ selected: true, rows });
-  expect([...document.querySelectorAll(".row-line .who")].map((e) => e.textContent)).toEqual(["Mine", "cloudy (cloud)", "plain"]);
+  expect([...document.querySelectorAll(".row-line .who")].map((e) => e.textContent)).toEqual(["Mine", "plain"]);
   expect(document.querySelectorAll(".row-line .ring").length).toBe(0);
 });
 

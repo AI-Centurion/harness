@@ -3,18 +3,14 @@ import { CopyAddressButton } from "./CopyAddressButton";
 import { AgentLine } from "./AgentLine";
 import { SessionDots } from "./SessionDots";
 
-// A session row's name: its session's own, else its folder's, else its cloud session's.
-function sessionRowName(r: Row) {
-  const own = r.session?.name;
-  if (r.old) return own ?? baseName(r.old.path);
-  return own ?? (r.cloud ? (r.cloud.path ? `${baseName(r.cloud.path)} (cloud)` : "Cloud session") : "Untitled session");
-}
+// A session row's name: its session's own, else its folder's.
+const sessionRowName = (r: Row) => r.session?.name ?? (r.old ? baseName(r.old.path) : "Untitled session");
 
-// Why a row with no session shows no state: a cloud session, one starting in tmux, or nothing running.
-const noSessionLabel = (r: Row) => (r.cloud ? "Cloud session" : r.tmux ? "Starting" : "Not running");
+// Why a row with no session shows no state: one starting in tmux, or nothing running.
+const noSessionLabel = (r: Row) => (r.tmux ? "Starting" : "Not running");
 
-// The folder or cloud session path a row stands for, for its tooltip; undefined for neither.
-const rowPath = (row: Row) => (row.old ?? row.cloud)?.path || undefined;
+// The folder a row stands for, for its tooltip; undefined for none.
+const rowPath = (row: Row) => row.old?.path || undefined;
 
 // A session row's line: its name and state, its dots, and for a folder its address to copy.
 export function SessionLine({

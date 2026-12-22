@@ -1,5 +1,6 @@
 /* Something is loading or running: the Harness wheel, turning.
-   The box is 8px like .orb and .hourglass, so names do not move; the wheel draws 14px over it. */
+   The box is 8px like .orb and .hourglass, so names do not move; the wheel draws 14px over it.
+   Agent rows draw it smaller, to match their icon (02f-rows.css). */
 .spinner {
   position: relative;
   display: inline-block;

@@ -5,5 +5,5 @@
 
 ## Looking at the UI
 - For visual checks, run the UI in a browser on the mocked back end, not the real app with screen control.
-- `npm run mock` opens `/mock.html`, the app with every command answered from fixtures in `src/mock/`. `?scenario=` picks the fixtures: `busy-queue` (the default), `empty`, `offline`, or `guest` (busy-queue as an invited reader sees it).
+- `npm run mock` opens `/mock.html`, the app with every command answered from fixtures in `src/mock/`. `?scenario=` picks the fixtures: `busy-queue` (the default), `empty`, `offline`, or `guest` (busy-queue as an invited reader sees it). Add `&startup` to see the start-up animation, which it otherwise leaves out.
 - `npm run e2e` screenshots each scenario in WebKit at desktop and phone sizes and checks for sideways scrolling and clipped text (run `npx playwright install webkit` once first). After an intended change, `npm run e2e:update` writes the screenshots again.

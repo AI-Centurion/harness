@@ -12,11 +12,11 @@ test("the room is the 43 characters in /m/<room>/, and nothing else is one", () 
   expect(room("/m/short/")).toBeNull();
 });
 
-test("a pairing, invite or build link gives its kind, its code and the Mac's key as 32 bytes", () => {
+test("a pairing or invite link gives its kind, its code and the Mac's key as 32 bytes", () => {
   const pair = link(`#pair=abc.${KEY}`);
   expect([pair.kind, pair.code, pair.mac.length]).toEqual(["pair", "abc", 32]);
   expect(link(`#invite=1-x.${KEY}`).kind).toBe("invite");
-  expect(link(`#key=k_1.${KEY}`).kind).toBe("key");
+  expect(link(`#key=k_1.${KEY}`)).toBeNull();
   expect(link(`#other=abc.${KEY}`)).toBeNull();
   expect(link("")).toBeNull();
 });

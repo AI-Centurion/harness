@@ -1,0 +1,113 @@
+/* The start-up animation (src/startup/StartupAnimation.tsx), 3.4 s in all. Each step starts at its delay:
+   0 s Claude's mark, 0.7 s the ring, 1.25 s fade to the Harness wheel, 1.8 s spin, 2.7 s off to the right, 2.95 s the app shows.
+   cubic-bezier(.333, 0, .667, 0) is t³, and (.333, 1, .667, 1) its mirror: together, half each, a cubic ease-in-out. */
+.startup {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--bg);
+  animation: startup-fade 0.45s 2.95s both;
+}
+
+/* A dialog opened during the start is drawn above every z-index; it shows with the app. */
+:root:has(.startup) dialog,
+:root:has(.startup) dialog::backdrop {
+  opacity: 0;
+}
+
+.startup-wheel {
+  width: 200px;
+  height: 200px;
+  overflow: visible;
+  animation:
+    startup-appear 0.3s cubic-bezier(0.333, 1, 0.667, 1) both,
+    startup-turn 1.9s 1.25s both,
+    startup-roll 0.45s 2.7s cubic-bezier(0.333, 0, 0.667, 0.25) both;
+}
+
+.startup-claude {
+  animation: startup-fade 0.55s 1.25s both;
+}
+
+/* Hidden once the mark covers it, so no orange shows at the mark's edge. */
+.startup-ring {
+  fill: none;
+  stroke: #d97757; /* the colour of claude.svg */
+  stroke-dasharray: 1;
+  animation:
+    startup-draw 0.55s 0.7s both,
+    startup-hide 1ms 1.8s forwards;
+}
+
+.startup-mark {
+  animation: startup-fade 0.55s 1.25s both reverse;
+}
+
+@keyframes startup-appear {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@keyframes startup-fade {
+  from {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0);
+  }
+  50% {
+    opacity: 0.5;
+    animation-timing-function: cubic-bezier(0.333, 1, 0.667, 1);
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes startup-draw {
+  from {
+    stroke-dashoffset: 1;
+    animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0);
+  }
+  50% {
+    stroke-dashoffset: 0.5;
+    animation-timing-function: cubic-bezier(0.333, 1, 0.667, 1);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes startup-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* A nudge during the fade, four turns that speed up, then on at the speed they reached and faster while it leaves. */
+@keyframes startup-turn {
+  from {
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(0.645, 0.045, 0.355, 1);
+  }
+  28.947% {
+    rotate: 20deg;
+    animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0);
+  }
+  76.316% {
+    rotate: 1460deg;
+    animation-timing-function: cubic-bezier(0.333, 0.19, 0.667, 0.524);
+  }
+  to {
+    rotate: 5240deg;
+  }
+}
+
+@keyframes startup-roll {
+  to {
+    translate: calc(50vw + 120px);
+  }
+}
