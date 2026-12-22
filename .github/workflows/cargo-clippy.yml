@@ -1,0 +1,61 @@
+name: Cargo clippy
+
+# Runs `cargo clippy` on a branch in place of this Mac; see cargo-test.yml. On a Mac runner, as a Linux one leaves out
+# the macOS-only code (#[cfg(target_os = "macos")]), which nothing else compiles before the release build on main.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The command to run
+        required: true
+        type: choice
+        options:
+          - cargo clippy --workspace --all-targets
+  # Saves the Rust cache the runs on branches start from.
+  push:
+    branches: [main]
+
+run-name: cargo clippy --workspace --all-targets
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: cargo clippy
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      # Its files help only a second compile in the same folder.
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+      # Runs while the steps below it do, up to wait-all.
+      - uses: ./.github/actions/rust-cache
+        id: rust-cache
+        background: true
+        with:
+          name: clippy-dependencies
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      # Tauri reads ../dist while the Rust code compiles.
+      - run: npm run build
+      - wait-all:
+      - run: cargo clippy --workspace --all-targets
+      # Harness's own code is checked again in every run, so only the dependencies are worth keeping.
+      - name: Drop Harness's own code from the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        run: rm -rf target/debug/harness* target/debug/build/harness*
+      - name: Save the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust-cache.outputs.key }}
