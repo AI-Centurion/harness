@@ -129,10 +129,6 @@
   margin-top: 20px;
 }
 
-.settings-heading h4 {
-  margin: 0;
-}
-
 /* What a "?" opens (HelpTip.tsx, which places it), over the dialog it is in. */
 .help-bubble {
   position: fixed;

@@ -15,7 +15,7 @@ function AccountName({ account, paused }: { account: Account; paused: boolean })
     <span>
       {account.name}
       {account.kind === "deepseek" && <span className="muted"> (DeepSeek)</span>}
-      {paused && <span className="muted"> (paused: Automatic skips it)</span>}
+      {paused && <span className="muted"> (paused: skipped when switching)</span>}
     </span>
   );
 }
@@ -38,15 +38,15 @@ function AutomaticSwitch(props: { automatic: boolean | null; busy: boolean; run:
             run(() => invoke("set_automatic", { on }).then(() => setAutomatic(on)));
           }}
         />{" "}
-        Automatic
+        Automatically switch to a free account
       </label>
-      <HelpTip about="Automatic" id="automatic-help" links={[HELP_LINKS.usageLimits]}>
+      <HelpTip about="automatic account switching" id="automatic-help" links={[HELP_LINKS.usageLimits]}>
         <p>
           Projects run on Main login, then move to the next account below when one reaches its switch threshold (the
           "Switch at" share of its five-hour or weekly usage), and back once it is below that again.
         </p>
         <p>
-          With Automatic off, a project's sessions run on the account chosen in its settings. A project's settings or its
+          With this off, a project's sessions run on the account chosen in its settings. A project's settings or its
           menu can turn this on or off for that project alone.
         </p>
       </HelpTip>
@@ -144,7 +144,7 @@ function SwitchAt({ name, label, percent, busy, run }: { name: string; label: st
     if (changed) run(() => invoke("set_claude_account_threshold", { name, percent: value }));
   }
   return (
-    <label className="accounts-threshold" title="Automatic moves projects to the next account once this much of a usage window is used">
+    <label className="accounts-threshold" title="Projects move to the next account once this much of a usage window is used">
       Switch at{" "}
       <input
         type="number"
@@ -317,11 +317,9 @@ function ClaudeAccounts() {
     setBusy(false);
   }
 
-
   if (isRemote)
     return (
       <div className="accounts">
-        <h3>Accounts</h3>
         {automaticSwitch}
         <ul className="list accounts-list">
           <MainLogin />
@@ -339,7 +337,6 @@ function ClaudeAccounts() {
 
   return (
     <div className="accounts">
-      <h3>Accounts</h3>
       {automaticSwitch}
       <ul className="list accounts-list">
         <MainLogin>

@@ -31,7 +31,7 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
   return (
     <div className="accounts">
       <div className="settings-heading">
-        <h3 id="personas-title">Personas</h3>
+        <p className="muted">Every kind of agent Harness starts, each with its own model, instructions and tools.</p>
         <HelpTip about="Personas">
           <p>
             Most work on a project's queue, and the triager picks one for each new item. A short list of tools means an
@@ -44,10 +44,7 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
           <p>Changes take effect when an agent next starts.</p>
         </HelpTip>
       </div>
-      <p className="muted">
-        Every kind of agent Harness starts, each with its own model, instructions and tools.
-      </p>
-      <ul className="list accounts-list" aria-labelledby="personas-title">
+      <ul className="list accounts-list" aria-label="Personas">
         {list.map((persona, i) => (
           <li key={i} className="settings-row">
             {deletingAt === i ? (

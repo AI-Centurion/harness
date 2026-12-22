@@ -42,7 +42,7 @@ export function SlackVoiceSection() {
   return (
     <section className="slack-voice">
       <div className="settings-heading">
-        <h4>Your voice</h4>
+        <h3>Your voice</h3>
         <HelpTip about="Your voice">
           Learn my voice reads your last 200 messages in public channels, never direct messages or private channels. You
           can edit the guide.

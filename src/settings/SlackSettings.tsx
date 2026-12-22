@@ -40,7 +40,6 @@ export function SlackSettings() {
   const workspace = status?.workspace;
   return (
     <div className="slack-settings">
-      <h3>Slack</h3>
       <Account status={status} waiting={waiting} signIn={signIn} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (

@@ -53,7 +53,6 @@ export function BackupSetting() {
     invoke<string>("backup_key").then(setShownKey, (e) => setError(String(e)));
   return (
     <div className="backup-settings">
-      <h3>Backups</h3>
       <div className="settings-row">
         <label>
           <input
