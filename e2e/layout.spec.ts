@@ -153,7 +153,7 @@ test.describe("desktop", () => {
     await issues.getByRole("button", { name: "Show fewer" }).click();
     await issues.getByRole("button", { name: /^WEB-91/ }).click();
     const pane = page.locator("main.main");
-    await expect(pane.getByRole("heading", { name: /^WEB-91/ })).toBeVisible();
+    await expect(pane.getByRole("heading", { name: /^WEB-91/, level: 2 })).toBeVisible();
     await expect(pane.getByRole("button", { name: /Bo Chen/ })).toBeVisible();
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-jira-issue.png");
@@ -163,9 +163,9 @@ test.describe("desktop", () => {
     await open(page, "busy-queue");
     const links = page.locator("#queue .queue-links");
     await links.getByRole("button", { name: "Jira" }).click();
-    await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-12/ })).toBeVisible();
+    await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-12/, level: 2 })).toBeVisible();
     await links.getByRole("button", { name: "GitHub" }).click();
-    await expect(page.locator("main.main").getByRole("heading", { name: /^#48/ })).toBeVisible();
+    await expect(page.locator("main.main").getByRole("heading", { name: /^#48/, level: 2 })).toBeVisible();
     await checkLayout(page);
   });
 
@@ -373,7 +373,7 @@ test.describe("phone", () => {
     await open(page, "busy-queue");
     await page.locator(".nav-open-button").click();
     await page.locator("#nav .jira-issues").getByRole("button", { name: /^WEB-91/ }).click();
-    await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-91/ })).toBeInViewport();
+    await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-91/, level: 2 })).toBeInViewport();
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-jira-issue.png");
   });
