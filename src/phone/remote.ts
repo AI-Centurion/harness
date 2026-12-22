@@ -12,6 +12,3 @@ export type OwnRelay = { available: boolean; account: string | null; signingIn: 
 export type RemoteStatus = { on: boolean; sharing: boolean; relay: RelayLink; relayOrigin: string; ownRelay: OwnRelay };
 
 export type RunRemote = (call: Promise<RemoteStatus>) => Promise<void>;
-
-// What a pairing link gives the phone that opens it.
-export type PairAccess = "full" | "read";

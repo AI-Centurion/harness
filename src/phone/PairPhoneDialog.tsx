@@ -23,8 +23,8 @@ export function PairPhoneDialog({ onClose }: { onClose: () => void }) {
       <div className="pair-more">
         {on && <AccessSwitch run={run} />}
         <p id="phone-help" className="muted">
-          A phone with full access can do all this window does, including typing into terminals; with read access it sees
-          Harness and joins the chat. Only browsers that opened a pairing link get in. Applies at once.
+          A paired phone can do all this window does, including typing into terminals. Only browsers that opened a pairing
+          link get in. Applies at once.
         </p>
         {on && <PairedDevices />}
         {on && <NotifiedPhones phones={phones} run={run} />}

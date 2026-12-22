@@ -240,7 +240,7 @@ with "Add repository…" are cloned into the project folder.
 
 
 **Phone** ("Pair phone" at the bottom of the sidebar)
-- Shows a QR code that pairs one phone, with full or read access, through Harness's relay at relay.ai-centurion.io.
+- Shows a QR code that pairs one phone, with full access, through Harness's relay at relay.ai-centurion.io.
   The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
   pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness

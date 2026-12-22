@@ -58,22 +58,19 @@ test("with phone access on, Pair phone shows a QR code for a full-access pairing
   expect(calls("pairing_link")).toEqual([{ access: "full" }]);
   expect(screen.getByText(`${LINK}full`).tagName).toBe("CODE");
   expect(screen.getByRole("status").textContent).toBe("Connected to the relay at relay.ai-centurion.io.");
-  expect((screen.getByRole("radio", { name: "Full access" }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.queryByRole("radio")).toBeNull();
   screen.getByText(/^None\. On the phone, in Harness/);
   screen.getByText("Paired devices");
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["", "New link", "Close"]);
 });
 
-test("Read access and New link each make a new pairing link", async () => {
+test("New link makes a new full-access pairing link", async () => {
   let n = 0;
   await pairDialog({ remote_access: () => status(), pairing_link: (a: { access: string }) => `${LINK}${a.access}${++n}` });
-  fireEvent.click(screen.getByRole("radio", { name: "Read access" }));
-  await settle();
-  screen.getByText(`${LINK}read2`);
   fireEvent.click(button("New link"));
   await settle();
-  screen.getByText(`${LINK}read3`);
-  expect(calls("pairing_link")).toEqual([{ access: "full" }, { access: "read" }, { access: "read" }]);
+  screen.getByText(`${LINK}full2`);
+  expect(calls("pairing_link")).toEqual([{ access: "full" }, { access: "full" }]);
 });
 
 test("a pairing link that cannot be made shows why, with no QR code", async () => {
