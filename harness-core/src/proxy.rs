@@ -19,12 +19,15 @@ use crate::db;
 
 mod app_db;
 mod capture;
+mod first_prompt;
 mod http;
 mod trim;
 pub use capture::{capture_paths, PROMPT_CAPTURES};
+pub use first_prompt::is_first_prompt_body;
 pub use trim::trim;
 use app_db::*;
 use capture::*;
+use first_prompt::is_first_prompt;
 use http::*;
 
 /// Settings key of the Trim prompts switch: "false" off; on when never saved.
@@ -152,7 +155,7 @@ fn bind(port: u16, wait: Duration) -> Option<TcpListener> {
 }
 
 /// A running proxy: its build, where it sends requests, whether to trim them now, and what it does with the body size
-/// in bytes, as it came in and as it was sent on, of a conversation's first Messages request (one message). That
+/// in bytes, as it came in and as it was sent on, of an agent's first prompt (`is_first_prompt`). That
 /// request's bodies, as it came in and as it was sent on, also go to `save_prompt` with the session's id.
 struct Proxy {
     build: String,
@@ -247,17 +250,6 @@ fn trimmed(mut request: Request) -> Request {
 /// Whether `request` is one `trim` cuts: a Messages or token-count POST.
 fn is_trimmed(request: &Request) -> bool {
     request.method == "POST" && ["/v1/messages", "/v1/messages/count_tokens"].contains(&api_path(request))
-}
-
-/// Whether `request` sends a conversation's first prompt to the model: a Messages POST, not a token count, whose
-/// body's `messages` holds exactly one message. Later turns resend the whole conversation and are not counted.
-fn is_first_prompt(request: &Request) -> bool {
-    request.method == "POST" && api_path(request) == "/v1/messages" && has_one_message(&request.body)
-}
-
-/// Whether `body` reads as JSON whose `messages` is an array of one.
-fn has_one_message(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|b| b["messages"].as_array().is_some_and(|m| m.len() == 1))
 }
 
 /// `request`'s path without its query.

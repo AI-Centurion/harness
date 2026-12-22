@@ -1,16 +1,16 @@
-//! The size of each conversation's first prompt the proxy relays (proxy.rs): a Messages request with one message,
-//! for the prompt size chart of the global metrics. Later turns are not recorded.
+//! The size of each agent's first prompt the proxy relays (proxy/first_prompt.rs), for the prompt size chart of the
+//! global metrics. Later turns, web searches and page reads are not recorded.
 
 use super::*;
 
-/// Saves the body size of a conversation's first Messages request (one message): `bytes_in` as the session sent it, `bytes_out` as the proxy sent it on.
+/// Saves the body size of an agent's first prompt: `bytes_in` as the session sent it, `bytes_out` as the proxy sent it on.
 pub fn record_prompt_size(conn: &Connection, bytes_in: usize, bytes_out: usize) -> Result<(), String> {
     conn.execute(&format!("INSERT INTO prompt_sizes (at, bytes_in, bytes_out) VALUES ({NOW}, ?1, ?2)"), params![bytes_in as i64, bytes_out as i64])
         .map(|_| ())
         .map_err(err)
 }
 
-/// One UTC day's first Messages requests (one message each): how many, and their average body size in bytes before and after trimming.
+/// One UTC day's first prompts: how many, and their average body size in bytes before and after trimming.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct PromptSizeDay {
     pub day: String,

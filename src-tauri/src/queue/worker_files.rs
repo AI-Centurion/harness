@@ -37,8 +37,8 @@ pub fn raw_prompt(app: &AppHandle, id: i64) -> Result<String, String> {
 
 /// `sections` as markdown, under a note that the proxy saved no copy of the session's first request.
 pub(super) fn uncaptured(sections: &str) -> String {
-    let note = "The proxy saved no copy of this session's first request: Trim prompts was off, or the session started \
-                before copies were saved. This is rebuilt from the files Claude Code reads.";
+    let note = "The proxy saved no copy of this session's first request: it started with Trim prompts off, on a DeepSeek \
+                account, or in an older version of Harness. This is rebuilt from the files Claude Code reads.";
     format!("{note}\n\n{}", fenced("text", &sections.lines().map(String::from).collect::<Vec<_>>()))
 }
 
