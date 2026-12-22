@@ -18,16 +18,22 @@ pub(super) fn security() -> String {
     }
     SECURITY.to_string()
 }
+
 /// Deletes account `name`'s secret from the Keychain. A secret already gone counts as deleted.
 pub(super) fn delete_secret(name: &str, kind: Kind) -> Result<(), String> {
+    delete_item(kind.service(), name, kind.secret_name())
+}
+
+/// Deletes the Keychain item of `account` under `service`; `secret_name` is what an error calls it.
+fn delete_item(service: &str, account: &str, secret_name: &str) -> Result<(), String> {
     let out = Command::new(security())
-        .args(["delete-generic-password", "-s", kind.service(), "-a", name])
+        .args(["delete-generic-password", "-s", service, "-a", account])
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("Could not run {}: {e}", security()))?;
     // 44: no such item, which is the state wanted.
     if !out.status.success() && out.status.code() != Some(44) {
-        return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
+        return Err(format!("The Keychain did not delete the {secret_name}."));
     }
     Ok(())
 }
@@ -56,48 +62,102 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
     validate_secret(kind, &token).map(String::from).map_err(|_| missing())
 }
 
-/// The Keychain service the backup key is saved under (the app's `backup` module), with the app's identifier as the
-/// account, so a dev build keeps a key of its own.
-const BACKUP_SERVICE: &str = "dev.harness.backup";
+/// A secret Harness keeps one of in the Keychain, with the app's identifier as the account, so a dev build keeps its own.
+struct AppSecret {
+    service: &'static str,
+    /// What errors call it.
+    name: &'static str,
+}
 
-/// Saves `key`, the backup key, in the Keychain, replacing any saved before. It goes to `security` on stdin, never on a
-/// command line; `key` must hold no double quote or backslash, as the line quotes it.
+/// The app's `backup` module encrypts backups with it.
+const BACKUP_KEY: AppSecret = AppSecret {
+    service: "dev.harness.backup",
+    name: "backup key",
+};
+/// The API token `jira.rs` signs in to Jira with.
+const JIRA_TOKEN: AppSecret = AppSecret {
+    service: "dev.harness.jira",
+    name: "Jira API token",
+};
+
+impl AppSecret {
+    /// Saves `value`, replacing any saved before. It goes to `security` on stdin, never on a command line; it must hold
+    /// no double quote or backslash, as the line quotes it.
+    fn save(&self, value: &str) -> Result<(), String> {
+        if value.is_empty() || value.contains(['"', '\\', '\n']) {
+            return Err(format!(
+                "The {} has characters the Keychain line cannot hold.",
+                self.name
+            ));
+        }
+        // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
+        let mut child = Command::new(security())
+            .arg("-i")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Could not run {}: {e}", security()))?;
+        let line = format!(
+            "add-generic-password -U -s \"{}\" -a \"{}\" -w \"{value}\"\n",
+            self.service,
+            crate::identifier()
+        );
+        let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
+        let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+        if !ok || !matches!(written, Some(Ok(()))) {
+            return Err(format!("The Keychain did not save the {}.", self.name));
+        }
+        Ok(())
+    }
+
+    /// The saved value; None when there is none.
+    fn read(&self) -> Result<Option<String>, String> {
+        let out = Command::new(security())
+            .args([
+                "find-generic-password",
+                "-s",
+                self.service,
+                "-a",
+                crate::identifier(),
+                "-w",
+            ])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|e| format!("Could not run {}: {e}", security()))?;
+        // 44: no such item.
+        if out.status.code() == Some(44) {
+            return Ok(None);
+        }
+        if !out.status.success() {
+            return Err(format!("The Keychain did not give the {}.", self.name));
+        }
+        let value = String::from_utf8(out.stdout)
+            .map_err(|_| format!("The {} in the Keychain is not text.", self.name))?;
+        Ok(Some(value.trim_end_matches('\n').to_string()).filter(|v| !v.is_empty()))
+    }
+}
+
 pub fn save_backup_key(key: &str) -> Result<(), String> {
-    if key.is_empty() || key.contains(['"', '\\', '\n']) {
-        return Err("The backup key has characters the Keychain line cannot hold.".into());
-    }
-    // `-i` reads commands from stdin. Output is dropped: an error from `security` could quote the line.
-    let mut child = Command::new(security())
-        .arg("-i")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Could not run {}: {e}", security()))?;
-    let line = format!("add-generic-password -U -s \"{BACKUP_SERVICE}\" -a \"{}\" -w \"{key}\"\n", crate::identifier());
-    let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
-    let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-    if !ok || !matches!(written, Some(Ok(()))) {
-        return Err("The Keychain did not save the backup key.".into());
-    }
-    Ok(())
+    BACKUP_KEY.save(key)
 }
 
 /// The backup key saved in the Keychain; None when there is none.
 pub fn backup_key() -> Result<Option<String>, String> {
-    let out = Command::new(security())
-        .args(["find-generic-password", "-s", BACKUP_SERVICE, "-a", crate::identifier(), "-w"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| format!("Could not run {}: {e}", security()))?;
-    // 44: no such item.
-    if out.status.code() == Some(44) {
-        return Ok(None);
-    }
-    if !out.status.success() {
-        return Err("The Keychain did not give the backup key.".into());
-    }
-    let key = String::from_utf8(out.stdout).map_err(|_| "The backup key in the Keychain is not text.")?;
-    Ok(Some(key.trim_end_matches('\n').to_string()).filter(|k| !k.is_empty()))
+    BACKUP_KEY.read()
+}
+
+pub fn save_jira_token(token: &str) -> Result<(), String> {
+    JIRA_TOKEN.save(token)
+}
+
+/// The Jira API token saved in the Keychain; None when there is none.
+pub fn jira_token() -> Result<Option<String>, String> {
+    JIRA_TOKEN.read()
+}
+
+/// Deletes the saved Jira API token. One already gone counts as deleted.
+pub fn delete_jira_token() -> Result<(), String> {
+    delete_item(JIRA_TOKEN.service, crate::identifier(), JIRA_TOKEN.name)
 }

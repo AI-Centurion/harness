@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type ArchiveTarget, type FullLimits, type Persona, QUEUE_BREAKS, type QueueBusy, type QueueCall, type QueueItem, useSavedScroll, useVerdicts } from "../util";
 import type { OpenArchived } from "../metrics";
-import { type RowContext } from "./rowContext";
+import { type IssueTracker, type RowContext } from "./rowContext";
 import { useQueueDrag } from "./useQueueDrag";
 import { queueSections } from "./queueSections";
 import { Fold } from "./Fold";
@@ -43,6 +43,8 @@ export function QueueColumn({
   onOpen,
   onDelete,
   onPr,
+  onIssue,
+  issueErrors,
   unread,
   target,
   onTargetShown,
@@ -83,6 +85,10 @@ export function QueueColumn({
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
+  // Opens the GitHub or Jira issue linked to an item.
+  onIssue: (item: QueueItem, tracker: IssueTracker) => void;
+  // Notices of completed tickets whose issue could not be marked done, above the sections.
+  issueErrors?: ReactNode;
   onNewItem: () => void;
   // The dragged desktop width, or null where the queue is an overlay.
   width: number | null;
@@ -101,7 +107,7 @@ export function QueueColumn({
   useScrollToAdded(listEl, added, items.length);
   useScrollToOpen(listEl, phone ? open : null);
   const { review, working, next, clarify, overnight } = queueSections(items);
-  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr };
+  const env: RowContext = { items, phone, grid, open, drag, unread, personas, verdicts, call, busy, onOpen, onDelete, onPr, onIssue };
   const closeArchive = () => setArchive(false);
   const sectionProps = { archive, onClose: closeArchive, env };
 
@@ -114,6 +120,7 @@ export function QueueColumn({
         onNewItem={onNewItem}
       />
       <QueueNotices paused={paused} ahead={ahead} error={error} />
+      {issueErrors}
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
       <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
       <DropSection to="next" label="Todo" section={next} drag={drag} full={full} {...sectionProps} />

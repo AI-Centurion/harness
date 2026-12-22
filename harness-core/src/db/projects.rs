@@ -149,7 +149,7 @@ pub fn unarchive_project(conn: &Connection, id: &str) -> Result<Project, String>
 pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     // Unchecked because the shared connection is only ever borrowed immutably.
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for table in ["project_sessions", "project_contexts", "project_files", "context_entries"] {
+    for table in ["project_sessions", "project_contexts", "project_files", "context_entries", "jira_projects"] {
         tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id]).map_err(err)?;
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.

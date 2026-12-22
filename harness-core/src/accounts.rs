@@ -20,7 +20,7 @@ mod saved;
 mod thresholds;
 mod add_remove;
 use keychain::*;
-pub use keychain::{backup_key, save_backup_key};
+pub use keychain::{backup_key, delete_jira_token, jira_token, save_backup_key, save_jira_token};
 pub use kind::*;
 pub use order::*;
 pub use login::*;

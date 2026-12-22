@@ -72,6 +72,11 @@ export type QueueItem = {
   pr_number: number | null;
   pr_url: string | null;
   pr_folder: string | null;
+  // The addresses of the GitHub and the Jira issue it was made from; null or missing for an item without one.
+  issue_url?: string | null;
+  jira_url?: string | null;
+  // Why its issue could not be marked done when it completed.
+  issue_error?: string | null;
   // From the triager; null for items triaged before it said.
   category: "bug" | "feature" | "chore" | null;
   // The first line of the conversation that added the item without the user (a cleanup chore); null for the rest.

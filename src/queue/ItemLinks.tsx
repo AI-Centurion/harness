@@ -1,12 +1,26 @@
 import { type ReactNode } from "react";
 import { hasWorker, type QueueItem } from "../util";
 import { openItemPr } from "./rowClasses";
+import { GITHUB_MARK } from "../icons";
+import { isReadOnly, useMe } from "../sharing";
 import { type CardTarget, cardTarget } from "./cardTargets";
-import { type RowContext } from "./rowContext";
+import { type IssueTracker, type RowContext } from "./rowContext";
 
 const ICON = { width: 12, height: 12, viewBox: "0 0 16 16", fill: "currentColor", "aria-hidden": true, className: "queue-brief-icon" } as const;
 
-const LINK_ICONS: Record<CardTarget, ReactNode> = {
+type LinkKey = CardTarget | IssueTracker;
+
+const LINK_ICONS: Record<LinkKey, ReactNode> = {
+  github: (
+    <svg {...ICON}>
+      <path d={GITHUB_MARK} />
+    </svg>
+  ),
+  jira: (
+    <svg {...ICON}>
+      <path fillRule="evenodd" d="M8 .5 15.5 8 8 15.5.5 8ZM8 5 5 8l3 3 3-3Z" />
+    </svg>
+  ),
   brief: (
     <svg {...ICON}>
       <path d="M3 1.75C3 .784 3.784 0 4.75 0h4.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-7.5A1.75 1.75 0 0 1 3 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z" />
@@ -25,11 +39,16 @@ const LINK_ICONS: Record<CardTarget, ReactNode> = {
 };
 
 // An item's brief, agent and pull request, stacked in this order down the right edge of its card. One it has none of is disabled; the one a click on
-// the card opens carries a green orb.
+// the card opens carries a green orb. The GitHub and Jira issue it was made from come under the brief, and only when it
+// has one. Jira is left out for someone who may only read, who cannot see its issues.
 export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
   const target = cardTarget(item, env.unread);
-  const links: { key: CardTarget; label: string; enabled: boolean; open: () => void }[] = [
+  const showsJira = !isReadOnly(useMe()) && !!item.jira_url;
+  const issueLink = (key: IssueTracker, label: string) => ({ key, label, enabled: true, open: () => env.onIssue(item, key) });
+  const links: { key: LinkKey; label: string; enabled: boolean; open: () => void }[] = [
     { key: "brief", label: "Ticket", enabled: item.state !== "triaging" && item.state !== "failed", open: () => env.onOpen(item.id, true) },
+    ...(item.issue_url ? [issueLink("github", "GitHub")] : []),
+    ...(showsJira ? [issueLink("jira", "Jira")] : []),
     { key: "agent", label: "Agent", enabled: hasWorker(item) || item.state === "clarify", open: () => env.onOpen(item.id) },
     { key: "pr", label: item.pr_number ? `PR #${item.pr_number}` : "PR", enabled: !!item.pr_number, open: () => openItemPr(item, env.onPr) },
   ];

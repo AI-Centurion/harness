@@ -17,3 +17,9 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<(), Stri
     .map(drop)
     .map_err(err)
 }
+
+pub fn delete_setting(conn: &Connection, key: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM settings WHERE key = ?1", [key])
+        .map(drop)
+        .map_err(err)
+}
