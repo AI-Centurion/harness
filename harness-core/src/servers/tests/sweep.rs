@@ -1,6 +1,7 @@
 //! Ending the processes and deleting the server folders no server owns.
 
 use super::*;
+use crate::command_runs::{Processes, SystemProcesses};
 
 #[test]
 fn folders_without_a_row_go_and_so_do_project_folders_left_empty() {
@@ -80,7 +81,12 @@ fn a_process_in_a_group_another_process_leads_keeps_running() {
     // The inner shell exits, so launchd is the parent of its `sleep`, which stays in the outer shell's group.
     let script = format!("(cd '{}' && sleep 30 &) ; sleep 30; true", folder.display());
     let pid = spawn(&script, &home, File::create(home.join("log")).unwrap()).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
+    let orphan_runs = || SystemProcesses.list().iter().any(|p| p.parent == 1 && SystemProcesses.current_folder(p.id).as_deref() == Some(folder.as_path()));
+    let until = Instant::now() + Duration::from_secs(5);
+    while !orphan_runs() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(orphan_runs(), "the inner sleep should run as a child of launchd");
 
     crate::servers::sweep::sweep(&home, &[], Duration::ZERO).unwrap();
     assert!(is_running(pid));
