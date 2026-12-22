@@ -23,19 +23,40 @@ permissions:
 
 jobs:
   run:
-    name: ${{ inputs.command }}
+    name: ${{ matrix.command }}
+    strategy:
+      # Each half reports its own failures.
+      fail-fast: false
+      matrix:
+        # A run of all the tests is split over two runners: --bins is the app and harness-command, --lib is
+        # harness-core. With --workspace both use the dependencies as check.yml compiled them for the cache.
+        command: ${{ fromJSON(contains(inputs.command, ' -p ') && format('["{0}"]', inputs.command) || '["cargo test --workspace --bins", "cargo test --workspace --lib"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # harness-core needs neither Tauri's Linux packages nor the built UI.
+      TESTS_APP: ${{ !contains(fromJSON('["cargo test --workspace --lib", "cargo test -p harness-core"]'), matrix.command) }}
+      # Its files help only a second compile in the same folder.
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
+      # These two run while the steps below them do, up to wait-all.
+      - uses: ./.github/actions/linux-packages
+        if: env.TESTS_APP == 'true'
+        background: true
+      - uses: ./.github/actions/rust-cache
+        background: true
       - uses: actions/setup-node@v7
+        if: env.TESTS_APP == 'true'
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+        if: env.TESTS_APP == 'true'
       # Tauri reads ../dist while the Rust code compiles.
       - run: npm run build
-      - uses: ./.github/actions/rust-setup
+        if: env.TESTS_APP == 'true'
+      - wait-all:
       # GitHub refuses a command that is not one of the options, so this runs nothing else.
-      - run: ${{ inputs.command }}
+      - run: ${{ matrix.command }}

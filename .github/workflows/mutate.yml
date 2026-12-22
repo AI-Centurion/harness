@@ -53,8 +53,6 @@ jobs:
     if: github.repository == 'AI-Centurion/harness'
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    env:
-      LINUX_PACKAGES: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -62,39 +60,11 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
-      # The same packages and apt cache as check.yml's rust job. This workflow only reads the cache.
-      - name: Name the apt cache
-        id: apt
-        run: echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$ImageOS-$ImageVersion-$(echo "$LINUX_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - name: Restore the apt cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/apt-cache
-          key: ${{ steps.apt.outputs.key }}
-      - name: Install the Linux packages for Tauri and tmux
-        run: |
-          echo 'set man-db/auto-update false' | sudo debconf-communicate
-          sudo dpkg-reconfigure man-db
-          mkdir -p "$HOME/apt-cache"
-          sudo apt-get update
-          # shellcheck disable=SC2086 # one word per package
-          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-cache" $LINUX_PACKAGES
+      - uses: ./.github/actions/linux-packages
       - run: npm ci
       # Tauri reads ../dist while the Rust code compiles.
       - run: npm run build
-      - name: Read the Rust version
-        id: rust
-        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      # check.yml's cache, restored and never saved, so a mutation run does not change main's cache.
-      - name: Restore the Rust build cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+      - uses: ./.github/actions/rust-cache
       # mutator measures Rust coverage with cargo llvm-cov, and would otherwise build it from source.
       - name: Install cargo-llvm-cov
         if: contains(inputs.files, '.rs')

@@ -36,8 +36,17 @@ jobs:
     name: Rust tests (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Its files help only a second compile in the same folder.
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
+      # These two run while the steps below them do, up to wait-all.
+      - uses: ./.github/actions/linux-packages
+        background: true
+      - uses: ./.github/actions/rust-cache
+        id: rust-cache
+        background: true
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -46,16 +55,19 @@ jobs:
       - run: npm ci
       # Tauri reads ../dist while the Rust code compiles.
       - run: npm run build
-      - uses: ./.github/actions/rust-setup
-        id: rust
+      - wait-all:
       # The app, harness-core and harness-command.
       - run: cargo test --workspace
-      - name: Save the Rust build cache
-        if: github.ref == 'refs/heads/main' && steps.rust.outputs.rust-cache-hit != 'true'
+      # Harness's own code is compiled again in every run, so only the dependencies are worth keeping.
+      - name: Drop Harness's own code from the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        run: rm -rf target/debug/harness* target/debug/build/harness*
+      - name: Save the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ steps.rust.outputs.rust-cache-key }}
+          key: ${{ steps.rust-cache.outputs.key }}
