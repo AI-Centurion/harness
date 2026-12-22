@@ -25,7 +25,15 @@ fn decrypt(file: &[u8], passphrase: &str) -> Result<Vec<u8>, String> {
     decrypt_aead(Cipher::aes_256_gcm(), &key, Some(nonce), header, sealed, tag).map_err(|e| e.to_string())
 }
 
-/// A database at `path` holding each kind of secret, and an ordinary setting.
+/// What an .xz file holds.
+fn unxz(file: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    liblzma::read::XzDecoder::new(file).read_to_end(&mut out).unwrap();
+    out
+}
+
+/// A database at `path` holding each kind of secret, a cached pull request page, and an ordinary setting.
 fn database_with_secrets(path: &Path) {
     let c = db::open(path).unwrap();
     c.execute_batch("PRAGMA journal_mode = WAL").unwrap();
@@ -34,6 +42,7 @@ fn database_with_secrets(path: &Path) {
         [],
     )
     .unwrap();
+    db::save_pr_view(&c, "/repo", 1, "CACHED-PAGE").unwrap();
     for (key, value) in [("relay_noise_key", "SECRET-NOISE"), ("push_vapid_key", "SECRET-VAPID"), ("claude_accounts", "[\"SECRET-NAME\"]"), ("some_new_api_token", "SECRET-NEW"), ("model", "opus")] {
         db::set_setting(&c, key, value).unwrap();
     }
@@ -47,16 +56,21 @@ fn the_plain_copy_has_every_secret_blanked_and_the_encrypted_copy_keeps_them() {
     let work = dir.join("work");
     std::fs::create_dir_all(&work).unwrap();
     let (copy, encrypted) = write_copies(&live, &work, "the key").unwrap();
-    let whole = decrypt(&std::fs::read(&encrypted).unwrap(), "the key").unwrap();
-    assert!(whole.windows(12).any(|w| w == b"SECRET-NOISE"), "the encrypted copy must hold the whole database");
-    let bytes = std::fs::read(&copy).unwrap();
+    let whole = unxz(&decrypt(&std::fs::read(&encrypted).unwrap(), "the key").unwrap());
+    assert!(whole.windows(12).any(|w| w == b"SECRET-NOISE"), "the encrypted copy must hold the secrets");
+    let bytes = unxz(&std::fs::read(&copy).unwrap());
     assert!(!bytes.windows(6).any(|w| w == b"SECRET"), "a secret is left in the plain copy's file");
-    let c = Connection::open(&copy).unwrap();
+    for (name, file) in [("encrypted", &whole), ("plain", &bytes)] {
+        assert!(!file.windows(11).any(|w| w == b"CACHED-PAGE"), "a cached page is left in the {name} copy");
+    }
+    let opened = dir.join("opened.db");
+    std::fs::write(&opened, &bytes).unwrap();
+    let c = Connection::open(&opened).unwrap();
     assert_eq!(db::get_setting(&c, "model").unwrap().as_deref(), Some("opus"));
     assert_eq!(db::get_setting(&c, "relay_noise_key").unwrap().as_deref(), Some(""));
     let phones: i64 = c.query_row("SELECT count(*) FROM push_subscriptions", [], |r| r.get(0)).unwrap();
     assert_eq!(phones, 0);
-    assert!(!work.join(format!("{PLAIN}-wal")).exists(), "the copy must be one file");
+    assert!(!work.join("harness.db-wal").exists(), "the copy must be one file");
 }
 
 /// Names that look like a secret's and are not one.
@@ -129,9 +143,19 @@ fn a_new_month_squashes_the_history_and_force_pushes() {
     std::fs::write(&file, "3").unwrap();
     repo::publish(&clone, "2026-02", &[(&file, PLAIN)]).unwrap();
     assert_eq!(git(&remote, &["rev-list", "--count", "main"]).trim(), "2", "the squash and February's backup");
-    assert_eq!(git(&remote, &["show", "main:2026-01/harness.plain.db"]), "2");
-    assert_eq!(git(&remote, &["show", "main:2026-02/harness.plain.db"]), "3");
+    assert_eq!(git(&remote, &["show", &format!("main:2026-01/{PLAIN}")]), "2");
+    assert_eq!(git(&remote, &["show", &format!("main:2026-02/{PLAIN}")]), "3");
     assert_eq!(repo::earlier_months(&clone, "2026-03").unwrap(), ["2026-01", "2026-02"]);
+}
+
+#[test]
+fn a_backup_removes_a_copy_under_a_name_no_longer_written() {
+    let (remote, clone) = remote_and_clone("names");
+    let file = clone.parent().unwrap().join("day");
+    std::fs::write(&file, "1").unwrap();
+    repo::publish(&clone, "2026-01", &[(&file, "harness.plain.db")]).unwrap();
+    repo::publish(&clone, "2026-01", &[(&file, PLAIN)]).unwrap();
+    assert_eq!(git(&remote, &["ls-tree", "--name-only", "main:2026-01"]).trim(), PLAIN);
 }
 
 #[test]

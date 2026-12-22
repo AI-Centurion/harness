@@ -8,7 +8,7 @@ use std::time::Duration;
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
-use super::{choice, encrypt, repo, snapshot, CLONE, ENCRYPTED, ERROR, LAST_AT, LAST_DAY, PLAIN, RUNNING, WORK};
+use super::{choice, compress, encrypt, repo, snapshot, CLONE, ENCRYPTED, ERROR, LAST_AT, LAST_DAY, PLAIN, RUNNING, WORK};
 use crate::commands::settings::data_dir;
 use crate::{accounts, db, overnight, usage, with_db, Db};
 
@@ -94,12 +94,18 @@ fn run(dir: &Path, month: &str) -> Result<(), String> {
     result
 }
 
-/// Copies the database at `live` into `work` and makes the two copies from it: the plain one and the encrypted one.
+/// Copies the database at `live` into `work`, without its caches, and makes the two copies from it, each compressed:
+/// the encrypted one, then the plain one once its secrets are blanked.
 pub(super) fn write_copies(live: &Path, work: &Path, key: &str) -> Result<(PathBuf, PathBuf), String> {
+    let database = work.join("harness.db");
+    let compressed = work.join("harness.db.xz");
     let plain = work.join(PLAIN);
     let encrypted = work.join(ENCRYPTED);
-    snapshot::take(live, &plain)?;
-    encrypt::encrypt_file(&plain, &encrypted, key)?;
-    snapshot::blank_secrets(&plain)?;
+    snapshot::take(live, &database)?;
+    snapshot::empty_caches(&database)?;
+    compress::xz_file(&database, &compressed)?;
+    encrypt::encrypt_file(&compressed, &encrypted, key)?;
+    snapshot::blank_secrets(&database)?;
+    compress::xz_file(&database, &plain)?;
     Ok((plain, encrypted))
 }
