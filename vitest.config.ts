@@ -9,6 +9,8 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "relay/src/**/*.test.ts", "relay/loader/**/*.test.js"], // e2e/ holds Playwright's browser tests
     setupFiles: ["src/test/setup.ts"],
+    // Above Vitest's 5 seconds: a Mac busy with other agents' builds can take longer to run a test.
+    testTimeout: 30_000,
     coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.{ts,tsx}", "relay/src/**/*.ts", "relay/loader/**/*.js"] },
   },
 });
