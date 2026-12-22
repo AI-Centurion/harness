@@ -59,11 +59,6 @@ export async function logOf(entries: unknown[]) {
   return page;
 }
 
-// The Assistant's page.
-export type State = { pane: string | null; transcript: string | null; working: boolean };
-
-export const box = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=\"Message to Meta\"]")!;
-
 // Following new lines in a conversation's transcript. jsdom lays nothing out: the log's heights are given by hand, and
 // its scroll position is kept in a plain field.
 export const line = (key: string) => ({ key, time: null, kind: "text", text: `line ${key}` });

@@ -29,17 +29,6 @@ pub fn account(session: &str) -> Option<String> {
     Some(line.trim().strip_prefix("HARNESS_ACCOUNT=")?.to_string()).filter(|_| out.status.success())
 }
 
-/// The session's first pane: its lowest pane id, as tmux ids only grow.
-pub(super) fn lowest_pane(session: &str) -> Result<String, String> {
-    let out = tmux(&["list-panes", "-s", "-t", &format!("={session}"), "-F", "#{pane_id}"])?;
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter_map(|p| Some((p.strip_prefix('%')?.parse::<u64>().ok()?, p.to_string())))
-        .min()
-        .map(|(_, p)| p)
-        .ok_or_else(|| format!("The tmux session {session} has ended.").into())
-}
-
 /// The shell tmux starts in a new pane.
 pub(super) fn default_shell() -> String {
     tmux(&["show-options", "-gv", "default-shell"])
@@ -47,15 +36,6 @@ pub(super) fn default_shell() -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "/bin/sh".into())
-}
-
-/// The arguments for `respawn-pane` or `new-session` that run `command` in `shell` as an interactive login shell, so
-/// it finds what the user's shell setup puts on the PATH, then leave that shell open in the pane once `command` ends.
-/// Typing the command into a fresh shell instead loses it: keys that arrive before the shell reads them go through the
-/// terminal's line buffer, which on macOS drops everything past 1024 bytes.
-pub(super) fn pane_command(shell: &str, command: &str) -> Vec<String> {
-    let rest = format!("{command}; exec {} -l", shell_quote(shell));
-    [shell, "-l", "-i", "-c", &rest].map(String::from).to_vec()
 }
 
 /// Starts a queue worker (queue.rs): `command` in a new detached session `name` in `folder`, signed in with `login`, and

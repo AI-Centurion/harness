@@ -88,7 +88,6 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("swept_pull_requests", Cwd),
     // Name or list folders and files anywhere, or the owner's terminals, panes and own state.
     ("agent_account_kind", Refuse),
-    ("assistant_state", Refuse),
     ("browse_files", Refuse),
     ("checkout_folder", Refuse),
     ("folder_repos", Refuse),

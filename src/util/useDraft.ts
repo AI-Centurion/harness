@@ -3,7 +3,7 @@ import { invoke } from "../transport";
 
 // `box`: the message field, given the focus back once images are added, so the user goes on typing.
 // Text typed in a box, saved in the project's state under `draft:<key>` until sent, so a restart or another device
-// opening the project shows it. Without a project (the assistant) it is kept only while the box is open.
+// opening the project shows it. Without a project it is kept only while the box is open.
 export function useDraft(project: string | null, key: string): [string, (text: string) => void] {
   const [draft, setDraft] = useState({ key, text: "" });
   const timer = useRef<number | undefined>(undefined);

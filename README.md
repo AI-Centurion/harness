@@ -29,7 +29,6 @@ Every session Harness shows is a Claude Code session. These tables list only wha
 | A research agent's page as a conversation: its question, its answers and your messages, with a message field | ✅ | 🟡 |
 | A Production switch per project that sends code review rules to its running sessions and adds them to new ones | ✅ | 🟡 |
 | Several Claude accounts; on Automatic, a project's session moves to the next account at a usage limit, in the same conversation, and back once the first has usage again | ✅ | 🟡 |
-| A Meta button that creates projects, adds repositories, switches Production and adds a task to a project's queue from one typed instruction | ✅ | 🟡 |
 | When an agent needs a key or password, a paste box for it; the agent gets only the path of a file that holds it, so the key never enters the chat or Claude's history | ✅ | 🟡 |
 
 ### On the phone
@@ -208,7 +207,6 @@ with "Add repository…" are cloned into the project folder.
 
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
-- Model for Meta, the in-app assistant. Each queue task gets its model when its brief is written.
 - Notifications on this Mac: a checkbox, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
   one. Adding and removing work only in the window on the Mac.
@@ -231,15 +229,6 @@ with "Add repository…" are cloned into the project folder.
   when Harness starts.
 
 ![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](docs/screenshots/secret.png)
-
-**Meta** (the button at the top of the sidebar: perform workspace actions, report bugs, ask for features)
-- Opens a conversation page: type what you want, and Meta's answers appear above the field. It can list, create,
-  rename, archive and unarchive projects, add or create repositories, create a new folder inside the folders location set
-  in Settings and add it to a project's project contexts, switch Production on or off, add a task to a project's queue, start a
-  conversation, and file a
-  bug report or feature request for Harness. Archiving, creating a GitHub repository and filing a request ask you first, in its
-  terminal, which "Show terminal" opens.
-
 
 **Phone** ("Pair phone" at the bottom of the sidebar)
 - The first time, sets up the relay phones and invited people connect through: Harness signs in to Cloudflare in your

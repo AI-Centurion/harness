@@ -9,7 +9,6 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     set(&c, &[(queue::AGENTS_AT_ONCE, "3")]);
     let s = read_settings(&c).unwrap();
     assert_eq!(s.rules, tmux::DEFAULT_RULES);
-    assert_eq!(s.model, "opus");
     assert_eq!(s.folders_location, "~/Documents");
     assert!(s.notify_mac);
     assert!(!s.auto_update);
@@ -22,9 +21,7 @@ fn read_settings_gives_the_defaults_when_nothing_is_saved() {
     assert_eq!(s.agents_at_once, 3);
     assert_eq!(s.working_trees_total, 8);
     assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
-    assert_eq!(s.build_caches, None, "measured by get_settings only");
     assert_eq!(s.permission_mode, "");
-    assert_eq!(s.agent_mode, "json");
     assert!(s.automatic);
     assert!(s.trim_prompts);
     assert!(!s.work_view);
@@ -41,7 +38,6 @@ fn read_settings_gives_the_saved_values() {
         &c,
         &[
             ("rules", "Be brief."),
-            ("model", ""),
             ("folders_location", "~/code"),
             (notify::MAC, "false"),
             (update::AUTO, "true"),
@@ -56,7 +52,6 @@ fn read_settings_gives_the_saved_values() {
             (RAM_GB, "17"),
             (FREE_DISK_GB, "101"),
             (PERMISSION_MODE, "plan"),
-            (AGENT_MODE, "terminal"),
             (db::AUTOMATIC, "false"),
             (harness_core::proxy::TRIM_PROMPTS, "false"),
             (WORK_VIEW, "true"),
@@ -66,7 +61,6 @@ fn read_settings_gives_the_saved_values() {
     personas::save(&c, saved.clone(), &[]).unwrap();
     let s = read_settings(&c).unwrap();
     assert_eq!(s.rules, "Be brief.");
-    assert_eq!(s.model, "");
     assert_eq!(s.folders_location, "~/code");
     assert!(!s.notify_mac);
     assert!(s.auto_update);
@@ -81,7 +75,6 @@ fn read_settings_gives_the_saved_values() {
     assert_eq!((s.ram_gb, s.free_disk_gb), (Some(17), Some(101)));
     assert_eq!((s.recommended_agents, s.recommended_trees), (Some(4), Some(25)));
     assert_eq!(s.permission_mode, "plan");
-    assert_eq!(s.agent_mode, "terminal");
     assert!(!s.automatic);
     assert!(!s.trim_prompts);
     assert!(s.work_view);
@@ -111,11 +104,10 @@ fn read_settings_reads_on_and_off_values_other_than_false_and_true_as_the_defaul
 }
 
 #[test]
-fn read_settings_drops_an_unknown_agent_mode_and_unreadable_sizes() {
+fn read_settings_drops_unreadable_sizes() {
     let c = memory_db();
-    set(&c, &[(AGENT_MODE, "tmux"), (RAM_GB, "lots"), (FREE_DISK_GB, "-1"), (queue::AGENTS_AT_ONCE, "2")]);
+    set(&c, &[(RAM_GB, "lots"), (FREE_DISK_GB, "-1"), (queue::AGENTS_AT_ONCE, "2")]);
     let s = read_settings(&c).unwrap();
-    assert_eq!(s.agent_mode, "json");
     assert_eq!((s.ram_gb, s.free_disk_gb, s.recommended_agents, s.recommended_trees), (None, None, None, None));
 }
 

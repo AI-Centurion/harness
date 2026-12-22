@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 mod screen;
 mod send;
-mod assistant;
+mod start;
 
 // Fake tmux: the tests answer tmux calls themselves, so none reaches a tmux server or a cloud.
 
@@ -52,30 +52,4 @@ const SHELL: &str = "show-options -gv default-shell";
 fn no_deepseek(session: &str) -> String {
     let vars = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "HARNESS_ACCOUNT_KIND"];
     vars.map(|v| format!("set-environment -r -t '={session}' {v}\n")).concat()
-}
-
-const STARTED: &str = "show-options -qv -t =harness-dev-assistant: @harness-assistant-start";
-const MARK: &str = "set-option -t =harness-dev-assistant: @harness-assistant-start start-2";
-const PANES: &str = "list-panes -s -t =harness-dev-assistant -F #{pane_id}";
-
-/// The commands `set_account` sends for the assistant: the main login, no token.
-fn main_account() -> String {
-    let set = "set-environment -t '=harness-dev-assistant'";
-    format!(
-        "source-file - {set} HARNESS_ACCOUNT '@main'\n{set} CLAUDE_CODE_AUTO_COMPACT_WINDOW 150000\n{set} CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS 100000\n{set} CLAUDE_CODE_DISABLE_AUTO_MEMORY 1\nset-environment -r -t '=harness-dev-assistant' CLAUDE_CODE_OAUTH_TOKEN\n{}",
-        no_deepseek("harness-dev-assistant")
-    )
-}
-
-/// Answers the assistant's calls: `sessions` listed, the start option as `started`, panes %12, %3 and %7, the default
-/// shell as /bin/zsh, and `fail` (a call's start) refused with "refused".
-fn assistant_tmux(sessions: &'static str, started: &'static str, fail: &'static str) -> Rc<RefCell<Vec<String>>> {
-    fake(move |line| match line {
-        l if !fail.is_empty() && l.starts_with(fail) => ran(1, "", "refused"),
-        l if l.starts_with("list-sessions") => printed(sessions),
-        STARTED => printed(started),
-        PANES => printed("%12\n%3\nx\n%7\n"),
-        SHELL => printed("/bin/zsh"),
-        _ => printed(""),
-    })
 }

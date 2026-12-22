@@ -65,13 +65,6 @@ pub(super) fn dialog(lines: &[String]) -> Option<(String, Vec<String>, usize)> {
     Some((lines[start..first].join("\n"), choices, selected))
 }
 
-/// Terminal path: reads the pane's screen; a `json:` agent answers this from its outbox (agent.rs).
-/// Whether the pane shows any selected numbered choice (`❯ 1.`): stricter than `prompting`, for the assistant, whose
-/// terminal is hidden, so Claude Code's first-start prompts (trusting the folder, signing in) count too.
-pub fn choosing(pane: &str) -> Result<bool, String> {
-    screen_lines(pane).map(|l| choice(&l))
-}
-
 /// Whether the screen's lines have a selected numbered choice.
 pub(super) fn choice(lines: &[String]) -> bool {
     lines.iter().any(|l| {

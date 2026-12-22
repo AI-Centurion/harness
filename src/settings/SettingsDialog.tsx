@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { DictatedTextarea } from "../dictation";
-import { MODELS } from "../util";
 import { ClaudeAccounts } from "../accounts";
 import { PhoneNotifications } from "../phone";
 import { setChimesOn } from "../app/useChimes";
@@ -32,7 +31,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
       save={(s) =>
         invoke("save_settings", {
           rules: s.rules,
-          model: s.model,
           foldersLocation: s.folders_location,
           notifyMac: s.notify_mac,
           autoUpdate: s.auto_update,
@@ -45,7 +43,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
           permissionMode: s.permission_mode,
-          agentMode: s.agent_mode,
           personas: s.personas.personas,
           newerPending: Object.keys(s.personas.newer),
           // Only personas that still exist: a deleted one's choices go with it.
@@ -85,23 +82,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               value={settings?.rules ?? ""}
               onValue={(rules) => settings && setSettings({ ...settings, rules })}
             />
-            <div className="settings-row">
-              <label>
-                Model for Meta{" "}
-                <select
-                  disabled={!settings}
-                  value={settings?.model ?? ""}
-                  onChange={(e) => settings && setSettings({ ...settings, model: e.target.value })}
-                >
-                  <option value="">Claude Code's default</option>
-                  {MODELS.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
             {isRemote ? (
               <PhoneNotifications />
             ) : (
@@ -230,29 +210,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               </label>
               <HelpTip about="Permission mode for workers" id="permission-mode-help" links={[HELP_LINKS.permissionModes]}>
                 The permission mode queue workers and conversations start in.
-              </HelpTip>
-            </div>
-            <div className="settings-row">
-              <label className="folders-location">
-                How new agents run{" "}
-                <select
-                  aria-describedby="agent-mode-help"
-                  disabled={!settings}
-                  value={settings?.agent_mode ?? "json"}
-                  onChange={(e) => settings && setSettings({ ...settings, agent_mode: e.target.value })}
-                >
-                  <option value="json">Without a terminal</option>
-                  <option value="terminal">In a terminal</option>
-                </select>
-              </label>
-              <HelpTip about="How new agents run" id="agent-mode-help" links={[HELP_LINKS.headless, HELP_LINKS.tmux]}>
-                <p>How queue workers, conversations and Meta started from now on run.</p>
-                <p>
-                  Without a terminal, Claude Code runs in the background, answers come from Harness's own question cards,
-                  and an agent stopped by a sleep or restart of the Mac starts again by itself; the Terminal tab on its
-                  page moves it into a terminal.
-                </p>
-                <p>In a terminal, each has a tmux pane you can open.</p>
               </HelpTip>
             </div>
           </div>

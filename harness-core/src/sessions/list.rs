@@ -20,11 +20,9 @@ pub fn list(claude: &Path, usage: &Path) -> Vec<Session> {
         .collect()
 }
 
-/// Whether `s` is a running project session: Remote Control on, and not the assistant.
+/// Whether `s` is a running session with Remote Control on.
 pub(super) fn is_project_session(s: &Session) -> bool {
-    // The assistant is never a project's session, even with Remote Control on.
-    let assistant = s.tmux.as_deref().is_some_and(|t| t.split(':').next() == Some(crate::tmux::ASSISTANT));
-    s.bridge_session_id.is_some() && !assistant && is_running(s.pid)
+    s.bridge_session_id.is_some() && is_running(s.pid)
 }
 
 /// Fills in `s`'s tmux names, its state from its transcript and any question on screen.

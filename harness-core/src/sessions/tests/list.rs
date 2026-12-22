@@ -35,7 +35,7 @@ fn list_shows_running_project_sessions_with_their_state() {
     assert_eq!(asker["cold"], serde_json::json!({"minutes": 120, "tokens": 150_000}));
 
     let (near, _) = &got["near"];
-    assert_eq!((&near["working"], &near["asking"], &near["tmuxSession"]), (&serde_json::json!(true), &serde_json::json!(false), &serde_json::json!(format!("{}-2", crate::tmux::ASSISTANT))));
+    assert_eq!((&near["working"], &near["asking"], &near["tmuxSession"]), (&serde_json::json!(true), &serde_json::json!(false), &serde_json::json!("near")));
 
     // A tmux name with no pane part gives the session but no pane.
     let (plain, _) = &got["plain"];

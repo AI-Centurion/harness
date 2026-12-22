@@ -62,8 +62,6 @@ test("each kind of pane tells the chat what it shows", () => {
   expect(shownBy(<FileView cwd="/r" path="README.md" name="README.md" project="p1" onSent={none} />)).toEqual(pane("file", "md\n/r\nREADME.md", "README.md"));
   expect(shownBy(<ArtifactView url="https://claude.ai/a/1" name="Plan" />)).toEqual(pane("artifact", "https://claude.ai/a/1", "Plan"));
   expect(shownBy(<LogView sessionId="s1" transcript="t1" agent={{ name: "Fix it", working: false, pane: "%7" }} />)).toEqual(pane("log", "s1/t1", "Fix it", "%7"));
-  expect(shownBy(<LogView sessionId="m1" transcript="m1" agent={{ name: "Meta", working: false, pane: "%9" }} assistant={{ intro: "", notice: null, bar: null }} />)).toEqual(pane("assistant", "m1", "Meta", "%9"));
-  expect(shownBy(<LogView sessionId="" transcript="" agent={{ name: "Meta", working: false, pane: null }} assistant={{ intro: "", notice: null, bar: null }} />)).toBeUndefined();
 });
 
 test("a pull request's pane is named by its title once it has loaded", async () => {

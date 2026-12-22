@@ -100,7 +100,7 @@ test("answers a folder's pull requests and working trees, and none for a folder 
 });
 
 test("answers the settings and the app's state", async () => {
-  expect(await send("get_settings")).toMatchObject({ model: "opus", agent_mode: "terminal" });
+  expect(await send("get_settings")).toMatchObject({ folders_location: "/Users/me/workspace" });
   expect(await send("update_status")).toEqual({ version: "0.0.0-mock", status: { state: "up_to_date" } });
   expect(await send("setup_check")).toEqual({ items: [], restart: false, backup: true });
   expect(await send("get_project_state")).toEqual({});
@@ -110,7 +110,7 @@ test("answers the settings and the app's state", async () => {
     expect(await send(cmd)).toEqual([]);
   for (const cmd of ["list_paused_claude_accounts", "pending_plugins", "session_artifacts"])
     expect(await send(cmd)).toEqual([]);
-  for (const cmd of ["origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "assistant_state", "pane_dialog"])
+  for (const cmd of ["origin_url", "save_seen", "save_collapsed_groups", "get_seen", "get_collapsed_groups", "pane_dialog"])
     expect(await send(cmd)).toBeNull();
 });
 

@@ -25,6 +25,7 @@ pub fn flags(app: &AppHandle) -> Result<String, String> {
 }
 
 /// The config file Claude Code reads with `--mcp-config`. It holds the token, so only the user may read it.
+/// Named for the in-app assistant it was first made for: conversations started by earlier versions read it by this name.
 pub fn config_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(crate::commands::settings::data_dir(app)?.join("assistant-mcp.json"))
 }
@@ -47,7 +48,7 @@ pub fn start(app: &AppHandle) -> Result<Tools, String> {
     let chats = ChatTokens::default();
     let server = Server { app: app.clone(), hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")], token, chats: chats.clone() };
     tauri::async_runtime::spawn(serve(server, listener));
-    Ok(Tools { start: uuid::Uuid::new_v4().to_string(), port, chats })
+    Ok(Tools { port, chats })
 }
 
 /// An `--mcp-config` file's text: server `name` at `route` on `port`, called with `token`.
@@ -69,7 +70,7 @@ pub(super) fn previous(config: &str) -> Option<(u16, String)> {
 }
 
 pub(super) fn write_private(path: &Path, text: &str) -> Result<(), String> {
-    let fail = |e: std::io::Error| format!("Could not write the assistant's settings file: {e}");
+    let fail = |e: std::io::Error| format!("Could not write the Harness tools' settings file: {e}");
     let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path).map_err(fail)?;
     // `mode` applies only to a new file.
     f.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(fail)?;

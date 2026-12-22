@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
@@ -10,8 +9,7 @@ use crate::terminal::Terminals;
 use crate::{Db, with_db, home};
 use crate::commands::settings::data_dir;
 use crate::commands::prs::pane_action;
-use crate::commands::settings::read_settings;
-use crate::{accounts, agent, attachments, personas, plugins, queue, secrets, sessions, setup, tmux, tools};
+use crate::{accounts, agent, attachments, queue, secrets, sessions, setup, tmux};
 
 /// The project's rules for a queue worker: the project's instructions, and the Production rules when it is set to
 /// production quality. A worker gets the rules from Settings first, then these, then the secrets rules and
@@ -28,66 +26,6 @@ pub(crate) fn worker_rules(app: &AppHandle, project: &Project) -> Result<String,
     Ok(rules.trim_start().to_string())
 }
 
-/// Held while the assistant starts, so two calls cannot both find none running and start two.
-static STARTING: Mutex<()> = Mutex::new(());
-
-/// The tool server start (`tools::Tools::start`) the assistant without a terminal was started for.
-static ASSISTANT_START: Mutex<Option<String>> = Mutex::new(None);
-
-/// Starts the assistant (see tools.rs), or finds it running, and returns its tmux session's name: Claude Code in a
-/// folder of its own, on the main login, with the tool server as its only tools and no Remote Control.
-#[tauri::command]
-pub(crate) async fn start_assistant(app: AppHandle) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        let _starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
-        let tools = app.try_state::<tools::Tools>().ok_or("The assistant's tools did not start with Harness. Quit Harness and open it again.")?;
-        let dir = home(&app)?.join("harness-harness").join("assistant");
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-        let me = with_db(&app.state::<Db>(), |c| personas::role(c, personas::ASSISTANT))?;
-        let rules = tmux::write_rules(&data_dir(&app)?, "assistant-rules.md", &me.body)?.ok_or("The assistant has no rules.")?;
-        // Its persona's model, else the model from Settings.
-        let model = if me.model.is_empty() { with_db(&app.state::<Db>(), read_settings)?.model } else { me.model.clone() };
-        let home_dir = home(&app)?;
-        let settings = with_db(&app.state::<Db>(), |c| plugins::settings_for(c, &home_dir, &me.name))?.to_string();
-        let plugin = crate::plugin_dir(&app);
-        let mut command = format!("claude --name {} --settings {} --plugin-dir {}", tmux::ASSISTANT, tmux::shell_quote(&settings), tmux::shell_quote(&plugin.to_string_lossy()));
-        if tmux::MODELS.contains(&model.as_str()) {
-            command += &format!(" --model {model}");
-        }
-        // Manual, so a default mode in the user's settings cannot skip the questions for the tools that ask first.
-        command += &format!(
-            " --append-system-prompt-file {} --mcp-config {} --strict-mcp-config --permission-mode manual --tools '' --allowedTools {}",
-            tmux::shell_quote(&rules.to_string_lossy()),
-            tmux::shell_quote(&tools::config_file(&app)?.to_string_lossy()),
-            tmux::shell_quote(&tools::allowed()),
-        );
-        let handle = format!("{}{}", agent::PREFIX, tmux::ASSISTANT);
-        if with_db(&app.state::<Db>(), read_settings)?.agent_mode != "json" {
-            agent::stop(&handle)?;
-            tmux::assistant(&dir.to_string_lossy(), &tools.start, &command)?;
-            return Ok(tmux::ASSISTANT.to_string());
-        }
-        let mut started = ASSISTANT_START.lock().unwrap_or_else(|e| e.into_inner());
-        if agent::alive(&handle) && started.as_deref() == Some(tools.start.as_str()) {
-            return Ok(handle);
-        }
-        if tmux::sessions().iter().any(|s| s == tmux::ASSISTANT) {
-            tmux::kill(tmux::ASSISTANT);
-        }
-        // One left from an earlier app start holds an old port and token for the tool server: it goes on with --continue.
-        agent::stop(&handle)?;
-        if agent::session_id(&handle).is_some() {
-            command += " --continue";
-        }
-        with_db(&app.state::<Db>(), |c| agent::reset(c, &handle))?;
-        agent::start(tmux::ASSISTANT, &dir.to_string_lossy(), &accounts::Login::main(), &command, None)?;
-        *started = Some(tools.start.clone());
-        Ok(handle)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 #[tauri::command(async)]
 pub(crate) fn tmux_sessions() -> Vec<String> {
     tmux::sessions()
@@ -96,27 +34,6 @@ pub(crate) fn tmux_sessions() -> Vec<String> {
 #[tauri::command(async)]
 pub(crate) fn list_remote_sessions(app: AppHandle) -> Result<Vec<sessions::Session>, String> {
     Ok(sessions::list(&home(&app)?.join(".claude"), &crate::commands::settings::usage_dir(&app)?))
-}
-
-/// The assistant's session for its conversation page, with no pane while one of Claude Code's choices shows in
-/// its terminal, so nothing is typed into it; None while Claude Code is starting.
-#[tauri::command]
-pub(crate) async fn assistant_state(app: AppHandle) -> Result<Option<sessions::Assistant>, String> {
-    let claude = home(&app)?.join(".claude");
-    tauri::async_runtime::spawn_blocking(move || {
-        let handle = format!("{}{}", agent::PREFIX, tmux::ASSISTANT);
-        if agent::alive(&handle) {
-            // Before its first message it has no session yet; its page shows the introduction meanwhile.
-            return Some(agent::session_id(&handle).map_or_else(|| sessions::Assistant::starting(&handle), |id| sessions::assistant_in(&claude, Some(handle.clone()), id)));
-        }
-        let mut a = sessions::assistant(&claude);
-        if let Some(a) = a.as_mut() {
-            a.pane = a.pane.take().filter(|p| tmux::choosing(p) == Ok(false));
-        }
-        a
-    })
-    .await
-    .map_err(|e| e.to_string())
 }
 
 /// A read of an agent's log (`sessions::transcript_log`), with what the page draws after its entries until the next

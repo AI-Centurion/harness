@@ -73,7 +73,7 @@ pub fn real(p: &Path) -> PathBuf {
 }
 
 mod caches;
-pub use caches::{cache_sizes, caches_root, CacheSize};
+pub use caches::caches_root;
 
 #[cfg(test)]
 mod tests;

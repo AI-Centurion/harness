@@ -1,4 +1,4 @@
-//! Each project's folder on disk, named by its id, and new folders the assistant makes in the folders location. No
+//! Each project's folder on disk, named by its id, and new folders the Harness tools make in the folders location. No
 //! Tauri. Nothing here deletes or moves a folder.
 
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ pub fn location(home: &Path, saved: &str) -> PathBuf {
 
 /// The folder `given` names, an absolute path or a plain name inside `saved` (the folders location as Settings shows
 /// it). An existing folder anywhere is returned as it is. A missing one is created, one level only, and only when its
-/// parent, with links and `..` resolved, is the location or inside it: the assistant writes nowhere else.
+/// parent, with links and `..` resolved, is the location or inside it: the Harness tools write nowhere else.
 pub fn folder(home: &Path, saved: &str, given: &str) -> Result<PathBuf, String> {
     let path = if given.starts_with('/') { PathBuf::from(given) } else { location(home, saved).join(given) };
     if path.is_dir() {

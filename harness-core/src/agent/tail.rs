@@ -2,13 +2,12 @@
 
 use super::*;
 
-/// What the reader thread (`watch`) has read of an agent's outbox: how far, each message Harness does not know, kept
-/// raw for the session log, and the session id the newest message gives.
+/// What the reader thread (`watch`) has read of an agent's outbox: how far, and each message Harness does not know,
+/// kept raw for the session log.
 #[derive(Default)]
 pub(super) struct Tail {
     offset: u64,
     unknown: Vec<Value>,
-    session: Option<String>,
 }
 
 pub(super) static TAILS: LazyLock<Mutex<HashMap<String, Tail>>> = LazyLock::new(Default::default);
@@ -48,9 +47,6 @@ pub(super) fn tail(handle: &str) {
     for m in read(&bytes[..=end], t.offset, &HashSet::new()).messages {
         match m {
             Message::Known(m) => {
-                if let Some(id) = m.session_id() {
-                    t.session = Some(id.to_string());
-                }
                 if m.is_rate_limit_event() {
                     limits = serde_json::to_value(&m).ok().and_then(|v| crate::usage::from_rate_limit_event(&v)).or(limits);
                 }
@@ -95,10 +91,4 @@ pub(super) fn record_usage(handle: &str, event: Option<crate::usage::RateLimitEv
 /// The messages of agent `handle`'s outbox that Harness does not know, raw, for the session log.
 pub fn unknown(handle: &str) -> Vec<Value> {
     TAILS.lock().unwrap_or_else(|e| e.into_inner()).get(handle).map(|t| t.unknown.clone()).unwrap_or_default()
-}
-
-/// The session agent `handle` runs, from its outbox.
-pub fn session_id(handle: &str) -> Option<String> {
-    tail(handle);
-    TAILS.lock().unwrap_or_else(|e| e.into_inner()).get(handle).and_then(|t| t.session.clone())
 }

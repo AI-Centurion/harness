@@ -17,7 +17,6 @@ use serde_json::Value;
 
 mod session;
 mod list;
-mod assistant;
 mod files;
 mod token_usage;
 mod intent;
@@ -34,7 +33,6 @@ mod last_answer;
 mod conversation_text;
 pub use session::*;
 pub use list::*;
-pub use assistant::*;
 pub use files::*;
 pub use token_usage::*;
 pub use intent::*;

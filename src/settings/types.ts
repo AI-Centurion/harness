@@ -2,7 +2,6 @@ import { type Persona } from "../util";
 
 export type Settings = {
   rules: string;
-  model: string;
   folders_location: string;
   notify_mac: boolean;
   auto_update: boolean;
@@ -28,13 +27,8 @@ export type Settings = {
   free_disk_gb: number | null;
   recommended_agents: number | null;
   recommended_trees: number | null;
-  // The size of each working tree's build cache (git/caches.rs), by tree name, workers' trees first; null before
-  // get_settings measures them.
-  build_caches: { slot: string; bytes: number }[] | null;
   // The --permission-mode workers and conversations start with; empty for Claude's default.
   permission_mode: string;
-  // How new workers and conversations run: "terminal" (in tmux) or "json" (claude -p, without a terminal).
-  agent_mode: string;
   // Saved at once by set_automatic, not with Save.
   automatic: boolean;
   // Saved at once by set_trim_prompts, not with Save.

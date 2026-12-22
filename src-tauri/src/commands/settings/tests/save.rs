@@ -14,7 +14,6 @@ fn save_settings_saves_every_setting() {
     let c = db.lock().unwrap();
     for (key, value) in [
         ("rules", "Keep it short."),
-        ("model", "sonnet"),
         ("folders_location", "~/code"),
         (notify::MAC, "false"),
         (update::AUTO, "true"),
@@ -26,7 +25,6 @@ fn save_settings_saves_every_setting() {
         (queue::AGENTS_AT_ONCE, "3"),
         (queue::WORKING_TREES_TOTAL, "10"),
         (PERMISSION_MODE, "auto"),
-        (AGENT_MODE, "terminal"),
     ] {
         assert_eq!(setting(&c, key).as_deref(), Some(value), "{key}");
     }
@@ -40,7 +38,6 @@ fn save_settings_saves_the_other_choices() {
     let db = Mutex::new(memory_db());
     let form = Form {
         rules: " ".into(),
-        model: "".into(),
         notify_mac: true,
         auto_update: false,
         keep_awake: false,
@@ -52,7 +49,6 @@ fn save_settings_saves_the_other_choices() {
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
         permission_mode: "".into(),
-        agent_mode: "json".into(),
         ..Form::new()
     };
     let (result, dir) = form.save(&db);
@@ -63,7 +59,6 @@ fn save_settings_saves_the_other_choices() {
     let c = db.lock().unwrap();
     for (key, value) in [
         ("rules", " "),
-        ("model", ""),
         (notify::MAC, "true"),
         (update::AUTO, "false"),
         (awake::KEY, "false"),
@@ -75,7 +70,6 @@ fn save_settings_saves_the_other_choices() {
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),
         (PERMISSION_MODE, ""),
-        (AGENT_MODE, "json"),
     ] {
         assert_eq!(setting(&c, key).as_deref(), Some(value), "{key}");
     }

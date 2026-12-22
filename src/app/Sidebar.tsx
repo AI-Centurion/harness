@@ -50,7 +50,7 @@ export const isMac = navigator.platform.startsWith("Mac");
 const SETTINGS_SHORTCUT = isMac ? "⌘," : "Ctrl+,";
 
 // The sidebar: projects and sessions, a drawer on the phone; then its resize handle and the drawer's backdrop.
-export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue, chatFocus = null, slack }: {
+export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue, chatFocus = null, slack }: {
   setupLocked: boolean;
   sidebarRef: D["sidebarRef"];
   closeNav: D["closeNav"];
@@ -62,7 +62,6 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   mutate: Mutate;
   stopCreating: () => void;
   newFocus: ReturnType<typeof useRefocus>;
-  openAssistant: () => Promise<void>;
   loadError: string | null;
   projectError: string | null;
   collapsedFailed: string | null;
@@ -170,14 +169,9 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
               onCancel={stopCreating}
             />
           ) : (
-            <>
-              <button ref={newFocus.ref} className="new" onClick={() => setCreating(true)}>
-                New project
-              </button>
-              <button className="meta-open" title="Perform workspace actions, report bugs, ask for features." onClick={openAssistant}>
-                Meta
-              </button>
-            </>
+            <button ref={newFocus.ref} className="new" onClick={() => setCreating(true)}>
+              New project
+            </button>
           )}
         </div>
         {loadError && <p className="error">{loadError}</p>}

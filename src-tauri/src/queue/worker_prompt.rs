@@ -32,15 +32,10 @@ pub(super) fn worker_prompt(item: &QueueItem, branch: &str, resumed: bool, brief
     prompt
 }
 
-/// What follows `claude`'s own arguments in a worker's command: the prompt file, read then removed (`prompt_file`, None
-/// when the prompt goes in as JSON), then `--add-dir` with `worktree` and the other trees of `prs`.
-pub(super) fn command_tail(prompt_file: Option<&Path>, worktree: &str, prs: &[db::MergedPr]) -> String {
-    let mut tail = String::new();
-    // The prompt file is removed once read; `--add-dir` takes every word after it, so it comes last.
-    if let Some(f) = prompt_file {
-        tail += &format!(" \"$(cat {f} && rm {f})\"", f = tmux::shell_quote(&f.to_string_lossy()));
-    }
-    tail += &format!(" --add-dir {}", tmux::shell_quote(worktree));
+/// What follows `claude`'s own arguments in a worker's command: `--add-dir` with `worktree` and the other trees of `prs`.
+pub(super) fn command_tail(worktree: &str, prs: &[db::MergedPr]) -> String {
+    // `--add-dir` takes every word after it, so it comes last.
+    let mut tail = format!(" --add-dir {}", tmux::shell_quote(worktree));
     for w in prs.iter().filter_map(|pr| pr.worktree.as_deref()).filter(|w| *w != worktree) {
         tail += &format!(" {}", tmux::shell_quote(w));
     }

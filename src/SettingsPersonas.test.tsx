@@ -11,15 +11,13 @@ import { dictateInto, installSpeech } from "./test/speech";
 const persona = (over: Partial<Persona> = {}): Persona => ({ name: "dev", description: "Writes code", model: "opus", tools: "Bash", body: "Be brief.", role: "", ...over });
 const judge = persona({ name: "judge", description: "Judges pull requests", model: "", tools: "", body: "Judge.", role: "judge" });
 
-type Cache = { slot: string; bytes: number };
-type Loaded = { personas: Persona[]; caches?: Cache[] | null; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
+type Loaded = { personas: Persona[]; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
 
-function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
+function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "get_settings")
       return {
         rules: "",
-        model: "",
         relevant_prs_only: true,
         folders_location: "",
         notify_mac: true,
@@ -35,9 +33,7 @@ function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}
         free_disk_gb: 120,
         recommended_agents: 4,
         recommended_trees: 30,
-        build_caches: caches,
         permission_mode: "",
-        agent_mode: "json",
         automatic: false,
         trim_prompts: true,
         default_rules: "",
@@ -157,14 +153,16 @@ test("Harness's own persona keeps its name and tools", async () => {
   expect(field(/^Name/).readOnly).toBe(true);
   expect(within(panel()).getByText("Harness's own agents keep their names.")).toBeTruthy();
   expect(within(panel()).getByRole("option", { hidden: true, name: "Harness's default" })).toBeTruthy();
-  expect(within(panel()).getByText(/^Tools: the Harness tools only\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).getByText("Tools: the Harness tools only")).toBeTruthy();
+  expect(within(panel()).getByText(/^Harness sets these/)).toBeTruthy();
   expect(within(panel()).queryByLabelText(/^Tools/)).toBeNull();
 });
 
 test("Harness's own persona shows the tools it has", async () => {
   await open({ personas: [{ ...judge, tools: "Read, Grep" }] });
   fireEvent.click(inPanel("Open"));
-  expect(within(panel()).getByText(/^Tools: Read, Grep\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).getByText("Tools: Read, Grep")).toBeTruthy();
+  expect(within(panel()).getByText(/^Harness sets these/)).toBeTruthy();
 });
 
 test("a renamed persona takes its plugins with it", async () => {
@@ -267,23 +265,6 @@ test("General shows the recommendations, and the field and the slider both set t
   expect(total.value).toBe("4");
   const sent = await saved();
   expect(sent.workingTreesTotal).toBe(4);
-});
-
-test("General shows the build caches' total and each tree's, and nothing when there are none", async () => {
-  const caches = [
-    { slot: "wt-1", bytes: 2_500_000_000 },
-    { slot: "wt-2-odd-yak", bytes: 1_250_000_000 },
-  ];
-  const text = /^Build caches take/;
-  await open({ personas: [], caches });
-  expect(screen.getByText(text).textContent).toBe(
-    "Build caches take 3.8 GB (wt-1 2.5 GB, wt-2-odd-yak 1.3 GB). The caches of free working trees are cleared when free disk space falls below 10 GB.",
-  );
-  for (const none of [[], null]) {
-    document.body.innerHTML = "";
-    await open({ personas: [], caches: none });
-    expect(screen.queryByText(text)).toBeNull();
-  }
 });
 
 test("Keep this Mac awake is on and disabled while the settings load", async () => {

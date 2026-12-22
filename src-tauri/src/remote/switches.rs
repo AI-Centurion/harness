@@ -67,7 +67,7 @@ pub(super) fn unshared(decision: Decision, sharing: bool) -> Decision {
     }
 }
 
-/// 128 bits from the OS random source, as hex: a secret for the assistant's tool server (tools/config.rs).
+/// 128 bits from the OS random source, as hex: a secret for the Harness tools' server (tools/config.rs).
 pub fn new_token() -> Result<String, String> {
     Ok(random_bytes::<16>()?.iter().map(|b| format!("{b:02x}")).collect())
 }

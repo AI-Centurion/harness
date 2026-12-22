@@ -22,7 +22,6 @@ The system prompt files are joined in this order, with a blank line between them
 | Mapper | Its persona's instructions (`personas/context-mapper.md`) | Written in context_map.rs: the context's folders and files with their line counts, or after a merge the pull request's diff and the entries it may change |
 | Judge | Its persona's instructions (`personas/judge.md`) | The pull request's title, description and diff |
 | Conversation | Persona (`personas/chat.md`); then appended: the rules from Settings, the project's instructions and `production.md` as for a worker, then `secrets.md`, `queue-links.md`, `conversation.md`, `conversation-harness.md` (when the Harness tools are running), `conversation-cleanup.md` (Fable only), `agent-name.md` with the agent's name | The user's text; for a Clarify item, `messages/clarify.md` with the triager's questions and the user's answers from the item's page, or `messages/brief-wrong.md` with the brief and the worker's report. When the triager asks again while it is open: `messages/clarify-again.md` with the new questions and answers. When Harness starts after an update that added `harness` commands: `messages/new-commands.md` |
-| Assistant | Its persona's instructions (`personas/assistant.md`), appended to Claude Code's own | The user's instruction |
 
 A conversation Harness opens itself at start, when the default rules changed and the user saved rules of their own,
 has `rules-talk.md` as its first message (src-tauri/src/rules.rs). `past-rules/` holds every earlier text of

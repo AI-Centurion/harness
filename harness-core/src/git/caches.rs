@@ -5,7 +5,6 @@
 //! a conversation that took the slot mid-session, or a hook or check either of them runs.
 
 use super::{folder_key, main_checkout, run, slot_parts};
-use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 /// The folder holding the build caches of pool `root`'s slots: beside the pool, so the pool's scan (`pool_slots`) never
@@ -96,35 +95,6 @@ fn slot_caches(root: &Path) -> impl Iterator<Item = PathBuf> {
 /// What the folder `folder` holds; nothing when it cannot be read.
 fn subfolders(folder: &Path) -> impl Iterator<Item = PathBuf> {
     std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path())
-}
-
-/// The disk space a slot's build caches take (`slot_cache`), for Settings.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct CacheSize {
-    /// The slot's cache folder, as `wt-1`.
-    pub slot: String,
-    pub bytes: u64,
-}
-
-/// The disk space each slot's build caches take, the pool's under `home` (`pool`), lowest number first; none when
-/// there are none or `du` fails.
-pub fn cache_sizes(home: &Path) -> Vec<CacheSize> {
-    let pool = super::pool(home);
-    let mut caches: Vec<PathBuf> = slot_caches(&pool).collect();
-    if caches.is_empty() {
-        return Vec::new();
-    }
-    caches.sort_by_key(|c| slot_parts(c));
-    let names: Vec<String> = caches.iter().map(|c| c.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect();
-    let args: Vec<&str> = ["-sk"].into_iter().chain(names.iter().map(String::as_str)).collect();
-    // `du` counts a file hard-linked from two places once, as cargo links each binary it builds.
-    run("du", &caches_folder(&pool), &args).map(|out| out.lines().filter_map(cache_size).collect()).unwrap_or_default()
-}
-
-/// A line of `du -sk`'s output, as `2048\twt-1`, read as a cache's size.
-fn cache_size(line: &str) -> Option<CacheSize> {
-    let (kb, slot) = line.split_once('\t')?;
-    Some(CacheSize { slot: slot.to_string(), bytes: kb.trim().parse::<u64>().ok()? * 1024 })
 }
 
 #[cfg(test)]

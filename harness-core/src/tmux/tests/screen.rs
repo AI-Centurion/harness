@@ -1,4 +1,4 @@
-//! Reading the screen: running commands, prompts, trust and pane commands.
+//! Reading the screen: running commands, prompts and trust.
 
 use super::*;
 
@@ -127,15 +127,4 @@ fn trusting_a_folder_keeps_the_rest_of_the_config() {
     let mut empty = serde_json::json!({});
     assert!(trust(&mut empty, "/w"));
     assert_eq!(empty, serde_json::json!({"projects": {"/w": {"hasTrustDialogAccepted": true}}}));
-}
-
-#[test]
-fn a_pane_command_runs_claude_in_the_login_shell_and_keeps_the_shell_after() {
-    // A long command goes to the shell as an argument, never typed into the terminal, which drops input past
-    // 1024 bytes before the shell reads it.
-    let command = format!("claude --add-dir '{}'", "x".repeat(2000));
-    assert_eq!(
-        pane_command("/bin/zsh", &command),
-        ["/bin/zsh", "-l", "-i", "-c", &format!("{command}; exec '/bin/zsh' -l")]
-    );
 }

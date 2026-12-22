@@ -6,10 +6,9 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
     let (ram_gb, free_disk_gb) = read_cached_sizes(c)?;
     let (agents_at_once, working_trees_total) = read_pool_sizes(c)?;
     let (notify_mac, auto_update, automatic) = read_switches(c)?;
-    let (rules, model, permission_mode, agent_mode) = read_agent_options(c)?;
+    let (rules, permission_mode) = read_agent_options(c)?;
     Ok(Settings {
         rules,
-        model,
         folders_location: folders_location(c)?,
         notify_mac,
         auto_update,
@@ -25,9 +24,7 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         free_disk_gb,
         recommended_agents: ram_gb.map(queue::recommended_agents),
         recommended_trees: free_disk_gb.map(queue::recommended_trees),
-        build_caches: None,
         permission_mode,
-        agent_mode,
         automatic,
         trim_prompts: harness_core::proxy::enabled(c)?,
         work_view: read_bool_setting(c, WORK_VIEW, false)?,
@@ -68,33 +65,26 @@ pub(super) fn read_bool_setting(c: &Connection, key: &str, default: bool) -> Res
     })
 }
 
-/// What new agents start with: the rules, the model, the permission mode and how they run.
-pub(super) fn read_agent_options(c: &Connection) -> Result<(String, String, String, String), String> {
+/// What new agents start with: the rules and the permission mode.
+pub(super) fn read_agent_options(c: &Connection) -> Result<(String, String), String> {
     Ok((
         db::get_setting(c, "rules")?.unwrap_or_else(|| tmux::DEFAULT_RULES.into()),
-        // Never saved: opus. Saved empty ("Claude Code's default"): no --model.
-        db::get_setting(c, "model")?.unwrap_or_else(|| "opus".into()),
         // Never saved: empty, Claude Code's default.
         db::get_setting(c, PERMISSION_MODE)?.unwrap_or_default(),
-        // Never saved: as JSON.
-        db::get_setting(c, AGENT_MODE)?.filter(|m| AGENT_MODES.contains(&m.as_str())).unwrap_or_else(|| "json".into()),
     ))
 }
 
-/// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings
-/// with the build caches' sizes measured.
+/// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings.
 #[tauri::command(async)]
 pub(crate) fn get_settings(app: AppHandle, db: State<Db>) -> Result<Settings, String> {
-    let home = home(&app)?;
     let ram = queue::ram_gb().ok().filter(|&g| g > 0);
-    let free = crate::git::free_space(&home).map(|f| f / 1_000_000_000);
-    let settings = with_db(&db, |c| {
+    let free = crate::git::free_space(&home(&app)?).map(|f| f / 1_000_000_000);
+    with_db(&db, |c| {
         for (key, gb) in [(RAM_GB, ram), (FREE_DISK_GB, free)] {
             if let Some(gb) = gb {
                 db::set_setting(c, key, &gb.to_string())?;
             }
         }
         read_settings(c)
-    })?;
-    Ok(Settings { build_caches: Some(crate::git::cache_sizes(&home)), ..settings })
+    })
 }

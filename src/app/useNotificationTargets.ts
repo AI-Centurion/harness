@@ -30,7 +30,7 @@ if (new URLSearchParams(location.hash.slice(1)).has("project")) {
 // At module load, before the page finishes loading, so a message sent while it reloads is not missed.
 navigator.serviceWorker?.addEventListener("message", (e) => typeof e.data?.open === "string" && keepTarget(e.data.open));
 
-export function useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue }: {
+export function useNotificationTargets({ projectsLoaded, active, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setArchiveTarget, openQueue, closeQueue }: {
   projectsLoaded: boolean;
   active: Project[];
   selected: Project | undefined;
@@ -46,7 +46,6 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
   setView: Dispatch<SetStateAction<View | null>>;
   setBriefId: Dispatch<SetStateAction<number | null>>;
   setShowBrief: Dispatch<SetStateAction<boolean>>;
-  setAssistantShown: Dispatch<SetStateAction<boolean>>;
   setArchiveTarget: Dispatch<SetStateAction<ArchiveTarget | null>>;
   openQueue: () => void;
   closeQueue: () => void;
@@ -87,7 +86,6 @@ export function useNotificationTargets({ projectsLoaded, active, selected, selec
           setView(cwd ? { session: "project", pr, cwd } : null);
           restoreView(p.id);
         }
-        setAssistantShown(false);
         if (navNow.current) history.back();
       }
       // Not one that came in meanwhile.

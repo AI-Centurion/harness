@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "../transport";
 
 // A log's "Trail" switch, on until turned off, saved in the project's state under `trail:<key>` as useDraft saves
-// text. Without a project (the assistant) it is kept in localStorage under the same key.
+// text. Without a project it is kept in localStorage under the same key.
 export function useTrail(project: string | null, key: string): [boolean, (on: boolean) => void] {
   const k = `trail:${key}`;
   const [state, setState] = useState(() => ({ k, on: !!project || localStorage.getItem(k) !== "false" }));
