@@ -509,4 +509,12 @@ pub(super) const MIGRATIONS: &[&str] = &[
     UPDATE timer_runs SET seen = 1;",
     // Cloud sessions (`claude --cloud` and `--teleport` run from a project) are gone from the app.
     "DROP TABLE project_cloud_sessions;",
+    // What each command an agent ran cost this Mac, and the disk space the build folders take each night
+    // (db/command_runs.rs). `waited_seconds` is how long a step of `harness-command check` waited for its turn; the
+    // three usage columns are NULL for a command that no look caught running, and `written_bytes` is a minimum.
+    "CREATE TABLE command_runs (id INTEGER PRIMARY KEY, command TEXT NOT NULL, folder TEXT NOT NULL, repository TEXT,
+        commit_hash TEXT, session_id TEXT, is_check_step INTEGER NOT NULL, started_at TEXT NOT NULL, seconds REAL NOT NULL,
+        waited_seconds REAL, passed INTEGER, processor_seconds REAL, peak_memory_bytes INTEGER, written_bytes INTEGER);
+    CREATE TABLE folder_sizes (id INTEGER PRIMARY KEY, folder TEXT NOT NULL, repository TEXT, bytes INTEGER NOT NULL,
+        measured_at TEXT NOT NULL);",
 ];

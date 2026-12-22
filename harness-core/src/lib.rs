@@ -11,7 +11,9 @@ pub mod agent;
 pub mod check;
 pub mod cli;
 pub mod code;
+pub mod command_runs;
 pub mod db;
+pub mod folder_sizes;
 pub mod git;
 pub mod global_metrics;
 pub mod go_cache;
@@ -21,6 +23,7 @@ pub mod pr;
 pub mod prompts;
 pub mod proxy;
 pub mod queue;
+pub mod run_on_github;
 pub mod search_path;
 pub mod secrets;
 pub mod servers;
@@ -145,6 +148,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         run: check::run_cli,
     },
     HarnessCommand {
+        name: "run-on-github",
+        usage: "run-on-github \"<command>\" [\"<command>\" ...]",
+        about: "Ask, before running tests, a build or screenshots, whether a GitHub workflow accepts each <command>, so that it need not run on this Mac. Answers at once and names the commands to run here. Give one command per argument, not a chain (`a && b`), from the folder it runs in.",
+        run: |a| print(run_on_github::run_on_github(a)),
+    },
+    HarnessCommand {
         name: "worktree",
         usage: "worktree <branch>",
         about: "Take a working tree of this repository with <branch> checked out and print its path, trying every 10 seconds for 2 minutes while every tree is in use. A queue worker leaves out <branch> and gets its folder, branch and report file.",
@@ -229,6 +238,8 @@ pub const HOOK_COMMANDS: &[(&str, &str)] = &[
     ("stop-failure", "Hook for a turn that ended in an error: records the failed turn."),
     ("turn-end", "Hook for a finished turn: records the turn's end."),
     ("compact-start", "Hook for a compaction's start: records when it started."),
+    ("command-start", "Hook before a Bash command: records its start."),
+    ("command-end", "Hook after a Bash command passed or failed: records its end."),
 ];
 
 /// Runs the hook or command `args` (the words after the program's name) names, and gives its exit code; None when
@@ -345,7 +356,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding"] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);

@@ -14,6 +14,9 @@ fn settings_make_one_binary_the_status_line_and_every_hook_of_the_folder() {
     assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], format!("{exe} turn-end {dir}"));
     // No matcher, so automatic and manual compactions both run it.
     assert_eq!(v["hooks"]["PreCompact"], json!([{ "hooks": [{ "type": "command", "command": format!("{exe} compact-start {dir}") }] }]));
+    let bash = |what: &str| json!([{ "matcher": "Bash", "hooks": [{ "type": "command", "command": format!("{exe} {what} {dir}") }] }]);
+    assert_eq!(v["hooks"]["PreToolUse"], bash("command-start"));
+    assert_eq!((&v["hooks"]["PostToolUse"], &v["hooks"]["PostToolUseFailure"]), (&bash("command-end"), &bash("command-end")));
     let home = Path::new(&std::env::var("HOME").unwrap()).to_path_buf();
     assert_eq!(v["sandbox"]["network"]["allowUnixSockets"], json!(unix_sockets(&home)));
     assert_eq!(v["sandbox"]["filesystem"]["allowWrite"], json!(writable_paths(&home)));

@@ -14,10 +14,10 @@ pub fn trim(path: &str, limit: u64) -> Option<String> {
     let go = go.to_str()?;
     let cache = crate::git::run(go, Path::new("/"), &["env", "GOCACHE"]).ok()?.trim().to_string();
     let cache = Path::new(&cache);
-    let before = size(cache).filter(|&b| b > limit)?;
+    let before = disk_size(cache).filter(|&b| b > limit)?;
     let found = format!("Go build cache: {:.1} GB, over {:.0} GB", gigabytes(before), gigabytes(limit));
     Some(match crate::git::run(go, Path::new("/"), &["clean", "-cache"]) {
-        Ok(_) => format!("{found}; emptied it, now {:.1} GB.", gigabytes(size(cache).unwrap_or(0))),
+        Ok(_) => format!("{found}; emptied it, now {:.1} GB.", gigabytes(disk_size(cache).unwrap_or(0))),
         Err(e) => format!("{found}; `go clean -cache` failed: {e}"),
     })
 }
@@ -28,7 +28,7 @@ fn gigabytes(bytes: u64) -> f64 {
 }
 
 /// The bytes the folder `folder` takes on disk, as `du -sk` counts them; None when it is missing or `du` fails.
-fn size(folder: &Path) -> Option<u64> {
+pub fn disk_size(folder: &Path) -> Option<u64> {
     let out = crate::git::run("du", Path::new("/"), &["-sk", folder.to_str()?]).ok()?;
     Some(out.split_whitespace().next()?.parse::<u64>().ok()? * 1024)
 }

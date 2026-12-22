@@ -6,13 +6,16 @@
 mod affected;
 mod errors;
 mod run;
+mod step_record;
 mod turn;
 mod workflow;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub use errors::error_lines;
 pub use run::{run_parallel, run_step, Outcome};
+pub use step_record::StepRecords;
 pub use workflow::{steps_from_workflow, Side, Step, NPM_CI};
 
 use crate::search_path;
@@ -49,26 +52,32 @@ pub fn run_cli(args: &[String]) -> i32 {
     if all_flags.is_empty() {
         affected::narrow(&mut plan.steps, dir);
     }
+    let asked = Instant::now();
     let Some(_turn) = take_turn() else {
         eprintln!("Nothing was checked: another check on this Mac is still running. Run this command again.");
         return 1;
     };
+    let records = StepRecords { files: crate::command_runs::run_files_folder(&home()), waited: asked.elapsed() };
     for command in plan.setup {
-        if !report(&run_step(command, &path)) {
+        if !report(&run_step(command, &path, &records)) {
             return 1;
         }
     }
     let mut failed = false;
-    run_parallel(&plan.steps, &path, |outcome| failed |= !report(outcome));
+    run_parallel(&plan.steps, &path, &records, |outcome| failed |= !report(outcome));
     i32::from(failed)
 }
 
 /// This check's turn among those on this Mac, None when it did not come in time. The lock is in the build caches'
 /// folder, where sandboxed agents may write; Harness's own `npm run e2e` (package.json) holds the same file.
 fn take_turn() -> Option<turn::Turn> {
-    let caches = crate::git::caches_root(Path::new(&std::env::var("HOME").unwrap_or_default()));
+    let caches = crate::git::caches_root(&home());
     let _ = std::fs::create_dir_all(&caches);
     turn::take(&caches.join(".check.lock"), turn::LONGEST_WAIT, &|line| println!("{line}"))
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_default())
 }
 
 /// What `check` runs: the setup commands one after another, then the steps at once.

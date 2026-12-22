@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Instant;
 
-use super::Step;
+use super::{Step, StepRecords};
 
 /// How a step went: its command, whether it passed, how long it took and what it printed.
 pub struct Outcome {
@@ -15,30 +15,38 @@ pub struct Outcome {
 }
 
 /// Runs every step at once, one thread each, and hands each outcome to `finished` as soon as its step ends.
-pub fn run_parallel(steps: &[Step], path: &str, mut finished: impl FnMut(&Outcome)) {
+pub fn run_parallel(steps: &[Step], path: &str, records: &StepRecords, mut finished: impl FnMut(&Outcome)) {
     let (sender, receiver) = mpsc::channel();
     std::thread::scope(|scope| {
         for step in steps {
             let sender = sender.clone();
-            scope.spawn(move || sender.send(run_step(&step.command, path)));
+            scope.spawn(move || sender.send(run_step(&step.command, path, records)));
         }
         drop(sender);
         receiver.iter().for_each(|outcome| finished(&outcome));
     });
 }
 
-/// Runs `command` with `sh -c` in the current folder with `path` as its PATH, its stdout and stderr together.
-pub fn run_step(command: &str, path: &str) -> Outcome {
+/// Runs `command` with `sh -c` in the current folder with `path` as its PATH, its stdout and stderr together, and
+/// records it in `records`.
+pub fn run_step(command: &str, path: &str, records: &StepRecords) -> Outcome {
     let start = Instant::now();
-    let result = Command::new("sh")
+    let child = Command::new("sh")
         .arg("-c")
         .arg(format!("exec 2>&1\n{command}"))
         .env("PATH", path)
         .stdin(Stdio::null())
-        .output();
-    let (passed, output) = match result {
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let record = child.as_ref().ok().map(|c| records.start(command, c.id()));
+    let (passed, output) = match child.and_then(|c| c.wait_with_output()) {
         Ok(out) => (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()),
-        Err(e) => (false, format!("Could not start sh: {e}")),
+        Err(e) => (false, format!("Could not run sh: {e}")),
     };
-    Outcome { command: command.to_string(), passed, seconds: start.elapsed().as_secs_f64(), output }
+    let outcome = Outcome { command: command.to_string(), passed, seconds: start.elapsed().as_secs_f64(), output };
+    if let Some(id) = record {
+        records.end(&id, &outcome);
+    }
+    outcome
 }

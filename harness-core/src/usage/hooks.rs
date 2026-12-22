@@ -1,6 +1,7 @@
 //! What the status line and the hooks record when Claude Code runs them.
 
 use super::*;
+use crate::command_runs;
 
 /// `harness <what> <dir>`, run by Claude Code; returns the exit code.
 pub fn run(what: &str, dir: &Path) -> i32 {
@@ -24,6 +25,12 @@ pub fn run(what: &str, dir: &Path) -> i32 {
         }
         "compact-start" => {
             record_compact_start(dir, &serde_json::from_slice(&input).unwrap_or(Value::Null));
+            0
+        }
+        "command-start" | "command-end" => {
+            let files = command_runs::run_files_folder(Path::new(&std::env::var("HOME").unwrap_or_default()));
+            let record = if what == "command-start" { command_runs::record_command_start } else { command_runs::record_command_end };
+            record(&files, &serde_json::from_slice(&input).unwrap_or(Value::Null), now_ms());
             0
         }
         _ => {
