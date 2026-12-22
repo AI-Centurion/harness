@@ -1,0 +1,30 @@
+name: Rust cache
+description: Restores the Rust dependencies compiled for the tests. Runs after checkout.
+
+outputs:
+  key:
+    description: The key to save the cache under
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+  hit:
+    description: Whether a cache with exactly that key was restored
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Rust version
+      id: rust
+      shell: bash
+      run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+    # Every run reads this cache, only main saves it (check.yml, after its tests). main never starts from an older
+    # one: it would save that one's outdated dependencies again, and the cache would grow with each Cargo.lock.
+    - name: Restore the compiled dependencies
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target
+        key: rust-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('rust-dependencies-{0}-{1}-{2}-', runner.os, runner.arch, steps.rust.outputs.version) || '' }}
