@@ -1,10 +1,12 @@
 //! `harness-command check`: runs a working tree's checks the way CI does, all at once, and prints one line per step
 //! with only the error lines of the steps that failed. The steps come from `.github/workflows/check.yml`
-//! (workflow.rs), plus cargo clippy where there is a `Cargo.toml`.
+//! (workflow.rs), plus cargo clippy where there is a `Cargo.toml`. Checks in different working trees take turns
+//! (turn.rs), and of Vitest's tests only those the branch's changes reach run (affected.rs).
 
+mod affected;
 mod errors;
-mod lock;
 mod run;
+mod turn;
 mod workflow;
 
 use std::path::Path;
@@ -28,10 +30,11 @@ const CLIPPY: &str = "cargo clippy --workspace --all-targets";
 /// Folders added to the steps' PATH when they exist, so `npm`, `npx` and `node` are found from a bare PATH.
 const TOOL_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
-/// `harness-command check [--rust | --ui]`, run in a working tree: the steps of the sides the flags name, both with
-/// none, once no other checks run on this Mac (lock.rs). Exit code 1 when a step failed or there is no workflow.
+/// `harness-command check [--rust | --ui] [--all]`, run in a working tree: the steps of the sides the flags name, both
+/// with none; `--all` runs every test. Exit code 1 when a step failed, there is no workflow or its turn did not come.
 pub fn run_cli(args: &[String]) -> i32 {
-    let Some(sides) = sides(args) else {
+    let (all_flags, side_flags): (Vec<String>, Vec<String>) = args.iter().cloned().partition(|a| a == "--all");
+    let Some(sides) = sides(&side_flags) else {
         eprintln!("{}", crate::usage("check"));
         return 1;
     };
@@ -41,26 +44,31 @@ pub fn run_cli(args: &[String]) -> i32 {
         eprintln!("No {WORKFLOW} in {here}: check runs the steps of that file. Run the checks the brief or CLAUDE.md names.");
         return 1;
     };
-    let _lock = wait_for_other_checks();
     let path = child_path();
-    let plan = plan(&text, &sides, dir);
+    let mut plan = plan(&text, &sides, dir);
+    if all_flags.is_empty() {
+        affected::narrow(&mut plan.steps, dir);
+    }
+    let Some(_turn) = take_turn() else {
+        eprintln!("Nothing was checked: another check on this Mac is still running. Run this command again.");
+        return 1;
+    };
     for command in plan.setup {
         if !report(&run_step(command, &path)) {
             return 1;
         }
     }
-    let results = run_parallel(&plan.steps, &path);
-    let failed = results.iter().filter(|r| !report(r)).count();
-    i32::from(failed > 0)
+    let mut failed = false;
+    run_parallel(&plan.steps, &path, |outcome| failed |= !report(outcome));
+    i32::from(failed)
 }
 
-/// Holds the checks lock, saying so when it has to wait. None when the file cannot be locked: the checks then run anyway.
-fn wait_for_other_checks() -> Option<std::fs::File> {
-    let home = std::env::var("HOME").ok()?;
-    let waiting = || eprintln!("Other checks are running on this Mac; these start when they finish.");
-    lock::lock_checks(&lock::checks_lock_path(&home), waiting)
-        .inspect_err(|e| eprintln!("Could not wait for other checks on this Mac, so these run now: {e}"))
-        .ok()
+/// This check's turn among those on this Mac, None when it did not come in time. The lock is in the build caches'
+/// folder, where sandboxed agents may write; Harness's own `npm run e2e` (package.json) holds the same file.
+fn take_turn() -> Option<turn::Turn> {
+    let caches = crate::git::caches_root(Path::new(&std::env::var("HOME").unwrap_or_default()));
+    let _ = std::fs::create_dir_all(&caches);
+    turn::take(&caches.join(".check.lock"), turn::LONGEST_WAIT, &|line| println!("{line}"))
 }
 
 /// What `check` runs: the setup commands one after another, then the steps at once.
