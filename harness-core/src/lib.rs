@@ -21,6 +21,7 @@ pub mod pr;
 pub mod prompts;
 pub mod proxy;
 pub mod queue;
+pub mod run_on_github;
 pub mod search_path;
 pub mod secrets;
 pub mod servers;
@@ -143,6 +144,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "check [--rust | --ui] [--all]",
         about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. One working tree on this Mac runs its checks at a time: another waits up to 5 minutes for its turn, then stops without checking anything and says to run it again.",
         run: check::run_cli,
+    },
+    HarnessCommand {
+        name: "run-on-github",
+        usage: "run-on-github \"<command>\" [\"<command>\" ...]",
+        about: "Ask, before running tests, a build or screenshots, whether a GitHub workflow accepts each <command>, so that it need not run on this Mac. Answers at once and names the commands to run here. Give one command per argument, not a chain (`a && b`), from the folder it runs in.",
+        run: |a| print(run_on_github::run_on_github(a)),
     },
     HarnessCommand {
         name: "worktree",
@@ -345,7 +352,7 @@ mod tests {
             assert_eq!(fails(name, &[]), 2, "{name}");
             assert_eq!(fails(name, &["a", "b"]), 2, "{name}");
         }
-        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding"] {
+        for name in ["queue add", "queue cleanup", "item tick", "message", "server", "timer add", "timer remove", "timer finding", "run-on-github"] {
             assert_eq!(fails(name, &[]), 1, "{name}");
         }
         assert_eq!(fails("pr", &["--now"]), 1);

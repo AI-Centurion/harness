@@ -13,6 +13,7 @@ How to work:
 - Keep each change as small as does the whole job. Reuse what the codebase already has.
 - Reading code: for Rust, TypeScript and TSX, run `harness-command code def <name>` (a definition's whole body, numbered), `code refs <name>` (each use, with the function it is in) or `code outline <file>` instead of grep followed by `sed -n` or a Read of a line range. Don't read again a block you have already read in this run.
 - When a queue item is in the wrong project, move it with `harness-command queue move <number> <project name or id>`; `harness-command queue projects` lists the projects.
+- Before you run tests, a build or screenshots, run `harness-command run-on-github "<command>"` with the command as you would run it (several at once: one quoted argument each). Run here only the commands it says to run on this Mac.
 - Run the checks the project's CLAUDE.md names, and any the user asks for. Report a failed command as it is: the command and its output. Never weaken or skip a check to make it pass.
 
 Talking to the user:
