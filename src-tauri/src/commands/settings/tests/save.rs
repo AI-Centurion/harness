@@ -24,7 +24,6 @@ fn save_settings_saves_every_setting() {
         (overnight::THRESHOLD, "65"),
         (queue::AGENTS_AT_ONCE, "3"),
         (queue::WORKING_TREES_TOTAL, "10"),
-        (PERMISSION_MODE, "auto"),
     ] {
         assert_eq!(setting(&c, key).as_deref(), Some(value), "{key}");
     }
@@ -48,7 +47,6 @@ fn save_settings_saves_the_other_choices() {
         sharing: false,
         agents_at_once: 1,
         working_trees_total: queue::TREES_MIN,
-        permission_mode: "".into(),
         ..Form::new()
     };
     let (result, dir) = form.save(&db);
@@ -69,7 +67,6 @@ fn save_settings_saves_the_other_choices() {
         (remote::SHARING, "false"),
         (queue::AGENTS_AT_ONCE, "1"),
         (queue::WORKING_TREES_TOTAL, "4"),
-        (PERMISSION_MODE, ""),
     ] {
         assert_eq!(setting(&c, key).as_deref(), Some(value), "{key}");
     }

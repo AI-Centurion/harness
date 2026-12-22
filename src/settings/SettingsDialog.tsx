@@ -4,7 +4,7 @@ import { DictatedTextarea } from "../dictation";
 import { ClaudeAccounts } from "../accounts";
 import { PhoneNotifications } from "../phone";
 import { setChimesOn } from "../app/useChimes";
-import { PERMISSION_MODES, type Plugins, type Settings } from "./types";
+import { type Plugins, type Settings } from "./types";
 import { SettingsForm } from "./SettingsForm";
 import { clampTrees, WorkingTrees } from "./WorkingTrees";
 import { OvernightSetting } from "./OvernightSetting";
@@ -42,7 +42,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
           sharing: s.sharing,
           agentsAtOnce: s.agents_at_once,
           workingTreesTotal: clampTrees(s.working_trees_total),
-          permissionMode: s.permission_mode,
           personas: s.personas.personas,
           newerPending: Object.keys(s.personas.newer),
           // Only personas that still exist: a deleted one's choices go with it.
@@ -191,27 +190,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
               )}
             </div>
             <WorkingTrees settings={settings} setSettings={setSettings} />
-            <div className="settings-row">
-              <label className="folders-location">
-                Permission mode for workers{" "}
-                <select
-                  aria-describedby="permission-mode-help"
-                  disabled={!settings}
-                  value={settings?.permission_mode ?? ""}
-                  onChange={(e) => settings && setSettings({ ...settings, permission_mode: e.target.value })}
-                >
-                  <option value="">Claude's default</option>
-                  {PERMISSION_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <HelpTip about="Permission mode for workers" id="permission-mode-help" links={[HELP_LINKS.permissionModes]}>
-                The permission mode queue workers and conversations start in.
-              </HelpTip>
-            </div>
           </div>
           <div role="tabpanel" id={`${tabsId}-Accounts`} aria-labelledby={`${tabsId}-Accounts-tab`} hidden={tab !== "Accounts"}>
             <ClaudeAccounts />

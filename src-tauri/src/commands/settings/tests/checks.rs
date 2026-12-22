@@ -22,11 +22,6 @@ fn save_settings_refuses_a_tree_count_out_of_range() {
 }
 
 #[test]
-fn save_settings_refuses_an_unknown_permission_mode() {
-    refused(Form { permission_mode: "yolo".into(), ..Form::new() }, "Unknown permission mode yolo.");
-}
-
-#[test]
 fn save_settings_refuses_an_overnight_threshold_above_100() {
     refused(Form { overnight_threshold: 101, ..Form::new() }, "The overnight usage threshold must be 0 to 100%.");
 }

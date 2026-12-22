@@ -1,5 +1,4 @@
 use super::*;
-use crate::accounts::Kind;
 use std::cell::RefCell;
 use std::os::unix::process::ExitStatusExt;
 use std::process::ExitStatus;
@@ -34,14 +33,6 @@ fn fake(mut answer: impl FnMut(&str) -> Result<Output, String> + 'static) -> Rc<
 
 fn calls(log: &Rc<RefCell<Vec<String>>>) -> Vec<String> {
     log.borrow().clone()
-}
-
-/// A new empty folder named `name` under the temp folder, unique to this test.
-fn folder(test: &str, name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("harness-tmux-{}-{test}", std::process::id())).join(name);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 // send

@@ -33,7 +33,6 @@ function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], o
         free_disk_gb: 120,
         recommended_agents: 4,
         recommended_trees: 30,
-        permission_mode: "",
         automatic: false,
         trim_prompts: true,
         default_rules: "",

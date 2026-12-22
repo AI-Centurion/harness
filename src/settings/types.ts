@@ -27,8 +27,6 @@ export type Settings = {
   free_disk_gb: number | null;
   recommended_agents: number | null;
   recommended_trees: number | null;
-  // The --permission-mode workers and conversations start with; empty for Claude's default.
-  permission_mode: string;
   // Saved at once by set_automatic, not with Save.
   automatic: boolean;
   // Saved at once by set_trim_prompts, not with Save.
@@ -50,5 +48,3 @@ export type Plugins = { org: string[]; yours: string[]; allowed: Record<string, 
 // The user's personas as saved. newer: defaults that changed in an update after the user edited their copy,
 // by name, kept until the user chooses.
 export type PersonaStore = { personas: Persona[]; newer: Record<string, Persona> };
-// The modes `claude --permission-mode` accepts (main.rs PERMISSION_MODES).
-export const PERMISSION_MODES = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];

@@ -8,7 +8,7 @@ pub(super) const CUT_OFF: &str = "Your last turn was cut off: Harness stopped wh
 /// The `claude` command a worker or a conversation starts with, before its first message: its session, the agents
 /// file, the usage settings, the Harness tools for a conversation (`tools`), its rules, its persona (if it still exists;
 /// for a conversation, `conversation_persona`, so one saved as `researcher` or `actor` resumes as chat), its model
-/// and the permission mode from Settings.
+/// and auto mode.
 pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Option<&str>, model: Option<&str>, tools: bool) -> Result<String, String> {
     let db = app.state::<Db>();
     let data = data_dir(app)?;
@@ -37,7 +37,7 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     settings["skillOverrides"] = plugins["skillOverrides"].take();
     // The tools' flags come before another option: `--mcp-config` and `--allowedTools` take every word up to the next one.
     let mut command = format!(
-        "exec claude --session-id {session_id} --agents \"$(cat {})\" --settings {} --plugin-dir {}{} --append-system-prompt-file {}",
+        "exec claude --session-id {session_id} --permission-mode auto --agents \"$(cat {})\" --settings {} --plugin-dir {}{} --append-system-prompt-file {}",
         q(&data.join(crate::commands::settings::AGENTS_FILE)),
         tmux::shell_quote(&settings.to_string()),
         q(&crate::plugin_dir(app)),
@@ -49,10 +49,6 @@ pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, pe
     }
     if let Some(m) = model {
         command += &format!(" --model {m}");
-    }
-    let mode = with_db(&db, crate::commands::settings::read_settings)?.permission_mode;
-    if !mode.is_empty() {
-        command += &format!(" --permission-mode {}", tmux::shell_quote(&mode));
     }
     Ok(command)
 }

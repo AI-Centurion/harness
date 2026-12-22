@@ -18,7 +18,6 @@ pub(crate) fn save_settings(
     sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    permission_mode: String,
     personas: Vec<personas::Persona>,
     newer_pending: Vec<String>,
     plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
@@ -40,7 +39,6 @@ pub(crate) fn save_settings(
         sharing,
         agents_at_once,
         working_trees_total,
-        permission_mode,
         personas,
         newer_pending,
         plugin_allowed,
@@ -71,7 +69,6 @@ pub(super) fn save_settings_in(
     sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    permission_mode: String,
     personas: Vec<personas::Persona>,
     // The newer defaults the user has not yet chosen for, by persona name.
     newer_pending: Vec<String>,
@@ -81,7 +78,6 @@ pub(super) fn save_settings_in(
 ) -> Result<(), String> {
     personas::validate(&personas, tmux::MODELS)?;
     refuse_bad_pool_sizes(agents_at_once, working_trees_total)?;
-    refuse_unknown_permission_mode(&permission_mode)?;
     overnight::refuse_bad_threshold(overnight_threshold)?;
     write_agent_files(&data_dir?, &personas, &rules)?;
     let home = home?;
@@ -98,7 +94,6 @@ pub(super) fn save_settings_in(
         (remote::SHARING, sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),
-        (PERMISSION_MODE, permission_mode),
     ];
     with_db(db, |c| store_in_database(c, &home, plugin_allowed, personas, &newer_pending, &values))?;
     apply_awake(keep_awake);

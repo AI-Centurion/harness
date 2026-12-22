@@ -6,9 +6,8 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
     let (ram_gb, free_disk_gb) = read_cached_sizes(c)?;
     let (agents_at_once, working_trees_total) = read_pool_sizes(c)?;
     let (notify_mac, auto_update, automatic) = read_switches(c)?;
-    let (rules, permission_mode) = read_agent_options(c)?;
     Ok(Settings {
-        rules,
+        rules: db::get_setting(c, "rules")?.unwrap_or_else(|| tmux::DEFAULT_RULES.into()),
         folders_location: folders_location(c)?,
         notify_mac,
         auto_update,
@@ -24,7 +23,6 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
         free_disk_gb,
         recommended_agents: ram_gb.map(queue::recommended_agents),
         recommended_trees: free_disk_gb.map(queue::recommended_trees),
-        permission_mode,
         automatic,
         trim_prompts: harness_core::proxy::enabled(c)?,
         work_view: read_bool_setting(c, WORK_VIEW, false)?,
@@ -63,15 +61,6 @@ pub(super) fn read_bool_setting(c: &Connection, key: &str, default: bool) -> Res
         Some("false") => false,
         _ => default,
     })
-}
-
-/// What new agents start with: the rules and the permission mode.
-pub(super) fn read_agent_options(c: &Connection) -> Result<(String, String), String> {
-    Ok((
-        db::get_setting(c, "rules")?.unwrap_or_else(|| tmux::DEFAULT_RULES.into()),
-        // Never saved: empty, Claude Code's default.
-        db::get_setting(c, PERMISSION_MODE)?.unwrap_or_default(),
-    ))
 }
 
 /// Reads the installed memory and the free disk space again, caches them in the database, and returns the settings.

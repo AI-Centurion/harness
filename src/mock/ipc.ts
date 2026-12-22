@@ -72,7 +72,6 @@ const settings = {
   free_disk_gb: 120,
   recommended_agents: 8,
   recommended_trees: 16,
-  permission_mode: "",
   automatic: true,
   trim_prompts: true,
   // On with `?work`, as in /mock.html?scenario=busy-queue&work.

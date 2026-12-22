@@ -30,8 +30,6 @@ pub(crate) struct Settings {
     pub(super) free_disk_gb: Option<u64>,
     pub(super) recommended_agents: Option<usize>,
     pub(super) recommended_trees: Option<usize>,
-    /// The `--permission-mode` workers and conversations start with (one of PERMISSION_MODES), or empty for none.
-    pub(crate) permission_mode: String,
     /// The app-wide Automatic switch (`db::AUTOMATIC`), saved by `set_automatic`, not `save_settings`.
     pub(super) automatic: bool,
     /// The Trim prompts switch (proxy.rs), saved by `set_trim_prompts`, not `save_settings`.
@@ -59,6 +57,3 @@ pub(super) const SHOW_SYSTEM_PROJECT: &str = "show_system_project";
 /// The setting key of the Work group switch; off unless saved as "true".
 pub(super) const WORK_VIEW: &str = "work_view";
 
-/// The setting key of Settings' permission mode, and the modes `claude --permission-mode` accepts.
-pub(super) const PERMISSION_MODE: &str = "permission_mode";
-pub(super) const PERMISSION_MODES: &[&str] = &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];

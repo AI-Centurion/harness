@@ -1,7 +1,6 @@
 // The pages the "?" bubbles link to: official documentation only.
 export const HELP_LINKS = {
   worktrees: { label: "Git: working trees", url: "https://git-scm.com/docs/git-worktree" },
-  permissionModes: { label: "Claude Code: permission modes", url: "https://code.claude.com/docs/en/permission-modes" },
   tools: { label: "Claude Code: tool names", url: "https://code.claude.com/docs/en/tools-reference" },
   plugins: { label: "Claude Code: plugins", url: "https://code.claude.com/docs/en/plugins/install" },
   authentication: { label: "Claude Code: signing in and tokens", url: "https://code.claude.com/docs/en/authentication" },
