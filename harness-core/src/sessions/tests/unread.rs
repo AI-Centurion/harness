@@ -25,21 +25,46 @@ fn unread_typed(name: &str, records: &[Value]) -> Vec<String> {
 
 #[test]
 fn a_message_the_transcript_took_in_is_read_and_any_other_is_not() {
-    let records = [user(LATER, "The brief".into()), result("u", "t1"), mid_turn(text("And the tests"))];
-    assert_eq!(unread("unread-some", &records, &["The brief", "And the tests\n", "Why is this stalled?"]), [2]);
+    let records = [
+        user(LATER, "The brief".into()),
+        result("u", "t1"),
+        mid_turn(text("And the tests")),
+    ];
+    assert_eq!(
+        unread(
+            "unread-some",
+            &records,
+            &["The brief", "And the tests\n", "Why is this stalled?"]
+        ),
+        [2]
+    );
     assert_eq!(unread("unread-all", &[], &["a", "b"]), [0, 1]);
 }
 
 #[test]
 fn messages_that_started_one_turn_together_are_all_read() {
     let together = serde_json::json!([{"type": "text", "text": "The brief\n"}, {"type": "text", "text": "And the tests"}]);
-    assert_eq!(unread("unread-together", &[user(LATER, together)], &["The brief", "And the tests", "More"]), [2]);
+    assert_eq!(
+        unread(
+            "unread-together",
+            &[user(LATER, together)],
+            &["The brief", "And the tests", "More"]
+        ),
+        [2]
+    );
 }
 
 #[test]
 fn a_prompt_accounts_for_one_message_and_only_since_the_start() {
     let before = user("2025-12-31T23:00:00.000Z", "yes".into());
-    assert_eq!(unread("unread-twice", &[before.clone(), user(LATER, "yes".into())], &["yes", "yes"]), [1]);
+    assert_eq!(
+        unread(
+            "unread-twice",
+            &[before.clone(), user(LATER, "yes".into())],
+            &["yes", "yes"]
+        ),
+        [1]
+    );
     assert_eq!(unread("unread-before", &[before], &["yes"]), [0]);
 }
 
@@ -56,7 +81,11 @@ fn a_typed_message_still_waiting_is_unread() {
         queue("enqueue", None, "one"),
         queue("enqueue", None, "two"),
         queue("enqueue", None, "three"),
-        queue("enqueue", None, "<task-notification>\n<task-id>b1</task-id>"),
+        queue(
+            "enqueue",
+            None,
+            "<task-notification>\n<task-id>b1</task-id>",
+        ),
         queue("remove", Some("absorbed_mid_turn"), "one"),
         mid_turn("one".into()),
     ];
@@ -70,7 +99,11 @@ fn a_typed_message_taken_back_or_run_as_a_command_is_not_unread() {
         queue("remove", None, "never mind"),
         queue("enqueue", None, "du -h"),
         user(LATER, "<bash-input>du -h</bash-input>".into()),
-        queue("enqueue", None, "<pasted_content id=\"a\">\nhello\n</pasted_content id=\"a\">"),
+        queue(
+            "enqueue",
+            None,
+            "<pasted_content id=\"a\">\nhello\n</pasted_content id=\"a\">",
+        ),
     ];
     assert_eq!(unread_typed("typed-back", &records), ["hello"]);
 }
@@ -87,6 +120,9 @@ fn a_transcript_ends_mid_turn_however_long_it_has_been_quiet() {
     assert!(ends(&[user(LATER, "go".into())]));
     assert!(ends(&[reply("m", "tool_use".into(), text("Running it."))]));
     assert!(!ends(&[reply("m", "end_turn".into(), text("Done."))]));
-    assert!(!ends(&[user(LATER, "[Request interrupted by user]".into())]));
+    assert!(!ends(&[user(
+        LATER,
+        "[Request interrupted by user]".into()
+    )]));
     assert!(!ends_mid_turn(&dir.join("none.jsonl")));
 }

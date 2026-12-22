@@ -2,11 +2,25 @@ use std::time::Duration;
 
 use super::*;
 
-fn direct() -> (Direct, mpsc::UnboundedReceiver<Vec<u8>>, mpsc::UnboundedSender<Vec<u8>>, oneshot::Sender<()>) {
+fn direct() -> (
+    Direct,
+    mpsc::UnboundedReceiver<Vec<u8>>,
+    mpsc::UnboundedSender<Vec<u8>>,
+    oneshot::Sender<()>,
+) {
     let (to_session, inbound) = mpsc::unbounded_channel();
     let (outbound, from_session) = mpsc::unbounded_channel();
     let (open_tx, open) = oneshot::channel();
-    (Direct { inbound, outbound, open }, from_session, to_session, open_tx)
+    (
+        Direct {
+            inbound,
+            outbound,
+            open,
+        },
+        from_session,
+        to_session,
+        open_tx,
+    )
 }
 
 #[test]
@@ -49,10 +63,20 @@ fn reads_the_channel_only_once_the_page_moved() {
         let mut route = Route::default();
         route.set(d);
         to_session.send(b"early".to_vec()).unwrap();
-        let waited = tokio::time::timeout(Duration::from_millis(20), next_direct(&mut route.inbound, route.reading)).await;
-        assert!(waited.is_err(), "a frame on the channel waits until the page moved");
+        let waited = tokio::time::timeout(
+            Duration::from_millis(20),
+            next_direct(&mut route.inbound, route.reading),
+        )
+        .await;
+        assert!(
+            waited.is_err(),
+            "a frame on the channel waits until the page moved"
+        );
         assert!(route.page_moved());
-        assert_eq!(next_direct(&mut route.inbound, route.reading).await, Some(b"early".to_vec()));
+        assert_eq!(
+            next_direct(&mut route.inbound, route.reading).await,
+            Some(b"early".to_vec())
+        );
     });
 }
 
@@ -68,7 +92,10 @@ fn settles_whether_the_channel_opened() {
 
         let (d, ..) = direct();
         route.set(d);
-        assert!(!opened(&mut route.open).await, "the peer ended before its channel opened");
+        assert!(
+            !opened(&mut route.open).await,
+            "the peer ended before its channel opened"
+        );
     });
 }
 

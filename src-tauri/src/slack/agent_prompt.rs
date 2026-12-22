@@ -20,12 +20,35 @@ pub struct Project {
 /// The paths of the messages' downloaded images, by Slack file id (images.rs `paths`).
 pub type ImagePaths = HashMap<String, String>;
 
-pub fn first_message(thread: &SlackThread, projects: &[Project], voice: Option<&str>, messages: &[SlackMessage], images: &ImagePaths) -> String {
+pub fn first_message(
+    thread: &SlackThread,
+    projects: &[Project],
+    voice: Option<&str>,
+    messages: &[SlackMessage],
+    images: &ImagePaths,
+) -> String {
     let place = channel::place(thread);
-    let reply_to = if thread.reply_to == REPLY_CHANNEL { "the channel" } else { "the thread" };
-    let voice = voice.filter(|v| !v.trim().is_empty()).unwrap_or("No guide to my voice yet: keep replies short and plain.");
-    let what = if thread.mention_only { "the message that mentions me in a Slack conversation" } else { "a Slack conversation" };
-    let vars = [("what", what), ("place", place.as_str()), ("reply_to", reply_to), ("projects", &project_lines(projects)), ("voice", voice), ("conversation", &fenced(messages, images))];
+    let reply_to = if thread.reply_to == REPLY_CHANNEL {
+        "the channel"
+    } else {
+        "the thread"
+    };
+    let voice = voice
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or("No guide to my voice yet: keep replies short and plain.");
+    let what = if thread.mention_only {
+        "the message that mentions me in a Slack conversation"
+    } else {
+        "a Slack conversation"
+    };
+    let vars = [
+        ("what", what),
+        ("place", place.as_str()),
+        ("reply_to", reply_to),
+        ("projects", &project_lines(projects)),
+        ("voice", voice),
+        ("conversation", &fenced(messages, images)),
+    ];
     prompts::fill(FIRST, &vars)
 }
 
@@ -34,7 +57,13 @@ pub fn unseen_message(messages: &[SlackMessage], images: &ImagePaths) -> String 
 }
 
 fn project_lines(projects: &[Project]) -> String {
-    let line = |p: &Project| if p.folders.is_empty() { format!("- {}", p.name) } else { format!("- {}: {}", p.name, p.folders.join(", ")) };
+    let line = |p: &Project| {
+        if p.folders.is_empty() {
+            format!("- {}", p.name)
+        } else {
+            format!("- {}: {}", p.name, p.folders.join(", "))
+        }
+    };
     projects.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
@@ -46,12 +75,24 @@ fn fenced(messages: &[SlackMessage], images: &ImagePaths) -> String {
         Some(path) => format!("  [image {}: {path}]\n", defang(&f.name)),
         None => format!("  [image {}: could not be downloaded]\n", defang(&f.name)),
     };
-    let message = |m: &SlackMessage| format!("{}: {}\n{}", m.name, defang(&m.text), m.files.iter().map(image).collect::<String>());
-    format!("<<<SLACK\n{}SLACK>>>", messages.iter().map(message).collect::<String>())
+    let message = |m: &SlackMessage| {
+        format!(
+            "{}: {}\n{}",
+            m.name,
+            defang(&m.text),
+            m.files.iter().map(image).collect::<String>()
+        )
+    };
+    format!(
+        "<<<SLACK\n{}SLACK>>>",
+        messages.iter().map(message).collect::<String>()
+    )
 }
 
 /// The messages after `seen_ts`, all of them when Claude has seen none. Slack's ts sort as text.
 pub fn unseen<'a>(messages: &'a [SlackMessage], seen_ts: Option<&str>) -> &'a [SlackMessage] {
-    let from = seen_ts.map_or(0, |seen| messages.partition_point(|m| m.ts.as_str() <= seen));
+    let from = seen_ts.map_or(0, |seen| {
+        messages.partition_point(|m| m.ts.as_str() <= seen)
+    });
     &messages[from..]
 }

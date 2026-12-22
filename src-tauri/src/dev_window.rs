@@ -9,7 +9,8 @@ const OPEN_VARIABLE: &str = "HARNESS_DEV_WINDOW_OPEN";
 
 /// Whether this run starts minimized. Not on Linux, where a window created hidden stays hidden when minimized.
 pub(crate) fn starts_minimized() -> bool {
-    cfg!(all(debug_assertions, target_os = "macos")) && !std::env::var_os(OPEN_VARIABLE).is_some_and(|v| !v.is_empty())
+    cfg!(all(debug_assertions, target_os = "macos"))
+        && !std::env::var_os(OPEN_VARIABLE).is_some_and(|v| !v.is_empty())
 }
 
 /// The app's context, its windows created hidden when they start minimized, so none shows before `minimize`.

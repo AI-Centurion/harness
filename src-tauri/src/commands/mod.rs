@@ -1,6 +1,7 @@
 pub(crate) mod dictation;
 pub(crate) mod files;
 pub(crate) mod issues;
+pub(crate) mod jira;
 pub(crate) mod projects;
 pub(crate) mod prs;
 pub(crate) mod quality;
@@ -28,8 +29,14 @@ mod tests {
             if line.trim() != "#[tauri::command]" {
                 continue;
             }
-            let Some(signature) = lines.by_ref().find(|l| !l.trim_start().starts_with("#[")) else { break };
-            if let Some(name) = signature.split_once(" fn ").filter(|_| !signature.contains("async fn")).map(|(_, rest)| rest) {
+            let Some(signature) = lines.by_ref().find(|l| !l.trim_start().starts_with("#[")) else {
+                break;
+            };
+            if let Some(name) = signature
+                .split_once(" fn ")
+                .filter(|_| !signature.contains("async fn"))
+                .map(|(_, rest)| rest)
+            {
                 found.push(name.split('(').next().unwrap_or_default().to_string());
             }
         }
@@ -46,7 +53,11 @@ mod tests {
                 }
                 let is_test_file = path.file_name().is_some_and(|n| n == "tests.rs");
                 let is_rust = path.extension().is_some_and(|e| e == "rs");
-                if is_rust && !is_test_file { vec![std::fs::read_to_string(&path).unwrap()] } else { vec![] }
+                if is_rust && !is_test_file {
+                    vec![std::fs::read_to_string(&path).unwrap()]
+                } else {
+                    vec![]
+                }
             })
             .collect()
     }
@@ -59,9 +70,16 @@ mod tests {
             if !line.trim().starts_with("#[tauri::command") {
                 continue;
             }
-            let Some(signature) = lines.by_ref().find(|l| !l.trim_start().starts_with("#[")) else { break };
+            let Some(signature) = lines.by_ref().find(|l| !l.trim_start().starts_with("#[")) else {
+                break;
+            };
             if let Some((_, rest)) = signature.split_once("fn ") {
-                found.push(rest.split(['(', '<']).next().unwrap_or_default().to_string());
+                found.push(
+                    rest.split(['(', '<'])
+                        .next()
+                        .unwrap_or_default()
+                        .to_string(),
+                );
             }
         }
         found
@@ -81,10 +99,23 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found: Vec<String> = sources(&dir).iter().flat_map(|s| commands(s)).collect();
         found.sort();
-        let unlabelled: Vec<_> = found.iter().filter(|c| crate::access::label(c).is_none()).collect();
-        assert!(unlabelled.is_empty(), "give these commands a label in access.rs `LABELS`: {unlabelled:?}");
-        let stale: Vec<_> = crate::access::LABELS.iter().map(|(n, _)| n).filter(|n| found.binary_search(&n.to_string()).is_err()).collect();
-        assert!(stale.is_empty(), "these labels in access.rs `LABELS` name no command: {stale:?}");
+        let unlabelled: Vec<_> = found
+            .iter()
+            .filter(|c| crate::access::label(c).is_none())
+            .collect();
+        assert!(
+            unlabelled.is_empty(),
+            "give these commands a label in access.rs `LABELS`: {unlabelled:?}"
+        );
+        let stale: Vec<_> = crate::access::LABELS
+            .iter()
+            .map(|(n, _)| n)
+            .filter(|n| found.binary_search(&n.to_string()).is_err())
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "these labels in access.rs `LABELS` name no command: {stale:?}"
+        );
     }
 
     #[test]
@@ -98,8 +129,14 @@ mod tests {
     #[test]
     fn only_the_listed_commands_run_on_the_main_thread() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
-        let mut found: Vec<String> = sources(&dir).iter().flat_map(|s| main_thread_commands(s)).collect();
+        let mut found: Vec<String> = sources(&dir)
+            .iter()
+            .flat_map(|s| main_thread_commands(s))
+            .collect();
         found.sort();
-        assert_eq!(found, MAIN_THREAD, "a plain `fn` command runs on the main thread; use `#[tauri::command(async)]`");
+        assert_eq!(
+            found, MAIN_THREAD,
+            "a plain `fn` command runs on the main thread; use `#[tauri::command(async)]`"
+        );
     }
 }

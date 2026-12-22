@@ -7,7 +7,11 @@ use super::*;
 /// shortcut: relies on Claude Code's private transcript records and tool argument names.
 pub(super) fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry> {
     if v["subtype"] == "compact_boundary" {
-        return vec![make_entry(v, v["uuid"].as_str().unwrap_or_default().to_string(), Kind::Compacted)];
+        return vec![make_entry(
+            v,
+            v["uuid"].as_str().unwrap_or_default().to_string(),
+            Kind::Compacted,
+        )];
     }
     if v["isCompactSummary"] == true {
         return Vec::new();
@@ -23,7 +27,10 @@ pub(super) fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry
         return Vec::new();
     }
     let blocks = v["message"]["content"].as_array().into_iter().flatten();
-    blocks.enumerate().filter_map(|(i, b)| show_block(v, i, b, results)).collect()
+    blocks
+        .enumerate()
+        .filter_map(|(i, b)| show_block(v, i, b, results))
+        .collect()
 }
 
 /// The messages in `content` of user or queued_command record `v`, one entry each. Of the text Claude Code writes
@@ -31,16 +38,29 @@ pub(super) fn log_lines(v: &Value, results: &HashMap<&str, &Value>) -> Vec<Entry
 pub(super) fn list_prompts(v: &Value, content: &Value) -> Vec<Entry> {
     let typed = |text: &&str| v["isMeta"] != true || text.starts_with(PASTED_IMAGE);
     let kinds = read_texts(content).filter(typed).filter_map(message);
-    kinds.enumerate().map(|(i, kind)| make_entry(v, make_key(v, i), kind)).collect()
+    kinds
+        .enumerate()
+        .map(|(i, kind)| make_entry(v, make_key(v, i), kind))
+        .collect()
 }
 
 /// Content block `b`, the `i`th of assistant record `v`, as an entry: its text, or its tool call with the call's
 /// result from `results`. None for other blocks.
-pub(super) fn show_block(v: &Value, i: usize, b: &Value, results: &HashMap<&str, &Value>) -> Option<Entry> {
+pub(super) fn show_block(
+    v: &Value,
+    i: usize,
+    b: &Value,
+    results: &HashMap<&str, &Value>,
+) -> Option<Entry> {
     let key = make_key(v, i);
     let record = results.get(b["id"].as_str().unwrap_or_default()).copied();
     let (key, kind) = match b["type"].as_str()? {
-        "text" => (key, Kind::Text { text: b["text"].as_str()?.trim().to_string() }),
+        "text" => (
+            key,
+            Kind::Text {
+                text: b["text"].as_str()?.trim().to_string(),
+            },
+        ),
         "tool_use" => show_call(v, b, record, key)?,
         _ => return None,
     };
@@ -54,12 +74,21 @@ pub(super) fn make_key(v: &Value, i: usize) -> String {
 
 /// An entry of record `v` under `key`, at the record's time.
 pub(super) fn make_entry(v: &Value, key: String, kind: Kind) -> Entry {
-    Entry { key, time: v["timestamp"].as_str().map(String::from), kind }
+    Entry {
+        key,
+        time: v["timestamp"].as_str().map(String::from),
+        kind,
+    }
 }
 
 /// Tool call `b` of record `v`, with the user `record` holding its result, as its entry's key and kind: an
 /// AskUserQuestion with its answers once answered, else the call with its argument, change and result.
-pub(super) fn show_call(v: &Value, b: &Value, record: Option<&Value>, key: String) -> Option<(String, Kind)> {
+pub(super) fn show_call(
+    v: &Value,
+    b: &Value,
+    record: Option<&Value>,
+    key: String,
+) -> Option<(String, Kind)> {
     if b["name"] == "AskUserQuestion" {
         return Some((key, show_answers(b, record?)));
     }
@@ -68,7 +97,15 @@ pub(super) fn show_call(v: &Value, b: &Value, record: Option<&Value>, key: Strin
     let diff = diff(b, result);
     let arg = show_argument(v, &b["input"]);
     let result = record.map(|r| tool_output(&r["message"]["content"][0]["content"]));
-    Some((key, Kind::Tool { name: b["name"].as_str()?.to_string(), arg, diff, result }))
+    Some((
+        key,
+        Kind::Tool {
+            name: b["name"].as_str()?.to_string(),
+            arg,
+            diff,
+            result,
+        },
+    ))
 }
 
 /// The questions of AskUserQuestion call `b`, each with its answer from the user `record` holding the call's result.
@@ -77,25 +114,48 @@ pub(super) fn show_answers(b: &Value, record: &Value) -> Kind {
     let answers = &record["toolUseResult"]["answers"];
     let told = tool_output(&record["message"]["content"][0]["content"]);
     let str = |q: &Value, k: &str| q[k].as_str().unwrap_or_default().to_string();
-    let questions = b["input"]["questions"].as_array().into_iter().flatten().map(|q| Answered {
-        header: str(q, "header"),
-        question: str(q, "question"),
-        answer: answers[q["question"].as_str().unwrap_or_default()].as_str().map_or_else(|| told.clone(), String::from),
-    });
-    Kind::Answered { questions: questions.collect() }
+    let questions = b["input"]["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|q| Answered {
+            header: str(q, "header"),
+            question: str(q, "question"),
+            answer: answers[q["question"].as_str().unwrap_or_default()]
+                .as_str()
+                .map_or_else(|| told.clone(), String::from),
+        });
+    Kind::Answered {
+        questions: questions.collect(),
+    }
 }
 
 /// A tool call's argument for its log line, from the call's `input` in record `v`: the first non-blank line of its
 /// first known argument, a file inside the agent's folder by its path from there, cut to 200 characters.
 pub(super) fn show_argument(v: &Value, input: &Value) -> String {
-    let arg = ["file_path", "command", "pattern", "to", "description", "prompt", "query", "url", "path", "skill"]
-        .iter()
-        .find_map(|k| input[k].as_str())
-        .and_then(|a| a.lines().find(|l| !l.trim().is_empty()))
-        .unwrap_or_default()
-        .trim();
+    let arg = [
+        "file_path",
+        "command",
+        "pattern",
+        "to",
+        "description",
+        "prompt",
+        "query",
+        "url",
+        "path",
+        "skill",
+    ]
+    .iter()
+    .find_map(|k| input[k].as_str())
+    .and_then(|a| a.lines().find(|l| !l.trim().is_empty()))
+    .unwrap_or_default()
+    .trim();
     let cwd = v["cwd"].as_str().unwrap_or_default();
-    let arg = arg.strip_prefix(cwd).and_then(|a| a.strip_prefix('/')).filter(|_| !cwd.is_empty()).unwrap_or(arg);
+    let arg = arg
+        .strip_prefix(cwd)
+        .and_then(|a| a.strip_prefix('/'))
+        .filter(|_| !cwd.is_empty())
+        .unwrap_or(arg);
     match arg.char_indices().nth(200) {
         Some((i, _)) => format!("{}…", &arg[..i]),
         None => arg.to_string(),
@@ -106,7 +166,13 @@ pub(super) fn show_argument(v: &Value, input: &Value) -> String {
 pub(super) fn tool_output(content: &Value) -> String {
     let text = match content.as_str() {
         Some(s) => s.to_string(),
-        None => content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        None => content
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|b| b["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
     };
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let mut out = lines[..lines.len().min(12)].join("\n");
@@ -127,14 +193,22 @@ pub(super) fn tool_output(content: &Value) -> String {
 pub(super) fn diff(call: &Value, result: Option<&Value>) -> Option<Value> {
     let input = &call["input"];
     let lines = |k: &str, sign: char| -> Vec<String> {
-        input[k].as_str().unwrap_or_default().lines().map(|l| format!("{sign}{l}")).collect()
+        input[k]
+            .as_str()
+            .unwrap_or_default()
+            .lines()
+            .map(|l| format!("{sign}{l}"))
+            .collect()
     };
     let name = call["name"].as_str()?;
     if !matches!(name, "Edit" | "Write") {
         return None;
     }
     // A Write that creates a file has an empty patch.
-    if let Some(patch) = result.map(|r| &r["structuredPatch"]).filter(|p| p.as_array().is_some_and(|a| !a.is_empty())) {
+    if let Some(patch) = result
+        .map(|r| &r["structuredPatch"])
+        .filter(|p| p.as_array().is_some_and(|a| !a.is_empty()))
+    {
         return Some(patch.clone());
     }
     Some(if name == "Edit" {

@@ -37,7 +37,9 @@ fn spawned_by_pane(conn: &Connection, id: i64, kind: &str) -> Result<(), String>
 /// queue loop starts its triager.
 pub fn queue_cleanup(args: &[String]) -> Result<i64, String> {
     let (conn, text) = queue_cli(args, "cleanup")?;
-    let pane = caller_pane().ok_or("Not run by Harness: only a Harness conversation or queue worker can add a cleanup item.")?;
+    let pane = caller_pane().ok_or(
+        "Not run by Harness: only a Harness conversation or queue worker can add a cleanup item.",
+    )?;
     let (project, model, first_line) = db::cleanup_caller(&conn, &pane)?
         .ok_or("This pane is not a Harness conversation or a queue worker at work: only those can add a cleanup item.")?;
     cleanup_allowed(model.as_deref())?;
@@ -59,7 +61,9 @@ fn cleanup_allowed(model: Option<&str>) -> Result<(), String> {
 
 /// The database and the trimmed text of `<file>`, for `harness queue <verb> <file>`.
 fn queue_cli(args: &[String], verb: &str) -> Result<(Connection, String), String> {
-    let [file] = args else { return Err(crate::usage(&format!("queue {verb}"))) };
+    let [file] = args else {
+        return Err(crate::usage(&format!("queue {verb}")));
+    };
     let text = read_text(file, "the item's text")?;
     Ok((app_db()?, text))
 }
@@ -86,7 +90,9 @@ pub fn item_tick(args: &[String]) -> Result<(), String> {
 
 /// `item_tick` with the home folder `home`, None when HOME is not set.
 fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
-    let [number, text] = args else { return Err(crate::usage("item tick")) };
+    let [number, text] = args else {
+        return Err(crate::usage("item tick"));
+    };
     let number = item_number(number)?;
     let home = home.ok_or("HOME is not set.")?;
     // queue.rs `brief_path`, under `data_dir` on macOS.
@@ -96,7 +102,9 @@ fn item_tick_in(home: Option<&str>, args: &[String]) -> Result<(), String> {
 
 /// A queue item's number written as `12`, `#12` or `T12`.
 fn item_number(word: &str) -> Result<i64, String> {
-    word.trim_start_matches(['#', 'T', 't']).parse().map_err(|_| format!("{word} is not a queue item number."))
+    word.trim_start_matches(['#', 'T', 't'])
+        .parse()
+        .map_err(|_| format!("{word} is not a queue item number."))
 }
 
 /// `harness message <number> "<text>"`, run from outside the app (a launchd or cron job, a script): leaves `<text>` for
@@ -108,20 +116,29 @@ pub fn message_cli(args: &[String]) -> Result<String, String> {
 
 /// `message_cli` with the home folder `home`, None when HOME is not set.
 fn message_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
-    let [number, text] = args else { return Err(crate::usage("message")) };
+    let [number, text] = args else {
+        return Err(crate::usage("message"));
+    };
     let number = item_number(number)?;
     let text = text.trim();
     if text.is_empty() {
         return Err("The message is empty.".into());
     }
     if text.chars().count() > MAX_TEXT {
-        return Err(format!("The message is longer than {} characters.", MAX_TEXT));
+        return Err(format!(
+            "The message is longer than {} characters.",
+            MAX_TEXT
+        ));
     }
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
     let Ok(item) = db::queue_item(&conn, number) else {
         // Ending a conversation archives it and keeps its state, so only the archive tells an ended one apart.
         let ended = db::archived_item(&conn, number).is_ok_and(|i| i.state == "talking");
-        return Err(if ended { format!("Conversation {number} has ended.") } else { format!("There is no queue item {number}.") });
+        return Err(if ended {
+            format!("Conversation {number} has ended.")
+        } else {
+            format!("There is no queue item {number}.")
+        });
     };
     if item.state != "talking" {
         return Err(format!("Item {number} is not a conversation."));
@@ -139,12 +156,19 @@ pub fn queue_move(args: &[String]) -> Result<String, String> {
 
 /// `queue_move` with the home folder `home`, None when HOME is not set.
 fn queue_move_in(home: Option<&str>, args: &[String]) -> Result<String, String> {
-    let [number, project] = args else { return Err(crate::usage("queue move")) };
+    let [number, project] = args else {
+        return Err(crate::usage("queue move"));
+    };
     let number = item_number(number)?;
     let conn = app_db_in(home.ok_or("HOME is not set.")?)?;
-    let target = find_project(&db::visible_projects(&conn, false)?, project)?.id.clone();
+    let target = find_project(&db::visible_projects(&conn, false)?, project)?
+        .id
+        .clone();
     let to = queue::move_item(&conn, number, &target, None)?;
-    Ok(format!("Moved item {number} to the bottom of {}'s queue; it is triaged again there.", to.name))
+    Ok(format!(
+        "Moved item {number} to the bottom of {}'s queue; it is triaged again there.",
+        to.name
+    ))
 }
 
 /// `harness queue projects`: the projects that are neither archived nor hidden, one a line (`project_lines`).
@@ -167,24 +191,42 @@ fn find_project<'a>(projects: &'a [db::Project], word: &str) -> Result<&'a db::P
     if let Some(p) = projects.iter().find(|p| p.id == word) {
         return Ok(p);
     }
-    let named: Vec<&db::Project> = projects.iter().filter(|p| p.name.to_lowercase() == word.to_lowercase()).collect();
+    let named: Vec<&db::Project> = projects
+        .iter()
+        .filter(|p| p.name.to_lowercase() == word.to_lowercase())
+        .collect();
     match named[..] {
         [p] => Ok(p),
-        [] => Err(format!("No project is named {word}. The projects:\n{}", project_lines(projects))),
-        _ => Err(format!("More than one project is named {word}; name it by its id. The projects:\n{}", project_lines(projects))),
+        [] => Err(format!(
+            "No project is named {word}. The projects:\n{}",
+            project_lines(projects)
+        )),
+        _ => Err(format!(
+            "More than one project is named {word}; name it by its id. The projects:\n{}",
+            project_lines(projects)
+        )),
     }
 }
 
 /// `projects` one a line: id, name, and the paths of its project contexts.
 fn project_lines(projects: &[db::Project]) -> String {
-    let line = |p: &db::Project| format!("{}  {}  {}", p.id, p.name, p.context_paths().join(", ")).trim_end().to_string();
+    let line = |p: &db::Project| {
+        format!("{}  {}  {}", p.id, p.name, p.context_paths().join(", "))
+            .trim_end()
+            .to_string()
+    };
     projects.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
 /// Ticks the one box matching `text` in item `number`'s brief file at `path` (queue.rs `tick`), changing nothing else in
 /// it, then moves the item's `updated_at`, so the brief open in the app shows the tick on its next poll.
 fn tick_brief(conn: &Connection, path: &Path, number: i64, text: &str) -> Result<(), String> {
-    let brief = std::fs::read_to_string(path).map_err(|e| format!("Could not read the ticket of item {number} at {}: {e}", path.display()))?;
+    let brief = std::fs::read_to_string(path).map_err(|e| {
+        format!(
+            "Could not read the ticket of item {number} at {}: {e}",
+            path.display()
+        )
+    })?;
     let ticked = queue::tick(&brief, text)?;
     std::fs::write(path, ticked).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     db::touch_queue_item(conn, number)
@@ -213,14 +255,22 @@ pub fn worktree_cli(args: &[String]) -> Result<String, String> {
     if let Some(help) = worktree_options(args)? {
         return Ok(help);
     }
-    let pane = caller_pane().ok_or("Not run by Harness: only a Harness worker or conversation can take a working tree.")?;
+    let pane = caller_pane().ok_or(
+        "Not run by Harness: only a Harness worker or conversation can take a working tree.",
+    )?;
     let conn = app_db()?;
-    let item = db::pane_item(&conn, &pane)?.map(|id| db::queue_item(&conn, id)).transpose()?;
-    let item = item.ok_or("This pane is not a Harness worker or conversation: only those can take a working tree.")?;
+    let item = db::pane_item(&conn, &pane)?
+        .map(|id| db::queue_item(&conn, id))
+        .transpose()?;
+    let item = item.ok_or(
+        "This pane is not a Harness worker or conversation: only those can take a working tree.",
+    )?;
     if item.state != "talking" {
         return worker_worktree(&conn, &item);
     }
-    let [branch] = args else { return Err(crate::usage("worktree")) };
+    let [branch] = args else {
+        return Err(crate::usage("worktree"));
+    };
     conversation_worktree(&conn, &item, branch)
 }
 
@@ -229,7 +279,10 @@ pub fn worktree_cli(args: &[String]) -> Result<String, String> {
 fn worktree_options(args: &[String]) -> Result<Option<String>, String> {
     let usage = crate::usage("worktree");
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        let about = crate::HARNESS_COMMANDS.iter().find(|c| c.name == "worktree").map_or("", |c| c.about);
+        let about = crate::HARNESS_COMMANDS
+            .iter()
+            .find(|c| c.name == "worktree")
+            .map_or("", |c| c.about);
         return Ok(Some(format!("{usage}\n\n{about}")));
     }
     match args.iter().find(|a| a.starts_with('-')) {
@@ -243,23 +296,46 @@ fn worktree_options(args: &[String]) -> Result<Option<String>, String> {
 /// uncommitted files stashed when its last tree was taken put back (git.rs `pop_stash`), or why there is none, as
 /// `try_for_tree` says.
 fn worker_worktree(conn: &Connection, item: &db::QueueItem) -> Result<String, String> {
-    let branch = item.branch.as_deref().ok_or("This queue item has no branch yet, so there is nothing to check out.")?;
+    let branch = item
+        .branch
+        .as_deref()
+        .ok_or("This queue item has no branch yet, so there is nothing to check out.")?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
     let report = report_path(&home, item.id);
     if let Some(tree) = kept_tree(item) {
         return Ok(worker_answer(Path::new(tree), branch, &report, false));
     }
     let cwd = std::env::current_dir().unwrap_or_default();
-    let folder = item.pr_folder.clone().or_else(|| git::main_checkout(&cwd)).ok_or("Run it in the repository's folder: Harness cannot tell which repository this is.")?;
-    let slot = try_for_tree(conn, item, &|| {
-        let size = queue::pool_size(conn)?;
-        let hooks = queue::SlotHooks {
-            items: &|| db::all_queue_items(conn),
-            hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
-            took: &|id, slot| db::take_tree(conn, id, slot),
-        };
-        queue::take_slot_for(Path::new(&home), &folder, item, queue::worker_checkout(item, branch), size, false, false, &hooks)
-    }, &std::thread::sleep)?;
+    let folder = item
+        .pr_folder
+        .clone()
+        .or_else(|| git::main_checkout(&cwd))
+        .ok_or(
+            "Run it in the repository's folder: Harness cannot tell which repository this is.",
+        )?;
+    let slot = try_for_tree(
+        conn,
+        item,
+        &|| {
+            let size = queue::pool_size(conn)?;
+            let hooks = queue::SlotHooks {
+                items: &|| db::all_queue_items(conn),
+                hold: &|slot| db::set_worktree(conn, item.id, Some(slot)),
+                took: &|id, slot| db::take_tree(conn, id, slot),
+            };
+            queue::take_slot_for(
+                Path::new(&home),
+                &folder,
+                item,
+                queue::worker_checkout(item, branch),
+                size,
+                false,
+                false,
+                &hooks,
+            )
+        },
+        &std::thread::sleep,
+    )?;
     let restored = match item.taken_tree.as_deref() {
         Some(taken) => git::pop_stash(&slot, &left_in(taken))?,
         None => false,
@@ -281,7 +357,12 @@ const TRIES: u32 = 13;
 /// Tries `take` for a working tree, calling `pause` between tries, up to `TRIES` times. Each time it gets none, records
 /// on `item` why it waits (which keeps its place in the line). Returns at once with what to do when the disk is too
 /// full, and after the last try with why that one got none and how to keep waiting.
-fn try_for_tree(conn: &Connection, item: &db::QueueItem, take: &dyn Fn() -> Result<git::Take, String>, pause: &dyn Fn(std::time::Duration)) -> Result<std::path::PathBuf, String> {
+fn try_for_tree(
+    conn: &Connection,
+    item: &db::QueueItem,
+    take: &dyn Fn() -> Result<git::Take, String>,
+    pause: &dyn Fn(std::time::Duration),
+) -> Result<std::path::PathBuf, String> {
     let mut reason = String::new();
     for attempt in 1..=TRIES {
         reason = match take()? {
@@ -290,7 +371,9 @@ fn try_for_tree(conn: &Connection, item: &db::QueueItem, take: &dyn Fn() -> Resu
         };
         db::set_waiting(conn, item.id, Some(&reason))?;
         if reason.starts_with(git::DISK_TOO_FULL) {
-            return Err(format!("No working tree: {reason}. Free some disk space, then try again."));
+            return Err(format!(
+                "No working tree: {reason}. Free some disk space, then try again."
+            ));
         }
         if attempt < TRIES {
             pause(TRY_EVERY);
@@ -312,8 +395,16 @@ fn left_in(tree: &str) -> String {
 /// What `harness worktree` tells a worker working in `tree` with `branch` checked out, writing its report to `report`;
 /// `restored`: its uncommitted files were put back.
 fn worker_answer(tree: &Path, branch: &str, report: &Path, restored: bool) -> String {
-    let restored = if restored { "\nYour uncommitted files were restored." } else { "" };
-    format!("Folder: {}\nBranch: {branch}\nReport file: {}{restored}\nWork only in that folder.", tree.display(), report.display())
+    let restored = if restored {
+        "\nYour uncommitted files were restored."
+    } else {
+        ""
+    };
+    format!(
+        "Folder: {}\nBranch: {branch}\nReport file: {}{restored}\nWork only in that folder.",
+        tree.display(),
+        report.display()
+    )
 }
 
 /// `harness worktree <branch>`, run by a conversation or its agents in a repository's folder: gets a
@@ -322,12 +413,22 @@ fn worker_answer(tree: &Path, branch: &str, report: &Path, restored: bool) -> St
 // shortcut: a conversation holds one slot; a second `harness worktree` switches that slot to the new branch, or, when it
 // has unsaved work, moves the hold to another slot, so the first can be taken, even while an agent still works there.
 // Store several per item if conversations run parallel agents.
-fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) -> Result<String, String> {
+fn conversation_worktree(
+    conn: &Connection,
+    item: &db::QueueItem,
+    branch: &str,
+) -> Result<String, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     // The main checkout, also when run inside a linked working tree, so the pool is the repository's.
-    let folder = git::main_checkout(&cwd).ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
+    let folder = git::main_checkout(&cwd)
+        .ok_or_else(|| format!("{} is not in a git repository.", cwd.display()))?;
     let home = std::env::var("HOME").map_err(|_| "HOME is not set.".to_string())?;
-    let slot = try_for_tree(conn, item, &|| take_for_conversation(conn, item.id, Path::new(&home), &folder, branch), &std::thread::sleep)?;
+    let slot = try_for_tree(
+        conn,
+        item,
+        &|| take_for_conversation(conn, item.id, Path::new(&home), &folder, branch),
+        &std::thread::sleep,
+    )?;
     Ok(slot.display().to_string())
 }
 
@@ -335,7 +436,13 @@ fn conversation_worktree(conn: &Connection, item: &db::QueueItem, branch: &str) 
 /// it does not exist, for conversation `id`; records the tree on it, which ends its wait. The tree it already holds
 /// comes first (queue.rs `reuse_slot_for`), whoever waits, as that takes nothing from the others. Otherwise a slot of
 /// the pool under home folder `home` (queue.rs `take_slot_for`), once no other conversation has waited longer.
-fn take_for_conversation(conn: &Connection, id: i64, home: &Path, folder: &str, branch: &str) -> Result<git::Take, String> {
+fn take_for_conversation(
+    conn: &Connection,
+    id: i64,
+    home: &Path,
+    folder: &str,
+    branch: &str,
+) -> Result<git::Take, String> {
     let hooks = queue::SlotHooks {
         items: &|| db::all_queue_items(conn),
         hold: &|slot| db::set_worktree(conn, id, Some(slot)),
@@ -348,31 +455,53 @@ fn take_for_conversation(conn: &Connection, id: i64, home: &Path, folder: &str, 
             return Ok(take);
         }
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
     if !queue::conversations_turn(&db::all_queue_items(conn)?, id, now) {
-        return Ok(git::Take::Wait("another conversation has waited longer".to_string()));
+        return Ok(git::Take::Wait(
+            "another conversation has waited longer".to_string(),
+        ));
     }
     let size = queue::pool_size(conn)?;
-    queue::take_slot_for(home, folder, &item, git::Checkout::Branch(branch), size, true, false, &hooks)
+    queue::take_slot_for(
+        home,
+        folder,
+        &item,
+        git::Checkout::Branch(branch),
+        size,
+        true,
+        false,
+        &hooks,
+    )
 }
 
 /// The tmux pane, or the `json:` handle of the agent without a terminal (agent.rs `start`), this command runs in.
 pub(crate) fn caller_pane() -> Option<String> {
-    std::env::var("HARNESS_PANE").or_else(|_| std::env::var("TMUX_PANE")).ok().filter(|p| !p.is_empty())
+    std::env::var("HARNESS_PANE")
+        .or_else(|_| std::env::var("TMUX_PANE"))
+        .ok()
+        .filter(|p| !p.is_empty())
 }
 
 /// The app's database, and the queue worker or conversation this command runs in.
 pub(crate) fn calling_item() -> Result<(Connection, i64), String> {
-    let pane = caller_pane().ok_or("not run by a Harness worker or conversation, so nobody would get the results")?;
+    let pane = caller_pane()
+        .ok_or("not run by a Harness worker or conversation, so nobody would get the results")?;
     let conn = app_db()?;
-    let item = db::pane_item(&conn, &pane)?.ok_or("this pane is not a Harness worker or conversation, so nobody would get the results")?;
+    let item = db::pane_item(&conn, &pane)?.ok_or(
+        "this pane is not a Harness worker or conversation, so nobody would get the results",
+    )?;
     Ok((conn, item))
 }
 
 /// The conversation in this tmux pane (`caller_pane`): its project, model and first line.
 fn conversation(conn: &Connection) -> Result<(String, Option<String>, String), String> {
-    let pane = caller_pane().ok_or("Not run by Harness: only a Harness conversation can add a queue item.")?;
-    db::talking_conversation(conn, &pane)?.ok_or_else(|| "This pane is not a Harness conversation: only a conversation can add a queue item.".into())
+    let pane = caller_pane()
+        .ok_or("Not run by Harness: only a Harness conversation can add a queue item.")?;
+    db::talking_conversation(conn, &pane)?.ok_or_else(|| {
+        "This pane is not a Harness conversation: only a conversation can add a queue item.".into()
+    })
 }
 
 #[cfg(test)]

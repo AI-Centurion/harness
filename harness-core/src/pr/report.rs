@@ -36,7 +36,9 @@ pub fn report(f: &Facts) -> String {
             lines.push(state_line(pr));
             lines.push(merge_line(pr));
             if pr["headRefOid"].as_str().is_some_and(|h| h != f.head) {
-                lines.push("HEAD is not the pull request's head: push it, or pull what was pushed".into());
+                lines.push(
+                    "HEAD is not the pull request's head: push it, or pull what was pushed".into(),
+                );
             }
         }
         None => lines.push("no pull request".into()),
@@ -77,7 +79,13 @@ pub fn merge_line(pr: &Value) -> String {
         "CONFLICTING" => "conflicts with its base".to_string(),
         s => format!("mergeable {}", s.to_lowercase()),
     };
-    format!("{mergeable}, merge state {}", pr["mergeStateStatus"].as_str().unwrap_or("unknown").to_lowercase())
+    format!(
+        "{mergeable}, merge state {}",
+        pr["mergeStateStatus"]
+            .as_str()
+            .unwrap_or("unknown")
+            .to_lowercase()
+    )
 }
 
 /// `ahead X, behind Y of origin/<base>` from `git rev-list --left-right --count origin/<base>...HEAD`, whose left
@@ -97,8 +105,23 @@ pub fn rollup(pr: &Value) -> &[Value] {
 /// One `check <name>: <result>` line per check, or `no checks`.
 pub fn check_lines(rollup: &[Value]) -> Vec<String> {
     let runs = git::runs(rollup, |_| None);
-    let lines: Vec<String> = runs.as_array().into_iter().flatten().map(|r| format!("check {}: {}", r["name"].as_str().unwrap_or("?"), r["result"].as_str().unwrap_or("?"))).collect();
-    if lines.is_empty() { vec!["no checks".into()] } else { lines }
+    let lines: Vec<String> = runs
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| {
+            format!(
+                "check {}: {}",
+                r["name"].as_str().unwrap_or("?"),
+                r["result"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        vec!["no checks".into()]
+    } else {
+        lines
+    }
 }
 
 /// Whether `--wait` should go on waiting: a check is running, or an open pull request has no checks yet and was first
@@ -106,7 +129,8 @@ pub fn check_lines(rollup: &[Value]) -> Vec<String> {
 pub fn pending(pr: &Value, waited: Duration) -> bool {
     let runs = git::runs(rollup(pr), |_| None);
     let runs = runs.as_array().map_or(&[][..], |v| v);
-    runs.iter().any(|r| r["state"] == "running") || (runs.is_empty() && pr["state"] == "OPEN" && waited < CHECKS_APPEAR)
+    runs.iter().any(|r| r["state"] == "running")
+        || (runs.is_empty() && pr["state"] == "OPEN" && waited < CHECKS_APPEAR)
 }
 
 /// Each failed GitHub Actions job: its name and the `gh run view` arguments that print its failing log lines. A
@@ -119,14 +143,28 @@ pub fn failed_jobs(rollup: &[Value]) -> Vec<(String, Vec<String>)> {
         .filter(|(_, r)| r["state"] == "failed")
         .filter_map(|(c, r)| {
             let job = number_after(c["detailsUrl"].as_str()?, "/job/")?;
-            Some((r["name"].as_str().unwrap_or("?").to_string(), vec!["run".into(), "view".into(), "--job".into(), job, "--log-failed".into()]))
+            Some((
+                r["name"].as_str().unwrap_or("?").to_string(),
+                vec![
+                    "run".into(),
+                    "view".into(),
+                    "--job".into(),
+                    job,
+                    "--log-failed".into(),
+                ],
+            ))
         })
         .collect()
 }
 
 /// The digits right after `marker` in `url`, if there are any.
 fn number_after(url: &str, marker: &str) -> Option<String> {
-    let digits: String = url.split(marker).nth(1)?.chars().take_while(char::is_ascii_digit).collect();
+    let digits: String = url
+        .split(marker)
+        .nth(1)?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
     (!digits.is_empty()).then_some(digits)
 }
 
@@ -136,21 +174,40 @@ fn number_after(url: &str, marker: &str) -> Option<String> {
 /// them, saying how many earlier lines were left out.
 pub fn failing_lines(log: &str, max: usize) -> String {
     let lines: Vec<String> = log.lines().map(log_text).collect();
-    let errors: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("##[error]")).map(|(i, _)| i).collect();
+    let errors: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.starts_with("##[error]"))
+        .map(|(i, _)| i)
+        .collect();
     let (start, end) = match (errors.first(), errors.last()) {
-        (Some(&first), Some(&last)) => (lines[..first].iter().rposition(|l| l.starts_with("##[group]Run ")).unwrap_or(0), last + 1),
+        (Some(&first), Some(&last)) => (
+            lines[..first]
+                .iter()
+                .rposition(|l| l.starts_with("##[group]Run "))
+                .unwrap_or(0),
+            last + 1,
+        ),
         _ => (0, lines.len()),
     };
     let skipped = (end - start).saturating_sub(max);
     let tail = lines[start + skipped..end].join("\n");
-    if skipped == 0 { tail } else { format!("({skipped} earlier lines left out)\n{tail}") }
+    if skipped == 0 {
+        tail
+    } else {
+        format!("({skipped} earlier lines left out)\n{tail}")
+    }
 }
 
 /// A `--log-failed` line (`<job>\t<step>\t<timestamp> <text>`) as just its text, without colour codes.
 fn log_text(line: &str) -> String {
     let text = line.splitn(3, '\t').nth(2).unwrap_or(line);
     let text = match text.split_once(' ') {
-        Some((stamp, rest)) if stamp.len() >= 20 && stamp.ends_with('Z') && stamp.as_bytes()[4] == b'-' => rest,
+        Some((stamp, rest))
+            if stamp.len() >= 20 && stamp.ends_with('Z') && stamp.as_bytes()[4] == b'-' =>
+        {
+            rest
+        }
         _ => text,
     };
     strip_colour(text)

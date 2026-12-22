@@ -4,6 +4,7 @@ compile_error!("Harness does not support Windows.");
 mod access;
 mod attachments;
 mod awake;
+mod backup;
 mod chat;
 mod command_costs;
 mod commands;
@@ -12,11 +13,11 @@ mod dev_window;
 mod dictation;
 mod files;
 mod guest;
+mod jira;
 mod log_file;
 mod merged_sync;
 mod notify;
 mod oauth;
-mod backup;
 mod overnight;
 mod personas;
 mod plugins;
@@ -39,7 +40,9 @@ mod workspace;
 
 use std::path::PathBuf;
 
-pub(crate) use harness_core::{accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage};
+pub(crate) use harness_core::{
+    accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage,
+};
 pub(crate) use harness_core::{with_db, Db, HarnessCommand, HARNESS_COMMANDS};
 
 use tauri::{AppHandle, Manager, RunEvent};
@@ -233,6 +236,23 @@ fn main() {
             commands::issues::issue_detail,
             commands::issues::triage_issue,
             commands::issues::wont_fix_issue,
+            commands::issues::saved_issue,
+            commands::issues::ticket_issue,
+            commands::issues::saved_ticket_issue,
+            commands::issues::issue_errors,
+            commands::issues::dismiss_issue_error,
+            commands::jira::jira_account,
+            commands::jira::connect_jira,
+            commands::jira::disconnect_jira,
+            commands::jira::search_jira_projects,
+            commands::jira::jira_projects,
+            commands::jira::add_jira_project,
+            commands::jira::remove_jira_project,
+            commands::jira::issues::jira_issues,
+            commands::jira::issues::saved_jira_issue,
+            commands::jira::issues::jira_issue,
+            commands::jira::issues::comment_on_jira_issue,
+            commands::jira::issues::triage_jira_issue,
             commands::prs::pr_verdicts,
             commands::prs::swept_pull_requests,
             commands::prs::commented_pull_requests,

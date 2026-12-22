@@ -140,4 +140,9 @@ pub struct QueueItem {
     pub production: Option<bool>,
     /// The triager's questions while the item is in `clarify`; empty otherwise.
     pub clarify: Vec<crate::sessions::Ask>,
+    /// The addresses of the GitHub issue and of the Jira issue it was made from.
+    pub issue_url: Option<String>,
+    pub jira_url: Option<String>,
+    /// Why the issue it was made from could not be marked done when it was completed.
+    pub issue_error: Option<String>,
 }

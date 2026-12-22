@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason, brief_edited, production, lead_id, role";
+pub(super) const QUEUE_COLUMNS: &str = "id, project_id, position, state, text, images, description, persona, model, model_reason, size, overlaps, note, triager_session_id, error, created_at, updated_at, worker_pane, worker_session_id, branch, worktree, attempts, worker_report, kind, pr_number, pr_url, pr_folder, checks_head, pr_failure, category, added_by, overnight, merged_prs, archived_at, deleted, mode, group_id, parent_id, spawn_type, spawn_kind, agent_kind, agent_folder, name, agent_written, waiting, waiting_since, clarify, paused, agent_number, taken_tree, agent_name, no_automerge, fixed_model, automerge, automerge_reason, brief_edited, production, lead_id, role, issue_url, jira_url, issue_error";
 
 /// Reads the columns in `QUEUE_COLUMNS` order, so a row with a bad column fails on the first one.
 pub(super) fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
@@ -15,6 +15,7 @@ pub(super) fn to_queue_item(r: &Row) -> rusqlite::Result<QueueItem> {
     read_lineage(r, &mut item)?;
     read_status(r, &mut item)?;
     read_automerge(r, &mut item)?;
+    read_issue_links(r, &mut item)?;
     Ok(item)
 }
 
@@ -71,7 +72,10 @@ pub(super) fn read_pull_request(r: &Row, item: &mut QueueItem) -> rusqlite::Resu
 /// Columns 31 to 35: the overnight switch, the pull requests it cleans up after, and whether and how it left the queue.
 pub(super) fn read_archive(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
     item.overnight = r.get(31)?;
-    item.merged_prs = r.get::<_, Option<String>>(32)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    item.merged_prs = r
+        .get::<_, Option<String>>(32)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     item.archived_at = r.get(33)?;
     item.deleted = r.get(34)?;
     item.mode = r.get(35)?;
@@ -96,7 +100,11 @@ pub(super) fn read_status(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()>
     item.agent_written = r.get(43)?;
     item.waiting = r.get(44)?;
     item.waiting_since = r.get(45)?;
-    item.clarify = r.get::<_, Option<String>>(46)?.and_then(|s| serde_json::from_str(&s).ok()).map(|v| crate::sessions::Ask::list(&v)).unwrap_or_default();
+    item.clarify = r
+        .get::<_, Option<String>>(46)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .map(|v| crate::sessions::Ask::list(&v))
+        .unwrap_or_default();
     item.paused = r.get(47)?;
     item.agent_number = r.get(48)?;
     item.taken_tree = r.get(49)?;
@@ -116,5 +124,13 @@ pub(super) fn read_automerge(r: &Row, item: &mut QueueItem) -> rusqlite::Result<
     item.production = r.get(56)?;
     item.lead_id = r.get(57)?;
     item.role = r.get(58)?;
+    Ok(())
+}
+
+/// Columns 59 to 61: the GitHub or Jira issue the item was made from, and why it could not be closed.
+pub(super) fn read_issue_links(r: &Row, item: &mut QueueItem) -> rusqlite::Result<()> {
+    item.issue_url = r.get(59)?;
+    item.jira_url = r.get(60)?;
+    item.issue_error = r.get(61)?;
     Ok(())
 }

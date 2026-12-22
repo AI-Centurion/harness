@@ -24,11 +24,18 @@ pub struct GithubTime {
 
 /// The time run `run` of kind `kind` would take on GitHub; None when no workflow runs the kind and the run's
 /// processor time is unknown.
-pub fn github_time(kind: &CommandKind, run: &RecordedRun, on_github: &RepositoryOnGithub) -> Option<GithubTime> {
+pub fn github_time(
+    kind: &CommandKind,
+    run: &RecordedRun,
+    on_github: &RepositoryOnGithub,
+) -> Option<GithubTime> {
     let measured = on_github.step_times.get(kind.name);
     let (wait_and_setup, work) = match measured {
         Some(step) => (step.wait_and_setup, step.seconds),
-        None => (UNMEASURED_WAIT_AND_SETUP, work_on_one_runner(run, on_github.runner_cores)?),
+        None => (
+            UNMEASURED_WAIT_AND_SETUP,
+            work_on_one_runner(run, on_github.runner_cores)?,
+        ),
     };
     let on = |runners: u32| wait_and_setup + work / f64::from(runners);
     let mut runners = 1;
@@ -40,7 +47,11 @@ pub fn github_time(kind: &CommandKind, run: &RecordedRun, on_github: &Repository
             runners = more;
         }
     }
-    Some(GithubTime { seconds: on(runners), runners, measured: measured.is_some() })
+    Some(GithubTime {
+        seconds: on(runners),
+        runners,
+        measured: measured.is_some(),
+    })
 }
 
 /// The run's processor time spread over as many of a runner's `cores` as it kept busy here.

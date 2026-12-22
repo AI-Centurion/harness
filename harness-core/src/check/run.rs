@@ -15,7 +15,12 @@ pub struct Outcome {
 }
 
 /// Runs every step at once, one thread each, and hands each outcome to `finished` as soon as its step ends.
-pub fn run_parallel(steps: &[Step], path: &str, records: &StepRecords, mut finished: impl FnMut(&Outcome)) {
+pub fn run_parallel(
+    steps: &[Step],
+    path: &str,
+    records: &StepRecords,
+    mut finished: impl FnMut(&Outcome),
+) {
     let (sender, receiver) = mpsc::channel();
     std::thread::scope(|scope| {
         for step in steps {
@@ -41,10 +46,18 @@ pub fn run_step(command: &str, path: &str, records: &StepRecords) -> Outcome {
         .spawn();
     let record = child.as_ref().ok().map(|c| records.start(command, c.id()));
     let (passed, output) = match child.and_then(|c| c.wait_with_output()) {
-        Ok(out) => (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()),
+        Ok(out) => (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ),
         Err(e) => (false, format!("Could not run sh: {e}")),
     };
-    let outcome = Outcome { command: command.to_string(), passed, seconds: start.elapsed().as_secs_f64(), output };
+    let outcome = Outcome {
+        command: command.to_string(),
+        passed,
+        seconds: start.elapsed().as_secs_f64(),
+        output,
+    };
     if let Some(id) = record {
         records.end(&id, &outcome);
     }

@@ -6,14 +6,32 @@ fn rank(query: &str, repos: &[&str]) -> Vec<String> {
 
 #[test]
 fn rank_repos_orders_by_tier() {
-    let repos = ["acme/widgets", "acme/harness-ui", "will/my-harness", "will/hxarxnxexsxs", "will/harnes", "will/other"];
+    let repos = [
+        "acme/widgets",
+        "acme/harness-ui",
+        "will/my-harness",
+        "will/hxarxnxexsxs",
+        "will/harnes",
+        "will/other",
+    ];
     // Name prefix, then owner/name substring, then letters in order, then a typo.
-    assert_eq!(rank("harness", &repos), ["acme/harness-ui", "will/my-harness", "will/hxarxnxexsxs", "will/harnes"]);
+    assert_eq!(
+        rank("harness", &repos),
+        [
+            "acme/harness-ui",
+            "will/my-harness",
+            "will/hxarxnxexsxs",
+            "will/harnes"
+        ]
+    );
 }
 
 #[test]
 fn rank_repos_ignores_case_and_matches_the_owner() {
-    assert_eq!(rank("ACME/W", &["will/x", "Acme/Widgets"]), ["Acme/Widgets"]);
+    assert_eq!(
+        rank("ACME/W", &["will/x", "Acme/Widgets"]),
+        ["Acme/Widgets"]
+    );
     assert_eq!(rank("acme", &["will/x", "acme/x"]), ["acme/x"]);
 }
 
@@ -45,7 +63,10 @@ fn rank_repos_counts_a_swap_as_one_edit() {
 
 #[test]
 fn rank_repos_ties_keep_input_order() {
-    assert_eq!(rank("a", &["o/ab", "o/aa", "o/ac"]), ["o/ab", "o/aa", "o/ac"]);
+    assert_eq!(
+        rank("a", &["o/ab", "o/aa", "o/ac"]),
+        ["o/ab", "o/aa", "o/ac"]
+    );
 }
 
 #[test]

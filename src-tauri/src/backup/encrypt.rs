@@ -39,10 +39,26 @@ pub(super) fn new_key() -> Result<String, String> {
 }
 
 /// The AES key Argon2id derives from `passphrase` with `salt` and the cost the header gives.
-pub(super) fn derive(passphrase: &str, salt: &[u8], iterations: u32, lanes: u32, memory_kib: u32) -> Result<[u8; 32], String> {
+pub(super) fn derive(
+    passphrase: &str,
+    salt: &[u8],
+    iterations: u32,
+    lanes: u32,
+    memory_kib: u32,
+) -> Result<[u8; 32], String> {
     let mut key = [0u8; 32];
-    openssl::kdf::argon2id(None, passphrase.as_bytes(), salt, None, None, iterations, lanes, memory_kib, &mut key)
-        .map_err(|e| format!("Could not derive the encryption key: {e}"))?;
+    openssl::kdf::argon2id(
+        None,
+        passphrase.as_bytes(),
+        salt,
+        None,
+        None,
+        iterations,
+        lanes,
+        memory_kib,
+        &mut key,
+    )
+    .map_err(|e| format!("Could not derive the encryption key: {e}"))?;
     Ok(key)
 }
 
@@ -51,7 +67,9 @@ pub(super) fn encrypt_file(from: &Path, to: &Path, passphrase: &str) -> Result<(
     let err = |e: std::io::Error| format!("Could not write the encrypted copy: {e}");
     let mut salt = [0u8; SALT_LEN];
     let mut nonce = [0u8; NONCE_LEN];
-    openssl::rand::rand_bytes(&mut salt).and_then(|_| openssl::rand::rand_bytes(&mut nonce)).map_err(|e| e.to_string())?;
+    openssl::rand::rand_bytes(&mut salt)
+        .and_then(|_| openssl::rand::rand_bytes(&mut nonce))
+        .map_err(|e| e.to_string())?;
     let key = derive(passphrase, &salt, ITERATIONS, LANES, MEMORY_KIB)?;
     let mut header = MAGIC.to_vec();
     for n in [ITERATIONS, LANES, MEMORY_KIB] {
@@ -60,7 +78,8 @@ pub(super) fn encrypt_file(from: &Path, to: &Path, passphrase: &str) -> Result<(
     header.extend(salt);
     header.extend(nonce);
     let ssl = |e: openssl::error::ErrorStack| format!("Could not encrypt the database: {e}");
-    let mut crypter = Crypter::new(Cipher::aes_256_gcm(), Mode::Encrypt, &key, Some(&nonce)).map_err(ssl)?;
+    let mut crypter =
+        Crypter::new(Cipher::aes_256_gcm(), Mode::Encrypt, &key, Some(&nonce)).map_err(ssl)?;
     crypter.aad_update(&header).map_err(ssl)?;
     let mut input = BufReader::new(File::open(from).map_err(err)?);
     let mut output = BufWriter::new(File::create(to).map_err(err)?);

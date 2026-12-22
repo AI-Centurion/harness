@@ -18,10 +18,19 @@ pub(crate) fn pending_plugins(app: AppHandle, db: State<Db>) -> Result<Vec<Strin
 
 /// The user's answer for a new plugin: `allow` lets every persona's agents load it from now on.
 #[tauri::command(async)]
-pub(crate) fn decide_plugin(app: AppHandle, db: State<Db>, id: String, allow: bool) -> Result<(), String> {
+pub(crate) fn decide_plugin(
+    app: AppHandle,
+    db: State<Db>,
+    id: String,
+    allow: bool,
+) -> Result<(), String> {
     let home = home(&app)?;
     with_db(&db, |c| {
-        let names: Vec<String> = personas::load(c)?.personas.into_iter().map(|p| p.name).collect();
+        let names: Vec<String> = personas::load(c)?
+            .personas
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
         plugins::decide(c, &home, &id, allow, &names)
     })
 }

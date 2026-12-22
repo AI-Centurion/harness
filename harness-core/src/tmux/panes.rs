@@ -32,7 +32,8 @@ pub fn show_pane(pane: &str) -> Result<String, String> {
 /// The name of the tmux session holding pane `pane` (`%<number>`); None when the pane is gone.
 pub fn pane_session(pane: &str) -> Option<String> {
     let out = tmux(&["display-message", "-p", "-t", pane, "#{session_name}"]).ok()?;
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| out.status.success() && !s.is_empty())
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        .filter(|s| out.status.success() && !s.is_empty())
 }
 
 /// Names of every tmux session of this build (a debug build's all start `harness-dev-`, see `start_worker`); none when

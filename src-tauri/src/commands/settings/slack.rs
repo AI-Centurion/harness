@@ -69,6 +69,9 @@ pub(crate) fn learn_slack_voice(app: AppHandle) -> Result<slack::Voice, String> 
 
 /// Desktop window only: labelled Mac in access.rs.
 #[tauri::command(async)]
-pub(crate) fn set_slack_voice(db: State<Db>, guide: String) -> Result<Option<slack::Voice>, String> {
+pub(crate) fn set_slack_voice(
+    db: State<Db>,
+    guide: String,
+) -> Result<Option<slack::Voice>, String> {
     with_db(&db, |c| slack::edit_voice(c, &guide))
 }

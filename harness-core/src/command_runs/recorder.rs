@@ -46,7 +46,10 @@ struct SeenCommand {
 impl Recorder {
     /// A recorder of the commands whose files are in folder `files`.
     pub fn new(files: PathBuf) -> Recorder {
-        Recorder { files, seen: HashMap::new() }
+        Recorder {
+            files,
+            seen: HashMap::new(),
+        }
     }
 
     /// Takes one look at every started command, at `now_ms`, and gives those that ended since the last, removing
@@ -64,10 +67,17 @@ impl Recorder {
             if self.look_at(&id, &started, &running, now_ms) {
                 continue;
             }
-            match state_when_not_running(&started, ended.as_ref(), self.seen.get(&id), &running, now_ms) {
+            match state_when_not_running(
+                &started,
+                ended.as_ref(),
+                self.seen.get(&id),
+                &running,
+                now_ms,
+            ) {
                 CommandState::Awaited => continue,
                 CommandState::NeverRan => {}
-                CommandState::Finished(command) => finished.extend(Some(command).filter(|c| c.seconds >= SHORTEST_RECORDED_SECONDS)),
+                CommandState::Finished(command) => finished
+                    .extend(Some(command).filter(|c| c.seconds >= SHORTEST_RECORDED_SECONDS)),
             }
             run_files::remove(&self.files, &id);
             self.seen.remove(&id);
@@ -77,20 +87,43 @@ impl Recorder {
 
     /// How long to wait before the next look.
     pub fn pause(&self) -> Duration {
-        if self.seen.is_empty() { PAUSE } else { PAUSE_WHILE_RUNNING }
+        if self.seen.is_empty() {
+            PAUSE
+        } else {
+            PAUSE_WHILE_RUNNING
+        }
     }
 
     /// Adds what command `id` uses now to its totals; whether it is running.
-    fn look_at(&mut self, id: &str, started: &StartedCommand, running: &RunningProcesses, now_ms: i64) -> bool {
+    fn look_at(
+        &mut self,
+        id: &str,
+        started: &StartedCommand,
+        running: &RunningProcesses,
+        now_ms: i64,
+    ) -> bool {
         if !self.seen.contains_key(id) {
             let taken: HashSet<i32> = self.seen.values().map(|s| s.root).collect();
-            let Some(root) = running.root_of(started, &taken) else { return false };
-            let seen = SeenCommand { root, first_ms: now_ms, last_ms: now_ms, folder: None, totals: ProcessTotals::default() };
+            let Some(root) = running.root_of(started, &taken) else {
+                return false;
+            };
+            let seen = SeenCommand {
+                root,
+                first_ms: now_ms,
+                last_ms: now_ms,
+                folder: None,
+                totals: ProcessTotals::default(),
+            };
             self.seen.insert(id.to_string(), seen);
         }
-        let Some(seen) = self.seen.get_mut(id).filter(|s| running.is_running(s.root)) else { return false };
+        let Some(seen) = self.seen.get_mut(id).filter(|s| running.is_running(s.root)) else {
+            return false;
+        };
         seen.last_ms = now_ms;
-        seen.folder = running.processes.current_folder(seen.root).or(seen.folder.take());
+        seen.folder = running
+            .processes
+            .current_folder(seen.root)
+            .or(seen.folder.take());
         seen.totals.add(&running.usage_under(seen.root));
         true
     }
@@ -114,16 +147,36 @@ fn state_when_not_running(
 ) -> CommandState {
     let observed = |s: &SeenCommand| (s.last_ms - s.first_ms) as f64 / 1000.0;
     let (seconds, passed) = match (ended, seen) {
-        (Some(end), Some(seen)) if seen.last_ms > end.ended_ms + BACKGROUND_AFTER_MS => (observed(seen), None),
-        (Some(end), _) => (end.seconds.unwrap_or((end.ended_ms - started.started_ms) as f64 / 1000.0), end.passed),
+        (Some(end), Some(seen)) if seen.last_ms > end.ended_ms + BACKGROUND_AFTER_MS => {
+            (observed(seen), None)
+        }
+        (Some(end), _) => (
+            end.seconds
+                .unwrap_or((end.ended_ms - started.started_ms) as f64 / 1000.0),
+            end.passed,
+        ),
         (None, Some(seen)) if now_ms - seen.last_ms >= WAIT_FOR_END_MS => (observed(seen), None),
         (None, Some(_)) => return CommandState::Awaited,
         (None, None) => {
-            let (RootProcess::Id(starter) | RootProcess::ChildOf { parent: starter }) = started.root;
-            let may_start = running.is_running(starter) && now_ms - started.started_ms < WAIT_FOR_PROCESS_MS;
-            return if may_start { CommandState::Awaited } else { CommandState::NeverRan };
+            let (RootProcess::Id(starter) | RootProcess::ChildOf { parent: starter }) =
+                started.root;
+            let may_start =
+                running.is_running(starter) && now_ms - started.started_ms < WAIT_FOR_PROCESS_MS;
+            return if may_start {
+                CommandState::Awaited
+            } else {
+                CommandState::NeverRan
+            };
         }
     };
-    let folder = seen.and_then(|s| s.folder.clone()).unwrap_or_else(|| PathBuf::from(&started.folder));
-    CommandState::Finished(FinishedCommand { started: started.clone(), folder, seconds, passed, usage: seen.map(|s| s.totals.usage()) })
+    let folder = seen
+        .and_then(|s| s.folder.clone())
+        .unwrap_or_else(|| PathBuf::from(&started.folder));
+    CommandState::Finished(FinishedCommand {
+        started: started.clone(),
+        folder,
+        seconds,
+        passed,
+        usage: seen.map(|s| s.totals.usage()),
+    })
 }

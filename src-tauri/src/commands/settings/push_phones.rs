@@ -10,8 +10,17 @@ pub(crate) fn push_status(db: State<Db>, endpoint: Option<String>) -> Result<pus
 }
 
 #[tauri::command(async)]
-pub(crate) fn push_subscribe(db: State<Db>, endpoint: String, p256dh: String, auth: String, label: String, device: Option<String>) -> Result<(), String> {
-    with_db(&db, |c| push::subscribe(c, &endpoint, &p256dh, &auth, &label, device.as_deref()))
+pub(crate) fn push_subscribe(
+    db: State<Db>,
+    endpoint: String,
+    p256dh: String,
+    auth: String,
+    label: String,
+    device: Option<String>,
+) -> Result<(), String> {
+    with_db(&db, |c| {
+        push::subscribe(c, &endpoint, &p256dh, &auth, &label, device.as_deref())
+    })
 }
 
 #[tauri::command(async)]

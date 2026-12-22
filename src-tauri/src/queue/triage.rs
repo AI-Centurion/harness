@@ -15,7 +15,10 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     let personas: Vec<&personas::Persona> = personas::for_work(&all).collect();
     let me = with_db(&db, |c| personas::role(c, personas::TRIAGER))?;
     let home_dir = home(app)?;
-    let settings = with_db(&db, |c| crate::plugins::settings_for(c, &home_dir, &me.name))?.to_string();
+    let settings = with_db(&db, |c| {
+        crate::plugins::settings_for(c, &home_dir, &me.name)
+    })?
+    .to_string();
     let account = with_db(&db, |c| accounts::pick(c, project.choice()))?;
     let login = accounts::login(&db, &account)?;
     let folder = triage_folder(app, &project, true)?;
@@ -25,7 +28,11 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     // From the database at each triage, so the list cannot drift from the project's contexts.
     let contexts = crate::context_map::section(app, &project)?;
     let rules = triage_rules(&me.body, &personas, &contexts, project.production);
-    let names: Vec<&str> = personas.iter().map(|p| p.name.as_str()).chain([""]).collect();
+    let names: Vec<&str> = personas
+        .iter()
+        .map(|p| p.name.as_str())
+        .chain([""])
+        .collect();
     let schema = json!({
         "type": "object",
         "properties": {
@@ -70,7 +77,8 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
     });
 
     let message = message(app, &item);
-    let transcript = sessions::records_dir(&home(app)?.join(".claude"), &folder).join(format!("{triager_session_id}.jsonl"));
+    let transcript = sessions::records_dir(&home(app)?.join(".claude"), &folder)
+        .join(format!("{triager_session_id}.jsonl"));
     let schema = schema.to_string();
     let session = triager_session_id.to_string();
     let tools = me.tool_flag();
@@ -81,8 +89,19 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         cmd.current_dir(&folder)
             .args(["-p", "--session-id", &session, "--model", tmux::MODELS[m]])
             .args(["--output-format", "json", "--json-schema", &schema])
-            .args(["--tools", &tools, "--permission-mode", "dontAsk", "--settings", &settings])
-            .args(["--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections"])
+            .args([
+                "--tools",
+                &tools,
+                "--permission-mode",
+                "dontAsk",
+                "--settings",
+                &settings,
+            ])
+            .args([
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+                "--exclude-dynamic-system-prompt-sections",
+            ])
             .args(["--append-system-prompt", &rules])
             .arg("--plugin-dir")
             .arg(&plugin)
@@ -95,12 +114,22 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
             cmd.args(["--fallback-model", &tmux::MODELS[m + 1..].join(",")]);
         }
         login.apply(&mut cmd);
-        cmd.spawn().map_err(|e| format!("Could not start Claude Code: {e}"))
+        cmd.spawn()
+            .map_err(|e| format!("Could not start Claude Code: {e}"))
     };
-    let own = if me.model.is_empty() { "opus" } else { me.model.as_str() };
+    let own = if me.model.is_empty() {
+        "opus"
+    } else {
+        me.model.as_str()
+    };
     let first = tmux::MODELS.iter().position(|m| *m == own).unwrap_or(0);
     let mut child = spawn(first)?;
-    let run = crate::system_runs::begin(app, personas::TRIAGER, &format!("T{id} in {}", project.name), triager_session_id);
+    let run = crate::system_runs::begin(
+        app,
+        personas::TRIAGER,
+        &format!("T{id} in {}", project.name),
+        triager_session_id,
+    );
     let app = app.clone();
     let triager_session_id = triager_session_id.to_string();
     // shortcut: a triager runs to its end even if its item is deleted meanwhile; its result is then dropped.
@@ -112,7 +141,9 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
                 let _ = stdin.write_all(message.as_bytes());
             }
             let out = child.wait_with_output();
-            let result = out.map_err(|e| e.to_string()).and_then(|o| finish(&app, id, &triager_session_id, &o.stdout, &o.stderr));
+            let result = out
+                .map_err(|e| e.to_string())
+                .and_then(|o| finish(&app, id, &triager_session_id, &o.stdout, &o.stderr));
             match result {
                 Err(e) if m + 1 < tmux::MODELS.len() && model_unavailable(&e) => {
                     m += 1;
@@ -129,7 +160,9 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         save_usage(&app, id, "triager", &transcript);
         crate::system_runs::end(&app, run, result.as_ref().err().map(String::as_str));
         if let Err(e) = result {
-            let _ = with_db(&app.state::<Db>(), |c| db::fail_triage(c, id, &triager_session_id, &e));
+            let _ = with_db(&app.state::<Db>(), |c| {
+                db::fail_triage(c, id, &triager_session_id, &e)
+            });
         }
         nudge();
     });
@@ -140,18 +173,24 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
 /// triage that always fails stays failed with its Retry button.
 pub fn retry_failed(app: &AppHandle) {
     let db = app.state::<Db>();
-    let Ok(ids) = with_db(&db, db::failed_triages) else { return };
+    let Ok(ids) = with_db(&db, db::failed_triages) else {
+        return;
+    };
     for id in ids {
         // The user may have deleted or retried it since the list was read.
         if !with_db(&db, |c| db::queue_item(c, id)).is_ok_and(|i| i.state == "failed") {
             continue;
         }
         let session = uuid::Uuid::new_v4().to_string();
-        if with_db(&db, |c| db::start_triage(c, id, &session, None)).is_err() || crate::commands::queue::start_triager(app, id, &session).is_err() {
+        if with_db(&db, |c| db::start_triage(c, id, &session, None)).is_err()
+            || crate::commands::queue::start_triager(app, id, &session).is_err()
+        {
             continue;
         }
         // The next starts once this triager has written its brief or failed, or the item was deleted or taken by a Retry.
-        while with_db(&db, |c| db::queue_item(c, id)).is_ok_and(|i| i.state == "triaging" && i.triager_session_id.as_deref() == Some(session.as_str())) {
+        while with_db(&db, |c| db::queue_item(c, id)).is_ok_and(|i| {
+            i.state == "triaging" && i.triager_session_id.as_deref() == Some(session.as_str())
+        }) {
             std::thread::sleep(Duration::from_secs(2));
         }
     }
@@ -161,7 +200,15 @@ pub fn retry_failed(app: &AppHandle) {
 /// so the next model down should try.
 pub(super) fn model_unavailable(error: &str) -> bool {
     let e = error.to_lowercase();
-    ["out of usage credits", "switch to another model", "unrecognized_model", "not available", "do not have access", "don't have access", "may not have access"]
-        .iter()
-        .any(|p| e.contains(p))
+    [
+        "out of usage credits",
+        "switch to another model",
+        "unrecognized_model",
+        "not available",
+        "do not have access",
+        "don't have access",
+        "may not have access",
+    ]
+    .iter()
+    .any(|p| e.contains(p))
 }

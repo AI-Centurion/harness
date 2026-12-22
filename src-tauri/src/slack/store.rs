@@ -43,29 +43,54 @@ pub struct Status {
 }
 
 pub fn status(c: &Connection) -> Result<Status, String> {
-    let workspace: Option<Workspace> = db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
-    let mentions = workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
-    let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| NEEDED_SCOPES.iter().any(|n| !w.scopes.iter().any(|s| s == n)));
+    let workspace: Option<Workspace> =
+        db::get_setting(c, WORKSPACE_KEY)?.and_then(|s| serde_json::from_str(&s).ok());
+    let mentions =
+        workspace.is_some() && db::get_setting(c, MENTIONS_KEY)?.as_deref() != Some("false");
+    let needs_resign_in = workspace.as_ref().is_some_and(|w: &Workspace| {
+        NEEDED_SCOPES
+            .iter()
+            .any(|n| !w.scopes.iter().any(|s| s == n))
+    });
     let reaction = db::get_setting(c, REACTION_KEY)?.unwrap_or_else(|| DEFAULT_REACTION.into());
-    Ok(Status { workspace, mentions, needs_resign_in, reaction })
+    Ok(Status {
+        workspace,
+        mentions,
+        needs_resign_in,
+        reaction,
+    })
 }
 
 /// Keeps `workspace` after a sign-in, with mentions switched on.
 pub fn save(c: &Connection, workspace: &Workspace) -> Result<Status, String> {
-    db::set_setting(c, WORKSPACE_KEY, &serde_json::to_string(workspace).map_err(|e| e.to_string())?)?;
+    db::set_setting(
+        c,
+        WORKSPACE_KEY,
+        &serde_json::to_string(workspace).map_err(|e| e.to_string())?,
+    )?;
     db::set_setting(c, MENTIONS_KEY, "true")?;
     status(c)
 }
 
 /// Notes when the renewed token runs out.
 pub fn renewed(c: &Connection, expires_at: i64) -> Result<(), String> {
-    let Some(mut workspace) = status(c)?.workspace else { return Err("Not signed in to Slack.".into()) };
+    let Some(mut workspace) = status(c)?.workspace else {
+        return Err("Not signed in to Slack.".into());
+    };
     workspace.expires_at = expires_at;
-    db::set_setting(c, WORKSPACE_KEY, &serde_json::to_string(&workspace).map_err(|e| e.to_string())?)
+    db::set_setting(
+        c,
+        WORKSPACE_KEY,
+        &serde_json::to_string(&workspace).map_err(|e| e.to_string())?,
+    )
 }
 
 pub fn clear(c: &Connection) -> Result<Status, String> {
-    c.execute("DELETE FROM settings WHERE key IN (?1, ?2)", [WORKSPACE_KEY, MENTIONS_KEY]).map_err(|e| e.to_string())?;
+    c.execute(
+        "DELETE FROM settings WHERE key IN (?1, ?2)",
+        [WORKSPACE_KEY, MENTIONS_KEY],
+    )
+    .map_err(|e| e.to_string())?;
     status(c)
 }
 
@@ -86,7 +111,11 @@ pub fn set_reaction(c: &Connection, typed: &str) -> Result<String, String> {
 /// The emoji's name in `typed`, without spaces or the colons around it.
 pub fn reaction_name(typed: &str) -> String {
     let name = typed.trim().trim_matches(':').trim();
-    if name.is_empty() { DEFAULT_REACTION.into() } else { name.into() }
+    if name.is_empty() {
+        DEFAULT_REACTION.into()
+    } else {
+        name.into()
+    }
 }
 
 /// The guide to how the user writes, and what it was learned from.
@@ -104,18 +133,30 @@ pub fn voice(c: &Connection) -> Result<Option<Voice>, String> {
 }
 
 pub fn save_voice(c: &Connection, voice: &Voice) -> Result<(), String> {
-    db::set_setting(c, VOICE_KEY, &serde_json::to_string(voice).map_err(|e| e.to_string())?)
+    db::set_setting(
+        c,
+        VOICE_KEY,
+        &serde_json::to_string(voice).map_err(|e| e.to_string())?,
+    )
 }
 
 /// Keeps the user's edit of the guide, with what it was learned from; an empty guide forgets it.
 pub fn edit_voice(c: &Connection, guide: &str) -> Result<Option<Voice>, String> {
     let guide = guide.trim();
     if guide.is_empty() {
-        c.execute("DELETE FROM settings WHERE key = ?1", [VOICE_KEY]).map_err(|e| e.to_string())?;
+        c.execute("DELETE FROM settings WHERE key = ?1", [VOICE_KEY])
+            .map_err(|e| e.to_string())?;
         return Ok(None);
     }
-    let learned = voice(c)?.unwrap_or(Voice { guide: String::new(), messages: 0, learned_at: 0 });
-    let edited = Voice { guide: guide.to_string(), ..learned };
+    let learned = voice(c)?.unwrap_or(Voice {
+        guide: String::new(),
+        messages: 0,
+        learned_at: 0,
+    });
+    let edited = Voice {
+        guide: guide.to_string(),
+        ..learned
+    };
     save_voice(c, &edited)?;
     Ok(Some(edited))
 }

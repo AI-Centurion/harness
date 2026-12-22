@@ -10,7 +10,12 @@ use crate::folder_sizes::FolderSize;
 const KEPT_DAYS: u32 = 30;
 
 /// Saves `run`, which ran in a working tree of `repository` (`owner/name`) at `commit`, where known.
-pub fn add_command_run(conn: &Connection, run: &FinishedCommand, repository: Option<&str>, commit: Option<&str>) -> Result<(), String> {
+pub fn add_command_run(
+    conn: &Connection,
+    run: &FinishedCommand,
+    repository: Option<&str>,
+    commit: Option<&str>,
+) -> Result<(), String> {
     let usage = run.usage;
     conn.execute(
         "INSERT INTO command_runs (command, folder, repository, commit_hash, session_id, is_check_step, started_at, seconds,
@@ -45,7 +50,10 @@ pub fn add_folder_sizes(conn: &Connection, sizes: &[FolderSize]) -> Result<(), S
         )
         .map_err(err)?;
     }
-    for (table, time) in [("command_runs", "started_at"), ("folder_sizes", "measured_at")] {
+    for (table, time) in [
+        ("command_runs", "started_at"),
+        ("folder_sizes", "measured_at"),
+    ] {
         let sql = format!("DELETE FROM {table} WHERE {time} < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-{KEPT_DAYS} days')");
         conn.execute(&sql, []).map_err(err)?;
     }
@@ -95,7 +103,11 @@ pub fn command_records(conn: &Connection, days: u32) -> Result<CommandRecords, S
         .map_err(err)?;
     let folders = folders
         .query_map([], |r| {
-            Ok(FolderSize { folder: r.get::<_, String>(0)?.into(), repository: r.get(1)?, bytes: r.get::<_, i64>(2)? as u64 })
+            Ok(FolderSize {
+                folder: r.get::<_, String>(0)?.into(),
+                repository: r.get(1)?,
+                bytes: r.get::<_, i64>(2)? as u64,
+            })
         })
         .map_err(err)?
         .collect::<Result<_, _>>()
@@ -105,7 +117,13 @@ pub fn command_records(conn: &Connection, days: u32) -> Result<CommandRecords, S
 
 /// Records that moving `repository`'s `command_kind` to GitHub is proposed now; false when it was before, so that one
 /// the user discarded does not come back.
-pub fn claim_github_proposal(conn: &Connection, repository: &str, command_kind: &str) -> Result<bool, String> {
+pub fn claim_github_proposal(
+    conn: &Connection,
+    repository: &str,
+    command_kind: &str,
+) -> Result<bool, String> {
     let sql = format!("INSERT OR IGNORE INTO github_command_proposals (repository, command_kind, proposed_at) VALUES (?1, ?2, {NOW})");
-    conn.execute(&sql, [repository, command_kind]).map(|added| added == 1).map_err(err)
+    conn.execute(&sql, [repository, command_kind])
+        .map(|added| added == 1)
+        .map_err(err)
 }

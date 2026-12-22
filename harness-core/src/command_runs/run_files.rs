@@ -46,7 +46,15 @@ pub fn run_files_folder(home: &Path) -> PathBuf {
 
 pub fn write_start(folder: &Path, id: &str, start: &StartedCommand) {
     let command = start.command.chars().take(LONGEST_COMMAND).collect();
-    write(folder, id, START, &StartedCommand { command, ..start.clone() });
+    write(
+        folder,
+        id,
+        START,
+        &StartedCommand {
+            command,
+            ..start.clone()
+        },
+    );
 }
 
 pub fn write_end(folder: &Path, id: &str, end: &EndedCommand) {
@@ -55,7 +63,11 @@ pub fn write_end(folder: &Path, id: &str, end: &EndedCommand) {
 
 /// Writes `value` whole, so the app never reads half a file. Failing loses one record, never the agent's command.
 fn write(folder: &Path, id: &str, suffix: &str, value: &impl Serialize) {
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)) {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+    {
         return;
     }
     let partial = folder.join(format!("{id}{suffix}.partial"));
@@ -66,11 +78,19 @@ fn write(folder: &Path, id: &str, suffix: &str, value: &impl Serialize) {
 
 /// Every started command in `folder` with its id and its end, if it has one.
 pub(super) fn read_all(folder: &Path) -> Vec<(String, StartedCommand, Option<EndedCommand>)> {
-    let names = std::fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|f| f.file_name().into_string().ok());
+    let names = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|f| f.file_name().into_string().ok());
     names
         .filter_map(|name| {
             let id = name.strip_suffix(START)?;
-            Some((id.to_string(), read(&folder.join(&name))?, read(&folder.join(format!("{id}{END}")))))
+            Some((
+                id.to_string(),
+                read(&folder.join(&name))?,
+                read(&folder.join(format!("{id}{END}"))),
+            ))
         })
         .collect()
 }

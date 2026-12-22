@@ -20,13 +20,30 @@ pub(crate) struct Whoami {
     pub(super) mac: String,
 }
 
-pub(super) fn whoami_for(caller: Option<Caller>, guest: bool, owner: String, mac: String) -> Whoami {
+pub(super) fn whoami_for(
+    caller: Option<Caller>,
+    guest: bool,
+    owner: String,
+    mac: String,
+) -> Whoami {
     match caller {
         Some(c) => {
             let access = if guest { Access::Guest } else { Access::Read };
-            Whoami { access, login: c.login, name: c.name, owner, mac }
+            Whoami {
+                access,
+                login: c.login,
+                name: c.name,
+                owner,
+                mac,
+            }
         }
-        None => Whoami { access: Access::Full, login: shared::OWNER.into(), name: owner.clone(), owner, mac },
+        None => Whoami {
+            access: Access::Full,
+            login: shared::OWNER.into(),
+            name: owner.clone(),
+            owner,
+            mac,
+        },
     }
 }
 
@@ -38,5 +55,10 @@ pub(crate) fn whoami(db: State<Db>, caller: Option<Caller>) -> Result<Whoami, St
         Some(c) => with_db(&db, |conn| shared::is_invited(conn, &c.login))?,
         None => false,
     };
-    Ok(whoami_for(caller, guest, crate::remote::owner_name(), crate::remote::mac_name()))
+    Ok(whoami_for(
+        caller,
+        guest,
+        crate::remote::owner_name(),
+        crate::remote::mac_name(),
+    ))
 }

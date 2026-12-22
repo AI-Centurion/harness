@@ -16,14 +16,19 @@ const WAIT: Duration = Duration::from_millis(500);
 
 /// The address `server` sees `socket` at; None when it does not answer within about 1.5 seconds.
 pub(super) async fn public_address(socket: &UdpSocket, server: &str) -> Option<SocketAddr> {
-    let server = tokio::net::lookup_host(server).await.ok()?.find(SocketAddr::is_ipv4)?;
+    let server = tokio::net::lookup_host(server)
+        .await
+        .ok()?
+        .find(SocketAddr::is_ipv4)?;
     let id: [u8; 12] = rand_id();
     let request = binding_request(&id);
     let mut buf = [0u8; 576];
     for _ in 0..TRIES {
         socket.send_to(&request, server).await.ok()?;
         let deadline = tokio::time::Instant::now() + WAIT;
-        while let Ok(Ok((n, from))) = tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await {
+        while let Ok(Ok((n, from))) =
+            tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await
+        {
             if from == server {
                 if let Some(addr) = mapped_address(&buf[..n], &id) {
                     return Some(addr);
@@ -51,8 +56,14 @@ pub(super) fn binding_request(id: &[u8; 12]) -> Vec<u8> {
 
 /// The XOR-MAPPED-ADDRESS of a Binding success response to the request `id`.
 pub(super) fn mapped_address(msg: &[u8], id: &[u8; 12]) -> Option<SocketAddr> {
-    let u16_at = |at: usize| msg.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
-    if u16_at(0)? != BINDING_SUCCESS || msg.get(4..8)? != MAGIC.to_be_bytes() || msg.get(8..20)? != id {
+    let u16_at = |at: usize| {
+        msg.get(at..at + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    };
+    if u16_at(0)? != BINDING_SUCCESS
+        || msg.get(4..8)? != MAGIC.to_be_bytes()
+        || msg.get(8..20)? != id
+    {
         return None;
     }
     let end = (20 + u16_at(2)? as usize).min(msg.len());
@@ -74,11 +85,15 @@ fn xor_address(value: &[u8], id: &[u8; 12]) -> Option<SocketAddr> {
     let ip = match value.get(1)? {
         1 => {
             let b: [u8; 4] = value.get(4..8)?.try_into().ok()?;
-            IpAddr::V4(Ipv4Addr::from(std::array::from_fn::<u8, 4, _>(|i| b[i] ^ key[i])))
+            IpAddr::V4(Ipv4Addr::from(std::array::from_fn::<u8, 4, _>(|i| {
+                b[i] ^ key[i]
+            })))
         }
         2 => {
             let b: [u8; 16] = value.get(4..20)?.try_into().ok()?;
-            IpAddr::V6(Ipv6Addr::from(std::array::from_fn::<u8, 16, _>(|i| b[i] ^ key[i])))
+            IpAddr::V6(Ipv6Addr::from(std::array::from_fn::<u8, 16, _>(|i| {
+                b[i] ^ key[i]
+            })))
         }
         _ => return None,
     };

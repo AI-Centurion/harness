@@ -31,8 +31,14 @@ pub fn repo(cwd: &Path) -> Result<Repo, String> {
         .split("\n\n")
         .filter_map(|b| {
             let path = b.lines().find_map(|l| l.strip_prefix("worktree "))?;
-            let branch = b.lines().find_map(|l| l.strip_prefix("branch refs/heads/")).map(String::from);
-            Some(Worktree { path: path.into(), branch })
+            let branch = b
+                .lines()
+                .find_map(|l| l.strip_prefix("branch refs/heads/"))
+                .map(String::from);
+            Some(Worktree {
+                path: path.into(),
+                branch,
+            })
         })
         // The first entry is always the main working tree (or the bare directory); only linked ones are listed.
         .skip(1)
@@ -44,12 +50,19 @@ pub fn repo(cwd: &Path) -> Result<Repo, String> {
         .filter(|l| !l.is_empty() && !l.starts_with('(') && !is_default(&default, l))
         .map(|l| Branch { name: l.into() })
         .collect();
-    Ok(Repo { worktrees, branches, github: origin_owner_name(cwd).map(|o| o.to_lowercase()) })
+    Ok(Repo {
+        worktrees,
+        branches,
+        github: origin_owner_name(cwd).map(|o| o.to_lowercase()),
+    })
 }
 
 /// The branch checked out at `path`, unless it is the default branch or none is.
 pub fn feature_branch(path: &Path) -> Option<String> {
-    let branch = run("git", path, &["branch", "--show-current"]).ok()?.trim().to_string();
+    let branch = run("git", path, &["branch", "--show-current"])
+        .ok()?
+        .trim()
+        .to_string();
     (!branch.is_empty() && !is_default(&default_branch(path), &branch)).then_some(branch)
 }
 
@@ -63,7 +76,11 @@ fn is_default(default: &Option<String>, branch: &str) -> bool {
 
 /// The branch `origin/HEAD` points at, if that ref is set.
 pub fn default_branch(cwd: &Path) -> Option<String> {
-    run("git", cwd, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
-        .ok()
-        .and_then(|r| r.trim().strip_prefix("origin/").map(String::from))
+    run(
+        "git",
+        cwd,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    )
+    .ok()
+    .and_then(|r| r.trim().strip_prefix("origin/").map(String::from))
 }

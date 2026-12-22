@@ -5,7 +5,9 @@ use super::*;
 
 /// Whether `path` names a file shown as an image: PNG, JPEG, GIF, WebP or SVG.
 pub fn is_image_path(path: &str) -> bool {
-    let ext = path.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+    let ext = path
+        .rsplit_once('.')
+        .map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
     ["png", "jpg", "jpeg", "gif", "webp", "svg"].contains(&ext.as_str())
 }
 
@@ -36,7 +38,12 @@ pub(super) fn local_blob(cwd: &Path, reference: &str, path: &str) -> Option<Vec<
     if !is_commit_id(reference) || !repo_path_ok(path) {
         return None;
     }
-    run_bytes("git", cwd, &["cat-file", "blob", &format!("{reference}:{path}")]).ok()
+    run_bytes(
+        "git",
+        cwd,
+        &["cat-file", "blob", &format!("{reference}:{path}")],
+    )
+    .ok()
 }
 
 /// The `sha256` object id a Git LFS pointer file names, or None if `bytes` are not one.
@@ -45,15 +52,29 @@ pub(super) fn lfs_oid(bytes: &[u8]) -> Option<&str> {
     if !text.starts_with("version https://git-lfs.github.com/spec/") {
         return None;
     }
-    let oid = text.lines().find_map(|l| l.strip_prefix("oid sha256:"))?.trim();
+    let oid = text
+        .lines()
+        .find_map(|l| l.strip_prefix("oid sha256:"))?
+        .trim();
     (oid.len() == 64 && oid.bytes().all(|b| b.is_ascii_hexdigit())).then_some(oid)
 }
 
 /// `bytes`, or, when they are a Git LFS pointer, the file it stands for from the LFS store of the repository at `dir`.
 pub fn lfs_resolved(dir: &Path, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
-    let Some(oid) = lfs_oid(&bytes) else { return Ok(bytes) };
+    let Some(oid) = lfs_oid(&bytes) else {
+        return Ok(bytes);
+    };
     let missing = || "This Git LFS image has not been downloaded here.".to_string();
-    let common = run("git", dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).map_err(|_| missing())?;
-    let object = Path::new(common.trim()).join("lfs/objects").join(&oid[..2]).join(&oid[2..4]).join(oid);
+    let common = run(
+        "git",
+        dir,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .map_err(|_| missing())?;
+    let object = Path::new(common.trim())
+        .join("lfs/objects")
+        .join(&oid[..2])
+        .join(&oid[2..4])
+        .join(oid);
     std::fs::read(object).map_err(|_| missing())
 }

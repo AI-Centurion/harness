@@ -31,13 +31,17 @@ fn handle(chat: i64) -> String {
 /// Whether `text` asks Claude: it holds "@Claude", in any case, not run on into a longer word.
 pub fn mentions_claude(text: &str) -> bool {
     let lower = text.to_lowercase();
-    lower.match_indices("@claude").any(|(i, m)| !lower[i + m.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+    lower
+        .match_indices("@claude")
+        .any(|(i, m)| !lower[i + m.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
 /// The answers in `bytes`, a part of the agent's outbox: what each `result` line says (see `answer`). Returns them and
 /// how many bytes were whole lines; a last line without its line break is left for the next read.
 pub fn answers(bytes: &[u8]) -> (Vec<String>, usize) {
-    let Some(end) = bytes.iter().rposition(|b| *b == b'\n').map(|n| n + 1) else { return (vec![], 0) };
+    let Some(end) = bytes.iter().rposition(|b| *b == b'\n').map(|n| n + 1) else {
+        return (vec![], 0);
+    };
     let texts = String::from_utf8_lossy(&bytes[..end])
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
@@ -52,11 +56,24 @@ pub fn answers(bytes: &[u8]) -> (Vec<String>, usize) {
 fn answer(result: &Value) -> String {
     let text = result["result"].as_str().map(str::trim).unwrap_or_default();
     if result["is_error"] != true {
-        return if text.is_empty() { "I could not answer that.".into() } else { text.into() };
+        return if text.is_empty() {
+            "I could not answer that.".into()
+        } else {
+            text.into()
+        };
     }
-    let errors = result["errors"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim).collect::<Vec<_>>().join("; ");
+    let errors = result["errors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("; ");
     let subtype = result["subtype"].as_str().unwrap_or_default();
-    let why = [text, errors.as_str(), subtype].into_iter().find(|w| !w.is_empty());
+    let why = [text, errors.as_str(), subtype]
+        .into_iter()
+        .find(|w| !w.is_empty());
     match why {
         Some(why) => format!("Claude hit an error: {why}"),
         None => "Claude hit an error with no details.".into(),
@@ -101,7 +118,9 @@ fn restarts(running: bool, current_limited: bool, next_limited: bool) -> bool {
 /// Automatic picks (`accounts::pick`). Blocks.
 pub fn ask(app: &AppHandle, chat: i64, owner: &str, name: &str, text: &str) -> Result<(), String> {
     if app.try_state::<tools::Tools>().is_none() {
-        return Err("Claude's tools did not start with Harness. Quit Harness and open it again.".into());
+        return Err(
+            "Claude's tools did not start with Harness. Quit Harness and open it again.".into(),
+        );
     }
     with_db(&app.state::<Db>(), |c| shared::open_chat(c, chat))?;
     let h = handle(chat);
@@ -109,17 +128,33 @@ pub fn ask(app: &AppHandle, chat: i64, owner: &str, name: &str, text: &str) -> R
     let now = crate::usage::now();
     let (next, current_limited, next_limited) = with_db(&app.state::<Db>(), |c| {
         let next = accounts::pick(c, Some(accounts::AUTO))?;
-        Ok((next.clone(), accounts::at_threshold(c, &current, now)?, accounts::at_threshold(c, &next, now)?))
+        Ok((
+            next.clone(),
+            accounts::at_threshold(c, &current, now)?,
+            accounts::at_threshold(c, &next, now)?,
+        ))
     })?;
     let mut started = STARTED.lock().unwrap_or_else(|e| e.into_inner());
-    if restarts(started.contains(&chat) && crate::agent::alive(&h), current_limited, next_limited) {
+    if restarts(
+        started.contains(&chat) && crate::agent::alive(&h),
+        current_limited,
+        next_limited,
+    ) {
         crate::agent::stop(&h)?;
         // An empty folder of its own, so it starts in no project.
-        let folder = crate::commands::settings::data_dir(app)?.join("chat-claude").join(chat.to_string());
+        let folder = crate::commands::settings::data_dir(app)?
+            .join("chat-claude")
+            .join(chat.to_string());
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let command = command_line(&tools::chat_config(app, chat)?.to_string_lossy(), owner);
         let login = accounts::login(&app.state::<Db>(), &next)?;
-        crate::agent::start(&self::name(chat), &folder.to_string_lossy(), &login, &command, None)?;
+        crate::agent::start(
+            &self::name(chat),
+            &folder.to_string_lossy(),
+            &login,
+            &command,
+            None,
+        )?;
         if !started.contains(&chat) {
             started.push(chat);
         }
@@ -150,12 +185,24 @@ pub fn watch(app: AppHandle) {
         let mut offsets: HashMap<i64, u64> = HashMap::new();
         let mut first = true;
         loop {
-            let chats: HashSet<i64> = with_db(&app.state::<Db>(), shared::chats).unwrap_or_default().into_iter().map(|c| c.id).collect();
+            let chats: HashSet<i64> = with_db(&app.state::<Db>(), shared::chats)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
             offsets.retain(|id, _| chats.contains(id));
             for chat in chats {
-                let Ok(outbox) = crate::agent::outbox(&handle(chat)) else { continue };
+                let Ok(outbox) = crate::agent::outbox(&handle(chat)) else {
+                    continue;
+                };
                 // At app start, what is already in an outbox was posted then; a chat started since has a new outbox.
-                let offset = offsets.entry(chat).or_insert_with(|| if first { std::fs::metadata(&outbox).map_or(0, |m| m.len()) } else { 0 });
+                let offset = offsets.entry(chat).or_insert_with(|| {
+                    if first {
+                        std::fs::metadata(&outbox).map_or(0, |m| m.len())
+                    } else {
+                        0
+                    }
+                });
                 post_new(&app, chat, &outbox, offset);
             }
             first = false;
@@ -166,7 +213,9 @@ pub fn watch(app: AppHandle) {
 
 /// Posts the answers in `outbox` past `offset` to chat `chat`, and moves `offset` past them.
 fn post_new(app: &AppHandle, chat: i64, outbox: &std::path::Path, offset: &mut u64) {
-    let Ok(bytes) = std::fs::read(outbox) else { return };
+    let Ok(bytes) = std::fs::read(outbox) else {
+        return;
+    };
     // The folder was made afresh.
     if (bytes.len() as u64) < *offset {
         *offset = 0;
@@ -174,7 +223,9 @@ fn post_new(app: &AppHandle, chat: i64, outbox: &std::path::Path, offset: &mut u
     let (texts, read) = answers(&bytes[*offset as usize..]);
     *offset += read as u64;
     for text in texts {
-        let _ = with_db(&app.state::<Db>(), |c| shared::post(c, chat, shared::CLAUDE, CLAUDE_NAME, &text, "claude"));
+        let _ = with_db(&app.state::<Db>(), |c| {
+            shared::post(c, chat, shared::CLAUDE, CLAUDE_NAME, &text, "claude")
+        });
     }
 }
 

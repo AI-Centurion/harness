@@ -27,7 +27,9 @@ pub(super) fn run_bytes(program: &str, cwd: &Path, args: &[&str]) -> Result<Vec<
         .output()
         .map_err(|e| match e.kind() {
             ErrorKind::NotFound if !cwd.is_dir() => FOLDER_GONE.to_string(),
-            ErrorKind::NotFound => format!("`{program}` is not installed or not on the app's PATH."),
+            ErrorKind::NotFound => {
+                format!("`{program}` is not installed or not on the app's PATH.")
+            }
             _ => e.to_string(),
         })?;
     if out.status.success() {

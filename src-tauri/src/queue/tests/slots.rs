@@ -8,7 +8,10 @@ fn only_finished_items_whose_slot_in_the_pool_is_gone_lose_it() {
     let kept = root.join("agent-1");
     std::fs::create_dir_all(&kept).unwrap();
     let gone = root.join("agent-2").to_string_lossy().into_owned();
-    let at = |id, state: &str, w: &str| QueueItem { worktree: Some(w.into()), ..item(id, "p", state) };
+    let at = |id, state: &str, w: &str| QueueItem {
+        worktree: Some(w.into()),
+        ..item(id, "p", state)
+    };
     let items = [
         at(1, "done", &gone),
         at(2, "failed", &gone),

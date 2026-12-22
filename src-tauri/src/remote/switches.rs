@@ -29,7 +29,10 @@ impl Switches {
 }
 
 pub(super) fn read(c: &Connection) -> Result<Switches, String> {
-    Ok(Switches { phone: db::get_setting(c, ON)?.as_deref() == Some("true"), sharing: sharing_on(c)? })
+    Ok(Switches {
+        phone: db::get_setting(c, ON)?.as_deref() == Some("true"),
+        sharing: sharing_on(c)?,
+    })
 }
 
 /// Sharing with the people invited: on unless switched off in Settings.
@@ -40,7 +43,13 @@ pub fn sharing_on(c: &Connection) -> Result<bool, String> {
 /// The switches and the link as they are now.
 pub fn status(app: &AppHandle) -> Result<Status, String> {
     let (switches, own) = with_db(&app.state::<Db>(), |c| Ok((read(c)?, own_relay::status(c))))?;
-    Ok(Status { on: switches.phone, sharing: switches.sharing, relay: link_status(app), relay_origin: relay_origin(app), own_relay: own })
+    Ok(Status {
+        on: switches.phone,
+        sharing: switches.sharing,
+        relay: link_status(app),
+        relay_origin: relay_origin(app),
+        own_relay: own,
+    })
 }
 
 /// After a switch is saved: closes every tunnel, so each gets in again only as the switches now allow, and makes the
@@ -62,12 +71,17 @@ pub fn phone_cut_off(app: &AppHandle) -> bool {
 /// that read, are refused, and nobody is asked about.
 pub(super) fn unshared(decision: Decision, sharing: bool) -> Decision {
     match decision {
-        Decision::Grant(Access::Read | Access::Guest) | Decision::Ask if !sharing => Decision::Refuse,
+        Decision::Grant(Access::Read | Access::Guest) | Decision::Ask if !sharing => {
+            Decision::Refuse
+        }
         d => d,
     }
 }
 
 /// 128 bits from the OS random source, as hex: a secret for the Harness tools' server (tools/config.rs).
 pub fn new_token() -> Result<String, String> {
-    Ok(random_bytes::<16>()?.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(random_bytes::<16>()?
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }

@@ -25,8 +25,11 @@ impl ProcessTotals {
         // An ended child's time moves to its parent, so the sum only drops while a child waits to be collected.
         let processor_seconds = look.iter().map(|(_, u)| u.processor_seconds).sum();
         self.processor_seconds = self.processor_seconds.max(processor_seconds);
-        self.peak_memory_bytes = self.peak_memory_bytes.max(look.iter().map(|(_, u)| u.memory_bytes).sum());
-        self.written_bytes.extend(look.iter().map(|(id, u)| (*id, u.written_bytes)));
+        self.peak_memory_bytes = self
+            .peak_memory_bytes
+            .max(look.iter().map(|(_, u)| u.memory_bytes).sum());
+        self.written_bytes
+            .extend(look.iter().map(|(id, u)| (*id, u.written_bytes)));
     }
 
     pub(super) fn usage(&self) -> CommandUsage {

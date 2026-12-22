@@ -12,7 +12,13 @@ fn adding_a_claude_account_saves_its_token_under_the_claude_service() {
         std::fs::read_to_string(&log).unwrap(),
         format!("-i\nadd-generic-password -U -s \"dev.harness.desktop.claude-token\" -a \"work\" -w \"{token}\"\n")
     );
-    assert_eq!(saved(&c).unwrap(), [Saved { name: "work".into(), kind: Kind::Claude }]);
+    assert_eq!(
+        saved(&c).unwrap(),
+        [Saved {
+            name: "work".into(),
+            kind: Kind::Claude
+        }]
+    );
     assert_eq!(db::get_setting(&c, KINDS).unwrap().as_deref(), Some("{}"));
 }
 
@@ -26,7 +32,19 @@ fn adding_a_deepseek_account_saves_its_key_under_the_deepseek_service() {
         std::fs::read_to_string(&log).unwrap(),
         format!("-i\nadd-generic-password -U -s \"dev.harness.desktop.deepseek-key\" -a \"ds\" -w \"{}\"\n", fake_key())
     );
-    assert_eq!(saved(&c).unwrap(), [Saved { name: "a".into(), kind: Kind::Claude }, Saved { name: "ds".into(), kind: Kind::DeepSeek }]);
+    assert_eq!(
+        saved(&c).unwrap(),
+        [
+            Saved {
+                name: "a".into(),
+                kind: Kind::Claude
+            },
+            Saved {
+                name: "ds".into(),
+                kind: Kind::DeepSeek
+            }
+        ]
+    );
 }
 
 #[test]
@@ -38,8 +56,14 @@ fn add_refuses_a_bad_name_a_bad_secret_or_a_name_taken_in_any_case_before_the_ke
         add(&c, "a b", Kind::DeepSeek, &fake_key()),
         Err("Give the account a name of 1 to 32 letters, digits, \"-\", \"_\" or \".\", with no spaces.".into())
     );
-    assert_eq!(add(&c, "ds", Kind::DeepSeek, ""), Err("Paste the API key.".into()));
-    assert_eq!(add(&c, "WORK", Kind::DeepSeek, &fake_key()), Err("There is already an account named WORK.".into()));
+    assert_eq!(
+        add(&c, "ds", Kind::DeepSeek, ""),
+        Err("Paste the API key.".into())
+    );
+    assert_eq!(
+        add(&c, "WORK", Kind::DeepSeek, &fake_key()),
+        Err("There is already an account named WORK.".into())
+    );
     assert!(!log.exists());
     assert_eq!(names(&c).unwrap(), ["work"]);
 }
@@ -48,11 +72,20 @@ fn add_refuses_a_bad_name_a_bad_secret_or_a_name_taken_in_any_case_before_the_ke
 fn add_saves_nothing_when_the_keychain_refuses_or_cannot_be_run() {
     let c = db::open(":memory:").unwrap();
     fake_security(1);
-    assert_eq!(add(&c, "ds", Kind::DeepSeek, &fake_key()), Err("The Keychain did not save the API key.".into()));
-    assert_eq!(add(&c, "a", Kind::Claude, "sk-ant-oat01-0123456789abcdef"), Err("The Keychain did not save the token.".into()));
+    assert_eq!(
+        add(&c, "ds", Kind::DeepSeek, &fake_key()),
+        Err("The Keychain did not save the API key.".into())
+    );
+    assert_eq!(
+        add(&c, "a", Kind::Claude, "sk-ant-oat01-0123456789abcdef"),
+        Err("The Keychain did not save the token.".into())
+    );
     missing_security();
     let err = add(&c, "ds", Kind::DeepSeek, &fake_key()).unwrap_err();
-    assert!(err.starts_with("Could not run /nonexistent/security: "), "{err}");
+    assert!(
+        err.starts_with("Could not run /nonexistent/security: "),
+        "{err}"
+    );
     assert_eq!(names(&c).unwrap(), Vec::<String>::new());
     assert_eq!(db::get_setting(&c, KINDS).unwrap(), None);
 }
@@ -63,12 +96,24 @@ fn removing_an_account_deletes_its_secret_and_forgets_its_name_kind_and_pause() 
     set_paused(&c, "a", true).unwrap();
     let log = fake_security(0);
     remove(&c, "ds").unwrap();
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "delete-generic-password -s dev.harness.desktop.deepseek-key -a ds\n");
-    assert_eq!(saved(&c).unwrap(), [Saved { name: "a".into(), kind: Kind::Claude }]);
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        "delete-generic-password -s dev.harness.desktop.deepseek-key -a ds\n"
+    );
+    assert_eq!(
+        saved(&c).unwrap(),
+        [Saved {
+            name: "a".into(),
+            kind: Kind::Claude
+        }]
+    );
     assert_eq!(db::get_setting(&c, KINDS).unwrap().as_deref(), Some("{}"));
     assert_eq!(paused(&c).unwrap(), ["a"]);
     remove(&c, "a").unwrap();
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "delete-generic-password -s dev.harness.desktop.claude-token -a a\n");
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        "delete-generic-password -s dev.harness.desktop.claude-token -a a\n"
+    );
     assert_eq!(names(&c).unwrap(), Vec::<String>::new());
     assert_eq!(paused(&c).unwrap(), Vec::<String>::new());
 }
@@ -85,12 +130,33 @@ fn removing_an_account_whose_secret_is_already_gone_still_forgets_it() {
 fn remove_keeps_the_account_when_the_keychain_refuses_or_cannot_be_run() {
     let c = with_deepseek();
     fake_security(1);
-    assert_eq!(remove(&c, "ds"), Err("The Keychain did not delete the API key.".into()));
-    assert_eq!(remove(&c, "a"), Err("The Keychain did not delete the token.".into()));
+    assert_eq!(
+        remove(&c, "ds"),
+        Err("The Keychain did not delete the API key.".into())
+    );
+    assert_eq!(
+        remove(&c, "a"),
+        Err("The Keychain did not delete the token.".into())
+    );
     missing_security();
     let err = remove(&c, "ds").unwrap_err();
-    assert!(err.starts_with("Could not run /nonexistent/security: "), "{err}");
-    assert_eq!(saved(&c).unwrap(), [Saved { name: "a".into(), kind: Kind::Claude }, Saved { name: "ds".into(), kind: Kind::DeepSeek }]);
+    assert!(
+        err.starts_with("Could not run /nonexistent/security: "),
+        "{err}"
+    );
+    assert_eq!(
+        saved(&c).unwrap(),
+        [
+            Saved {
+                name: "a".into(),
+                kind: Kind::Claude
+            },
+            Saved {
+                name: "ds".into(),
+                kind: Kind::DeepSeek
+            }
+        ]
+    );
 }
 
 #[test]

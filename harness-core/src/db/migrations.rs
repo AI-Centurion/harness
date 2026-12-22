@@ -527,4 +527,12 @@ pub(super) const MIGRATIONS: &[&str] = &[
         started_at TEXT NOT NULL, conclusion TEXT, finished_at TEXT, errors TEXT, reported_at TEXT);",
     // What a run on GitHub left for its agent, such as a coverage table (run_on_github/result.rs).
     "ALTER TABLE github_runs ADD COLUMN message TEXT;",
+    // The Jira projects listed in each Harness project's sidebar (db/jira_projects.rs); `code` is Jira's project key.
+    "CREATE TABLE jira_projects (project_id TEXT NOT NULL, site TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL,
+        added_at TEXT NOT NULL, PRIMARY KEY (project_id, site, code));",
+    // Each GitHub and Jira issue as last fetched, by its address (db/issue_views.rs), so its pane opens at once.
+    "CREATE TABLE issue_views (url TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);",
+    // The Jira issue an item was made from, by its address, and why a linked issue could not be closed on completion.
+    "ALTER TABLE queue_items ADD COLUMN jira_url TEXT;
+     ALTER TABLE queue_items ADD COLUMN issue_error TEXT;",
 ];

@@ -17,16 +17,26 @@ pub fn sent_messages(handle: &str) -> Result<Vec<SentMessage>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
         Err(e) => return Err(e.to_string()),
     };
-    let sent = inbox.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|v| v["type"] == "user");
-    Ok(sent.map(|v| sent_message(&v["message"]["content"])).collect())
+    let sent = inbox
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|v| v["type"] == "user");
+    Ok(sent
+        .map(|v| sent_message(&v["message"]["content"]))
+        .collect())
 }
 
 fn sent_message(content: &Value) -> SentMessage {
     use ct_codecs::{Base64, Decoder};
     let blocks = || content.as_array().into_iter().flatten();
     SentMessage {
-        text: blocks().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
-        images: blocks().filter_map(|b| Base64::decode_to_vec(b["source"]["data"].as_str()?, None).ok()).collect(),
+        text: blocks()
+            .filter_map(|b| b["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        images: blocks()
+            .filter_map(|b| Base64::decode_to_vec(b["source"]["data"].as_str()?, None).ok())
+            .collect(),
     }
 }
 

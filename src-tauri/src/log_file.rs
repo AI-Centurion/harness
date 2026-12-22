@@ -12,7 +12,10 @@ const FULL: u64 = 5 * 1024 * 1024;
 /// `~/Library/Logs/<the app's identifier>/harness.log`, which Console lists under Log Reports.
 pub(crate) fn path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
-    Path::new(&home).join("Library/Logs").join(harness_core::identifier()).join("harness.log")
+    Path::new(&home)
+        .join("Library/Logs")
+        .join(harness_core::identifier())
+        .join("harness.log")
 }
 
 /// Sends this process's stderr to the log from here on, starting with a line that says when the app started. Not for
@@ -23,7 +26,12 @@ pub(crate) fn start() {
         return;
     }
     if let Ok(mut log) = open(&path(), FULL) {
-        let _ = writeln!(log, "\nHarness started at {}, pid {}", now(), std::process::id());
+        let _ = writeln!(
+            log,
+            "\nHarness started at {}, pid {}",
+            now(),
+            std::process::id()
+        );
         // SAFETY: both are open file descriptors of this process; `dup2` leaves `log` open, and closing it when it
         // drops leaves descriptor 2 on the file.
         unsafe { libc::dup2(log.as_raw_fd(), libc::STDERR_FILENO) };
@@ -44,7 +52,12 @@ fn now() -> String {
         let seconds = libc::time(std::ptr::null_mut());
         let mut tm = std::mem::zeroed();
         libc::localtime_r(&seconds, &mut tm);
-        libc::strftime(text.as_mut_ptr().cast(), text.len(), c"%Y-%m-%d %H:%M:%S %z".as_ptr(), &tm)
+        libc::strftime(
+            text.as_mut_ptr().cast(),
+            text.len(),
+            c"%Y-%m-%d %H:%M:%S %z".as_ptr(),
+            &tm,
+        )
     };
     String::from_utf8_lossy(&text[..written]).into_owned()
 }

@@ -22,7 +22,10 @@ pub(in crate::remote) struct Msg {
 
 impl Msg {
     pub(in crate::remote) fn new(header: serde_json::Value, body: impl Into<Vec<u8>>) -> Self {
-        Msg { header, body: body.into() }
+        Msg {
+            header,
+            body: body.into(),
+        }
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -37,20 +40,31 @@ impl Msg {
     fn decode(bytes: &[u8]) -> Option<Msg> {
         let len = u32::from_be_bytes(bytes.get(..4)?.try_into().ok()?) as usize;
         let header = serde_json::from_slice(bytes.get(4..4 + len)?).ok()?;
-        Some(Msg { header, body: bytes[4 + len..].to_vec() })
+        Some(Msg {
+            header,
+            body: bytes[4 + len..].to_vec(),
+        })
     }
 }
 
 /// The frames' plaintexts for message `msg` on `stream`; `end` closes the stream.
 pub(in crate::remote) fn frames(stream: u32, msg: &Msg, end: bool) -> Vec<Vec<u8>> {
     let bytes = msg.encode();
-    let parts: Vec<&[u8]> = if bytes.is_empty() { vec![&[]] } else { bytes.chunks(PART).collect() };
+    let parts: Vec<&[u8]> = if bytes.is_empty() {
+        vec![&[]]
+    } else {
+        bytes.chunks(PART).collect()
+    };
     let count = parts.len();
     parts
         .into_iter()
         .enumerate()
         .map(|(i, part)| {
-            let flags = if i + 1 == count { LAST | if end { END } else { 0 } } else { 0 };
+            let flags = if i + 1 == count {
+                LAST | if end { END } else { 0 }
+            } else {
+                0
+            };
             let mut frame = Vec::with_capacity(5 + part.len());
             frame.extend_from_slice(&stream.to_be_bytes());
             frame.push(flags);
@@ -80,7 +94,13 @@ pub(in crate::remote) struct Assembler {
 impl Assembler {
     /// Err for a frame that cannot be read, or a message over `MAX_MESSAGE`: the tunnel closes.
     pub(in crate::remote) fn take(&mut self, frame: &[u8]) -> Result<Arrived, &'static str> {
-        let stream = u32::from_be_bytes(frame.get(..4).ok_or("A frame was cut short.")?.try_into().map_err(|_| "A frame was cut short.")?);
+        let stream = u32::from_be_bytes(
+            frame
+                .get(..4)
+                .ok_or("A frame was cut short.")?
+                .try_into()
+                .map_err(|_| "A frame was cut short.")?,
+        );
         let flags = *frame.get(4).ok_or("A frame was cut short.")?;
         let part = self.partial.entry(stream).or_default();
         if part.len() + frame.len() - 5 > MAX_MESSAGE {

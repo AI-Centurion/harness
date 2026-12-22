@@ -18,8 +18,16 @@ pub struct Step {
 
 impl Step {
     pub fn new(job: &str, command: &str) -> Step {
-        let side = if command.starts_with("cargo") { Side::Rust } else { Side::Ui };
-        Step { job: job.to_string(), command: command.to_string(), side }
+        let side = if command.starts_with("cargo") {
+            Side::Rust
+        } else {
+            Side::Ui
+        };
+        Step {
+            job: job.to_string(),
+            command: command.to_string(),
+            side,
+        }
     }
 }
 

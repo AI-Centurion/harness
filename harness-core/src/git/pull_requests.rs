@@ -15,7 +15,12 @@ pub fn pull_requests(cwd: &Path) -> Result<Value, String> {
 /// share that answer. A call costs 5 of GitHub's 5,000 GraphQL points an hour per 100 open pull requests, plus 1 for the merged list.
 pub fn pull_requests_within(cwd: &Path, max_age: Duration) -> Result<Value, String> {
     let all = cached_pull_requests(cwd, max_age)?;
-    Ok(all.as_array().map_or(all.clone(), |a| a.iter().filter(|p| p["state"] != "MERGED").cloned().collect()))
+    Ok(all.as_array().map_or(all.clone(), |a| {
+        a.iter()
+            .filter(|p| p["state"] != "MERGED")
+            .cloned()
+            .collect()
+    }))
 }
 
 /// `pull_requests`, followed by the pull requests merged into the branch of one still open (`state` MERGED), for
@@ -32,7 +37,9 @@ pub(super) fn cached_pull_requests(cwd: &Path, max_age: Duration) -> Result<Valu
         return Ok(all);
     }
     let repo = repo_key(cwd);
-    let Some(numbers) = merged.get_mut(&repo) else { return Ok(all) };
+    let Some(numbers) = merged.get_mut(&repo) else {
+        return Ok(all);
+    };
     let kept = leave_out_merged(numbers, all);
     if numbers.is_empty() {
         merged.remove(&repo);
@@ -43,47 +50,80 @@ pub(super) fn cached_pull_requests(cwd: &Path, max_age: Duration) -> Result<Valu
 /// The pull requests this app merged, by repository (`repo_key`). GitHub's list can still show one as open for a
 /// moment after the merge, and an answer fetched then would bring it back for as long as it is cached: the 30 s
 /// polls and the sweep's 5 minutes. Each is left out of every answer until GitHub's list leaves it out too.
-pub(super) static MERGED_HERE: LazyLock<Mutex<HashMap<String, HashSet<u64>>>> = LazyLock::new(Mutex::default);
+pub(super) static MERGED_HERE: LazyLock<Mutex<HashMap<String, HashSet<u64>>>> =
+    LazyLock::new(Mutex::default);
 
 /// Records that this app merged pull request `number` in the repository at `cwd`, so the cached lists drop it at once.
 pub(super) fn note_merged(cwd: &Path, number: u32) {
-    MERGED_HERE.lock().unwrap_or_else(|e| e.into_inner()).entry(repo_key(cwd)).or_default().insert(number.into());
+    MERGED_HERE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(repo_key(cwd))
+        .or_default()
+        .insert(number.into());
 }
 
 /// `list` without the open entries numbered in `merged`. A number `list` has no open entry for is done: GitHub has caught
 /// up, so it leaves `merged`. An entry marked MERGED (merged into an open one's branch) stays.
 pub(super) fn leave_out_merged(merged: &mut HashSet<u64>, list: Value) -> Value {
-    let Value::Array(list) = list else { return list };
+    let Value::Array(list) = list else {
+        return list;
+    };
     let open_number = |p: &Value| p["number"].as_u64().filter(|_| p["state"] != "MERGED");
     merged.retain(|n| list.iter().any(|p| open_number(p) == Some(*n)));
-    list.into_iter().filter(|p| !open_number(p).is_some_and(|n| merged.contains(&n))).collect()
+    list.into_iter()
+        .filter(|p| !open_number(p).is_some_and(|n| merged.contains(&n)))
+        .collect()
 }
 
 /// Those of the merged pull requests `merged` whose base branch is the head branch of one of the open pull requests `open`.
 pub(super) fn merged_into_open(open: &[Value], merged: Vec<Value>) -> Vec<Value> {
-    merged.into_iter().filter(|m| open.iter().any(|o| o["headRefName"] == m["baseRefName"])).collect()
+    merged
+        .into_iter()
+        .filter(|m| open.iter().any(|o| o["headRefName"] == m["baseRefName"]))
+        .collect()
 }
 
 /// Whether the review requests `requests` (gh's `reviewRequests`) hold anyone but the user `me`. A team has no login and counts.
 /// GitHub drops a reviewer from the requests once they review (approve, request changes or comment).
 pub(super) fn awaiting_review(requests: &Value, me: Option<&str>) -> bool {
-    requests.as_array().is_some_and(|a| a.iter().any(|r| me.is_none() || r["login"].as_str() != me))
+    requests
+        .as_array()
+        .is_some_and(|a| a.iter().any(|r| me.is_none() || r["login"].as_str() != me))
 }
 
 pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
     let fields = "number,title,headRefName,headRefOid,baseRefName,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,author,reviewRequests,latestReviews,files";
     // shortcut: at most 200 open pull requests (35 take about 3 s and 120 KB); page if a repository has more.
-    let out = run("gh", cwd, &["pr", "list", "--state", "open", "--limit", "200", "--json", fields])?;
+    let out = run(
+        "gh",
+        cwd,
+        &[
+            "pr", "list", "--state", "open", "--limit", "200", "--json", fields,
+        ],
+    )?;
     let mut prs: Vec<Value> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     let me = viewer(cwd).ok();
     let is_me = |v: &Value| me.is_some() && v["login"].as_str() == me.as_deref();
     for pr in &mut prs {
-        let mut take = |k: &str| pr.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null);
-        let (rollup, author, requests, reviews, files) = (take("statusCheckRollup"), take("author"), take("reviewRequests"), take("latestReviews"), take("files"));
+        let mut take = |k: &str| {
+            pr.as_object_mut()
+                .and_then(|o| o.remove(k))
+                .unwrap_or(Value::Null)
+        };
+        let (rollup, author, requests, reviews, files) = (
+            take("statusCheckRollup"),
+            take("author"),
+            take("reviewRequests"),
+            take("latestReviews"),
+            take("files"),
+        );
         // shortcut: a review requested from a team I am on does not count (a team has no login, and its
         // members cost an API call per team); look them up if that hides pull requests I should see.
         let reviewer = requests.as_array().is_some_and(|a| a.iter().any(is_me))
-            || reviews.as_array().is_some_and(|a| a.iter().any(|r| is_me(&r["author"])));
+            || reviews
+                .as_array()
+                .is_some_and(|a| a.iter().any(|r| is_me(&r["author"])));
         pr["reviewer"] = reviewer.into();
         pr["awaitingReview"] = awaiting_review(&requests, me.as_deref()).into();
         pr["mine"] = is_me(&author).into();
@@ -93,17 +133,40 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
         // Paths only: the cached answer and the phone page do not need additions and deletions.
         // shortcut: gh gives at most 100 files per pull request, so a file past those is not seen as shared; read
         // the rest with `gh pr view --json files` if big pull requests get grouped wrongly.
-        pr["files"] = files.as_array().map_or(vec![], |a| a.iter().filter_map(|f| f["path"].as_str()).collect::<Vec<_>>()).into();
+        pr["files"] = files
+            .as_array()
+            .map_or(vec![], |a| {
+                a.iter()
+                    .filter_map(|f| f["path"].as_str())
+                    .collect::<Vec<_>>()
+            })
+            .into();
     }
     if !prs.is_empty() {
         // shortcut: only the 100 latest merges are searched; a sub pull request merged before those drops out of the list.
         // A failure leaves the open list as it is.
-        let merged = run("gh", cwd, &["pr", "list", "--state", "merged", "--limit", "100", "--json", "number,title,headRefName,headRefOid,baseRefName,url,state,author"])
-            .ok()
-            .and_then(|out| serde_json::from_str::<Vec<Value>>(&out).ok())
-            .unwrap_or_default();
+        let merged = run(
+            "gh",
+            cwd,
+            &[
+                "pr",
+                "list",
+                "--state",
+                "merged",
+                "--limit",
+                "100",
+                "--json",
+                "number,title,headRefName,headRefOid,baseRefName,url,state,author",
+            ],
+        )
+        .ok()
+        .and_then(|out| serde_json::from_str::<Vec<Value>>(&out).ok())
+        .unwrap_or_default();
         for mut pr in merged_into_open(&prs, merged) {
-            let author = pr.as_object_mut().and_then(|o| o.remove("author")).unwrap_or(Value::Null);
+            let author = pr
+                .as_object_mut()
+                .and_then(|o| o.remove("author"))
+                .unwrap_or(Value::Null);
             pr["reviewer"] = false.into();
             pr["awaitingReview"] = false.into();
             pr["mine"] = is_me(&author).into();
@@ -117,7 +180,8 @@ pub(super) fn fetch_pull_requests(cwd: &Path) -> Result<Value, String> {
 }
 
 /// When each head commit (`headRefOid`) was first read; see `NOT_YET_REPORTED`.
-pub(super) static FIRST_SEEN: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
+pub(super) static FIRST_SEEN: LazyLock<Mutex<HashMap<String, Instant>>> =
+    LazyLock::new(Mutex::default);
 
 /// How long after a commit is first read no checks still means "not reported yet": GitHub attaches a pushed
 /// commit's check runs a few seconds after the push, and until then they would read as none, which counts as ready.

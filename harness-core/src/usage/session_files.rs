@@ -40,7 +40,11 @@ pub fn context_window(dir: &Path, session: &str) -> Option<u64> {
     if !is_session_id(session) {
         return None;
     }
-    std::fs::read_to_string(window_file(dir, session)).ok()?.trim().parse().ok()
+    std::fs::read_to_string(window_file(dir, session))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
 }
 
 /// The error type (`rate_limit`, `server_error`, …) of session `session`'s last failed turn, while nothing came after
@@ -68,7 +72,12 @@ pub fn turn_ended(dir: &Path, records: &Path, session: &str) -> bool {
         return false;
     }
     let path = end_file(dir, session);
-    let Some(at) = std::fs::read_to_string(&path).ok().and_then(|t| t.trim().parse::<f64>().ok()) else { return false };
+    let Some(at) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| t.trim().parse::<f64>().ok())
+    else {
+        return false;
+    };
     if crate::sessions::active_since(&records.join(format!("{session}.jsonl")), at) {
         let _ = std::fs::remove_file(&path);
         return false;
@@ -84,9 +93,18 @@ pub fn compacting(dir: &Path, records: &Path, session: &str) -> bool {
         return false;
     }
     let path = compact_file(dir, session);
-    let Some(at) = std::fs::read_to_string(&path).ok().and_then(|t| t.trim().parse::<f64>().ok()) else { return false };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-    if now - at > COMPACT_LIMIT || crate::sessions::compaction_over(&records.join(format!("{session}.jsonl")), at) {
+    let Some(at) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| t.trim().parse::<f64>().ok())
+    else {
+        return false;
+    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    if now - at > COMPACT_LIMIT
+        || crate::sessions::compaction_over(&records.join(format!("{session}.jsonl")), at)
+    {
         let _ = std::fs::remove_file(&path);
         return false;
     }

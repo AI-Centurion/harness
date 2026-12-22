@@ -6,7 +6,18 @@ fn parse_diff_numbers_the_lines_of_each_hunk() {
     let files = super::parse_diff(text);
     assert_eq!(files.len(), 1);
     let f = &files[0];
-    assert_eq!((f.path.as_str(), f.from.as_str(), f.status, f.binary, f.add, f.del, f.left), ("src/a.rs", "src/a.rs", "", false, 2, 1, 0));
+    assert_eq!(
+        (
+            f.path.as_str(),
+            f.from.as_str(),
+            f.status,
+            f.binary,
+            f.add,
+            f.del,
+            f.left
+        ),
+        ("src/a.rs", "src/a.rs", "", false, 2, 1, 0)
+    );
     assert_eq!(
         f.lines,
         [
@@ -29,7 +40,19 @@ diff --git a/old name.rs b/new name.rs\nsimilarity index 90%\nrename from old na
 diff --git a/logo.png b/logo.png\nindex 1..2 100644\nBinary files a/logo.png and b/logo.png differ\n\
 diff --git a/raw.bin b/raw.bin\nGIT binary patch\n";
     let files = super::parse_diff(text);
-    let summary: Vec<_> = files.iter().map(|f| (f.path.as_str(), f.from.as_str(), f.status, f.binary, f.add, f.del)).collect();
+    let summary: Vec<_> = files
+        .iter()
+        .map(|f| {
+            (
+                f.path.as_str(),
+                f.from.as_str(),
+                f.status,
+                f.binary,
+                f.add,
+                f.del,
+            )
+        })
+        .collect();
     assert_eq!(
         summary,
         [
@@ -48,13 +71,18 @@ diff --git a/raw.bin b/raw.bin\nGIT binary patch\n";
 fn parse_diff_ignores_text_before_the_first_file_and_keeps_an_odd_header_whole() {
     let files = super::parse_diff("junk\n+not a line\ndiff --git odd\n");
     assert_eq!(files.len(), 1);
-    assert_eq!((files[0].path.as_str(), files[0].from.as_str()), ("diff --git odd", "diff --git odd"));
+    assert_eq!(
+        (files[0].path.as_str(), files[0].from.as_str()),
+        ("diff --git odd", "diff --git odd")
+    );
     assert!(files[0].lines.is_empty());
 }
 
 #[test]
 fn parse_diff_reads_header_lines_inside_a_hunk_as_lines_and_starts_each_file_in_its_header() {
-    let files = super::parse_diff("diff --git a/a b/a\n@@ -1 +1 @@\n-new file\ndiff --git a/b b/b\nnew file mode 1\n");
+    let files = super::parse_diff(
+        "diff --git a/a b/a\n@@ -1 +1 @@\n-new file\ndiff --git a/b b/b\nnew file mode 1\n",
+    );
     assert_eq!((files[0].status, files[0].del), ("", 1));
     assert_eq!(files[0].lines[1], line("del", "-new file", Some(1), None));
     assert_eq!((files[1].status, files[1].lines.len()), ("added", 0));
@@ -68,12 +96,31 @@ fn parse_diff_counts_a_bad_hunk_header_from_zero() {
 
 #[test]
 fn parse_diff_caps_lines_per_file_and_in_all() {
-    let file = |name: &str, n: usize| format!("diff --git a/{name} b/{name}\n@@ -1 +1,{n} @@\n{}", "+x\n".repeat(n));
+    let file = |name: &str, n: usize| {
+        format!(
+            "diff --git a/{name} b/{name}\n@@ -1 +1,{n} @@\n{}",
+            "+x\n".repeat(n)
+        )
+    };
     // 7 files of 600 lines: each draws 500 (plus its hunk line) until 3000 are drawn in all.
     let text: String = (0..7).map(|i| file(&format!("f{i}"), 600)).collect();
     let files = super::parse_diff(&text);
-    let drawn: Vec<_> = files.iter().map(|f| (f.lines.len(), f.left, f.add)).collect();
-    assert_eq!(drawn, [(500, 101, 600), (500, 101, 600), (500, 101, 600), (500, 101, 600), (500, 101, 600), (500, 101, 600), (0, 601, 600)]);
+    let drawn: Vec<_> = files
+        .iter()
+        .map(|f| (f.lines.len(), f.left, f.add))
+        .collect();
+    assert_eq!(
+        drawn,
+        [
+            (500, 101, 600),
+            (500, 101, 600),
+            (500, 101, 600),
+            (500, 101, 600),
+            (500, 101, 600),
+            (500, 101, 600),
+            (0, 601, 600)
+        ]
+    );
     let total: usize = files.iter().map(|f| f.lines.len()).sum();
     assert_eq!(total, super::TOTAL_LINES);
 }
@@ -93,7 +140,10 @@ fn parse_diff_serializes_as_the_front_end_reads_it() {
 
 #[test]
 fn parse_diff_whole_draws_every_line_of_a_file_past_the_caps() {
-    let text = format!("diff --git a/f b/f\n@@ -1 +1,600 @@\n{}", "+x\n".repeat(600));
+    let text = format!(
+        "diff --git a/f b/f\n@@ -1 +1,600 @@\n{}",
+        "+x\n".repeat(600)
+    );
     let f = &super::parse_diff_whole(&text)[0];
     assert_eq!((f.lines.len(), f.left, f.add), (601, 0, 600));
     assert_eq!(super::parse_diff(&text)[0].left, 101);

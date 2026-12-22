@@ -41,11 +41,29 @@ fn scan_artifacts_finds_each_publish_from_its_result() {
     let mut scan = ArtifactScan::default();
     scan_new_lines(&path, &mut scan);
     std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!(found(&scan), [
-        ("Report".into(), "https://claude.ai/artifact/abc".into(), Some("T1".into()), "report".into()),
-        ("https://claude.ai/artifact/def".into(), "https://claude.ai/artifact/def".into(), Some("T2".into()), "id-def".into()),
-        ("https://claude.ai/artifact/ghi".into(), "https://claude.ai/artifact/ghi".into(), None, "https://claude.ai/artifact/ghi".into()),
-    ]);
+    assert_eq!(
+        found(&scan),
+        [
+            (
+                "Report".into(),
+                "https://claude.ai/artifact/abc".into(),
+                Some("T1".into()),
+                "report".into()
+            ),
+            (
+                "https://claude.ai/artifact/def".into(),
+                "https://claude.ai/artifact/def".into(),
+                Some("T2".into()),
+                "id-def".into()
+            ),
+            (
+                "https://claude.ai/artifact/ghi".into(),
+                "https://claude.ai/artifact/ghi".into(),
+                None,
+                "https://claude.ai/artifact/ghi".into()
+            ),
+        ]
+    );
     assert_eq!(scan.offset, bytes.len() as u64);
     assert!(scan.pending.is_empty());
 }
@@ -54,8 +72,23 @@ fn scan_artifacts_finds_each_publish_from_its_result() {
 fn scan_artifacts_leaves_a_line_still_being_written_for_the_next_poll() {
     let dir = fresh_dir("artifacts-partial");
     let path = dir.join("t.jsonl");
-    let publish = format!("{}\n", call(Some("c1"), "mcp__claude-artifacts__publish_files", serde_json::json!({})));
-    let done = format!("{}\n", mcp_result("c1", Some("T1"), text_block(serde_json::json!({"url": "https://claude.ai/artifact/abc"})), false));
+    let publish = format!(
+        "{}\n",
+        call(
+            Some("c1"),
+            "mcp__claude-artifacts__publish_files",
+            serde_json::json!({})
+        )
+    );
+    let done = format!(
+        "{}\n",
+        mcp_result(
+            "c1",
+            Some("T1"),
+            text_block(serde_json::json!({"url": "https://claude.ai/artifact/abc"})),
+            false
+        )
+    );
     let (head, tail) = done.split_at(done.len() / 2);
     std::fs::write(&path, format!("{publish}{head}")).unwrap();
     let mut scan = ArtifactScan::default();
@@ -63,7 +96,13 @@ fn scan_artifacts_leaves_a_line_still_being_written_for_the_next_poll() {
     assert_eq!((scan.offset, scan.found.len()), (publish.len() as u64, 0));
     std::fs::write(&path, format!("{publish}{done}")).unwrap();
     scan_new_lines(&path, &mut scan);
-    assert_eq!((scan.offset, found(&scan)[0].1.as_str()), ((publish.len() + done.len()) as u64, "https://claude.ai/artifact/abc"));
+    assert_eq!(
+        (scan.offset, found(&scan)[0].1.as_str()),
+        (
+            (publish.len() + done.len()) as u64,
+            "https://claude.ai/artifact/abc"
+        )
+    );
     // Read again with nothing new: nothing is added.
     scan_new_lines(&path, &mut scan);
     assert_eq!(scan.found.len(), 1);
@@ -71,13 +110,22 @@ fn scan_artifacts_leaves_a_line_still_being_written_for_the_next_poll() {
     std::fs::write(&path, tail).unwrap();
     scan_new_lines(&path, &mut scan);
     std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!((scan.offset, scan.found.len(), scan.pending.len()), (tail.len() as u64, 0, 0));
+    assert_eq!(
+        (scan.offset, scan.found.len(), scan.pending.len()),
+        (tail.len() as u64, 0, 0)
+    );
 }
 
 #[test]
 fn scan_artifacts_of_a_missing_file_changes_nothing() {
-    let mut scan = ArtifactScan { offset: 7, ..Default::default() };
+    let mut scan = ArtifactScan {
+        offset: 7,
+        ..Default::default()
+    };
     scan.pending.insert("c1".into(), "Artifact".into());
-    scan_new_lines(&std::env::temp_dir().join("harness-pin-no-such-transcript.jsonl"), &mut scan);
+    scan_new_lines(
+        &std::env::temp_dir().join("harness-pin-no-such-transcript.jsonl"),
+        &mut scan,
+    );
     assert_eq!((scan.offset, scan.pending.len()), (7, 1));
 }

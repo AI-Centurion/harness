@@ -22,12 +22,26 @@ pub fn learn(app: &AppHandle) -> Result<Voice, String> {
     if samples.is_empty() {
         return Err("Slack found none of your messages in public channels.".into());
     }
-    let v = locked::run(app, personas::SLACK_VOICE, "Learn your voice", &schema(), locked::Ask { message: &message(&samples), images: &[], folders: &[] })?;
+    let v = locked::run(
+        app,
+        personas::SLACK_VOICE,
+        "Learn your voice",
+        &schema(),
+        locked::Ask {
+            message: &message(&samples),
+            images: &[],
+            folders: &[],
+        },
+    )?;
     let guide = api::text(&v["guide"]).trim().to_string();
     if guide.is_empty() {
         return Err("The voice writer wrote an empty guide.".into());
     }
-    let voice = Voice { guide, messages: samples.len(), learned_at: token::now() };
+    let voice = Voice {
+        guide,
+        messages: samples.len(),
+        learned_at: token::now(),
+    };
     with_db(&db, |c| store::save_voice(c, &voice))?;
     Ok(voice)
 }
@@ -37,7 +51,13 @@ fn samples(token: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for page in 1..=PAGES {
         let page = page.to_string();
-        let fields = [("query", "from:me"), ("sort", "timestamp"), ("sort_dir", "desc"), ("count", "100"), ("page", page.as_str())];
+        let fields = [
+            ("query", "from:me"),
+            ("sort", "timestamp"),
+            ("sort_dir", "desc"),
+            ("count", "100"),
+            ("page", page.as_str()),
+        ];
         let v = api::call("search.messages", Some(token), &fields)?;
         out.extend(public_texts(&v, &mut |user| people::name(token, user)));
         if out.len() >= WANTED || is_last_page(&v) {
@@ -50,16 +70,27 @@ fn samples(token: &str) -> Result<Vec<String>, String> {
 
 /// The readable text of each message in a `search.messages` answer that is in a public channel.
 pub fn public_texts(v: &Value, name: &mut dyn FnMut(&str) -> String) -> Vec<String> {
-    let matches = v["messages"]["matches"].as_array().map(Vec::as_slice).unwrap_or_default();
-    matches.iter().filter(|m| in_public_channel(m)).map(|m| readable(&api::text(&m["text"]), name).trim().to_string()).filter(|t| !t.is_empty()).collect()
+    let matches = v["messages"]["matches"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    matches
+        .iter()
+        .filter(|m| in_public_channel(m))
+        .map(|m| readable(&api::text(&m["text"]), name).trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
 /// Whether a search match is in a public channel: Slack must say the channel is not private, and nothing may say it
 /// is a direct or group message.
 pub fn in_public_channel(m: &Value) -> bool {
     let channel = &m["channel"];
-    let direct = channel["is_im"] == true || channel["is_mpim"] == true || channel["is_group"] == true;
-    channel["is_private"] == false && !direct && !matches!(m["type"].as_str(), Some("im" | "mpim" | "group"))
+    let direct =
+        channel["is_im"] == true || channel["is_mpim"] == true || channel["is_group"] == true;
+    channel["is_private"] == false
+        && !direct
+        && !matches!(m["type"].as_str(), Some("im" | "mpim" | "group"))
 }
 
 /// Whether a `search.messages` answer is its last page.

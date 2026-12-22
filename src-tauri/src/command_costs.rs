@@ -43,17 +43,30 @@ fn log_error(result: Result<(), String>) {
 fn save(db: &Db, run: &FinishedCommand) -> Result<(), String> {
     let repository = git::origin_owner_name(&run.folder);
     let commit = git::run("git", &run.folder, &["rev-parse", "HEAD"]).ok();
-    with_db(db, |c| db::add_command_run(c, run, repository.as_deref(), commit.as_deref().map(str::trim)))
+    with_db(db, |c| {
+        db::add_command_run(
+            c,
+            run,
+            repository.as_deref(),
+            commit.as_deref().map(str::trim),
+        )
+    })
 }
 
 /// When tonight's run is due, measures the build folders, then proposes the last day's costly commands for GitHub.
 fn run_nightly(db: &Db, home: &Path) -> Result<(), String> {
-    let Some((today, hour)) = overnight::local_now() else { return Ok(()) };
+    let Some((today, hour)) = overnight::local_now() else {
+        return Ok(());
+    };
     if !with_db(db, |c| overnight::claim_day(c, LAST_MEASURED, &today, hour))? {
         return Ok(());
     }
     let projects = with_db(db, |c| db::visible_projects(c, false))?;
-    let checkouts: Vec<PathBuf> = projects.iter().flat_map(|p| &p.project_contexts).map(|f| PathBuf::from(&f.path)).collect();
+    let checkouts: Vec<PathBuf> = projects
+        .iter()
+        .flat_map(|p| &p.project_contexts)
+        .map(|f| PathBuf::from(&f.path))
+        .collect();
     let sizes = build_folder_sizes(home, &checkouts);
     with_db(db, |c| db::add_folder_sizes(c, &sizes))?;
     let records = with_db(db, |c| db::command_records(c, 1))?;

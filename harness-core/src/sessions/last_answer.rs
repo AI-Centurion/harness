@@ -9,5 +9,9 @@ pub fn last_answer(path: &Path) -> Option<String> {
 }
 
 fn answer_in(lines: &[Value]) -> Option<&str> {
-    lines.iter().rev().filter(|v| v["type"] == "assistant" && v["isSidechain"] != true).find_map(|v| find_last_text(&v["message"]["content"]))
+    lines
+        .iter()
+        .rev()
+        .filter(|v| v["type"] == "assistant" && v["isSidechain"] != true)
+        .find_map(|v| find_last_text(&v["message"]["content"]))
 }

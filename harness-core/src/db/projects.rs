@@ -82,7 +82,10 @@ pub fn validate_name(name: &str) -> Result<&str, String> {
 impl Project {
     /// The paths of its project contexts, in the order they were added.
     pub fn context_paths(&self) -> Vec<&str> {
-        self.project_contexts.iter().map(|f| f.path.as_str()).collect()
+        self.project_contexts
+            .iter()
+            .map(|f| f.path.as_str())
+            .collect()
     }
 }
 
@@ -97,7 +100,10 @@ pub fn list_projects(conn: &Connection, include_archived: bool) -> Result<Vec<Pr
         .query_map([include_archived], to_project)
         .map_err(err)?;
     let projects: Vec<Project> = rows.collect::<Result<_, _>>().map_err(err)?;
-    projects.into_iter().map(|p| with_sessions(conn, p)).collect()
+    projects
+        .into_iter()
+        .map(|p| with_sessions(conn, p))
+        .collect()
 }
 
 pub fn create_project(conn: &Connection, name: &str) -> Result<Project, String> {
@@ -131,9 +137,17 @@ pub fn reorder_projects(conn: &Connection, ids: &[String], below: &[String]) -> 
     let tx = conn.unchecked_transaction().map_err(err)?;
     let (under, over): (Vec<&String>, Vec<&String>) = ids.iter().partition(|id| below.contains(id));
     for (i, id) in over.into_iter().chain(under).enumerate() {
-        tx.execute("UPDATE projects SET position = ?1 WHERE id = ?2", params![i as i64, id]).map_err(err)?;
+        tx.execute(
+            "UPDATE projects SET position = ?1 WHERE id = ?2",
+            params![i as i64, id],
+        )
+        .map_err(err)?;
     }
-    set_setting(&tx, AGENT_LINE_BELOW, &serde_json::to_string(below).map_err(|e| e.to_string())?)?;
+    set_setting(
+        &tx,
+        AGENT_LINE_BELOW,
+        &serde_json::to_string(below).map_err(|e| e.to_string())?,
+    )?;
     tx.commit().map_err(err)
 }
 
@@ -149,15 +163,36 @@ pub fn unarchive_project(conn: &Connection, id: &str) -> Result<Project, String>
 pub fn delete_project(conn: &Connection, id: &str) -> Result<(), String> {
     // Unchecked because the shared connection is only ever borrowed immutably.
     let tx = conn.unchecked_transaction().map_err(err)?;
-    for table in ["project_sessions", "project_contexts", "project_files", "context_entries"] {
-        tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id]).map_err(err)?;
+    for table in [
+        "project_sessions",
+        "project_contexts",
+        "project_files",
+        "context_entries",
+        "jira_projects",
+    ] {
+        tx.execute(&format!("DELETE FROM {table} WHERE project_id = ?1"), [id])
+            .map_err(err)?;
     }
     // Queue items stay, archived as discarded, so their numbers are never given out again and their records stay whole.
     tx.execute(&format!("UPDATE queue_items SET archived_at = {NOW}, deleted = 1, agent_number = NULL WHERE project_id = ?1 AND archived_at IS NULL"), [id]).map_err(err)?;
-    for key in [instructions_key(id), state_key(id), account_key(id), automatic_key(id), production_key(id), dependabot_prs_key(id), dependabot_overrides_key(id), pr_visibility_key(id)] {
-        tx.execute("DELETE FROM settings WHERE key = ?1", [key]).map_err(err)?;
+    for key in [
+        instructions_key(id),
+        state_key(id),
+        account_key(id),
+        automatic_key(id),
+        production_key(id),
+        dependabot_prs_key(id),
+        dependabot_overrides_key(id),
+        pr_visibility_key(id),
+    ] {
+        tx.execute("DELETE FROM settings WHERE key = ?1", [key])
+            .map_err(err)?;
     }
-    if tx.execute("DELETE FROM projects WHERE id = ?1", [id]).map_err(err)? == 0 {
+    if tx
+        .execute("DELETE FROM projects WHERE id = ?1", [id])
+        .map_err(err)?
+        == 0
+    {
         return Err(format!("No project with id {id}."));
     }
     tx.commit().map_err(err)

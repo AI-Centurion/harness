@@ -10,7 +10,11 @@ pub const SOCKET: &str = "request.sock";
 
 /// The folder of this user's temporary folder that holds the socket and the saved secrets.
 pub fn dir() -> PathBuf {
-    std::env::temp_dir().join(if cfg!(debug_assertions) { "harness-secrets-dev" } else { "harness-secrets" })
+    std::env::temp_dir().join(if cfg!(debug_assertions) {
+        "harness-secrets-dev"
+    } else {
+        "harness-secrets"
+    })
 }
 
 /// The socket's path, as written and with symbolic links resolved (`/var` is one on macOS), for Claude Code's sandbox.
@@ -20,7 +24,10 @@ pub fn socket_paths() -> Vec<String> {
         paths.push(real.join(SOCKET));
     }
     paths.dedup();
-    paths.iter().map(|p| p.to_string_lossy().into_owned()).collect()
+    paths
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// `harness secret request <name> <reason>`, run by an agent; returns the exit code.
@@ -49,7 +56,12 @@ pub fn request(args: &[String]) -> i32 {
             eprintln!("Error: Harness closed the request.");
             1
         }
-        Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) => {
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
+            ) =>
+        {
             eprintln!("Error: the Harness app is not answering. Ask the user to quit Harness and open it again, then run this command again. ({e})");
             1
         }

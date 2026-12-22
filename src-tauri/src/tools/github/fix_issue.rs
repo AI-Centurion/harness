@@ -18,7 +18,12 @@ pub(in crate::tools) async fn fix_issue(app: &AppHandle, args: &Value) -> Result
     })
     .await?;
     let p = fork_project(app, &fork).await?;
-    send_text(app, "add_task", &json!({ "id": p.id, "text": issue.task_text(number) })).await?;
+    send_text(
+        app,
+        "add_task",
+        &json!({ "id": p.id, "text": issue.task_text(number) }),
+    )
+    .await?;
     Ok(format!(
         "Forked {HARNESS_REPO} as {fork} (or reused it) and brought its main up to date. Project {} (id {}) holds the \
          fork's clone; #{number} is in its queue, where it is triaged before a worker picks it up.",
@@ -28,7 +33,10 @@ pub(in crate::tools) async fn fix_issue(app: &AppHandle, args: &Value) -> Result
 
 /// The `issue` argument.
 fn issue_number(args: &Value) -> Result<u64, String> {
-    args["issue"].as_u64().filter(|n| *n > 0).ok_or("issue must be the issue's number, from the link file_issue gave.".into())
+    args["issue"]
+        .as_u64()
+        .filter(|n| *n > 0)
+        .ok_or("issue must be the issue's number, from the link file_issue gave.".into())
 }
 
 /// The project with a clone of `fork` among its project contexts; else a new PROJECT_NAME project with `fork` cloned
@@ -36,7 +44,8 @@ fn issue_number(args: &Value) -> Result<u64, String> {
 async fn fork_project(app: &AppHandle, fork: &str) -> Result<db::Project, String> {
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
     let wanted = fork.to_string();
-    let found = blocking(move || Ok(projects.into_iter().find(|p| holds_clone_of(p, &wanted)))).await?;
+    let found =
+        blocking(move || Ok(projects.into_iter().find(|p| holds_clone_of(p, &wanted)))).await?;
     if let Some(p) = found {
         return Ok(p);
     }
@@ -49,7 +58,9 @@ async fn fork_project(app: &AppHandle, fork: &str) -> Result<db::Project, String
 
 /// Whether one of `p`'s project contexts is a clone of GitHub's `repo`.
 fn holds_clone_of(p: &db::Project, repo: &str) -> bool {
-    p.project_contexts.iter().any(|f| git::origin_is(Path::new(&f.path), repo))
+    p.project_contexts
+        .iter()
+        .any(|f| git::origin_is(Path::new(&f.path), repo))
 }
 
 /// The title, link and body of a HARNESS_REPO issue.
@@ -61,18 +72,36 @@ struct Issue {
 
 impl Issue {
     fn read(home: &Path, number: u64) -> Result<Issue, String> {
-        let json = gh(home, &["issue", "view", &number.to_string(), "--repo", HARNESS_REPO, "--json", "title,url,body,state"])?;
+        let json = gh(
+            home,
+            &[
+                "issue",
+                "view",
+                &number.to_string(),
+                "--repo",
+                HARNESS_REPO,
+                "--json",
+                "title,url,body,state",
+            ],
+        )?;
         let found: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
         if found["state"] == "CLOSED" {
             return Err(format!("#{number} is closed."));
         }
         let field = |key: &str| found[key].as_str().unwrap_or_default().to_string();
-        Ok(Issue { title: field("title"), url: field("url"), body: field("body") })
+        Ok(Issue {
+            title: field("title"),
+            url: field("url"),
+            body: field("body"),
+        })
     }
 
     /// The queue task for the issue, cut to MAX_TEXT bytes.
     fn task_text(&self, number: u64) -> String {
-        let text = format!("Fix [#{number}]({}): {}\n\n{}", self.url, self.title, self.body);
+        let text = format!(
+            "Fix [#{number}]({}): {}\n\n{}",
+            self.url, self.title, self.body
+        );
         let mut end = text.len().min(MAX_TEXT);
         while !text.is_char_boundary(end) {
             end -= 1;

@@ -1,7 +1,11 @@
 use super::*;
 
 fn issue(body: &str) -> Issue {
-    Issue { title: "Sidebar overflows".into(), url: format!("https://github.com/{HARNESS_REPO}/issues/7"), body: body.into() }
+    Issue {
+        title: "Sidebar overflows".into(),
+        url: format!("https://github.com/{HARNESS_REPO}/issues/7"),
+        body: body.into(),
+    }
 }
 
 #[test]

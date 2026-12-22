@@ -10,20 +10,20 @@ use std::process::{Command, Output, Stdio};
 
 use crate::accounts::Login;
 
-mod typing;
-mod screen;
-mod trust;
 mod panes;
-mod rules;
-mod start;
 mod prefix;
-pub use typing::*;
-pub use screen::*;
-pub use trust::*;
+mod rules;
+mod screen;
+mod start;
+mod trust;
+mod typing;
 pub use panes::*;
-pub use rules::*;
-pub use start::*;
 pub use prefix::*;
+pub use rules::*;
+pub use screen::*;
+pub use start::*;
+pub use trust::*;
+pub use typing::*;
 
 /// In tests, answers every tmux call in place of a tmux server: `tmux_stdin` passes its commands as a third argument
 /// after `source-file -`.
@@ -65,7 +65,11 @@ fn tmux(args: &[&str]) -> Result<Output, String> {
 /// Runs tmux commands written to its stdin (`source-file -`), for a value that must not be on a command line.
 fn tmux_stdin(commands: &str) -> Result<(), String> {
     if let Some(out) = fake_tmux(&["source-file", "-", commands]) {
-        return out.ok().filter(|o| o.status.success()).map(|_| ()).ok_or_else(|| "tmux refused the command.".into());
+        return out
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|_| ())
+            .ok_or_else(|| "tmux refused the command.".into());
     }
     let mut child = Command::new("tmux")
         .args(["source-file", "-"])
@@ -76,7 +80,10 @@ fn tmux_stdin(commands: &str) -> Result<(), String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let written = child.stdin.take().map(|mut s| s.write_all(commands.as_bytes()));
+    let written = child
+        .stdin
+        .take()
+        .map(|mut s| s.write_all(commands.as_bytes()));
     match (written, child.wait()) {
         (Some(Ok(())), Ok(status)) if status.success() => Ok(()),
         _ => Err("tmux refused the command.".into()),
@@ -89,7 +96,12 @@ fn tmux_ok(args: &[&str]) -> Result<(), String> {
         return Ok(());
     }
     let err = String::from_utf8_lossy(&out.stderr);
-    Err(err.lines().next().unwrap_or("tmux refused the command.").trim().to_string())
+    Err(err
+        .lines()
+        .next()
+        .unwrap_or("tmux refused the command.")
+        .trim()
+        .to_string())
 }
 
 #[cfg(test)]

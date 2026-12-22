@@ -82,14 +82,32 @@ fn thread_row(r: &Row) -> rusqlite::Result<SlackThread> {
 }
 
 fn with_projects(conn: &Connection, mut t: SlackThread) -> Result<SlackThread, String> {
-    let mut stmt = conn.prepare("SELECT project FROM slack_thread_projects WHERE thread_id = ?1 ORDER BY rowid").map_err(err)?;
-    t.projects = stmt.query_map([t.id], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    let mut stmt = conn
+        .prepare("SELECT project FROM slack_thread_projects WHERE thread_id = ?1 ORDER BY rowid")
+        .map_err(err)?;
+    t.projects = stmt
+        .query_map([t.id], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
     Ok(t)
 }
 
-fn threads_where(conn: &Connection, filter: &str, args: impl rusqlite::Params) -> Result<Vec<SlackThread>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM slack_threads WHERE {filter} ORDER BY id")).map_err(err)?;
-    let rows: Vec<SlackThread> = stmt.query_map(args, thread_row).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+fn threads_where(
+    conn: &Connection,
+    filter: &str,
+    args: impl rusqlite::Params,
+) -> Result<Vec<SlackThread>, String> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {COLUMNS} FROM slack_threads WHERE {filter} ORDER BY id"
+        ))
+        .map_err(err)?;
+    let rows: Vec<SlackThread> = stmt
+        .query_map(args, thread_row)
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
     rows.into_iter().map(|t| with_projects(conn, t)).collect()
 }
 
@@ -104,12 +122,23 @@ pub fn untriaged_slack_threads(conn: &Connection) -> Result<Vec<SlackThread>, St
 }
 
 pub fn slack_thread(conn: &Connection, id: i64) -> Result<SlackThread, String> {
-    threads_where(conn, "id = ?1", [id])?.pop().ok_or_else(|| "That Slack thread is gone.".into())
+    threads_where(conn, "id = ?1", [id])?
+        .pop()
+        .ok_or_else(|| "That Slack thread is gone.".into())
 }
 
 /// The thread of `channel` that starts at `thread_ts`, ended or not.
-pub fn find_slack_thread(conn: &Connection, channel: &str, thread_ts: &str) -> Result<Option<SlackThread>, String> {
-    Ok(threads_where(conn, "channel = ?1 AND thread_ts = ?2", params![channel, thread_ts])?.pop())
+pub fn find_slack_thread(
+    conn: &Connection,
+    channel: &str,
+    thread_ts: &str,
+) -> Result<Option<SlackThread>, String> {
+    Ok(threads_where(
+        conn,
+        "channel = ?1 AND thread_ts = ?2",
+        params![channel, thread_ts],
+    )?
+    .pop())
 }
 
 /// The thread the user brought Claude in as conversation `item`, ended or not.
@@ -118,15 +147,34 @@ pub fn slack_thread_of_agent(conn: &Connection, item: i64) -> Result<Option<Slac
 }
 
 /// The open thread of `channel` whose replies go to the channel, which follows every new message there.
-pub fn channel_slack_thread(conn: &Connection, channel: &str) -> Result<Option<SlackThread>, String> {
-    Ok(threads_where(conn, "channel = ?1 AND ended_at IS NULL AND reply_to = ?2", params![channel, REPLY_CHANNEL])?.pop())
+pub fn channel_slack_thread(
+    conn: &Connection,
+    channel: &str,
+) -> Result<Option<SlackThread>, String> {
+    Ok(threads_where(
+        conn,
+        "channel = ?1 AND ended_at IS NULL AND reply_to = ?2",
+        params![channel, REPLY_CHANNEL],
+    )?
+    .pop())
 }
 
 /// The tab of direct or group message `channel`, which holds the whole conversation: the oldest open one, else the
 /// oldest ended one.
-pub fn direct_slack_thread(conn: &Connection, channel: &str) -> Result<Option<SlackThread>, String> {
-    let open = threads_where(conn, "channel = ?1 AND direct = 1 AND ended_at IS NULL", [channel])?;
-    Ok(open.into_iter().next().or(threads_where(conn, "channel = ?1 AND direct = 1", [channel])?.into_iter().next()))
+pub fn direct_slack_thread(
+    conn: &Connection,
+    channel: &str,
+) -> Result<Option<SlackThread>, String> {
+    let open = threads_where(
+        conn,
+        "channel = ?1 AND direct = 1 AND ended_at IS NULL",
+        [channel],
+    )?;
+    Ok(open.into_iter().next().or(
+        threads_where(conn, "channel = ?1 AND direct = 1", [channel])?
+            .into_iter()
+            .next(),
+    ))
 }
 
 /// Adds a thread, its replies going where `fixed_reply_to` says, else into the thread until the triager says
@@ -145,20 +193,38 @@ pub fn add_slack_thread(conn: &Connection, t: &NewSlackThread) -> Result<i64, St
 
 /// Opens an ended thread again.
 pub fn reopen_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("UPDATE slack_threads SET ended_at = NULL WHERE id = ?1", [id]).map(|_| ()).map_err(err)
+    conn.execute(
+        "UPDATE slack_threads SET ended_at = NULL WHERE id = ?1",
+        [id],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
 
 pub fn end_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute(&format!("UPDATE slack_threads SET ended_at = {NOW}, unread = 0 WHERE id = ?1"), [id]).map(|_| ()).map_err(err)
+    conn.execute(
+        &format!("UPDATE slack_threads SET ended_at = {NOW}, unread = 0 WHERE id = ?1"),
+        [id],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
 
 pub fn read_slack_thread(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("UPDATE slack_threads SET unread = 0 WHERE id = ?1", [id]).map(|_| ()).map_err(err)
+    conn.execute("UPDATE slack_threads SET unread = 0 WHERE id = ?1", [id])
+        .map(|_| ())
+        .map_err(err)
 }
 
 /// Saves the triager's answer: the thread's projects, in order, where replies go, and whether it found them from the
 /// mention alone.
-pub fn set_slack_triage(conn: &Connection, id: i64, projects: &[String], reply_to: &str, mention_only: bool) -> Result<(), String> {
+pub fn set_slack_triage(
+    conn: &Connection,
+    id: i64,
+    projects: &[String],
+    reply_to: &str,
+    mention_only: bool,
+) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err)?;
     replace_projects(&tx, id, projects)?;
     tx.execute("UPDATE slack_threads SET triaged = 1, triage_error = NULL, reply_to = ?2, mention_only = ?3 WHERE id = ?1", params![id, reply_to, mention_only]).map_err(err)?;
@@ -173,24 +239,52 @@ pub fn set_slack_projects(conn: &Connection, id: i64, projects: &[String]) -> Re
 }
 
 fn replace_projects(conn: &Connection, id: i64, projects: &[String]) -> Result<(), String> {
-    conn.execute("DELETE FROM slack_thread_projects WHERE thread_id = ?1", [id]).map_err(err)?;
+    conn.execute(
+        "DELETE FROM slack_thread_projects WHERE thread_id = ?1",
+        [id],
+    )
+    .map_err(err)?;
     for p in projects {
-        conn.execute("INSERT OR IGNORE INTO slack_thread_projects (thread_id, project) VALUES (?1, ?2)", params![id, p]).map_err(err)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO slack_thread_projects (thread_id, project) VALUES (?1, ?2)",
+            params![id, p],
+        )
+        .map_err(err)?;
     }
     Ok(())
 }
 
 /// Notes that the triager failed; the thread keeps no projects and replies go where they went.
 pub fn set_slack_triage_error(conn: &Connection, id: i64, error: &str) -> Result<(), String> {
-    conn.execute("UPDATE slack_threads SET triaged = 1, triage_error = ?2 WHERE id = ?1", params![id, error]).map(|_| ()).map_err(err)
+    conn.execute(
+        "UPDATE slack_threads SET triaged = 1, triage_error = ?2 WHERE id = ?1",
+        params![id, error],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
 
 /// Records the conversation the user brought Claude in as, which has been given every message up to `seen_ts`.
-pub fn set_slack_agent(conn: &Connection, id: i64, item: i64, seen_ts: Option<&str>) -> Result<(), String> {
-    conn.execute("UPDATE slack_threads SET agent_item = ?2, seen_ts = ?3 WHERE id = ?1", params![id, item, seen_ts]).map(|_| ()).map_err(err)
+pub fn set_slack_agent(
+    conn: &Connection,
+    id: i64,
+    item: i64,
+    seen_ts: Option<&str>,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE slack_threads SET agent_item = ?2, seen_ts = ?3 WHERE id = ?1",
+        params![id, item, seen_ts],
+    )
+    .map(|_| ())
+    .map_err(err)
 }
 
 /// Moves the unseen line under the message at `ts`, which Claude has now been given.
 pub fn set_slack_seen(conn: &Connection, id: i64, ts: &str) -> Result<(), String> {
-    conn.execute("UPDATE slack_threads SET seen_ts = ?2 WHERE id = ?1", params![id, ts]).map(|_| ()).map_err(err)
+    conn.execute(
+        "UPDATE slack_threads SET seen_ts = ?2 WHERE id = ?1",
+        params![id, ts],
+    )
+    .map(|_| ())
+    .map_err(err)
 }

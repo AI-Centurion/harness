@@ -22,7 +22,10 @@ pub(crate) struct ReleaseHistory {
 }
 
 #[tauri::command]
-pub(crate) async fn release_history(app: AppHandle, db: State<'_, Db>) -> Result<ReleaseHistory, String> {
+pub(crate) async fn release_history(
+    app: AppHandle,
+    db: State<'_, Db>,
+) -> Result<ReleaseHistory, String> {
     // Opening the dialog marks the running version seen, so the next open lists only what came after.
     let seen = with_db(&db, |c| {
         let seen = match update::seen_version(c)? {
@@ -33,14 +36,18 @@ pub(crate) async fn release_history(app: AppHandle, db: State<'_, Db>) -> Result
         update::mark_seen(c, &app.package_info().version.to_string())?;
         Ok(seen)
     })?;
-    let notes = tauri::async_runtime::spawn_blocking(update::history).await.map_err(|e| e.to_string())??;
+    let notes = tauri::async_runtime::spawn_blocking(update::history)
+        .await
+        .map_err(|e| e.to_string())??;
     Ok(ReleaseHistory { seen, notes })
 }
 
 /// Downloads and installs the version the upgrade button names, then restarts; off the main thread while it downloads.
 #[tauri::command]
 pub(crate) async fn restart_to_update(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || update::install(&app)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || update::install(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Quits and opens Harness again, from the About dialog; tmux sessions and the agents in them keep running, as on an update.

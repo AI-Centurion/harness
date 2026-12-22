@@ -8,13 +8,20 @@ const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash"];
 
 /// Before a command: leaves its start in `folder`, from the hook's input `data`.
 pub fn record_command_start(folder: &Path, data: &Value, now_ms: i64) {
-    let (Some(id), Some(command)) = (data["tool_use_id"].as_str(), data["tool_input"]["command"].as_str()) else { return };
+    let (Some(id), Some(command)) = (
+        data["tool_use_id"].as_str(),
+        data["tool_input"]["command"].as_str(),
+    ) else {
+        return;
+    };
     let start = StartedCommand {
         command: command.to_string(),
         folder: data["cwd"].as_str().unwrap_or_default().to_string(),
         session: data["session_id"].as_str().map(str::to_string),
         started_ms: now_ms,
-        root: RootProcess::ChildOf { parent: agent_process() },
+        root: RootProcess::ChildOf {
+            parent: agent_process(),
+        },
         waited_seconds: None,
     };
     write_start(folder, id, &start);
@@ -22,7 +29,9 @@ pub fn record_command_start(folder: &Path, data: &Value, now_ms: i64) {
 
 /// After a command passed, failed or moved to the background: leaves its end in `folder`.
 pub fn record_command_end(folder: &Path, data: &Value, now_ms: i64) {
-    let Some(id) = data["tool_use_id"].as_str() else { return };
+    let Some(id) = data["tool_use_id"].as_str() else {
+        return;
+    };
     let interrupted = data["is_interrupt"] == true;
     let end = EndedCommand {
         ended_ms: now_ms,

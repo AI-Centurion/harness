@@ -42,12 +42,24 @@ struct Peer {
 type Sockets = [(UdpSocket, SocketAddr)];
 
 pub(super) async fn run(rtc: Rtc, sockets: Vec<(UdpSocket, SocketAddr)>, ends: Ends) {
-    let Ends { to_session, mut from_session, open } = ends;
-    let mut peer = Peer { rtc, channel: None, pending: VecDeque::new(), open: Some(open), to_session };
+    let Ends {
+        to_session,
+        mut from_session,
+        open,
+    } = ends;
+    let mut peer = Peer {
+        rtc,
+        channel: None,
+        pending: VecDeque::new(),
+        open: Some(open),
+        to_session,
+    };
     let give_up = Instant::now() + CONNECT_WITHIN;
     let mut buf = vec![0u8; 2048];
     loop {
-        let Some(wake) = peer.drain(&sockets).await else { return };
+        let Some(wake) = peer.drain(&sockets).await else {
+            return;
+        };
         if peer.channel.is_none() && Instant::now() >= give_up {
             return;
         }
@@ -94,7 +106,8 @@ impl Peer {
             match self.rtc.poll_output().ok()? {
                 Output::Timeout(at) => return Some(at),
                 Output::Transmit(t) => {
-                    if let Some((socket, _)) = sockets.iter().find(|(_, local)| *local == t.source) {
+                    if let Some((socket, _)) = sockets.iter().find(|(_, local)| *local == t.source)
+                    {
                         let _ = socket.send_to(&t.contents, t.destination).await;
                     }
                 }
@@ -107,13 +120,16 @@ impl Peer {
         match event {
             Event::ChannelOpen(id, _) => {
                 self.channel = Some(id);
-                self.rtc.channel(id)?.set_buffered_amount_low_threshold(LOW_WATER);
+                self.rtc
+                    .channel(id)?
+                    .set_buffered_amount_low_threshold(LOW_WATER);
                 let _ = self.open.take()?.send(());
                 self.flush().then_some(())
             }
             Event::ChannelData(data) => self.to_session.send(data.data).ok(),
             Event::ChannelBufferedAmountLow(_) => self.flush().then_some(()),
-            Event::ChannelClose(_) | Event::IceConnectionStateChange(IceConnectionState::Disconnected) => None,
+            Event::ChannelClose(_)
+            | Event::IceConnectionStateChange(IceConnectionState::Disconnected) => None,
             _ => Some(()),
         }
     }
@@ -121,7 +137,9 @@ impl Peer {
     /// Writes as much of `pending` as the channel takes. False when the channel failed.
     fn flush(&mut self) -> bool {
         let Some(id) = self.channel else { return true };
-        let Some(mut channel) = self.rtc.channel(id) else { return false };
+        let Some(mut channel) = self.rtc.channel(id) else {
+            return false;
+        };
         while let Some(frame) = self.pending.front() {
             match channel.write(true, frame) {
                 Ok(true) => drop(self.pending.pop_front()),

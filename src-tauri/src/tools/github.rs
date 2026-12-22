@@ -6,15 +6,22 @@ use super::*;
 mod fix_issue;
 mod fork;
 mod issue_images;
+pub(super) use fix_issue::*;
 use fork::*;
 use issue_images::*;
-pub(super) use fix_issue::*;
 
 /// Clones the `repository` argument into project `p`'s folder and gives back where it went.
-pub(super) async fn clone_github_repo(app: &AppHandle, p: &db::Project, args: &Value) -> Result<String, String> {
+pub(super) async fn clone_github_repo(
+    app: &AppHandle,
+    p: &db::Project,
+    args: &Value,
+) -> Result<String, String> {
     let repo = github_repo(args)?;
     let cloned = command(app, "clone_repo", json!({ "id": p.id, "repo": repo })).await?;
-    Ok(cloned.as_str().ok_or("The clone gave no folder.")?.to_string())
+    Ok(cloned
+        .as_str()
+        .ok_or("The clone gave no folder.")?
+        .to_string())
 }
 
 pub(super) async fn create_repository(app: &AppHandle, args: &Value) -> Result<String, String> {
@@ -49,11 +56,43 @@ pub(super) async fn file_issue(app: &AppHandle, args: &Value) -> Result<String, 
     let images = image_paths(app, args)?;
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
     let url = blocking(move || {
-        let body = if images.is_empty() { format!("--body={body}") } else { format!("--body={body}\n\n{}", publish(&images)?) };
+        let body = if images.is_empty() {
+            format!("--body={body}")
+        } else {
+            format!("--body={body}\n\n{}", publish(&images)?)
+        };
         for label in [TRIAGE_LABEL, kind] {
-            label_ready(label, gh(&home, &["label", "create", label, "--repo", HARNESS_REPO, "--description", "Filed from Harness."]))?;
+            label_ready(
+                label,
+                gh(
+                    &home,
+                    &[
+                        "label",
+                        "create",
+                        label,
+                        "--repo",
+                        HARNESS_REPO,
+                        "--description",
+                        "Filed from Harness.",
+                    ],
+                ),
+            )?;
         }
-        gh(&home, &["issue", "create", "--repo", HARNESS_REPO, "--label", TRIAGE_LABEL, "--label", kind, &title, &body])
+        gh(
+            &home,
+            &[
+                "issue",
+                "create",
+                "--repo",
+                HARNESS_REPO,
+                "--label",
+                TRIAGE_LABEL,
+                "--label",
+                kind,
+                &title,
+                &body,
+            ],
+        )
     })
     .await?;
     Ok(format!("Filed {}", url.trim()))
@@ -62,21 +101,40 @@ pub(super) async fn file_issue(app: &AppHandle, args: &Value) -> Result<String, 
 /// The label of the `kind` argument, one of KINDS.
 pub(super) fn kind_label(args: &Value) -> Result<&'static str, String> {
     let kind = args["kind"].as_str();
-    KINDS.iter().find(|k| Some(k.0) == kind).map(|k| k.1).ok_or_else(|| "kind must be bug or feature.".to_string())
+    KINDS
+        .iter()
+        .find(|k| Some(k.0) == kind)
+        .map(|k| k.1)
+        .ok_or_else(|| "kind must be bug or feature.".to_string())
 }
 
 /// Whether `gh label create`, run without `--force` so an existing label keeps its colour, left `label` in place:
 /// made, or there already.
 pub(super) fn label_ready(label: &str, made: Result<String, String>) -> Result<(), String> {
     match made {
-        Err(e) if !e.contains("already exists") => Err(format!("Could not make the {label} label: {e}")),
+        Err(e) if !e.contains("already exists") => {
+            Err(format!("Could not make the {label} label: {e}"))
+        }
         _ => Ok(()),
     }
 }
 
-pub(super) async fn add_to_project(app: &AppHandle, p: &db::Project, path: &str) -> Result<String, String> {
-    let added = command(app, "add_project_context", json!({ "id": p.id, "path": path })).await?;
-    Ok(if added.as_bool() == Some(true) { format!("Added {path}.") } else { format!("{path} was already in the project.") })
+pub(super) async fn add_to_project(
+    app: &AppHandle,
+    p: &db::Project,
+    path: &str,
+) -> Result<String, String> {
+    let added = command(
+        app,
+        "add_project_context",
+        json!({ "id": p.id, "path": path }),
+    )
+    .await?;
+    Ok(if added.as_bool() == Some(true) {
+        format!("Added {path}.")
+    } else {
+        format!("{path} was already in the project.")
+    })
 }
 
 /// Runs `gh` in `cwd` with the arguments as given, never through a shell and never waiting for input.
@@ -90,12 +148,20 @@ pub(super) fn gh(cwd: &Path, args: &[&str]) -> Result<String, String> {
         .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
         .output()
         .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => "`gh` is not installed or not on the app's PATH.".to_string(),
+            std::io::ErrorKind::NotFound => {
+                "`gh` is not installed or not on the app's PATH.".to_string()
+            }
             _ => e.to_string(),
         })?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
     let err = String::from_utf8_lossy(&out.stderr);
-    Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("gh failed.").trim().to_string())
+    Err(err
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("gh failed.")
+        .trim()
+        .to_string())
 }

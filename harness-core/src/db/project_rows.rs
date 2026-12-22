@@ -21,34 +21,75 @@ pub(super) fn update(
 /// Fills in what `to_project` leaves empty: the project's linked rows, its settings, and how many items its queue holds.
 pub(super) fn with_sessions(conn: &Connection, mut project: Project) -> Result<Project, String> {
     let id = project.id.clone();
-    project.session_ids = read_project_rows(conn, "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
-    project.project_contexts = read_project_rows(conn, "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid", &id, to_folder)?;
-    project.files = read_project_rows(conn, "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid", &id, |r| r.get(0))?;
+    project.session_ids = read_project_rows(
+        conn,
+        "SELECT session_id FROM project_sessions WHERE project_id = ?1 ORDER BY rowid",
+        &id,
+        |r| r.get(0),
+    )?;
+    project.project_contexts = read_project_rows(
+        conn,
+        "SELECT path, tmux_session FROM project_contexts WHERE project_id = ?1 ORDER BY rowid",
+        &id,
+        to_folder,
+    )?;
+    project.files = read_project_rows(
+        conn,
+        "SELECT path FROM project_files WHERE project_id = ?1 ORDER BY rowid",
+        &id,
+        |r| r.get(0),
+    )?;
     read_project_settings(conn, &mut project)?;
     project.queue = count_queue(conn, &id)?;
     Ok(project)
 }
 
 /// The rows `sql` selects for project `id` (bound as `?1`), each read by `map`.
-pub(super) fn read_project_rows<T>(conn: &Connection, sql: &str, id: &str, map: impl FnMut(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>, String> {
-    let rows = conn.prepare(sql).map_err(err)?.query_map([id], map).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+pub(super) fn read_project_rows<T>(
+    conn: &Connection,
+    sql: &str,
+    id: &str,
+    map: impl FnMut(&Row) -> rusqlite::Result<T>,
+) -> Result<Vec<T>, String> {
+    let rows = conn
+        .prepare(sql)
+        .map_err(err)?
+        .query_map([id], map)
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
     Ok(rows)
 }
 
 pub(super) fn to_folder(r: &Row) -> rusqlite::Result<Folder> {
-    Ok(Folder { path: r.get(0)?, tmux_session: r.get(1)? })
+    Ok(Folder {
+        path: r.get(0)?,
+        tmux_session: r.get(1)?,
+    })
 }
 
 /// The project's account, Automatic, production, Dependabot and pull request visibility settings.
-pub(super) fn read_project_settings(conn: &Connection, project: &mut Project) -> Result<(), String> {
+pub(super) fn read_project_settings(
+    conn: &Connection,
+    project: &mut Project,
+) -> Result<(), String> {
     let id = &project.id;
     project.account = get_setting(conn, &account_key(id))?.filter(|a| !a.is_empty());
-    project.account_kind = project.account.as_deref().map_or(Ok(crate::accounts::Kind::Claude), |a| crate::accounts::kind(conn, a))?;
+    project.account_kind = project
+        .account
+        .as_deref()
+        .map_or(Ok(crate::accounts::Kind::Claude), |a| {
+            crate::accounts::kind(conn, a)
+        })?;
     project.automatic = is_automatic(conn, id)?;
     project.production = get_setting(conn, &production_key(id))?.as_deref() == Some("1");
     project.dependabot_prs = get_setting(conn, &dependabot_prs_key(id))?.as_deref() != Some("0");
-    project.dependabot_overrides = get_setting(conn, &dependabot_overrides_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
-    project.pr_visibility = get_setting(conn, &pr_visibility_key(id))?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    project.dependabot_overrides = get_setting(conn, &dependabot_overrides_key(id))?
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default();
+    project.pr_visibility = get_setting(conn, &pr_visibility_key(id))?
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default();
     Ok(())
 }
 
@@ -63,7 +104,9 @@ pub(super) fn is_automatic(conn: &Connection, id: &str) -> Result<bool, String> 
 /// How many items the project's queue holds, without its conversations.
 pub(super) fn count_queue(conn: &Connection, id: &str) -> Result<usize, String> {
     let sql = "SELECT COUNT(*) FROM queue_items WHERE project_id = ?1 AND state <> 'talking' AND archived_at IS NULL";
-    conn.query_row(sql, [id], |r| r.get::<_, i64>(0)).map(|n| n as usize).map_err(err)
+    conn.query_row(sql, [id], |r| r.get::<_, i64>(0))
+        .map(|n| n as usize)
+        .map_err(err)
 }
 
 pub(super) fn to_project(row: &Row) -> rusqlite::Result<Project> {

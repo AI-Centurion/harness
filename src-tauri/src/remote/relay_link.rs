@@ -59,7 +59,14 @@ pub fn watch(app: AppHandle) {
             };
             let status = raw_status(&app).connecting(Instant::now());
             let wait = status.wait(backoff.next(), Instant::now());
-            set_status(&app, LinkStatus { error: Some(error), retry_in: Some(wait.as_secs()), ..status });
+            set_status(
+                &app,
+                LinkStatus {
+                    error: Some(error),
+                    retry_in: Some(wait.as_secs()),
+                    ..status
+                },
+            );
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = until_off(&app, &mut changed) => {}
@@ -70,7 +77,8 @@ pub fn watch(app: AppHandle) {
 }
 
 fn linked(app: &AppHandle) -> bool {
-    relay_origin(app).is_some() && with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked())
+    relay_origin(app).is_some()
+        && with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked())
 }
 
 async fn wait_for(changed: &mut watch::Receiver<()>) {
@@ -117,15 +125,27 @@ async fn link(app: &AppHandle, backoff: &mut Backoff) -> Result<(), String> {
     let origin = relay_origin(app).ok_or("No relay is set up.")?;
     let url = format!("{}/r/{}/mac", ws_origin(&origin), keys.room);
     let open = async {
-        let (socket, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| e.to_string())?;
+        let (socket, _) = tokio_tungstenite::connect_async(url)
+            .await
+            .map_err(|e| e.to_string())?;
         let (mut sink, mut stream) = socket.split();
         claim(&keys, &mut sink, &mut stream).await?;
         Ok::<_, String>((sink, stream))
     };
-    let (mut sink, mut stream) = tokio::time::timeout(ANSWER_WAIT, open).await.map_err(|_| "it did not answer")??;
-    set_status(app, LinkStatus { state: LinkState::Connected, ..Default::default() });
+    let (mut sink, mut stream) = tokio::time::timeout(ANSWER_WAIT, open)
+        .await
+        .map_err(|_| "it did not answer")??;
+    set_status(
+        app,
+        LinkStatus {
+            state: LinkState::Connected,
+            ..Default::default()
+        },
+    );
     *backoff = Backoff::default();
-    sink.send(Message::Text(ASK_USAGE.into())).await.map_err(|e| e.to_string())?;
+    sink.send(Message::Text(ASK_USAGE.into()))
+        .await
+        .map_err(|e| e.to_string())?;
 
     let (out, mut outbox) = mpsc::channel::<Out>(256);
     let mut devices: Devices = HashMap::new();
@@ -161,7 +181,9 @@ where
     let challenge = challenge.as_str().ok_or("The relay sent no challenge.")?;
     let signature = keys.sign(&format!("harness-relay-claim:{}:{challenge}", keys.room))?;
     let claim = serde_json::json!({ "signature": signature }).to_string();
-    sink.send(Message::Text(claim.into())).await.map_err(|e| e.to_string())?;
+    sink.send(Message::Text(claim.into()))
+        .await
+        .map_err(|e| e.to_string())?;
     expect(stream, "claimed").await.map(drop)
 }
 
@@ -169,13 +191,23 @@ where
 /// `{"usage"}` is its usage report.
 fn relay_said(app: &AppHandle, text: &str, devices: &mut Devices, out: &mpsc::Sender<Out>) {
     let mut msg: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
-    if let Some(Ok(report)) = msg.get_mut("usage").map(|u| serde_json::from_value(u.take())) {
+    if let Some(Ok(report)) = msg
+        .get_mut("usage")
+        .map(|u| serde_json::from_value(u.take()))
+    {
         return save_report(app, report);
     }
     if let Some(id) = msg["open"].as_str().and_then(device_id) {
         let (tx, inbound) = mpsc::unbounded_channel();
         devices.insert(id, tx);
-        tauri::async_runtime::spawn(session::run(app.clone(), Device { id, inbound, link: out.clone() }));
+        tauri::async_runtime::spawn(session::run(
+            app.clone(),
+            Device {
+                id,
+                inbound,
+                link: out.clone(),
+            },
+        ));
     } else if let Some(id) = msg["closed"].as_str().and_then(device_id) {
         devices.remove(&id);
     }
@@ -189,12 +221,18 @@ fn outgoing(sent: Out, devices: &mut Devices) -> Message {
             devices.remove(&id);
             Message::Text(serde_json::json!({ "close": hex(&id) }).to_string().into())
         }
-        Out::Phone(id, key) => Message::Text(serde_json::json!({ "phone": hex(&id), "key": key }).to_string().into()),
+        Out::Phone(id, key) => Message::Text(
+            serde_json::json!({ "phone": hex(&id), "key": key })
+                .to_string()
+                .into(),
+        ),
     }
 }
 
 fn close_reason(frame: Option<CloseFrame>) -> String {
-    frame.map(|f| f.reason.to_string()).unwrap_or_else(|| RELAY_CLOSED.into())
+    frame
+        .map(|f| f.reason.to_string())
+        .unwrap_or_else(|| RELAY_CLOSED.into())
 }
 
 /// Waits for the relay's text message with `field`, and gives its value.
@@ -203,7 +241,12 @@ where
     S: futures_util::Stream<Item = Result<Message, WsError>> + Unpin,
 {
     loop {
-        match stream.next().await.ok_or(RELAY_CLOSED)?.map_err(|e| e.to_string())? {
+        match stream
+            .next()
+            .await
+            .ok_or(RELAY_CLOSED)?
+            .map_err(|e| e.to_string())?
+        {
             Message::Text(text) => {
                 let mut msg: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
                 if let Some(value) = msg.get_mut(field) {
@@ -217,7 +260,10 @@ where
 }
 
 pub(super) fn device_id(text: &str) -> Option<DeviceId> {
-    let bytes: Vec<u8> = (0..text.len()).step_by(2).map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok()).collect::<Option<_>>()?;
+    let bytes: Vec<u8> = (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok())
+        .collect::<Option<_>>()?;
     bytes.try_into().ok()
 }
 

@@ -37,7 +37,12 @@ impl Def<'_> {
         let mut first = self.span;
         while let Some(prev) = first.prev_sibling() {
             let adjoining = prev.end_position().row + 1 >= first.start_position().row;
-            if !adjoining || !matches!(prev.kind(), "line_comment" | "block_comment" | "comment" | "attribute_item") {
+            if !adjoining
+                || !matches!(
+                    prev.kind(),
+                    "line_comment" | "block_comment" | "comment" | "attribute_item"
+                )
+            {
                 break;
             }
             first = prev;
@@ -77,7 +82,9 @@ fn keyword(kind: &str) -> Option<&'static str> {
         "const_item" => "const",
         "static_item" => "static",
         "macro_definition" => "macro_rules!",
-        "function_declaration" | "generator_function_declaration" | "function_signature" => "function",
+        "function_declaration" | "generator_function_declaration" | "function_signature" => {
+            "function"
+        }
         "class_declaration" | "abstract_class_declaration" => "class",
         "interface_declaration" => "interface",
         "internal_module" => "namespace",
@@ -97,28 +104,45 @@ pub fn definition(node: Node) -> Option<Def> {
         return None;
     }
     let name = node.child_by_field_name(if keyword == "impl" { "type" } else { "name" })?;
-    Some(Def { keyword, name, span: exported(node) })
+    Some(Def {
+        keyword,
+        name,
+        span: exported(node),
+    })
 }
 
 /// A `const`, `let` or `var` that defines something: one at the top of the file, or one whose value is a function,
 /// such as a component or a handler inside one.
 fn variable(node: Node) -> Option<Def> {
     let declaration = node.parent()?;
-    let top = declaration.parent().is_some_and(|p| matches!(p.kind(), "program" | "export_statement"));
+    let top = declaration
+        .parent()
+        .is_some_and(|p| matches!(p.kind(), "program" | "export_statement"));
     let value = node.child_by_field_name("value").map(|v| v.kind());
-    let function = matches!(value, Some("arrow_function" | "function_expression" | "function"));
-    let name = node.child_by_field_name("name").filter(|n| n.kind() == "identifier")?;
+    let function = matches!(
+        value,
+        Some("arrow_function" | "function_expression" | "function")
+    );
+    let name = node
+        .child_by_field_name("name")
+        .filter(|n| n.kind() == "identifier")?;
     let keyword = match declaration.child(0).map(|c| c.kind()) {
         Some("let") => "let",
         Some("var") => "var",
         _ => "const",
     };
-    (top || function).then(|| Def { keyword, name, span: exported(declaration) })
+    (top || function).then(|| Def {
+        keyword,
+        name,
+        span: exported(declaration),
+    })
 }
 
 /// `node`, or the `export` statement around it.
 fn exported(node: Node) -> Node {
-    node.parent().filter(|p| p.kind() == "export_statement").unwrap_or(node)
+    node.parent()
+        .filter(|p| p.kind() == "export_statement")
+        .unwrap_or(node)
 }
 
 /// Every definition in `source` in the order they start, each with how many definitions it sits in.
@@ -141,5 +165,7 @@ fn collect<'t>(node: Node<'t>, depth: usize, found: &mut Vec<(usize, Def<'t>)>) 
 
 /// The innermost definition `node` sits in, not counting one it names.
 pub fn enclosing(node: Node) -> Option<Def> {
-    std::iter::successors(node.parent(), |n| n.parent()).filter_map(definition).find(|d| d.name.id() != node.id())
+    std::iter::successors(node.parent(), |n| n.parent())
+        .filter_map(definition)
+        .find(|d| d.name.id() != node.id())
 }

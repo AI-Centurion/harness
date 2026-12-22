@@ -13,7 +13,11 @@ pub fn new_session() -> String {
 /// Records that `role` started a run titled `title` as `session`; None when it could not be recorded, which leaves
 /// the run itself alone.
 pub fn begin(app: &AppHandle, role: &str, title: &str, session: &str) -> Option<i64> {
-    with_db(&app.state::<Db>(), |c| db::start_system_run(c, role, title, session)).map_err(|e| eprintln!("system run: {e}")).ok()
+    with_db(&app.state::<Db>(), |c| {
+        db::start_system_run(c, role, title, session)
+    })
+    .map_err(|e| eprintln!("system run: {e}"))
+    .ok()
 }
 
 /// Records that run `run` ended, failed with `error` if it did.
@@ -25,7 +29,12 @@ pub fn end(app: &AppHandle, run: Option<i64>, error: Option<&str>) {
 }
 
 /// Runs `run` as a recorded run of `role` titled `title`, giving it a new session id.
-pub fn recorded<T>(app: &AppHandle, role: &str, title: &str, run: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
+pub fn recorded<T>(
+    app: &AppHandle,
+    role: &str,
+    title: &str,
+    run: impl FnOnce(&str) -> Result<T, String>,
+) -> Result<T, String> {
     let session = new_session();
     let id = begin(app, role, title, &session);
     let result = run(&session);

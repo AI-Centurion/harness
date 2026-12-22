@@ -6,7 +6,11 @@ use crate::dictation::{self, Event};
 
 /// Starts dictation session `id` in `language`; `events` gets what is heard, until the session ends.
 #[tauri::command(async)]
-pub(crate) fn dictation_start(id: u64, language: String, events: Channel<Event>) -> Result<(), String> {
+pub(crate) fn dictation_start(
+    id: u64,
+    language: String,
+    events: Channel<Event>,
+) -> Result<(), String> {
     dictation::start(id, &language, move |event| {
         let _ = events.send(event);
     })

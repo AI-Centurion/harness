@@ -40,15 +40,29 @@ fn sweep_keeps_a_worktree_in_use_or_with_an_open_pull_request() {
     sweep_after(&dir, DAY, false, true);
     assert!(wt.exists() && branch_exists(&dir, "b"));
     // An error from either check keeps it too.
-    sweep_repo(&dir, &[], SystemTime::now() + DAY, &|_| Err("lsof failed".into()), &|_| Ok(false));
-    sweep_repo(&dir, &[], SystemTime::now() + DAY, &|_| Ok(false), &|_| Err("gh failed".into()));
+    sweep_repo(
+        &dir,
+        &[],
+        SystemTime::now() + DAY,
+        &|_| Err("lsof failed".into()),
+        &|_| Ok(false),
+    );
+    sweep_repo(&dir, &[], SystemTime::now() + DAY, &|_| Ok(false), &|_| {
+        Err("gh failed".into())
+    });
     assert!(wt.exists());
 }
 
 #[test]
 fn sweep_keeps_a_worktree_that_is_a_project_folder() {
     let (dir, wt) = sweep_repo_setup("sweep-project-folder");
-    sweep_repo(&dir, &[wt.clone()], SystemTime::now() + DAY, &|_| Ok(false), &|_| Ok(false));
+    sweep_repo(
+        &dir,
+        &[wt.clone()],
+        SystemTime::now() + DAY,
+        &|_| Ok(false),
+        &|_| Ok(false),
+    );
     assert!(wt.exists());
 }
 

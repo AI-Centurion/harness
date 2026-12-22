@@ -54,12 +54,19 @@ impl Entry {
     /// and argument. None for the markers (interrupted, compacted).
     fn plain(&self) -> Option<String> {
         match &self.kind {
-            Kind::Task { text, auto } | Kind::Message { text, auto } => Some(format!("{}: {text}", if *auto { "Harness" } else { "User" })),
+            Kind::Task { text, auto } | Kind::Message { text, auto } => Some(format!(
+                "{}: {text}",
+                if *auto { "Harness" } else { "User" }
+            )),
             Kind::Text { text } => Some(format!("Claude: {text}")),
             Kind::Tool { name, arg, .. } => Some(format!("Tool: {name} {arg}")),
-            Kind::Answered { questions } => {
-                Some(questions.iter().map(|q| format!("Asked: {}\nAnswer: {}", q.question, q.answer)).collect::<Vec<_>>().join("\n"))
-            }
+            Kind::Answered { questions } => Some(
+                questions
+                    .iter()
+                    .map(|q| format!("Asked: {}\nAnswer: {}", q.question, q.answer))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
             Kind::Interrupted | Kind::Compacted => None,
         }
     }
@@ -67,7 +74,9 @@ impl Entry {
 
 /// A log as (time, plain text) pairs, leaving out the markers and the entries with no time.
 pub fn plain_log(log: &[Entry]) -> Vec<(String, String)> {
-    log.iter().filter_map(|e| Some((e.time.clone()?, e.plain()?))).collect()
+    log.iter()
+        .filter_map(|e| Some((e.time.clone()?, e.plain()?)))
+        .collect()
 }
 
 /// One question of an answered AskUserQuestion and the answer chosen.
@@ -83,7 +92,16 @@ pub fn raw_entries(values: &[Value]) -> Vec<Entry> {
     values
         .iter()
         .enumerate()
-        .map(|(i, v)| Entry { key: format!("raw-{i}"), time: None, kind: Kind::Text { text: format!("```json\n{}\n```", serde_json::to_string_pretty(v).unwrap_or_default()) } })
+        .map(|(i, v)| Entry {
+            key: format!("raw-{i}"),
+            time: None,
+            kind: Kind::Text {
+                text: format!(
+                    "```json\n{}\n```",
+                    serde_json::to_string_pretty(v).unwrap_or_default()
+                ),
+            },
+        })
         .collect()
 }
 

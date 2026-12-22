@@ -29,7 +29,9 @@ impl BackgroundTasks {
 
     /// Whether a task that started less than `BACKGROUND_LIMIT` before `now` (unix seconds) is still open.
     pub(super) fn any_working(&self, now: f64) -> bool {
-        self.open.values().any(|start| now - start < BACKGROUND_LIMIT)
+        self.open
+            .values()
+            .any(|start| now - start < BACKGROUND_LIMIT)
     }
 }
 
@@ -40,7 +42,9 @@ impl LineScan for BackgroundTasks {
 
     fn note(&mut self, text: &str) {
         // Transcripts run to tens of megabytes, so only lines that can start or end a task are parsed.
-        let matters = ["\"backgroundTaskId\"", "<task-id>", "\"task_id\""].iter().any(|k| text.contains(k));
+        let matters = ["\"backgroundTaskId\"", "<task-id>", "\"task_id\""]
+            .iter()
+            .any(|k| text.contains(k));
         if let Some(v) = matters.then(|| serde_json::from_str(text).ok()).flatten() {
             self.note_record(&v);
         }
@@ -48,7 +52,8 @@ impl LineScan for BackgroundTasks {
 }
 
 /// Scans by transcript path, so a poll reads only what was written since the last one.
-pub(super) static BACKGROUND_SCANS: LazyLock<Mutex<HashMap<PathBuf, BackgroundTasks>>> = LazyLock::new(Mutex::default);
+pub(super) static BACKGROUND_SCANS: LazyLock<Mutex<HashMap<PathBuf, BackgroundTasks>>> =
+    LazyLock::new(Mutex::default);
 
 /// Of the background tasks the transcript at `path` started (`run_in_background`, or a command moved to the background
 /// when it ran past its timeout), whether one that started less than `BACKGROUND_LIMIT` ago has not ended: work the
@@ -57,7 +62,9 @@ pub fn read_background_tasks(path: &Path) -> bool {
     let mut scans = BACKGROUND_SCANS.lock().unwrap_or_else(|e| e.into_inner());
     let tasks = scans.entry(path.to_path_buf()).or_default();
     scan_new_lines(path, tasks);
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
     tasks.any_working(now)
 }
 
@@ -78,5 +85,9 @@ pub(super) fn ended_task_ids(v: &Value) -> Vec<String> {
 
 /// Each `ID` in `<task-id>ID</task-id>` in `text`.
 pub(super) fn find_task_ids(text: &str) -> Vec<String> {
-    text.split("<task-id>").skip(1).filter_map(|rest| rest.split_once("</task-id>")).map(|(id, _)| id.to_string()).collect()
+    text.split("<task-id>")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("</task-id>"))
+        .map(|(id, _)| id.to_string())
+        .collect()
 }
