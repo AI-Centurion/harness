@@ -538,4 +538,10 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The Jira issue an item was made from, by its address, and why a linked issue could not be closed on completion.
     "ALTER TABLE queue_items ADD COLUMN jira_url TEXT;
      ALTER TABLE queue_items ADD COLUMN issue_error TEXT;",
+    // Which issues of a Jira project are listed (jira/filters.rs `IssueFilters`); an empty column filters nothing.
+    "ALTER TABLE jira_projects ADD COLUMN epic_key TEXT NOT NULL DEFAULT '';
+     ALTER TABLE jira_projects ADD COLUMN epic_title TEXT NOT NULL DEFAULT '';
+     ALTER TABLE jira_projects ADD COLUMN search_term TEXT NOT NULL DEFAULT '';
+     ALTER TABLE jira_projects ADD COLUMN label TEXT NOT NULL DEFAULT '';
+     ALTER TABLE jira_projects ADD COLUMN jql TEXT NOT NULL DEFAULT '';",
 ];

@@ -40,13 +40,16 @@ pub fn issue_url(site: &str, key: &str) -> String {
 pub fn issue_key<'a>(site: &str, url: &'a str) -> Result<&'a str, String> {
     url.strip_prefix(site)
         .and_then(|rest| rest.strip_prefix("/browse/"))
-        .filter(|key| {
-            key.split_once('-')
-                .is_some_and(|(code, n)| is_project_code(code) && is_number(n))
-        })
+        .filter(|key| is_issue_key(key))
         .ok_or_else(|| {
             format!("{url} is not an issue on {site}, the Jira site Harness is connected to.")
         })
+}
+
+/// Whether `key` can be an issue's key, such as `ABC-12`: safe to put in a search.
+pub(super) fn is_issue_key(key: &str) -> bool {
+    key.split_once('-')
+        .is_some_and(|(code, n)| is_project_code(code) && is_number(n))
 }
 
 fn is_number(s: &str) -> bool {

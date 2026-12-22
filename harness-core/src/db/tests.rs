@@ -2,6 +2,7 @@ use super::*;
 
 mod summary_lines;
 mod issue_links;
+mod jira_projects;
 mod verdicts;
 mod queue_states;
 mod triage;

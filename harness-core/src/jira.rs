@@ -3,9 +3,11 @@
 
 mod document;
 mod document_from_text;
+mod filters;
 mod issues;
 mod projects;
 mod request;
+mod search;
 mod sign_in;
 mod site;
 mod transitions;
@@ -13,6 +15,7 @@ mod transitions;
 #[cfg(test)]
 mod tests;
 
+pub use filters::{check_filters, epics, IssueFilters};
 pub use issues::{add_comment, issue, search_issues, Assigned, IssuePage};
 pub use projects::search_projects;
 pub use sign_in::sign_in;

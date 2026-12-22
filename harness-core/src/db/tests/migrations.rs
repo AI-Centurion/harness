@@ -1,7 +1,7 @@
 use super::*;
 
 /// A database brought up to just before the migration containing `marker`.
-fn migrated_until(marker: &str) -> Connection {
+pub(super) fn migrated_until(marker: &str) -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     let before = MIGRATIONS.iter().position(|sql| sql.contains(marker)).unwrap();
     for sql in &MIGRATIONS[..before] {

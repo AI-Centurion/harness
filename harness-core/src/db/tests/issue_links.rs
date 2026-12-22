@@ -74,9 +74,9 @@ fn jira_projects_are_listed_per_project_and_go_with_it() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
     let site = "https://acme.atlassian.net";
-    add_jira_project(&conn, &p.id, site, "ABC", "Alphabet").unwrap();
-    add_jira_project(&conn, &p.id, site, "XY", "Plane").unwrap();
-    add_jira_project(&conn, &p.id, site, "ABC", "Letters").unwrap();
+    add_jira_project(&conn, &p.id, site, "ABC", "Alphabet", &Default::default()).unwrap();
+    add_jira_project(&conn, &p.id, site, "XY", "Plane", &Default::default()).unwrap();
+    add_jira_project(&conn, &p.id, site, "ABC", "Letters", &Default::default()).unwrap();
     let codes = |site: &str| {
         jira_projects(&conn, &p.id, site)
             .unwrap()

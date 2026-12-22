@@ -1,6 +1,7 @@
 //! Jira's requests against a fake curl, and its documents.
 
 mod document;
+mod filters;
 mod issues;
 mod sign_in;
 mod transitions;

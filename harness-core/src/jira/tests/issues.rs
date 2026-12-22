@@ -16,7 +16,7 @@ fn a_list_is_read_page_by_page_up_to_its_limit() {
     let first = format!(r#"{{"issues":[{}],"nextPageToken":"p2"}}"#, raw("ABC-2"));
     let second = format!(r#"{{"issues":[{}],"nextPageToken":"p3"}}"#, raw("ABC-1"));
     let log = fake_curl(&[(200, &first), (200, &second)]);
-    let page = search_issues(&login(), "ABC", Assigned::ToMe, 2).unwrap();
+    let page = search_issues(&login(), "ABC", Assigned::ToMe, &IssueFilters::default(), 2).unwrap();
     let keys: Vec<&str> = page
         .issues
         .iter()
@@ -26,7 +26,8 @@ fn a_list_is_read_page_by_page_up_to_its_limit() {
     assert!(page.more);
     let sent = std::fs::read_to_string(log).unwrap();
     assert!(
-        sent.contains("nextPageToken=p2") && !sent.contains("nextPageToken=p3"),
+        sent.contains(r#"\"nextPageToken\":\"p2\""#)
+            && !sent.contains(r#"\"nextPageToken\":\"p3\""#),
         "{sent}"
     );
     assert!(
@@ -37,7 +38,9 @@ fn a_list_is_read_page_by_page_up_to_its_limit() {
 
 #[test]
 fn a_project_code_cannot_change_the_search() {
-    assert!(search_issues(&login(), "ABC\" OR project = \"X", Assigned::NotToMe, 50).is_err());
+    let code = "ABC\" OR project = \"X";
+    let filters = IssueFilters::default();
+    assert!(search_issues(&login(), code, Assigned::NotToMe, &filters, 50).is_err());
 }
 
 #[test]
