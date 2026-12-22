@@ -12,7 +12,7 @@ on:
           - npm run coverage
           - npx vitest run --coverage
   push:
-    branches: [main, coverage-on-github]
+    branches: [main]
 
 run-name: ${{ inputs.command || format('Coverage of {0}', github.sha) }}
 
@@ -47,7 +47,7 @@ jobs:
 
   report:
     name: Report
-    needs: [measure, trial-whole]
+    needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -63,23 +63,3 @@ jobs:
         with:
           name: ui
           lcov-files: ui-*.lcov
-
-  trial-whole:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
-      - run: npm run coverage
-      - run: |
-          mkdir -p coverage-report
-          node scripts/coverage-report.js measure 3d29980f343fad6f9e8cae1be0d74128043e2f98 coverage/lcov.info > coverage-report/main.json
-          sed -i 's|"scripts/coverage-report.js":{"covered":[0-9]*|"scripts/coverage-report.js":{"covered":10|' coverage-report/main.json
-      - uses: actions/cache/save@v6
-        with:
-          path: coverage-report/main.json
-          key: coverage-ui-3d29980f343fad6f9e8cae1be0d74128043e2f98

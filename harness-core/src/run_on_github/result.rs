@@ -45,9 +45,10 @@ fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, Stri
 pub fn results_message(runs: &[GithubRun]) -> String {
     let Some(first) = runs.first() else { return String::new() };
     let summary: Vec<String> = runs.iter().map(summary_line).collect();
-    let details: String = runs.iter().filter_map(|r| Some((r, details(r.result.as_ref()?)?))).map(|(r, text)| format!("\n\n--- {} ---\n{text}", r.started.command)).collect();
+    let with_details = runs.iter().filter_map(|r| Some((r, details(r.result.as_ref()?)?)));
+    let sections: String = with_details.map(|(r, text)| format!("\n\n--- {} ---\n{text}", r.started.command)).collect();
     let commit = first.commit.get(..8).unwrap_or(&first.commit);
-    let results = format!("{}{details}", summary.join("\n"));
+    let results = format!("{}{sections}", summary.join("\n"));
     let message = prompts::fill(RESULTS, &[("branch", &first.branch), ("commit", commit), ("results", &results)]);
     message.chars().take(cli::MAX_TEXT).collect()
 }
