@@ -6,7 +6,7 @@ test("busy-queue has two timers that the pane can add to, change, pause and dele
   const t = timerAnswers(true);
   expect(t.list_timers().map((x) => x.id)).toEqual([1, 2]);
   expect(t.timer_runs({ id: 1 }).map((r) => r.id)).toEqual([3, 2, 1]);
-  expect(t.timer_runs({ id: 2 })).toEqual([]);
+  expect(t.timer_runs({ id: 2 }).map((r) => r.id)).toEqual([5, 4]);
   t.ticket_timer_finding({ project: "harness", id: 3 });
   expect(t.timer_runs({ id: 1 })[0].findings[0].ticket).toBe(90);
   const added = t.add_timer({ project: "harness", cron: "* * * * *", prompt: "Ping" });
@@ -18,11 +18,13 @@ test("busy-queue has two timers that the pane can add to, change, pause and dele
   await expect(t.update_timer({ id: 3, cron: "", prompt: "" })).rejects.toBe("There is no timer 3.");
 });
 
-test("busy-queue's newest flagged run is unread until it is opened", () => {
+test("busy-queue's flagged and findings-only runs are unread until each is clicked", () => {
   const t = timerAnswers(true);
-  expect(t.list_timers().map((x) => x.unread)).toEqual([1, 0]);
+  expect(t.list_timers().map((x) => x.unread)).toEqual([2, 1]);
   t.see_timer_run({ id: 3 });
-  expect(t.list_timers()[0].unread).toBe(0);
+  expect(t.list_timers().map((x) => x.unread)).toEqual([1, 1]);
+  t.see_timer_run({ id: 2 });
+  expect(t.list_timers().map((x) => x.unread)).toEqual([0, 1]);
   expect(t.timer_runs({ id: 1 })[0].seen).toBe(true);
 });
 

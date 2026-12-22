@@ -79,22 +79,24 @@ fn removing_a_timer_removes_its_runs_and_findings() {
 }
 
 #[test]
-fn a_run_needing_attention_counts_as_unread_until_it_is_seen() {
+fn a_run_with_the_marker_or_a_finding_counts_as_unread_until_it_is_seen() {
     let (conn, t) = with_timer();
     let unread = |conn: &Connection| timer(conn, t.id).unwrap().unread;
     let flagged = record_timer_run(&conn, t.id).unwrap();
     set_run_answer(&conn, flagged, "\n  NEEDS ATTENTION\n1. Disk").unwrap();
-    let ticketed = record_timer_run(&conn, t.id).unwrap();
-    set_run_answer(&conn, ticketed, "All fine.").unwrap();
+    let found = record_timer_run(&conn, t.id).unwrap();
+    set_run_answer(&conn, found, "All fine.").unwrap();
     let quiet = record_timer_run(&conn, t.id).unwrap();
     set_run_answer(&conn, quiet, "needs attention? no, all fine.").unwrap();
-    add_timer_finding(&conn, quiet, "untracked").unwrap();
     assert_eq!(unread(&conn), 1);
-    let f = add_timer_finding(&conn, ticketed, "Disk is full.").unwrap();
+    let f = add_timer_finding(&conn, found, "Disk is full.").unwrap();
+    assert_eq!(unread(&conn), 2);
     set_finding_ticket(&conn, f, 77).unwrap();
     assert_eq!(unread(&conn), 2);
     assert_eq!(list_timers(&conn, None).unwrap()[0].unread, 2);
     set_run_seen(&conn, flagged).unwrap();
     assert_eq!(unread(&conn), 1);
-    assert_eq!(timer_runs(&conn, t.id).unwrap().iter().map(|r| (r.id, r.seen)).collect::<Vec<_>>(), [(quiet, false), (ticketed, false), (flagged, true)]);
+    assert_eq!(timer_runs(&conn, t.id).unwrap().iter().map(|r| (r.id, r.seen)).collect::<Vec<_>>(), [(quiet, false), (found, false), (flagged, true)]);
+    set_run_seen(&conn, found).unwrap();
+    assert_eq!(unread(&conn), 0);
 }

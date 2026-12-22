@@ -108,6 +108,16 @@
   padding: 0 2px;
 }
 
+/* A count of rows waiting for the user, after the words; it too must not grow the heading's line. */
+.panel h3 .waiting {
+  margin-block: -3px;
+}
+
+.panel > .shut .waiting {
+  display: inline-block;
+  margin: 0 0 0 3px;
+}
+
 /* Negative margins keep the spinner from growing the heading's line. */
 .panel h3 .spinner {
   margin: -3px 0 -3px 6px;
