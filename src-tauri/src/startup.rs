@@ -81,9 +81,6 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
         eprintln!("usage: {e}");
     }
     db::forget_orchestrator_rules(&conn)?;
-    if let Err(e) = crate::dev_mode::seed(&conn) {
-        eprintln!("Could not add the project of development mode: {e}");
-    }
     awake::apply(awake::enabled(&conn).unwrap_or(true));
     // Best effort: a folder that cannot be made must not stop the app from starting.
     if let (Ok(home), Ok(projects)) = (home(app.handle()), db::list_projects(&conn, true)) {

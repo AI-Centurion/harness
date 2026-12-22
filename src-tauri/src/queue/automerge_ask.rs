@@ -56,18 +56,16 @@ fn is_automerge(ask: &Ask) -> bool {
     ask.header.trim().eq_ignore_ascii_case(AUTOMERGE)
 }
 
-/// `item`'s automerge and clarify questions once the user's say is in: their answer in its text sets automerge and
-/// drops any Automerge question; with no answer, the triager's `recommend` is only a recommendation, and the Automerge
-/// question is asked (`automerge_question`) unless the triager already asked it. An item whose pull requests wait for
-/// the user whatever the answer (`no_automerge`) asks nothing and never merges by itself.
+/// `item`'s automerge and clarify questions once the user's say is in: their answer in its text sets automerge; with no
+/// answer, the triager's `recommend` is only a recommendation, and `automerge_question` is asked last. Any Automerge
+/// question the triager wrote itself is dropped. An item whose pull requests wait for the user whatever the answer
+/// (`no_automerge`) is not asked and never merges by itself.
 pub(super) fn settle_automerge(item: &QueueItem, recommend: bool, reason: &str, mut clarify: Vec<Ask>) -> (bool, Vec<Ask>) {
+    clarify.retain(|a| !is_automerge(a));
     let answer = if item.no_automerge { Some(false) } else { automerge_answer(&item.text) };
     if let Some(on) = answer {
-        clarify.retain(|a| !is_automerge(a));
         return (on, clarify);
     }
-    if !clarify.iter().any(is_automerge) {
-        clarify.push(automerge_question(recommend, reason));
-    }
+    clarify.push(automerge_question(recommend, reason));
     (false, clarify)
 }

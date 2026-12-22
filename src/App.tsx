@@ -382,8 +382,8 @@ export default function App() {
   // The setup-finished message stays until a project is picked or created.
   useEffect(() => setSetup((s) => (s?.done ? null : s)), [selectedId]);
   const dialogProject = active.find((p) => p.id === dialog?.id);
-  // The project's own row first, then the sessions an older version started per folder while they run, then running
-  // cloud sessions, then hand-linked running sessions. A row's tmux session matches the Claude session in it. A
+  // The project's own row first, then the sessions an older version started per folder while they run, then
+  // hand-linked running sessions. A row's tmux session matches the Claude session in it. A
   // session matched to a row is not listed again.
   function projectRows(p: Project): Row[] {
     const claimed = new Set<Session>();
@@ -397,12 +397,6 @@ export default function App() {
       const alive = live(f.tmux_session);
       return alive ? [{ key: `old:${alive}`, old: f, session: claim((s) => s.tmuxSession === alive), tmux: alive, cwds: [f.path] }] : [];
     });
-    const cloud = p.cloud_sessions
-      .filter((c) => live(c.tmux_session))
-      .map((c): Row => {
-        const session = claim((s) => s.tmuxSession === c.tmux_session);
-        return { key: `cloud:${c.tmux_session}`, cloud: c, session, tmux: c.tmux_session, cwds: session ? [session.cwd] : [] };
-      });
     const own: Row = { key: "project", project: true, tmux: null, cwds: p.project_contexts.map((f) => f.path) };
     const linked = sessions
       .flatMap((s): Row[] =>
@@ -410,7 +404,7 @@ export default function App() {
           ? [{ key: s.bridgeSessionId, session: s, tmux: s.tmuxSession, cwds: [s.cwd] }]
           : [],
       );
-    return [own, ...old, ...cloud, ...linked];
+    return [own, ...old, ...linked];
   }
   const { waitingTargets, waiting, unread, seenError, prHere } = useWaiting({ projects, projectRows, selectedId, swept, allQueue, workers, active, briefId, view });
   // The same red count as each project's in the sidebar, added up, for the buttons that bring the sidebar back.

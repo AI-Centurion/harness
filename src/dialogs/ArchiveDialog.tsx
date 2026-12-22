@@ -25,8 +25,7 @@ export function ArchiveDialog({ project, onArchive, onClose }: { project: Projec
     >
       <h2 id="archive-title">Archive {project.name}?</h2>
       <p>
-        This stops the project's queue workers, its conversations and its cloud sessions. Any work they are doing is
-        interrupted.
+        This stops the project's queue workers and its conversations. Any work they are doing is interrupted.
       </p>
       <p>Unarchiving brings the project back with its queue.</p>
       {error && <p className="error">{error}</p>}

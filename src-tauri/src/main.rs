@@ -7,7 +7,6 @@ mod awake;
 mod chat;
 mod commands;
 mod context_map;
-mod dev_mode;
 mod dictation;
 mod files;
 mod guest;
@@ -28,6 +27,7 @@ mod setup;
 mod shell_path;
 mod slack;
 mod startup;
+mod startup_animation;
 mod system_runs;
 mod terminal;
 mod timers;
@@ -69,16 +69,6 @@ fn launch(args: &[String]) -> Launch {
     }
 }
 
-/// The app's configuration, with the window hidden in a headless development copy: commands from the browser still
-/// run through it (remote/invoke.rs).
-fn context() -> tauri::Context {
-    let mut context = tauri::generate_context!();
-    if dev_mode::headless() {
-        context.config_mut().app.windows.iter_mut().for_each(|w| w.visible = false);
-    }
-    context
-}
-
 fn main() {
     // Claude Code running a session's status line or hook, or an agent one of its commands: no window then.
     let args: Vec<String> = std::env::args().collect();
@@ -101,6 +91,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(dictation::page_flag())
+        .plugin(startup_animation::page_flag())
         .setup(startup::run)
         .invoke_handler(tauri::generate_handler![
             commands::dictation::dictation_start,
@@ -122,10 +113,6 @@ fn main() {
             commands::projects::folder_options,
             commands::projects::clone_repo,
             commands::terminals::start_assistant,
-            commands::projects::start_cloud,
-            commands::projects::end_cloud,
-            commands::projects::teleport_repo,
-            commands::projects::repo_folder,
             commands::projects::checkout_folder,
             commands::projects::folder_repos,
             commands::shared::whoami,
@@ -217,7 +204,6 @@ fn main() {
             commands::settings::set_remote_access,
             commands::settings::set_up_own_relay,
             commands::settings::cancel_own_relay_sign_in,
-            commands::settings::use_shared_relay,
             commands::settings::push_status,
             commands::settings::push_subscribe,
             commands::settings::push_unsubscribe,
@@ -352,7 +338,7 @@ fn main() {
             commands::queue::start_queue_item,
             commands::queue::set_queue_item
         ])
-        .build(context())
+        .build(tauri::generate_context!())
         .expect("error while running Harness")
         .run(|app, event| {
             // Detach every tmux client; the tmux sessions themselves keep running. Also on Restart to update and Restart.

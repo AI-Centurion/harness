@@ -124,5 +124,3 @@ fn send_reports_a_refused_enter() {
     assert_eq!(send("%3", &[], ""), Err("tmux refused the command.".into()));
     assert_eq!(calls(&log).len(), 1);
 }
-
-// start_cloud

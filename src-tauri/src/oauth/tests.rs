@@ -45,5 +45,7 @@ fn the_code_is_taken_only_with_this_sign_ins_state() {
     assert!(code("Slack", &answer(&[("code", "c")]), "s").is_err());
     assert_eq!(code("Cloudflare", &answer(&[("error", "access_denied"), ("state", "s")]), "s").unwrap_err(), "Cloudflare sign-in was cancelled on Cloudflare's page.");
     assert!(code("Slack", &answer(&[("error", "invalid_scope"), ("state", "s")]), "s").unwrap_err().contains("invalid_scope"));
+    let refused = answer(&[("error", "request_forbidden"), ("error_description", "No CSRF value."), ("state", "s")]);
+    assert_eq!(code("Cloudflare", &refused, "s").unwrap_err(), "Cloudflare did not sign you in: request_forbidden (No CSRF value.)");
     assert!(code("Slack", &answer(&[("state", "s")]), "s").unwrap_err().contains("without a code"));
 }

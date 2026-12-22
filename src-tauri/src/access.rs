@@ -7,9 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::shared;
 
-/// The settings key holding the hash of the build link's key, in a development copy built in a cloud environment.
-pub const LINK_KEY: &str = "build_link_key";
-
 /// What a tunnel may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -58,8 +55,6 @@ pub struct Hello {
     pub pair: Option<String>,
     /// The code from an invite link, on the guest's first connection.
     pub invite: Option<String>,
-    /// The key from a development copy's build link (remote/build_link.rs), on each browser's first connection.
-    pub key: Option<String>,
     /// The device's name, or the guest's.
     #[serde(default)]
     pub name: String,
@@ -88,8 +83,7 @@ pub struct Admitted {
 }
 
 /// Uses up the pairing code or invite link `hello` brings, recording the device or the guest under `key`, then
-/// decides from what the database knows. A build link's key is never used up: every browser that brings it becomes a
-/// device with Full access, with no one asked. `hash` turns a code into what the database keeps.
+/// decides from what the database knows. `hash` turns a code into what the database keeps.
 pub fn admit(c: &Connection, key: &str, hello: &Hello, hash: impl Fn(&str) -> String) -> Result<Admitted, String> {
     let name: String = hello.name.trim().chars().take(60).collect();
     let mut asked = false;
@@ -103,11 +97,6 @@ pub fn admit(c: &Connection, key: &str, hello: &Hello, hash: impl Fn(&str) -> St
     if let Some(code) = &hello.invite {
         if let Some(chat) = shared::take_invite_link(c, &hash(code))? {
             shared::invite(c, chat, key, or(&name, "Guest"))?;
-        }
-    }
-    if let Some(code) = &hello.key {
-        if crate::db::get_setting(c, LINK_KEY)?.is_some_and(|kept| kept == hash(code)) {
-            shared::add_device(c, key, or(&name, "Browser"), "full")?;
         }
     }
     let device = shared::device(c, key)?;
@@ -235,13 +224,11 @@ pub const LABELS: &[(&str, Label)] = &[
     ("file_github_url", Read),
     ("read_markdown", Read),
     ("release_history", Read),
-    ("repo_folder", Read),
     ("saved_pull_request_diff", Read),
     ("session_artifacts", Read),
     ("slack_custom_emoji", Read),
     ("stop_server", Write),
     ("swept_pull_requests", Read),
-    ("teleport_repo", Read),
     ("tmux_sessions", Read),
     ("transcript_log", Read),
     ("update_status", Read),
@@ -328,7 +315,6 @@ pub const LABELS: &[(&str, Label)] = &[
     ("end_agent", Write),
     ("end_chat", Write),
     ("new_chat", Write),
-    ("end_cloud", Write),
     ("hold_queue_item", Write),
     ("interrupt_pane", Write),
     ("create_invite_link", Write),
@@ -383,7 +369,6 @@ pub const LABELS: &[(&str, Label)] = &[
     // Brings a pane to the front of its tmux window: it changes what the owner's terminal shows.
     ("show_pane", Write),
     ("start_assistant", Write),
-    ("start_cloud", Write),
     ("start_conversation", Write),
     ("start_queue_item", Write),
     ("start_queue_item_now", Write),
@@ -406,10 +391,9 @@ pub const LABELS: &[(&str, Label)] = &[
     ("remote_access", Mac),
     ("remove_push_phone", Mac),
     ("set_remote_access", Mac),
-    // Moving to another relay signs in to the owner's Cloudflare account in the Mac's browser.
+    // Setting up the relay signs in to the owner's Cloudflare account in the Mac's browser.
     ("set_up_own_relay", Mac),
     ("cancel_own_relay_sign_in", Mac),
-    ("use_shared_relay", Mac),
     // Claude accounts are managed at the Mac only.
     ("add_claude_account", Mac),
     ("remove_claude_account", Mac),

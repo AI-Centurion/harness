@@ -82,7 +82,7 @@ fn a_new_subdomain_comes_from_the_account_id() {
 }
 
 #[test]
-fn the_own_relay_is_saved_and_read_back_and_absent_means_the_shared_one() {
+fn the_own_relay_is_saved_and_read_back_and_absent_until_set_up() {
     let c = db::open(":memory:").unwrap();
     assert_eq!(origin(&c), None);
     let saved = Saved { origin: "https://harness-relay.x.workers.dev".into(), account_id: "a".into(), account_name: "Will".into(), bundle: "h".into(), expires_at: 0 };

@@ -8,20 +8,6 @@ and the repositories' pull requests, branches and files.
 It is built with [Tauri 2](https://v2.tauri.app/): a React + TypeScript front end in `src/` and a
 Rust back end in `src-tauri/`.
 
-## Try it in a GitHub Codespace
-
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/AI-Centurion/harness?quickstart=1)
-
-The link makes a codespace on your GitHub account, from your free monthly Codespaces hours. It starts
-from the image `ghcr.io/ai-centurion/harness-dev` (`.devcontainer/Dockerfile`, published by
-`devcontainer-image.yml`), and `scripts/codespace.sh` builds Harness and runs a development copy
-headless with a database of its own and this checkout as a production project. When the copy is up,
-the codespace's terminal prints a link to it on the relay; anyone with the link has full access, so
-keep it to yourself. Run `claude` in that terminal once to sign in before the first worker starts.
-The copy stops with the codespace, which GitHub stops after 30 minutes without terminal activity
-unless you raise the idle timeout in your Codespaces settings. To push branches you need write
-access to this repository; without it GitHub offers to fork it when you push.
-
 ## Harness and Claude Code
 
 Every session Harness shows is a Claude Code session. These tables list only what Harness adds to Claude Code.
@@ -52,7 +38,7 @@ Compared with Claude Code on a phone: Remote Control and the Claude mobile app.
 
 | Feature | Harness | Claude Code |
 | --- | :---: | :---: |
-| Reaches your Mac from any network through Harness's relay, encrypted end to end, with no Claude sign-in on the phone | ✅ | — |
+| Reaches your Mac from any network through a relay on your own free Cloudflare account, encrypted end to end, with no Claude sign-in on the phone | ✅ | — |
 | Notifications on the phone once you have left the Mac (no use of the Harness window for a minute), when something needs you: a worker or conversation asks a question, an agent asks for a key, or a pull request you wrote, review or have checked out becomes ready to merge | ✅ | 🟡 |
 | Each project's open pull requests, by default only the ones you wrote, review, commented on or have checked out, with CI state | ✅ | 🟡 |
 | Merge, Update and merge, and LGTM on a pull request | ✅ | — |
@@ -124,7 +110,7 @@ copy runs at a time, and its output goes to `$TMPDIR/harness-dev.log`. For a rel
 `target/release/bundle/`). A development build never updates itself. It keeps its data in
 `dev.harness.desktop.dev` and its tmux sessions under `harness-dev-`, separate from the installed app.
 
-### Reporting a bug or asking for a feature, and building it
+### Reporting a bug or asking for a feature, and fixing it
 
 The plus button after the version at the bottom of the sidebar ("Feature or bug") starts a
 conversation in the System project with the issue reporter, told the running Harness version and
@@ -147,39 +133,20 @@ credentials; the issue shows each image by its raw URL on that branch. The image
 your fork. If the push fails, no issue is filed. `gh issue create --attach` is not used, as it
 needs write access to this repository.
 
-After filing, the issue reporter offers to build it, never on this Mac: it asks whether to use a
-GitHub Codespace (needs only a GitHub account) or a Claude Code cloud session, and which GitHub
-account builds it. The Mac's `gh` sign-in is the default; for another account the user pastes that
-account's token into Harness's paste box for this one build. The token stays in a file only the
-user can read under `cloud-tokens/` in the app's data folder, reaches `gh` only as `GH_TOKEN`, and
-is deleted when the build stops.
-
-`build_issue` then, from the Mac and as that account, forks this repository (or reuses the fork),
-syncs the fork's `main` and comments on the issue, which `community.yml` labels `in-progress`. It
-starts the environment on the fork, which runs `scripts/cloud-build.sh`: it checks out
-`feature/<issue>-<words>` (`bug/…` for an issue labelled `bug`), pushes it, installs what Linux
-needs, runs `npm ci`, `npm run build` and `cargo build`, and starts the development copy headless
-(`HARNESS_HEADLESS=1`, its window hidden, under `xvfb-run`). A debug build made with `HARNESS_DEV`
-set starts on a blank database and makes sure a production project for the checkout exists with the
-issue proposed in its queue. A codespace is made with `gh codespace create` and driven over
-`gh codespace ssh` from a server of the conversation, whose log holds the script's output. A Claude
-Code cloud session is started with `claude --cloud` on a task that runs the same script.
-
-`build_issue` answers with a link to the relay. Its key is made on the Mac and handed to the
-environment (a file written over `gh codespace ssh`, or the cloud session's task); the copy derives
-its relay room and keys from it, and any browser that brings the key is let in with full access and
-no approval. Before its first worker starts, sign in to Claude Code from a terminal in the copy.
-When the work is on the branch, `open_issue_pr` pushes it from the codespace and opens a pull
-request into this repository's `main` that closes the issue; nothing merges it but a maintainer.
-Every five minutes the app looks at each build's pull request; once it is closed or merged it
-deletes the codespace (or ends the cloud session's terminal here; the session itself ends from
-claude.ai/code or when idle), which ends the copy and with it the link.
+After filing, the issue reporter asks whether you want to fix it yourself. If you do, `fix_issue`
+forks this repository on the account `gh` is signed in as (or reuses the fork) and brings the
+fork's `main` up to this repository's `main` through GitHub's API, which also mends a fork whose
+`main` is missing or shares no history. It then looks for a project with a clone of the fork among
+its project contexts; when there is none, it makes a project named Harness and clones the fork into
+it. Last, it adds the issue, with its title, link and body, to that project's queue as an ordinary
+task: it is triaged like any other, then a worker builds it on a branch of the fork and opens a
+pull request from the fork into this repository's `main`.
 
 Repository settings this flow relies on, set by hand: under Settings → Actions → General, keep
 **Require approval for first-time contributors** (or the stricter "for all outside collaborators")
 on, so a first-time contributor's pull request runs no workflow until a maintainer approves it.
 Pull requests from forks get no secrets, `.github/CODEOWNERS` asks the owner to review every
-change, and the release, mutation and relay deploy workflows run only in this repository.
+change, and the release and mutation workflows run only in this repository.
 
 ## Releasing
 
@@ -273,8 +240,9 @@ with "Add repository…" are cloned into the project folder.
 
 
 **Phone** ("Pair phone" at the bottom of the sidebar)
-- Shows a QR code that pairs one phone, with full or read access, through Harness's relay at relay.ai-centurion.io.
-  The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
+- The first time, sets up the relay phones and invited people connect through: Harness signs in to Cloudflare in your
+  browser and deploys the relay to your own free Cloudflare account. It serves only your Mac.
+- Shows a QR code that pairs one phone, with full or read access. The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
   pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness
   to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the
