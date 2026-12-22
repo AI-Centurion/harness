@@ -5,7 +5,7 @@ const SHOWN_KEY = "chatShown";
 // A Collaborate tab: a chat's id, or a Slack conversation's id after "slack:", since the two count separately.
 export type TabKey = number | `slack:${number}`;
 export const slackTabKey = (id: number): TabKey => `slack:${id}`;
-const isSlack = (key: string) => key.startsWith("slack:");
+export const isSlackTab = (key: TabKey | string) => String(key).startsWith("slack:");
 
 // What the main pane showed while a tab was open: its project, the view in it, and the queue item open in it, as the
 // brief (`showBrief`) or its worker; and whether the project was folded in the sidebar, which older records lack. A
@@ -25,10 +25,10 @@ export function chatShownIn(key: TabKey): ChatShown | null {
   const shown = readShown()[key];
   return typeof shown?.project === "string" ? shown : null;
 }
-// Records what tab `key` shows, dropping the records of the tabs of its kind that are not in `sameKind`, the open ones.
+// Records what tab `key` shows, dropping the records of the tabs of its kind that are not in `openTabsOfKind`, the open ones.
 // The other kind's stay: its tabs may not have been read yet.
-export function rememberChatShown(key: TabKey, shown: ChatShown, sameKind: { id: TabKey }[]) {
-  const kept = Object.entries(readShown()).filter(([k]) => isSlack(k) !== isSlack(String(key)) || sameKind.some((t) => String(t.id) === k));
+export function rememberChatShown(key: TabKey, shown: ChatShown, openTabsOfKind: { id: TabKey }[]) {
+  const kept = Object.entries(readShown()).filter(([k]) => isSlackTab(k) !== isSlackTab(key) || openTabsOfKind.some((t) => String(t.id) === k));
   try {
     localStorage.setItem(SHOWN_KEY, JSON.stringify({ ...Object.fromEntries(kept), [key]: shown }));
   } catch {}

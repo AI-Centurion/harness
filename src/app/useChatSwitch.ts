@@ -1,7 +1,8 @@
 import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type ChatShown, type ChatView, chatShownIn, followView, rememberChatShown, type TabKey } from "../chat";
+import { type ChatShown, type ChatView, chatShownIn, followView, isSlackTab, rememberChatShown, type TabKey } from "../chat";
 import { type Project, type QueueItem, readView, type View } from "../util";
 import { type OpenTab } from "./openTab";
+import { useFoldedProject } from "./useFoldedProject";
 
 // The project a chat's view is in, when the view names it: a project's page or metrics, or an item in the queue.
 export function chatViewProject(view: ChatView, allQueue: QueueItem[]): string | null {
@@ -38,11 +39,7 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
   closeArchived: () => void;
   openChatProject: (id: string) => void;
 }) {
-  // The selected project while it is folded; selecting another unfolds it.
-  const [foldedId, setFoldedId] = useState<string | null>(null);
-  if (foldedId !== null && foldedId !== selectedId) setFoldedId(null);
-  const folded = foldedId !== null && foldedId === selectedId;
-
+  const { folded, foldProject, toggleFolded } = useFoldedProject(selectedId);
   const key = tab?.key ?? null;
   const scope = tab?.all ? active.map((p) => p.id) : (tab?.projects ?? []);
   const scopeIds = scope.join("\n");
@@ -53,7 +50,7 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
   const [shownTab, setShownTab] = useState<TabKey | null>(null);
   useEffect(() => {
     if (!tab || shownTab !== tab.key || !selectedId || !canShow(selectedId)) return;
-    rememberChatShown(tab.key, { project: selectedId, view, brief: briefId, showBrief, folded }, tab.sameKind);
+    rememberChatShown(tab.key, { project: selectedId, view, brief: briefId, showBrief, folded }, tab.openTabsOfKind);
   }, [key, shownTab, scopeIds, selectedId, view, briefId, showBrief, folded]);
 
   // Closes what the old tab had open in the main pane.
@@ -78,7 +75,7 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
     setSelectedId(null);
     setView(null);
   };
-  const foldAsIn = (shown: ChatShown | null) => setFoldedId(shown?.folded ? shown.project : null);
+  const foldAsIn = (shown: ChatShown | null) => foldProject(shown?.folded ? shown.project : null);
   // What an owner's tab with no projects left in the pane, until its projects arrive.
   const keptPane = useRef<{ project: string | null; view: View | null; brief: number | null } | null>(null);
   const moveTo = (tab: OpenTab, shown: ChatShown | null) => {
@@ -112,13 +109,13 @@ export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, 
     const shown = chatShownIn(tab.key);
     const switched = shownTab !== null && shownTab !== tab.key;
     const stays = !switched && scope.includes(selectedId ?? "");
-    if (stays || tab.slackClaude !== null) {
+    if (stays || tab.slackClaudeItem !== null) {
       if (shownTab !== tab.key) foldAsIn(shown);
       return;
     }
-    if (typeof tab.key === "string" && !opened && !untouched(shown)) return;
+    if (isSlackTab(tab.key) && !opened && !untouched(shown)) return;
     moveTo(tab, shown);
   }, [key, scopeIds, first]);
 
-  return { folded, toggleFolded: () => setFoldedId(folded ? null : selectedId) };
+  return { folded, toggleFolded };
 }
