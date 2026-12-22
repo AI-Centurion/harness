@@ -20,8 +20,9 @@ fn a_check_waits_while_another_holds_the_turn_and_gets_none_when_the_wait_runs_o
     });
     assert!(take(&lock, Duration::from_secs(30), &say).is_some(), "let go while waiting");
     release.join().unwrap();
+    assert!(take(&dir.join("no-folder/lock"), Duration::ZERO, &say).is_some(), "no file to lock");
     let said = said.take();
     assert!(said[0].starts_with("Waiting for another check") && said[1].starts_with("Waited"), "{said:?}");
-    assert!(take(&dir.join("no-folder/lock"), Duration::ZERO, &say).is_some(), "no file to lock");
+    assert!(said[2].starts_with("Could not wait for other checks"), "{said:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

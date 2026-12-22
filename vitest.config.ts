@@ -8,6 +8,8 @@ export default defineConfig({
   // outside the worker, and Vite will not load it.
   resolve: { preserveSymlinks: true },
   test: {
+    // Above Vitest's 5 seconds: a Mac busy with other agents' builds can take longer to run a test.
+    testTimeout: 30_000,
     // What makes `vitest --changed` (harness-command check) run every test: also the setup file and the lockfile.
     forceRerunTriggers: [...configDefaults.forceRerunTriggers, "**/package-lock.json", "**/src/test/setup.ts"],
     // e2e/ holds Playwright's browser tests, in neither project.

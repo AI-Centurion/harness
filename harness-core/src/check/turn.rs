@@ -1,6 +1,7 @@
 //! One `check` at a time on this Mac: a test run or a Rust build uses every core, so several at once each take many
 //! times as long and leave the Mac short of memory.
 
+use std::fmt::Display;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -20,15 +21,20 @@ pub struct Turn {
 /// Waits until no other process holds the lock file `path`, for at most `longest`, saying so through `say`. None when
 /// the wait ran out.
 pub fn take(path: &Path, longest: Duration, say: &dyn Fn(&str)) -> Option<Turn> {
-    let Ok(file) = OpenOptions::new().create(true).truncate(false).write(true).open(path) else {
-        return Some(Turn { _lock: None });
+    let without_lock = |e: &dyn Display| {
+        say(&format!("Could not wait for other checks on this Mac, so these run now: {e}"));
+        Some(Turn { _lock: None })
+    };
+    let file = match OpenOptions::new().create(true).truncate(false).write(true).open(path) {
+        Ok(file) => file,
+        Err(e) => return without_lock(&e),
     };
     let start = Instant::now();
     let mut waiting = false;
     loop {
         match file.try_lock() {
             Ok(()) => break,
-            Err(TryLockError::Error(_)) => return Some(Turn { _lock: None }),
+            Err(TryLockError::Error(e)) => return without_lock(&e),
             Err(TryLockError::WouldBlock) if start.elapsed() >= longest => return None,
             Err(TryLockError::WouldBlock) => {}
         }
