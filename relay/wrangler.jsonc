@@ -1,9 +1,10 @@
-// The relay phones and invited people reach Harness through. Deployed by .github/workflows/relay.yml.
+// The relay phones and invited people reach Harness through. Harness deploys it to each owner's Cloudflare
+// account itself (src-tauri/src/remote/own_relay/deploy.rs); this file is for `wrangler dev` with HARNESS_RELAY, which
+// needs `--var OWNER_ROOM:<room>`, the part of a pairing link after /m/.
 {
   "name": "harness-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-01",
-  "routes": [{ "pattern": "relay.ai-centurion.io", "custom_domain": true }],
   "assets": {
     // Built by `npm run build`: the loader and what it shares with the app (public/sw.js, the icons).
     "directory": "dist",

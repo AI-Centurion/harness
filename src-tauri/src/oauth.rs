@@ -22,7 +22,10 @@ pub fn code(service: &str, query: &HashMap<String, String>, state: &str) -> Resu
     match (query.get("code"), query.get("error")) {
         (Some(code), _) if !code.is_empty() => Ok(code.clone()),
         (_, Some(e)) if e == "access_denied" => Err(format!("{service} sign-in was cancelled on {service}'s page.")),
-        (_, Some(e)) => Err(format!("{service} did not sign you in: {e}")),
+        (_, Some(e)) => {
+            let why = query.get("error_description").filter(|d| !d.is_empty()).map(|d| format!(" ({d})")).unwrap_or_default();
+            Err(format!("{service} did not sign you in: {e}{why}"))
+        }
         _ => Err(format!("{service} sent the browser back without a code.")),
     }
 }

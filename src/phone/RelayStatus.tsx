@@ -9,10 +9,18 @@ export function relayText(relay: RelayLink, origin: string) {
 }
 
 // One line on how this Mac's link to the relay is: phones and the people invited reach the Mac only through it.
-export function RelayStatus({ relay, origin }: { relay: RelayLink; origin: string }) {
+// Nothing until a relay is set up. While it connects, a spinner; the Mac keeps failures back for the first 20 seconds.
+export function RelayStatus({ relay, origin }: { relay: RelayLink; origin: string | null }) {
+  if (!origin) return null;
+  const connecting = relay.state === "connecting" && !relay.error;
   const failing = relay.state === "connecting" && relay.error;
   return (
     <p className={failing ? "error" : "muted"} role="status">
+      {connecting && (
+        <>
+          <span className="spinner" aria-hidden="true" />{" "}
+        </>
+      )}
       {relayText(relay, origin)}
     </p>
   );

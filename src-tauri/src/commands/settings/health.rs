@@ -30,7 +30,15 @@ pub(crate) fn health(app: AppHandle) -> Result<Vec<Warning>, String> {
             None,
         ));
     }
-    if remote::phone_cut_off(&app) {
+    if remote::phone_cut_off(&app) && remote::relay_origin(&app).is_none() {
+        out.push(warn(
+            "The phone needs a relay".into(),
+            "Phone access is switched on, but this Mac has no relay. Harness no longer runs a shared one. On the Mac, \
+             open Pair phone to set up your own on a free Cloudflare account, then pair the phone again."
+                .into(),
+            None,
+        ));
+    } else if remote::phone_cut_off(&app) {
         out.push(warn(
             "The phone cannot connect".into(),
             "Phone access is switched on, but Harness is not connected to its relay. Open Pair phone to see why; \
