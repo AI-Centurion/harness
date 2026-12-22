@@ -21,8 +21,9 @@ runs:
       id: rust
       shell: bash
       run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-    # Every run reads this cache, only main saves it (check.yml after its tests, cargo-clippy.yml after clippy). main never starts from an older
-    # one: it would save that one's outdated dependencies again, and the cache would grow with each Cargo.lock.
+    # Every run reads this cache, only main saves it (check.yml after its tests, cargo-clippy.yml after clippy). main
+    # never starts from an older one: it would save that one's outdated dependencies again, and the cache would grow
+    # with each Cargo.lock.
     - name: Restore the compiled dependencies
       id: cache
       uses: actions/cache/restore@v6
