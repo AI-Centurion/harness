@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
-use super::channel;
-use super::format::one_line;
+use super::format::{defang, one_line};
+use super::{channel, forwarded};
 use crate::db::{ContextEntry, SlackMessage, SlackThread};
 
 /// How much of a README the triager reads, in characters: enough to reach a usage section after the opening paragraph.
@@ -59,6 +59,7 @@ pub fn message(projects: &[Project], conversation: &Conversation) -> String {
                 None => format!("  [image, not attached: {}]\n", defang(&f.name)),
             };
         }
+        out += &forwarded::prompt_lines(m);
     }
     out + "SLACK>>>\n"
 }
@@ -100,9 +101,4 @@ pub fn readme(folder: &Path) -> Option<String> {
     let text = std::fs::read_to_string(folder.join(name)).ok()?;
     let start: String = text.trim().chars().take(README_CHARS).collect();
     (!start.is_empty()).then_some(start)
-}
-
-/// `s` with the closing marker broken up, so Slack text cannot end the fence early.
-fn defang(s: &str) -> String {
-    s.replace("SLACK>>>", "SLACK> > >")
 }

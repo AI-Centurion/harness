@@ -101,6 +101,7 @@ mod agent;
 mod emoji;
 mod files;
 mod format;
+mod forwarded;
 mod mentions;
 mod reactions;
 mod tabs;

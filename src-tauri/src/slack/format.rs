@@ -7,6 +7,11 @@ pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// `text` with the prompts' closing marker broken up, so Slack text cannot end its fence early.
+pub fn defang(text: &str) -> String {
+    text.replace("SLACK>>>", "SLACK> > >")
+}
+
 /// `text` with each `<…>` and each bare `@U…` written out; `name` gives a user's name for an ID.
 pub fn readable(text: &str, name: &mut dyn FnMut(&str) -> String) -> String {
     let mut out = String::with_capacity(text.len());

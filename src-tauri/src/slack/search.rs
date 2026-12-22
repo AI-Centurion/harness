@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use super::{api, people};
+use super::{api, channel, people};
 use super::message::Me;
 
 /// A message that calls on the user, and the thread it belongs to.
@@ -60,15 +60,15 @@ fn passes(h: &Hit, me: &Me, test: Test) -> bool {
 
 /// A search match as a hit, or None without a channel or ts; `name` names the other person in a direct message.
 pub fn hit(m: &Value, name: &mut dyn FnMut(&str) -> String) -> Option<Hit> {
-    let channel = &m["channel"];
-    let (id, ts, permalink) = (api::text(&channel["id"]), api::text(&m["ts"]), api::text(&m["permalink"]));
+    let conversation = &m["channel"];
+    let (id, ts, permalink) = (api::text(&conversation["id"]), api::text(&m["ts"]), api::text(&m["permalink"]));
     if id.is_empty() || ts.is_empty() {
         return None;
     }
     let thread_ts = thread_of(&permalink);
-    let direct = channel["is_im"] == true || channel["is_mpim"] == true;
+    let direct = channel::is_direct(conversation);
     Some(Hit {
-        channel_name: channel_name(channel, name),
+        channel_name: channel_name(conversation, name),
         in_thread: thread_ts.is_some(),
         thread_ts: thread_ts.unwrap_or_else(|| ts.clone()),
         channel: id,
@@ -86,7 +86,7 @@ pub fn thread_of(permalink: &str) -> Option<String> {
 }
 
 /// `#general`, the other person for a direct message (`ann`), or everyone in a group message (`ann, bob`).
-fn channel_name(channel: &Value, name: &mut dyn FnMut(&str) -> String) -> String {
+pub fn channel_name(channel: &Value, name: &mut dyn FnMut(&str) -> String) -> String {
     let slug = api::text(&channel["name"]);
     if channel["is_mpim"] == true {
         return group_members(&slug).join(", ");
