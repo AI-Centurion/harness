@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { beforeEach, vi } from "vitest";
 import { readOpen, useQueueState } from "../app/useQueueState";
 import { makeItem } from "../mock/fixtures";
-import { ProjectRow } from "../project";
+import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
 import { prCache, type Project, type PullRequest, type QueueItem, type Row, type Session, type View, type Worker } from "../util";
 
 type Handler = (args: any) => unknown;
@@ -157,7 +157,7 @@ export function panel(o: Opts = {}) {
   const view = o.view !== undefined ? o.view : o.session ? { session: "s" } : null;
   const row = (v: View | null, selected: boolean, q?: QueueState) => (
     <ul className="sidebar">
-      <ProjectRow
+      <FoldingProjectRow
         project={project(o.project)}
         selected={selected}
         rows={rows}

@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, vi } from "vitest";
-import { ProjectRow } from "../project";
+import { FoldingProjectRow } from "./FoldingProjectRow.helpers";
 import { phoneLayout, prCache, type Project, type Session } from "../util";
 
 type Handler = (args: any) => unknown;
@@ -78,7 +78,7 @@ export const session = (over: Partial<Session> = {}): Session => ({
   ...over,
 });
 
-type Props = Parameters<typeof ProjectRow>[0];
+type Props = Parameters<typeof FoldingProjectRow>[0];
 
 export function row(over: Partial<Props> = {}) {
   const cb = {
@@ -117,7 +117,7 @@ export function row(over: Partial<Props> = {}) {
   const outside = { onClick: vi.fn(), onKeyDown: vi.fn(), onMouseDown: vi.fn(), onContextMenu: vi.fn() };
   const el = (o: Partial<Props>) => (
     <ul className="sidebar" {...outside}>
-      <ProjectRow {...props(o)} />
+      <FoldingProjectRow {...props(o)} />
     </ul>
   );
   const r = render(el(over));

@@ -5,8 +5,8 @@
 export { CHAT_POLL_MS, NO_CHATS } from "./chat/types";
 export type { Chat, ChatInfo, ChatList, ChatMessage, ChatProject, ChatView, Invite, OpenVote, PaneKind, Recent, VoteResult } from "./chat/types";
 export { chatShown, useChats } from "./chat/useChats";
-export { chatShownIn, rememberChatShown } from "./chat/shownStore";
-export type { ChatShown } from "./chat/shownStore";
+export { chatShownIn, isSlackTab, rememberChatShown, slackTabKey } from "./chat/shownStore";
+export type { ChatShown, TabKey } from "./chat/shownStore";
 export { CHAT_VIEW_EVENT, followView, useFollowView } from "./chat/followView";
 export { logKey, ShownPaneContext, useShownPane, useShowPane } from "./chat/shownPane";
 export type { ShownPane } from "./chat/shownPane";
