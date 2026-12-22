@@ -9,6 +9,7 @@ mod log_lines;
 mod artifacts;
 mod token_usage;
 mod background;
+mod unread;
 mod line_scan;
 mod last_answer;
 

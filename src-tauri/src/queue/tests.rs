@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use crate::db::{self, QueueItem};
 
@@ -30,6 +30,7 @@ mod automerge_ask;
 mod blocked;
 mod conversations;
 mod delivery;
+mod terminal_switch;
 mod github_runs;
 mod announce;
 mod waits;

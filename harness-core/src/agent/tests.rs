@@ -3,6 +3,7 @@ use super::*;
 mod outbox;
 mod tail;
 mod start;
+mod sent_messages;
 mod session;
 
 const INIT: &str = r#"{"type":"system","subtype":"init","session_id":"s1"}"#;

@@ -53,7 +53,7 @@ pub(super) static BACKGROUND_SCANS: LazyLock<Mutex<HashMap<PathBuf, BackgroundTa
 /// Of the background tasks the transcript at `path` started (`run_in_background`, or a command moved to the background
 /// when it ran past its timeout), whether one that started less than `BACKGROUND_LIMIT` ago has not ended: work the
 /// session waits on.
-pub(super) fn read_background_tasks(path: &Path) -> bool {
+pub fn read_background_tasks(path: &Path) -> bool {
     let mut scans = BACKGROUND_SCANS.lock().unwrap_or_else(|e| e.into_inner());
     let tasks = scans.entry(path.to_path_buf()).or_default();
     scan_new_lines(path, tasks);

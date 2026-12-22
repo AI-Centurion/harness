@@ -5,6 +5,12 @@ use super::*;
 /// What an agent started again after its process ended mid-turn is told first.
 pub(super) const CUT_OFF: &str = "Your last turn was cut off: Harness stopped while you were working, and has started you again. Check what you had done before it stopped, then go on.";
 
+/// What an agent whose turn `open_in_terminal` cut off is told first.
+pub(super) const MOVED_TO_TERMINAL: &str = "Your last turn was cut off because you were moved to a terminal. Check what you had done, including any command that was running, then go on.";
+
+/// What an agent whose turn `back_to_json` cut off is told first.
+pub(super) const MOVED_FROM_TERMINAL: &str = "Your last turn was cut off because you were moved out of the terminal. Check what you had done, including any command that was running, then go on.";
+
 /// The `claude` command a worker or a conversation starts with, before its first message: its session, the agents
 /// file, the usage settings, the Harness tools for a conversation (`tools`), its rules, its persona (if it still exists;
 /// for a conversation, `conversation_persona`, so one saved as `researcher` or `actor` resumes as chat), its model

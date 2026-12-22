@@ -13,6 +13,11 @@ pub fn in_turn(dir: &Path, id: &str) -> bool {
     read_transcript(dir, id).is_none_or(|(_, working, ..)| working)
 }
 
+/// Whether the transcript at `path` ends mid-turn, however long it has been quiet: a long command writes nothing.
+pub fn ends_mid_turn(path: &Path) -> bool {
+    read_tail(path).is_some_and(|lines| lines.iter().rev().find(|v| is_turn(v)).is_some_and(is_mid_turn))
+}
+
 /// The model of the newest assistant record, newest first in `lines`.
 pub(super) fn find_newest_model(lines: &[Value]) -> Option<String> {
     lines

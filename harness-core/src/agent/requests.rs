@@ -26,12 +26,14 @@ pub fn reset(c: &Connection, handle: &str) -> Result<(), String> {
     crate::db::reset_agent(c, handle, len)
 }
 
-/// Whether the outbox's last message is a `result`: false when a turn was cut off mid-way.
+/// Whether the outbox's last turn ended with a `result`: false when a turn was cut off mid-way. Messages that are part
+/// of no turn, such as a usage reading or a list of commands, can follow the `result`.
 // shortcut: reads the whole outbox, once per restart; read its tail if outboxes grow large.
 pub fn ended(handle: &str) -> bool {
     let Ok(bytes) = outbox(handle).and_then(|p| std::fs::read(p).map_err(|e| e.to_string())) else { return true };
-    let last = bytes.split(|b| *b == b'\n').rev().find(|l| !l.iter().all(u8::is_ascii_whitespace));
-    last.and_then(|l| serde_json::from_slice::<Value>(l).ok()).is_none_or(|v| v["type"] == "result")
+    let messages = bytes.split(|b| *b == b'\n').rev().filter_map(|l| serde_json::from_slice::<Value>(l).ok());
+    let mut turns = messages.filter(|v| matches!(v["type"].as_str(), Some("result" | "assistant" | "user" | "control_request")) || v["subtype"] == "init");
+    turns.next().is_none_or(|v| v["type"] == "result")
 }
 
 /// The last lines of the agent's output and errors, or an error once it has ended; `queue::watch_start` reads them

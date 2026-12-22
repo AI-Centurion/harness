@@ -44,7 +44,7 @@ pub(super) fn report_github_runs(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `delivery` would post a message of Harness's to `item`'s agent, now or later.
+/// Whether `delivery` would post a message to `item`'s agent, now or later.
 fn gets_messages(item: &QueueItem) -> bool {
-    delivery(Some(item), &HashSet::new(), false, true) != Delivery::Drop
+    delivery(Some(item), &HashSet::new(), false) != Delivery::Drop
 }

@@ -129,7 +129,7 @@ pub(crate) async fn interrupt_pane(pane: String) -> Result<(), String> {
 
 /// Every message typed into a session's pane goes through here: the saved images it carries are pasted on their own,
 /// so Claude Code attaches them (attachments::split, tmux::send).
-fn send_message(app: &AppHandle, pane: &str, text: &str) -> Result<(), String> {
+pub(crate) fn send_message(app: &AppHandle, pane: &str, text: &str) -> Result<(), String> {
     let (images, text) = attachments::split(app, text)?;
     tmux::send(pane, &images, &text)
 }
