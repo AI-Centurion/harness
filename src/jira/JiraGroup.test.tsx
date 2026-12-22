@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { MeContext, OWNER } from "../sharing";
+import { NO_FILTERS } from "./issueFilters";
 import { reloadJiraLists } from "./jira";
 import { setJiraAccount } from "./jiraAccount";
 import { JiraGroup } from "./JiraGroup";
@@ -15,6 +16,8 @@ beforeEach(() => {
 
 const group = (onView = vi.fn()) => <JiraGroup project="harness" open rowKey="project" view={null} onView={onView} />;
 const issueRows = () => screen.queryAllByRole("button", { name: /^WEB-/ });
+const WEB = { code: "WEB", name: "Web", filters: NO_FILTERS };
+const onlyWeb = { jira_projects: () => [WEB] };
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
 test("nothing shows while Jira is not connected", async () => {
@@ -43,7 +46,7 @@ test("lists the user's issues; one opens in the main area", async () => {
 });
 
 test("Show all adds the other issues a page at a time, and Show fewer takes them out", async () => {
-  serveJira(true);
+  serveJira(true, onlyWeb);
   render(group());
   await screen.findByRole("button", { name: /^WEB-91/ });
   click("Show all");
@@ -61,6 +64,7 @@ test("Show all adds the other issues a page at a time, and Show fewer takes them
 test("Load more asks for the next page of the user's own issues, and a failure keeps the first", async () => {
   const issue = { key: "WEB-1", title: "One", url: "u1" };
   serveJira(true, {
+    ...onlyWeb,
     jira_issues: ({ limit }) => {
       if (limit === 100) throw "Jira did not answer.";
       return { issues: [issue], more: true };
@@ -73,7 +77,7 @@ test("Load more asks for the next page of the user's own issues, and a failure k
 });
 
 test("the lists are fetched again at once when a ticket takes or gives back an issue", async () => {
-  serveJira(true);
+  serveJira(true, onlyWeb);
   render(group());
   await screen.findByRole("button", { name: /^WEB-91/ });
   const before = calls("jira_issues").length;
@@ -89,15 +93,19 @@ test("+ searches the Jira projects not added yet and adds the one picked; remove
   expect(await screen.findByRole("button", { name: "Operations (OPS)" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Web (WEB)" })).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "Search Jira projects" }), { target: { value: "ops" } });
-  await waitFor(() => expect(screen.queryByRole("button", { name: /^Mobile apps/ })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Payments/ })).toBeNull());
   click("Operations (OPS)");
+  // Enter adds it without any filter.
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add" }));
+  click("Add");
   expect(await screen.findByText("Operations")).toBeTruthy();
-  expect(calls("add_jira_project")).toEqual([{ project: "harness", code: "OPS", name: "Operations" }]);
+  expect(calls("add_jira_project")).toEqual([{ project: "harness", code: "OPS", name: "Operations", filters: NO_FILTERS }]);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(await screen.findByText("No open issues assigned to you.")).toBeTruthy();
   click(/^Remove Web /);
   await waitFor(() => expect(issueRows()).toHaveLength(0));
   click(/^Remove Operations /);
+  click(/^Remove Mobile apps /);
   expect(await screen.findByText("Add a Jira project with + to list its issues.")).toBeTruthy();
 });
 
@@ -112,7 +120,9 @@ test("the dialog says when no Jira project matches and shows what failed", async
   await settle();
   click("Add a Jira project");
   fireEvent.click(await screen.findByRole("button", { name: "Web (WEB)" }));
+  click("Add");
   expect(await screen.findByText("Could not save it.")).toBeTruthy();
+  click("Back");
   fireEvent.change(screen.getByRole("textbox", { name: "Search Jira projects" }), { target: { value: "zzz" } });
   expect(await screen.findByText("No other Jira project matches.")).toBeTruthy();
   click("Cancel");

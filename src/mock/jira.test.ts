@@ -1,8 +1,9 @@
 // The mock back end's Jira commands, as the browser mock (npm run mock) answers them.
 import { expect, test } from "vitest";
+import { type IssueFilters, NO_FILTERS } from "../jira/issueFilters";
 import { DARK_MODE_ISSUE, JIRA_ACCOUNT, jiraAnswers } from "./jira";
 
-const mine = { code: "WEB", others: false, limit: 50 };
+const mine = { code: "WEB", others: false, filters: NO_FILTERS, limit: 50 };
 
 test("busy-queue lists the user's issues without the ticket's, and Triage drops one", () => {
   const jira = jiraAnswers(true);
@@ -25,10 +26,19 @@ test("a comment shows on its issue, and an unknown issue is refused", async () =
 test("Jira projects are searched, added to Harness and removed", () => {
   const jira = jiraAnswers(true);
   expect(jira.search_jira_projects({ search: "ops" })).toEqual([{ code: "OPS", name: "Operations" }]);
-  jira.add_jira_project({ code: "OPS", name: "Operations" });
+  jira.add_jira_project({ code: "OPS", name: "Operations", filters: NO_FILTERS });
   jira.remove_jira_project({ code: "WEB" });
-  expect(jira.jira_projects({ project: "harness" })).toEqual([{ code: "OPS", name: "Operations" }]);
+  jira.remove_jira_project({ code: "MOB" });
+  expect(jira.jira_projects({ project: "harness" })).toEqual([{ code: "OPS", name: "Operations", filters: NO_FILTERS }]);
   expect(jira.jira_projects({ project: "site" })).toEqual([]);
+});
+
+test("the epic, search term and label narrow the issues together", () => {
+  const jira = jiraAnswers(true);
+  const keys = (filters: Partial<IssueFilters>) => jira.jira_issues({ ...mine, filters: { ...NO_FILTERS, ...filters } }).issues.map((i) => i.key);
+  expect(keys({ search_term: "DELIVERY" })).toEqual(["WEB-88"]);
+  expect(keys({ epic_key: "WEB-90", label: "mobile" })).toEqual(["WEB-91"]);
+  expect(keys({ epic_key: "WEB-90", label: "release" })).toEqual([]);
 });
 
 test("the other scenarios start not connected; connecting refuses a wrong token, and Disconnect signs out", () => {

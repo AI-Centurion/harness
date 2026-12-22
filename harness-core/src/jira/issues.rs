@@ -4,11 +4,14 @@ use serde_json::{json, Value};
 
 use super::request::{get, post, Failure};
 use super::transitions::is_done;
-use super::{document::markdown, document_from_text::document, is_project_code, issue_url, Login};
+use super::{
+    document::markdown, document_from_text::document, is_project_code, issue_url, search::search,
+    IssueFilters, Login,
+};
 
 const FIELDS: &str =
     "summary,description,status,issuetype,priority,assignee,reporter,labels,created";
-/// The most issues, or comments, Jira gives in one answer with their fields.
+/// The most comments Jira gives in one answer.
 const PAGE: usize = 100;
 
 /// Whose issues a search lists.
@@ -26,11 +29,12 @@ pub struct IssuePage {
     pub more: bool,
 }
 
-/// The newest `limit` issues of project `code` that are not done.
+/// The newest `limit` issues of project `code` that are not done and match `filters`.
 pub fn search_issues(
     login: &Login,
     code: &str,
     assigned: Assigned,
+    filters: &IssueFilters,
     limit: usize,
 ) -> Result<IssuePage, String> {
     if !is_project_code(code) {
@@ -40,36 +44,20 @@ pub fn search_issues(
         Assigned::ToMe => "assignee = currentUser()",
         Assigned::NotToMe => "(assignee != currentUser() OR assignee IS EMPTY)",
     };
-    let jql = format!(
-        "project = \"{code}\" AND statusCategory != Done AND {whose} ORDER BY created DESC"
-    );
-    let mut page = IssuePage {
-        issues: vec![],
-        more: true,
-    };
-    let mut next_page = String::new();
-    while page.more && page.issues.len() < limit {
-        let size = PAGE.min(limit - page.issues.len()).to_string();
-        let mut query = vec![
-            ("jql", jql.as_str()),
-            ("fields", FIELDS),
-            ("maxResults", size.as_str()),
-        ];
-        if !next_page.is_empty() {
-            query.push(("nextPageToken", next_page.as_str()));
-        }
-        let found = get(login, "/rest/api/3/search/jql", &query)?;
-        page.issues.extend(
-            found["issues"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|raw| shape(&login.account.site, raw)),
-        );
-        next_page = text(&found["nextPageToken"]);
-        page.more = !next_page.is_empty();
-    }
-    Ok(page)
+    let mut clauses = vec![
+        format!("project = \"{code}\""),
+        "statusCategory != Done".into(),
+        whose.into(),
+    ];
+    clauses.extend(filters.clauses(login, code)?);
+    let jql = format!("{} ORDER BY created DESC", clauses.join(" AND "));
+    let fields: Vec<&str> = FIELDS.split(',').collect();
+    let (found, more) = search(login, &jql, &fields, limit)?;
+    let issues = found
+        .iter()
+        .map(|raw| shape(&login.account.site, raw))
+        .collect();
+    Ok(IssuePage { issues, more })
 }
 
 /// Issue `key` as the pane reads it: `{key, title, url, body, status, done, type, priority, assignee, reporter, labels,

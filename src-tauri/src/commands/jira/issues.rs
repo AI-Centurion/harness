@@ -1,6 +1,6 @@
 //! The Jira issues the sidebar lists, and the Jira issue pane: its details, comments and Triage button.
 
-use harness_core::jira::{add_comment, issue, issue_key, search_issues, Assigned};
+use harness_core::jira::{add_comment, issue, issue_key, search_issues, Assigned, IssueFilters};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
@@ -8,14 +8,15 @@ use crate::commands::issues::{save_view, saved_view};
 use crate::commands::queue::{record_add, spawn_triager, write_then_triage};
 use crate::{db, jira, with_db, Db};
 
-/// The newest `limit` issues of Jira project `code` that are not done, less those with a live ticket:
-/// `{issues: [{key, title, url}], more}`. They are the user's, or with `others` everyone else's and nobody's. Each is
+/// The newest `limit` issues of Jira project `code` that are not done and match `filters`, less those with a live
+/// ticket: `{issues: [{key, title, url}], more}`. They are the user's, or with `others` everyone else's and nobody's. Each is
 /// saved, so its pane opens at once.
 #[tauri::command(async)]
 pub(crate) fn jira_issues(
     db: State<Db>,
     code: String,
     others: bool,
+    filters: IssueFilters,
     limit: usize,
 ) -> Result<Value, String> {
     let assigned = if others {
@@ -23,7 +24,7 @@ pub(crate) fn jira_issues(
     } else {
         Assigned::ToMe
     };
-    let page = search_issues(&jira::login(&db)?, &code, assigned, limit)?;
+    let page = search_issues(&jira::login(&db)?, &code, assigned, &filters, limit)?;
     let listed = with_db(&db, |c| {
         let taken = db::taken_jira_urls(c)?;
         let mut listed = vec![];

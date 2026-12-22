@@ -74,8 +74,8 @@ fn the_plain_copy_has_every_secret_blanked_and_the_encrypted_copy_keeps_them() {
 }
 
 /// Names that look like a secret's and are not one.
-/// `devices.key` is a device's public key.
-const NOT_SECRETS: &[&str] = &["settings.key", "chat_deliveries.key", "devices.key"];
+/// `devices.key` is a device's public key, and `jira_projects.epic_key` a Jira issue's key, such as WEB-12.
+const NOT_SECRETS: &[&str] = &["settings.key", "chat_deliveries.key", "devices.key", "jira_projects.epic_key"];
 
 #[test]
 fn every_table_or_column_that_looks_secret_is_blanked_or_known_not_to_be() {
