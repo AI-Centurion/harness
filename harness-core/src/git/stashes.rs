@@ -8,18 +8,9 @@ use super::*;
 pub(super) fn clear_slot(slot: &Path, base: &str) -> Result<(), String> {
     let git = |args: &[&str]| run("git", slot, args);
     if dirty(slot) {
-        let on = git(&["branch", "--show-current"])
-            .ok()
-            .map(|b| b.trim().to_string())
-            .filter(|b| !b.is_empty());
+        let on = git(&["branch", "--show-current"]).ok().map(|b| b.trim().to_string()).filter(|b| !b.is_empty());
         let on = on.map_or_else(|| "a detached HEAD".to_string(), |b| format!("branch {b}"));
-        git(&[
-            "stash",
-            "push",
-            "-u",
-            "-m",
-            &format!("harness: left in {} on {on}", slot.display()),
-        ])?;
+        git(&["stash", "push", "-u", "-m", &format!("harness: left in {} on {on}", slot.display())])?;
     }
     git(&["checkout", "--quiet", "--detach", base])?;
     git(&["clean", "-fdq"]).map(|_| ())
@@ -29,19 +20,11 @@ pub(super) fn clear_slot(slot: &Path, base: &str) -> Result<(), String> {
 /// drops it. Ok(false) when there is none; Err when it does not apply cleanly, and the stash stays.
 pub fn pop_stash(slot: &Path, mark: &str) -> Result<bool, String> {
     let list = || run("git", slot, &["stash", "list", "--format=%gd %H %gs"]);
-    let found = list()?
-        .lines()
-        .find(|l| l.contains(mark))
-        .and_then(|l| l.split(' ').nth(1))
-        .map(str::to_string);
+    let found = list()?.lines().find(|l| l.contains(mark)).and_then(|l| l.split(' ').nth(1)).map(str::to_string);
     let Some(sha) = found else { return Ok(false) };
     run("git", slot, &["stash", "apply", "--quiet", &sha])?;
     // Found again by its commit: another session may have stashed meanwhile and moved its number.
-    if let Some(entry) = list()?
-        .lines()
-        .find(|l| l.split(' ').nth(1) == Some(&sha))
-        .and_then(|l| l.split(' ').next())
-    {
+    if let Some(entry) = list()?.lines().find(|l| l.split(' ').nth(1) == Some(&sha)).and_then(|l| l.split(' ').next()) {
         run("git", slot, &["stash", "drop", "--quiet", entry])?;
     }
     Ok(true)

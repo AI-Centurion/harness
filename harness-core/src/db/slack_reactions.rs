@@ -5,26 +5,13 @@ use super::*;
 
 /// Whether the reacted message at `ts` in `channel` was already put in its tab.
 pub fn slack_reaction_handled(conn: &Connection, channel: &str, ts: &str) -> Result<bool, String> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM slack_reactions_handled WHERE channel = ?1 AND ts = ?2)",
-        params![channel, ts],
-        |r| r.get(0),
-    )
-    .map_err(err)
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM slack_reactions_handled WHERE channel = ?1 AND ts = ?2)", params![channel, ts], |r| r.get(0))
+        .map_err(err)
 }
 
 /// Records that the reacted message at `ts` in `channel` is in its tab; recording it again changes nothing.
-pub fn mark_slack_reaction_handled(
-    conn: &Connection,
-    channel: &str,
-    ts: &str,
-) -> Result<(), String> {
-    conn.execute(
-        &format!("INSERT OR IGNORE INTO slack_reactions_handled VALUES (?1, ?2, {NOW})"),
-        params![channel, ts],
-    )
-    .map(drop)
-    .map_err(err)
+pub fn mark_slack_reaction_handled(conn: &Connection, channel: &str, ts: &str) -> Result<(), String> {
+    conn.execute(&format!("INSERT OR IGNORE INTO slack_reactions_handled VALUES (?1, ?2, {NOW})"), params![channel, ts]).map(drop).map_err(err)
 }
 
 #[cfg(test)]

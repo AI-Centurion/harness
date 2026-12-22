@@ -6,9 +6,7 @@ use super::*;
 pub(super) static LIMITED_UNTIL: Mutex<u64> = Mutex::new(0);
 
 pub(super) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// Err with the sentence the page shows while GitHub's hourly limit is used up.
@@ -18,16 +16,9 @@ pub(super) fn limited() -> Result<(), String> {
         return Ok(());
     }
     // `date -r` is the macOS form; the app runs only there.
-    let at = run(
-        "date",
-        Path::new("/"),
-        &["-r", &until.to_string(), "+%H:%M"],
-    )
-    .map(|t| t.trim().to_string());
+    let at = run("date", Path::new("/"), &["-r", &until.to_string(), "+%H:%M"]).map(|t| t.trim().to_string());
     let at = at.unwrap_or_else(|_| format!("in {} minutes", (until - now()).div_ceil(60)));
-    Err(format!(
-        "GitHub's hourly limit for this login is used up; pull requests refresh again at {at}."
-    ))
+    Err(format!("GitHub's hourly limit for this login is used up; pull requests refresh again at {at}."))
 }
 
 /// `result`, except that GitHub's rate-limit refusal stops the polled reads until the limit resets
@@ -35,9 +26,7 @@ pub(super) fn limited() -> Result<(), String> {
 pub(super) fn limit<T>(cwd: &Path, result: Result<T, String>) -> Result<T, String> {
     match result {
         Err(e) if e.to_lowercase().contains("rate limit") => {
-            let until = limit_reset(cwd)
-                .filter(|&t| t > now())
-                .unwrap_or(now() + 60);
+            let until = limit_reset(cwd).filter(|&t| t > now()).unwrap_or(now() + 60);
             *LIMITED_UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = until;
             Err(limited().err().unwrap_or(e))
         }
@@ -56,12 +45,6 @@ pub(super) fn limit_reset(cwd: &Path) -> Option<u64> {
         .output()
         .ok()?;
     let head = String::from_utf8_lossy(&out.stdout).to_lowercase();
-    let header = |name: &str| {
-        head.lines()
-            .find_map(|l| l.strip_prefix(name))
-            .and_then(|v| v.trim().parse::<u64>().ok())
-    };
-    (header("x-ratelimit-remaining:")? == 0)
-        .then(|| header("x-ratelimit-reset:"))
-        .flatten()
+    let header = |name: &str| head.lines().find_map(|l| l.strip_prefix(name)).and_then(|v| v.trim().parse::<u64>().ok());
+    (header("x-ratelimit-remaining:")? == 0).then(|| header("x-ratelimit-reset:")).flatten()
 }

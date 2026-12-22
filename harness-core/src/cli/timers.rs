@@ -10,32 +10,19 @@ use crate::{db, git};
 /// `harness timer add "<cron>" <prompt file>`: adds a timer to the caller's project (`caller_project`) that starts a
 /// conversation with the file's text each time `<cron>` matches; says its number and next fire.
 pub fn timer_add(args: &[String]) -> Result<String, String> {
-    let [cron, file] = args else {
-        return Err(crate::usage("timer add"));
-    };
+    let [cron, file] = args else { return Err(crate::usage("timer add")) };
     let prompt = read_text(file, "the timer's prompt")?;
     let conn = app_db()?;
-    let cwd = std::env::current_dir()
-        .ok()
-        .and_then(|d| git::main_checkout(&d).or_else(|| Some(d.to_string_lossy().into_owned())));
+    let cwd = std::env::current_dir().ok().and_then(|d| git::main_checkout(&d).or_else(|| Some(d.to_string_lossy().into_owned())));
     let project = caller_project(&conn, caller_pane().as_deref(), cwd.as_deref())?;
     let timer = db::add_timer(&conn, &project, cron, &prompt)?;
-    Ok(format!(
-        "Added timer {}; it fires next at {}.",
-        timer.id,
-        timer.next_fire.as_deref().unwrap_or("no time it can find")
-    ))
+    Ok(format!("Added timer {}; it fires next at {}.", timer.id, timer.next_fire.as_deref().unwrap_or("no time it can find")))
 }
 
 /// `harness timer remove <timer>`: removes the timer with its runs and findings.
 pub fn timer_remove(args: &[String]) -> Result<String, String> {
-    let [number] = args else {
-        return Err(crate::usage("timer remove"));
-    };
-    let id: i64 = number
-        .trim_start_matches('#')
-        .parse()
-        .map_err(|_| format!("{number} is not a timer number."))?;
+    let [number] = args else { return Err(crate::usage("timer remove")) };
+    let id: i64 = number.trim_start_matches('#').parse().map_err(|_| format!("{number} is not a timer number."))?;
     db::remove_timer(&app_db()?, id)?;
     Ok(format!("Removed timer {id}."))
 }
@@ -43,9 +30,7 @@ pub fn timer_remove(args: &[String]) -> Result<String, String> {
 /// `harness timer finding <file>`, run by a conversation a timer started: records the file's text as one finding of
 /// the run that started it (`caller_run`).
 pub fn timer_finding(args: &[String]) -> Result<String, String> {
-    let [file] = args else {
-        return Err(crate::usage("timer finding"));
-    };
+    let [file] = args else { return Err(crate::usage("timer finding")) };
     let text = read_text(file, "the finding")?;
     let conn = app_db()?;
     let run = caller_run(&conn, caller_pane().as_deref())?;
@@ -55,18 +40,11 @@ pub fn timer_finding(args: &[String]) -> Result<String, String> {
 
 /// The project a timer added from tmux pane `pane` and folder `folder` belongs to: that of the conversation or worker
 /// in the pane, else the one project with `folder` as a project context.
-fn caller_project(
-    conn: &Connection,
-    pane: Option<&str>,
-    folder: Option<&str>,
-) -> Result<String, String> {
+fn caller_project(conn: &Connection, pane: Option<&str>, folder: Option<&str>) -> Result<String, String> {
     if let Some(item) = pane.map(|p| db::pane_item(conn, p)).transpose()?.flatten() {
         return Ok(db::queue_item(conn, item)?.project_id);
     }
-    let projects = folder
-        .map(|f| db::projects_with_context(conn, f))
-        .transpose()?
-        .unwrap_or_default();
+    let projects = folder.map(|f| db::projects_with_context(conn, f)).transpose()?.unwrap_or_default();
     match &projects[..] {
         [project] => Ok(project.clone()),
         [] => Err("No project has this folder as a project context: run it in a project's folder or from a Harness conversation.".into()),
@@ -76,12 +54,9 @@ fn caller_project(
 
 /// The timer run that started the conversation in tmux pane `pane`.
 fn caller_run(conn: &Connection, pane: Option<&str>) -> Result<i64, String> {
-    let pane = pane
-        .ok_or("Not run by Harness: only a conversation a timer started can record a finding.")?;
+    let pane = pane.ok_or("Not run by Harness: only a conversation a timer started can record a finding.")?;
     let item = db::pane_item(conn, pane)?.ok_or("This pane is not a Harness conversation: only a conversation a timer started can record a finding.")?;
-    db::run_for_item(conn, item)?.ok_or_else(|| {
-        "No timer started this conversation, so it has no run to record a finding in.".into()
-    })
+    db::run_for_item(conn, item)?.ok_or_else(|| "No timer started this conversation, so it has no run to record a finding in.".into())
 }
 
 #[cfg(test)]

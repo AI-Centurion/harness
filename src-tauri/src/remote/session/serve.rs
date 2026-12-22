@@ -30,17 +30,7 @@ pub(super) async fn serve(app: &AppHandle, device: &mut Device, who: Who, cipher
     let (replies, mut outbox) = mpsc::unbounded_channel::<Reply>();
     let (answers, mut offers) = mpsc::unbounded_channel::<Answered>();
     let mut epoch = app.state::<Remote>().epoch.subscribe();
-    let mut t = Tunnel {
-        app,
-        device,
-        who,
-        cipher,
-        assembler: Assembler::default(),
-        terminals: HashMap::new(),
-        replies,
-        answers,
-        route: Route::default(),
-    };
+    let mut t = Tunnel { app, device, who, cipher, assembler: Assembler::default(), terminals: HashMap::new(), replies, answers, route: Route::default() };
     loop {
         let alive = tokio::select! {
             frame = t.device.inbound.recv() => t.arrived(frame),
@@ -62,20 +52,14 @@ pub(super) async fn serve(app: &AppHandle, device: &mut Device, who: Who, cipher
 impl Tunnel<'_> {
     /// Acts on a frame from the page; false when the tunnel should close.
     fn arrived(&mut self, frame: Option<Vec<u8>>) -> bool {
-        let Some(plain) = frame.and_then(|f| self.cipher.open(&f)) else {
-            return false;
-        };
+        let Some(plain) = frame.and_then(|f| self.cipher.open(&f)) else { return false };
         match self.assembler.take(&plain) {
             Ok(Arrived::Part) => true,
             Ok(Arrived::End(stream)) => {
                 self.terminals.remove(&stream);
                 true
             }
-            Ok(Arrived::Message {
-                stream: CONTROL,
-                msg,
-                ..
-            }) => msg.header["op"] != MOVED || self.route.page_moved(),
+            Ok(Arrived::Message { stream: CONTROL, msg, .. }) => msg.header["op"] != MOVED || self.route.page_moved(),
             Ok(Arrived::Message { stream, msg, end }) => {
                 self.request(stream, msg);
                 if end {
@@ -100,19 +84,13 @@ impl Tunnel<'_> {
     /// The page's offer of a data channel. The owner's devices only: the channel tells each side the other's address.
     fn offer(&mut self, stream: u32, msg: Msg) {
         if let Some((status, why)) = self.refusal() {
-            let _ = self.replies.send(Reply {
-                stream,
-                msg: failed(status, why),
-                end: true,
-            });
+            let _ = self.replies.send(Reply { stream, msg: failed(status, why), end: true });
             return;
         }
         self.route.answering();
         let sdp = msg.header["sdp"].as_str().unwrap_or_default().to_string();
         let answers = self.answers.clone();
-        tauri::async_runtime::spawn(async move {
-            drop(answers.send((stream, rtc::answer(&sdp).await)))
-        });
+        tauri::async_runtime::spawn(async move { drop(answers.send((stream, rtc::answer(&sdp).await))) });
     }
 
     /// Why an offer cannot be taken now, if it cannot.
@@ -138,11 +116,7 @@ impl Tunnel<'_> {
                 failed(StatusCode::BAD_GATEWAY, &e)
             }
         };
-        let _ = self.replies.send(Reply {
-            stream,
-            msg,
-            end: true,
-        });
+        let _ = self.replies.send(Reply { stream, msg, end: true });
         true
     }
 
@@ -163,17 +137,11 @@ impl Tunnel<'_> {
 
     async fn send(&mut self, stream: u32, msg: &Msg, end: bool) -> bool {
         for plain in frames(stream, msg, end) {
-            let Ok(sealed) = self.cipher.seal(&plain) else {
-                return false;
-            };
+            let Ok(sealed) = self.cipher.seal(&plain) else { return false };
             let sent = if self.route.sending {
                 self.route.send_direct(sealed)
             } else {
-                self.device
-                    .link
-                    .send(Out::Frame(self.device.id, sealed))
-                    .await
-                    .is_ok()
+                self.device.link.send(Out::Frame(self.device.id, sealed)).await.is_ok()
             };
             if !sent {
                 return false;

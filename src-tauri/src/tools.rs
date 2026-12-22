@@ -31,26 +31,26 @@ use tauri::{AppHandle, Manager};
 
 use crate::{db, git, remote, with_db, Db};
 
-mod args;
 mod chat_config;
 mod config;
-mod github;
-mod projects;
-mod rpc;
-mod run;
 mod server;
-mod task_status;
+mod rpc;
+mod args;
+mod run;
+mod projects;
 mod tasks;
-use args::*;
+mod task_status;
+mod github;
 pub use chat_config::*;
 pub use config::*;
-use github::*;
-use projects::*;
-use rpc::*;
-use run::*;
 use server::*;
-use task_status::*;
+use rpc::*;
+use args::*;
+use run::*;
+use projects::*;
 use tasks::*;
+use task_status::*;
+use github::*;
 
 /// Kept as app state; absent when the server could not start.
 pub struct Tools {
@@ -81,11 +81,7 @@ struct Tool {
 }
 
 const ID: (&str, &str, &str) = ("id", "string", "The project's id, from list_projects.");
-const ISSUE: (&str, &str, &str) = (
-    "issue",
-    "integer",
-    "The issue's number, from the link file_issue gave.",
-);
+const ISSUE: (&str, &str, &str) = ("issue", "integer", "The issue's number, from the link file_issue gave.");
 const TASK: (&str, &str, &str) = ("task", "integer", "The task's number, from list_tasks.");
 /// The states `set_task_status` may set, as the queue page lets the user: on hold, back in the queue, or, for a task
 /// waiting on its checks, done (archived) or failed.

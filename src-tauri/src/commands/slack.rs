@@ -34,23 +34,14 @@ pub(crate) fn end_slack_thread(app: AppHandle, id: i64) -> Result<(), String> {
 
 /// Starts the tab's Claude, given every message so far; the user's button, after reading them.
 #[tauri::command(async)]
-pub(crate) fn bring_claude_into_slack_thread(
-    app: AppHandle,
-    id: i64,
-) -> Result<SlackThread, String> {
+pub(crate) fn bring_claude_into_slack_thread(app: AppHandle, id: i64) -> Result<SlackThread, String> {
     slack::bring_in_claude(&app, id)
 }
 
 /// The user's pick of the tab's projects, in place of the triager's: the ones Bring in Claude gives Claude.
 #[tauri::command(async)]
-pub(crate) fn set_slack_projects(
-    db: State<Db>,
-    id: i64,
-    projects: Vec<String>,
-) -> Result<SlackThread, String> {
-    with_db(&db, |c| {
-        db::set_slack_projects(c, id, &projects).and_then(|_| db::slack_thread(c, id))
-    })
+pub(crate) fn set_slack_projects(db: State<Db>, id: i64, projects: Vec<String>) -> Result<SlackThread, String> {
+    with_db(&db, |c| db::set_slack_projects(c, id, &projects).and_then(|_| db::slack_thread(c, id)))
 }
 
 /// Gives the tab's Claude the messages it has not seen.
@@ -67,22 +58,13 @@ pub(crate) fn slack_image(app: AppHandle, id: i64, file: String) -> Result<Strin
 
 /// Posts the user's reply, with the saved images at `images`, where the tab's replies go; the user's Send button.
 #[tauri::command(async)]
-pub(crate) fn slack_post_reply(
-    app: AppHandle,
-    id: i64,
-    text: String,
-    images: Vec<String>,
-) -> Result<(), String> {
+pub(crate) fn slack_post_reply(app: AppHandle, id: i64, text: String, images: Vec<String>) -> Result<(), String> {
     slack::post_reply(&app, id, &text, &images)
 }
 
 /// Posts `text`, a block of the Slack thread Claude's conversation `conversation_id`, as the user, where the thread's
 /// replies go; the user's Send to Slack button.
 #[tauri::command(async)]
-pub(crate) fn send_to_slack(
-    db: State<Db>,
-    conversation_id: i64,
-    text: String,
-) -> Result<(), String> {
+pub(crate) fn send_to_slack(db: State<Db>, conversation_id: i64, text: String) -> Result<(), String> {
     slack::send_to_slack(&db, conversation_id, &text)
 }

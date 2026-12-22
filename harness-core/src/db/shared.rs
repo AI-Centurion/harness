@@ -7,14 +7,14 @@ use serde_json::Value;
 
 use super::{err, NOW};
 
-mod chats;
 mod devices;
 mod invites;
+mod chats;
 mod messages;
 mod votes;
-pub use chats::*;
 pub use devices::*;
 pub use invites::*;
+pub use chats::*;
 pub use messages::*;
 pub use votes::*;
 

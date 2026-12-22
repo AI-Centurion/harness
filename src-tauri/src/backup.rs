@@ -85,8 +85,7 @@ pub fn disable(c: &Connection) -> Result<(), String> {
 
 /// The backup key, for Settings to show.
 pub fn key() -> Result<String, String> {
-    accounts::backup_key()?
-        .ok_or_else(|| "There is no backup key yet: turn backups on to make one.".into())
+    accounts::backup_key()?.ok_or_else(|| "There is no backup key yet: turn backups on to make one.".into())
 }
 
 #[cfg(test)]

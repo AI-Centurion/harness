@@ -16,23 +16,13 @@ pub(crate) fn list_timers(db: State<Db>) -> Result<Vec<Timer>, String> {
 
 /// Adds a timer to `project` that starts a conversation with `prompt` each time `cron` matches.
 #[tauri::command(async)]
-pub(crate) fn add_timer(
-    db: State<Db>,
-    project: String,
-    cron: String,
-    prompt: String,
-) -> Result<Timer, String> {
+pub(crate) fn add_timer(db: State<Db>, project: String, cron: String, prompt: String) -> Result<Timer, String> {
     with_db(&db, |c| db::add_timer(c, &project, &cron, &prompt))
 }
 
 /// Changes timer `id`'s cron string and prompt.
 #[tauri::command(async)]
-pub(crate) fn update_timer(
-    db: State<Db>,
-    id: i64,
-    cron: String,
-    prompt: String,
-) -> Result<Timer, String> {
+pub(crate) fn update_timer(db: State<Db>, id: i64, cron: String, prompt: String) -> Result<Timer, String> {
     with_db(&db, |c| db::update_timer(c, id, &cron, &prompt))
 }
 
@@ -68,11 +58,7 @@ pub(crate) fn see_timer_run(db: State<Db>, id: i64) -> Result<(), String> {
 /// Adds finding `id` to `project`'s queue as an item and starts its triager, as Add does, and records the item with
 /// the finding, so its run shows that it made a ticket.
 #[tauri::command]
-pub(crate) async fn ticket_timer_finding(
-    app: AppHandle,
-    project: String,
-    id: i64,
-) -> Result<(), String> {
+pub(crate) async fn ticket_timer_finding(app: AppHandle, project: String, id: i64) -> Result<(), String> {
     write_then_triage(
         app,
         move |app| {

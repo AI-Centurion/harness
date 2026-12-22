@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
+
 /// How often the listener looks for a connection and for a cancel.
 const TICK: Duration = Duration::from_millis(100);
 /// How long a connected browser has to send its request.
@@ -31,21 +32,12 @@ pub struct Listener {
 pub fn bind(redirect: &'static Redirect) -> Result<Listener, String> {
     let ports = redirect.ports;
     for &port in ports {
-        let Ok(v4) = TcpListener::bind(("127.0.0.1", port)) else {
-            continue;
-        };
-        let sockets: Vec<_> = [Some(v4), TcpListener::bind(("::1", port)).ok()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let Ok(v4) = TcpListener::bind(("127.0.0.1", port)) else { continue };
+        let sockets: Vec<_> = [Some(v4), TcpListener::bind(("::1", port)).ok()].into_iter().flatten().collect();
         for s in &sockets {
             s.set_nonblocking(true).map_err(|e| e.to_string())?;
         }
-        return Ok(Listener {
-            sockets,
-            port,
-            redirect,
-        });
+        return Ok(Listener { sockets, port, redirect });
     }
     Err(format!(
         "Ports {} to {} are all in use, so {} could not send the browser back to Harness. Close what uses them and try again.",
@@ -62,11 +54,7 @@ impl Listener {
 
     /// The query of the first request for the redirect's path, waiting until `deadline` or until `cancelled` says so. Any other
     /// request (a favicon) gets a 404 and the wait goes on.
-    pub fn wait(
-        &self,
-        deadline: Instant,
-        cancelled: impl Fn() -> bool,
-    ) -> Result<HashMap<String, String>, String> {
+    pub fn wait(&self, deadline: Instant, cancelled: impl Fn() -> bool) -> Result<HashMap<String, String>, String> {
         while Instant::now() < deadline {
             if cancelled() {
                 return Err(format!("{} sign-in was cancelled.", self.redirect.service));
@@ -80,10 +68,7 @@ impl Listener {
             }
             std::thread::sleep(TICK);
         }
-        Err(format!(
-            "{} did not send the browser back in time. Try again.",
-            self.redirect.service
-        ))
+        Err(format!("{} did not send the browser back in time. Try again.", self.redirect.service))
     }
 }
 
@@ -107,9 +92,7 @@ fn answer(mut stream: TcpStream, redirect: &Redirect) -> Option<HashMap<String, 
             let page = page(redirect.service);
             format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len())
         }
-        None => {
-            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
-        }
+        None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
     };
     let _ = stream.write_all(response.as_bytes());
     query
@@ -130,10 +113,7 @@ pub fn query(request_line: &str, path_wanted: &str) -> Option<HashMap<String, St
     if method != "GET" || path != path_wanted {
         return None;
     }
-    let pairs = query
-        .split('&')
-        .filter(|p| !p.is_empty())
-        .map(|p| p.split_once('=').unwrap_or((p, "")));
+    let pairs = query.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, "")));
     Some(pairs.map(|(k, v)| (decode(k), decode(v))).collect())
 }
 
@@ -143,10 +123,7 @@ fn decode(s: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
         match (bytes[i], hex) {
             (b'%', Some(b)) => {
                 out.push(b);

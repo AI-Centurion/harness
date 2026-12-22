@@ -10,10 +10,7 @@ use super::*;
 const VECTOR: &str = include_str!("../../../../relay/test/noise-vector.json");
 
 fn public(private: &[u8; 32]) -> Vec<u8> {
-    PKey::private_key_from_raw_bytes(private, Id::X25519)
-        .unwrap()
-        .raw_public_key()
-        .unwrap()
+    PKey::private_key_from_raw_bytes(private, Id::X25519).unwrap().raw_public_key().unwrap()
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -24,17 +21,12 @@ fn hex(bytes: &[u8]) -> String {
 fn vector() -> Value {
     let params = || PARAMS.parse().unwrap();
     let mut init = Builder::new(params())
-        .local_private_key(&[1; 32])
-        .unwrap()
-        .remote_public_key(&public(&[3; 32]))
-        .unwrap()
+        .local_private_key(&[1; 32]).unwrap()
+        .remote_public_key(&public(&[3; 32])).unwrap()
         .fixed_ephemeral_key_for_testing_only(&[2; 32])
-        .build_initiator()
-        .unwrap();
+        .build_initiator().unwrap();
     let mut buf = vec![0u8; NOISE_MAX];
-    let n = init
-        .write_message(br#"{"name":"Pixel"}"#, &mut buf)
-        .unwrap();
+    let n = init.write_message(br#"{"name":"Pixel"}"#, &mut buf).unwrap();
     let first = buf[..n].to_vec();
 
     let (responder, payload, key) = Responder::read(&[3; 32], &first).unwrap();
@@ -43,15 +35,11 @@ fn vector() -> Value {
     drop(responder);
 
     let mut mac = Builder::new(params())
-        .local_private_key(&[3; 32])
-        .unwrap()
+        .local_private_key(&[3; 32]).unwrap()
         .fixed_ephemeral_key_for_testing_only(&[4; 32])
-        .build_responder()
-        .unwrap();
+        .build_responder().unwrap();
     mac.read_message(&first, &mut buf).unwrap();
-    let n = mac
-        .write_message(br#"{"access":"full"}"#, &mut buf)
-        .unwrap();
+    let n = mac.write_message(br#"{"access":"full"}"#, &mut buf).unwrap();
     let second = buf[..n].to_vec();
     let mac = mac.into_stateless_transport_mode().unwrap();
     let n = mac.write_message(0, b"ping", &mut buf).unwrap();
@@ -69,10 +57,5 @@ fn vector() -> Value {
 #[test]
 fn the_browsers_handshake_matches_snows() {
     let expected: Value = serde_json::from_str(VECTOR).unwrap();
-    assert_eq!(
-        vector(),
-        expected,
-        "\n{}",
-        serde_json::to_string_pretty(&vector()).unwrap()
-    );
+    assert_eq!(vector(), expected, "\n{}", serde_json::to_string_pretty(&vector()).unwrap());
 }

@@ -9,14 +9,8 @@ fn save_settings_saves_every_setting() {
     let (result, dir) = form.clone().save(&db);
     assert_eq!(result, Ok(()));
     assert_eq!(awake_applied(), Some(true));
-    assert_eq!(
-        std::fs::read_to_string(dir.join(AGENTS_FILE)).unwrap(),
-        personas::agents_json(&form.personas)
-    );
-    assert_eq!(
-        std::fs::read_to_string(dir.join("rules.md")).unwrap(),
-        "Keep it short."
-    );
+    assert_eq!(std::fs::read_to_string(dir.join(AGENTS_FILE)).unwrap(), personas::agents_json(&form.personas));
+    assert_eq!(std::fs::read_to_string(dir.join("rules.md")).unwrap(), "Keep it short.");
     let c = db.lock().unwrap();
     for (key, value) in [
         ("rules", "Keep it short."),
@@ -35,10 +29,7 @@ fn save_settings_saves_every_setting() {
     }
     assert_eq!(personas::load(&c).unwrap().personas, form.personas);
     let allowed = plugins::load(&c, &temp_dir("home")).unwrap().allowed;
-    assert_eq!(
-        allowed,
-        BTreeMap::from([("writer".to_string(), vec!["p@market".to_string()])])
-    );
+    assert_eq!(allowed, BTreeMap::from([("writer".to_string(), vec!["p@market".to_string()])]));
 }
 
 #[test]
@@ -84,14 +75,7 @@ fn save_settings_saves_the_other_choices() {
 #[test]
 fn save_settings_takes_the_largest_tree_count() {
     let db = Mutex::new(memory_db());
-    let (result, _) = Form {
-        working_trees_total: queue::TREES_MAX,
-        ..Form::new()
-    }
-    .save(&db);
+    let (result, _) = Form { working_trees_total: queue::TREES_MAX, ..Form::new() }.save(&db);
     assert_eq!(result, Ok(()));
-    assert_eq!(
-        setting(&db.lock().unwrap(), queue::WORKING_TREES_TOTAL).as_deref(),
-        Some("16")
-    );
+    assert_eq!(setting(&db.lock().unwrap(), queue::WORKING_TREES_TOTAL).as_deref(), Some("16"));
 }

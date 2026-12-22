@@ -16,22 +16,13 @@ fn dmg(url: &str) -> serde_json::Value {
 fn the_release_is_fetched_by_the_version_the_button_shows() {
     // GitHub's /releases/latest can still name 0.262.0 for a minute after 0.263.0 is published; the tag's own
     // address names the release the button shows.
-    assert_eq!(
-        release_url("0.263.0"),
-        "https://api.github.com/repos/AI-Centurion/harness/releases/tags/v0.263.0"
-    );
-    assert_eq!(
-        shown_version(&release("v0.263.0", json!([])), "0.263.0", [0, 262, 0]),
-        Ok("0.263.0")
-    );
+    assert_eq!(release_url("0.263.0"), "https://api.github.com/repos/AI-Centurion/harness/releases/tags/v0.263.0");
+    assert_eq!(shown_version(&release("v0.263.0", json!([])), "0.263.0", [0, 262, 0]), Ok("0.263.0"));
 }
 
 #[test]
 fn a_release_tagged_without_the_v_is_the_same_version() {
-    assert_eq!(
-        shown_version(&release("2.0.0", json!([])), "2.0.0", [1, 9, 9]),
-        Ok("2.0.0")
-    );
+    assert_eq!(shown_version(&release("2.0.0", json!([])), "2.0.0", [1, 9, 9]), Ok("2.0.0"));
 }
 
 #[test]
@@ -66,33 +57,13 @@ fn a_tag_that_is_not_a_version_is_refused() {
 
 #[test]
 fn a_missing_download_waits_and_a_failure_is_kept() {
-    let notes = vec![Notes {
-        version: "1.3.0".into(),
-        items: whats_new("## What's new\n- fix: it"),
-        published: None,
-    }];
+    let notes = vec![Notes { version: "1.3.0".into(), items: whats_new("## What's new\n- fix: it"), published: None }];
     let waiting = stopped("1.3.0".into(), notes.clone(), Stop::Later("not yet".into()));
-    let State::Available {
-        version,
-        notes: kept,
-        failed,
-        waiting,
-    } = waiting
-    else {
-        panic!("not available")
-    };
-    assert_eq!(
-        (version.as_str(), kept.len(), failed, waiting.as_deref()),
-        ("1.3.0", 1, None, Some("not yet"))
-    );
+    let State::Available { version, notes: kept, failed, waiting } = waiting else { panic!("not available") };
+    assert_eq!((version.as_str(), kept.len(), failed, waiting.as_deref()), ("1.3.0", 1, None, Some("not yet")));
 
     let failure = stopped("1.3.0".into(), notes, Stop::Failed("disk full".into()));
-    let State::Available {
-        failed, waiting, ..
-    } = failure
-    else {
-        panic!("not available")
-    };
+    let State::Available { failed, waiting, .. } = failure else { panic!("not available") };
     assert_eq!((failed.as_deref(), waiting), (Some("disk full"), None));
 }
 
@@ -107,80 +78,47 @@ fn a_stop_gives_its_reason() {
 fn the_apple_silicon_dmg_gives_its_url_size_and_checksum() {
     let url = format!("{DOWNLOADS}v1.3.0/Harness_1.3.0_aarch64.dmg");
     let release = release("v1.3.0", dmg(&url));
-    assert_eq!(
-        dmg_asset(&release, "1.3.0"),
-        Ok((url.as_str(), Some(5000), Some("sha256:ab12")))
-    );
+    assert_eq!(dmg_asset(&release, "1.3.0"), Ok((url.as_str(), Some(5000), Some("sha256:ab12"))));
 }
 
 #[test]
 fn a_dmg_without_size_or_checksum_gives_none_for_them() {
     let url = format!("{DOWNLOADS}v1.3.0/Harness_1.3.0_aarch64.dmg");
-    let release = release(
-        "v1.3.0",
-        json!([{ "name": "Harness_1.3.0_aarch64.dmg", "browser_download_url": url }]),
-    );
+    let release = release("v1.3.0", json!([{ "name": "Harness_1.3.0_aarch64.dmg", "browser_download_url": url }]));
     assert_eq!(dmg_asset(&release, "1.3.0"), Ok((url.as_str(), None, None)));
 }
 
 #[test]
 fn a_release_without_an_apple_silicon_dmg_is_refused() {
-    let no_dmg = Stop::Later(
-        "The download of version 1.3.0 for this Mac is not ready yet. Try again in a minute."
-            .into(),
-    );
+    let no_dmg = Stop::Later("The download of version 1.3.0 for this Mac is not ready yet. Try again in a minute.".into());
     let x64_only = json!([{ "name": "Harness_1.3.0_x64.dmg", "browser_download_url": format!("{DOWNLOADS}x") }]);
-    assert_eq!(
-        dmg_asset(&release("v1.3.0", x64_only), "1.3.0"),
-        Err(no_dmg.clone())
-    );
-    assert_eq!(
-        dmg_asset(&release("v1.3.0", json!([])), "1.3.0"),
-        Err(no_dmg.clone())
-    );
-    assert_eq!(
-        dmg_asset(&json!({ "tag_name": "v1.3.0" }), "1.3.0"),
-        Err(no_dmg)
-    );
+    assert_eq!(dmg_asset(&release("v1.3.0", x64_only), "1.3.0"), Err(no_dmg.clone()));
+    assert_eq!(dmg_asset(&release("v1.3.0", json!([])), "1.3.0"), Err(no_dmg.clone()));
+    assert_eq!(dmg_asset(&json!({ "tag_name": "v1.3.0" }), "1.3.0"), Err(no_dmg));
 }
 
 #[test]
 fn a_download_from_another_host_is_refused() {
-    let elsewhere =
-        Stop::Failed("Version 1.3.0's download is not on this project's release page.".into());
-    let release_elsewhere = release(
-        "v1.3.0",
-        dmg("https://example.com/Harness_1.3.0_aarch64.dmg"),
-    );
-    assert_eq!(
-        dmg_asset(&release_elsewhere, "1.3.0"),
-        Err(elsewhere.clone())
-    );
+    let elsewhere = Stop::Failed("Version 1.3.0's download is not on this project's release page.".into());
+    let release_elsewhere = release("v1.3.0", dmg("https://example.com/Harness_1.3.0_aarch64.dmg"));
+    assert_eq!(dmg_asset(&release_elsewhere, "1.3.0"), Err(elsewhere.clone()));
     let no_url = release("v1.3.0", json!([{ "name": "Harness_1.3.0_aarch64.dmg" }]));
     assert_eq!(dmg_asset(&no_url, "1.3.0"), Err(elsewhere));
 }
 
 fn downloading() -> Mutex<State> {
-    Mutex::new(State::Updating {
-        version: "1.3.0".into(),
-        downloaded: 0,
-        size: None,
-    })
+    Mutex::new(State::Updating { version: "1.3.0".into(), downloaded: 0, size: None })
 }
 
 fn progress(status: &Mutex<State>) -> (u64, Option<u64>) {
     match &*status.lock().unwrap() {
-        State::Updating {
-            downloaded, size, ..
-        } => (*downloaded, *size),
+        State::Updating { downloaded, size, .. } => (*downloaded, *size),
         _ => panic!("not updating"),
     }
 }
 
 fn write_dmg(dmg: &Path, bytes: usize) -> Result<Vec<u8>, String> {
-    std::fs::write(dmg, vec![0; bytes])
-        .map(|_| Vec::new())
-        .map_err(|e| e.to_string())
+    std::fs::write(dmg, vec![0; bytes]).map(|_| Vec::new()).map_err(|e| e.to_string())
 }
 
 #[test]
@@ -219,9 +157,7 @@ fn a_download_under_way_shows_the_bytes_so_far() {
 fn a_failed_download_gives_its_reason() {
     let dir = TempFolder::new("download-failed");
     let status = downloading();
-    let result = track_download(&status, Some(5000), &dir.0.join("Harness.dmg"), || {
-        Err("Could not reach GitHub".into())
-    });
+    let result = track_download(&status, Some(5000), &dir.0.join("Harness.dmg"), || Err("Could not reach GitHub".into()));
     assert_eq!(result, Err("Could not reach GitHub".into()));
     assert_eq!(progress(&status), (0, Some(5000)));
 }
@@ -230,23 +166,15 @@ fn a_failed_download_gives_its_reason() {
 fn a_download_leaves_a_state_that_is_no_longer_updating_alone() {
     let dir = TempFolder::new("download-moved-on");
     let dmg = dir.0.join("Harness.dmg");
-    let status = Mutex::new(State::Restarting {
-        version: "1.3.0".into(),
-    });
-    assert_eq!(
-        track_download(&status, Some(5000), &dmg, || write_dmg(&dmg, 1)),
-        Ok(())
-    );
+    let status = Mutex::new(State::Restarting { version: "1.3.0".into() });
+    assert_eq!(track_download(&status, Some(5000), &dmg, || write_dmg(&dmg, 1)), Ok(()));
     assert!(matches!(&*status.lock().unwrap(), State::Restarting { .. }));
 }
 
 #[test]
 fn only_a_sha256_checksum_is_known() {
     assert_eq!(expected_sha256("sha256:ab12"), Ok("ab12"));
-    assert_eq!(
-        expected_sha256("md5:ab12"),
-        Err("Unknown kind of checksum: md5:ab12".into())
-    );
+    assert_eq!(expected_sha256("md5:ab12"), Err("Unknown kind of checksum: md5:ab12".into()));
 }
 
 #[test]
@@ -264,14 +192,8 @@ struct TempFolder(PathBuf);
 
 impl TempFolder {
     fn new(label: &str) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "harness-update-test-{label}-{}-{nanos}",
-            std::process::id()
-        ));
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("harness-update-test-{label}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         TempFolder(dir)
     }
@@ -301,25 +223,13 @@ fn the_swap_puts_the_new_app_in_place_and_leaves_no_copies() {
     std::fs::write(installed.join("Contents/only-in-old"), "").unwrap();
 
     let mut scratch = Scratch::new().unwrap();
-    assert_eq!(
-        swap_in(&new, &installed, &parent, "1.3.0", &mut scratch),
-        Ok(())
-    );
+    assert_eq!(swap_in(&new, &installed, &parent, "1.3.0", &mut scratch), Ok(()));
     assert!(scratch.staged.is_none());
 
-    assert_eq!(
-        std::fs::read_to_string(installed.join("Contents/version")).unwrap(),
-        "1.3.0"
-    );
+    assert_eq!(std::fs::read_to_string(installed.join("Contents/version")).unwrap(), "1.3.0");
     assert!(!installed.join("Contents/only-in-old").exists());
-    assert_eq!(
-        std::fs::read_to_string(new.join("Contents/version")).unwrap(),
-        "1.3.0"
-    );
-    let left: Vec<_> = std::fs::read_dir(&parent)
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
+    assert_eq!(std::fs::read_to_string(new.join("Contents/version")).unwrap(), "1.3.0");
+    let left: Vec<_> = std::fs::read_dir(&parent).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left, vec![std::ffi::OsString::from("Harness.app")]);
 }
 
@@ -343,10 +253,7 @@ fn the_app_and_its_folder_must_both_be_writable() {
     assert_eq!(writable_parent(&installed), Err(refused));
     std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    assert_eq!(
-        writable_parent(Path::new("/")),
-        Err("Harness is not in a folder.".into())
-    );
+    assert_eq!(writable_parent(Path::new("/")), Err("Harness is not in a folder.".into()));
 }
 
 #[test]
@@ -356,18 +263,12 @@ fn the_downloads_checksum_is_checked_with_shasum() {
     std::fs::write(&dmg, "hello").unwrap();
     let hello = "sha256:2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824";
     assert_eq!(verify_checksum(&dmg, hello, "1.3.0"), Ok(()));
-    assert_eq!(
-        verify_checksum(&dmg, &hello.to_lowercase(), "1.3.0"),
-        Ok(())
-    );
+    assert_eq!(verify_checksum(&dmg, &hello.to_lowercase(), "1.3.0"), Ok(()));
     assert_eq!(
         verify_checksum(&dmg, "sha256:00", "1.3.0"),
         Err("The download of version 1.3.0 was damaged: its checksum does not match.".into())
     );
-    assert_eq!(
-        verify_checksum(&dmg, "md5:00", "1.3.0"),
-        Err("Unknown kind of checksum: md5:00".into())
-    );
+    assert_eq!(verify_checksum(&dmg, "md5:00", "1.3.0"), Err("Unknown kind of checksum: md5:00".into()));
 }
 
 #[cfg(target_os = "macos")]
@@ -387,13 +288,9 @@ fn info_plist(app: &Path, identifier: &str, version: &str) {
 fn the_download_must_hold_a_signed_harness_of_that_version() {
     let root = TempFolder::new("verify");
     let app = root.0.join("Harness.app");
-    assert_eq!(
-        verify_app(&app, "1.3.0"),
-        Err("The download of version 1.3.0 does not contain Harness.".into())
-    );
+    assert_eq!(verify_app(&app, "1.3.0"), Err("The download of version 1.3.0 does not contain Harness.".into()));
 
-    let different =
-        Err("The download of version 1.3.0 contains a different app or version.".to_string());
+    let different = Err("The download of version 1.3.0 contains a different app or version.".to_string());
     info_plist(&app, "com.example.other", "1.3.0");
     assert_eq!(verify_app(&app, "1.3.0"), different);
     info_plist(&app, IDENTIFIER, "1.2.0");
@@ -402,9 +299,7 @@ fn the_download_must_hold_a_signed_harness_of_that_version() {
     info_plist(&app, IDENTIFIER, "1.3.0");
     let unsigned = verify_app(&app, "1.3.0");
     assert!(
-        unsigned
-            .as_ref()
-            .is_err_and(|e| e.starts_with("The app in the download of version 1.3.0 is damaged: ")),
+        unsigned.as_ref().is_err_and(|e| e.starts_with("The app in the download of version 1.3.0 is damaged: ")),
         "{unsigned:?}"
     );
 }
@@ -419,21 +314,10 @@ fn a_failed_copy_keeps_the_installed_app() {
     let mut scratch = Scratch::new().unwrap();
     let missing = root.0.join("mount/Harness.app");
     let result = swap_in(&missing, &installed, &parent, "1.3.0", &mut scratch);
-    assert!(
-        result
-            .as_ref()
-            .is_err_and(|e| e.starts_with("Could not copy version 1.3.0: ")),
-        "{result:?}"
-    );
+    assert!(result.as_ref().is_err_and(|e| e.starts_with("Could not copy version 1.3.0: ")), "{result:?}");
     drop(scratch);
 
-    assert_eq!(
-        std::fs::read_to_string(installed.join("Contents/version")).unwrap(),
-        "1.2.0"
-    );
-    let left: Vec<_> = std::fs::read_dir(&parent)
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .collect();
+    assert_eq!(std::fs::read_to_string(installed.join("Contents/version")).unwrap(), "1.2.0");
+    let left: Vec<_> = std::fs::read_dir(&parent).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(left, vec![std::ffi::OsString::from("Harness.app")]);
 }

@@ -43,10 +43,7 @@ pub fn settings(dir: &Path) -> Result<String, String> {
 /// those of kache's background process, for a build that compiles through kache.
 pub(super) fn unix_sockets(home: &Path) -> Vec<String> {
     let kache = crate::kache::socket_paths(home).map(|p| p.to_string_lossy().into_owned());
-    crate::secrets::socket_paths()
-        .into_iter()
-        .chain(kache)
-        .collect()
+    crate::secrets::socket_paths().into_iter().chain(kache).collect()
 }
 
 /// Where a sandboxed command may write besides its working folder, under `home`: cargo's registry and git checkouts in
@@ -54,14 +51,6 @@ pub(super) fn unix_sockets(home: &Path) -> Vec<String> {
 /// of working trees (`servers::servers_root`), which `harness server` makes and its server writes in, and kache's store
 /// and logs (`kache::writable_paths`).
 pub(super) fn writable_paths(home: &Path) -> Vec<String> {
-    let folders = [
-        home.join(".cargo"),
-        crate::git::caches_root(home),
-        crate::servers::servers_root(home),
-    ];
-    folders
-        .into_iter()
-        .chain(crate::kache::writable_paths(home))
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect()
+    let folders = [home.join(".cargo"), crate::git::caches_root(home), crate::servers::servers_root(home)];
+    folders.into_iter().chain(crate::kache::writable_paths(home)).map(|p| p.to_string_lossy().into_owned()).collect()
 }

@@ -10,11 +10,7 @@ pub(super) fn nest_candidates<'a>(items: &'a [QueueItem], item: &QueueItem) -> V
     items
         .iter()
         .filter(|i| i.id != item.id && i.project_id == item.project_id && i.lead_id.is_none())
-        .filter(|i| {
-            matches!(i.state.as_str(), "queued" | "triaging" | "hold")
-                && i.kind.is_none()
-                && i.pr_number.is_none()
-        })
+        .filter(|i| matches!(i.state.as_str(), "queued" | "triaging" | "hold") && i.kind.is_none() && i.pr_number.is_none())
         .filter(|i| nested(i.id) + 1 < db::BUNDLE_MAX)
         .collect()
 }
@@ -25,15 +21,9 @@ pub(super) fn nest_section(candidates: &[&QueueItem]) -> String {
     if candidates.is_empty() {
         return String::new();
     }
-    let mut s = String::from(
-        "\nThe project's tickets in Todo and Overnight, which nest_under may name (id: title):\n",
-    );
+    let mut s = String::from("\nThe project's tickets in Todo and Overnight, which nest_under may name (id: title):\n");
     for i in candidates {
-        let title = i
-            .description
-            .as_deref()
-            .filter(|d| !d.is_empty())
-            .unwrap_or_else(|| i.text.lines().next().unwrap_or_default());
+        let title = i.description.as_deref().filter(|d| !d.is_empty()).unwrap_or_else(|| i.text.lines().next().unwrap_or_default());
         s.push_str(&format!("- {}: {}\n", i.id, title.trim()));
     }
     s

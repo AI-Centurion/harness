@@ -44,22 +44,11 @@ const CLIENT_ID: &str = "92743494643.12943569636338";
 /// The localhost ports registered as redirect URLs in the Slack app, tried in order until one is free.
 const PORTS: [u16; 3] = [53682, 53683, 53684];
 
-static REDIRECT: Redirect = Redirect {
-    service: "Slack",
-    ports: &PORTS,
-    path: "/slack",
-};
+static REDIRECT: Redirect = Redirect { service: "Slack", ports: &PORTS, path: "/slack" };
 
 /// The Keychain service the tokens are saved under. A dev build keeps its sign-in in its own data folder, so it keeps
 /// its tokens apart too: sharing them, its sign-in, sign-out or renewal would use up the installed app's.
-const KEYCHAIN: Keychain = Keychain {
-    item: if cfg!(debug_assertions) {
-        "Harness Slack (dev)"
-    } else {
-        "Harness Slack"
-    },
-    service: "Slack",
-};
+const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness Slack (dev)" } else { "Harness Slack" }, service: "Slack" };
 const ACCESS: &str = "access";
 const REFRESH: &str = "refresh";
 

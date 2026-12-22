@@ -16,12 +16,7 @@ const MARKER: &str = "restarting-after-update";
 pub(crate) fn page_flag() -> TauriPlugin<Wry> {
     let builder = Builder::new("startup-animation");
     let after_update = data_folder().is_some_and(|d| take_marker(&d));
-    if after_update {
-        builder
-    } else {
-        builder.js_init_script(format!("window.{PAGE_FLAG} = true;"))
-    }
-    .build()
+    if after_update { builder } else { builder.js_init_script(format!("window.{PAGE_FLAG} = true;")) }.build()
 }
 
 /// Call just before an update restarts Harness. Best effort: without the file the animation plays.
@@ -33,9 +28,7 @@ pub(crate) fn skip_after_update() {
 
 /// The app's data folder, known before Tauri has made the app.
 fn data_folder() -> Option<PathBuf> {
-    std::env::var("HOME")
-        .ok()
-        .map(|home| harness_core::cli::app_data(&home))
+    std::env::var("HOME").ok().map(|home| harness_core::cli::app_data(&home))
 }
 
 fn leave_marker(folder: &Path) -> std::io::Result<()> {

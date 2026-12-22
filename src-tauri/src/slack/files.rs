@@ -42,17 +42,8 @@ pub fn post(token: &str, place: &Place, text: &str, images: &[Upload]) -> Result
     if images.is_empty() {
         return api::post_message(token, place.channel, text, place.thread_ts);
     }
-    let ids = images
-        .iter()
-        .map(|image| upload(token, image))
-        .collect::<Result<Vec<_>, _>>()?;
-    let files = Value::from(
-        ids.iter()
-            .zip(images)
-            .map(|(id, image)| json!({"id": id, "title": image.name}))
-            .collect::<Vec<_>>(),
-    )
-    .to_string();
+    let ids = images.iter().map(|image| upload(token, image)).collect::<Result<Vec<_>, _>>()?;
+    let files = Value::from(ids.iter().zip(images).map(|(id, image)| json!({"id": id, "title": image.name})).collect::<Vec<_>>()).to_string();
     let mut fields = vec![("files", files.as_str()), ("channel_id", place.channel)];
     fields.extend(place.thread_ts.map(|ts| ("thread_ts", ts)));
     if !text.is_empty() {
@@ -63,29 +54,17 @@ pub fn post(token: &str, place: &Place, text: &str, images: &[Upload]) -> Result
 
 /// Sends one image to Slack, unshared yet; its file id.
 fn upload(token: &str, image: &Upload) -> Result<String, String> {
-    let length = std::fs::metadata(image.path)
-        .map_err(|_| "An image to post is no longer on the Mac.")?
-        .len()
-        .to_string();
-    let v = call(
-        "files.getUploadURLExternal",
-        Some(token),
-        &[("filename", image.name), ("length", &length)],
-    )?;
+    let length = std::fs::metadata(image.path).map_err(|_| "An image to post is no longer on the Mac.")?.len().to_string();
+    let v = call("files.getUploadURLExternal", Some(token), &[("filename", image.name), ("length", &length)])?;
     let (url, id) = (text(&v["upload_url"]), text(&v["file_id"]));
     if !url.starts_with("https://files.slack.com/") || id.is_empty() {
         return Err("Slack did not give a place to send the image.".into());
     }
-    curl(&send_config(&url, image.path))
-        .map_err(|_| "Could not send the image to Slack.".to_string())?;
+    curl(&send_config(&url, image.path)).map_err(|_| "Could not send the image to Slack.".to_string())?;
     Ok(id)
 }
 
 /// curl's config to send a file's bytes to an upload URL; the URL carries its own authorisation, so no token is sent.
 pub fn send_config(url: &str, path: &str) -> String {
-    format!(
-        "url = {}\nproto = \"=https\"\nmax-time = 120\nsilent\nfail\ndata-binary = {}\n",
-        quote(url),
-        quote(&format!("@{path}"))
-    )
+    format!("url = {}\nproto = \"=https\"\nmax-time = 120\nsilent\nfail\ndata-binary = {}\n", quote(url), quote(&format!("@{path}")))
 }

@@ -21,11 +21,7 @@ fn an_unknown_theme_is_refused_and_one_saved_by_another_version_reads_as_dark() 
     let c = memory_db();
     save_theme(&c, "light").unwrap();
     assert!(save_theme(&c, "neon").is_err());
-    assert_eq!(
-        read_theme(&c).unwrap(),
-        "light",
-        "the refused theme leaves the saved one"
-    );
+    assert_eq!(read_theme(&c).unwrap(), "light", "the refused theme leaves the saved one");
     set(&c, &[(THEME, "neon")]);
     assert_eq!(read_theme(&c).unwrap(), "dark");
 }

@@ -12,14 +12,7 @@ fn lines_read_back_cross_the_reads_they_are_read_in() {
     let got: Vec<(u64, Vec<u8>)> = LinesBack::new(&mut file, len).collect();
     std::fs::remove_dir_all(&dir).unwrap();
     let line = BACK_CHUNK + 11;
-    assert_eq!(
-        got,
-        [
-            (2 * line, b"half".to_vec()),
-            (line, long('b').into_bytes()),
-            (0, long('a').into_bytes())
-        ]
-    );
+    assert_eq!(got, [(2 * line, b"half".to_vec()), (line, long('b').into_bytes()), (0, long('a').into_bytes())]);
 }
 
 #[test]
@@ -48,15 +41,7 @@ fn lines_from_past_the_end_of_a_file_are_none() {
 
 #[test]
 fn finding_records_skips_lines_that_are_not_json_and_records_without_the_id() {
-    let lines = [
-        "not json t1".as_bytes().to_vec(),
-        result("r0", "t1x").to_string().into_bytes(),
-        result("r1", "t1").to_string().into_bytes(),
-    ];
-    let got = find_records(
-        lines.into_iter(),
-        HashSet::from(["t1".to_string()]),
-        result_id,
-    );
+    let lines = ["not json t1".as_bytes().to_vec(), result("r0", "t1x").to_string().into_bytes(), result("r1", "t1").to_string().into_bytes()];
+    let got = find_records(lines.into_iter(), HashSet::from(["t1".to_string()]), result_id);
     assert_eq!(got, [result("r1", "t1")]);
 }

@@ -5,28 +5,18 @@ fn an_image_record_does_not_push_earlier_records_out_of_the_tail() {
     let dir = std::env::temp_dir().join(format!("harness-tail-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let small = |n: usize| serde_json::json!({"type": "user", "n": n}).to_string();
-    let image =
-        serde_json::json!({"type": "user", "n": 3, "data": "A".repeat(1024 * 1024)}).to_string();
+    let image = serde_json::json!({"type": "user", "n": 3, "data": "A".repeat(1024 * 1024)}).to_string();
     let text = [small(0), small(1), small(2), image, small(4)].join("\n") + "\n";
     let path = dir.join("t.jsonl");
     std::fs::write(&path, text).unwrap();
     let got = read_tail(&path).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!(
-        got.iter()
-            .map(|v| v["n"].as_u64().unwrap())
-            .collect::<Vec<_>>(),
-        [0, 1, 2, 3, 4]
-    );
+    assert_eq!(got.iter().map(|v| v["n"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
 }
 
 #[test]
 fn read_back_of_a_missing_file_is_none() {
-    assert!(read_back(
-        &std::env::temp_dir().join("harness-pin-no-such-back.jsonl"),
-        |_| true
-    )
-    .is_none());
+    assert!(read_back(&std::env::temp_dir().join("harness-pin-no-such-back.jsonl"), |_| true).is_none());
 }
 
 #[test]
@@ -34,16 +24,9 @@ fn read_back_widens_the_window_until_the_lines_hold_what_is_looked_for() {
     let dir = fresh_dir("read-back-found");
     let path = dir.join("t.jsonl");
     // 40 records of 20 KiB: 800 KiB, so the first window of 256 KiB holds only the newest dozen.
-    let records: Vec<Value> = (0..40)
-        .map(|n| serde_json::json!({"n": n, "pad": "x".repeat(20 * 1024)}))
-        .collect();
+    let records: Vec<Value> = (0..40).map(|n| serde_json::json!({"n": n, "pad": "x".repeat(20 * 1024)})).collect();
     write_jsonl(&path, &records);
-    let ns = |lines: Vec<Value>| {
-        lines
-            .iter()
-            .map(|v| v["n"].as_u64().unwrap())
-            .collect::<Vec<_>>()
-    };
+    let ns = |lines: Vec<Value>| lines.iter().map(|v| v["n"].as_u64().unwrap()).collect::<Vec<_>>();
     let calls = std::cell::Cell::new(0);
     let tail = read_back(&path, |_| {
         calls.set(calls.get() + 1);
@@ -96,9 +79,7 @@ fn read_back_counts_only_the_conversations_turns() {
     // 200 KiB of turns, then 300 KiB of records the log never shows: they do not count, so the window reaches the start.
     let turn = |n: usize, kind: &str| serde_json::json!({"type": kind, "n": n, "pad": "t".repeat(20 * 1024)});
     let other = |n: usize, kind: &str| serde_json::json!({"type": kind, "n": n, "pad": "o".repeat(20 * 1024)});
-    let mut records: Vec<Value> = (0..10)
-        .map(|n| turn(n, if n % 2 == 0 { "user" } else { "assistant" }))
-        .collect();
+    let mut records: Vec<Value> = (0..10).map(|n| turn(n, if n % 2 == 0 { "user" } else { "assistant" })).collect();
     records.extend((10..25).map(|n| other(n, ["attachment", "api-request-blob", "system"][n % 3])));
     let mut summary = turn(25, "user");
     summary["isCompactSummary"] = true.into();

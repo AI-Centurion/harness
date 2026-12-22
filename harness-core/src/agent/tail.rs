@@ -16,12 +16,7 @@ pub(super) static TAILS: LazyLock<Mutex<HashMap<String, Tail>>> = LazyLock::new(
 /// a turn nobody asked for, or several results for one message sent, reads like any other.
 pub fn watch() {
     std::thread::spawn(|| loop {
-        let names = ROOT
-            .get()
-            .and_then(|r| std::fs::read_dir(r).ok())
-            .into_iter()
-            .flatten()
-            .flatten();
+        let names = ROOT.get().and_then(|r| std::fs::read_dir(r).ok()).into_iter().flatten().flatten();
         for name in names.filter_map(|e| e.file_name().into_string().ok()) {
             tail(&format!("{PREFIX}{name}"));
         }
@@ -43,39 +38,23 @@ pub(super) fn tail(handle: &str) {
         return;
     }
     let mut bytes = vec![];
-    let Ok(mut f) = std::fs::File::open(&path) else {
-        return;
-    };
-    if f.seek(SeekFrom::Start(t.offset))
-        .and_then(|_| f.read_to_end(&mut bytes))
-        .is_err()
-    {
+    let Ok(mut f) = std::fs::File::open(&path) else { return };
+    if f.seek(SeekFrom::Start(t.offset)).and_then(|_| f.read_to_end(&mut bytes)).is_err() {
         return;
     }
-    let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else {
-        return;
-    };
+    let Some(end) = bytes.iter().rposition(|b| *b == b'\n') else { return };
     let mut limits = None;
     for m in read(&bytes[..=end], t.offset, &HashSet::new()).messages {
         match m {
             Message::Known(m) => {
                 if m.is_rate_limit_event() {
-                    limits = serde_json::to_value(&m)
-                        .ok()
-                        .and_then(|v| crate::usage::from_rate_limit_event(&v))
-                        .or(limits);
+                    limits = serde_json::to_value(&m).ok().and_then(|v| crate::usage::from_rate_limit_event(&v)).or(limits);
                 }
                 // `claude -p` never runs the status line that records the context window's size in a terminal; each
                 // result gives it per model.
                 // shortcut: the largest is taken as the main model's; a subagent on a model with a larger window would overstate it.
                 if let (ClaudeOutput::Result(r), Some(dir)) = (m.as_ref(), USAGE.get()) {
-                    if let Some(size) = r
-                        .model_usage
-                        .iter()
-                        .flat_map(|u| u.values())
-                        .map(|u| u.context_window)
-                        .max()
-                    {
+                    if let Some(size) = r.model_usage.iter().flat_map(|u| u.values()).map(|u| u.context_window).max() {
                         crate::usage::record_context_window(dir, &r.session_id, size);
                     }
                 }
@@ -96,26 +75,13 @@ pub(super) fn tail(handle: &str) {
 /// event older than the account's stored reading, read again after the app restarts for one, is not saved. A DeepSeek
 /// agent saves none: DeepSeek has no Claude usage windows.
 pub(super) fn record_usage(handle: &str, event: Option<crate::usage::RateLimitEvent>) {
-    let (Some(event), Some(db), Some(account)) = (event, DB.get(), account(handle)) else {
-        return;
-    };
+    let (Some(event), Some(db), Some(account)) = (event, DB.get(), account(handle)) else { return };
     if kind(handle) == Kind::DeepSeek {
         return;
     }
     let saved = crate::db::open_existing(db).and_then(|conn| {
-        let written = event
-            .written_at
-            .as_deref()
-            .map(|w| crate::db::unix_millis(&conn, w))
-            .transpose()?
-            .flatten();
-        crate::usage::record(
-            &conn,
-            account.trim(),
-            event.five,
-            event.week,
-            written.unwrap_or_else(crate::usage::now_ms),
-        )
+        let written = event.written_at.as_deref().map(|w| crate::db::unix_millis(&conn, w)).transpose()?.flatten();
+        crate::usage::record(&conn, account.trim(), event.five, event.week, written.unwrap_or_else(crate::usage::now_ms))
     });
     if let Err(e) = saved {
         eprintln!("agent: {handle}: could not save its account's usage: {e}");
@@ -124,10 +90,5 @@ pub(super) fn record_usage(handle: &str, event: Option<crate::usage::RateLimitEv
 
 /// The messages of agent `handle`'s outbox that Harness does not know, raw, for the session log.
 pub fn unknown(handle: &str) -> Vec<Value> {
-    TAILS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(handle)
-        .map(|t| t.unknown.clone())
-        .unwrap_or_default()
+    TAILS.lock().unwrap_or_else(|e| e.into_inner()).get(handle).map(|t| t.unknown.clone()).unwrap_or_default()
 }

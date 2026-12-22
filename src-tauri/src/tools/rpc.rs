@@ -6,11 +6,7 @@ pub(super) async fn mcp(State(s): State<Server>, body: Bytes) -> Response {
     rpc(&s, Scope::Owner, &body).await
 }
 
-pub(super) async fn chat_mcp(
-    State(s): State<Server>,
-    Extension(ChatId(chat)): Extension<ChatId>,
-    body: Bytes,
-) -> Response {
+pub(super) async fn chat_mcp(State(s): State<Server>, Extension(ChatId(chat)): Extension<ChatId>, body: Bytes) -> Response {
     rpc(&s, Scope::Chat(chat), &body).await
 }
 
@@ -19,9 +15,7 @@ pub(super) async fn rpc(s: &Server, scope: Scope, body: &[u8]) -> Response {
     let Ok(msg) = serde_json::from_slice::<Value>(body) else {
         return answer(Value::Null, Err((-32700, "Not JSON.".into())));
     };
-    let Some(id) = msg.get("id").cloned() else {
-        return StatusCode::ACCEPTED.into_response();
-    };
+    let Some(id) = msg.get("id").cloned() else { return StatusCode::ACCEPTED.into_response() };
     let params = &msg["params"];
     let (name, tools) = served(scope);
     let result = match msg["method"].as_str().unwrap_or_default() {
@@ -60,25 +54,15 @@ pub(super) fn served(scope: Scope) -> (&'static str, &'static [Tool]) {
 pub(super) fn answer(id: Value, result: Result<Value, (i64, String)>) -> Response {
     let body = match result {
         Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-        Err((code, message)) => {
-            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
-        }
+        Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
     };
     ([(CONTENT_TYPE, "application/json")], body.to_string()).into_response()
 }
 
 pub(super) fn schema(t: &Tool) -> Value {
-    let properties: serde_json::Map<String, Value> = t
-        .args
-        .iter()
-        .map(|(n, ty, d)| (n.to_string(), arg_schema(n, ty, d)))
-        .collect();
-    let required: Vec<&str> = t
-        .args
-        .iter()
-        .map(|a| a.0)
-        .filter(|n| !optional(n))
-        .collect();
+    let properties: serde_json::Map<String, Value> =
+        t.args.iter().map(|(n, ty, d)| (n.to_string(), arg_schema(n, ty, d))).collect();
+    let required: Vec<&str> = t.args.iter().map(|a| a.0).filter(|n| !optional(n)).collect();
     json!({ "name": t.name, "description": t.description, "inputSchema": { "type": "object", "properties": properties, "required": required } })
 }
 

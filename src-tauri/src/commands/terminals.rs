@@ -4,21 +4,18 @@ use std::path::{Path, PathBuf};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
 
-use crate::commands::prs::pane_action;
-use crate::commands::settings::data_dir;
 use crate::db::{self, instructions_key, Project};
 use crate::terminal::Terminals;
+use crate::{Db, with_db, home};
+use crate::commands::settings::data_dir;
+use crate::commands::prs::pane_action;
 use crate::{accounts, agent, attachments, queue, secrets, sessions, setup, tmux};
-use crate::{home, with_db, Db};
 
 /// The project's rules for a queue worker: the project's instructions, and the Production rules when it is set to
 /// production quality. A worker gets the rules from Settings first, then these, then the secrets rules and
 /// queue::WORKER_RULES.
 pub(crate) fn worker_rules(app: &AppHandle, project: &Project) -> Result<String, String> {
-    let instructions = with_db(&app.state::<Db>(), |c| {
-        db::get_setting(c, &instructions_key(&project.id))
-    })?
-    .unwrap_or_default();
+    let instructions = with_db(&app.state::<Db>(), |c| db::get_setting(c, &instructions_key(&project.id)))?.unwrap_or_default();
     let mut rules = String::new();
     if !instructions.is_empty() {
         rules = format!("## Instructions for this project\n\n{instructions}");
@@ -36,10 +33,7 @@ pub(crate) fn tmux_sessions() -> Vec<String> {
 
 #[tauri::command(async)]
 pub(crate) fn list_remote_sessions(app: AppHandle) -> Result<Vec<sessions::Session>, String> {
-    Ok(sessions::list(
-        &home(&app)?.join(".claude"),
-        &crate::commands::settings::usage_dir(&app)?,
-    ))
+    Ok(sessions::list(&home(&app)?.join(".claude"), &crate::commands::settings::usage_dir(&app)?))
 }
 
 /// A read of an agent's log (`sessions::transcript_log`), with what the page draws after its entries until the next
@@ -72,23 +66,12 @@ pub(crate) fn transcript_log(
         (None, Some(after)) => sessions::Cursor::After(after),
         (None, None) => sessions::Cursor::Open,
     };
-    let page = sessions::transcript_log(
-        &home(&app)?.join(".claude"),
-        &session_id,
-        &transcript,
-        cursor,
-    )?;
+    let page = sessions::transcript_log(&home(&app)?.join(".claude"), &session_id, &transcript, cursor)?;
     let pane = pane.filter(|_| before.is_none());
     let running = pane.as_deref().and_then(tmux::running_command);
     // shortcut: these go after the transcript's entries, not at their place in it; give them times if order matters.
-    let unknown = pane
-        .filter(|p| agent::is_json(p) && transcript == session_id)
-        .map_or_else(Vec::new, |p| sessions::raw_entries(&agent::unknown(&p)));
-    Ok(TranscriptLog {
-        page,
-        running,
-        unknown,
-    })
+    let unknown = pane.filter(|p| agent::is_json(p) && transcript == session_id).map_or_else(Vec::new, |p| sessions::raw_entries(&agent::unknown(&p)));
+    Ok(TranscriptLog { page, running, unknown })
 }
 
 /// What queue item `item_id`'s agent was started with, for its Raw prompt tab (queue.rs `raw_prompt`).
@@ -99,10 +82,7 @@ pub(crate) fn raw_prompt(app: AppHandle, item_id: i64) -> Result<String, String>
 
 // usePoll names its one argument `cwd`; here it is the session id. On a blocking thread, as a first scan reads megabytes.
 #[tauri::command]
-pub(crate) async fn session_artifacts(
-    app: AppHandle,
-    cwd: String,
-) -> Result<Vec<sessions::Artifact>, String> {
+pub(crate) async fn session_artifacts(app: AppHandle, cwd: String) -> Result<Vec<sessions::Artifact>, String> {
     let claude = home(&app)?.join(".claude");
     tauri::async_runtime::spawn_blocking(move || {
         sessions::session_artifacts(&claude, &app.state::<sessions::ArtifactScans>(), &cwd)
@@ -136,24 +116,15 @@ fn is_exit(text: &str) -> bool {
 /// The kind of account the agent in `pane` (a tmux pane or a `json:` agent) runs on, so its message box can turn
 /// images off on DeepSeek; Claude when its pane is gone.
 #[tauri::command]
-pub(crate) async fn agent_account_kind(
-    db: State<'_, Db>,
-    pane: String,
-) -> Result<accounts::Kind, String> {
-    let account = tauri::async_runtime::spawn_blocking(move || queue::pane_account(&pane))
-        .await
-        .map_err(|e| e.to_string())?;
-    account.map_or(Ok(accounts::Kind::Claude), |a| {
-        with_db(&db, |c| accounts::kind(c, &a))
-    })
+pub(crate) async fn agent_account_kind(db: State<'_, Db>, pane: String) -> Result<accounts::Kind, String> {
+    let account = tauri::async_runtime::spawn_blocking(move || queue::pane_account(&pane)).await.map_err(|e| e.to_string())?;
+    account.map_or(Ok(accounts::Kind::Claude), |a| with_db(&db, |c| accounts::kind(c, &a)))
 }
 
 /// Presses Escape in a session's own tmux pane, to stop the task it is running.
 #[tauri::command]
 pub(crate) async fn interrupt_pane(pane: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || tmux::interrupt(&pane))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || tmux::interrupt(&pane)).await.map_err(|e| e.to_string())?
 }
 
 /// Every message typed into a session's pane goes through here: the saved images it carries are pasted on their own,
@@ -166,17 +137,13 @@ fn send_message(app: &AppHandle, pane: &str, text: &str) -> Result<(), String> {
 /// Moves item `id`'s agent without a terminal into a tmux terminal (queue.rs `open_in_terminal`).
 #[tauri::command]
 pub(crate) async fn open_in_terminal(app: AppHandle, id: i64) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || queue::open_in_terminal(&app, id))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || queue::open_in_terminal(&app, id)).await.map_err(|e| e.to_string())?
 }
 
 /// Moves item `id`'s agent from its terminal back to running without one (queue.rs `back_to_json`).
 #[tauri::command]
 pub(crate) async fn back_to_json(app: AppHandle, id: i64) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || queue::back_to_json(&app, id))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || queue::back_to_json(&app, id)).await.map_err(|e| e.to_string())?
 }
 
 /// Ends the queue worker, conversation or agent in tmux pane `pane` by closing the pane: no message is sent, so it
@@ -194,9 +161,7 @@ fn end_pane(app: &AppHandle, claude: &Path, pane: &str) -> Result<(), String> {
     // A queue worker's item goes to Stopped, so it does not start again until the user says; a worker kept while
     // its checks run just closes, and the item waits on the checks.
     let db = app.state::<Db>();
-    if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| {
-        matches!(i.state.as_str(), "working" | "checks") && i.worker_pane.as_deref() == Some(pane)
-    }) {
+    if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| matches!(i.state.as_str(), "working" | "checks") && i.worker_pane.as_deref() == Some(pane)) {
         with_db(&db, |c| db::add_event(c, item.id, "action", Some("stop")))?;
         with_db(&db, |c| db::stop_work(c, item.id))?;
         // Without its pane recorded, a JSON agent is not started again (queue.rs `restart_agents`).
@@ -207,10 +172,7 @@ fn end_pane(app: &AppHandle, claude: &Path, pane: &str) -> Result<(), String> {
         return tmux::kill_pane(pane);
     }
     // A conversation ends with its pane.
-    if let Some(item) = with_db(&db, db::all_queue_items)?
-        .into_iter()
-        .find(|i| i.state == "talking" && i.worker_pane.as_deref() == Some(pane))
-    {
+    if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| i.state == "talking" && i.worker_pane.as_deref() == Some(pane)) {
         return end_conversation(app, &item);
     }
     if !sessions::is_agent_pane(claude, pane) {
@@ -232,13 +194,7 @@ pub(crate) fn end_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<
 
 /// Closes tmux pane `pane`; one already gone is not an error.
 fn close_pane(pane: &str) -> Result<(), String> {
-    tmux::kill_pane(pane).or_else(|e| {
-        if is_gone(sessions::live_panes().as_ref(), pane) {
-            Ok(())
-        } else {
-            Err(e)
-        }
-    })
+    tmux::kill_pane(pane).or_else(|e| if is_gone(sessions::live_panes().as_ref(), pane) { Ok(()) } else { Err(e) })
 }
 
 /// Whether `pane` is known to be gone, given the `live` panes: None when tmux could not be asked.
@@ -248,24 +204,16 @@ fn is_gone(live: Option<&HashSet<String>>, pane: &str) -> bool {
 
 /// Records conversation `item`'s end in its events, and the usage its agent spent.
 fn record_end(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
-    with_db(&app.state::<Db>(), |c| {
-        db::add_event(c, item.id, "action", Some("end"))
-    })?;
+    with_db(&app.state::<Db>(), |c| db::add_event(c, item.id, "action", Some("end")))?;
     queue::record_usage(app, item);
     Ok(())
 }
 
 /// Archives conversation `item`, deletes its worker files and stops its JSON agent, then nudges the watcher.
 fn archive_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
-    with_db(&app.state::<Db>(), |c| {
-        db::archive_queue_item(c, item.id, false)
-    })?;
+    with_db(&app.state::<Db>(), |c| db::archive_queue_item(c, item.id, false))?;
     queue::remove_worker_files(app, item.id);
-    let stopped = item
-        .worker_pane
-        .as_deref()
-        .filter(|p| agent::is_json(p))
-        .map_or(Ok(()), agent::stop);
+    let stopped = item.worker_pane.as_deref().filter(|p| agent::is_json(p)).map_or(Ok(()), agent::stop);
     // The watcher stops the servers the conversation started for itself.
     queue::nudge();
     stopped
@@ -275,18 +223,12 @@ fn archive_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), Str
 /// agent's page can show that session's terminal; see `tmux::show_pane`.
 #[tauri::command]
 pub(crate) async fn show_pane(pane: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || tmux::show_pane(&pane))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || tmux::show_pane(&pane)).await.map_err(|e| e.to_string())?
 }
 
 /// Answers the AskUserQuestion showing in an agent's own tmux pane (`%<number>`); see `tmux::answer`.
 #[tauri::command]
-pub(crate) async fn answer_question(
-    app: AppHandle,
-    pane: String,
-    answers: Vec<tmux::Answer>,
-) -> Result<(), String> {
+pub(crate) async fn answer_question(app: AppHandle, pane: String, answers: Vec<tmux::Answer>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         if agent::is_json(&pane) {
             with_db(&app.state::<Db>(), |c| agent::answer(c, &pane, &answers))?;
@@ -305,8 +247,7 @@ pub(crate) async fn answer_question(
 pub(crate) async fn pane_prompting(app: AppHandle, pane: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if agent::is_json(&pane) {
-            return with_db(&app.state::<Db>(), |c| agent::pending(c, &pane))
-                .map(|r| !r.is_empty());
+            return with_db(&app.state::<Db>(), |c| agent::pending(c, &pane)).map(|r| !r.is_empty());
         }
         tmux::prompting(&pane)
     })
@@ -316,15 +257,10 @@ pub(crate) async fn pane_prompting(app: AppHandle, pane: String) -> Result<bool,
 
 /// The Claude Code dialog showing in a queue worker's or conversation's tmux pane (`%<number>`), if any; see `sessions::on_screen`.
 #[tauri::command]
-pub(crate) async fn pane_dialog(
-    app: AppHandle,
-    pane: String,
-) -> Result<Option<sessions::Asked>, String> {
+pub(crate) async fn pane_dialog(app: AppHandle, pane: String) -> Result<Option<sessions::Asked>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if agent::is_json(&pane) {
-            return with_db(&app.state::<Db>(), |c| agent::waiting(c, &pane))
-                .ok()
-                .flatten();
+            return with_db(&app.state::<Db>(), |c| agent::waiting(c, &pane)).ok().flatten();
         }
         sessions::on_screen(Some(&pane))
     })
@@ -347,21 +283,12 @@ pub(crate) fn open_terminal(
 }
 
 #[tauri::command(async)]
-pub(crate) fn write_terminal(
-    terms: State<Terminals>,
-    id: String,
-    data: String,
-) -> Result<(), String> {
+pub(crate) fn write_terminal(terms: State<Terminals>, id: String, data: String) -> Result<(), String> {
     terms.write(&id, data.as_bytes())
 }
 
 #[tauri::command(async)]
-pub(crate) fn resize_terminal(
-    terms: State<Terminals>,
-    id: String,
-    rows: u16,
-    cols: u16,
-) -> Result<(), String> {
+pub(crate) fn resize_terminal(terms: State<Terminals>, id: String, rows: u16, cols: u16) -> Result<(), String> {
     terms.resize(&id, rows, cols)
 }
 
@@ -374,12 +301,8 @@ pub(crate) fn close_terminal(terms: State<Terminals>, id: String) -> Result<(), 
 /// labelled Mac in access.rs.
 #[tauri::command]
 pub(crate) async fn setup_check(db: State<'_, Db>) -> Result<setup::Check, String> {
-    let (saved_accounts, backup) = with_db(&db, |c| {
-        Ok((!accounts::names(c)?.is_empty(), crate::backup::choice(c)?))
-    })?;
-    let mut check = tauri::async_runtime::spawn_blocking(move || setup::check(saved_accounts))
-        .await
-        .map_err(|e| e.to_string())?;
+    let (saved_accounts, backup) = with_db(&db, |c| Ok((!accounts::names(c)?.is_empty(), crate::backup::choice(c)?)))?;
+    let mut check = tauri::async_runtime::spawn_blocking(move || setup::check(saved_accounts)).await.map_err(|e| e.to_string())?;
     check.backup = backup;
     Ok(check)
 }
@@ -404,17 +327,10 @@ pub(crate) fn open_setup_terminal(
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     let dir = setup_dir(&app)?;
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-    terms.spawn(
-        SETUP_TERMINAL,
-        setup::command(&dir, &missing)?,
-        rows,
-        cols,
-        move |bytes| {
-            let _ = on_output.send(InvokeResponseBody::Raw(bytes));
-        },
-    )
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    terms.spawn(SETUP_TERMINAL, setup::command(&dir, &missing)?, rows, cols, move |bytes| {
+        let _ = on_output.send(InvokeResponseBody::Raw(bytes));
+    })
 }
 
 /// Runs `gh auth login` in the setup terminal, in place of the Claude Code session, for the user to answer.
@@ -427,17 +343,10 @@ pub(crate) fn open_gh_login(
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     let dir = setup_dir(&app)?;
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-    terms.spawn(
-        SETUP_TERMINAL,
-        setup::gh_login(&dir)?,
-        rows,
-        cols,
-        move |bytes| {
-            let _ = on_output.send(InvokeResponseBody::Raw(bytes));
-        },
-    )
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    terms.spawn(SETUP_TERMINAL, setup::gh_login(&dir)?, rows, cols, move |bytes| {
+        let _ = on_output.send(InvokeResponseBody::Raw(bytes));
+    })
 }
 
 /// Ends the setup session and removes its folder if it is empty.

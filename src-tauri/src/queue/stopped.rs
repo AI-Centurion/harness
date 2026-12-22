@@ -12,18 +12,12 @@ pub(super) fn json_asking(transcript_asking: bool, transcript_asked: bool, pendi
 /// Whether a worker has stopped with its item unfinished: its turn ended (`turn_ended`, read only when it is needed)
 /// before it wrote its report, and it is neither `asking` nor `working` (waiting on its own background task). A failed
 /// command does not end a turn, so only the end of the whole turn counts.
-pub(super) fn has_stopped(
-    working: bool,
-    asking: bool,
-    reported: bool,
-    turn_ended: impl FnOnce() -> bool,
-) -> bool {
+pub(super) fn has_stopped(working: bool, asking: bool, reported: bool, turn_ended: impl FnOnce() -> bool) -> bool {
     !working && !asking && !reported && turn_ended()
 }
 
 /// Whether session `s`'s turn ended (`usage::turn_ended`, with its transcript in `records`) on a prompt Harness wrote.
 /// A turn that answers a message the user typed is a reply, not a stop.
 pub(super) fn turn_stopped(usage: &Path, records: &Path, s: &str) -> bool {
-    crate::usage::turn_ended(usage, records, s)
-        && !sessions::user_prompted_last(&records.join(format!("{s}.jsonl")))
+    crate::usage::turn_ended(usage, records, s) && !sessions::user_prompted_last(&records.join(format!("{s}.jsonl")))
 }

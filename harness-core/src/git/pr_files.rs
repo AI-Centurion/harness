@@ -14,23 +14,14 @@ pub(super) fn image_link(url: &str) -> Option<(&str, &str, &str, String)> {
     let (host, rest) = url.strip_prefix("https://")?.split_once('/')?;
     let seg: Vec<&str> = rest.split('/').collect();
     let ok = |s: &str| {
-        !s.is_empty()
-            && s != "."
-            && s != ".."
-            && s.replace("%20", "")
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        !s.is_empty() && s != "." && s != ".." && s.replace("%20", "").chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
     };
     if !seg.iter().copied().all(ok) {
         return None;
     }
     let (owner, repo, reference, path) = match (host, seg.as_slice()) {
-        ("github.com", [o, r, "blob" | "raw", f, path @ ..]) if !path.is_empty() => {
-            (*o, *r, *f, path)
-        }
-        ("raw.githubusercontent.com", [o, r, f, path @ ..]) if !path.is_empty() => {
-            (*o, *r, *f, path)
-        }
+        ("github.com", [o, r, "blob" | "raw", f, path @ ..]) if !path.is_empty() => (*o, *r, *f, path),
+        ("raw.githubusercontent.com", [o, r, f, path @ ..]) if !path.is_empty() => (*o, *r, *f, path),
         _ => return None,
     };
     Some((owner, repo, reference, path.join("/")))
@@ -40,34 +31,18 @@ pub(super) fn image_link(url: &str) -> Option<(&str, &str, &str, String)> {
 /// GitHub sign-in, for a pull request description's image links. Any link `image_link` refuses, or one into another repository,
 /// is refused before `gh` runs. SVG is not shown.
 pub fn pull_request_image(cwd: &Path, url: &str) -> Result<String, String> {
-    let refused =
-        || "Only PNG, JPEG, GIF and WebP files stored in this repository are shown.".to_string();
+    let refused = || "Only PNG, JPEG, GIF and WebP files stored in this repository are shown.".to_string();
     let (owner, repo, reference, path) = image_link(url).ok_or_else(refused)?;
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     if !["png", "jpg", "jpeg", "gif", "webp"].contains(&ext.as_str()) {
         return Err(refused());
     }
-    let this = run(
-        "gh",
-        cwd,
-        &[
-            "repo",
-            "view",
-            "--json",
-            "nameWithOwner",
-            "--jq",
-            ".nameWithOwner",
-        ],
-    )?;
+    let this = run("gh", cwd, &["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])?;
     if !this.trim().eq_ignore_ascii_case(&format!("{owner}/{repo}")) {
         return Err(refused());
     }
     let endpoint = format!("repos/{owner}/{repo}/contents/{path}?ref={reference}");
-    let bytes = run_bytes(
-        "gh",
-        cwd,
-        &["api", "-H", "Accept: application/vnd.github.raw", &endpoint],
-    )?;
+    let bytes = run_bytes("gh", cwd, &["api", "-H", "Accept: application/vnd.github.raw", &endpoint])?;
     if bytes.len() > IMAGE_MAX {
         return Err(format!("The image is larger than {} MB.", IMAGE_MAX >> 20));
     }
@@ -79,34 +54,18 @@ pub(super) const TEXT_MAX: usize = 2 << 20;
 
 /// Whether `reference` can name a commit or branch: letters, digits, `-`, `_`, `.` and `/`, with no empty, `.` or `..` part.
 pub(super) fn reference_ok(reference: &str) -> bool {
-    reference.split('/').all(|s| {
-        !s.is_empty()
-            && s != "."
-            && s != ".."
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-    })
+    reference.split('/').all(|s| !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))
 }
 
 /// Whether `path` names a file inside a repository: relative, with no empty, `.` or `..` part and no control character.
 pub(super) fn repo_path_ok(path: &str) -> bool {
-    path.split('/')
-        .all(|s| !s.is_empty() && s != "." && s != "..")
-        && !path.chars().any(char::is_control)
+    path.split('/').all(|s| !s.is_empty() && s != "." && s != "..") && !path.chars().any(char::is_control)
 }
 
 /// `s` percent-encoded but for letters, digits, `-`, `_`, `.` and `~`, so it reaches GitHub's API as one URL part
 /// (and `gh` sees no `{owner}`-style placeholder in it).
 pub(super) fn percent_encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                (b as char).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 /// The bytes of `path` at commit or branch `reference` in the GitHub repository of `cwd`, fetched with `gh` and so with
@@ -115,20 +74,9 @@ pub(super) fn repo_file(cwd: &Path, reference: &str, path: &str) -> Result<Vec<u
     if !reference_ok(reference) || !repo_path_ok(path) {
         return Err("Not a file in this repository.".into());
     }
-    let path = path
-        .split('/')
-        .map(percent_encode)
-        .collect::<Vec<_>>()
-        .join("/");
-    let endpoint = format!(
-        "repos/{{owner}}/{{repo}}/contents/{path}?ref={}",
-        percent_encode(reference)
-    );
-    run_bytes(
-        "gh",
-        cwd,
-        &["api", "-H", "Accept: application/vnd.github.raw", &endpoint],
-    )
+    let path = path.split('/').map(percent_encode).collect::<Vec<_>>().join("/");
+    let endpoint = format!("repos/{{owner}}/{{repo}}/contents/{path}?ref={}", percent_encode(reference));
+    run_bytes("gh", cwd, &["api", "-H", "Accept: application/vnd.github.raw", &endpoint])
 }
 
 /// A pull request's text file at `reference`, for the document view of a Markdown file; bytes that are not UTF-8 show as �.
@@ -170,15 +118,9 @@ pub fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
-        let n = ((c[0] as u32) << 16)
-            | ((*c.get(1).unwrap_or(&0) as u32) << 8)
-            | (*c.get(2).unwrap_or(&0) as u32);
+        let n = ((c[0] as u32) << 16) | ((*c.get(1).unwrap_or(&0) as u32) << 8) | (*c.get(2).unwrap_or(&0) as u32);
         for i in 0..4 {
-            out.push(if i <= c.len() {
-                A[((n >> (18 - 6 * i)) & 63) as usize] as char
-            } else {
-                '='
-            });
+            out.push(if i <= c.len() { A[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' });
         }
     }
     out

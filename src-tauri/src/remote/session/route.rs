@@ -68,17 +68,12 @@ impl Route {
 
     /// Sends a sealed frame on the channel; false when it is gone. Only once this Mac moved.
     pub(super) fn send_direct(&self, sealed: Vec<u8>) -> bool {
-        self.outbound
-            .as_ref()
-            .is_some_and(|o| o.send(sealed).is_ok())
+        self.outbound.as_ref().is_some_and(|o| o.send(sealed).is_ok())
     }
 }
 
 /// The next frame on the channel once the page moved; never before. None when the channel closed.
-pub(super) async fn next_direct(
-    inbound: &mut Option<mpsc::UnboundedReceiver<Vec<u8>>>,
-    reading: bool,
-) -> Option<Vec<u8>> {
+pub(super) async fn next_direct(inbound: &mut Option<mpsc::UnboundedReceiver<Vec<u8>>>, reading: bool) -> Option<Vec<u8>> {
     match inbound {
         Some(rx) if reading => rx.recv().await,
         _ => std::future::pending().await,
@@ -87,9 +82,7 @@ pub(super) async fn next_direct(
 
 /// Whether the channel opened, once that is settled; never while there is no channel being set up.
 pub(super) async fn opened(open: &mut Option<oneshot::Receiver<()>>) -> bool {
-    let Some(rx) = open else {
-        return std::future::pending().await;
-    };
+    let Some(rx) = open else { return std::future::pending().await };
     let ok = rx.await.is_ok();
     *open = None;
     ok

@@ -7,18 +7,11 @@ const LONGEST_SHOWN: usize = 200;
 
 /// The report on `commands`, found among `recorded` commands of the last `days` days.
 pub fn report(commands: &[CommandToMove], recorded: usize, days: u32) -> String {
-    let period = if days == 1 {
-        "last day".to_string()
-    } else {
-        format!("last {days} days")
-    };
+    let period = if days == 1 { "last day".to_string() } else { format!("last {days} days") };
     if commands.is_empty() {
         return format!("No command of the {period} should move to GitHub ({recorded} recorded).");
     }
-    let entries: String = commands
-        .iter()
-        .map(|c| format!("\n\n{}: {}\n{}", c.repository, c.name, figures(c)))
-        .collect();
+    let entries: String = commands.iter().map(|c| format!("\n\n{}: {}\n{}", c.repository, c.name, figures(c))).collect();
     format!("Commands of the {period} to move to GitHub ({recorded} recorded):{entries}")
 }
 
@@ -37,38 +30,20 @@ pub fn proposal(command: &CommandToMove) -> String {
 }
 
 fn figures(command: &CommandToMove) -> String {
-    let runs = if command.runs == 1 {
-        "1 run".to_string()
-    } else {
-        format!("{} runs", command.runs)
-    };
+    let runs = if command.runs == 1 { "1 run".to_string() } else { format!("{} runs", command.runs) };
     format!(
         "- Why: {}\n- Longest of {runs}: {:.0} seconds here, {}\n- That run: `{}`",
         command.reasons.join("; "),
         command.longest_seconds,
-        command
-            .github
-            .as_ref()
-            .map_or("unknown on GitHub".to_string(), github),
+        command.github.as_ref().map_or("unknown on GitHub".to_string(), github),
         shown(&command.longest_command),
     )
 }
 
 fn github(time: &GithubTime) -> String {
-    let runners = if time.runners == 1 {
-        "1 runner".to_string()
-    } else {
-        format!("{} runners", time.runners)
-    };
-    let source = if time.measured {
-        "from its workflow runs"
-    } else {
-        "estimated from processor time"
-    };
-    format!(
-        "about {:.0} on GitHub with {runners}, {source}",
-        time.seconds
-    )
+    let runners = if time.runners == 1 { "1 runner".to_string() } else { format!("{} runners", time.runners) };
+    let source = if time.measured { "from its workflow runs" } else { "estimated from processor time" };
+    format!("about {:.0} on GitHub with {runners}, {source}", time.seconds)
 }
 
 /// `command` on one line, cut to `LONGEST_SHOWN`.

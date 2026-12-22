@@ -16,11 +16,7 @@ impl RunningProcesses<'_> {
             ids.insert(process.id);
             children.entry(process.parent).or_default().push(process.id);
         }
-        RunningProcesses {
-            processes,
-            ids,
-            children,
-        }
+        RunningProcesses { processes, ids, children }
     }
 
     pub(super) fn is_running(&self, id: i32) -> bool {
@@ -37,16 +33,8 @@ impl RunningProcesses<'_> {
             RootProcess::Id(id) => self.is_running(id).then_some(id),
             RootProcess::ChildOf { parent } => {
                 let command = letters_and_digits(&started.command);
-                let holds_command = |id: &i32| {
-                    self.processes
-                        .arguments(*id)
-                        .is_some_and(|a| letters_and_digits(&a).contains(&command))
-                };
-                self.children_of(parent)
-                    .iter()
-                    .copied()
-                    .filter(|id| !taken.contains(id))
-                    .find(holds_command)
+                let holds_command = |id: &i32| self.processes.arguments(*id).is_some_and(|a| letters_and_digits(&a).contains(&command));
+                self.children_of(parent).iter().copied().filter(|id| !taken.contains(id)).find(holds_command)
             }
         }
     }
@@ -57,18 +45,11 @@ impl RunningProcesses<'_> {
         let mut next = 0;
         while let Some(&id) = ids.get(next) {
             // The list is not read in one instant, so a reused id could make it loop.
-            let new: Vec<i32> = self
-                .children_of(id)
-                .iter()
-                .copied()
-                .filter(|c| !ids.contains(c))
-                .collect();
+            let new: Vec<i32> = self.children_of(id).iter().copied().filter(|c| !ids.contains(c)).collect();
             ids.extend(new);
             next += 1;
         }
-        ids.into_iter()
-            .filter_map(|id| Some((id, self.processes.usage(id)?)))
-            .collect()
+        ids.into_iter().filter_map(|id| Some((id, self.processes.usage(id)?))).collect()
     }
 }
 

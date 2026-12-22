@@ -18,11 +18,7 @@ const CLIENT_ID: &str = "59aa90f3988e01fde037d4fc97ba1dac";
 
 /// The localhost ports registered as redirect URLs of the OAuth client, tried in order until one is free.
 const PORTS: [u16; 3] = [53692, 53693, 53694];
-static REDIRECT: Redirect = Redirect {
-    service: "Cloudflare",
-    ports: &PORTS,
-    path: "/cloudflare",
-};
+static REDIRECT: Redirect = Redirect { service: "Cloudflare", ports: &PORTS, path: "/cloudflare" };
 
 /// Workers Edit, for deploying the worker with its Durable Object and workers.dev address, and a refresh token so
 /// updates deploy without a new sign-in. Cloudflare's own clients take scope names like `workers_scripts:write`; a
@@ -30,14 +26,7 @@ static REDIRECT: Redirect = Redirect {
 const SCOPES: &str = "workers-scripts.edit offline_access";
 
 /// A dev build keeps its tokens apart from the installed app's, as it keeps its settings apart.
-const KEYCHAIN: Keychain = Keychain {
-    item: if cfg!(debug_assertions) {
-        "Harness Cloudflare (dev)"
-    } else {
-        "Harness Cloudflare"
-    },
-    service: "Cloudflare",
-};
+const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness Cloudflare (dev)" } else { "Harness Cloudflare" }, service: "Cloudflare" };
 const ACCESS: &str = "access";
 const REFRESH: &str = "refresh";
 
@@ -78,11 +67,7 @@ fn read(c: &Connection) -> Result<Option<Saved>, String> {
 }
 
 fn save(c: &Connection, saved: &Saved) -> Result<(), String> {
-    db::set_setting(
-        c,
-        KEY,
-        &serde_json::to_string(saved).map_err(|e| e.to_string())?,
-    )
+    db::set_setting(c, KEY, &serde_json::to_string(saved).map_err(|e| e.to_string())?)
 }
 
 /// The own relay's address, once it is set up.
@@ -106,13 +91,7 @@ pub fn set_up(app: &AppHandle) -> Result<(), String> {
     let account = deploy::account(&tokens.access)?;
     let (bundle, hash) = deploy::bundle(app)?;
     let origin = deploy::deploy(&tokens.access, &account.id, &keys(app)?.room, &bundle)?;
-    let saved = Saved {
-        origin,
-        account_id: account.id,
-        account_name: account.name,
-        bundle: hash,
-        expires_at: expires_at(tokens.expires_in),
-    };
+    let saved = Saved { origin, account_id: account.id, account_name: account.name, bundle: hash, expires_at: expires_at(tokens.expires_in) };
     with_db(&app.state::<Db>(), |c| save(c, &saved))?;
     set_update_error(None);
     moved(app);
@@ -136,9 +115,7 @@ pub fn update(app: AppHandle) {
 
 fn redeploy(app: &AppHandle) -> Result<(), String> {
     let db = app.state::<Db>();
-    let Some(mut saved) = with_db(&db, read)? else {
-        return Ok(());
-    };
+    let Some(mut saved) = with_db(&db, read)? else { return Ok(()) };
     let (bundle, hash) = deploy::bundle(app)?;
     if saved.bundle == hash {
         return Ok(());
@@ -156,13 +133,9 @@ fn redeploy(app: &AppHandle) -> Result<(), String> {
 fn access_token(saved: &mut Saved) -> Result<String, String> {
     const SIGN_IN_AGAIN: &str = "In Settings → Remote connection, choose Sign in again.";
     if !needs_renewal(saved.expires_at, now()) {
-        return KEYCHAIN.read(ACCESS).ok_or_else(|| {
-            format!("The Cloudflare token is not in the Keychain. {SIGN_IN_AGAIN}")
-        });
+        return KEYCHAIN.read(ACCESS).ok_or_else(|| format!("The Cloudflare token is not in the Keychain. {SIGN_IN_AGAIN}"));
     }
-    let refresh = KEYCHAIN
-        .read(REFRESH)
-        .ok_or_else(|| format!("The Cloudflare sign-in ran out. {SIGN_IN_AGAIN}"))?;
+    let refresh = KEYCHAIN.read(REFRESH).ok_or_else(|| format!("The Cloudflare sign-in ran out. {SIGN_IN_AGAIN}"))?;
     let tokens = sign_in::refresh(&refresh).map_err(|e| format!("{e}. {SIGN_IN_AGAIN}"))?;
     save_tokens(&tokens)?;
     saved.expires_at = expires_at(tokens.expires_in);
@@ -183,18 +156,11 @@ fn needs_renewal(expires_at: i64, now: i64) -> bool {
 }
 
 fn expires_at(expires_in: i64) -> i64 {
-    if expires_in > 0 {
-        now() + expires_in
-    } else {
-        0
-    }
+    if expires_in > 0 { now() + expires_in } else { 0 }
 }
 
 fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 fn set_update_error(error: Option<String>) {

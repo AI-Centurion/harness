@@ -10,11 +10,7 @@ pub(crate) fn remote_access(app: AppHandle) -> Result<remote::Status, String> {
 
 /// Saved and applied at once, not with the rest of Settings.
 #[tauri::command(async)]
-pub(crate) fn set_remote_access(
-    app: AppHandle,
-    db: State<Db>,
-    on: bool,
-) -> Result<remote::Status, String> {
+pub(crate) fn set_remote_access(app: AppHandle, db: State<Db>, on: bool) -> Result<remote::Status, String> {
     with_db(&db, |c| db::set_setting(c, remote::ON, &on.to_string()))?;
     remote::switched(&app)
 }

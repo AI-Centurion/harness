@@ -17,45 +17,19 @@ pub struct MergedChange {
 
 /// The pull requests merged into GitHub repository `repo` (`owner/name`) on `days` (consecutive UTC days, `YYYY-MM-DD`),
 /// asked from folder `cwd`, a clone of it.
-pub fn merged_changes(
-    cwd: &Path,
-    repo: &str,
-    days: &[String],
-) -> Result<Vec<MergedChange>, String> {
+pub fn merged_changes(cwd: &Path, repo: &str, days: &[String]) -> Result<Vec<MergedChange>, String> {
     merged_on_days(days, &|from, to| {
         let search = format!("merged:{from}..{to}");
         let limit = SEARCH_CAP.to_string();
-        let out = run(
-            "gh",
-            cwd,
-            &[
-                "pr",
-                "list",
-                "--repo",
-                repo,
-                "--state",
-                "merged",
-                "--search",
-                &search,
-                "--limit",
-                &limit,
-                "--json",
-                "url,mergedAt,additions,deletions",
-            ],
-        )?;
+        let out = run("gh", cwd, &["pr", "list", "--repo", repo, "--state", "merged", "--search", &search, "--limit", &limit, "--json", "url,mergedAt,additions,deletions"])?;
         parse_merged_changes(&out)
     })
 }
 
 /// What `search` (first day, last day) finds on `days`; a span whose answer reaches `SEARCH_CAP` is asked again in two
 /// halves, as the search left some out. A single day with more than `SEARCH_CAP` keeps only the first `SEARCH_CAP`.
-pub(super) fn merged_on_days(
-    days: &[String],
-    search: &dyn Fn(&str, &str) -> Result<Vec<MergedChange>, String>,
-) -> Result<Vec<MergedChange>, String> {
-    let (Some(first), Some(last)) = (days.first(), days.last()) else {
-        return Ok(vec![]);
-    };
+pub(super) fn merged_on_days(days: &[String], search: &dyn Fn(&str, &str) -> Result<Vec<MergedChange>, String>) -> Result<Vec<MergedChange>, String> {
+    let (Some(first), Some(last)) = (days.first(), days.last()) else { return Ok(vec![]) };
     let found = search(first, last)?;
     if found.len() < SEARCH_CAP || days.len() == 1 {
         return Ok(found);
@@ -72,17 +46,9 @@ pub(super) fn parse_merged_changes(json: &str) -> Result<Vec<MergedChange>, Stri
     Ok(prs
         .iter()
         .filter_map(|pr| {
-            let merged_at = pr["mergedAt"]
-                .as_str()
-                .filter(|t| t.len() >= 10)?
-                .to_string();
-            let lines =
-                pr["additions"].as_i64().unwrap_or(0) + pr["deletions"].as_i64().unwrap_or(0);
-            Some(MergedChange {
-                url: pr["url"].as_str()?.to_string(),
-                merged_at,
-                lines,
-            })
+            let merged_at = pr["mergedAt"].as_str().filter(|t| t.len() >= 10)?.to_string();
+            let lines = pr["additions"].as_i64().unwrap_or(0) + pr["deletions"].as_i64().unwrap_or(0);
+            Some(MergedChange { url: pr["url"].as_str()?.to_string(), merged_at, lines })
         })
         .collect())
 }

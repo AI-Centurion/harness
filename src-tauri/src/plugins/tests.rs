@@ -7,30 +7,19 @@ use crate::db;
 
 /// A new empty folder under the system's temporary folder.
 fn temp(label: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let d = std::env::temp_dir().join(format!(
-        "harness-plugins-{label}-{}-{nanos}",
-        std::process::id()
-    ));
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let d = std::env::temp_dir().join(format!("harness-plugins-{label}-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
 
 fn repo_skills() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("skills")
 }
 
 #[test]
 fn the_repositorys_skills_folder_is_the_harness_plugin() {
-    let manifest: Value = serde_json::from_str(
-        &std::fs::read_to_string(repo_skills().join(".claude-plugin/plugin.json")).unwrap(),
-    )
-    .unwrap();
+    let manifest: Value = serde_json::from_str(&std::fs::read_to_string(repo_skills().join(".claude-plugin/plugin.json")).unwrap()).unwrap();
     assert_eq!(manifest["name"], "harness");
 }
 
@@ -53,11 +42,7 @@ fn the_plugin_is_the_bundled_copy_when_the_app_has_one() {
     let resources = temp("bundled");
     let bundled = resources.join("skills");
     std::fs::create_dir_all(bundled.join(".claude-plugin")).unwrap();
-    std::fs::write(
-        bundled.join(".claude-plugin/plugin.json"),
-        r#"{"name":"harness"}"#,
-    )
-    .unwrap();
+    std::fs::write(bundled.join(".claude-plugin/plugin.json"), r#"{"name":"harness"}"#).unwrap();
     assert_eq!(dir(Some(&resources)), bundled);
 }
 
@@ -72,15 +57,8 @@ fn settings_turn_off_the_users_skills_named_as_harnesss_and_the_plugins_the_pers
     let home = temp("home");
     std::fs::create_dir_all(home.join(".claude/plugins")).unwrap();
     let installed = json!({ "plugins": { "slow@market": [{ "scope": "user" }] } });
-    std::fs::write(
-        home.join(".claude/plugins/installed_plugins.json"),
-        installed.to_string(),
-    )
-    .unwrap();
+    std::fs::write(home.join(".claude/plugins/installed_plugins.json"), installed.to_string()).unwrap();
     let c = db::open(":memory:").unwrap();
     let s = settings_for(&c, &home, "").unwrap();
-    assert_eq!(
-        s,
-        json!({ "enabledPlugins": { "slow@market": false }, "skillOverrides": { "deklonk": "off" } })
-    );
+    assert_eq!(s, json!({ "enabledPlugins": { "slow@market": false }, "skillOverrides": { "deklonk": "off" } }));
 }

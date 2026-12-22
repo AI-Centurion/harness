@@ -59,26 +59,16 @@ mod native {
 
     extern "C" {
         fn harness_dictation_supported() -> bool;
-        fn harness_dictation_start(
-            id: u64,
-            language: *const c_char,
-            report: extern "C" fn(u64, i32, *const c_char),
-        );
+        fn harness_dictation_start(id: u64, language: *const c_char, report: extern "C" fn(u64, i32, *const c_char));
         fn harness_dictation_finish(id: u64, keep: bool);
     }
 
     /// Called by Dictation.swift, on its own threads, for everything a session does.
     extern "C" fn report(id: u64, kind: i32, text: *const c_char) {
         // SAFETY: Dictation.swift passes a NUL-terminated string that lives until this returns.
-        let text = unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned();
+        let text = unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned();
         if let Some(event) = event(kind, text) {
-            deliver(
-                &mut LISTENERS.lock().unwrap_or_else(|e| e.into_inner()),
-                id,
-                event,
-            );
+            deliver(&mut LISTENERS.lock().unwrap_or_else(|e| e.into_inner()), id, event);
         }
     }
 
@@ -115,23 +105,13 @@ const UNSUPPORTED: &str = "Dictation needs the Mac app on macOS 26 or newer.";
 
 /// Starts session `id` in `language` (a tag such as `en-GB`), ending any session still listening; `listener` gets
 /// everything the session reports, `Ended` last.
-pub(crate) fn start(
-    id: u64,
-    language: &str,
-    listener: impl Fn(Event) + Send + 'static,
-) -> Result<(), String> {
+pub(crate) fn start(id: u64, language: &str, listener: impl Fn(Event) + Send + 'static) -> Result<(), String> {
     if !native::supported() {
         return Err(UNSUPPORTED.into());
     }
-    LISTENERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, Box::new(listener));
+    LISTENERS.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Box::new(listener));
     native::start(id, language).inspect_err(|_| {
-        LISTENERS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
+        LISTENERS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
     })
 }
 
@@ -146,12 +126,7 @@ const PAGE_FLAG: &str = "__HARNESS_DICTATION__";
 /// Sets `PAGE_FLAG` in the page before its scripts run, where this Mac has dictation.
 pub(crate) fn page_flag() -> TauriPlugin<Wry> {
     let builder = Builder::new("dictation");
-    if native::supported() {
-        builder.js_init_script(format!("window.{PAGE_FLAG} = true;"))
-    } else {
-        builder
-    }
-    .build()
+    if native::supported() { builder.js_init_script(format!("window.{PAGE_FLAG} = true;")) } else { builder }.build()
 }
 
 #[cfg(test)]

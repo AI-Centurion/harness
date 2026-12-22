@@ -7,14 +7,9 @@ use nix::ifaddrs::getifaddrs;
 use nix::net::if_::InterfaceFlags;
 
 pub(super) fn addresses() -> Vec<IpAddr> {
-    let Ok(interfaces) = getifaddrs() else {
-        return Vec::new();
-    };
+    let Ok(interfaces) = getifaddrs() else { return Vec::new() };
     let mut found: Vec<IpAddr> = interfaces
-        .filter(|i| {
-            i.flags
-                .contains(InterfaceFlags::IFF_UP | InterfaceFlags::IFF_RUNNING)
-        })
+        .filter(|i| i.flags.contains(InterfaceFlags::IFF_UP | InterfaceFlags::IFF_RUNNING))
         .filter_map(|i| Some(i.address?.as_sockaddr_in()?.ip()))
         .filter(reachable)
         .map(IpAddr::V4)

@@ -16,8 +16,7 @@ fn not_nestable(item: &QueueItem) -> Option<String> {
         return Some(format!("T{} is not in Todo or Overnight.", item.id));
     }
     // An item Harness added for a pull request works on that pull request's branch.
-    (item.kind.is_some() || item.pr_number.is_some())
-        .then(|| format!("T{} works on a pull request of its own.", item.id))
+    (item.kind.is_some() || item.pr_number.is_some()).then(|| format!("T{} works on a pull request of its own.", item.id))
 }
 
 /// Nests ticket `id` under ticket `lead`, both in the same project's Todo or Overnight. Refused when `lead` is itself
@@ -39,10 +38,7 @@ pub fn nest_item(conn: &Connection, id: i64, lead: i64) -> Result<(), String> {
     if !nested_items(conn, id)?.is_empty() {
         return Err(format!("T{id} leads a bundle of its own."));
     }
-    let others = nested_items(conn, lead)?
-        .iter()
-        .filter(|i| i.id != id)
-        .count();
+    let others = nested_items(conn, lead)?.iter().filter(|i| i.id != id).count();
     if others + 2 > BUNDLE_MAX {
         return Err(format!("A bundle holds at most {BUNDLE_MAX} tickets."));
     }
@@ -55,23 +51,14 @@ pub fn unnest_item(conn: &Connection, id: i64) -> Result<(), String> {
 }
 
 fn set_lead(conn: &Connection, id: i64, lead: Option<i64>) -> Result<(), String> {
-    conn.execute(
-        &format!("UPDATE queue_items SET lead_id = ?2, updated_at = {NOW} WHERE id = ?1"),
-        params![id, lead],
-    )
-    .map(|_| ())
-    .map_err(err)
+    conn.execute(&format!("UPDATE queue_items SET lead_id = ?2, updated_at = {NOW} WHERE id = ?1"), params![id, lead]).map(|_| ()).map_err(err)
 }
 
 /// The live tickets nested under `lead`, in queue order.
 pub fn nested_items(conn: &Connection, lead: i64) -> Result<Vec<QueueItem>, String> {
     let sql = format!("SELECT {QUEUE_COLUMNS} FROM queue_items WHERE lead_id = ?1 AND archived_at IS NULL ORDER BY position");
     let mut stmt = conn.prepare(&sql).map_err(err)?;
-    let items = stmt
-        .query_map([lead], to_queue_item)
-        .map_err(err)?
-        .collect::<Result<_, _>>()
-        .map_err(err);
+    let items = stmt.query_map([lead], to_queue_item).map_err(err)?.collect::<Result<_, _>>().map_err(err);
     items
 }
 

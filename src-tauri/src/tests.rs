@@ -7,12 +7,7 @@ fn only_launcher_arguments_open_the_window() {
     assert_eq!(launch(&["-psn_0_123"]), Launch::Open);
     assert_eq!(launch(&["--help"]), Launch::Help);
     assert_eq!(launch(&["-h"]), Launch::Help);
-    for a in [
-        &["queue"][..],
-        &["queue", "list"],
-        &["bogus"],
-        &["statusline"],
-    ] {
+    for a in [&["queue"][..], &["queue", "list"], &["bogus"], &["statusline"]] {
         assert_eq!(launch(a), Launch::Unknown);
     }
 }

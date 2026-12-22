@@ -20,47 +20,23 @@ pub(in crate::remote) struct Responder {
 
 impl Responder {
     /// Reads the browser's first message. Gives the payload it carried and the browser's static public key.
-    pub(in crate::remote) fn read(
-        private: &[u8],
-        first: &[u8],
-    ) -> Result<(Self, Vec<u8>, Vec<u8>), String> {
+    pub(in crate::remote) fn read(private: &[u8], first: &[u8]) -> Result<(Self, Vec<u8>, Vec<u8>), String> {
         let params = PARAMS.parse().map_err(|e: snow::Error| e.to_string())?;
-        let mut state = Builder::new(params)
-            .local_private_key(private)
-            .and_then(|b| b.build_responder())
-            .map_err(|e| e.to_string())?;
+        let mut state = Builder::new(params).local_private_key(private).and_then(|b| b.build_responder()).map_err(|e| e.to_string())?;
         let mut payload = vec![0u8; NOISE_MAX];
-        let n = state
-            .read_message(first, &mut payload)
-            .map_err(|e| e.to_string())?;
+        let n = state.read_message(first, &mut payload).map_err(|e| e.to_string())?;
         payload.truncate(n);
-        let key = state
-            .get_remote_static()
-            .ok_or("The handshake named no key.")?
-            .to_vec();
+        let key = state.get_remote_static().ok_or("The handshake named no key.")?.to_vec();
         Ok((Responder { state }, payload, key))
     }
 
     /// The answer, carrying `payload`, and the cipher for what follows.
     pub(in crate::remote) fn answer(mut self, payload: &[u8]) -> Result<(Vec<u8>, Cipher), String> {
         let mut out = vec![0u8; NOISE_MAX];
-        let n = self
-            .state
-            .write_message(payload, &mut out)
-            .map_err(|e| e.to_string())?;
+        let n = self.state.write_message(payload, &mut out).map_err(|e| e.to_string())?;
         out.truncate(n);
-        let state = self
-            .state
-            .into_stateless_transport_mode()
-            .map_err(|e| e.to_string())?;
-        Ok((
-            out,
-            Cipher {
-                state,
-                next: 0,
-                window: Window::default(),
-            },
-        ))
+        let state = self.state.into_stateless_transport_mode().map_err(|e| e.to_string())?;
+        Ok((out, Cipher { state, next: 0, window: Window::default() }))
     }
 }
 
@@ -77,10 +53,7 @@ impl Cipher {
         self.next += 1;
         let mut out = vec![0u8; NONCE + plain.len() + 16];
         out[..NONCE].copy_from_slice(&nonce.to_be_bytes());
-        let n = self
-            .state
-            .write_message(nonce, plain, &mut out[NONCE..])
-            .map_err(|e| e.to_string())?;
+        let n = self.state.write_message(nonce, plain, &mut out[NONCE..]).map_err(|e| e.to_string())?;
         out.truncate(NONCE + n);
         Ok(out)
     }
@@ -92,10 +65,7 @@ impl Cipher {
             return None;
         }
         let mut out = vec![0u8; frame.len()];
-        let n = self
-            .state
-            .read_message(nonce, &frame[NONCE..], &mut out)
-            .ok()?;
+        let n = self.state.read_message(nonce, &frame[NONCE..], &mut out).ok()?;
         self.window.mark(nonce);
         out.truncate(n);
         Some(out)
@@ -142,11 +112,7 @@ impl Window {
         for i in (0..16usize).rev() {
             let low = i.checked_sub(words).map_or(0, |j| self.seen[j]);
             let lower = i.checked_sub(words + 1).map_or(0, |j| self.seen[j]);
-            self.seen[i] = if bits == 0 {
-                low
-            } else {
-                (low << bits) | (lower >> (64 - bits))
-            };
+            self.seen[i] = if bits == 0 { low } else { (low << bits) | (lower >> (64 - bits)) };
         }
     }
 }

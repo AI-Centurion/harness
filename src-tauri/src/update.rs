@@ -20,23 +20,23 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 mod check;
-mod download;
 mod install;
-mod item;
-mod notes;
 mod steps;
+mod download;
 mod swap;
-mod system;
+mod notes;
+mod item;
 mod versions;
+mod system;
 pub use check::*;
-use download::*;
 pub use install::*;
-pub use item::*;
-pub use notes::*;
 use steps::*;
+use download::*;
 use swap::*;
-use system::*;
+pub use notes::*;
+pub use item::*;
 pub use versions::*;
+use system::*;
 
 /// Followed by a version: that release, as GitHub's API describes it.
 const RELEASE_TAGS: &str = "https://api.github.com/repos/AI-Centurion/harness/releases/tags/v";
@@ -45,8 +45,7 @@ const LATEST_PAGE: &str = "https://github.com/AI-Centurion/harness/releases/late
 const TAGS: &str = "https://github.com/AI-Centurion/harness/releases/tag/";
 const RELEASES: &str = "https://api.github.com/repos/AI-Centurion/harness/releases?per_page=30";
 /// shortcut: GitHub's largest page, so the About dialog lists only the 100 newest releases; page through once there are more.
-const ALL_RELEASES: &str =
-    "https://api.github.com/repos/AI-Centurion/harness/releases?per_page=100";
+const ALL_RELEASES: &str = "https://api.github.com/repos/AI-Centurion/harness/releases?per_page=100";
 /// The heading release.yml writes above each release's list of merged pull requests.
 const NOTES_HEADING: &str = "## What's new";
 const MAX_ITEMS: usize = 50;
@@ -79,23 +78,12 @@ pub enum State {
     /// Newer than the running version, not downloaded. `notes` lists what is new since the running version, newest
     /// first; `failed` is why the last click could not finish; `waiting` is why it could not start yet, which another
     /// click or the automatic update may get past.
-    Available {
-        version: String,
-        notes: Vec<Notes>,
-        failed: Option<String>,
-        waiting: Option<String>,
-    },
+    Available { version: String, notes: Vec<Notes>, failed: Option<String>, waiting: Option<String> },
     /// Downloading and installing, after a click on the upgrade button. `downloaded` of `size` bytes; `size` is None
     /// when GitHub does not list it.
-    Updating {
-        version: String,
-        downloaded: u64,
-        size: Option<u64>,
-    },
+    Updating { version: String, downloaded: u64, size: Option<u64> },
     /// Installed; quitting to open it.
-    Restarting {
-        version: String,
-    },
+    Restarting { version: String },
     Dev,
 }
 

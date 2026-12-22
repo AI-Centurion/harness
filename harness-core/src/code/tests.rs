@@ -58,12 +58,7 @@ class Store {
 fn repo(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("harness-code-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    for (file, text) in [
-        ("src/slot.rs", RUST),
-        ("web/slots.tsx", TSX),
-        ("target/slot.rs", RUST),
-        (".gitignore", "target\n"),
-    ] {
+    for (file, text) in [("src/slot.rs", RUST), ("web/slots.tsx", TSX), ("target/slot.rs", RUST), (".gitignore", "target\n")] {
         std::fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
         std::fs::write(dir.join(file), text).unwrap();
     }
@@ -74,65 +69,39 @@ fn repo(name: &str) -> PathBuf {
 #[test]
 fn def_prints_a_rust_function_with_its_numbered_lines() {
     let dir = repo("def-fn");
-    assert_eq!(
-        def(&dir, "take_slot").unwrap(),
-        "src/slot.rs:20-22\n20  pub fn take_slot() -> Slot {\n21      Slot::new(1)\n22  }"
-    );
+    assert_eq!(def(&dir, "take_slot").unwrap(), "src/slot.rs:20-22\n20  pub fn take_slot() -> Slot {\n21      Slot::new(1)\n22  }");
 }
 
 #[test]
 fn def_takes_in_doc_comments_and_attributes_and_skips_impl_blocks() {
     let dir = repo("def-struct");
     let out = def(&dir, "Slot").unwrap();
-    assert!(
-        out.starts_with(
-            "src/slot.rs:1-5\n1  /// A slot.\n2  #[derive(Debug)]\n3  pub struct Slot {"
-        ),
-        "{out}"
-    );
+    assert!(out.starts_with("src/slot.rs:1-5\n1  /// A slot.\n2  #[derive(Debug)]\n3  pub struct Slot {"), "{out}");
     assert!(!out.contains("impl"), "{out}");
 }
 
 #[test]
 fn def_finds_a_method_by_its_owner() {
     let dir = repo("def-method");
-    assert_eq!(
-        def(&dir, "Slot::new").unwrap().lines().next(),
-        Some("src/slot.rs:8-11")
-    );
-    assert_eq!(
-        def(&dir, "Store.take").unwrap().lines().next(),
-        Some("web/slots.tsx:18-20")
-    );
+    assert_eq!(def(&dir, "Slot::new").unwrap().lines().next(), Some("src/slot.rs:8-11"));
+    assert_eq!(def(&dir, "Store.take").unwrap().lines().next(), Some("web/slots.tsx:18-20"));
     assert!(def(&dir, "Other::new").is_err());
 }
 
 #[test]
 fn def_finds_tsx_functions_components_interfaces_and_constants() {
     let dir = repo("def-tsx");
-    assert!(def(&dir, "Slots")
-        .unwrap()
-        .starts_with("web/slots.tsx:9-13\n 9  // Shows the slots.\n10  export function Slots("));
-    assert!(def(&dir, "Panel")
-        .unwrap()
-        .starts_with("web/slots.tsx:15-15\n15  export const Panel = "));
-    assert!(def(&dir, "Props")
-        .unwrap()
-        .starts_with("web/slots.tsx:5-7\n5  interface Props {"));
-    assert!(def(&dir, "LIMIT")
-        .unwrap()
-        .starts_with("web/slots.tsx:3-3\n"));
-    assert!(def(&dir, "onClick")
-        .unwrap()
-        .starts_with("web/slots.tsx:11-11\n"));
+    assert!(def(&dir, "Slots").unwrap().starts_with("web/slots.tsx:9-13\n 9  // Shows the slots.\n10  export function Slots("));
+    assert!(def(&dir, "Panel").unwrap().starts_with("web/slots.tsx:15-15\n15  export const Panel = "));
+    assert!(def(&dir, "Props").unwrap().starts_with("web/slots.tsx:5-7\n5  interface Props {"));
+    assert!(def(&dir, "LIMIT").unwrap().starts_with("web/slots.tsx:3-3\n"));
+    assert!(def(&dir, "onClick").unwrap().starts_with("web/slots.tsx:11-11\n"));
 }
 
 #[test]
 fn def_of_an_unknown_name_fails() {
     let dir = repo("def-none");
-    assert!(def(&dir, "nothing_here")
-        .unwrap_err()
-        .starts_with("No definition of nothing_here in "));
+    assert!(def(&dir, "nothing_here").unwrap_err().starts_with("No definition of nothing_here in "));
 }
 
 #[test]
@@ -173,12 +142,7 @@ fn outline_nests_definitions_with_their_line_ranges() {
 #[test]
 fn outline_of_a_file_it_cannot_read_fails() {
     let dir = repo("outline-bad");
-    assert!(outline(&dir, "missing.rs")
-        .unwrap_err()
-        .starts_with("missing.rs: "));
+    assert!(outline(&dir, "missing.rs").unwrap_err().starts_with("missing.rs: "));
     std::fs::write(dir.join("notes.md"), "# x").unwrap();
-    assert_eq!(
-        outline(&dir, "notes.md").unwrap_err(),
-        "notes.md is not a Rust, TypeScript or TSX file."
-    );
+    assert_eq!(outline(&dir, "notes.md").unwrap_err(), "notes.md is not a Rust, TypeScript or TSX file.");
 }

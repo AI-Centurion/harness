@@ -5,11 +5,7 @@ use super::*;
 
 /// What the first message of a bundle's worker adds after its lead's: the tickets nested under the lead, each with
 /// the branch it gets (`bundle`), its brief (`brief`), and how to report each one's pull request. Empty for no tickets.
-pub(super) fn bundle_prompt(
-    lead_branch: &str,
-    bundle: &[(QueueItem, String)],
-    brief: &dyn Fn(i64) -> String,
-) -> String {
+pub(super) fn bundle_prompt(lead_branch: &str, bundle: &[(QueueItem, String)], brief: &dyn Fn(i64) -> String) -> String {
     if bundle.is_empty() {
         return String::new();
     }
@@ -30,9 +26,7 @@ pub(super) fn bundle_prompt(
         ));
         if !item.images.is_empty() {
             p.push_str("\nImages that come with it; Read each one:\n");
-            item.images
-                .iter()
-                .for_each(|i| p.push_str(&format!("- {i}\n")));
+            item.images.iter().for_each(|i| p.push_str(&format!("- {i}\n")));
         }
     }
     p
@@ -46,10 +40,7 @@ pub(super) fn nested_outcome(report: &str, id: i64) -> Result<i64, String> {
     };
     match report_prs(line).first() {
         Some(&n) if !line.contains("failed") => Ok(n),
-        _ => Err(format!(
-            "The bundle's worker could not do it: {}",
-            line.trim()
-        )),
+        _ => Err(format!("The bundle's worker could not do it: {}", line.trim())),
     }
 }
 
@@ -58,7 +49,6 @@ fn names_ticket(line: &str, id: i64) -> bool {
     let mark = format!("T{id}");
     line.match_indices(&mark).any(|(at, _)| {
         let after = &line[at + mark.len()..];
-        !line[..at].ends_with(|c: char| c.is_alphanumeric())
-            && !after.starts_with(|c: char| c.is_ascii_digit())
+        !line[..at].ends_with(|c: char| c.is_alphanumeric()) && !after.starts_with(|c: char| c.is_ascii_digit())
     })
 }

@@ -28,16 +28,11 @@ pub enum Take {
 pub const DISK_TOO_FULL: &str = "the disk is too full";
 
 /// Why nothing can be checked out for a repository whose default branch git does not know.
-const NO_DEFAULT_BRANCH: &str =
-    "The repository has no `origin/HEAD`, so its default branch is unknown.";
+const NO_DEFAULT_BRANCH: &str = "The repository has no `origin/HEAD`, so its default branch is unknown.";
 
 /// Why a take waits for disk space, with `free` bytes left.
 pub(super) fn too_full(free: Option<u64>) -> String {
-    format!(
-        "{DISK_TOO_FULL}: {:.1} GB free, {} GB needed",
-        free.unwrap_or(0) as f64 / 1e9,
-        LOW_DISK / 1_000_000_000
-    )
+    format!("{DISK_TOO_FULL}: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000)
 }
 
 /// Takes a slot of pool `root` (shared by every repository) for the repository at `cwd`, checks `checkout` out there
@@ -47,14 +42,7 @@ pub(super) fn too_full(free: Option<u64>) -> String {
 /// there and added here; a slot above `need.size` when `need.grow` and the disk has room. Otherwise it waits, saying
 /// who holds the slots or that the disk is too full. A slot is free when `busy` finds nothing. The slot is named for
 /// `need.agent` (`slot_name`), renamed when it had another name.
-pub fn take_slot(
-    cwd: &Path,
-    root: &Path,
-    checkout: Checkout,
-    need: Need,
-    held: &dyn Fn(&Path) -> Option<String>,
-    hold: &dyn Fn(&Path) -> Result<(), String>,
-) -> Result<Take, String> {
+pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
     let room = need.free.is_none_or(|f| f >= LOW_DISK);
     if need.disk && !room {
         return Ok(Take::Wait(too_full(need.free)));
@@ -62,19 +50,7 @@ pub fn take_slot(
     let _pool = lock_pool(root)?;
     let (slots, holders) = pool_holders(root, held)?;
     let default = default_branch(cwd).ok_or(NO_DEFAULT_BRANCH)?;
-    let Some(slot) = choose_slot(
-        cwd,
-        root,
-        &slots,
-        &holders,
-        checkout,
-        &default,
-        Need {
-            grow: need.grow && room,
-            ..need
-        },
-    )?
-    else {
+    let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
         return Ok(Take::Wait(explain_wait(need, &holders)));
     };
     let take = check_out_and_hold(slot, checkout, &format!("origin/{default}"), held, hold)?;
@@ -89,17 +65,9 @@ pub fn take_slot(
 /// has `branch` checked out stays as it is, and one with uncommitted files or commits on no branch is not reused. A
 /// program running there, such as the caller's own shell, does not matter, so the slot keeps its name. Calls `hold` with
 /// the slot while the pool is locked, as `take_slot` does. None when the slot cannot be reused: `take_slot` is next.
-pub fn reuse_slot(
-    cwd: &Path,
-    root: &Path,
-    slot: &Path,
-    branch: &str,
-    held: &dyn Fn(&Path) -> Option<String>,
-    hold: &dyn Fn(&Path) -> Result<(), String>,
-) -> Result<Option<Take>, String> {
+pub fn reuse_slot(cwd: &Path, root: &Path, slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Option<Take>, String> {
     let _pool = lock_pool(root)?;
-    let in_pool =
-        slot.is_dir() && is_slot(slot) && slot.parent().is_some_and(|p| real(p) == real(root));
+    let in_pool = slot.is_dir() && is_slot(slot) && slot.parent().is_some_and(|p| real(p) == real(root));
     if !in_pool || !holds_repository(slot, cwd) || held(slot).is_some() {
         return Ok(None);
     }
@@ -112,48 +80,26 @@ pub fn reuse_slot(
     }
     let default = default_branch(cwd).ok_or(NO_DEFAULT_BRANCH)?;
     fetch_default(cwd, &default);
-    check_out_and_hold(
-        slot.to_path_buf(),
-        Checkout::Branch(branch),
-        &format!("origin/{default}"),
-        held,
-        hold,
-    )
-    .map(Some)
+    check_out_and_hold(slot.to_path_buf(), Checkout::Branch(branch), &format!("origin/{default}"), held, hold).map(Some)
 }
 
 /// Why a take that found no slot waits: the disk is too full for a growing take (`need.grow`), else who or what holds
 /// each slot (`holders`).
 pub(super) fn explain_wait(need: Need, holders: &[Option<String>]) -> String {
-    if need.grow {
-        too_full(need.free)
-    } else {
-        all_in_use(holders)
-    }
+    if need.grow { too_full(need.free) } else { all_in_use(holders) }
 }
 
 /// Frees local branch `branch` for `slot`, as git lets one working tree only have a branch
 /// checked out: detaches it in the slot of a pool that has it, when that slot is free (`busy`). Err says who keeps it
 /// there, or that a folder outside the pools has it.
-pub(super) fn detach_branch_elsewhere(
-    slot: &Path,
-    branch: &str,
-    held: &dyn Fn(&Path) -> Option<String>,
-) -> Result<(), String> {
-    let Some(other) = find_tree_with_branch(slot, branch) else {
-        return Ok(());
-    };
+pub(super) fn detach_branch_elsewhere(slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>) -> Result<(), String> {
+    let Some(other) = find_tree_with_branch(slot, branch) else { return Ok(()) };
     if !is_slot(&other) {
-        return Err(format!(
-            "Branch {branch} is checked out in {}; switch that folder to another branch first.",
-            other.display()
-        ));
+        return Err(format!("Branch {branch} is checked out in {}; switch that folder to another branch first.", other.display()));
     }
     if let Some(who) = busy(&other, &process_folders()?, held) {
         let name = other.file_name().unwrap_or_default().to_string_lossy();
-        return Err(format!(
-            "Branch {branch} is open in {name}, kept there by {who}."
-        ));
+        return Err(format!("Branch {branch} is open in {name}, kept there by {who}."));
     }
     run("git", &other, &["checkout", "--quiet", "--detach"]).map(drop)
 }
@@ -164,24 +110,13 @@ pub(super) fn find_tree_with_branch(slot: &Path, branch: &str) -> Option<PathBuf
     let head = format!("branch refs/heads/{branch}");
     list.split("\n\n")
         .filter(|tree| tree.lines().any(|l| l == head))
-        .filter_map(|tree| {
-            tree.lines()
-                .next()?
-                .strip_prefix("worktree ")
-                .map(PathBuf::from)
-        })
+        .filter_map(|tree| tree.lines().next()?.strip_prefix("worktree ").map(PathBuf::from))
         .find(|p| real(p) != real(slot))
 }
 
 /// Checks `checkout` out in `slot` (`check_out_in_slot`), a local branch first freed where another slot has it
 /// (`detach_branch_elsewhere`, which asks `held` who keeps that slot), and calls `hold` with it.
-pub(super) fn check_out_and_hold(
-    slot: PathBuf,
-    checkout: Checkout,
-    base: &str,
-    held: &dyn Fn(&Path) -> Option<String>,
-    hold: &dyn Fn(&Path) -> Result<(), String>,
-) -> Result<Take, String> {
+pub(super) fn check_out_and_hold(slot: PathBuf, checkout: Checkout, base: &str, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Take, String> {
     if let Checkout::Branch(branch) = checkout {
         detach_branch_elsewhere(&slot, branch, held)?;
     }
@@ -191,10 +126,7 @@ pub(super) fn check_out_and_hold(
 }
 
 /// The slots of pool `root`, lowest number first, and who or what keeps each from being free (`busy`), None when free.
-pub(super) fn pool_holders(
-    root: &Path,
-    held: &dyn Fn(&Path) -> Option<String>,
-) -> Result<(Vec<PathBuf>, Vec<Option<String>>), String> {
+pub(super) fn pool_holders(root: &Path, held: &dyn Fn(&Path) -> Option<String>) -> Result<(Vec<PathBuf>, Vec<Option<String>>), String> {
     let folders = process_folders()?;
     let slots = pool_slots(root);
     let holders = slots.iter().map(|s| busy(s, &folders, held)).collect();
@@ -215,31 +147,14 @@ pub(super) fn all_in_use(holders: &[Option<String>]) -> String {
 /// Picks and readies the slot of pool `root` a take of the repository at `cwd` gets, in `take_slot`'s order, or None
 /// when it must wait. `holders` is `busy`'s answer for each of `slots`; `need.grow`: a slot above `need.size` may be
 /// added. A free slot is free of programs (`busy`), so it may be renamed for `need.agent`.
-pub(super) fn choose_slot(
-    cwd: &Path,
-    root: &Path,
-    slots: &[PathBuf],
-    holders: &[Option<String>],
-    checkout: Checkout,
-    default: &str,
-    need: Need,
-) -> Result<Option<PathBuf>, String> {
-    let free: Vec<&PathBuf> = slots
-        .iter()
-        .zip(holders)
-        .filter(|(_, h)| h.is_none())
-        .map(|(s, _)| s)
-        .collect();
+pub(super) fn choose_slot(cwd: &Path, root: &Path, slots: &[PathBuf], holders: &[Option<String>], checkout: Checkout, default: &str, need: Need) -> Result<Option<PathBuf>, String> {
+    let free: Vec<&PathBuf> = slots.iter().zip(holders).filter(|(_, h)| h.is_none()).map(|(s, _)| s).collect();
     if let Some(s) = own_free_slot(cwd, &free, checkout) {
         fetch_default(cwd, default);
         clear_slot(s, &format!("origin/{default}"))?;
         return rename_slot(s, need.agent, false).map(Some);
     }
-    let named = |s: &Path| {
-        slot_number(s)
-            .map(|n| slot_name(root, n, need.agent))
-            .unwrap_or_default()
-    };
+    let named = |s: &Path| slot_number(s).map(|n| slot_name(root, n, need.agent)).unwrap_or_default();
     if let Some(s) = free.first().filter(|_| slots.len() >= need.size) {
         let path = named(s);
         move_slot_here(cwd, s, &path, default)?;
@@ -249,28 +164,19 @@ pub(super) fn choose_slot(
         return Ok(None);
     }
     let taken: Vec<usize> = slots.iter().filter_map(|s| slot_number(s)).collect();
-    let n = (1..)
-        .find(|n| !taken.contains(n) && !slot_name(root, *n, None).exists())
-        .unwrap_or_default();
+    let n = (1..).find(|n| !taken.contains(n) && !slot_name(root, *n, None).exists()).unwrap_or_default();
     let path = slot_name(root, n, need.agent);
     add_slot(cwd, &path, default)?;
     Ok(Some(path))
 }
 
 /// The slot of `free` whose repository is the one at `cwd`, the one with `checkout`'s branch checked out first.
-pub(super) fn own_free_slot<'a>(
-    cwd: &Path,
-    free: &[&'a PathBuf],
-    checkout: Checkout,
-) -> Option<&'a PathBuf> {
+pub(super) fn own_free_slot<'a>(cwd: &Path, free: &[&'a PathBuf], checkout: Checkout) -> Option<&'a PathBuf> {
     let wanted = match checkout {
         Checkout::Branch(b) => Some(b),
         Checkout::Detached(_) => None,
     };
-    free.iter()
-        .copied()
-        .filter(|s| holds_repository(s, cwd))
-        .min_by_key(|s| current_branch(s).as_deref() != wanted)
+    free.iter().copied().filter(|s| holds_repository(s, cwd)).min_by_key(|s| current_branch(s).as_deref() != wanted)
 }
 
 /// Whether `slot` is a working tree of the repository whose main checkout is `cwd`.
@@ -280,21 +186,13 @@ fn holds_repository(slot: &Path, cwd: &Path) -> bool {
 
 /// The branch checked out in `slot`: empty when HEAD is detached, None when git cannot tell.
 fn current_branch(slot: &Path) -> Option<String> {
-    run("git", slot, &["branch", "--show-current"])
-        .ok()
-        .map(|b| b.trim().to_string())
+    run("git", slot, &["branch", "--show-current"]).ok().map(|b| b.trim().to_string())
 }
 
 /// Removes the free slot `slot` from the repository it holds and adds it again to the one at `cwd`, as `path` (its name
 /// for its new holder).
-pub(super) fn move_slot_here(
-    cwd: &Path,
-    slot: &Path,
-    path: &Path,
-    default: &str,
-) -> Result<(), String> {
-    let other = main_checkout(slot)
-        .ok_or_else(|| format!("The repository of {} is gone.", slot.display()))?;
+pub(super) fn move_slot_here(cwd: &Path, slot: &Path, path: &Path, default: &str) -> Result<(), String> {
+    let other = main_checkout(slot).ok_or_else(|| format!("The repository of {} is gone.", slot.display()))?;
     remove_worktree(Path::new(&other), &slot.to_string_lossy())?;
     add_slot(cwd, path, default)
 }
@@ -303,19 +201,7 @@ pub(super) fn move_slot_here(
 pub(super) fn add_slot(cwd: &Path, path: &Path, default: &str) -> Result<(), String> {
     fetch_default(cwd, default);
     let _ = run("git", cwd, &["worktree", "prune"]);
-    run(
-        "git",
-        cwd,
-        &[
-            "worktree",
-            "add",
-            "--quiet",
-            "--detach",
-            &path.to_string_lossy(),
-            &format!("origin/{default}"),
-        ],
-    )
-    .map(drop)
+    run("git", cwd, &["worktree", "add", "--quiet", "--detach", &path.to_string_lossy(), &format!("origin/{default}")]).map(drop)
 }
 
 /// Fetches the `default` branch of the repository at `cwd`; failing is fine. Only once a slot is chosen: a waiting take
@@ -333,25 +219,13 @@ pub(super) fn check_out_in_slot(slot: &Path, checkout: Checkout, base: &str) -> 
             let _ = git(&["fetch", "--quiet", "origin", b]);
             git(&["checkout", "--quiet", "--detach", &format!("origin/{b}")])?;
         }
-        Checkout::Branch(b)
-            if git(&[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("refs/heads/{b}"),
-            ])
-            .is_ok() =>
-        {
+        Checkout::Branch(b) if git(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok() => {
             git(&["checkout", "--quiet", b])?;
         }
         Checkout::Branch(b) => {
             let _ = git(&["fetch", "--quiet", "origin", b]);
             let remote = format!("refs/remotes/origin/{b}");
-            let from = if git(&["rev-parse", "--verify", "--quiet", &remote]).is_ok() {
-                remote.as_str()
-            } else {
-                base
-            };
+            let from = if git(&["rev-parse", "--verify", "--quiet", &remote]).is_ok() { remote.as_str() } else { base };
             git(&["checkout", "--quiet", "--no-track", "-b", b, from])?;
         }
     }

@@ -15,9 +15,7 @@ pub fn run_on_github(commands: &[String]) -> Result<String, String> {
         ));
     }
     let list: String = commands.iter().map(|c| format!("\n  {c}")).collect();
-    Ok(format!(
-        "No GitHub workflow accepts these commands. Run them on this Mac:{list}"
-    ))
+    Ok(format!("No GitHub workflow accepts these commands. Run them on this Mac:{list}"))
 }
 
 fn is_one_command(text: &str) -> bool {
@@ -47,32 +45,14 @@ mod tests {
 
     #[test]
     fn commands_chained_in_one_argument_are_refused() {
-        for chained in [
-            "cd app && npm test",
-            "npm ci; npm test",
-            "npm test | tail",
-            "npm test &",
-            "npm ci\nnpm test",
-            " ",
-        ] {
-            assert!(
-                ask(&["cargo test", chained])
-                    .unwrap_err()
-                    .contains("is not one command"),
-                "{chained}"
-            );
+        for chained in ["cd app && npm test", "npm ci; npm test", "npm test | tail", "npm test &", "npm ci\nnpm test", " "] {
+            assert!(ask(&["cargo test", chained]).unwrap_err().contains("is not one command"), "{chained}");
         }
     }
 
     #[test]
     fn quoted_separators_and_redirected_output_are_part_of_one_command() {
-        for single in [
-            "npx vitest -t 'a | b; c'",
-            "cargo test \"x \\\" && y\"",
-            "cargo test 2>&1",
-            "cargo test &> log",
-            "grep a\\;b f",
-        ] {
+        for single in ["npx vitest -t 'a | b; c'", "cargo test \"x \\\" && y\"", "cargo test 2>&1", "cargo test &> log", "grep a\\;b f"] {
             assert!(ask(&[single]).is_ok(), "{single}");
         }
     }

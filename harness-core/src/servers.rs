@@ -41,44 +41,21 @@ pub fn servers_root(home: &Path) -> PathBuf {
 /// Starts server `launch` of project `project`, for the agent of queue item `item`, from a copy of the git working tree
 /// `cwd` is in (all of `cwd` outside one), in the same folder of the copy as `cwd`, and records it. A server of the
 /// project already running under the name is stopped and deleted first.
-pub fn start(
-    conn: &Connection,
-    home: &Path,
-    project: &str,
-    item: i64,
-    launch: &Launch,
-    cwd: &Path,
-) -> Result<Started, String> {
+pub fn start(conn: &Connection, home: &Path, project: &str, item: i64, launch: &Launch, cwd: &Path) -> Result<Started, String> {
     let old = db::server_named(conn, project, launch.name)?;
-    let opens_browser = browser::should_open(
-        launch.user_facing,
-        old.as_ref().is_some_and(|o| is_running(o.pid)),
-    );
+    let opens_browser = browser::should_open(launch.user_facing, old.as_ref().is_some_and(|o| is_running(o.pid)));
     if let Some(old) = old {
         stop(conn, home, &old)?;
     }
     let folder = servers_root(home).join(project).join(launch.name);
     // A folder left without a row, as when Harness stopped mid-start.
     remove_folder(home, &folder)?;
-    std::fs::create_dir_all(&folder)
-        .map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
     let started = copy_and_spawn(home, &folder, launch.command, cwd);
     let pid = started.inspect_err(|_| _ = std::fs::remove_dir_all(&folder))?;
     let (folder, branch) = (folder.to_string_lossy(), branch_of(cwd));
-    let new = db::NewServer {
-        project,
-        item,
-        name: launch.name,
-        url: launch.url,
-        user_facing: launch.user_facing,
-        pid,
-        folder: &folder,
-        branch: branch.as_deref(),
-    };
-    Ok(Started {
-        server: db::add_server(conn, &new)?,
-        opens_browser,
-    })
+    let new = db::NewServer { project, item, name: launch.name, url: launch.url, user_facing: launch.user_facing, pid, folder: &folder, branch: branch.as_deref() };
+    Ok(Started { server: db::add_server(conn, &new)?, opens_browser })
 }
 
 /// A server `start` started, and whether to open it in the user's browser (`browser::should_open`).
@@ -91,11 +68,7 @@ pub struct Started {
 /// The branch checked out in the git working tree `cwd` is in, or its short commit hash on a detached HEAD; None when
 /// `cwd` is in no working tree or it has no commit.
 fn branch_of(cwd: &Path) -> Option<String> {
-    let git = |args: &[&str]| {
-        crate::git::run("git", cwd, args)
-            .ok()
-            .map(|out| out.trim().to_string())
-    };
+    let git = |args: &[&str]| crate::git::run("git", cwd, args).ok().map(|out| out.trim().to_string());
     match git(&["rev-parse", "--abbrev-ref", "HEAD"])? {
         head if head == "HEAD" => git(&["rev-parse", "--short", "HEAD"]),
         branch => Some(branch),
@@ -108,14 +81,7 @@ fn branch_of(cwd: &Path) -> Option<String> {
 fn copy_and_spawn(home: &Path, folder: &Path, command: &str, cwd: &Path) -> Result<u32, String> {
     let (source, inner) = tree_of(cwd);
     let tree = folder.join("tree");
-    copy_tree(
-        &source,
-        &tree,
-        &Roots {
-            owned: &[source.clone()],
-            dropped: &[crate::git::caches_root(home)],
-        },
-    )?;
+    copy_tree(&source, &tree, &Roots { owned: &[source.clone()], dropped: &[crate::git::caches_root(home)] })?;
     let log = folder.join("server.log");
     let log = File::create(&log).map_err(|e| format!("Could not make {}: {e}", log.display()))?;
     spawn(command, &tree.join(inner), log)
@@ -125,13 +91,8 @@ fn copy_and_spawn(home: &Path, folder: &Path, command: &str, cwd: &Path) -> Resu
 /// in none.
 fn tree_of(cwd: &Path) -> (PathBuf, PathBuf) {
     let cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
-    let top = crate::git::run("git", &cwd, &["rev-parse", "--show-toplevel"])
-        .ok()
-        .map(|t| PathBuf::from(t.trim()));
-    let inner = top
-        .as_deref()
-        .and_then(|t| cwd.strip_prefix(t).ok())
-        .map(Path::to_path_buf);
+    let top = crate::git::run("git", &cwd, &["rev-parse", "--show-toplevel"]).ok().map(|t| PathBuf::from(t.trim()));
+    let inner = top.as_deref().and_then(|t| cwd.strip_prefix(t).ok()).map(Path::to_path_buf);
     match (top, inner) {
         (Some(top), Some(inner)) => (top, inner),
         _ => (cwd, PathBuf::new()),
@@ -157,15 +118,9 @@ pub fn copy_tree(source: &Path, dest: &Path, roots: &Roots) -> Result<(), String
 
 /// Deletes `path`, a folder with everything in it or a file; nothing when it does not exist.
 fn remove_any(path: &Path) -> Result<(), String> {
-    let removed = if path.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    };
+    let removed = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
     match removed {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("Could not delete {}: {e}", path.display()))
-        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Could not delete {}: {e}", path.display())),
         _ => Ok(()),
     }
 }
@@ -173,13 +128,7 @@ fn remove_any(path: &Path) -> Result<(), String> {
 /// Copies `from` to `to`, a path that does not exist yet, keeping links as links: as a clone that shares the disk
 /// blocks until either side changes, or as a plain copy where the disk cannot clone.
 fn clone_path(from: &Path, to: &Path) -> Result<(), String> {
-    let cp = |flags: &str| {
-        crate::git::run(
-            "cp",
-            Path::new("/"),
-            &[flags, &from.to_string_lossy(), &to.to_string_lossy()],
-        )
-    };
+    let cp = |flags: &str| crate::git::run("cp", Path::new("/"), &[flags, &from.to_string_lossy(), &to.to_string_lossy()]);
     cp("-cR")
         .or_else(|_| {
             let _ = std::fs::remove_dir_all(to);
@@ -193,27 +142,16 @@ fn clone_path(from: &Path, to: &Path) -> Result<(), String> {
 /// to, and deletes each that leads under one of `roots.dropped`. Links are not followed, so a copied folder is searched
 /// too.
 fn own_links(folder: &Path, roots: &Roots) -> Result<(), String> {
-    let entries = std::fs::read_dir(folder)
-        .map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("Could not read {}: {e}", folder.display()))?;
     for path in entries.flatten().map(|e| e.path()) {
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
-            continue;
-        };
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
         if meta.is_dir() {
             own_links(&path, roots)?;
             continue;
         }
-        let target = meta
-            .is_symlink()
-            .then(|| std::fs::read_link(&path).ok())
-            .flatten();
-        let Some(target) =
-            target.filter(|t| leads_into(t, roots.owned) || leads_into(t, roots.dropped))
-        else {
-            continue;
-        };
-        std::fs::remove_file(&path)
-            .map_err(|e| format!("Could not delete the link {}: {e}", path.display()))?;
+        let target = meta.is_symlink().then(|| std::fs::read_link(&path).ok()).flatten();
+        let Some(target) = target.filter(|t| leads_into(t, roots.owned) || leads_into(t, roots.dropped)) else { continue };
+        std::fs::remove_file(&path).map_err(|e| format!("Could not delete the link {}: {e}", path.display()))?;
         if leads_into(&target, roots.dropped) {
             continue;
         }
@@ -234,35 +172,21 @@ fn leads_into(target: &Path, roots: &[PathBuf]) -> bool {
 /// outlives the agent's command and `stop` can end every process it started; gives the shell's process id.
 fn spawn(command: &str, dir: &Path, log: File) -> Result<u32, String> {
     let err = log.try_clone().map_err(|e| e.to_string())?;
-    let child = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(command)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err)
-        .process_group(0)
-        .spawn();
-    let pid = child
-        .map(|c| c.id())
-        .map_err(|e| format!("Could not start the server in {}: {e}", dir.display()))?;
+    let child = Command::new("/bin/sh").arg("-c").arg(command).current_dir(dir).stdin(Stdio::null()).stdout(log).stderr(err).process_group(0).spawn();
+    let pid = child.map(|c| c.id()).map_err(|e| format!("Could not start the server in {}: {e}", dir.display()))?;
     unreaped().extend(libc::pid_t::try_from(pid));
     Ok(pid)
 }
 
 /// `UNREAPED`, locked; a panic while it was held leaves a list that is still whole.
 fn unreaped() -> std::sync::MutexGuard<'static, Vec<libc::pid_t>> {
-    UNREAPED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    UNREAPED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Reaps `pid` if this process started it as a server (`UNREAPED`) and it has ended.
 fn reap(pid: libc::pid_t) {
     let mut unreaped = unreaped();
-    let Some(i) = unreaped.iter().position(|&p| p == pid) else {
-        return;
-    };
+    let Some(i) = unreaped.iter().position(|&p| p == pid) else { return };
     // SAFETY: waitpid with WNOHANG only reads and clears the state of a child of ours.
     if unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) } == pid {
         unreaped.swap_remove(i);
@@ -274,9 +198,7 @@ fn reap(pid: libc::pid_t) {
 // shortcut: a pid the system gave to another group leader after the server ended reads as the server. Record the
 // process's start time with the row and compare it if that ever matters.
 pub fn is_running(pid: u32) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(pid) else {
-        return false;
-    };
+    let Ok(pid) = libc::pid_t::try_from(pid) else { return false };
     reap(pid);
     // SAFETY: getpgid only reads process state.
     pid > 0 && unsafe { libc::getpgid(pid) } == pid
@@ -299,9 +221,7 @@ pub fn end(home: &Path, server: &db::Server) -> Result<(), String> {
 /// is left of it. The group is signalled even when its leader, the server's shell, has ended, so the processes it left
 /// behind (a server that put itself in the background) end too. Nothing when the group is gone.
 fn end_group(pid: u32) {
-    let Ok(group) = libc::pid_t::try_from(pid) else {
-        return;
-    };
+    let Ok(group) = libc::pid_t::try_from(pid) else { return };
     if group <= 0 || !group_alive(group) {
         return;
     }
@@ -337,15 +257,10 @@ fn joined(errors: Vec<String>) -> Result<(), String> {
 fn remove_folder(home: &Path, folder: &Path) -> Result<(), String> {
     let root = servers_root(home);
     if !folder.starts_with(&root) || folder == root {
-        return Err(format!(
-            "{} is not a server's folder, so Harness does not delete it.",
-            folder.display()
-        ));
+        return Err(format!("{} is not a server's folder, so Harness does not delete it.", folder.display()));
     }
     match std::fs::remove_dir_all(folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("Could not delete {}: {e}", folder.display()))
-        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Could not delete {}: {e}", folder.display())),
         _ => Ok(()),
     }
 }

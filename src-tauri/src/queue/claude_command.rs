@@ -9,14 +9,7 @@ pub(super) const CUT_OFF: &str = "Your last turn was cut off: Harness stopped wh
 /// file, the usage settings, the Harness tools for a conversation (`tools`), its rules, its persona (if it still exists;
 /// for a conversation, `conversation_persona`, so one saved as `researcher` or `actor` resumes as chat), its model
 /// and auto mode.
-pub(super) fn claude_command(
-    app: &AppHandle,
-    session_id: &str,
-    rules: &Path,
-    persona: Option<&str>,
-    model: Option<&str>,
-    tools: bool,
-) -> Result<String, String> {
+pub(super) fn claude_command(app: &AppHandle, session_id: &str, rules: &Path, persona: Option<&str>, model: Option<&str>, tools: bool) -> Result<String, String> {
     let db = app.state::<Db>();
     let data = data_dir(app)?;
     let q = |p: &std::path::Path| tmux::shell_quote(&p.to_string_lossy());
@@ -25,15 +18,9 @@ pub(super) fn claude_command(
     // `--add-dir`, which asks to trust the folder in every new session. An absolute path in a rule starts with `//`. The build caches a tree's `target` links to are a working directory,
     // so a command naming a path under `target` passes Claude Code's path check, which follows the link and which auto
     // mode cannot approve; tmux trust.rs `trust_worktrees` marks them trusted.
-    let mut settings: serde_json::Value =
-        serde_json::from_str(&crate::usage::settings(&data.join("usage"))?)
-            .map_err(|e| e.to_string())?;
+    let mut settings: serde_json::Value = serde_json::from_str(&crate::usage::settings(&data.join("usage"))?).map_err(|e| e.to_string())?;
     let mut readable = vec![data.join("attachments")];
-    let persona = if tools {
-        Some(conversation_persona(persona))
-    } else {
-        persona
-    };
+    let persona = if tools { Some(conversation_persona(persona)) } else { persona };
     // The issue reporter reads Harness's own source, which start_issue_report keeps a copy of.
     if persona == Some(personas::ISSUE_REPORTER) {
         readable.push(super::harness_source(&data));
@@ -57,10 +44,7 @@ pub(super) fn claude_command(
         if tools { crate::tools::flags(app)? } else { String::new() },
         q(rules),
     );
-    if let Some(p) = persona.filter(|p| {
-        !p.is_empty()
-            && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p))
-    }) {
+    if let Some(p) = persona.filter(|p| !p.is_empty() && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p))) {
         command += &format!(" --agent {}", tmux::shell_quote(p));
     }
     if let Some(m) = model {
@@ -75,16 +59,10 @@ pub(super) fn claude_command(
 /// (`harness message`, main.rs `message_cli`). With `tools`, how to operate Harness for project `project` through the
 /// Harness tools (tools.rs).
 pub(super) fn conversation_rules(id: i64, fable: bool, tools: bool, project: &str) -> String {
-    let mut rules = prompts::fill(
-        prompts::text(include_str!("../../../prompts/conversation.md")),
-        &[("exe", &prompts::exe()), ("id", &id.to_string())],
-    );
+    let mut rules = prompts::fill(prompts::text(include_str!("../../../prompts/conversation.md")), &[("exe", &prompts::exe()), ("id", &id.to_string())]);
     if tools {
         rules += "\n\n";
-        rules += &prompts::fill(
-            prompts::text(include_str!("../../../prompts/conversation-harness.md")),
-            &[("project", project)],
-        );
+        rules += &prompts::fill(prompts::text(include_str!("../../../prompts/conversation-harness.md")), &[("project", project)]);
     }
     if fable {
         rules += "\n\n";

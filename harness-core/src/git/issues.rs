@@ -13,19 +13,7 @@ const ISSUES: &str = "issues";
 /// every 30 s per repository, as for the pull request list.
 pub fn triage_issues(cwd: &Path) -> Result<Value, String> {
     cached(cwd, ISSUES, Duration::from_secs(30), || {
-        let listed = gh_on_origin(
-            cwd,
-            &[
-                "issue",
-                "list",
-                "--label",
-                TRIAGE_LABEL,
-                "--state",
-                "open",
-                "--json",
-                "number,title,url",
-            ],
-        );
+        let listed = gh_on_origin(cwd, &["issue", "list", "--label", TRIAGE_LABEL, "--state", "open", "--json", "number,title,url"]);
         let out = match listed {
             Err(e) if issues_disabled(&e) => return Ok(Value::Array(vec![])),
             other => other?,
@@ -58,16 +46,7 @@ pub(super) fn issues_disabled(err: &str) -> bool {
 
 /// Issue `number` of the repository at `cwd` (see `shape_issue`).
 pub fn issue_detail(cwd: &Path, number: u32) -> Result<Value, String> {
-    let out = gh_on_origin(
-        cwd,
-        &[
-            "issue",
-            "view",
-            &number.to_string(),
-            "--json",
-            "number,title,url,body,labels,comments",
-        ],
-    )?;
+    let out = gh_on_origin(cwd, &["issue", "view", &number.to_string(), "--json", "number,title,url,body,labels,comments"])?;
     let raw: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     Ok(shape_issue(&raw))
 }
@@ -90,18 +69,8 @@ pub(super) fn shape_issue(raw: &Value) -> Value {
 /// The issue as one message for a chat or a ticket: its title, link, labels, description, then each comment with its author.
 pub fn issue_text(issue: &Value) -> String {
     let s = |v: &Value| v.as_str().unwrap_or_default().trim().to_string();
-    let labels: Vec<String> = issue["labels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(s)
-        .collect();
-    let mut text = format!(
-        "GitHub issue #{}: {}\n{}\n",
-        issue["number"],
-        s(&issue["title"]),
-        s(&issue["url"])
-    );
+    let labels: Vec<String> = issue["labels"].as_array().into_iter().flatten().map(s).collect();
+    let mut text = format!("GitHub issue #{}: {}\n{}\n", issue["number"], s(&issue["title"]), s(&issue["url"]));
     if !labels.is_empty() {
         text += &format!("Labels: {}\n", labels.join(", "));
     }
@@ -116,34 +85,12 @@ pub fn issue_text(issue: &Value) -> String {
 /// when the repository has none) and posts `comment`. The issue list is asked again at its next poll.
 pub fn take_on_issue(cwd: &Path, number: u32, comment: &str) -> Result<(), String> {
     let n = number.to_string();
-    let relabel = || {
-        gh_on_origin(
-            cwd,
-            &[
-                "issue",
-                "edit",
-                &n,
-                "--remove-label",
-                TRIAGE_LABEL,
-                "--add-label",
-                IN_PROGRESS_LABEL,
-            ],
-        )
-    };
+    let relabel = || gh_on_origin(cwd, &["issue", "edit", &n, "--remove-label", TRIAGE_LABEL, "--add-label", IN_PROGRESS_LABEL]);
     let relabelled = relabel().or_else(|e| {
         if !e.contains("not found") {
             return Err(e);
         }
-        gh_on_origin(
-            cwd,
-            &[
-                "label",
-                "create",
-                IN_PROGRESS_LABEL,
-                "--description",
-                "A Harness ticket is working on it",
-            ],
-        )?;
+        gh_on_origin(cwd, &["label", "create", IN_PROGRESS_LABEL, "--description", "A Harness ticket is working on it"])?;
         relabel()
     });
     forget_kind(cwd, ISSUES);
@@ -152,23 +99,8 @@ pub fn take_on_issue(cwd: &Path, number: u32, comment: &str) -> Result<(), Strin
 }
 
 /// Closes `issue` (a number in the repository at `cwd`, or a URL) as not planned or completed, with `comment` if given.
-pub fn close_issue(
-    cwd: &Path,
-    issue: &str,
-    comment: Option<&str>,
-    not_planned: bool,
-) -> Result<(), String> {
-    let mut args = vec![
-        "issue",
-        "close",
-        issue,
-        "--reason",
-        if not_planned {
-            "not planned"
-        } else {
-            "completed"
-        },
-    ];
+pub fn close_issue(cwd: &Path, issue: &str, comment: Option<&str>, not_planned: bool) -> Result<(), String> {
+    let mut args = vec!["issue", "close", issue, "--reason", if not_planned { "not planned" } else { "completed" }];
     if let Some(c) = comment {
         args.extend(["--comment", c]);
     }
@@ -179,10 +111,5 @@ pub fn close_issue(
 
 /// Replaces the description of the issue at `url` with `body`.
 pub fn set_issue_body(url: &str, body: &str) -> Result<(), String> {
-    run(
-        "gh",
-        &std::env::temp_dir(),
-        &["issue", "edit", url, "--body", body],
-    )
-    .map(|_| ())
+    run("gh", &std::env::temp_dir(), &["issue", "edit", url, "--body", body]).map(|_| ())
 }

@@ -1,62 +1,34 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, State};
 
 use crate::db;
+use crate::{Db, with_db, home};
 use crate::{git, queue, sessions, usage, workspace};
-use crate::{home, with_db, Db};
 
 /// The tokens spent on the pull request whose branch is `path` (usePoll's name for it) in the repository at `cwd`, as
 /// `usage::pull_request_tokens` counts them, in the transcript folders of that repository, its working tree for the branch,
 /// and its project's first folder and own folder: the sessions of the queue workers on the branch, and what was written on
 /// the branch in the repository or its working trees.
 #[tauri::command]
-pub(crate) async fn pull_request_tokens(
-    app: AppHandle,
-    cwd: String,
-    path: String,
-) -> Result<[u64; 4], String> {
+pub(crate) async fn pull_request_tokens(app: AppHandle, cwd: String, path: String) -> Result<[u64; 4], String> {
     let home = home(&app)?;
     let claude = home.join(".claude");
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
     let sessions = with_db(&app.state::<Db>(), |c| db::branch_sessions(c, &path))?;
     tauri::async_runtime::spawn_blocking(move || {
-        let tree = git::repo(Path::new(&cwd))?
-            .worktrees
-            .into_iter()
-            .find(|w| w.branch.as_ref() == Some(&path))
-            .map(|w| w.path);
-        let project = projects
-            .iter()
-            .find(|p| p.project_contexts.iter().any(|f| f.path == cwd));
-        let own = project.map(|p| {
-            workspace::root(&home)
-                .join(&p.id)
-                .to_string_lossy()
-                .into_owned()
-        });
-        let first = project
-            .and_then(|p| p.project_contexts.first())
-            .map(|f| f.path.clone());
+        let tree = git::repo(Path::new(&cwd))?.worktrees.into_iter().find(|w| w.branch.as_ref() == Some(&path)).map(|w| w.path);
+        let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd));
+        let own = project.map(|p| workspace::root(&home).join(&p.id).to_string_lossy().into_owned());
+        let first = project.and_then(|p| p.project_contexts.first()).map(|f| f.path.clone());
         // Both pools, shared by every repository; the branch tells this pull request's sessions apart.
         let trees = home.join("harness-harness").to_string_lossy().into_owned();
-        let dirs: Vec<PathBuf> = [Some(cwd.clone()), tree, first, own]
-            .into_iter()
-            .flatten()
-            .map(|f| sessions::records_dir(&claude, &f))
-            .collect();
-        usage::pull_request_tokens(
-            &app.state::<usage::TokenScans>(),
-            &dirs,
-            &cwd,
-            &path,
-            &trees,
-            &sessions,
-        )
+        let dirs: Vec<PathBuf> = [Some(cwd.clone()), tree, first, own].into_iter().flatten().map(|f| sessions::records_dir(&claude, &f)).collect();
+        usage::pull_request_tokens(&app.state::<usage::TokenScans>(), &dirs, &cwd, &path, &trees, &sessions)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -65,58 +37,36 @@ pub(crate) async fn pull_request_tokens(
 // Async and on a blocking thread, so a slow `git` or `gh` never holds up the window or other commands.
 #[tauri::command]
 pub(crate) async fn git_repo(cwd: String) -> Result<git::Repo, String> {
-    tauri::async_runtime::spawn_blocking(move || git::repo(Path::new(&cwd)))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::repo(Path::new(&cwd))).await.map_err(|e| e.to_string())?
 }
 
 /// The folder's `origin` remote URL; None when it has no `origin` or is not a git repository.
 #[tauri::command]
 pub(crate) async fn origin_url(cwd: String) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::run("git", Path::new(&cwd), &["remote", "get-url", "origin"])
-            .ok()
-            .map(|u| u.trim().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || git::run("git", Path::new(&cwd), &["remote", "get-url", "origin"]).ok().map(|u| u.trim().to_string()))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub(crate) async fn commented_pull_requests(cwd: String) -> Result<Vec<u64>, String> {
-    tauri::async_runtime::spawn_blocking(move || git::commented_pull_requests(Path::new(&cwd)))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::commented_pull_requests(Path::new(&cwd))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn pull_requests(
-    db: State<'_, Db>,
-    cwd: String,
-) -> Result<serde_json::Value, String> {
+pub(crate) async fn pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
     let dir = cwd.clone();
-    let prs = tauri::async_runtime::spawn_blocking(move || {
-        git::pull_requests_with_merged(Path::new(&dir))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_with_merged(Path::new(&dir))).await.map_err(|e| e.to_string())??;
     mark_folder_prs(&db, &cwd, prs)
 }
 
 /// `prs` with `readyToMerge` on each (queue.rs `mark_ready`), from the queue as it is now of the project whose folders
 /// hold `cwd`, and `agentProject` on those a Harness agent opened (queue.rs `mark_agent_projects`). `prs` is a copy of
 /// git.rs's cached list, so the cache never keeps a mark that the queue has since changed.
-fn mark_folder_prs(
-    db: &Db,
-    cwd: &str,
-    mut prs: serde_json::Value,
-) -> Result<serde_json::Value, String> {
+fn mark_folder_prs(db: &Db, cwd: &str, mut prs: serde_json::Value) -> Result<serde_json::Value, String> {
     let projects = with_db(db, |c| db::list_projects(c, true))?;
     let items = with_db(db, db::all_queue_items)?;
-    let project = projects
-        .iter()
-        .find(|p| p.project_contexts.iter().any(|f| f.path == cwd))
-        .map_or("", |p| p.id.as_str());
+    let project = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == cwd)).map_or("", |p| p.id.as_str());
     queue::mark_ready(&mut prs, &queue::busy_branches(&items, project));
     queue::mark_agent_projects_in(db, cwd, &mut prs)?;
     Ok(prs)
@@ -130,57 +80,30 @@ pub(crate) fn pr_verdicts(db: State<'_, Db>) -> Result<Vec<db::Verdict>, String>
 
 // For the sidebar's sweep of every project: one answer per repository shared for 5 minutes by the Mac and the phone.
 #[tauri::command]
-pub(crate) async fn swept_pull_requests(
-    db: State<'_, Db>,
-    cwd: String,
-) -> Result<serde_json::Value, String> {
+pub(crate) async fn swept_pull_requests(db: State<'_, Db>, cwd: String) -> Result<serde_json::Value, String> {
     let age = std::time::Duration::from_secs(300);
     let dir = cwd.clone();
-    let prs = tauri::async_runtime::spawn_blocking(move || {
-        git::pull_requests_within(Path::new(&dir), age)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let prs = tauri::async_runtime::spawn_blocking(move || git::pull_requests_within(Path::new(&dir), age)).await.map_err(|e| e.to_string())??;
     mark_folder_prs(&db, &cwd, prs)
 }
 
 // `number` is a u32, so anything but a whole number is refused before `gh` sees it.
 #[tauri::command]
-pub(crate) async fn pull_request_diff(
-    app: AppHandle,
-    cwd: String,
-    number: u32,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || fetch_pr_view(&app, &cwd, number))
-        .await
-        .map_err(|e| e.to_string())?
+pub(crate) async fn pull_request_diff(app: AppHandle, cwd: String, number: u32) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || fetch_pr_view(&app, &cwd, number)).await.map_err(|e| e.to_string())?
 }
 
 /// One file's whole diff in pull request `number`, past the caps of its view (see `git::pull_request_file_diff`).
 #[tauri::command]
-pub(crate) async fn pull_request_file_diff(
-    cwd: String,
-    number: u32,
-    path: String,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::pull_request_file_diff(Path::new(&cwd), number, &path)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(crate) async fn pull_request_file_diff(cwd: String, number: u32, path: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_file_diff(Path::new(&cwd), number, &path)).await.map_err(|e| e.to_string())?
 }
 
 /// Fetches pull request `number` in `cwd` as `git::pull_request_diff` does and saves it for `saved_pull_request_diff`.
 /// A failed save is logged, not returned: the fetched view is still good.
-pub(crate) fn fetch_pr_view(
-    app: &AppHandle,
-    cwd: &str,
-    number: u32,
-) -> Result<serde_json::Value, String> {
+pub(crate) fn fetch_pr_view(app: &AppHandle, cwd: &str, number: u32) -> Result<serde_json::Value, String> {
     let pr = git::pull_request_diff(Path::new(cwd), number)?;
-    if let Err(e) = with_db(&app.state::<Db>(), |c| {
-        db::save_pr_view(c, cwd, number.into(), &pr.to_string())
-    }) {
+    if let Err(e) = with_db(&app.state::<Db>(), |c| db::save_pr_view(c, cwd, number.into(), &pr.to_string())) {
         eprintln!("pull request #{number}: could not save its view: {e}");
     }
     Ok(pr)
@@ -196,109 +119,57 @@ pub(crate) fn prefetch_pr_view(app: &AppHandle, cwd: &str, number: u32) {
 /// The view `pull_request_diff` last saved for pull request `number` in `cwd`, or null; never touches the network.
 /// A view saved by an older version has the raw `diff` and no `files`; it is parsed here, so it still draws.
 #[tauri::command(async)]
-pub(crate) fn saved_pull_request_diff(
-    db: State<'_, Db>,
-    cwd: String,
-    number: u32,
-) -> Result<Option<serde_json::Value>, String> {
+pub(crate) fn saved_pull_request_diff(db: State<'_, Db>, cwd: String, number: u32) -> Result<Option<serde_json::Value>, String> {
     let data = with_db(&db, |c| db::pr_view(c, &cwd, number.into()))?;
-    Ok(data
-        .and_then(|d| serde_json::from_str(&d).ok())
-        .map(|mut pr: serde_json::Value| {
-            if let Some(diff) = pr.as_object_mut().and_then(|o| o.remove("diff")) {
-                pr["files"] = git::files_value(diff.as_str().unwrap_or(""));
-            }
-            pr
-        }))
+    Ok(data.and_then(|d| serde_json::from_str(&d).ok()).map(|mut pr: serde_json::Value| {
+        if let Some(diff) = pr.as_object_mut().and_then(|o| o.remove("diff")) {
+            pr["files"] = git::files_value(diff.as_str().unwrap_or(""));
+        }
+        pr
+    }))
 }
 
 #[tauri::command]
 pub(crate) async fn pull_request_image(cwd: String, url: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || git::pull_request_image(Path::new(&cwd), &url))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_image(Path::new(&cwd), &url)).await.map_err(|e| e.to_string())?
 }
 
 /// `path` at commit or branch `reference` of the repository in `cwd`, as text (see `git::pull_request_text`).
 #[tauri::command]
-pub(crate) async fn pull_request_text(
-    cwd: String,
-    reference: String,
-    path: String,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::pull_request_text(Path::new(&cwd), &reference, &path)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(crate) async fn pull_request_text(cwd: String, reference: String, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_text(Path::new(&cwd), &reference, &path)).await.map_err(|e| e.to_string())?
 }
 
 /// The image at `path` and commit or branch `reference` of the repository in `cwd` (see `git::pull_request_file_image`).
 #[tauri::command]
-pub(crate) async fn pull_request_file_image(
-    cwd: String,
-    reference: String,
-    path: String,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::pull_request_file_image(Path::new(&cwd), &reference, &path)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(crate) async fn pull_request_file_image(cwd: String, reference: String, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_file_image(Path::new(&cwd), &reference, &path)).await.map_err(|e| e.to_string())?
 }
 
 /// The files `branch` in the repository at `cwd` changed since it left its base branch (see `git::branch_changes`).
 #[tauri::command]
-pub(crate) async fn branch_changes(
-    cwd: String,
-    branch: String,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || git::branch_changes(Path::new(&cwd), &branch))
-        .await
-        .map_err(|e| e.to_string())?
+pub(crate) async fn branch_changes(cwd: String, branch: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::branch_changes(Path::new(&cwd), &branch)).await.map_err(|e| e.to_string())?
 }
 
 /// The diff of one file `branch` changed, renamed from `from` if it was (see `git::branch_file_diff`).
 #[tauri::command]
-pub(crate) async fn branch_file_diff(
-    cwd: String,
-    branch: String,
-    path: String,
-    from: Option<String>,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::branch_file_diff(Path::new(&cwd), &branch, &path, from.as_deref())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(crate) async fn branch_file_diff(cwd: String, branch: String, path: String, from: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || git::branch_file_diff(Path::new(&cwd), &branch, &path, from.as_deref())).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn merge_pull_request(
-    app: AppHandle,
-    cwd: String,
-    number: u32,
-    head: String,
-) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || merge_and_clean(&app, &cwd, number, &head))
-        .await
-        .map_err(|e| e.to_string())?
+pub(crate) async fn merge_pull_request(app: AppHandle, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || merge_and_clean(&app, &cwd, number, &head)).await.map_err(|e| e.to_string())?
 }
 
 /// Squash-merges pull request `number` in `cwd` at `head` (see `git::merge_pull_request`), records it on the queue item
 /// that opened it, deletes its saved view and adds a sweep of every project's working trees to the note.
-fn merge_and_clean(
-    app: &AppHandle,
-    cwd: &str,
-    number: u32,
-    head: &str,
-) -> Result<serde_json::Value, String> {
+fn merge_and_clean(app: &AppHandle, cwd: &str, number: u32, head: &str) -> Result<serde_json::Value, String> {
     let folders = all_folders(&app.state::<Db>());
     git::merge_pull_request(Path::new(cwd), number, head).map(|mut r| {
         pr_action(app, cwd, number.into(), "merge");
-        if let Err(e) = with_db(&app.state::<Db>(), |c| {
-            db::delete_pr_view(c, cwd, number.into())
-        }) {
+        if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, cwd, number.into())) {
             eprintln!("pull request #{number}: could not delete its saved view: {e}");
         }
         r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
@@ -333,13 +204,7 @@ impl PendingMerges {
 /// updated the branch, empty if it did not: until GitHub shows a newer one, the state it shows is stale.
 /// Conflicts the merge leaves are queued here, as the view may be closed.
 #[tauri::command(async)]
-pub(crate) fn wait_to_merge(
-    app: AppHandle,
-    pending: State<'_, PendingMerges>,
-    cwd: String,
-    number: u32,
-    after_head: String,
-) {
+pub(crate) fn wait_to_merge(app: AppHandle, pending: State<'_, PendingMerges>, cwd: String, number: u32, after_head: String) {
     static WAITS: AtomicU64 = AtomicU64::new(0);
     let wait = WAITS.fetch_add(1, Ordering::Relaxed);
     let key = (cwd.clone(), number);
@@ -350,15 +215,14 @@ pub(crate) fn wait_to_merge(
             if !pending.waiting(&key, wait) {
                 return;
             }
-            let head =
-                match fetch_pr_view(&app, &cwd, number).map(|pr| merge_head(&pr, &after_head)) {
-                    Ok(Ok(Some(head))) => head,
-                    Ok(Err(e)) => break serde_json::json!({ "state": "failed", "error": e }),
-                    Ok(Ok(None)) | Err(_) => {
-                        std::thread::sleep(Duration::from_secs(5));
-                        continue;
-                    }
-                };
+            let head = match fetch_pr_view(&app, &cwd, number).map(|pr| merge_head(&pr, &after_head)) {
+                Ok(Ok(Some(head))) => head,
+                Ok(Err(e)) => break serde_json::json!({ "state": "failed", "error": e }),
+                Ok(Ok(None)) | Err(_) => {
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+            };
             // Cancelled while the fetch ran.
             if !pending.waiting(&key, wait) {
                 return;
@@ -366,24 +230,9 @@ pub(crate) fn wait_to_merge(
             break match merge_and_clean(&app, &cwd, number, &head) {
                 Ok(mut r) => {
                     for c in r["conflicts"].as_array().into_iter().flatten() {
-                        let (Some(n), s) = (c["number"].as_i64(), |k: &str| {
-                            c[k].as_str().unwrap_or_default()
-                        }) else {
-                            continue;
-                        };
-                        if let Err(e) = queue::add_finishing(
-                            &app,
-                            &cwd,
-                            "conflict",
-                            n,
-                            s("title"),
-                            s("headRefName"),
-                            "",
-                            false,
-                        ) {
-                            eprintln!(
-                                "queue: pull request #{n}: could not queue its conflict: {e}"
-                            );
+                        let (Some(n), s) = (c["number"].as_i64(), |k: &str| c[k].as_str().unwrap_or_default()) else { continue };
+                        if let Err(e) = queue::add_finishing(&app, &cwd, "conflict", n, s("title"), s("headRefName"), "", false) {
+                            eprintln!("queue: pull request #{n}: could not queue its conflict: {e}");
                         }
                     }
                     r["state"] = "merged".into();
@@ -413,15 +262,10 @@ fn merge_head(pr: &serde_json::Value, after_head: &str) -> Result<Option<String>
     if s("mergeable") == "CONFLICTING" || s("mergeStateStatus") == "DIRTY" {
         return Err("It has conflicts.".into());
     }
-    match (
-        pr["checks"]["state"].as_str().unwrap_or_default(),
-        s("mergeStateStatus"),
-    ) {
+    match (pr["checks"]["state"].as_str().unwrap_or_default(), s("mergeStateStatus")) {
         ("failed", _) => Err("Checks are failing.".into()),
         ("pending", _) | (_, "UNKNOWN") => Ok(None),
-        (_, "BLOCKED") => {
-            Err("Checks passed, but GitHub's branch rules still block the merge.".into())
-        }
+        (_, "BLOCKED") => Err("Checks passed, but GitHub's branch rules still block the merge.".into()),
         (_, "BEHIND") => Err("The base branch moved on; update the branch first.".into()),
         _ => Ok(Some(head.to_string())),
     }
@@ -439,11 +283,7 @@ pub(crate) fn cancel_wait_to_merge(pending: State<'_, PendingMerges>, cwd: Strin
 /// The wait to merge pull request `number` in `cwd`: null if there is none, `{state: "waiting"}`, or once it has ended,
 /// `{state: "merged", reviewer, note, conflicts}` or `{state: "failed", error}`, handed over once.
 #[tauri::command(async)]
-pub(crate) fn pending_merge(
-    pending: State<'_, PendingMerges>,
-    cwd: String,
-    number: u32,
-) -> Option<serde_json::Value> {
+pub(crate) fn pending_merge(pending: State<'_, PendingMerges>, cwd: String, number: u32) -> Option<serde_json::Value> {
     let mut pending = pending.lock();
     match pending.get(&(cwd.clone(), number))? {
         Pending::Waiting(_) => Some(serde_json::json!({ "state": "waiting" })),
@@ -456,11 +296,9 @@ pub(crate) fn pending_merge(
 
 /// Records what the user did to pull request `number` in `cwd` on the queue item that opened it, if one did.
 pub(crate) fn pr_action(app: &AppHandle, cwd: &str, number: i64, action: &str) {
-    let recorded = with_db(&app.state::<Db>(), |c| {
-        match db::item_for_pr(c, cwd, number)? {
-            Some(id) => db::add_event(c, id, "action", Some(action)),
-            None => Ok(()),
-        }
+    let recorded = with_db(&app.state::<Db>(), |c| match db::item_for_pr(c, cwd, number)? {
+        Some(id) => db::add_event(c, id, "action", Some(action)),
+        None => Ok(()),
     });
     if let Err(e) = recorded {
         eprintln!("queue: pull request #{number}: {e}");
@@ -476,45 +314,27 @@ pub(crate) fn pane_action(app: &AppHandle, pane: &str, action: &str) {
 
 /// Every folder of every project, archived ones too, for `git::sweep`. Empty if the database cannot be read.
 pub(crate) fn all_folders(db: &Db) -> Vec<String> {
-    with_db(db, |c| db::list_projects(c, true))
-        .unwrap_or_default()
-        .into_iter()
-        .flat_map(|p| p.project_contexts.into_iter().map(|f| f.path))
-        .collect()
+    with_db(db, |c| db::list_projects(c, true)).unwrap_or_default().into_iter().flat_map(|p| p.project_contexts.into_iter().map(|f| f.path)).collect()
 }
 
 /// A merge clean-up's `note` with the lines of a sweep of every project's working trees (see `git::sweep`) added.
 fn swept(note: &str, folders: &[String]) -> String {
-    std::iter::once(note.to_string())
-        .chain(git::sweep(folders))
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+    std::iter::once(note.to_string()).chain(git::sweep(folders)).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 #[tauri::command]
 pub(crate) async fn ready_pull_request(cwd: String, number: u32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git::ready_pull_request(Path::new(&cwd), number))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::ready_pull_request(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn update_and_merge(
-    app: AppHandle,
-    db: State<'_, Db>,
-    cwd: String,
-    number: u32,
-    head: String,
-) -> Result<serde_json::Value, String> {
+pub(crate) async fn update_and_merge(app: AppHandle, db: State<'_, Db>, cwd: String, number: u32, head: String) -> Result<serde_json::Value, String> {
     let folders = all_folders(&db);
     tauri::async_runtime::spawn_blocking(move || {
         git::update_and_merge(Path::new(&cwd), number, &head).map(|mut r| {
             if r["state"] == "merged" {
                 pr_action(&app, &cwd, number.into(), "merge");
-                if let Err(e) = with_db(&app.state::<Db>(), |c| {
-                    db::delete_pr_view(c, &cwd, number.into())
-                }) {
+                if let Err(e) = with_db(&app.state::<Db>(), |c| db::delete_pr_view(c, &cwd, number.into())) {
                     eprintln!("pull request #{number}: could not delete its saved view: {e}");
                 }
                 r["note"] = swept(r["note"].as_str().unwrap_or(""), &folders).into();
@@ -528,39 +348,21 @@ pub(crate) async fn update_and_merge(
 
 #[tauri::command]
 pub(crate) async fn update_pull_request_branch(cwd: String, number: u32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::update_pull_request_branch(Path::new(&cwd), number)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::update_pull_request_branch(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn enable_auto_merge(
-    cwd: String,
-    number: u32,
-    head: String,
-) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::enable_auto_merge(Path::new(&cwd), number, &head)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub(crate) async fn enable_auto_merge(cwd: String, number: u32, head: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || git::enable_auto_merge(Path::new(&cwd), number, &head)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub(crate) async fn disable_auto_merge(cwd: String, number: u32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git::disable_auto_merge(Path::new(&cwd), number))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::disable_auto_merge(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub(crate) async fn clean_up_merged(
-    db: State<'_, Db>,
-    cwd: String,
-    number: u32,
-) -> Result<Option<serde_json::Value>, String> {
+pub(crate) async fn clean_up_merged(db: State<'_, Db>, cwd: String, number: u32) -> Result<Option<serde_json::Value>, String> {
     let folders = all_folders(&db);
     tauri::async_runtime::spawn_blocking(move || {
         git::clean_up_merged(Path::new(&cwd), number).map(|r| {
@@ -570,50 +372,34 @@ pub(crate) async fn clean_up_merged(
             })
         })
     })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub(crate) async fn approve_pull_request(cwd: String, number: u32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git::approve_pull_request(Path::new(&cwd), number))
         .await
         .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
+pub(crate) async fn approve_pull_request(cwd: String, number: u32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || git::approve_pull_request(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn add_reviewer_and_approve(cwd: String, number: u32) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        git::add_reviewer_and_approve(Path::new(&cwd), number)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::add_reviewer_and_approve(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
 }
 
 // For a phone, which opens the pull request itself rather than on the Mac's screen.
 #[tauri::command]
 pub(crate) async fn pull_request_url(cwd: String, number: u32) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || git::pull_request_url(Path::new(&cwd), number))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || git::pull_request_url(Path::new(&cwd), number)).await.map_err(|e| e.to_string())?
 }
 
 // Called from Rust only, like the dialog, so the webview needs no opener permission.
 #[tauri::command]
-pub(crate) async fn open_pull_request(
-    app: AppHandle,
-    cwd: String,
-    number: u32,
-) -> Result<(), String> {
+pub(crate) async fn open_pull_request(app: AppHandle, cwd: String, number: u32) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let url = tauri::async_runtime::spawn_blocking(move || {
-        git::pull_request_url(Path::new(&cwd), number)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+    let url = tauri::async_runtime::spawn_blocking(move || git::pull_request_url(Path::new(&cwd), number))
+        .await
+        .map_err(|e| e.to_string())??;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -629,56 +415,30 @@ mod tests {
     }
 
     fn marks(v: &serde_json::Value) -> Vec<serde_json::Value> {
-        v.as_array()
-            .unwrap()
-            .iter()
-            .map(|p| p["readyToMerge"].clone())
-            .collect()
+        v.as_array().unwrap().iter().map(|p| p["readyToMerge"].clone()).collect()
     }
 
     #[test]
     fn marks_each_pull_request_from_the_queue_of_the_project_that_holds_the_folder() {
         let conn = db::open(":memory:").unwrap();
-        let (a, b) = (
-            db::create_project(&conn, "a").unwrap(),
-            db::create_project(&conn, "b").unwrap(),
-        );
+        let (a, b) = (db::create_project(&conn, "a").unwrap(), db::create_project(&conn, "b").unwrap());
         db::add_project_context(&conn, &a.id, "/repo-a").unwrap();
         db::add_project_context(&conn, &b.id, "/repo-b").unwrap();
-        let item = db::add_queue_item(&conn, &a.id, "t", &[], "s", false)
-            .unwrap()
-            .id;
-        conn.execute(
-            "UPDATE queue_items SET state = 'working', branch = 'worked' WHERE id = ?1",
-            [item],
-        )
-        .unwrap();
+        let item = db::add_queue_item(&conn, &a.id, "t", &[], "s", false).unwrap().id;
+        conn.execute("UPDATE queue_items SET state = 'working', branch = 'worked' WHERE id = ?1", [item]).unwrap();
         let db = Mutex::new(conn);
-        assert_eq!(
-            marks(&mark_folder_prs(&db, "/repo-a", list()).unwrap()),
-            [json!(false), json!(true)]
-        );
+        assert_eq!(marks(&mark_folder_prs(&db, "/repo-a", list()).unwrap()), [json!(false), json!(true)]);
         // Another project's worker, or a folder no project holds, holds nothing back.
-        assert_eq!(
-            marks(&mark_folder_prs(&db, "/repo-b", list()).unwrap()),
-            [json!(true), json!(true)]
-        );
-        assert_eq!(
-            marks(&mark_folder_prs(&db, "/elsewhere", list()).unwrap()),
-            [json!(true), json!(true)]
-        );
+        assert_eq!(marks(&mark_folder_prs(&db, "/repo-b", list()).unwrap()), [json!(true), json!(true)]);
+        assert_eq!(marks(&mark_folder_prs(&db, "/elsewhere", list()).unwrap()), [json!(true), json!(true)]);
     }
 
     #[test]
     fn a_database_that_cannot_be_read_is_an_error() {
         let db = Mutex::new(rusqlite::Connection::open_in_memory().unwrap());
-        assert!(mark_folder_prs(&db, "/repo-a", list())
-            .unwrap_err()
-            .contains("no such table: projects"));
+        assert!(mark_folder_prs(&db, "/repo-a", list()).unwrap_err().contains("no such table: projects"));
         let conn = db::open(":memory:").unwrap();
         conn.execute("DROP TABLE queue_items", []).unwrap();
-        assert!(mark_folder_prs(&Mutex::new(conn), "/repo-a", list())
-            .unwrap_err()
-            .contains("no such table: queue_items"));
+        assert!(mark_folder_prs(&Mutex::new(conn), "/repo-a", list()).unwrap_err().contains("no such table: queue_items"));
     }
 }

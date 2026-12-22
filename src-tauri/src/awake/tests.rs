@@ -19,12 +19,7 @@ fn never() -> io::Result<Child> {
 }
 
 fn alive(pid: u32) -> bool {
-    Command::new("/bin/kill")
-        .args(["-0", &pid.to_string()])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .unwrap()
-        .success()
+    Command::new("/bin/kill").args(["-0", &pid.to_string()]).stderr(std::process::Stdio::null()).status().unwrap().success()
 }
 
 #[test]
@@ -79,9 +74,7 @@ fn turning_off_an_ended_one_leaves_nothing_running() {
 #[test]
 fn a_failed_start_leaves_nothing_running() {
     let mut running = None;
-    switch(&mut running, true, || {
-        Err(io::Error::other("no caffeinate"))
-    });
+    switch(&mut running, true, || Err(io::Error::other("no caffeinate")));
     assert!(running.is_none());
 }
 

@@ -41,10 +41,7 @@ fn automatic_skips_an_account_at_its_threshold_though_an_older_reading_was_saved
     set_threshold(&c, MAIN, 1.0).unwrap();
     set_threshold(&c, "nick", 80.0).unwrap();
     let later = crate::usage::now() + 1000;
-    let weekly = |percent| Window {
-        percent: Some(percent),
-        resets: Some(later),
-    };
+    let weekly = |percent| Window { percent: Some(percent), resets: Some(later) };
     record(&c, MAIN, weekly(5.0), Window::default(), 1).unwrap();
     record(&c, "nick", Window::default(), weekly(80.0), 2_000).unwrap();
     record(&c, "nick", Window::default(), weekly(79.0), 1_000).unwrap();
@@ -55,30 +52,15 @@ fn automatic_skips_an_account_at_its_threshold_though_an_older_reading_was_saved
 #[test]
 fn a_switch_threshold_is_kept_to_1_to_100_and_only_for_a_claude_account() {
     let c = with_deepseek();
-    assert_eq!(
-        all_thresholds(&c).unwrap(),
-        HashMap::from([(MAIN.into(), 95.0), ("a".into(), 95.0)])
-    );
+    assert_eq!(all_thresholds(&c).unwrap(), HashMap::from([(MAIN.into(), 95.0), ("a".into(), 95.0)]));
     set_threshold(&c, MAIN, 150.0).unwrap();
     set_threshold(&c, "a", 0.0).unwrap();
-    assert_eq!(
-        all_thresholds(&c).unwrap(),
-        HashMap::from([(MAIN.into(), 100.0), ("a".into(), 1.0)])
-    );
+    assert_eq!(all_thresholds(&c).unwrap(), HashMap::from([(MAIN.into(), 100.0), ("a".into(), 1.0)]));
     set_threshold(&c, "a", 72.5).unwrap();
     assert_eq!(thresholds(&c).unwrap().of("a"), 72.5);
-    assert_eq!(
-        set_threshold(&c, "ds", 90.0),
-        Err("There is no Claude account named ds.".into())
-    );
-    assert_eq!(
-        set_threshold(&c, "nobody", 90.0),
-        Err("There is no Claude account named nobody.".into())
-    );
-    assert_eq!(
-        set_threshold(&c, "a", f64::NAN),
-        Err("Give the switch threshold as a percent from 1 to 100.".into())
-    );
+    assert_eq!(set_threshold(&c, "ds", 90.0), Err("There is no Claude account named ds.".into()));
+    assert_eq!(set_threshold(&c, "nobody", 90.0), Err("There is no Claude account named nobody.".into()));
+    assert_eq!(set_threshold(&c, "a", f64::NAN), Err("Give the switch threshold as a percent from 1 to 100.".into()));
     assert_eq!(thresholds(&c).unwrap().of("a"), 72.5);
 }
 
@@ -119,27 +101,12 @@ fn automatic_moves_on_to_a_deepseek_account_which_never_reaches_a_threshold() {
 #[test]
 fn saved_accounts_carry_their_kind_and_a_name_without_one_is_claude() {
     let c = with_deepseek();
-    assert_eq!(
-        saved(&c).unwrap(),
-        [
-            Saved {
-                name: "a".into(),
-                kind: Kind::Claude
-            },
-            Saved {
-                name: "ds".into(),
-                kind: Kind::DeepSeek
-            }
-        ]
-    );
+    assert_eq!(saved(&c).unwrap(), [Saved { name: "a".into(), kind: Kind::Claude }, Saved { name: "ds".into(), kind: Kind::DeepSeek }]);
     assert_eq!(kind(&c, MAIN).unwrap(), Kind::Claude);
     assert_eq!(kind(&c, "a").unwrap(), Kind::Claude);
     assert_eq!(kind(&c, "ds").unwrap(), Kind::DeepSeek);
     // Only DeepSeek accounts are written down; forgetting one makes the name Claude again.
-    assert_eq!(
-        db::get_setting(&c, KINDS).unwrap().as_deref(),
-        Some(r#"{"ds":"deepseek"}"#)
-    );
+    assert_eq!(db::get_setting(&c, KINDS).unwrap().as_deref(), Some(r#"{"ds":"deepseek"}"#));
     set_kind(&c, "ds", None).unwrap();
     assert_eq!(kind(&c, "ds").unwrap(), Kind::Claude);
     assert_eq!(db::get_setting(&c, KINDS).unwrap().as_deref(), Some("{}"));

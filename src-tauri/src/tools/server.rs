@@ -16,9 +16,7 @@ pub(super) struct Server {
 pub(super) struct ChatId(pub(super) i64);
 
 pub(super) async fn serve(server: Server, listener: std::net::TcpListener) {
-    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {
-        return;
-    };
+    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
     let router = Router::new()
         .route("/mcp", post(mcp))
         .route("/chat", post(chat_mcp))
@@ -33,11 +31,7 @@ pub(super) async fn guard(State(s): State<Server>, mut req: Request, next: Next)
     if !host.is_some_and(|h| s.hosts.iter().any(|a| a == h)) || headers.contains_key(ORIGIN) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let sent = headers
-        .get(AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or_default();
+    let sent = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or_default();
     if req.uri().path() != "/chat" {
         if !same(sent.as_bytes(), s.token.as_bytes()) {
             return StatusCode::UNAUTHORIZED.into_response();
@@ -58,11 +52,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 
 /// The chat `sent` is the token of, compared in constant time with each.
 pub(super) fn chat_for(chats: &HashMap<String, i64>, sent: &str) -> Option<i64> {
-    chats
-        .iter()
-        .filter(|(token, _)| !sent.is_empty() && same(sent.as_bytes(), token.as_bytes()))
-        .map(|(_, c)| *c)
-        .next()
+    chats.iter().filter(|(token, _)| !sent.is_empty() && same(sent.as_bytes(), token.as_bytes())).map(|(_, c)| *c).next()
 }
 
 /// Which tools a route serves: the owner's, or those of one chat's Claude.

@@ -10,12 +10,8 @@ use crate::{db, queue, sessions, with_db, Db};
 /// with the run first. Does nothing for any other conversation, or mid-turn.
 pub fn end_finished_run(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
     let db = app.state::<Db>();
-    let Some(run) = with_db(&db, |c| db::run_for_item(c, item.id))? else {
-        return Ok(());
-    };
-    let Some(answer) = finished_answer(app, item) else {
-        return Ok(());
-    };
+    let Some(run) = with_db(&db, |c| db::run_for_item(c, item.id))? else { return Ok(()) };
+    let Some(answer) = finished_answer(app, item) else { return Ok(()) };
     with_db(&db, |c| db::set_run_answer(c, run, &answer))?;
     crate::commands::terminals::end_conversation(app, item)
 }
@@ -25,10 +21,7 @@ pub fn end_finished_run(app: &AppHandle, item: &db::QueueItem) -> Result<(), Str
 pub fn unsaved_answer(app: &AppHandle, run: &db::TimerRun) -> Option<String> {
     let db = app.state::<Db>();
     let id = run.queue_item?;
-    let item = with_db(&db, |c| {
-        db::queue_item(c, id).or_else(|_| db::archived_item(c, id))
-    })
-    .ok()?;
+    let item = with_db(&db, |c| db::queue_item(c, id).or_else(|_| db::archived_item(c, id))).ok()?;
     let answer = finished_answer(app, &item)?;
     if item.archived_at.is_some() {
         if let Err(e) = with_db(&db, |c| db::set_run_answer(c, run.id, &answer)) {

@@ -84,20 +84,13 @@ pub struct Admitted {
 
 /// Uses up the pairing code or invite link `hello` brings, recording the device or the guest under `key`, then
 /// decides from what the database knows. `hash` turns a code into what the database keeps.
-pub fn admit(
-    c: &Connection,
-    key: &str,
-    hello: &Hello,
-    hash: impl Fn(&str) -> String,
-) -> Result<Admitted, String> {
+pub fn admit(c: &Connection, key: &str, hello: &Hello, hash: impl Fn(&str) -> String) -> Result<Admitted, String> {
     let name: String = hello.name.trim().chars().take(60).collect();
     let mut asked = false;
     if let Some(code) = &hello.pair {
         match shared::take_pairing_code(c, &hash(code))? {
             Some(access) => shared::add_device(c, key, or(&name, "Phone"), &access)?,
-            None if shared::device(c, key)?.is_none() => {
-                asked = shared::ask_access(c, key, or(&name, "Phone"))?
-            }
+            None if shared::device(c, key)?.is_none() => asked = shared::ask_access(c, key, or(&name, "Phone"))?,
             None => {}
         }
     }
@@ -107,31 +100,17 @@ pub fn admit(
         }
     }
     let device = shared::device(c, key)?;
-    let decision = decide(
-        device.as_ref().map(|d| d.access.as_str()),
-        shared::is_invited(c, key)?,
-    );
+    let decision = decide(device.as_ref().map(|d| d.access.as_str()), shared::is_invited(c, key)?);
     let name = match (&device, &decision) {
         (Some(d), _) => d.name.clone(),
         (None, Decision::Grant(Access::Guest)) => shared::guest_name(c, key)?.unwrap_or_default(),
         _ => name,
     };
-    Ok(Admitted {
-        decision,
-        peer: Peer {
-            key: key.into(),
-            name,
-        },
-        asked,
-    })
+    Ok(Admitted { decision, peer: Peer { key: key.into(), name }, asked })
 }
 
 fn or<'a>(name: &'a str, fallback: &'a str) -> &'a str {
-    if name.is_empty() {
-        fallback
-    } else {
-        name
-    }
+    if name.is_empty() { fallback } else { name }
 }
 
 /// What a command does, for deciding who may run it from a phone or a guest's browser. Every command has one (see `LABELS`);
@@ -162,11 +141,7 @@ pub enum Verdict {
 }
 
 pub fn verdict(cmd: &str, access: Access) -> Verdict {
-    let Some(label) = label(cmd) else {
-        return Verdict::Refuse(format!(
-            "{cmd} has no access label, so it cannot be used from a phone."
-        ));
-    };
+    let Some(label) = label(cmd) else { return Verdict::Refuse(format!("{cmd} has no access label, so it cannot be used from a phone.")) };
     match (label, access) {
         (Label::Mac, _) => Verdict::Refuse(format!("{cmd} cannot be used from a phone.")),
         (_, Access::None) => Verdict::Refuse("This device has no access.".into()),
@@ -176,17 +151,12 @@ pub fn verdict(cmd: &str, access: Access) -> Verdict {
         (_, Access::Guest) => Verdict::Run,
         (Label::Read | Label::Chat, _) | (_, Access::Full) => Verdict::Run,
         (Label::Own, Access::Read) => Verdict::Skip,
-        (Label::Write | Label::Private, Access::Read) => {
-            Verdict::Refuse(format!("Read only: {cmd} needs the owner's own device."))
-        }
+        (Label::Write | Label::Private, Access::Read) => Verdict::Refuse(format!("Read only: {cmd} needs the owner's own device.")),
     }
 }
 
 pub fn label(cmd: &str) -> Option<Label> {
-    LABELS
-        .iter()
-        .find(|(name, _)| *name == cmd)
-        .map(|(_, l)| *l)
+    LABELS.iter().find(|(name, _)| *name == cmd).map(|(_, l)| *l)
 }
 
 use Label::*;

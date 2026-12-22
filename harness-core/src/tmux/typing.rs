@@ -89,22 +89,12 @@ pub fn answer(pane: &str, answers: &[Answer]) -> Result<(), String> {
     if !prompting(pane)? {
         return Err("The question is no longer showing in its terminal.".into());
     }
-    if answers.is_empty()
-        || answers.iter().any(|a| {
-            a.picks.is_empty()
-                || !a.multi && a.picks.len() > 1
-                || a.picks.iter().any(|n| !(1..=9).contains(n))
-        })
-    {
+    if answers.is_empty() || answers.iter().any(|a| a.picks.is_empty() || !a.multi && a.picks.len() > 1 || a.picks.iter().any(|n| !(1..=9).contains(n))) {
         return Err("Pick an answer for every question.".into());
     }
     // Claude Code reads keys as they arrive; keys sent in one go can land before the next question is drawn.
     let key = |k: &str, literal: bool| -> Result<(), String> {
-        let args: &[&str] = if literal {
-            &["send-keys", "-t", pane, "-l", k]
-        } else {
-            &["send-keys", "-t", pane, k]
-        };
+        let args: &[&str] = if literal { &["send-keys", "-t", pane, "-l", k] } else { &["send-keys", "-t", pane, k] };
         tmux_ok(args)?;
         std::thread::sleep(std::time::Duration::from_millis(250));
         Ok(())
@@ -147,10 +137,7 @@ pub(super) fn paste(pane: &str, text: &str) -> Result<(), String> {
 }
 
 pub(super) fn check_pane(pane: &str) -> Result<(), String> {
-    if !pane
-        .strip_prefix('%')
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    {
+    if !pane.strip_prefix('%').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
         return Err("This session is not running in tmux.".into());
     }
     Ok(())

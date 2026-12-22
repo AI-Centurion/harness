@@ -27,23 +27,12 @@ pub(super) fn is_project_session(s: &Session) -> bool {
 
 /// Fills in `s`'s tmux names, its state from its transcript and any question on screen.
 pub(super) fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
-    s.tmux_session = s
-        .tmux
-        .as_deref()
-        .and_then(|t| t.split(':').next())
-        .map(String::from);
-    s.tmux_pane = s
-        .tmux
-        .as_deref()
-        .and_then(|t| t.rsplit('.').next())
-        .filter(|p| p.starts_with('%'))
-        .map(String::from);
+    s.tmux_session = s.tmux.as_deref().and_then(|t| t.split(':').next()).map(String::from);
+    s.tmux_pane = s.tmux.as_deref().and_then(|t| t.rsplit('.').next()).filter(|p| p.starts_with('%')).map(String::from);
     if let Some(id) = &s.session_id {
         let dir = project_dir(claude, id);
-        let (model, working, asking, question, asked, cold, _) = dir
-            .as_deref()
-            .and_then(|d| read_transcript(d, id))
-            .unwrap_or_default();
+        let (model, working, asking, question, asked, cold, _) =
+            dir.as_deref().and_then(|d| read_transcript(d, id)).unwrap_or_default();
         s.cold = cold;
         s.working = working;
         s.asking = asking;
@@ -53,11 +42,7 @@ pub(super) fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
     }
     add_questions_on_screen(s);
     // Harness never moves these sessions to another account, so a usage limit stops them as any other failure does.
-    let stop = s.session_id.as_deref().zip(
-        s.session_id
-            .as_deref()
-            .and_then(|id| project_dir(claude, id)),
-    );
+    let stop = s.session_id.as_deref().zip(s.session_id.as_deref().and_then(|id| project_dir(claude, id)));
     let stop = stop.and_then(|(id, dir)| crate::usage::stop_failure(usage, &dir, id));
     s.blocked = blocked_reason(s.asking, stop.as_deref(), false, false);
 }
@@ -67,12 +52,7 @@ pub(super) fn fill_session(s: &mut Session, claude: &Path, usage: &Path) {
 /// (`usage::stop_failure`), or it is a queue worker whose turn ended with no report written (`stopped`, see
 /// `usage::turn_ended`). A usage-limit stop is not, while `moves` (Harness can move it to an account with usage left,
 /// see queue.rs `moves_off_limit`).
-pub fn blocked_reason(
-    asking: bool,
-    stop: Option<&str>,
-    moves: bool,
-    stopped: bool,
-) -> Option<String> {
+pub fn blocked_reason(asking: bool, stop: Option<&str>, moves: bool, stopped: bool) -> Option<String> {
     if asking {
         return Some("Waiting for your answer".into());
     }
@@ -89,16 +69,10 @@ pub fn blocked_reason(
 /// Claude Code's own notices, such as the usage-limit message, do not count.
 pub fn active_since(path: &Path, at: f64) -> bool {
     read_tail(path).into_iter().flatten().any(|v| {
-        let synthetic = v["message"]["model"]
-            .as_str()
-            .is_some_and(|m| m.starts_with('<'))
-            || v["isApiErrorMessage"] == true;
+        let synthetic = v["message"]["model"].as_str().is_some_and(|m| m.starts_with('<')) || v["isApiErrorMessage"] == true;
         (v["type"] == "assistant" || v["type"] == "user")
             && !synthetic
-            && v["timestamp"]
-                .as_str()
-                .and_then(unix_secs)
-                .is_some_and(|t| t > at)
+            && v["timestamp"].as_str().and_then(unix_secs).is_some_and(|t| t > at)
     })
 }
 
@@ -106,42 +80,31 @@ pub fn active_since(path: &Path, at: f64) -> bool {
 /// `compact_boundary` written after `at`, or, for one cancelled, a prompt or reply written after it.
 pub fn compaction_over(path: &Path, at: f64) -> bool {
     read_tail(path).into_iter().flatten().any(|v| {
-        let after = v["timestamp"]
-            .as_str()
-            .and_then(unix_secs)
-            .is_some_and(|t| t > at);
-        after
-            && (v["subtype"] == "compact_boundary" || is_turn(&v) && v["isCompactSummary"] != true)
+        let after = v["timestamp"].as_str().and_then(unix_secs).is_some_and(|t| t > at);
+        after && (v["subtype"] == "compact_boundary" || is_turn(&v) && v["isCompactSummary"] != true)
     })
 }
 
 /// Whether the newest prompt in the transcript at `path` is one the user typed, not one Harness wrote (the brief, a
 /// nudge or a checks-failed message, which start with `tmux::HORSE`). Tool results and system reminders are not prompts.
 pub fn user_prompted_last(path: &Path) -> bool {
-    let lines = read_back(path, |lines| {
-        lines.iter().any(|v| prompt_by_harness(v).is_some())
-    })
-    .unwrap_or_default();
+    let lines = read_back(path, |lines| lines.iter().any(|v| prompt_by_harness(v).is_some())).unwrap_or_default();
     lines.iter().rev().find_map(prompt_by_harness) == Some(false)
 }
 
 /// Whether the newest prompt in record `v` was written by Harness; None when it holds no prompt.
 pub(super) fn prompt_by_harness(v: &Value) -> Option<bool> {
-    log_lines(v, &HashMap::new())
-        .into_iter()
-        .rev()
-        .find_map(|e| match e.kind {
-            Kind::Message { auto, .. } => Some(auto),
-            _ => None,
-        })
+    log_lines(v, &HashMap::new()).into_iter().rev().find_map(|e| match e.kind {
+        Kind::Message { auto, .. } => Some(auto),
+        _ => None,
+    })
 }
 
 /// The question the session's pane shows, where the transcript has none.
 pub(super) fn add_questions_on_screen(s: &mut Session) {
     if s.asked.is_none() {
         if let Some(q) = on_screen(s.tmux_pane.as_deref()) {
-            (s.asking, s.question, s.asked) =
-                (true, Some(q.questions[0].question.clone()), Some(q));
+            (s.asking, s.question, s.asked) = (true, Some(q.questions[0].question.clone()), Some(q));
         }
     }
 }

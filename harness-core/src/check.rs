@@ -36,17 +36,14 @@ const TOOL_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 /// `harness-command check [--rust | --ui] [--all]`, run in a working tree: the steps of the sides the flags name, both
 /// with none; `--all` runs every test. Exit code 1 when a step failed, there is no workflow or its turn did not come.
 pub fn run_cli(args: &[String]) -> i32 {
-    let (all_flags, side_flags): (Vec<String>, Vec<String>) =
-        args.iter().cloned().partition(|a| a == "--all");
+    let (all_flags, side_flags): (Vec<String>, Vec<String>) = args.iter().cloned().partition(|a| a == "--all");
     let Some(sides) = sides(&side_flags) else {
         eprintln!("{}", crate::usage("check"));
         return 1;
     };
     let dir = Path::new(".");
     let Ok(text) = std::fs::read_to_string(dir.join(WORKFLOW)) else {
-        let here = std::env::current_dir()
-            .map(|d| d.display().to_string())
-            .unwrap_or_default();
+        let here = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
         eprintln!("No {WORKFLOW} in {here}: check runs the steps of that file. Run the checks the brief or CLAUDE.md names.");
         return 1;
     };
@@ -60,19 +57,14 @@ pub fn run_cli(args: &[String]) -> i32 {
         eprintln!("Nothing was checked: another check on this Mac is still running. Run this command again.");
         return 1;
     };
-    let records = StepRecords {
-        files: crate::command_runs::run_files_folder(&home()),
-        waited: asked.elapsed(),
-    };
+    let records = StepRecords { files: crate::command_runs::run_files_folder(&home()), waited: asked.elapsed() };
     for command in plan.setup {
         if !report(&run_step(command, &path, &records)) {
             return 1;
         }
     }
     let mut failed = false;
-    run_parallel(&plan.steps, &path, &records, |outcome| {
-        failed |= !report(outcome)
-    });
+    run_parallel(&plan.steps, &path, &records, |outcome| failed |= !report(outcome));
     i32::from(failed)
 }
 
@@ -81,9 +73,7 @@ pub fn run_cli(args: &[String]) -> i32 {
 fn take_turn() -> Option<turn::Turn> {
     let caches = crate::git::caches_root(&home());
     let _ = std::fs::create_dir_all(&caches);
-    turn::take(&caches.join(".check.lock"), turn::LONGEST_WAIT, &|line| {
-        println!("{line}")
-    })
+    turn::take(&caches.join(".check.lock"), turn::LONGEST_WAIT, &|line| println!("{line}"))
 }
 
 fn home() -> PathBuf {
@@ -110,10 +100,7 @@ pub fn plan(text: &str, sides: &[Side], dir: &Path) -> Plan {
     if rust && workflow.iter().any(|s| s.command == BUILD) && !dir.join("dist").is_dir() {
         setup.push(BUILD);
     }
-    let mut steps: Vec<Step> = workflow
-        .into_iter()
-        .filter(|s| s.command != BUILD && sides.contains(&s.side))
-        .collect();
+    let mut steps: Vec<Step> = workflow.into_iter().filter(|s| s.command != BUILD && sides.contains(&s.side)).collect();
     if rust && dir.join("Cargo.toml").is_file() {
         steps.push(Step::new("clippy", CLIPPY));
     }
@@ -130,21 +117,13 @@ pub fn sides(args: &[String]) -> Option<Vec<Side>> {
             _ => return None,
         });
     }
-    Some(if sides.is_empty() {
-        vec![Side::Rust, Side::Ui]
-    } else {
-        sides
-    })
+    Some(if sides.is_empty() { vec![Side::Rust, Side::Ui] } else { sides })
 }
 
 /// Whether `dir`'s UI dependencies need installing: it has a `package-lock.json`, and `node_modules` is missing or
 /// older than it.
 pub fn needs_npm_ci(dir: &Path) -> bool {
-    let modified = |name: &str| {
-        std::fs::metadata(dir.join(name))
-            .and_then(|m| m.modified())
-            .ok()
-    };
+    let modified = |name: &str| std::fs::metadata(dir.join(name)).and_then(|m| m.modified()).ok();
     match (modified("package-lock.json"), modified("node_modules")) {
         (None, _) => false,
         (Some(_), None) => true,
@@ -164,12 +143,7 @@ fn report(outcome: &Outcome) -> bool {
 
 /// The agents' PATH (search_path.rs `for_agents`, with ~/.cargo/bin) and the `TOOL_DIRS` that exist.
 fn child_path() -> String {
-    TOOL_DIRS
-        .iter()
-        .filter(|d| Path::new(d).is_dir())
-        .fold(search_path::for_agents(), |path, dir| {
-            search_path::with_dir(&path, dir)
-        })
+    TOOL_DIRS.iter().filter(|d| Path::new(d).is_dir()).fold(search_path::for_agents(), |path, dir| search_path::with_dir(&path, dir))
 }
 
 #[cfg(test)]
