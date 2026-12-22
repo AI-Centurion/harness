@@ -31,7 +31,7 @@ const CLIPPY: &str = "cargo clippy --workspace --all-targets";
 const TOOL_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// `harness-command check [--rust | --ui] [--all]`, run in a working tree: the steps of the sides the flags name, both
-/// with none; `--all` runs every test. Exit code 1 when a step failed or there is no workflow.
+/// with none; `--all` runs every test. Exit code 1 when a step failed, there is no workflow or its turn did not come.
 pub fn run_cli(args: &[String]) -> i32 {
     let (all_flags, side_flags): (Vec<String>, Vec<String>) = args.iter().cloned().partition(|a| a == "--all");
     let Some(sides) = sides(&side_flags) else {
@@ -49,7 +49,10 @@ pub fn run_cli(args: &[String]) -> i32 {
     if all_flags.is_empty() {
         affected::narrow(&mut plan.steps, dir);
     }
-    let _turn = take_turn();
+    let Some(_turn) = take_turn() else {
+        eprintln!("Nothing was checked: another check on this Mac is still running. Run this command again.");
+        return 1;
+    };
     for command in plan.setup {
         if !report(&run_step(command, &path)) {
             return 1;
@@ -60,10 +63,11 @@ pub fn run_cli(args: &[String]) -> i32 {
     i32::from(failed)
 }
 
-/// This check's turn among those on this Mac; the lock is in the build caches' folder, where sandboxed agents may write.
-fn take_turn() -> Option<std::fs::File> {
-    let caches = crate::git::caches_root(Path::new(&std::env::var("HOME").ok()?));
-    std::fs::create_dir_all(&caches).ok()?;
+/// This check's turn among those on this Mac, None when it did not come in time. The lock is in the build caches'
+/// folder, where sandboxed agents may write.
+fn take_turn() -> Option<turn::Turn> {
+    let caches = crate::git::caches_root(Path::new(&std::env::var("HOME").unwrap_or_default()));
+    let _ = std::fs::create_dir_all(&caches);
     turn::take(&caches.join(".check.lock"), turn::LONGEST_WAIT, &|line| println!("{line}"))
 }
 
