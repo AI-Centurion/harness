@@ -6,7 +6,8 @@ use super::*;
 
 /// The address of this Mac's room on the relay.
 pub fn room_url(app: &AppHandle) -> Result<String, String> {
-    Ok(format!("{}/m/{}/", relay_origin(app), keys(app)?.room))
+    let origin = relay_origin(app).ok_or("Set up the relay first, under Sharing in Settings on the Mac.")?;
+    Ok(format!("{origin}/m/{}/", keys(app)?.room))
 }
 
 /// A one-time link that pairs a phone with `access` (`full` or `read`), for `shared::PAIRING_CODE_MINUTES`.

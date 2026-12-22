@@ -38,7 +38,7 @@ Compared with Claude Code on a phone: Remote Control and the Claude mobile app.
 
 | Feature | Harness | Claude Code |
 | --- | :---: | :---: |
-| Reaches your Mac from any network through Harness's relay, encrypted end to end, with no Claude sign-in on the phone | ✅ | — |
+| Reaches your Mac from any network through a relay on your own free Cloudflare account, encrypted end to end, with no Claude sign-in on the phone | ✅ | — |
 | Notifications on the phone once you have left the Mac (no use of the Harness window for a minute), when something needs you: a worker or conversation asks a question, an agent asks for a key, or a pull request you wrote, review or have checked out becomes ready to merge | ✅ | 🟡 |
 | Each project's open pull requests, by default only the ones you wrote, review, commented on or have checked out, with CI state | ✅ | 🟡 |
 | Merge, Update and merge, and LGTM on a pull request | ✅ | — |
@@ -146,7 +146,7 @@ Repository settings this flow relies on, set by hand: under Settings → Actions
 **Require approval for first-time contributors** (or the stricter "for all outside collaborators")
 on, so a first-time contributor's pull request runs no workflow until a maintainer approves it.
 Pull requests from forks get no secrets, `.github/CODEOWNERS` asks the owner to review every
-change, and the release, mutation and relay deploy workflows run only in this repository.
+change, and the release and mutation workflows run only in this repository.
 
 ## Releasing
 
@@ -240,8 +240,9 @@ with "Add repository…" are cloned into the project folder.
 
 
 **Phone** ("Pair phone" at the bottom of the sidebar)
-- Shows a QR code that pairs one phone, with full or read access, through Harness's relay at relay.ai-centurion.io.
-  The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
+- The first time, sets up the relay phones and invited people connect through: Harness signs in to Cloudflare in your
+  browser and deploys the relay to your own free Cloudflare account. It serves only your Mac.
+- Shows a QR code that pairs one phone, with full or read access. The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
   pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness
   to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the

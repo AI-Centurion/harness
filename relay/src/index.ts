@@ -1,8 +1,7 @@
-// The relay at relay.ai-centurion.io. `/r/<room>/mac` and `/r/<room>/device` are WebSockets into the room's Durable
+// The relay on the owner's Cloudflare account, for the owner's room only (owner.ts). `/r/<room>/mac` and `/r/<room>/device` are WebSockets into the room's Durable
 // Object (room.ts); everything else is the fixed loader (relay/loader), served as static assets. A phone opens
 // `/m/<room>/`, which is the loader too: it reads the room from its own address. `/m/<room>/manifest.json` makes
-// the page added to a home screen open that room. A copy deployed to the owner's own Cloudflare account answers
-// for the owner's room only (owner.ts).
+// the page added to a home screen open that room.
 
 import { manifest } from "./manifest";
 import { servesRoom } from "./owner";
