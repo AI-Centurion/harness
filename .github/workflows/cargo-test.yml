@@ -3,8 +3,6 @@ name: Cargo test
 # Runs one `cargo test` command on a branch in place of this Mac. `harness-command run-on-github` finds a command among
 # the options below, starts this workflow with it on the caller's branch, and Harness tells the caller the result.
 on:
-  push: # Temporary: makes GitHub list this workflow before it is on main.
-    branches: [run-cargo-test-on-github]
   workflow_dispatch:
     inputs:
       command:
