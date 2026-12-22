@@ -31,6 +31,12 @@ fn a_message_the_transcript_took_in_is_read_and_any_other_is_not() {
 }
 
 #[test]
+fn messages_that_started_one_turn_together_are_all_read() {
+    let together = serde_json::json!([{"type": "text", "text": "The brief\n"}, {"type": "text", "text": "And the tests"}]);
+    assert_eq!(unread("unread-together", &[user(LATER, together)], &["The brief", "And the tests", "More"]), [2]);
+}
+
+#[test]
 fn a_prompt_accounts_for_one_message_and_only_since_the_start() {
     let before = user("2025-12-31T23:00:00.000Z", "yes".into());
     assert_eq!(unread("unread-twice", &[before.clone(), user(LATER, "yes".into())], &["yes", "yes"]), [1]);

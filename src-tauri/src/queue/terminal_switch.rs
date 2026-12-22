@@ -108,7 +108,7 @@ pub fn open_in_terminal(app: &AppHandle, id: i64) -> Result<String, String> {
         let login = accounts::login(&db, &account)?;
         save_launch(&data_dir(app)?, id, &command)?;
         if cut_off {
-            command += &format!(" {}", tmux::shell_quote(MOVED_TO_TERMINAL));
+            command = add_first_message(&command, MOVED_TO_TERMINAL);
         }
         let terminal = tmux::start_worker(name, &main_folder(app, project)?, &login, &command)?;
         with_db(&db, |c| db::set_agent_pane(c, id, &terminal, "terminal"))?;

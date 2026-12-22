@@ -16,7 +16,7 @@ pub fn unread_messages(path: &Path, since: f64, sent: &[&str]) -> Vec<usize> {
 pub fn unread_typed_messages(path: &Path, since: f64) -> Vec<String> {
     let records = read_prompt_records(path, since);
     let queued = |operation: &'static str| records.iter().filter(move |v| v["type"] == "queue-operation" && v["operation"] == operation);
-    // One taken in mid-turn is removed too, but its own record says so (`taken_text`).
+    // One taken in mid-turn is removed too, but its own record says so (`taken_texts`).
     let mut withdrawn: Vec<&str> = queued("remove").filter(|v| v["reason"] != "absorbed_mid_turn").filter_map(|v| v["content"].as_str()).collect();
     let mut typed: Vec<&str> = queued("enqueue").filter_map(|v| v["content"].as_str()).filter(|t| !t.starts_with("<task-notification>")).collect();
     typed.retain(|t| !take(&mut withdrawn, t));
@@ -36,7 +36,7 @@ fn read_prompt_records(path: &Path, since: f64) -> Vec<Value> {
 
 /// The indexes in `sent` of the messages no prompt in `records` accounts for.
 fn find_untaken(records: &[Value], sent: &[&str]) -> Vec<usize> {
-    let taken: Vec<String> = records.iter().filter_map(taken_text).collect();
+    let taken: Vec<String> = records.iter().flat_map(taken_texts).collect();
     let mut taken: Vec<&str> = taken.iter().map(String::as_str).collect();
     (0..sent.len()).filter(|i| !take(&mut taken, unwrap_pastes(sent[*i]).trim())).collect()
 }
@@ -46,16 +46,20 @@ fn take(texts: &mut Vec<&str>, text: &str) -> bool {
     texts.iter().position(|t| *t == text).map(|i| texts.remove(i)).is_some()
 }
 
-/// The text of the prompt record `v` holds: a user record when it started a turn, a queued command when it was taken in
-/// mid-turn. A command typed after `!` is recorded in a tag. None for a tool's result and other records.
-fn taken_text(v: &Value) -> Option<String> {
-    let content = match v["type"].as_str()? {
-        "user" if v["isSidechain"] != true => &v["message"]["content"],
-        "attachment" if v["attachment"]["type"] == "queued_command" => &v["attachment"]["prompt"],
-        _ => return None,
+/// The texts of the messages the prompt record `v` holds: a user record when they started a turn, a queued command when
+/// one was taken in mid-turn. Messages waiting together start one turn, with a text block each; an image alone has an
+/// empty text. A command typed after `!` is recorded in a tag. None for a tool's result and other records.
+fn taken_texts(v: &Value) -> Vec<String> {
+    let content = match v["type"].as_str() {
+        Some("user") if v["isSidechain"] != true => &v["message"]["content"],
+        Some("attachment") if v["attachment"]["type"] == "queued_command" => &v["attachment"]["prompt"],
+        _ => return Vec::new(),
     };
+    let texts: Vec<String> = read_texts(content).map(|t| unwrap_pastes(unwrap_command(&t)).trim().to_string()).collect();
     let image = content.as_array().is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "image"));
-    let text = read_texts(content).collect::<Vec<_>>().join("\n");
-    let text = text.strip_prefix("<bash-input>").and_then(|t| t.strip_suffix("</bash-input>")).unwrap_or(&text);
-    (image || !text.is_empty()).then(|| unwrap_pastes(text).trim().to_string())
+    if texts.is_empty() && image { vec![String::new()] } else { texts }
+}
+
+fn unwrap_command(text: &str) -> &str {
+    text.strip_prefix("<bash-input>").and_then(|t| t.strip_suffix("</bash-input>")).unwrap_or(text)
 }
