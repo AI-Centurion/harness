@@ -13,8 +13,8 @@ import { useSlackThreads } from "./useSlackThreads";
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
 
 const MESSAGES = [
-  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false, files: [] },
-  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true, files: [{ id: "F1", name: "chart.png", mimetype: "image/png", url: "https://files.slack.com/F1" }] },
+  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false, files: [], forwarded: [] },
+  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true, files: [{ id: "F1", name: "chart.png", mimetype: "image/png", url: "https://files.slack.com/F1" }], forwarded: [] },
 ];
 
 // The owner's chats in the mock back end, with sharing on or off.
@@ -56,6 +56,23 @@ test("a message with only an image shows the image and no empty text", async () 
   const line = (await screen.findByRole("img", { name: "chart.png" })).closest("li")!;
   expect(line.querySelector(".slack-text")).toBeNull();
   expect(line.querySelector(".chat-name")?.textContent).toBe("bob");
+});
+
+test("a message that only forwards another shows a card with its author, day, source and text", () => {
+  backend({});
+  const forwarded = { author: "Bob Ray", ts: "1765640800.000100", source: "Thread in #launch", text: "All approved\nGo live" };
+  const { rerender } = render(<SlackView thread={ANN_DM} messages={[{ ...MESSAGES[0], text: "", forwarded: [forwarded] }]} unread={0} />);
+  const card = () => screen.getByRole("blockquote", { name: "Forwarded message from Bob Ray" });
+  expect(card().closest("li")!.querySelector(".chat-name")?.textContent).toBe("ann");
+  expect(card().querySelector("time")?.textContent).toMatch(/[A-Z][a-z]+.* \d\d:\d\d$/);
+  expect(within(card()).getByText("Thread in #launch")).toBeTruthy();
+  expect(card().querySelector(".slack-text")?.textContent).toBe("All approved\nGo live");
+  expect(document.querySelectorAll(".slack-text")).toHaveLength(1);
+  const sameDay = { author: "Bob Ray", ts: MESSAGES[0].ts, source: "", text: "" };
+  rerender(<SlackView thread={ANN_DM} messages={[{ ...MESSAGES[0], forwarded: [sameDay] }]} unread={0} />);
+  expect(screen.getByText("Invoices went out twice.")).toBeTruthy();
+  expect(card().querySelector("time")?.textContent).toMatch(/^\d\d:\d\d$/);
+  expect(card().querySelector(".slack-forwarded-source, .slack-text")).toBeNull();
 });
 
 test("the messages stay at the newest unless the user scrolled up, and each thread keeps where the user left it", () => {

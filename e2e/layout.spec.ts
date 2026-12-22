@@ -324,7 +324,7 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });
 
-  test("busy-queue's Slack conversation opens from the sidebar's Slack row with its image, the sign-in notice and the reply box, and narrows the sidebar", async ({ page }) => {
+  test("busy-queue's Slack conversation opens from the sidebar's Slack row with its image, the sign-in notice and the reply box, narrows the sidebar, and shows a forwarded message as a card", async ({ page }) => {
     await open(page, "busy-queue");
     await page.getByRole("navigation", { name: "Slack" }).getByRole("button", { name: /^Slack (view|filtered)/ }).click();
     const chat = page.locator("#chat");
@@ -339,6 +339,11 @@ test.describe("desktop", () => {
     await expect(chat.getByRole("button", { name: "Chat context: Billing API" })).toBeVisible();
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-slack.png");
+    await chat.getByRole("tab", { name: /^ann/ }).click();
+    const forwarded = chat.getByRole("blockquote", { name: "Forwarded message from Bob Ray" });
+    await expect(forwarded).toBeInViewport();
+    await expect(forwarded.getByText("Thread in #launch")).toBeVisible();
+    await checkLayout(page);
   });
 
   test("busy-queue's chat lists its people from the tab's person button, each invited one with Remove", async ({ page }) => {

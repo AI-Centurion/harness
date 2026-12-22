@@ -8,9 +8,9 @@ import { useSlackThreads } from "./useSlackThreads";
 const [BILLING_THREAD, ANN_DM] = SLACK_THREADS;
 
 const MESSAGES = [
-  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false, files: [] },
-  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true, files: [] },
-  { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list.", mention: false, files: [] },
+  { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices went out twice.", mention: false, files: [], forwarded: [] },
+  { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check?", mention: true, files: [], forwarded: [] },
+  { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list.", mention: false, files: [], forwarded: [] },
 ];
 
 function show(over: Partial<typeof BILLING_THREAD>) {

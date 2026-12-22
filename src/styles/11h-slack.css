@@ -31,6 +31,19 @@
   overflow-wrap: anywhere;
 }
 
+/* A forwarded message, as a card under the line of whoever forwarded it. */
+.slack-forwarded {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.slack-forwarded-source {
+  font-size: 11px;
+}
+
 /* One of the workspace's own emoji, as high as the line it is in. */
 img.slack-emoji {
   height: 1.25em;

@@ -26,7 +26,7 @@ fn thread(reply_to: &str) -> SlackThread {
 }
 
 fn msg(ts: &str, text: &str) -> SlackMessage {
-    SlackMessage { ts: ts.into(), user: "U1".into(), name: "ann".into(), text: text.into(), mention: false, files: vec![] }
+    SlackMessage { ts: ts.into(), user: "U1".into(), name: "ann".into(), text: text.into(), mention: false, files: vec![], forwarded: vec![] }
 }
 
 #[test]

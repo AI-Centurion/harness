@@ -5,7 +5,7 @@ fn new(conn: &Connection, channel: &str, ts: &str) -> i64 {
 }
 
 fn msg(ts: &str, mention: bool) -> SlackMessage {
-    SlackMessage { ts: ts.into(), user: "U1".into(), name: "Ann".into(), text: format!("at {ts}"), mention, files: vec![] }
+    SlackMessage { ts: ts.into(), user: "U1".into(), name: "Ann".into(), text: format!("at {ts}"), mention, files: vec![], forwarded: vec![] }
 }
 
 #[test]
@@ -131,4 +131,40 @@ fn where_replies_go_is_fixed_for_a_direct_message_and_a_channel_thread_only() {
     assert_eq!(fixed_reply_to(true, true), Some(REPLY_CHANNEL));
     assert_eq!(fixed_reply_to(false, true), Some(REPLY_THREAD));
     assert_eq!(fixed_reply_to(false, false), None);
+}
+
+fn forward(text: &str) -> ForwardedSlackMessage {
+    ForwardedSlackMessage { author: "Bob Ray".into(), ts: "1699999999.000000".into(), source: "Thread in #general".into(), text: text.into() }
+}
+
+#[test]
+fn a_message_keeps_what_it_forwards() {
+    let conn = open(":memory:").unwrap();
+    let id = new(&conn, "C1", "1700000000.000100");
+    let m = SlackMessage { text: String::new(), forwarded: vec![forward("live?")], ..msg("1700000001.000000", true) };
+    add_slack_messages(&conn, id, "U0ME", std::slice::from_ref(&m)).unwrap();
+    assert_eq!(slack_messages(&conn, id).unwrap(), [m]);
+    assert!(!slack_forwards_missing(&conn, id).unwrap(), "a thread saved now has its forwarded messages");
+}
+
+#[test]
+fn a_thread_saved_before_forwards_were_kept_gets_them_once_without_counting_them_unread() {
+    let mut conn = super::migrations::migrated_until("ADD COLUMN forwarded");
+    conn.execute_batch(
+        "INSERT INTO slack_threads (id, channel, channel_name, thread_ts, reply_to, in_thread, direct, permalink, created_at, unread)
+             VALUES (1, 'D1', 'ann', '1700000001.000000', 'channel', 0, 1, '', '', 1);
+         INSERT INTO slack_messages (thread_id, ts, user, name, text) VALUES (1, '1700000002.000000', 'U1', 'Ann', 'see this');",
+    )
+    .unwrap();
+    migrate(&mut conn).unwrap();
+    assert_eq!(slack_messages(&conn, 1).unwrap()[0].forwarded, []);
+    assert!(slack_forwards_missing(&conn, 1).unwrap());
+    let only_forwards = SlackMessage { text: String::new(), forwarded: vec![forward("left out")], ..msg("1700000001.000000", true) };
+    let with_text = SlackMessage { forwarded: vec![forward("not shown")], ..msg("1700000002.000000", true) };
+    add_missing_slack_forwards(&conn, 1, &[only_forwards, with_text]).unwrap();
+    let saved: Vec<(String, String)> = slack_messages(&conn, 1).unwrap().into_iter().map(|m| (m.text, m.forwarded[0].text.clone())).collect();
+    assert_eq!(saved, [(String::new(), "left out".to_string()), ("see this".to_string(), "not shown".to_string())]);
+    assert_eq!(slack_thread(&conn, 1).unwrap().unread, 1);
+    assert_eq!(earliest_slack_ts(&conn, 1).unwrap().as_deref(), Some("1700000001.000000"));
+    assert!(!slack_forwards_missing(&conn, 1).unwrap());
 }

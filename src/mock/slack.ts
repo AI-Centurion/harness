@@ -36,15 +36,26 @@ export const SLACK_THREADS: SlackThread[] = [
   thread({ id: 3, channel: "C3", channel_name: "#launch", thread_ts: "1765907200.000300", permalink: "https://acme.slack.com/archives/C3/p1765907200000300", agent_item: LAUNCH_CLAUDE, seen_ts: "1765907200.000300" }),
 ];
 
+// A message from a channel's thread that ann forwards, with line breaks and an address too long for one line.
+const FORWARDED = {
+  author: "Bob Ray",
+  ts: "1765886400.000100",
+  source: "Thread in #launch",
+  text: "All 200 pages are approved @me :fire:\nLet's take them live.\n\nThe list: https://acme.example/launch/pages/approved?reviewer=bob&status=approved&sort=updated&direction=descending",
+};
+
 const SLACK_MESSAGES: Record<number, SlackMessage[]> = {
   1: [
-    { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices for December went out twice for some customers.", mention: false, files: [] },
-    { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check the billing retry job? :eyes:\nIt ran at 02:00 and again at 02:05.", mention: true, files: [] },
-    { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list: https://acme.example/invoices", mention: false, files: [] },
-    { ts: "1765900180.000400", user: "U1", name: "ann", text: "", mention: false, files: [CHART_FILE] },
+    { ts: "1765900000.000100", user: "U1", name: "ann", text: "Invoices for December went out twice for some customers.", mention: false, files: [], forwarded: [] },
+    { ts: "1765900060.000200", user: "U2", name: "bob", text: "@me can you check the billing retry job? :eyes:\nIt ran at 02:00 and again at 02:05.", mention: true, files: [], forwarded: [] },
+    { ts: "1765900120.000300", user: "U1", name: "ann", text: "Here's the list: https://acme.example/invoices", mention: false, files: [], forwarded: [] },
+    { ts: "1765900180.000400", user: "U1", name: "ann", text: "", mention: false, files: [CHART_FILE], forwarded: [] },
   ],
-  2: [{ ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist? :+1::skin-tone-3: :reindeer-harness:", mention: true, files: [] }],
-  3: [{ ts: "1765907200.000300", user: "U2", name: "bob", text: "@me is the launch post ready to go out?", mention: true, files: [] }],
+  2: [
+    { ts: "1765903600.000200", user: "U1", name: "ann", text: "Have you got a minute for the launch checklist? :+1::skin-tone-3: :reindeer-harness:", mention: true, files: [], forwarded: [] },
+    { ts: "1765903660.000300", user: "U1", name: "ann", text: "", mention: true, files: [], forwarded: [FORWARDED] },
+  ],
+  3: [{ ts: "1765907200.000300", user: "U2", name: "bob", text: "@me is the launch post ready to go out?", mention: true, files: [], forwarded: [] }],
 };
 
 // The log of SLACK_CLAUDE's conversation: Claude's reply in its own block, which Send to Slack posts.
@@ -79,7 +90,7 @@ function replaceGuide(voice: SlackVoice | null, guide: string): SlackVoice | nul
 // `messages` with the user's reply `text` after them, a second after the newest, as Slack would store it.
 function withReply(messages: SlackMessage[], text: string): SlackMessage[] {
   const ts = `${Math.floor(Number(messages.at(-1)?.ts ?? 0)) + 1}.000000`;
-  return [...messages, { ts, user: SLACK_WORKSPACE.user_id, name: SLACK_WORKSPACE.user, text: text.trim(), mention: false, files: [] }];
+  return [...messages, { ts, user: SLACK_WORKSPACE.user_id, name: SLACK_WORKSPACE.user, text: text.trim(), mention: false, files: [], forwarded: [] }];
 }
 
 export function slackAnswers(signedIn: boolean) {

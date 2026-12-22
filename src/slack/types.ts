@@ -23,8 +23,12 @@ export type SlackThread = {
   mentions: number;
 };
 
-// `mention`: the message calls on the user. `files`: the images attached to it.
-export type SlackMessage = { ts: string; user: string; name: string; text: string; mention: boolean; files: SlackFile[] };
+// `mention`: the message calls on the user. `files`: the images attached to it. `forwarded`: the messages it forwards.
+export type SlackMessage = { ts: string; user: string; name: string; text: string; mention: boolean; files: SlackFile[]; forwarded: ForwardedSlackMessage[] };
+
+// A message someone forwarded: `ts` is when its author wrote it, `source` where, such as "Thread in #general"; both
+// are empty when Slack does not say.
+export type ForwardedSlackMessage = { author: string; ts: string; source: string; text: string };
 
 // An image attached to a Slack message; `slack_image` downloads it with the user's sign-in.
 export type SlackFile = { id: string; name: string; mimetype: string; url: string };
