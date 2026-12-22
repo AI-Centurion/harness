@@ -8,6 +8,7 @@ use serde_json::json;
 use super::*;
 
 mod prompt_captures;
+mod first_prompt;
 mod prompt_sizes;
 
 /// The JSON `body` after `trim`.

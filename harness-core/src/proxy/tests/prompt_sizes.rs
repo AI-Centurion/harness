@@ -1,5 +1,4 @@
-//! The size of each conversation's first prompt the proxy relays: recorded, before and after trimming, for a Messages
-//! request with one message, and for nothing else.
+//! The size of each agent's first prompt the proxy relays: recorded, before and after trimming, and nothing else's.
 
 use super::*;
 
@@ -12,8 +11,8 @@ fn sizing_proxy(trims: bool) -> (u16, std::thread::JoinHandle<()>, mpsc::Receive
     (port, served, recorded)
 }
 
-/// A conversation's first Messages request: one message.
-const ONE_MESSAGE: &str = r#"{"messages":[{"role":"user","content":"hi"}]}"#;
+/// An agent's first prompt.
+const FIRST_PROMPT: &str = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Bash","input_schema":{}}]}"#;
 
 pub(super) fn post(port: u16, target: &str, body: &str) -> String {
     send(port, format!("POST {target} HTTP/1.1\r\ncontent-length: {}\r\n\r\n{body}", body.len()).as_bytes())
@@ -21,8 +20,8 @@ pub(super) fn post(port: u16, target: &str, body: &str) -> String {
 
 #[test]
 fn a_relayed_messages_request_records_its_size_before_and_after_trimming() {
-    let body = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Agent"},{"name":"Bash"}]}"#;
-    let kept = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Bash"}]}"#;
+    let body = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Agent"},{"name":"Bash","input_schema":{}}]}"#;
+    let kept = r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Bash","input_schema":{}}]}"#;
     for (trims, after) in [(true, kept.len()), (false, body.len())] {
         let (port, served, recorded) = sizing_proxy(trims);
         assert!(post(port, "/v1/messages?beta=true", body).ends_with("ok"));
@@ -37,24 +36,24 @@ fn a_messages_request_the_api_never_got_still_records_its_size() {
     let (sizes, recorded) = mpsc::channel();
     let sizes = std::sync::Mutex::new(sizes);
     let (port, served) = running_proxy_sizing("b", nowhere(), false, Box::new(move |i, o| sizes.lock().unwrap().send((i, o)).unwrap()));
-    assert!(post(port, "/v1/messages", ONE_MESSAGE).starts_with("HTTP/1.1 502"));
+    assert!(post(port, "/v1/messages", FIRST_PROMPT).starts_with("HTTP/1.1 502"));
     local_request(port, "POST", QUIT_PATH);
     served.join().unwrap();
-    assert_eq!(recorded.try_iter().collect::<Vec<_>>(), [(ONE_MESSAGE.len(), ONE_MESSAGE.len())]);
+    assert_eq!(recorded.try_iter().collect::<Vec<_>>(), [(FIRST_PROMPT.len(), FIRST_PROMPT.len())]);
 }
 
 #[test]
-fn a_one_message_request_is_recorded() {
+fn a_first_prompt_is_recorded() {
     let (port, served, recorded) = sizing_proxy(true);
-    assert!(post(port, "/v1/messages", ONE_MESSAGE).ends_with("ok"));
+    assert!(post(port, "/v1/messages", FIRST_PROMPT).ends_with("ok"));
     local_request(port, "POST", QUIT_PATH);
     served.join().unwrap();
-    assert_eq!(recorded.try_iter().collect::<Vec<_>>(), [(ONE_MESSAGE.len(), ONE_MESSAGE.len())]);
+    assert_eq!(recorded.try_iter().collect::<Vec<_>>(), [(FIRST_PROMPT.len(), FIRST_PROMPT.len())]);
 }
 
 #[test]
-fn a_later_turn_or_a_body_without_one_message_is_relayed_but_not_recorded() {
-    let later = r#"{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"yo"},{"role":"user","content":"go"}]}"#;
+fn any_other_messages_request_is_relayed_but_not_recorded() {
+    let later = r#"{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"yo"},{"role":"user","content":"go"}],"tools":[{"name":"Bash","input_schema":{}}]}"#;
     for body in [later, r#"{"messages":[]}"#, "{}", "not json"] {
         let (port, served, recorded) = sizing_proxy(true);
         assert!(post(port, "/v1/messages", body).ends_with("ok"), "{body}");
