@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "vitest";
-import { compare, measure } from "./coverage-report.js";
+import { compare, measure, run } from "./coverage-report.js";
 
 const BASE = "0123456789abcdef";
 const coverage = (files, commit = BASE) => ({
@@ -37,4 +40,18 @@ test("the table says when main's coverage is of another commit or missing", () =
 
 test("changes that hold no measured code get a sentence instead of a table", () => {
   expect(compare(null, coverage({ a: [1, 1] }), BASE, ["README.md"])).toBe("Coverage: none of the changed files holds code this command measures.\n");
+});
+
+test("the measure command's output is what the compare command reads, with no file for main's coverage when there is none", () => {
+  const folder = mkdtempSync(join(tmpdir(), "coverage-report-"));
+  const path = (name) => join(folder, name);
+  writeFileSync(path("main.lcov"), "SF:a\nDA:1,0\nend_of_record\n");
+  writeFileSync(path("branch.lcov"), "SF:a\nDA:1,1\nend_of_record\n");
+  writeFileSync(path("main.json"), run(["measure", BASE, path("main.lcov")]));
+  writeFileSync(path("branch.json"), run(["measure", "abc", path("branch.lcov")]));
+  const table = (before) => rows(run(["compare", path(before), path("branch.json"), BASE], () => "a\n"));
+  expect(table("main.json")).toEqual(["| `a` | 0% | 100% | +100% |"]);
+  expect(table("missing.json")).toEqual(["| `a` | — | 100% | — |"]);
+  expect(() => run(["measure", BASE])).toThrow("No LCOV file");
+  rmSync(folder, { recursive: true });
 });

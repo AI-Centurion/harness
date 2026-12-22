@@ -52,7 +52,8 @@ function source(before, baseCommit) {
   return `Before is main at ${measured}: no coverage is saved for ${base}, where the branch starts, so other pull requests' changes may show.`;
 }
 
-function run([command, ...args]) {
+/** What the command with these arguments prints, reading its standard `input` when it needs it. */
+export function run([command, ...args], input) {
   if (command === "measure") {
     const [commit, ...lcovFiles] = args;
     if (!lcovFiles.length) throw new Error("No LCOV file was given.");
@@ -60,7 +61,7 @@ function run([command, ...args]) {
   }
   const [before, after, baseCommit] = args;
   const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-  return compare(existsSync(before) ? read(before) : null, read(after), baseCommit, readFileSync(0, "utf8").split("\n"));
+  return compare(existsSync(before) ? read(before) : null, read(after), baseCommit, input().split("\n"));
 }
 
-if (import.meta.main) process.stdout.write(run(process.argv.slice(2)));
+if (import.meta.main) process.stdout.write(run(process.argv.slice(2), () => readFileSync(0, "utf8")));

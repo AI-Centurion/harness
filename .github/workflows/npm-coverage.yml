@@ -21,14 +21,53 @@ permissions:
 
 jobs:
   measure:
-    name: npm run coverage
+    name: npm run coverage (${{ matrix.part }} of 3)
+    strategy:
+      # Each part reports its own failures.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run coverage -- --shard=${{ matrix.part }}/3
+      - run: mv coverage/lcov.info ui-${{ matrix.part }}.lcov
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lcov-${{ matrix.part }}
+          path: ui-*.lcov
+          retention-days: 1
+
+  report:
+    name: Report
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # The whole history, to find where the branch starts and what it changed.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: lcov-*
+          merge-multiple: true
+      - uses: ./.github/actions/coverage-report
+        with:
+          name: ui
+          lcov-files: ui-*.lcov
+
+  trial-whole:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -36,7 +75,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run coverage
-      - uses: ./.github/actions/coverage-report
+      - uses: actions/upload-artifact@v7
         with:
-          name: ui
-          lcov-files: coverage/lcov.info
+          name: whole
+          path: coverage/lcov.info
+          retention-days: 1
