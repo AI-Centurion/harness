@@ -11,9 +11,9 @@ export type ImageNote = { text: string; error?: true };
 export function useTerminalImages(term: RefObject<Terminal | null>) {
   const [imageNote, setImageNote] = useState<ImageNote | null>(null);
   async function addImages(files: File[]) {
-    for (const [n, file] of files.entries()) {
+    for (const [index, file] of files.entries()) {
       const name = file.name || "the pasted image";
-      setImageNote({ text: `Uploading ${name}${files.length > 1 ? ` (${n + 1} of ${files.length})` : ""}…` });
+      setImageNote({ text: `Uploading ${name}${files.length > 1 ? ` (${index + 1} of ${files.length})` : ""}…` });
       try {
         const path = await saveImage(await sendableImage(file));
         term.current?.paste(path);

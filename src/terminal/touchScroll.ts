@@ -14,11 +14,11 @@ export function scrollByTouch(el: HTMLElement, term: Terminal, signal: AbortSign
       if (e.touches.length !== 1) return;
       e.preventDefault(); // no page scroll or bounce behind the terminal
       const { clientX, clientY } = e.touches[0];
-      const row = el.clientHeight / term.rows;
-      while (Math.abs(clientY - touchY) >= row) {
-        const back = clientY > touchY; // finger moving down shows earlier lines, as with natural scrolling
-        touchY += back ? row : -row;
-        term.element?.dispatchEvent(new WheelEvent("wheel", { deltaY: back ? -1 : 1, deltaMode: WheelEvent.DOM_DELTA_LINE, clientX, clientY }));
+      const rowHeight = el.clientHeight / term.rows;
+      while (Math.abs(clientY - touchY) >= rowHeight) {
+        const scrollsBack = clientY > touchY; // finger moving down shows earlier lines, as with natural scrolling
+        touchY += scrollsBack ? rowHeight : -rowHeight;
+        term.element?.dispatchEvent(new WheelEvent("wheel", { deltaY: scrollsBack ? -1 : 1, deltaMode: WheelEvent.DOM_DELTA_LINE, clientX, clientY }));
       }
     },
     { passive: false, signal },

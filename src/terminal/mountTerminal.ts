@@ -31,10 +31,10 @@ function sendShiftEnterAsNewLine(term: Terminal) {
 }
 
 /** Keeps `term` the size that fits `el`; returns what stops it. */
-function fitToBox(el: HTMLElement, term: Terminal, fit: FitAddon) {
+function fitToBox(el: HTMLElement, term: Terminal, fitAddon: FitAddon) {
   const refit = () => {
-    const d = el.offsetWidth > 0 && fit.proposeDimensions();
-    if (d) term.resize(d.cols, d.rows);
+    const size = el.offsetWidth > 0 && fitAddon.proposeDimensions();
+    if (size) term.resize(size.cols, size.rows);
   };
   const observer = new ResizeObserver(refit);
   observer.observe(el);
@@ -46,14 +46,14 @@ export function mountTerminal(el: HTMLElement, onLink: (url: string) => void) {
   // xterm drops OSC 8 links that are not http(s) before calling `linkHandler`, since allowNonHttpProtocols is off.
   const term = new Terminal({ ...TERMINAL_OPTIONS, linkHandler: { activate: (_e, url) => term.hasSelection() || onLink(url) } });
   term.registerLinkProvider(addressLinks(term, onLink));
-  const fit = new FitAddon();
-  term.loadAddon(fit);
+  const fitAddon = new FitAddon();
+  term.loadAddon(fitAddon);
   term.open(el);
   sendShiftEnterAsNewLine(term);
   const listeners = new AbortController();
   scrollByTouch(el, term, listeners.signal);
   if (matchMedia("(pointer: coarse)").matches) connectPhoneKeyboard(el, term, listeners.signal);
-  const stopFitting = fitToBox(el, term, fit);
+  const stopFitting = fitToBox(el, term, fitAddon);
   return {
     term,
     dispose: () => {

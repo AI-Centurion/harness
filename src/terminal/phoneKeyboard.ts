@@ -1,9 +1,9 @@
 import type { Terminal } from "@xterm/xterm";
 
-const typesText = (e: KeyboardEvent) => e.keyCode === 229 || e.key === "Unidentified" || (/^.$/u.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey);
+const isTextKey = (e: KeyboardEvent) => e.keyCode === 229 || e.key === "Unidentified" || (/^.$/u.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey);
 
 /** What to type to turn `before` into `after`: a backspace per character from the first change on, then the new text. */
-function describeEdit(before: string, after: string) {
+function findEditKeystrokes(before: string, after: string) {
   let same = 0;
   while (same < before.length && before[same] === after[same]) same++;
   return "\x7f".repeat(before.length - same) + after.slice(same);
@@ -52,8 +52,8 @@ class PhoneKeyboard {
     const after = this.textarea.value;
     if (!/Paste|Drop/.test(e.inputType)) {
       e.stopPropagation();
-      const edit = describeEdit(this.line, after);
-      if (edit) this.send(edit.replace(/\n/g, "\r"));
+      const keystrokes = findEditKeystrokes(this.line, after);
+      if (keystrokes) this.send(keystrokes.replace(/\n/g, "\r"));
     }
     this.line = this.textarea.value; // "" if a line break just reset it
   }
@@ -80,7 +80,7 @@ export function connectPhoneKeyboard(el: HTMLElement, term: Terminal, signal: Ab
   // Before xterm's own listeners, which are on the textarea.
   const beforeXterm = { capture: true, signal };
   for (const type of ["compositionstart", "compositionupdate", "compositionend"]) el.addEventListener(type, (e) => keyboard.trackComposition(e), beforeXterm);
-  for (const type of ["keydown", "keypress"] as const) el.addEventListener(type, (e) => typesText(e) && e.stopPropagation(), beforeXterm);
+  for (const type of ["keydown", "keypress"] as const) el.addEventListener(type, (e) => isTextKey(e) && e.stopPropagation(), beforeXterm);
   textarea.addEventListener("blur", () => keyboard.endComposition(), { signal });
   el.addEventListener("beforeinput", (e) => keyboard.sendBackspaceWhenEmpty(e), beforeXterm);
   el.addEventListener("input", (e) => keyboard.sendEdit(e as InputEvent), beforeXterm);
