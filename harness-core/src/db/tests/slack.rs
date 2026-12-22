@@ -85,6 +85,12 @@ fn a_thread_shows_its_claude_while_that_conversation_runs_and_keeps_the_unseen_l
     assert_eq!(slack_thread(&conn, id).unwrap().seen_ts.as_deref(), Some("1700000002.000000"));
     archive_queue_item(&conn, talk, false).unwrap();
     assert_eq!(slack_thread(&conn, id).unwrap().agent_item, None, "an ended conversation is no longer its Claude");
+    end_slack_thread(&conn, id).unwrap();
+    reopen_slack_thread(&conn, id).unwrap();
+    assert_eq!(slack_thread(&conn, id).unwrap().agent_item, None, "nor once a new mention opens the tab again");
+    let next = add_conversation(&conn, &p.id, "hi again", &[], "").unwrap().id;
+    set_slack_agent(&conn, id, next, None).unwrap();
+    assert_eq!(slack_thread(&conn, id).unwrap().agent_item, Some(next), "Claude can be brought in again");
 }
 
 #[test]

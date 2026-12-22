@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -263,10 +264,25 @@ fn end_pane(app: &AppHandle, claude: &Path, pane: &str) -> Result<(), String> {
     tmux::kill_pane(pane)
 }
 
-/// Ends conversation `item`: records its end and usage, then archives it and closes its pane.
+/// Ends conversation `item`: closes its pane, records its end and usage, then archives it. If its tmux pane cannot be
+/// closed, the conversation stays as it is, so it can be ended again.
 pub(crate) fn end_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
+    // A JSON agent is stopped once archived (`archive_conversation`): before, queue.rs `restart_agents` would start it again.
+    if let Some(pane) = item.worker_pane.as_deref().filter(|p| !agent::is_json(p)) {
+        close_pane(pane)?;
+    }
     record_end(app, item)?;
     archive_conversation(app, item)
+}
+
+/// Closes tmux pane `pane`; one already gone is not an error.
+fn close_pane(pane: &str) -> Result<(), String> {
+    tmux::kill_pane(pane).or_else(|e| if is_gone(sessions::live_panes().as_ref(), pane) { Ok(()) } else { Err(e) })
+}
+
+/// Whether `pane` is known to be gone, given the `live` panes: None when tmux could not be asked.
+fn is_gone(live: Option<&HashSet<String>>, pane: &str) -> bool {
+    live.is_some_and(|l| !l.contains(pane))
 }
 
 /// Records conversation `item`'s end in its events, and the usage its agent spent.
@@ -276,14 +292,14 @@ fn record_end(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
     Ok(())
 }
 
-/// Archives conversation `item`, deletes its worker files and closes its pane, then nudges the watcher.
+/// Archives conversation `item`, deletes its worker files and stops its JSON agent, then nudges the watcher.
 fn archive_conversation(app: &AppHandle, item: &db::QueueItem) -> Result<(), String> {
     with_db(&app.state::<Db>(), |c| db::archive_queue_item(c, item.id, false))?;
     queue::remove_worker_files(app, item.id);
-    let closed = item.worker_pane.as_deref().map_or(Ok(()), tmux::kill_pane);
+    let stopped = item.worker_pane.as_deref().filter(|p| agent::is_json(p)).map_or(Ok(()), agent::stop);
     // The watcher stops the servers the conversation started for itself.
     queue::nudge();
-    closed
+    stopped
 }
 
 /// Brings an agent's tmux pane (`%<number>`) to the front of its session and returns the session's name, so the
