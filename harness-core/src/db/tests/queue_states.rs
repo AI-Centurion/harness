@@ -114,6 +114,15 @@ fn only_a_conversation_pane_names_a_project() {
 }
 
 #[test]
+fn a_conversation_ended_while_it_starts_takes_no_pane() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let talk = add_conversation(&conn, &p.id, "hi", &[], "").unwrap();
+    archive_queue_item(&conn, talk.id, false).unwrap();
+    assert!(!set_talking(&conn, talk.id, "%7", "sess", "fable").unwrap());
+}
+
+#[test]
 fn a_json_conversation_keeps_its_agent_folder_through_a_terminal_and_back() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();

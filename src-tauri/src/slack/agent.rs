@@ -6,6 +6,8 @@
 //! two buttons hand Slack text to it. Claude never posts: the user's Send to Slack button under a block of its
 //! conversation posts that block as the user.
 
+use std::sync::Mutex;
+
 use rusqlite::Connection;
 use tauri::{AppHandle, Manager};
 
@@ -14,8 +16,13 @@ use super::{api, images, store, token};
 use crate::db::{self, SlackMessage, SlackThread, REPLY_CHANNEL};
 use crate::{queue, with_db, Db};
 
+/// Held while a thread's Claude starts or ends, so ending a tab whose Claude is still starting waits for it, then
+/// ends it too.
+static CHANGING: Mutex<()> = Mutex::new(());
+
 /// Starts the thread's Claude, unless one already runs; returns the thread.
 pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
+    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
     let db = app.state::<Db>();
     let thread = with_db(&db, |c| db::slack_thread(c, id))?;
     if thread.agent_item.is_some() {
@@ -34,6 +41,20 @@ pub fn bring_in(app: &AppHandle, id: i64) -> Result<SlackThread, String> {
     with_db(&db, |c| db::rename_queue_item(c, item.id, &format!("Slack: {}", thread.channel_name.trim_start_matches('#'))))?;
     with_db(&db, |c| db::set_slack_agent(c, id, item.id, messages.last().map(|m| m.ts.as_str())))?;
     with_db(&db, |c| db::slack_thread(c, id))
+}
+
+/// Ends the thread's Claude as its End button does, if it runs, then the thread; if Claude cannot be ended, the
+/// thread stays open.
+pub fn end(app: &AppHandle, id: i64) -> Result<(), String> {
+    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    let db = app.state::<Db>();
+    if let Some(agent) = with_db(&db, |c| db::slack_thread(c, id))?.agent_item {
+        // None when it ended since the thread was read.
+        if let Some(item) = with_db(&db, db::all_queue_items)?.into_iter().find(|i| i.id == agent) {
+            crate::commands::terminals::end_conversation(app, &item)?;
+        }
+    }
+    with_db(&db, |c| db::end_slack_thread(c, id))
 }
 
 /// The messages Bring in Claude gives: only the mentions when the triager found the projects from them alone.

@@ -1,5 +1,5 @@
 //! The Slack tabs in Collaborate: the conversations that called on the user, their messages and images, reading,
-//! replying to and ending them, and sending a block of their Claude's conversation. Slack text is the owner's alone:
+//! replying to and ending them (with their Claude), and sending a block of their Claude's conversation. Slack text is the owner's alone:
 //! reads are Private and changes Write in access.rs (bringing Claude in, updating it, replying and sending too), so no
 //! guest or reader sees them.
 
@@ -25,10 +25,11 @@ pub(crate) fn read_slack_thread(db: State<Db>, id: i64) -> Result<(), String> {
     with_db(&db, |c| db::read_slack_thread(c, id))
 }
 
-/// Closes the tab; a new mention in its conversation opens it again.
+/// Ends the tab's Claude, if it runs, and closes the tab; a new mention in its conversation opens it again, without
+/// a Claude. If Claude cannot be ended, the tab stays open.
 #[tauri::command(async)]
-pub(crate) fn end_slack_thread(db: State<Db>, id: i64) -> Result<(), String> {
-    with_db(&db, |c| db::end_slack_thread(c, id))
+pub(crate) fn end_slack_thread(app: AppHandle, id: i64) -> Result<(), String> {
+    slack::end(&app, id)
 }
 
 /// Starts the tab's Claude, given every message so far; the user's button, after reading them.

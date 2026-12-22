@@ -26,7 +26,7 @@ mod triage;
 mod triage_prompt;
 mod voice;
 
-pub use agent::{bring_in as bring_in_claude, send as send_to_slack, update as update_claude};
+pub use agent::{bring_in as bring_in_claude, end, send as send_to_slack, update as update_claude};
 pub use emoji::custom as custom_emoji;
 pub use images::data_url as image_url;
 pub use oauth::{cancel_sign_in, sign_in, sign_out};
