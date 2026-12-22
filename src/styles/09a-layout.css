@@ -26,10 +26,18 @@ body.resizing {
   display: none;
 }
 
-/* Above the phone layout, a sidebar dragged closed is gone from the layout. */
+/* Above the phone layout, a sidebar dragged closed takes no room (its --sidebar-w is 0) and shows nothing. Not
+   display: none, which would also hide a dialog it holds (Settings by its shortcut, a break alert) while that dialog
+   still blocked the page. */
 @media (min-width: 701px) {
   .app.sidebar-closed .sidebar {
-    display: none;
+    visibility: hidden;
+    overflow: hidden;
+    border: 0;
+  }
+
+  .app.sidebar-closed .sidebar dialog {
+    visibility: visible;
   }
 }
 
