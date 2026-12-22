@@ -70,6 +70,8 @@ mod tests {
         assert_eq!(accepted("cargo test --workspace"), full_run);
         assert_eq!(accepted("  cargo  test --workspace 2>&1"), full_run);
         assert_eq!(accepted("npm test"), Some(("npm test".to_string(), "npm-test.yml".to_string())));
+        assert_eq!(accepted("cargo llvm-cov --workspace"), Some(("cargo llvm-cov --workspace".to_string(), "cargo-coverage.yml".to_string())));
+        assert_eq!(accepted("npm run coverage"), Some(("npm run coverage".to_string(), "npm-coverage.yml".to_string())));
         assert_eq!(accepted("cargo test one_test"), None);
         assert_eq!(accepting_workflow(&root.join("harness-core"), "cargo test"), None);
     }

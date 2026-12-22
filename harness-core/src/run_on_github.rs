@@ -2,6 +2,7 @@
 //! repository accepts (workflows.rs) runs there on the caller's pushed commit (start.rs); the app watches the runs and
 //! sends the caller one message with their results (result.rs, src-tauri queue/github_runs.rs).
 
+mod agent_message;
 mod result;
 mod start;
 mod workflows;
@@ -104,7 +105,7 @@ impl Answer {
                 self.started,
                 "Running on GitHub. Do not wait for these or run them here: go on with other work, or end your turn. Harness sends you one message with the results when all have finished:",
             ),
-            (self.not_started, "Not started. Do not run these on this Mac: put right what is named, then run this command again for them:"),
+            (self.not_started, "Not started. Do not run these on this Mac: put right what is named, then give them to `harness-command run-on-github`:"),
             (self.not_accepted, "No GitHub workflow accepts these commands. Run them on this Mac:"),
         ];
         let text: Vec<String> = parts.into_iter().filter(|(lines, _)| !lines.is_empty()).map(|(lines, title)| format!("{title}\n  {}", lines.join("\n  "))).collect();

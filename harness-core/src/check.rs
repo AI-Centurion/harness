@@ -1,7 +1,8 @@
 //! `harness-command check`: runs a working tree's checks the way CI does, all at once, and prints one line per step
 //! with only the error lines of the steps that failed. The steps come from `.github/workflows/check.yml`
 //! (workflow.rs), plus cargo clippy where there is a `Cargo.toml`. Checks in different working trees take turns
-//! (turn.rs), and of Vitest's tests only those the branch's changes reach run (affected.rs).
+//! (turn.rs), and of Vitest's tests only those the branch's changes reach run (affected.rs). For an agent, the steps a
+//! GitHub workflow accepts run there instead (run_on_github.rs).
 
 mod affected;
 mod errors;
@@ -18,7 +19,7 @@ pub use run::{run_parallel, run_step, Outcome};
 pub use step_record::StepRecords;
 pub use workflow::{steps_from_workflow, Side, Step, NPM_CI};
 
-use crate::run_on_github::accepting_workflow;
+use crate::run_on_github::{accepting_workflow, run_on_github};
 use crate::search_path;
 
 /// The workflow whose steps `check` runs, from the working tree's root.
@@ -52,6 +53,9 @@ pub fn run_cli(args: &[String]) -> i32 {
     let mut plan = plan(&text, &sides, dir);
     // Only an agent is sent GitHub's results; anyone else's check runs every step here.
     let on_github = if crate::cli::calling_item().is_ok() { take_steps_for_github(&mut plan.steps, dir) } else { vec![] };
+    if !on_github.is_empty() {
+        println!("{}\n", run_on_github(&on_github).unwrap_or_else(|not_started| not_started));
+    }
     // After GitHub's steps are taken out, as a narrowed command is none a workflow accepts.
     if all_flags.is_empty() {
         affected::narrow(&mut plan.steps, dir);
@@ -69,9 +73,6 @@ pub fn run_cli(args: &[String]) -> i32 {
     }
     let mut failed = false;
     run_parallel(&plan.steps, &path, &records, |outcome| failed |= !report(outcome));
-    for command in on_github {
-        println!("– {command} not run: GitHub runs it. Commit, push, then: harness-command run-on-github \"{command}\"");
-    }
     i32::from(failed)
 }
 

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::agent_message::agent_message;
 use crate::check::error_lines;
 use crate::db::{GithubRun, GithubRunResult};
 use crate::pr::report::failing_lines;
@@ -28,26 +29,32 @@ fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, Stri
     let deleted = answer.as_ref().is_err_and(|e| e.contains("HTTP 404"));
     let finished = answer.ok().and_then(|a| serde_json::from_str::<Value>(&a).ok()).filter(|a| a["status"] == "completed");
     let Some(finished) = finished else {
-        return (deleted || run.overdue).then(|| GithubRunResult { conclusion: UNKNOWN.into(), finished_at: None, errors: None });
+        return (deleted || run.overdue).then(|| GithubRunResult { conclusion: UNKNOWN.into(), finished_at: None, errors: None, message: None });
     };
     let conclusion = finished["conclusion"].as_str().unwrap_or(UNKNOWN).to_string();
-    let errors = (conclusion != "success").then(|| match gh(&[&view[..], &["--log-failed"]].concat()) {
+    let passed = conclusion == "success";
+    let errors = (!passed).then(|| match gh(&[&view[..], &["--log-failed"]].concat()) {
         Ok(log) => error_lines(&failing_lines(&log, usize::MAX)),
         Err(e) => format!("The log could not be read: {e}"),
     });
-    Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors })
+    let message = if passed { agent_message(run, gh) } else { None };
+    Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors, message })
 }
 
 /// The message with the results of `runs`, all of one request, cut to the longest text an agent is sent.
 pub fn results_message(runs: &[GithubRun]) -> String {
     let Some(first) = runs.first() else { return String::new() };
     let summary: Vec<String> = runs.iter().map(summary_line).collect();
-    let errors = runs.iter().filter_map(|r| Some((r, r.result.as_ref()?.errors.as_deref()?.trim()))).filter(|(_, e)| !e.is_empty());
-    let errors: String = errors.map(|(r, e)| format!("\n\n--- {} ---\n{e}", r.started.command)).collect();
+    let details: String = runs.iter().filter_map(|r| Some((r, details(r.result.as_ref()?)?))).map(|(r, text)| format!("\n\n--- {} ---\n{text}", r.started.command)).collect();
     let commit = first.commit.get(..8).unwrap_or(&first.commit);
-    let results = format!("{}{errors}", summary.join("\n"));
+    let results = format!("{}{details}", summary.join("\n"));
     let message = prompts::fill(RESULTS, &[("branch", &first.branch), ("commit", commit), ("results", &results)]);
     message.chars().take(cli::MAX_TEXT).collect()
+}
+
+/// The error lines of a run that did not succeed, or what one that did left for its agent.
+fn details(result: &GithubRunResult) -> Option<&str> {
+    result.errors.as_deref().or(result.message.as_deref()).map(str::trim).filter(|text| !text.is_empty())
 }
 
 /// `` - `cargo test` passed in 2m 35s: <url> ``
@@ -85,18 +92,39 @@ mod tests {
     }
 
     fn result(conclusion: &str, errors: Option<&str>) -> GithubRunResult {
-        GithubRunResult { conclusion: conclusion.into(), finished_at: None, errors: errors.map(String::from) }
+        GithubRunResult { conclusion: conclusion.into(), finished_at: None, errors: errors.map(String::from), message: None }
+    }
+
+    /// `gh` for a run that passed, whose artifact `download` puts in the folder it is given.
+    fn passed_run(download: impl Fn(&Path) -> Result<String, String>) -> Option<GithubRunResult> {
+        let gh = |args: &[&str]| {
+            assert!(args[0] == "run" && args[2..5] == ["7", "--repo", "a/b"], "{args:?}");
+            match args[1] {
+                "download" => download(Path::new(args.last().unwrap())),
+                _ if args.contains(&"--log-failed") => panic!("the log of a passed run is not read"),
+                _ => Ok(r#"{"status":"completed","conclusion":"success","updatedAt":"2026-12-22T05:00:00Z"}"#.to_string()),
+            }
+        };
+        read_result_with(&run(false), &gh)
     }
 
     #[test]
-    fn a_passed_run_ends_without_its_log_being_read() {
-        let gh = |args: &[&str]| {
-            assert_eq!(args[..5], ["run", "view", "7", "--repo", "a/b"]);
-            assert!(!args.contains(&"--log-failed"));
-            Ok(r#"{"status":"completed","conclusion":"success","updatedAt":"2026-12-22T05:00:00Z"}"#.to_string())
+    fn a_passed_run_ends_with_the_message_it_left_for_its_agent() {
+        let passed = |message: Option<&str>| {
+            Some(GithubRunResult { finished_at: Some("2026-12-22T05:00:00Z".into()), message: message.map(String::from), ..result("success", None) })
         };
-        let passed = GithubRunResult { finished_at: Some("2026-12-22T05:00:00Z".into()), ..result("success", None) };
-        assert_eq!(read_result_with(&run(false), &gh), Some(passed));
+        for none in ["no artifact matches any of the names or patterns provided", "no valid artifacts found to download"] {
+            assert_eq!(passed_run(|_| Err(none.into())), passed(None));
+        }
+        assert_eq!(passed_run(|_| Err("HTTP 502".into())), passed(Some("The run's message could not be read: HTTP 502")));
+        let leaves_table = |folder: &Path| {
+            assert!(!folder.exists(), "an earlier download is gone");
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join("message.md"), "| File |").unwrap();
+            Ok(String::new())
+        };
+        assert_eq!(passed_run(leaves_table), passed(Some("| File |")));
+        assert_eq!(passed_run(leaves_table), passed(Some("| File |")));
     }
 
     #[test]
@@ -122,13 +150,15 @@ mod tests {
     }
 
     #[test]
-    fn one_message_gives_every_result_with_the_commit_and_the_error_lines() {
+    fn one_message_gives_every_result_with_the_commit_the_error_lines_and_what_a_run_left() {
         let passed = GithubRun { result: Some(result("success", None)), seconds: Some(155.2), ..run(false) };
         let failed = GithubRun { result: Some(result("failure", Some("test b ... FAILED"))), ..run(false) };
-        let message = results_message(&[passed, failed]);
+        let coverage = GithubRun { result: Some(GithubRunResult { message: Some("| File |\n".into()), ..result("success", None) }), ..run(false) };
+        let message = results_message(&[passed, failed, coverage]);
         assert!(message.contains("commit 01234567 of branch fix"), "{message}");
         assert!(message.contains("- `cargo test` passed in 2m 35s: https://github.com/a/b/actions/runs/7\n- `cargo test` failed: "), "{message}");
-        assert!(message.contains("--- cargo test ---\ntest b ... FAILED"), "{message}");
+        assert!(message.contains("--- cargo test ---\ntest b ... FAILED\n\n--- cargo test ---\n| File |"), "{message}");
+        assert_eq!(message.matches("---\n").count(), 2, "{message}");
         let long = GithubRun { result: Some(result("failure", Some(&"x".repeat(cli::MAX_TEXT)))), ..run(false) };
         assert_eq!(results_message(&[long]).chars().count(), cli::MAX_TEXT);
     }

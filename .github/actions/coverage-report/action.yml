@@ -1,0 +1,56 @@
+name: Coverage report
+description: On main, saves the coverage measured. On a branch, compares its changed files with main's and leaves the table for the agent that started the run. Runs after checkout with the whole history.
+
+inputs:
+  name:
+    description: What was measured, rust or ui, as main keeps the coverage of each apart
+    required: true
+  lcov-files:
+    description: The LCOV files of the run, as a name or a pattern such as rust-*.lcov
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Measure each file
+      id: measure
+      shell: bash
+      env:
+        LCOV_FILES: ${{ inputs.lcov-files }}
+        MEASURED: ${{ github.ref == 'refs/heads/main' && 'main' || 'branch' }}
+      run: |
+        mkdir -p coverage-report
+        # Unquoted, so a pattern becomes its files.
+        node scripts/coverage-report.js measure "$GITHUB_SHA" $LCOV_FILES > "coverage-report/$MEASURED.json"
+        echo "base=$(git merge-base HEAD origin/main)" >> "$GITHUB_OUTPUT"
+    - name: Save main's coverage
+      if: github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: coverage-report/main.json
+        key: coverage-${{ inputs.name }}-${{ github.sha }}
+    # The commit the branch starts from, or main's newest when that one has none.
+    - name: Restore main's coverage
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v6
+      with:
+        path: coverage-report/main.json
+        key: coverage-${{ inputs.name }}-${{ steps.measure.outputs.base }}
+        restore-keys: coverage-${{ inputs.name }}-
+    - name: Compare the changed files
+      if: github.ref != 'refs/heads/main'
+      shell: bash
+      env:
+        BASE: ${{ steps.measure.outputs.base }}
+      run: |
+        git diff --name-only "$BASE" HEAD |
+          node scripts/coverage-report.js compare coverage-report/main.json coverage-report/branch.json "$BASE" > coverage-report/message.md
+        cat coverage-report/message.md >> "$GITHUB_STEP_SUMMARY"
+    # Harness puts this artifact's message.md in the message it sends the agent (harness-core run_on_github/result.rs).
+    - name: Leave the table for the agent
+      if: github.ref != 'refs/heads/main'
+      uses: actions/upload-artifact@v7
+      with:
+        name: message-for-agent
+        path: coverage-report/message.md
+        retention-days: 7

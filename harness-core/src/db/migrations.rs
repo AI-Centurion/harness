@@ -525,4 +525,6 @@ pub(super) const MIGRATIONS: &[&str] = &[
     "CREATE TABLE github_runs (run_id INTEGER PRIMARY KEY, request_id INTEGER NOT NULL, item_id INTEGER NOT NULL,
         repository TEXT NOT NULL, branch TEXT NOT NULL, commit_hash TEXT NOT NULL, command TEXT NOT NULL, url TEXT NOT NULL,
         started_at TEXT NOT NULL, conclusion TEXT, finished_at TEXT, errors TEXT, reported_at TEXT);",
+    // What a run on GitHub left for its agent, such as a coverage table (run_on_github/result.rs).
+    "ALTER TABLE github_runs ADD COLUMN message TEXT;",
 ];

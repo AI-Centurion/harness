@@ -1,0 +1,42 @@
+name: npm coverage
+
+# Measures which lines the UI's and the relay's tests run; see cargo-coverage.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The command to run
+        required: true
+        type: choice
+        options:
+          - npm run coverage
+          - npx vitest run --coverage
+  push:
+    branches: [main]
+
+run-name: ${{ inputs.command || format('Coverage of {0}', github.sha) }}
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: npm run coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history, to find where the branch starts and what it changed.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run coverage
+      - uses: ./.github/actions/coverage-report
+        with:
+          name: ui
+          lcov-files: coverage/lcov.info

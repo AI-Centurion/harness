@@ -1,0 +1,40 @@
+import { expect, test } from "vitest";
+import { compare, measure } from "./coverage-report.js";
+
+const BASE = "0123456789abcdef";
+const coverage = (files, commit = BASE) => ({
+  commit,
+  files: Object.fromEntries(Object.entries(files).map(([file, [covered, lines]]) => [file, { covered, lines }])),
+});
+const rows = (table) => table.split("\n").filter((line) => line.startsWith("| `"));
+
+test("a line is covered when one of the runs ran it, and a file is named from the repository's root", () => {
+  const app = "SF:/repo/src/a.rs\nFN:1,f\nDA:1,3\nDA:2,0\nDA:3,0\nend_of_record\nSF:/repo/src/b.rs\nDA:1,0\nend_of_record\n";
+  const core = "TN:\nSF:/repo/src/a.rs\nDA:1,0\nDA:2,1\nDA:3,0\nend_of_record\nSF:src/c.ts\nDA:7,1\nend_of_record\n";
+  expect(measure("abc", [app, core], "/repo")).toEqual(coverage({ "src/a.rs": [2, 3], "src/b.rs": [0, 1], "src/c.ts": [1, 1] }, "abc"));
+});
+
+test("each changed file with measured code gets its coverage on main, on the branch and the change", () => {
+  const before = coverage({ up: [1, 2], down: [2, 3], same: [1, 1], untouched: [0, 1] });
+  const after = coverage({ up: [3, 4], down: [1, 3], same: [2, 2], untouched: [1, 1], added: [1999, 2000], types: [0, 0] });
+  const table = compare(before, after, BASE, ["up", "down", "same", "added", "types", "README.md", ""]);
+  expect(rows(table)).toEqual([
+    "| `up` | 50% | 75% | +25% |",
+    "| `down` | 66.6% | 33.3% | −33.3% |",
+    "| `same` | 100% | 100% | = |",
+    "| `added` | — | 99.9% | — |",
+  ]);
+  expect(table).toContain("Before is main at 01234567, where the branch starts.");
+});
+
+test("the table says when main's coverage is of another commit or missing", () => {
+  const after = coverage({ a: [1, 1] });
+  expect(compare(coverage({ a: [0, 1] }, "fedcba9876"), after, BASE, ["a"])).toContain("main at fedcba98: no coverage is saved for 01234567");
+  const table = compare(null, after, BASE, ["a"]);
+  expect(rows(table)).toEqual(["| `a` | — | 100% | — |"]);
+  expect(table).toContain("Main has no coverage saved");
+});
+
+test("changes that hold no measured code get a sentence instead of a table", () => {
+  expect(compare(null, coverage({ a: [1, 1] }), BASE, ["README.md"])).toBe("Coverage: none of the changed files holds code this command measures.\n");
+});
