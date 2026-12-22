@@ -10,7 +10,7 @@ fn request(item_id: i64) -> GithubRequest {
 }
 
 fn result(conclusion: &str) -> GithubRunResult {
-    GithubRunResult { conclusion: conclusion.into(), finished_at: None, errors: None }
+    GithubRunResult { conclusion: conclusion.into(), finished_at: None, errors: None, message: None }
 }
 
 fn ids(runs: Vec<GithubRun>) -> Vec<i64> {

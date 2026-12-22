@@ -1,0 +1,107 @@
+name: Cargo coverage
+
+# Measures which lines the Rust tests run. An agent starts it on its branch with `harness-command run-on-github` when its
+# pull request is ready, and Harness sends it a table of the changed files. Each push to main saves the coverage those
+# tables compare with. Code compiled only on macOS is not measured.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The command to run
+        required: true
+        type: choice
+        options:
+          - cargo llvm-cov --workspace
+          - cargo llvm-cov
+  push:
+    branches: [main]
+
+run-name: ${{ inputs.command || format('Coverage of {0}', github.sha) }}
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: cargo llvm-cov --workspace ${{ matrix.part }}
+    strategy:
+      # Each half reports its own failures.
+      fail-fast: false
+      matrix:
+        # A branch gives the app and harness-core (see cargo-test.yml) a runner each. main compiles both on one, as it
+        # saves the dependencies of both.
+        part: ${{ fromJSON(github.ref == 'refs/heads/main' && '["--bins --lib"]' || '["--bins", "--lib"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # harness-core needs neither Tauri's Linux packages nor the built UI.
+      MEASURES_APP: ${{ matrix.part != '--lib' }}
+      # Its files help only a second compile in the same folder.
+      CARGO_INCREMENTAL: 0
+      # Coverage does not read debug information, and compiling without it is faster.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+      # Runs while the steps below it do, up to wait-all.
+      - uses: ./.github/actions/rust-cache
+        id: rust-cache
+        background: true
+        with:
+          name: coverage-dependencies
+      - uses: actions/setup-node@v7
+        if: env.MEASURES_APP == 'true'
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        if: env.MEASURES_APP == 'true'
+      # Tauri reads ../dist while the Rust code compiles.
+      - run: npm run build
+        if: env.MEASURES_APP == 'true'
+      - uses: ./.github/actions/linux-packages
+        if: env.MEASURES_APP == 'true'
+      - wait-all:
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-llvm-cov
+      - run: cargo llvm-cov --workspace ${{ matrix.part }} --lcov --output-path rust-${{ strategy.job-index }}.lcov
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lcov-${{ strategy.job-index }}
+          path: rust-*.lcov
+          retention-days: 1
+      # Harness's own code is compiled again in every run, so only the dependencies are worth keeping.
+      - name: Drop Harness's own code from the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        run: |
+          find target -depth -name '*harness*' -exec rm -rf {} +
+          find target -name '*.prof*' -delete
+      - name: Save the Rust cache
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.rust-cache.outputs.key }}
+
+  report:
+    name: Report
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The whole history, to find where the branch starts and what it changed.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: lcov-*
+          merge-multiple: true
+      - uses: ./.github/actions/coverage-report
+        with:
+          name: rust
+          lcov-files: rust-*.lcov

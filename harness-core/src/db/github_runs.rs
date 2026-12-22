@@ -30,6 +30,8 @@ pub struct GithubRunResult {
     pub finished_at: Option<String>,
     /// The error lines of a run that did not succeed.
     pub errors: Option<String>,
+    /// What a run that succeeded left for its agent, such as a coverage table.
+    pub message: Option<String>,
 }
 
 /// A saved run.
@@ -78,7 +80,7 @@ pub fn github_runs_to_report(conn: &Connection) -> Result<Vec<GithubRun>, String
 fn github_runs(conn: &Connection, condition: &str) -> Result<Vec<GithubRun>, String> {
     let sql = format!(
         "SELECT run_id, command, url, request_id, item_id, repository, branch, commit_hash, julianday('now') - julianday(started_at) > 1,
-             conclusion, finished_at, errors, (julianday(finished_at) - julianday(started_at)) * 86400
+             conclusion, finished_at, errors, message, (julianday(finished_at) - julianday(started_at)) * 86400
          FROM github_runs WHERE {condition} ORDER BY request_id, run_id"
     );
     let mut stmt = conn.prepare(&sql).map_err(err)?;
@@ -87,7 +89,7 @@ fn github_runs(conn: &Connection, condition: &str) -> Result<Vec<GithubRun>, Str
 }
 
 fn github_run(r: &Row) -> rusqlite::Result<GithubRun> {
-    let (finished_at, errors) = (r.get(10)?, r.get(11)?);
+    let (finished_at, errors, message) = (r.get(10)?, r.get(11)?, r.get(12)?);
     Ok(GithubRun {
         started: StartedGithubRun { run_id: r.get(0)?, command: r.get(1)?, url: r.get(2)? },
         request_id: r.get(3)?,
@@ -96,15 +98,15 @@ fn github_run(r: &Row) -> rusqlite::Result<GithubRun> {
         branch: r.get(6)?,
         commit: r.get(7)?,
         overdue: r.get(8)?,
-        result: r.get::<_, Option<String>>(9)?.map(|conclusion| GithubRunResult { conclusion, finished_at, errors }),
-        seconds: r.get(12)?,
+        result: r.get::<_, Option<String>>(9)?.map(|conclusion| GithubRunResult { conclusion, finished_at, errors, message }),
+        seconds: r.get(13)?,
     })
 }
 
 /// Saves how run `run_id` ended.
 pub fn finish_github_run(conn: &Connection, run_id: i64, result: &GithubRunResult) -> Result<(), String> {
-    let sql = "UPDATE github_runs SET conclusion = ?2, finished_at = ?3, errors = ?4 WHERE run_id = ?1";
-    conn.execute(sql, params![run_id, result.conclusion, result.finished_at, result.errors]).map(drop).map_err(err)
+    let sql = "UPDATE github_runs SET conclusion = ?2, finished_at = ?3, errors = ?4, message = ?5 WHERE run_id = ?1";
+    conn.execute(sql, params![run_id, result.conclusion, result.finished_at, result.errors, result.message]).map(drop).map_err(err)
 }
 
 /// Records that the results of request `request_id` were left for its agent.

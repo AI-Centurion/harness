@@ -8,7 +8,7 @@ fn finished_request(c: &rusqlite::Connection, item_id: i64, run_ids: &[i64]) {
     let runs: Vec<_> = run_ids.iter().map(|&run_id| db::StartedGithubRun { run_id, command: format!("test {run_id}"), url: "https://run".into() }).collect();
     db::add_github_runs(c, &request, &runs).unwrap();
     for &id in run_ids {
-        db::finish_github_run(c, id, &db::GithubRunResult { conclusion: "success".into(), finished_at: None, errors: None }).unwrap();
+        db::finish_github_run(c, id, &db::GithubRunResult { conclusion: "success".into(), finished_at: None, errors: None, message: None }).unwrap();
     }
 }
 
