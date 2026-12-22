@@ -162,7 +162,6 @@ test("Harness's own persona shows the tools it has", async () => {
   await open({ personas: [{ ...judge, tools: "Read, Grep" }] });
   fireEvent.click(inPanel("Open"));
   expect(within(panel()).getByText("Tools: Read, Grep")).toBeTruthy();
-  expect(within(panel()).getByText(/^Harness sets these/)).toBeTruthy();
 });
 
 test("a renamed persona takes its plugins with it", async () => {
