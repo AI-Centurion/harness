@@ -14,7 +14,7 @@ test("a scenario's sharing starts as copies, so changing one leaves the fixtures
   expect(PEOPLE[0].name).toBe("Daniel");
   expect(DEVICES).toHaveLength(2);
   expect(CHATS[0].invited).toHaveLength(2);
-  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: [], chats: [], sharing: true });
+  expect(makeShared(OWNER_ME)).toEqual({ me: OWNER_ME, people: [], devices: [], chats: [], sharing: true, relaySetUp: true });
 });
 
 test("a guest reaches the projects of the chats they are invited to, each once", () => {

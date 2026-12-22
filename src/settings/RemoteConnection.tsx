@@ -4,10 +4,10 @@ import { OwnRelaySetting, RelayStatus, type RemoteStatus } from "../phone";
 import type { Settings } from "./types";
 import { HelpTip } from "../HelpTip";
 
-// The switch that shares Harness with the people invited to a chat, and this Mac's link to the relay they and the
-// paired phones come in through, checked every 5 seconds, or every second while it connects, with the relay's setup.
-// Shown on the Mac only.
-export function SharingSetting({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+// The Remote connection tab: the setup of the relay that paired phones and invited people come in through, this Mac's
+// link to it, checked every 5 seconds, or every second while it connects, and the switch that shares Harness with the
+// people invited to a chat. Shown on the Mac only.
+export function RemoteConnection({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const connecting = status?.relay.state === "connecting";
   const check = useCallback(() => void invoke<RemoteStatus>("remote_access").then(setStatus, () => {}), []);
@@ -18,6 +18,12 @@ export function SharingSetting({ settings, setSettings }: { settings: Settings |
   }, [check, connecting]);
   return (
     <>
+      <p className="muted">
+        Your phone and the people you invite reach this Mac through a relay on your own Cloudflare account.
+        {status && !status.relayOrigin && " Once it is set up, Pair phone shows at the bottom of the sidebar."}
+      </p>
+      {status && <OwnRelaySetting status={status} setStatus={setStatus} />}
+      {status && <RelayStatus relay={status.relay} origin={status.relayOrigin} />}
       <div className="settings-row">
         <label>
           <input
@@ -33,8 +39,6 @@ export function SharingSetting({ settings, setSettings }: { settings: Settings |
           paired phone gets in.
         </HelpTip>
       </div>
-      {status && <RelayStatus relay={status.relay} origin={status.relayOrigin} />}
-      {status && <OwnRelaySetting status={status} setStatus={setStatus} />}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, t
 import { QrIcon } from "../icons";
 import { AccountUsageRows, Updates } from "../about";
 import { BreakAlert, HandsOnTime, NewPluginAlert, type Settings, SettingsDialog } from "../settings";
-import { PairPhoneDialog, PhoneUsageRows } from "../phone";
+import { PairPhoneDialog, PhoneUsageRows, useRelaySetUp } from "../phone";
 import { NameField, ProjectRow } from "../project";
 import { ResizeHandle } from "./ResizeHandle";
 import type { Adds, Mutate, Setter } from "./types";
@@ -121,7 +121,9 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   chatFocus?: ChatFocus | null;
   // The owner's open Slack conversations, pinned above the projects while Collaborate shows; `open` opens one's tab.
   slack?: { threads: SlackThread[]; current: SlackThread | null; open: (id: number) => void };
-}) {  const [belowHidden, setBelowHidden] = useState(false);
+}) {
+  const relaySetUp = useRelaySetUp();
+  const [belowHidden, setBelowHidden] = useState(false);
 
   // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
   function showMetrics(global: boolean) {
@@ -320,12 +322,12 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
             {archived.length === 0 && <li className="muted">No archived projects</li>}
           </ul>
         </section>
-        {pairOpen && <PairPhoneDialog onClose={() => setPairOpen(false)} />}
+        {pairOpen && relaySetUp && <PairPhoneDialog onClose={() => setPairOpen(false)} />}
         <div className="sidebar-actions" inert={setupLocked}>
           <button className="settings-open" onClick={() => setSettingsOpen(true)}>
             <kbd>{SETTINGS_SHORTCUT}</kbd> Settings
           </button>
-          {!isRemote && (
+          {relaySetUp && (
             <button className="pair-open" onClick={() => setPairOpen(true)}>
               <QrIcon /> Pair phone
             </button>

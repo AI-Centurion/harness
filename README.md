@@ -208,6 +208,8 @@ with "Add repository…" are cloned into the project folder.
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
 - Notifications on this Mac: a checkbox, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
+- Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
+- Remote connection: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. The switch that shares Harness with the people you invite is here too.
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
   one. Adding and removing work only in the window on the Mac.
 - Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
@@ -230,9 +232,7 @@ with "Add repository…" are cloned into the project folder.
 
 ![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](docs/screenshots/secret.png)
 
-**Phone** ("Pair phone" at the bottom of the sidebar)
-- The first time, sets up the relay phones and invited people connect through: Harness signs in to Cloudflare in your
-  browser and deploys the relay to your own free Cloudflare account. It serves only your Mac.
+**Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote connection)
 - Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
   A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness

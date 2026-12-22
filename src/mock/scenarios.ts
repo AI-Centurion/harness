@@ -179,7 +179,7 @@ const closedPerHour = [0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 1, 4, ...Array<number>(12).
 const logs = { "sid-dark-mode-toggle": compactedLog, "sid-long-design-talk": compactingLog, "sid-invoice-rounding": SLACK_CLAUDE_LOG, "sid-slack-launch": SLACK_CLAUDE_LOG, ...SYSTEM_LOGS };
 
 const busy: Scenario = { name: "busy-queue", projects, sessions, items, prs, trees, tmux: ["api-main"], accounts: ACCOUNTS, logs, selected: "harness", offline: false, shared: makeShared(OWNER_ME, PEOPLE, DEVICES, CHATS), closedPerHour };
-const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: makeShared(OWNER_ME), closedPerHour: Array<number>(24).fill(0) };
+const empty: Scenario = { name: "empty", projects: [], sessions: [], items: [], prs: {}, trees: {}, tmux: [], accounts: [], logs: {}, selected: null, offline: false, shared: { ...makeShared(OWNER_ME), relaySetUp: false }, closedPerHour: Array<number>(24).fill(0) };
 const offline: Scenario = { ...empty, name: "offline", offline: true };
 // The back end answers a guest with only the projects of their chats, and those projects' items (guest.rs).
 const reach = guestProjects(CHATS, GUEST_ME.login);

@@ -6,17 +6,17 @@ import { PhoneNotifications } from "../phone";
 import { setChimesOn } from "../app/useChimes";
 import { type Plugins, type Settings } from "./types";
 import { SettingsForm } from "./SettingsForm";
+import { AgentsInParallel } from "./AgentsInParallel";
 import { clampTrees, WorkingTrees } from "./WorkingTrees";
 import { OvernightSetting } from "./OvernightSetting";
 import { WorkViewSwitch } from "./WorkViewSwitch";
 import { ThemeSetting } from "./ThemeSetting";
-import { type SettingsTab, SettingsTabs } from "./SettingsTabs";
+import { SettingsPanel, type SettingsTab, SettingsTabs } from "./SettingsTabs";
 import { Personas } from "./Personas";
 import { SlackSettings } from "./SlackSettings";
 import { BackupSetting } from "./BackupSetting";
-import { SharingSetting } from "./SharingSetting";
+import { RemoteConnection } from "./RemoteConnection";
 import { HelpTip } from "../HelpTip";
-import { HELP_LINKS } from "../helpLinks";
 
 // `onSaved` gets the values once they are stored, so the app applies them without a restart.
 export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (s: Settings) => void }) {
@@ -56,8 +56,7 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
       {(settings, setSettings) => (
         <>
           <SettingsTabs tab={tab} setTab={setTab} id={tabsId} />
-          {/* Every panel stays mounted, so an open persona edit keeps its text when the tab changes. */}
-          <div role="tabpanel" id={`${tabsId}-General`} aria-labelledby={`${tabsId}-General-tab`} hidden={tab !== "General"}>
+          <SettingsPanel name="General" tab={tab} id={tabsId}>
             <div className="settings-row rules-head">
               <h3 id="rules-title">Rules for agents</h3>
               <HelpTip about="Rules for agents" id="rules-help">
@@ -151,7 +150,6 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
             </div>
             <ThemeSetting settings={settings} setSettings={setSettings} />
             <WorkViewSwitch settings={settings} setSettings={setSettings} />
-            {!isRemote && <SharingSetting settings={settings} setSettings={setSettings} />}
             <div className="settings-row">
               <label className="folders-location">
                 Folders location{" "}
@@ -168,41 +166,29 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
                 Add project context lists the folders inside this one.
               </HelpTip>
             </div>
-            <div className="settings-row count-row">
-              <label>
-                Agents in parallel{" "}
-                <input
-                  type="number"
-                  min={1}
-                  aria-describedby="agents-at-once-help"
-                  disabled={!settings}
-                  value={settings?.agents_at_once ?? 1}
-                  onChange={(e) => settings && setSettings({ ...settings, agents_at_once: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
-                />
-              </label>
-              <HelpTip about="Agents in parallel" id="agents-at-once-help">
-                How many queue items are worked on at the same time, across all projects. Each runs its own Claude Code.
-              </HelpTip>
-              {settings?.ram_gb != null && settings.recommended_agents != null && (
-                <span className="muted">
-                  recommended: RAM {settings.ram_gb} GB / 4 = {settings.recommended_agents}
-                </span>
-              )}
-            </div>
+          </SettingsPanel>
+          <SettingsPanel name="Limits" tab={tab} id={tabsId}>
+            <p className="muted">Keep agents from slowing this Mac down or filling its disk.</p>
+            <AgentsInParallel settings={settings} setSettings={setSettings} />
             <WorkingTrees settings={settings} setSettings={setSettings} />
-          </div>
-          <div role="tabpanel" id={`${tabsId}-Accounts`} aria-labelledby={`${tabsId}-Accounts-tab`} hidden={tab !== "Accounts"}>
+          </SettingsPanel>
+          {!isRemote && (
+            <SettingsPanel name="Remote connection" tab={tab} id={tabsId}>
+              <RemoteConnection settings={settings} setSettings={setSettings} />
+            </SettingsPanel>
+          )}
+          <SettingsPanel name="Accounts" tab={tab} id={tabsId}>
             <ClaudeAccounts />
-          </div>
-          <div role="tabpanel" id={`${tabsId}-Personas`} aria-labelledby={`${tabsId}-Personas-tab`} hidden={tab !== "Personas"}>
+          </SettingsPanel>
+          <SettingsPanel name="Personas" tab={tab} id={tabsId}>
             <Personas settings={settings} setSettings={setSettings} />
-          </div>
-          <div role="tabpanel" id={`${tabsId}-Slack`} aria-labelledby={`${tabsId}-Slack-tab`} hidden={tab !== "Slack"}>
+          </SettingsPanel>
+          <SettingsPanel name="Slack" tab={tab} id={tabsId}>
             <SlackSettings />
-          </div>
-          <div role="tabpanel" id={`${tabsId}-Backups`} aria-labelledby={`${tabsId}-Backups-tab`} hidden={tab !== "Backups"}>
+          </SettingsPanel>
+          <SettingsPanel name="Backups" tab={tab} id={tabsId}>
             <BackupSetting />
-          </div>
+          </SettingsPanel>
         </>
       )}
     </SettingsForm>

@@ -40,9 +40,10 @@
   height: 144px;
 }
 
-/* General, Accounts, Personas: the selected tab in the accent, like a dialog's main action. */
+/* The selected tab in the accent, like a dialog's main action. */
 .settings-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }

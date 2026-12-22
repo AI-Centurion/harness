@@ -239,8 +239,10 @@ test("Keep mine drops the newer default and keeps the user's copy", async () => 
   expect(sent.newerPending).toEqual([]);
 });
 
-test("General shows the recommendations, and the field and the slider both set the working trees' total", async () => {
+test("Limits shows the recommendations, and the field and the slider both set the working trees' total", async () => {
   await open({ personas: [persona()] });
+  fireEvent.click(screen.getByRole("tab", { hidden: true, name: "Limits" }));
+  expect(screen.getByRole("tabpanel", { hidden: true, name: "Limits" }).contains(screen.getByText("free disk space 120 GB / 4 GB = 30 working trees"))).toBe(true);
   expect(screen.getByText("recommended: RAM 16 GB / 4 = 4")).toBeTruthy();
   expect(screen.getByText("free disk space 120 GB / 4 GB = 30 working trees")).toBeTruthy();
   const total = screen.getByRole("spinbutton", { hidden: true, name: "Working trees" }) as HTMLInputElement;

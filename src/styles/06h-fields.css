@@ -1,5 +1,6 @@
 /* A short number field with what Harness recommends beside it. */
 .count-row {
+  flex-wrap: wrap;
   justify-content: flex-start;
   gap: 12px;
   white-space: nowrap;

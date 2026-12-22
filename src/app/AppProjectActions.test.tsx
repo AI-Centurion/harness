@@ -58,12 +58,29 @@ describe("project actions", () => {
   });
 
   test("Settings (shortcut first) and Pair phone share one row below Archived's own row", async () => {
-    serveActions({ projects: [project("p1", "Alpha")] });
+    serveActions({ projects: [project("p1", "Alpha")], more: { remote_access: () => ({ relayOrigin: "https://harness-relay.x.workers.dev" }) } });
     render(<App />);
-    await screen.findAllByText("Alpha");
+    await screen.findByRole("button", { name: "Pair phone" });
     const actions = document.querySelector(".sidebar-actions") as HTMLElement;
     expect(Array.from(actions.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual([`${actions.querySelector("kbd")?.textContent} Settings`, "Pair phone"]);
     expect(screen.getByRole("button", { name: "Archived" }).closest(".archived")?.contains(actions)).toBe(false);
+  });
+
+  test("Pair phone shows only once the relay is set up, without a restart", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let relayOrigin: string | null = null;
+    serveActions({ projects: [project("p1", "Alpha")], more: { remote_access: () => ({ relayOrigin }) } });
+    render(<App />);
+    await screen.findAllByText("Alpha");
+    expect(calls("remote_access").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Pair phone" })).toBeNull();
+    relayOrigin = "https://harness-relay.x.workers.dev";
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    expect(screen.getByRole("button", { name: "Pair phone" })).toBeTruthy();
+    const asked = calls("remote_access").length;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10000)));
+    expect(calls("remote_access").length).toBe(asked);
+    vi.useRealTimers();
   });
 
   test("Unarchive moves the project to the list at once, busy until its command ends, and the next load keeps it there", async () => {

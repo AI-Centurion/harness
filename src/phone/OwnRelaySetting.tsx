@@ -53,21 +53,18 @@ function SigningIn() {
 
 function NotSetUp({ setUp }: { setUp: () => void }) {
   return (
-    <>
-      <p className="muted">Phones and the people you invite reach this Mac through a relay.</p>
-      <div className="settings-row">
-        <button className="close" onClick={setUp}>
-          Run the relay on my free Cloudflare account
-        </button>
-        <HelpTip about="Run the relay" links={[HELP_LINKS.cloudflare]}>
-          <p>
-            Harness signs in to Cloudflare in your browser and deploys the relay to your free Cloudflare account, where it serves only this
-            Mac. No account yet? Sign up for a free one on the sign-in page; it needs no card.
-          </p>
-          <p>Phones you paired and invite links you sent before this stop working: pair and invite again.</p>
-        </HelpTip>
-      </div>
-    </>
+    <div className="settings-row">
+      <button className="close" onClick={setUp}>
+        Run the relay on my free Cloudflare account
+      </button>
+      <HelpTip about="Run the relay" links={[HELP_LINKS.cloudflare]}>
+        <p>
+          Harness signs in to Cloudflare in your browser and deploys the relay to your free Cloudflare account, where it serves only this
+          Mac. No account yet? Sign up for a free one on the sign-in page; it needs no card.
+        </p>
+        <p>Phones you paired and invite links you sent before this stop working: pair and invite again.</p>
+      </HelpTip>
+    </div>
   );
 }
 

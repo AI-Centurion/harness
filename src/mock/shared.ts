@@ -8,7 +8,7 @@ import { phoneAnswers, RELAY } from "./phone";
 // A chat as the mock keeps it: what list_chats gives, its messages, the logins invited to it, and its open votes.
 export type MockChat = { info: ChatInfo; messages: ChatMessage[]; invited: string[]; votes: OpenVote[] };
 // `people`: everyone who has opened an invite link, with the name they typed; `invited` in each chat picks among them.
-export type Shared = { me: Whoami; people: Invite[]; devices: Device[]; chats: MockChat[]; sharing: boolean };
+export type Shared = { me: Whoami; people: Invite[]; devices: Device[]; chats: MockChat[]; sharing: boolean; relaySetUp: boolean };
 
 export const OWNER_ME: Whoami = { access: "full", name: "Will", login: "owner", owner: "Will", mac: "wills-mbp" };
 export const GUEST_ME: Whoami = { access: "guest", name: "Daniel", login: "daniel@adeptmind.ai", owner: "Will", mac: "wills-mbp" };
@@ -90,7 +90,7 @@ export const CHATS: MockChat[] = [
 export const guestProjects = (chats: MockChat[], login: string) => [...new Set(chats.filter((c) => c.invited.includes(login)).flatMap((c) => c.info.projects))];
 
 export function makeShared(me: Whoami, people: Invite[] = [], devices: Device[] = [], chats: MockChat[] = []): Shared {
-  return { me, people: structuredClone(people), devices: structuredClone(devices), chats: structuredClone(chats), sharing: true };
+  return { me, people: structuredClone(people), devices: structuredClone(devices), chats: structuredClone(chats), sharing: true, relaySetUp: true };
 }
 
 type Args = Record<string, unknown>;
