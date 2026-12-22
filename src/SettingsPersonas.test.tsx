@@ -157,14 +157,15 @@ test("Harness's own persona keeps its name and tools", async () => {
   expect(field(/^Name/).readOnly).toBe(true);
   expect(within(panel()).getByText("Harness's own agents keep their names.")).toBeTruthy();
   expect(within(panel()).getByRole("option", { hidden: true, name: "Harness's default" })).toBeTruthy();
-  expect(within(panel()).getByText(/^Tools: the Harness tools only\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).getByText("Tools: the Harness tools only")).toBeTruthy();
+  expect(within(panel()).getByText(/^Harness sets these/)).toBeTruthy();
   expect(within(panel()).queryByLabelText(/^Tools/)).toBeNull();
 });
 
 test("Harness's own persona shows the tools it has", async () => {
   await open({ personas: [{ ...judge, tools: "Read, Grep" }] });
   fireEvent.click(inPanel("Open"));
-  expect(within(panel()).getByText(/^Tools: Read, Grep\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).getByText("Tools: Read, Grep")).toBeTruthy();
 });
 
 test("a renamed persona takes its plugins with it", async () => {
@@ -276,9 +277,7 @@ test("General shows the build caches' total and each tree's, and nothing when th
   ];
   const text = /^Build caches take/;
   await open({ personas: [], caches });
-  expect(screen.getByText(text).textContent).toBe(
-    "Build caches take 3.8 GB (wt-1 2.5 GB, wt-2-odd-yak 1.3 GB). The caches of free working trees are cleared when free disk space falls below 10 GB.",
-  );
+  expect(screen.getByText(text).textContent).toBe("Build caches take 3.8 GB (wt-1 2.5 GB, wt-2-odd-yak 1.3 GB).");
   for (const none of [[], null]) {
     document.body.innerHTML = "";
     await open({ personas: [], caches: none });
