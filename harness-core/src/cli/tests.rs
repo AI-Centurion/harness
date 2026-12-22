@@ -66,11 +66,83 @@ fn try_full_pool(reasons: &[&str]) -> (Result<std::path::PathBuf, String>, usize
 fn a_full_pool_is_tried_every_10_seconds_for_2_minutes_then_says_so_and_records_why_on_the_item() {
     let reasons = vec!["all 4 in use"; 13];
     let (got, tries, pauses, after) = try_full_pool(&reasons);
-    assert_eq!(got, Err("All working trees stayed in use for 2 minutes. Run this command again to keep waiting; this item keeps its place in the line.".into()));
+    assert_eq!(got, Err("No working tree after 2 minutes: all 4 in use. Run this command again to keep waiting; this item keeps its place in the line.".into()));
     assert_eq!(tries, 13);
     assert_eq!(pauses, vec![std::time::Duration::from_secs(10); 12]);
     assert_eq!(after.waiting.as_deref(), Some("all 4 in use"));
     assert!(after.waiting_since.is_some());
+}
+
+#[test]
+fn a_wait_that_ends_says_the_last_reason() {
+    let mut reasons = vec!["all 4 in use"; 12];
+    reasons.push("another conversation has waited longer");
+    let got = try_full_pool(&reasons).0.unwrap_err();
+    assert!(got.starts_with("No working tree after 2 minutes: another conversation has waited longer. Run this command again"), "{got}");
+}
+
+/// Runs git in `dir` and returns what it printed.
+fn git_in(dir: &Path, args: &[&str]) -> String {
+    let id = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+    let out = std::process::Command::new("git").args(id).args(args).current_dir(dir).output().unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// A home folder with a repository whose default branch is `main`, and a pool with one detached tree of it, held by a
+/// conversation that began to wait after an older one did.
+struct WaitingPair {
+    conn: Connection,
+    home: std::path::PathBuf,
+    repo: String,
+    tree: std::path::PathBuf,
+    older: i64,
+    asking: i64,
+}
+
+fn waiting_pair(label: &str) -> WaitingPair {
+    let home = std::env::temp_dir().join(format!("harness-reuse-home-{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let repo = home.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    git_in(&repo, &["init", "-q", "-b", "main"]);
+    git_in(&repo, &["commit", "-q", "--allow-empty", "-m", "a"]);
+    git_in(&repo, &["update-ref", "refs/remotes/origin/main", "main"]);
+    git_in(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    let tree = git::pool(&home).join("wt-1-odd-yak");
+    git_in(&repo, &["worktree", "add", "-q", "--detach", tree.to_str().unwrap()]);
+    let conn = db::open(":memory:").unwrap();
+    let p = db::create_project(&conn, "p").unwrap();
+    let [older, asking] = ["Older", "Asking"].map(|t| db::add_conversation(&conn, &p.id, t, &[], "").unwrap().id);
+    db::set_worktree(&conn, asking, tree.to_str()).unwrap();
+    for (id, ago) in [(older, 60), (asking, 30)] {
+        db::set_waiting(&conn, id, Some("all 1 are in use")).unwrap();
+        conn.execute("UPDATE queue_items SET waiting_since = waiting_since - ?2 WHERE id = ?1", [id, ago]).unwrap();
+    }
+    WaitingPair { conn, repo: repo.to_string_lossy().into_owned(), home, tree, older, asking }
+}
+
+#[test]
+fn a_conversation_gets_its_own_clean_tree_back_while_an_older_one_waits() {
+    let WaitingPair { conn, home, repo, tree, older, asking } = waiting_pair("clean");
+    let before = db::queue_item(&conn, older).unwrap();
+    assert_eq!(take_for_conversation(&conn, asking, &home, &repo, "next"), Ok(git::Take::Got(tree.clone())));
+    assert_eq!(git_in(&tree, &["branch", "--show-current"]), "next");
+    let after = db::queue_item(&conn, asking).unwrap();
+    assert_eq!((after.worktree.as_deref(), after.waiting, after.waiting_since), (tree.to_str(), None, None));
+    let still = db::queue_item(&conn, older).unwrap();
+    assert!(before.waiting_since.is_some());
+    assert_eq!((still.waiting, still.waiting_since), (before.waiting, before.waiting_since));
+}
+
+#[test]
+fn a_conversation_whose_tree_has_uncommitted_files_waits_in_line() {
+    let WaitingPair { conn, home, repo, tree, asking, .. } = waiting_pair("dirty");
+    std::fs::write(tree.join("loose.txt"), "x").unwrap();
+    assert_eq!(take_for_conversation(&conn, asking, &home, &repo, "next"), Ok(git::Take::Wait("another conversation has waited longer".into())));
+    assert_eq!(std::fs::read_to_string(tree.join("loose.txt")).unwrap(), "x");
+    assert_eq!(git_in(&tree, &["branch", "--show-current"]), "");
+    assert_eq!(db::queue_item(&conn, asking).unwrap().worktree.as_deref(), tree.to_str());
 }
 
 #[test]
