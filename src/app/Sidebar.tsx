@@ -1,6 +1,6 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { invoke, isRemote } from "../transport";
-import { type Project, type PullRequest, type Row, SIDEBAR_BREAKS, useRefocus, type View } from "../util";
+import { AGENT_WORK_LINE_ENTRY, collapsed, type Project, type PullRequest, type Row, SIDEBAR_BREAKS, subscribeCollapsed, toggleCollapsed, useRefocus, type View } from "../util";
 import { QrIcon } from "../icons";
 import { AccountUsageRows, Updates } from "../about";
 import { BreakAlert, HandsOnTime, NewPluginAlert, type Settings, SettingsDialog } from "../settings";
@@ -123,7 +123,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
   slack?: { threads: SlackThread[]; current: SlackThread | null; open: (id: number) => void };
 }) {
   const relaySetUp = useRelaySetUp();
-  const [belowHidden, setBelowHidden] = useState(false);
+  const belowHidden = useSyncExternalStore(subscribeCollapsed, () => collapsed.includes(AGENT_WORK_LINE_ENTRY));
 
   // Opens a project's metrics, or with `global` every project's, remembering the page to go back to on Close.
   function showMetrics(global: boolean) {
@@ -231,7 +231,7 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
             if (id === AGENT_LINE) {
               const below = entries.slice(lineIndex + 1).filter((e) => !chatFocus || chatFocus.projects.includes(e)).length;
               return chatFocus ? null : (
-                <AgentLine key={id} dragClass={dragClass(i)} hidden={belowHidden ? below : 0} onToggle={() => setBelowHidden((h) => !h)} />
+                <AgentLine key={id} dragClass={dragClass(i)} hidden={belowHidden ? below : 0} onToggle={() => toggleCollapsed(AGENT_WORK_LINE_ENTRY)} />
               );
             }
             if (belowHidden && i > lineIndex) return null;

@@ -3,8 +3,10 @@ import { flushSync } from "react-dom";
 
 // Panel groups whose contents are hidden, as `<project id>/<group name>`, shared by every session panel of
 // the project. `<project id>/` marks a project whose groups were set up (see seedCollapsed), and "/" that
-// the plain names an older version kept for every project were copied to each project.
+// the plain names an older version kept for every project were copied to each project. AGENT_WORK_LINE_ENTRY
+// hides the projects below the agent work line.
 // Kept only in the database's settings table, so the Mac's window and the phone show the same groups shut.
+export const AGENT_WORK_LINE_ENTRY = "/Agent work line";
 export let collapsed: string[] = [];
 const collapsedListeners = new Set<() => void>();
 // The last failed load or save, shown above the project list until the next save works.
@@ -35,14 +37,16 @@ const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
   },
 );
 // Waits for the database's list, so a click before it answers cannot save a list missing the saved entries.
+// When the list did not load (a guest is refused it), only the agent work line still toggles, without saving.
 export async function toggleCollapsed(name: string) {
-  if (!(await collapsedReady)) return;
+  const loaded = await collapsedReady;
+  if (!loaded && name !== AGENT_WORK_LINE_ENTRY) return;
   const change = () => setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
   // Working tree rows move between their group and their agents, and agent rows between theirs and their pull
   // requests; the shared view-transition-name animates the move.
   if ((name.endsWith("/Working trees") || name.endsWith("/Agents")) && document.startViewTransition) document.startViewTransition(() => flushSync(change));
   else change();
-  saveCollapsed();
+  if (loaded) saveCollapsed();
 }
 // A new project shows its Pull requests, Agents and Project context; its other groups start collapsed.
 const NEW_PROJECT_SHUT = ["Important files", "Artifacts", "Branches", "Working trees"];
