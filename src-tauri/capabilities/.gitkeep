@@ -1,0 +1,1 @@
+Tauri's build script has Cargo watch this folder. While it is missing, Cargo compiles the app again on every run.
