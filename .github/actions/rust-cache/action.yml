@@ -32,5 +32,5 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+        key: ${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
         restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-{1}-{2}-{3}-', inputs.name, runner.os, runner.arch, steps.rust.outputs.version) || '' }}

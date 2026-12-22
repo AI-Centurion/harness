@@ -1,0 +1,4 @@
+# SQLite's count of the memory it uses sits behind one lock for the whole process, and tests that each open a database
+# at the same time spent most of their time waiting for it. Nothing here reads the count. Applies to every build.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"

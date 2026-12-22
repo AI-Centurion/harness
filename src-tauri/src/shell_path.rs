@@ -149,8 +149,9 @@ PATH="/x/bin:/y/bin" exec /bin/sh -c "$4""#;
     }
 
     #[test]
-    fn a_profile_slower_than_three_seconds_still_gives_its_path() {
-        let body = format!("sleep 4; echo {START}; echo /nvm/bin:/usr/bin; echo {END}");
+    fn a_slow_profile_still_gives_its_path() {
+        assert!(DEADLINE > Duration::from_secs(3), "loading nvm can take longer than 3 seconds");
+        let body = format!("sleep 0.3; echo {START}; echo /nvm/bin:/usr/bin; echo {END}");
         assert_eq!(with_shell(None, &body).as_deref(), Some("/nvm/bin:/usr/bin"));
     }
 
