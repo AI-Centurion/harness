@@ -54,6 +54,12 @@ test("dragging a finger scrolls a line per row, the way the finger moves", async
   expect(t.wheels).toEqual([{ deltaY: 1, deltaMode: 1, clientX: 6, clientY: 120 }]);
 });
 
+test("a move whose start was not seen counts from the top of the page", async () => {
+  const t = await openTouchTerminal();
+  fireEvent(t.host, touch("touchmove", [5, 20]));
+  expect(t.wheels).toHaveLength(1);
+});
+
 test("two fingers do not scroll the terminal, and stay the page's", async () => {
   const t = await openTouchTerminal();
   fireEvent(t.host, touch("touchstart", [5, 100]));

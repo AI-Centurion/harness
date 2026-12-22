@@ -110,6 +110,13 @@ test("a key sent past the textarea starts its line afresh; plain text does not",
   expect(t.textarea.value).toBe("");
 });
 
+test("a control key empties the textarea before anything has been typed", async () => {
+  const t = await openTerminal();
+  edit(t, "pasted", "insertFromPaste");
+  t.term.input("\x1b[A");
+  expect(t.textarea.value).toBe("");
+});
+
 test("the text's own backspaces leave the textarea alone", async () => {
   const t = await openTerminal();
   edit(t, "abc");

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { openTerminal, range } from "./terminal.helpers";
 
 const click = new MouseEvent("click");
@@ -56,6 +56,42 @@ test("a line whose start has scrolled away counts from the top row", async () =>
   // 24 rows: the wrapped line's first two rows are gone, and what is left of it starts on row 1.
   expect(t.linksOn(23)).toMatchObject([{ text: "https://b.example", range: range(1, 23, 17, 23) }]);
   expect(t.linksOn(1)).toBeUndefined();
+});
+
+test("an address that wraps from the top row is one link too", async () => {
+  const t = await openTerminal();
+  const url = `https://a.example/${"p".repeat(160)}`;
+  await t.show(url);
+  for (const row of [1, 2, 3]) expect(t.linksOn(row), `row ${row}`).toMatchObject([{ text: url, range: range(1, 1, 18, 3) }]);
+});
+
+test("a new line under an address that fills its row is no part of it", async () => {
+  const t = await openTerminal();
+  const url = `https://a.example/${"p".repeat(62)}`;
+  await t.show(`${url}\r\nnext\r\nlast`);
+  expect(t.linksOn(1)).toMatchObject([{ text: url, range: range(1, 1, 80, 1) }]);
+  expect(t.linksOn(2)).toBeUndefined();
+  expect(t.linksOn(3)).toBeUndefined();
+});
+
+test("the top row does not continue the bottom one", async () => {
+  const t = await openTerminal();
+  // The top row is the rest of a line whose start has scrolled away; the bottom row is an address that fills it.
+  await t.show(`${"-".repeat(80 * 24)}\r\nhttps://a.example/${"p".repeat(62)}`);
+  expect(t.linksOn(1)).toBeUndefined();
+});
+
+test("a row cleared at its end still counts as a whole row", async () => {
+  const t = await openTerminal();
+  await t.show(`${"-".repeat(80)}https://b.example\x1b[A\x1b[41G\x1b[K`);
+  expect(t.linksOn(2)).toMatchObject([{ text: "https://b.example", range: range(1, 2, 17, 2) }]);
+});
+
+test("a row the terminal no longer has gives no links", async () => {
+  const t = await openTerminal();
+  const getLine = vi.spyOn(Object.getPrototypeOf(t.term.buffer.active), "getLine").mockReturnValue(undefined);
+  expect(t.linksOn(9)).toBeUndefined();
+  getLine.mockRestore();
 });
 
 test("a click opens the address, but not the click that ends a selection", async () => {
