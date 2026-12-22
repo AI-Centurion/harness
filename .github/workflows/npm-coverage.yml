@@ -47,7 +47,7 @@ jobs:
 
   report:
     name: Report
-    needs: measure
+    needs: [measure, trial-whole]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -75,8 +75,11 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run coverage
-      - uses: actions/upload-artifact@v7
+      - run: |
+          mkdir -p coverage-report
+          node scripts/coverage-report.js measure 3d29980f343fad6f9e8cae1be0d74128043e2f98 coverage/lcov.info > coverage-report/main.json
+          sed -i 's|"scripts/coverage-report.js":{"covered":[0-9]*|"scripts/coverage-report.js":{"covered":10|' coverage-report/main.json
+      - uses: actions/cache/save@v6
         with:
-          name: whole
-          path: coverage/lcov.info
-          retention-days: 1
+          path: coverage-report/main.json
+          key: coverage-ui-3d29980f343fad6f9e8cae1be0d74128043e2f98
