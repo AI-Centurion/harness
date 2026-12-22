@@ -244,8 +244,8 @@ with "Add repository…" are cloned into the project folder.
 **Phone** ("Pair phone" at the bottom of the sidebar)
 - The first time, sets up the relay phones and invited people connect through: Harness signs in to Cloudflare in your
   browser and deploys the relay to your own free Cloudflare account. It serves only your Mac.
-- Shows a QR code that pairs one phone, with full or read access. The relay passes on encrypted frames only. A phone with full access gets the same projects, terminals, agents and
-  pull requests, with a row of keys under the terminal.
+- Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
+  A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness
   to the Home Screen (Share, then Add to Home Screen) and open it from there. The Pair phone dialog on the Mac lists the
   paired devices and the phones getting notifications, with a Remove button for each.

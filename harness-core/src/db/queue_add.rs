@@ -156,7 +156,7 @@ pub fn set_talking(conn: &Connection, id: i64, pane: &str, session_id: &str, mod
     let n = conn
         .execute(
             &format!("UPDATE queue_items SET worker_pane = ?2, worker_session_id = ?3, model = ?4, agent_kind = CASE WHEN ?2 LIKE 'json:%' THEN 'json' ELSE 'terminal' END,
-                    agent_folder = CASE WHEN ?2 LIKE 'json:%' THEN substr(?2, 6) END, updated_at = {NOW} WHERE id = ?1 AND state = 'talking'"),
+                    agent_folder = CASE WHEN ?2 LIKE 'json:%' THEN substr(?2, 6) END, updated_at = {NOW} WHERE id = ?1 AND state = 'talking' AND archived_at IS NULL"),
             params![id, pane, session_id, model],
         )
         .map_err(err)?;
