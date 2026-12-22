@@ -520,4 +520,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // The kinds of command Harness proposed to run on GitHub (commands_for_github.rs), so each is proposed once.
     "CREATE TABLE github_command_proposals (repository TEXT NOT NULL, command_kind TEXT NOT NULL, proposed_at TEXT NOT NULL,
         PRIMARY KEY (repository, command_kind));",
+    // The commands agents started on GitHub (db/github_runs.rs). `request_id` is the first run's id of the call that
+    // started them; `conclusion` is NULL until the run ended, `reported_at` until its agent was left the results.
+    "CREATE TABLE github_runs (run_id INTEGER PRIMARY KEY, request_id INTEGER NOT NULL, item_id INTEGER NOT NULL,
+        repository TEXT NOT NULL, branch TEXT NOT NULL, commit_hash TEXT NOT NULL, command TEXT NOT NULL, url TEXT NOT NULL,
+        started_at TEXT NOT NULL, conclusion TEXT, finished_at TEXT, errors TEXT, reported_at TEXT);",
 ];

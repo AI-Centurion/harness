@@ -86,6 +86,19 @@ fn the_plan_builds_dist_and_adds_clippy_only_for_the_rust_side_and_installs_only
 }
 
 #[test]
+fn only_the_steps_a_github_workflow_accepts_are_left_to_github() {
+    let commands = |steps: &[Step]| steps.iter().map(|s| s.command.clone()).collect::<Vec<_>>();
+    let mut steps = vec![Step::new("rust", "cargo test --workspace"), Step::new("clippy", CLIPPY)];
+    let dir = temp_dir("no-workflows");
+    assert!(take_steps_for_github(&mut steps, &dir).is_empty());
+    assert_eq!(steps.len(), 2);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    assert_eq!(take_steps_for_github(&mut steps, root), ["cargo test --workspace"]);
+    assert_eq!(commands(&steps), [CLIPPY]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn tsc_errors_are_kept_and_its_noise_dropped() {
     let output = "\n> tsc\nsrc/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n";
     assert_eq!(error_lines(output), "src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.");

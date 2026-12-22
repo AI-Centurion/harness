@@ -24,9 +24,11 @@ pub(super) fn check_worker(app: &AppHandle, projects: &[db::Project], item: &Que
     };
     let _ = std::fs::remove_file(&path);
     let done = report.lines().next().is_some_and(|l| l.trim() == "done");
-    if sends_back_done(done, live.contains(&pane), item.worktree.as_deref(), &crate::git::dirty) {
-        let worktree = item.worktree.as_deref().unwrap_or_default();
-        return tmux::send_auto(&pane, &[], &prompts::fill(DIRTY_DONE, &[("worktree", worktree), ("report", &path.to_string_lossy())]));
+    if done && live.contains(&pane) {
+        let awaits_github = with_db(&db, |c| db::awaits_github(c, item.id))?;
+        if let Some(message) = done_refusal(awaits_github, item.worktree.as_deref(), &crate::git::dirty, &path) {
+            return tmux::send_auto(&pane, &[], &message);
+        }
     }
     record_usage(app, item);
     if done {
@@ -61,12 +63,19 @@ pub(super) fn check_worker(app: &AppHandle, projects: &[db::Project], item: &Que
     crate::commands::queue::start_triager(app, item.id, &session)
 }
 
-/// What a worker whose `done` report came from a working tree with uncommitted files is told (`sends_back_done`).
+/// What a worker whose `done` report came from a working tree with uncommitted files is told (`done_refusal`).
 pub(super) const DIRTY_DONE: &str = prompts::text(include_str!("../../../prompts/messages/dirty-done.md"));
 
-/// Whether a `done` report goes back to its worker unread: its pane still runs (`live`) and its working tree
-/// `worktree` has uncommitted files (`dirty`, git.rs's in the app), which Harness would stash when it gives the tree to
-/// another item.
-pub(super) fn sends_back_done(done: bool, live: bool, worktree: Option<&str>, dirty: &dyn Fn(&Path) -> bool) -> bool {
-    done && live && worktree.map(Path::new).is_some_and(|w| w.is_dir() && dirty(w))
+/// What a worker that reported `done` before the commands it started on GitHub finished is told (`done_refusal`).
+pub(super) const UNFINISHED_GITHUB_RUNS: &str = prompts::text(include_str!("../../../prompts/messages/unfinished-github-runs.md"));
+
+/// The message with which a running worker's `done` report at `report` goes back unread: it still awaits results from
+/// GitHub (`awaits_github`), or its working tree `worktree` has uncommitted files (`dirty`, git.rs's in the app), which
+/// Harness would stash when it gives the tree to another item. None when the report stands.
+pub(super) fn done_refusal(awaits_github: bool, worktree: Option<&str>, dirty: &dyn Fn(&Path) -> bool, report: &Path) -> Option<String> {
+    let report = report.to_string_lossy();
+    if let Some(worktree) = worktree.filter(|w| Path::new(w).is_dir() && dirty(Path::new(w))) {
+        return Some(prompts::fill(DIRTY_DONE, &[("worktree", worktree), ("report", &report)]));
+    }
+    awaits_github.then(|| prompts::fill(UNFINISHED_GITHUB_RUNS, &[("report", &report)]))
 }

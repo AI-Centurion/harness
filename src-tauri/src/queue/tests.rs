@@ -30,6 +30,7 @@ mod automerge_ask;
 mod blocked;
 mod conversations;
 mod delivery;
+mod github_runs;
 mod announce;
 mod waits;
 mod full_limits;

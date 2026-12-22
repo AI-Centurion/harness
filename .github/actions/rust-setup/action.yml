@@ -1,0 +1,60 @@
+name: Rust setup
+description: The Linux packages Tauri and the tmux tests need, and the Rust build cache. Runs after checkout.
+
+outputs:
+  rust-cache-key:
+    description: The key to save the Rust build cache under
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+  rust-cache-hit:
+    description: Whether a build cache with exactly that key was restored
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # Tauri's Linux build needs the WebKitGTK packages; the tmux tests need tmux. The downloaded .deb files are cached,
+    # keyed on the package list and the runner image. Same rules as the Rust build cache below: every run reads, only
+    # a push to main saves. apt-get update still runs, so the index is current; only the downloads are skipped.
+    - name: Name the apt cache
+      id: apt
+      shell: bash
+      run: |
+        packages="libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux"
+        echo "packages=$packages" >> "$GITHUB_OUTPUT"
+        echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$ImageOS-$ImageVersion-$(echo "$packages" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Restore the apt cache
+      id: apt-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/apt-cache
+        key: ${{ steps.apt.outputs.key }}
+    - name: Install the Linux packages for Tauri and tmux
+      shell: bash
+      run: |
+        # Skip the man-db index rebuild that dpkg triggers after every install.
+        echo 'set man-db/auto-update false' | sudo debconf-communicate
+        sudo dpkg-reconfigure man-db
+        mkdir -p "$HOME/apt-cache"
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-cache" ${{ steps.apt.outputs.packages }}
+    - name: Save the apt cache
+      if: github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/apt-cache
+        key: ${{ steps.apt.outputs.key }}
+    - name: Read the Rust version
+      id: rust
+      shell: bash
+      run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+    # Same rules as the cache in release.yml: every run reads, only a push to main saves (check.yml, after its tests).
+    - name: Rust build cache
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target
+        key: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: rust-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-

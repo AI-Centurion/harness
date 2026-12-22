@@ -40,14 +40,17 @@ fn reads_the_pull_request_repository_from_a_link_in_the_report() {
 }
 
 #[test]
-fn a_done_report_goes_back_only_from_a_live_worker_whose_tree_has_uncommitted_files() {
+fn a_done_report_goes_back_from_a_tree_with_uncommitted_files_or_with_results_to_come_from_github() {
     let dir = std::env::temp_dir();
     let tree = Some(dir.to_str().unwrap());
     let (dirty, clean): (&dyn Fn(&Path) -> bool, &dyn Fn(&Path) -> bool) = (&|_| true, &|_| false);
-    assert!(sends_back_done(true, true, tree, dirty));
-    assert!(!sends_back_done(false, true, tree, dirty));
-    assert!(!sends_back_done(true, false, tree, dirty));
-    assert!(!sends_back_done(true, true, tree, clean));
-    assert!(!sends_back_done(true, true, None, dirty));
-    assert!(!sends_back_done(true, true, Some("/nowhere/wt-1-odd-yak"), dirty));
+    let refusal = |awaits_github, tree, dirty| done_refusal(awaits_github, tree, dirty, Path::new("/reports/1.md"));
+    let uncommitted = refusal(false, tree, dirty).unwrap();
+    assert!(uncommitted.contains(tree.unwrap()) && uncommitted.contains("/reports/1.md"), "{uncommitted}");
+    let unfinished = refusal(true, tree, clean).unwrap();
+    assert!(unfinished.contains("run-on-github") && unfinished.contains("/reports/1.md"), "{unfinished}");
+    assert_eq!(refusal(true, tree, dirty), Some(uncommitted), "uncommitted files are to be dealt with first");
+    assert_eq!(refusal(false, tree, clean), None);
+    assert_eq!(refusal(false, None, dirty), None);
+    assert_eq!(refusal(false, Some("/nowhere/wt-1-odd-yak"), dirty), None);
 }

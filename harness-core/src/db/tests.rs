@@ -25,6 +25,7 @@ mod bundles;
 mod open;
 mod timers;
 mod command_runs;
+mod github_runs;
 
 /// Reads item `id` through `to_queue_item`, archived or not.
 fn read_item(conn: &Connection, id: i64) -> rusqlite::Result<QueueItem> {
