@@ -1,22 +1,22 @@
 //! Finds the commands that would be better run on GitHub than on this Mac, from the record of what agents' commands
-//! cost (command_runs.rs). One heavy run is enough. Harness proposes each found command once, as a queue item in a
-//! project with its repository; `harness-command commands-to-move-to-github` prints them without proposing.
+//! cost (command_runs.rs). One heavy run is enough. Harness proposes each found command once, in a queue item for its
+//! repository; `harness-command commands-to-move-to-github` prints them without proposing.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use crate::db::{self, CommandRecords, RecordedRun};
-use crate::git;
 
 mod command_kind;
 mod github_time;
 mod limits;
+mod proposal;
 mod report;
 mod workflow_times;
 use command_kind::*;
 use github_time::*;
 use limits::*;
-pub use report::*;
+pub use proposal::propose;
+pub use report::report;
 pub use workflow_times::{repository_on_github, RepositoryOnGithub};
 
 #[cfg(test)]
@@ -28,8 +28,9 @@ pub struct CommandToMove {
     pub repository: String,
     /// Its kind's name, as `cargo test`.
     pub name: &'static str,
-    /// How many runs of 5 seconds or more were recorded.
+    /// How many runs of 5 seconds or more were recorded, and the seconds of the one in the middle by length.
     pub runs: usize,
+    pub median_seconds: f64,
     /// The longest run's text and seconds.
     pub longest_command: String,
     pub longest_seconds: f64,
@@ -45,20 +46,29 @@ impl CommandToMove {
     }
 }
 
+/// What the evaluation found, over every repository with recorded commands GitHub could run.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Evaluation {
+    pub commands: Vec<CommandToMove>,
+    /// The repositories GitHub did not show, whose commands were not judged.
+    pub not_on_github: Vec<String>,
+}
+
 /// Every command in `records` that crossed a limit, the one that saves the most time first. `on_github` looks a
-/// repository up on GitHub; one it does not find is left out, as nothing can run there.
-pub fn commands_to_move(records: &CommandRecords, on_github: &dyn Fn(&str) -> Option<RepositoryOnGithub>) -> Vec<CommandToMove> {
-    let mut found = vec![];
+/// repository up on GitHub.
+pub fn commands_to_move(records: &CommandRecords, on_github: &dyn Fn(&str) -> Option<RepositoryOnGithub>) -> Evaluation {
+    let mut found = Evaluation::default();
     for (repository, kinds) in runs_by_kind(&records.runs) {
         let Some(github) = on_github(repository) else {
+            found.not_on_github.push(repository.to_string());
             continue;
         };
         for (kind, runs) in kinds {
             let kept_bytes = kind.kept_folder.and_then(|folder| largest_folder(records, repository, folder));
-            found.extend(evaluate(repository, kind, &runs, kept_bytes, &github));
+            found.commands.extend(evaluate(repository, kind, &runs, kept_bytes, &github));
         }
     }
-    found.sort_by(|a, b| b.seconds_saved().total_cmp(&a.seconds_saved()));
+    found.commands.sort_by(|a, b| b.seconds_saved().total_cmp(&a.seconds_saved()));
     found
 }
 
@@ -86,7 +96,9 @@ fn evaluate(
     kept_bytes: Option<u64>,
     on_github: &RepositoryOnGithub,
 ) -> Option<CommandToMove> {
-    let longest = runs.iter().max_by(|a, b| a.seconds.total_cmp(&b.seconds))?;
+    let mut runs = runs.to_vec();
+    runs.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
+    let longest = runs.last()?;
     let github = github_time(kind, longest, on_github);
     let costs = HeaviestCosts {
         written_bytes: runs.iter().filter_map(|r| r.written_bytes).max(),
@@ -99,6 +111,7 @@ fn evaluate(
         repository: repository.to_string(),
         name: kind.name,
         runs: runs.len(),
+        median_seconds: runs[runs.len() / 2].seconds,
         longest_command: longest.command.clone(),
         longest_seconds: longest.seconds,
         github,
@@ -116,27 +129,4 @@ pub fn commands_to_move_cli(args: &[String]) -> Result<String, String> {
     let days: u32 = days.ok_or_else(|| crate::usage("commands-to-move-to-github"))?;
     let records = db::command_records(&crate::cli::app_db()?, days)?;
     Ok(report(&commands_to_move(&records, &repository_on_github), records.runs.len(), days))
-}
-
-/// Proposes each of `commands` as a queue item in the first project with its repository, unless it was proposed
-/// before. Returns the items' numbers.
-pub fn propose(conn: &rusqlite::Connection, commands: &[CommandToMove]) -> Result<Vec<i64>, String> {
-    let mut projects: BTreeMap<String, String> = BTreeMap::new();
-    for project in db::visible_projects(conn, false)? {
-        for folder in &project.project_contexts {
-            if let Some(repository) = git::origin_owner_name(Path::new(&folder.path)) {
-                projects.entry(repository).or_insert_with(|| project.id.clone());
-            }
-        }
-    }
-    let mut items = vec![];
-    for command in commands {
-        let Some(project) = projects.get(&command.repository) else {
-            continue;
-        };
-        if db::claim_github_proposal(conn, &command.repository, command.name)? {
-            items.push(db::add_proposed_queue_item(conn, project, &proposal(command))?);
-        }
-    }
-    Ok(items)
 }

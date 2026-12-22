@@ -1,6 +1,7 @@
 use super::workflow_times::{step_times, Job, JobStep, StepTime};
 use super::*;
 use crate::folder_sizes::FolderSize;
+use crate::git;
 
 fn run(command: &str, seconds: f64, processor_seconds: Option<f64>, written_bytes: Option<u64>) -> RecordedRun {
     RecordedRun { repository: "o/app".into(), command: command.into(), seconds, processor_seconds, written_bytes }
@@ -8,7 +9,7 @@ fn run(command: &str, seconds: f64, processor_seconds: Option<f64>, written_byte
 
 fn found(runs: Vec<RecordedRun>, folders: Vec<FolderSize>, steps: &[(&'static str, StepTime)]) -> Vec<CommandToMove> {
     let on_github = RepositoryOnGithub { runner_cores: 4, step_times: steps.iter().copied().collect() };
-    commands_to_move(&CommandRecords { runs, folders }, &|_| Some(on_github.clone()))
+    commands_to_move(&CommandRecords { runs, folders }, &|_| Some(on_github.clone())).commands
 }
 
 fn step(seconds: f64, wait_and_setup: f64) -> StepTime {
@@ -26,7 +27,7 @@ fn a_command_is_known_by_its_one_heavy_part() {
         "echo 'cargo test'",
         "cargo test; cargo clippy",
         "sleep 60; npm test",
-        "harness-command check",
+        "harness-command check", "npm test; harness-command check --rust",
         "cat > a <<E\nnpm test\nE",
     ] {
         assert_eq!(kind(none), None, "{none}");
@@ -67,9 +68,13 @@ fn a_build_folder_counts_for_its_repositorys_cargo_commands() {
 }
 
 #[test]
-fn a_repository_github_does_not_show_is_left_out() {
+fn a_repository_github_does_not_show_is_named_not_judged() {
     let records = CommandRecords { runs: vec![run("cargo test", 900.0, Some(900.0), None)], folders: vec![] };
-    assert!(commands_to_move(&records, &|_| None).is_empty());
+    let evaluation = commands_to_move(&records, &|_| None);
+    assert_eq!(
+        report(&evaluation, 1, 1),
+        "No command of the last day should move to GitHub (1 recorded).\n\nNot judged, as `gh` could not read the repository on GitHub: o/app"
+    );
 }
 
 #[test]
@@ -89,7 +94,7 @@ fn step_times_are_the_median_of_the_linux_jobs() {
 }
 
 #[test]
-fn each_command_is_proposed_once_in_a_project_with_its_repository() {
+fn a_repositorys_commands_are_proposed_once_in_one_item() {
     let conn = db::open(":memory:").unwrap();
     let checkout = std::env::temp_dir().join(format!("harness-propose-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&checkout);
@@ -97,26 +102,28 @@ fn each_command_is_proposed_once_in_a_project_with_its_repository() {
     for args in [&["init", "-q"][..], &["remote", "add", "origin", "https://github.com/o/app.git"]] {
         git::run("git", &checkout, args).unwrap();
     }
-    let commands = found(vec![run("cargo test", 100.0, Some(360.0), None)], vec![], &[]);
+    let commands = found(vec![run("cargo test", 100.0, Some(360.0), None), run("go test", 90.0, Some(400.0), None)], vec![], &[]);
     assert!(propose(&conn, &commands).unwrap().is_empty());
     let project = db::create_project(&conn, "App").unwrap();
     db::add_project_context(&conn, &project.id, &checkout.to_string_lossy()).unwrap();
     let items = propose(&conn, &commands).unwrap();
     assert!(propose(&conn, &commands).unwrap().is_empty());
+    assert_eq!(items.len(), 1);
     let item = db::queue_item(&conn, items[0]).unwrap();
-    assert_eq!((item.state.as_str(), item.text.lines().next()), ("proposed", Some("Run o/app's cargo test on GitHub instead of this Mac")));
+    assert_eq!((item.state.as_str(), item.text.lines().next()), ("proposed", Some("Run o/app's go test, cargo test on GitHub instead of this Mac")));
     std::fs::remove_dir_all(&checkout).unwrap();
 }
 
 #[test]
 fn the_report_gives_each_commands_figures() {
-    assert_eq!(report(&[], 3, 1), "No command of the last day should move to GitHub (3 recorded).");
-    let commands = found(vec![run("cargo  test\n-q", 150.0, None, None)], vec![], &[("cargo test", step(60.0, 40.0))]);
+    assert_eq!(report(&Evaluation::default(), 3, 1), "No command of the last day should move to GitHub (3 recorded).");
+    let runs = vec![run("cargo  test\n-q", 150.0, None, None), run("cargo test", 8.0, None, None), run("cargo test", 7.0, None, None)];
+    let commands = found(runs, vec![], &[("cargo test", step(60.0, 40.0))]);
     assert_eq!(
-        report(&commands, 1, 7),
-        "Commands of the last 7 days to move to GitHub (1 recorded):\n\no/app: cargo test\n\
+        report(&Evaluation { commands, ..Default::default() }, 3, 7),
+        "Commands of the last 7 days to move to GitHub (3 recorded):\n\no/app: cargo test\n\
          - Why: would finish 50 seconds sooner on GitHub\n\
-         - Longest of 1 run: 150 seconds here, about 100 on GitHub with 1 runner, from its workflow runs\n\
+         - Longest of 3 runs (median 8 seconds): 150 seconds here, about 100 on GitHub with 1 runner, from its workflow runs\n\
          - That run: `cargo test -q`"
     );
 }

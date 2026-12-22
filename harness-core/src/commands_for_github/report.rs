@@ -1,36 +1,29 @@
-//! The words the found commands are shown in: the report on the command line and the proposed queue item.
+//! The words the found commands are shown in.
 
-use super::{CommandToMove, GithubTime};
+use super::{CommandToMove, Evaluation, GithubTime};
 
 /// How much of a command's text is shown, in characters.
 const LONGEST_SHOWN: usize = 200;
 
-/// The report on `commands`, found among `recorded` commands of the last `days` days.
-pub fn report(commands: &[CommandToMove], recorded: usize, days: u32) -> String {
+/// The report on `evaluation`, made among `recorded` commands of the last `days` days.
+pub fn report(evaluation: &Evaluation, recorded: usize, days: u32) -> String {
     let period = if days == 1 { "last day".to_string() } else { format!("last {days} days") };
-    if commands.is_empty() {
-        return format!("No command of the {period} should move to GitHub ({recorded} recorded).");
+    let mut text = if evaluation.commands.is_empty() {
+        format!("No command of the {period} should move to GitHub ({recorded} recorded).")
+    } else {
+        let entries: String = evaluation.commands.iter().map(|c| format!("\n\n{}: {}\n{}", c.repository, c.name, figures(c))).collect();
+        format!("Commands of the {period} to move to GitHub ({recorded} recorded):{entries}")
+    };
+    if !evaluation.not_on_github.is_empty() {
+        let repositories = evaluation.not_on_github.join(", ");
+        text += &format!("\n\nNot judged, as `gh` could not read the repository on GitHub: {repositories}");
     }
-    let entries: String = commands.iter().map(|c| format!("\n\n{}: {}\n{}", c.repository, c.name, figures(c))).collect();
-    format!("Commands of the {period} to move to GitHub ({recorded} recorded):{entries}")
+    text
 }
 
-/// The queue item that proposes moving `command`.
-pub fn proposal(command: &CommandToMove) -> String {
-    format!(
-        "Run {}'s {} on GitHub instead of this Mac\n\n\
-         Harness recorded what agents' commands cost and found this one:\n{}\n\n\
-         Let `harness-command run-on-github` accept it. First check that it needs no Mac, no secret, no local server and \
-         no file outside the repository, and that it changes no file an agent needs back. Then run it on GitHub on a commit \
-         already tested here: the results must match. Report the measured time beside the figures above.",
-        command.repository,
-        command.name,
-        figures(command)
-    )
-}
-
-fn figures(command: &CommandToMove) -> String {
-    let runs = if command.runs == 1 { "1 run".to_string() } else { format!("{} runs", command.runs) };
+/// Why `command` should move and what its runs took.
+pub(super) fn figures(command: &CommandToMove) -> String {
+    let runs = if command.runs == 1 { "1 run".to_string() } else { format!("{} runs (median {:.0} seconds)", command.runs, command.median_seconds) };
     format!(
         "- Why: {}\n- Longest of {runs}: {:.0} seconds here, {}\n- That run: `{}`",
         command.reasons.join("; "),

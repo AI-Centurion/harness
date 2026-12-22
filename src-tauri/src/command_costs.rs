@@ -57,6 +57,6 @@ fn run_nightly(db: &Db, home: &Path) -> Result<(), String> {
     let sizes = build_folder_sizes(home, &checkouts);
     with_db(db, |c| db::add_folder_sizes(c, &sizes))?;
     let records = with_db(db, |c| db::command_records(c, 1))?;
-    let commands = commands_to_move(&records, &repository_on_github);
-    with_db(db, |c| propose(c, &commands)).map(|_| ())
+    let evaluation = commands_to_move(&records, &repository_on_github);
+    with_db(db, |c| propose(c, &evaluation.commands)).map(|_| ())
 }

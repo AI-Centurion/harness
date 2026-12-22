@@ -33,17 +33,18 @@ const KINDS: &[CommandKind] = &[
 
 /// Words before a command that do not change what it runs.
 const WRAPPERS: &[&str] = &["time", "npx", "nice", "env", "exec", "nohup"];
-/// Commands that wait for something else, so that the time says nothing about the work.
-const WAITS: &[&str] = &["sleep", "gh", "until", "while"];
+/// Commands that take time of their own beside the heavy one: they wait for something, or are `harness-command check`,
+/// whose steps are recorded one by one.
+const OTHER_SLOW_COMMANDS: &[&str] = &["sleep", "gh", "until", "while", "harness-command check", "harness-command worktree"];
 
 /// The kind of the one heavy command in shell text `text`; None when there is none, when there are several kinds, as
-/// the cost could be any one's, or when it also waits for something.
+/// the cost could be any one's, or when one of `OTHER_SLOW_COMMANDS` is with it.
 pub fn command_kind(text: &str) -> Option<&'static CommandKind> {
     let text = without_here_documents(text);
     let mut found = None;
     for command in chained_commands(&text) {
         let command = without_wrappers(command);
-        if WAITS.contains(&command.split(' ').next().unwrap_or_default()) {
+        if OTHER_SLOW_COMMANDS.iter().any(|slow| starts_with_words(&command, slow)) {
             return None;
         }
         let Some(kind) = KINDS.iter().find(|k| k.starts.iter().any(|s| starts_with_words(&command, s))) else {
