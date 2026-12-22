@@ -34,7 +34,8 @@ fn start_group(home: &Path, script: &str) -> u32 {
     spawn(script, home, File::create(home.join("log")).unwrap()).unwrap()
 }
 
-/// Starts a shell that puts a `sleep` in the background and then runs `rest`; gives the ids of the shell and the `sleep`.
+/// Starts a shell in `home` that puts a `sleep` in the background and then runs `rest`; gives the ids of the shell and
+/// the `sleep`.
 fn start_with_child(home: &Path, rest: &str) -> (u32, u32) {
     let id_file = home.join("child");
     let shell = start_group(home, &format!("sleep 30 & echo $! > child.new; mv child.new child; {rest}"));
@@ -84,7 +85,7 @@ fn a_group_ends_through_its_child_only_once_its_leader_has_ended() {
         let home = scratch(&format!("listed-leader-{rest}"));
         let root = servers_root(&home);
         let (shell, child) = start_with_child(&home, rest);
-        if ends {
+        if rest == "exit" {
             wait_to_end(shell);
         }
 
