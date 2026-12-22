@@ -7,7 +7,8 @@ use std::path::Path;
 
 use liblzma::write::XzEncoder;
 
-/// xz's strongest preset. It is slow and takes about 700 MB of memory, which a job that runs at 3 am can spend.
+/// xz's strongest preset: slower and heavier on memory (up to about 700 MB) than the default, which a job that runs
+/// at 3 am can spend.
 const PRESET: u32 = 9;
 
 /// Writes `from`, compressed as an .xz file, to `to`.
