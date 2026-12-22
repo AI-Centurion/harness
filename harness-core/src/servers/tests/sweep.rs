@@ -34,3 +34,27 @@ fn without_a_servers_folder_there_is_nothing_to_sweep() {
     crate::servers::sweep::sweep(&home, &[], Duration::ZERO).unwrap();
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+#[test]
+fn every_folder_that_cannot_be_deleted_is_reported_on_its_own_line() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = scratch("sweep-locked");
+    let root = servers_root(&home);
+    let locked = ["p/a", "p/b"].map(|f| root.join(f).join("tree"));
+    let set_mode = |mode| locked.iter().for_each(|f| std::fs::set_permissions(f, std::fs::Permissions::from_mode(mode)).unwrap());
+    for f in &locked {
+        std::fs::create_dir_all(f.join("inside")).unwrap();
+    }
+    set_mode(0o500);
+
+    let errors = crate::servers::sweep::sweep(&home, &[], Duration::ZERO).unwrap_err();
+    set_mode(0o700);
+
+    let mut lines: Vec<&str> = errors.lines().collect();
+    lines.sort_unstable();
+    assert_eq!(lines.len(), 2, "{errors}");
+    for (line, folder) in lines.iter().zip(["p/a", "p/b"]) {
+        assert!(line.starts_with(&format!("Could not delete {}: ", root.join(folder).display())), "{line}");
+    }
+    std::fs::remove_dir_all(&home).unwrap();
+}
