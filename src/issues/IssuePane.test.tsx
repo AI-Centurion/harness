@@ -112,3 +112,23 @@ test("a failed close stays in the dialog with its error, and a failed load says 
   pane();
   expect(await screen.findByText("not found")).toBeTruthy();
 });
+
+test("the saved copy shows until GitHub answers, and stays with the reason when GitHub fails", async () => {
+  let fail: (e: string) => void = () => {};
+  backend({ saved_issue: () => ({ ...issue, title: "Saved title" }), issue_detail: () => new Promise((_, reject) => (fail = reject)) });
+  pane();
+  expect(await screen.findByRole("heading", { name: "#7 Saved title" })).toBeTruthy();
+  await act(async () => fail("GitHub did not answer."));
+  expect(screen.getByText("Showing the saved copy: GitHub did not answer.")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "#7 Saved title" })).toBeTruthy();
+});
+
+test("a ticket's issue is read by the ticket's id, with no Triage or Won't fix", async () => {
+  backend({ ticket_issue: () => issue });
+  render(<IssuePane project="p" ticket={12} onChat={async () => true} />);
+  expect(await screen.findByRole("heading", { name: "#7 Crash on start" })).toBeTruthy();
+  expect(calls("saved_ticket_issue")).toEqual([{ id: 12 }]);
+  expect(calls("ticket_issue")).toEqual([{ id: 12 }]);
+  expect(screen.queryByRole("button", { name: "Triage" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Won't fix" })).toBeNull();
+});

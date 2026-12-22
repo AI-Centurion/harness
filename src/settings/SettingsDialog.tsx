@@ -14,6 +14,7 @@ import { ThemeSetting } from "./ThemeSetting";
 import { SettingsPanel, type SettingsTab, SettingsTabs } from "./SettingsTabs";
 import { Personas } from "./Personas";
 import { SlackSettings } from "./SlackSettings";
+import { JiraSettings } from "./JiraSettings";
 import { BackupSetting } from "./BackupSetting";
 import { RemoteConnection } from "./RemoteConnection";
 import { HelpTip } from "../HelpTip";
@@ -152,6 +153,9 @@ export function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSa
       </SettingsPanel>
       <SettingsPanel name="Slack" tab={tab} id={tabsId}>
         <SlackSettings />
+      </SettingsPanel>
+      <SettingsPanel name="Jira" tab={tab} id={tabsId}>
+        <JiraSettings />
       </SettingsPanel>
       <SettingsPanel name="Backups" tab={tab} id={tabsId}>
         <BackupSetting />

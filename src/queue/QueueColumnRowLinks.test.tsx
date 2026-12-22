@@ -166,3 +166,17 @@ test("a pull request elsewhere opens in the browser, and one with neither does n
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "open_url")).toHaveLength(1);
   expect(p.onPr).not.toHaveBeenCalled();
 });
+
+test("GitHub and Jira show under Ticket only on a ticket linked to an issue, and each opens its issue", () => {
+  const github = item({ id: 30, state: "queued", issue_url: "https://github.com/me/h/issues/1" });
+  const jira = item({ id: 31, state: "queued", jira_url: "https://acme.atlassian.net/browse/WEB-1" });
+  const { p } = show({ items: [github, jira] });
+  const labels = (row: HTMLElement) => [...row.querySelectorAll("button.queue-brief")].map((b) => b.textContent);
+  expect(labels(li(30))).toEqual(["Ticket", "GitHub", "Agent", "PR"]);
+  expect(labels(li(31))).toEqual(["Ticket", "Jira", "Agent", "PR"]);
+  fireEvent.click(btn("GitHub", li(30)));
+  expect(p.onIssue).toHaveBeenLastCalledWith(github, "github");
+  fireEvent.click(btn("Jira", li(31)));
+  expect(p.onIssue).toHaveBeenLastCalledWith(jira, "jira");
+  expect(p.onOpen).not.toHaveBeenCalled();
+});

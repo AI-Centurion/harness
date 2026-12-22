@@ -3,6 +3,8 @@
 import type { Account, Project, PullRequest, QueueItem, Repo, Session } from "../util";
 import type { Entry } from "../log";
 import { SLACK_CLAUDE_LOG } from "./slack";
+import { OVERFLOW_ISSUE } from "./issues";
+import { DARK_MODE_ISSUE } from "./jira";
 import { SYSTEM, SYSTEM_ITEMS, SYSTEM_LOGS } from "./system";
 import { ACCOUNTS, compactedLog, compactingLog, makeItem, makePr, makeProject, makeServer, makeSession } from "./fixtures";
 import { CHATS, DEVICES, GUEST_ME, guestProjects, OWNER_ME, PEOPLE, type Shared, makeShared } from "./shared";
@@ -77,12 +79,13 @@ const item = (over: Partial<QueueItem>) =>
 const working = { agent_kind: "terminal", agent_working: true, worker_pane: "%3", worktree: "/Users/me/harness-harness/worktrees/wt-1" };
 
 const items: QueueItem[] = [
-  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working, worker_session_id: "sid-dark-mode-toggle" }),
+  item({ state: "working", name: "dark-mode-toggle", description: "Add a dark mode switch to Settings", jira_url: DARK_MODE_ISSUE, branch: "dark-mode-toggle", step: "Running npm test", agent_number: 1, agent_name: "plucky-otter", ...working, worker_session_id: "sid-dark-mode-toggle" }),
   item({
     state: "checks",
     name: "fix-sidebar-overflow",
     description: "Stop long project names from pushing the sidebar wider",
     category: "bug",
+    issue_url: OVERFLOW_ISSUE.url,
     branch: "fix-sidebar-overflow",
     pr_number: 42,
     pr_url: "https://github.com/me/harness/pull/42",

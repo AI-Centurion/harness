@@ -30,12 +30,16 @@ pub(super) const SECRETS: &[Secret] = &[
     Secret::Setting("claude_accounts"),
     Secret::Setting("claude_account_kinds"),
     Secret::Setting("claude_accounts_paused"),
+    // The Jira site and the email signed in to it (commands/jira.rs); the API token is in the Keychain.
+    Secret::Setting("jira_account"),
 ];
 
-/// The tables no copy keeps: each caches what GitHub holds, and the app fetches it again when it is missing.
+/// The tables no copy keeps: each caches what GitHub or Jira holds, and the app fetches it again when it is missing.
 pub(super) const CACHES: &[&str] = &[
     // Each pull request's page as last fetched, with its diff: most of the database's size.
     "pr_views",
+    // Each GitHub and Jira issue as last fetched, with its comments.
+    "issue_views",
 ];
 
 /// Words that make a setting's key, a table's or a column's name look like it holds a secret, taken by `_`-separated
