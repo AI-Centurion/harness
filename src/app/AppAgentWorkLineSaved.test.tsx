@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { project, serve, called } from "./App.helpers";
+import { project, serve } from "./App.helpers";
 
 // The collapsed-groups list loads when its module is imported, so each test imports the app anew.
 beforeEach(() => vi.resetModules());
@@ -32,14 +32,5 @@ describe("hiding the projects below the agent work line", () => {
     expect(beta()).toBeNull();
     fireEvent.click(line());
     await waitFor(() => expect(beta()).not.toBeNull());
-  });
-
-  test("still works, unsaved, when the list cannot be loaded, as for a guest", async () => {
-    await start({});
-    fireEvent.click(line());
-    await waitFor(() => expect(beta()).toBeNull());
-    fireEvent.click(line());
-    await waitFor(() => expect(beta()).not.toBeNull());
-    expect(called("save_collapsed_groups")).toBe(false);
   });
 });

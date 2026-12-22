@@ -37,16 +37,14 @@ const collapsedReady = invoke<string[] | null>("get_collapsed_groups").then(
   },
 );
 // Waits for the database's list, so a click before it answers cannot save a list missing the saved entries.
-// When the list did not load (a guest is refused it), only the agent work line still toggles, without saving.
 export async function toggleCollapsed(name: string) {
-  const loaded = await collapsedReady;
-  if (!loaded && name !== AGENT_WORK_LINE_ENTRY) return;
+  if (!(await collapsedReady)) return;
   const change = () => setCollapsed(collapsed.includes(name) ? collapsed.filter((n) => n !== name) : [...collapsed, name]);
   // Working tree rows move between their group and their agents, and agent rows between theirs and their pull
   // requests; the shared view-transition-name animates the move.
   if ((name.endsWith("/Working trees") || name.endsWith("/Agents")) && document.startViewTransition) document.startViewTransition(() => flushSync(change));
   else change();
-  if (loaded) saveCollapsed();
+  saveCollapsed();
 }
 // A new project shows its Pull requests, Agents and Project context; its other groups start collapsed.
 const NEW_PROJECT_SHUT = ["Important files", "Artifacts", "Branches", "Working trees"];
