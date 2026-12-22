@@ -53,10 +53,7 @@ pub fn worker_checkout<'a>(item: &QueueItem, branch: &'a str) -> crate::git::Che
 /// queue worker idle longest goes to `item` (`take_idle_tree`); a conversation's tree never does.
 #[allow(clippy::too_many_arguments)]
 pub fn take_slot_for(home: &Path, folder: &str, item: &QueueItem, checkout: crate::git::Checkout, size: usize, conversation: bool, grow: bool, hooks: &SlotHooks) -> Result<crate::git::Take, String> {
-    let held = |p: &Path| match (hooks.items)() {
-        Ok(items) => holder(&items, item.id, p),
-        Err(e) => Some(format!("a queue Harness could not read ({e})")),
-    };
+    let held = |p: &Path| hooks.holder(item.id, p);
     let mut free = if conversation || grow { crate::git::free_space(home) } else { None };
     if free.is_some_and(|f| f < crate::git::LOW_DISK) {
         free = clean_pools(home, &held).1;
@@ -79,6 +76,22 @@ pub struct SlotHooks<'a> {
     pub items: &'a dyn Fn() -> Result<Vec<QueueItem>, String>,
     pub hold: &'a dyn Fn(&str) -> Result<(), String>,
     pub took: &'a dyn Fn(i64, &str) -> Result<(), String>,
+}
+
+impl SlotHooks<'_> {
+    /// Which item other than `id` holds the working tree `path` (`holder`); a queue that cannot be read holds it too.
+    fn holder(&self, id: i64, path: &Path) -> Option<String> {
+        match (self.items)() {
+            Ok(items) => holder(&items, id, path),
+            Err(e) => Some(format!("a queue Harness could not read ({e})")),
+        }
+    }
+}
+
+/// Checks `branch` out in the slot `tree` that item `id` already holds, for the repository at `folder` (git.rs
+/// `reuse_slot`). None when that slot cannot be reused.
+pub fn reuse_slot_for(home: &Path, folder: &str, id: i64, tree: &str, branch: &str, hooks: &SlotHooks) -> Result<Option<crate::git::Take>, String> {
+    crate::git::reuse_slot(Path::new(folder), &crate::git::pool(home), Path::new(tree), branch, &|p| hooks.holder(id, p), &|p| (hooks.hold)(&p.to_string_lossy()))
 }
 
 /// Takes the tree of the queue worker of pool `root` (keeping `size` slots) idle longest (`idle_longest`) for item `id`:

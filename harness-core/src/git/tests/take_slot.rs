@@ -238,3 +238,76 @@ fn take_slot_checks_out_a_pull_request_branch_detached() {
     assert_eq!(git(&slot, &["branch", "--show-current"]), "");
     assert!(!branch_exists(&dir, "pr"));
 }
+
+/// `reuse_slot` of `slot` for `branch`, where `held` names other holders: what it gave, and whether it called `hold`.
+fn reuse(dir: &Path, root: &Path, slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>) -> (Option<Take>, bool) {
+    let recorded = std::cell::Cell::new(false);
+    let hold = |p: &Path| {
+        assert_eq!(p, slot);
+        recorded.set(true);
+        Ok(())
+    };
+    let got = reuse_slot(dir, root, slot, branch, held, &hold).unwrap();
+    (got, recorded.get())
+}
+
+#[test]
+fn a_held_clean_slot_is_reused_for_a_new_branch_from_the_default_branch_while_a_program_runs_there() {
+    let (dir, root) = slot_setup("reuse-clean");
+    let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
+    commit(&slot, "one.txt", "x\n");
+    let mut program = Command::new("sleep").arg("60").current_dir(&slot).spawn().unwrap();
+    let got = reuse(&dir, &root, &slot, "two", NONE_HELD);
+    program.kill().unwrap();
+    program.wait().unwrap();
+    assert_eq!(got, (Some(Take::Got(slot.clone())), true));
+    assert_eq!(git(&slot, &["branch", "--show-current"]), "two");
+    assert_eq!(git(&slot, &["rev-parse", "HEAD"]), git(&dir, &["rev-parse", "origin/main"]));
+    assert!(branch_exists(&dir, "one"));
+}
+
+#[test]
+fn a_held_slot_already_on_the_branch_is_given_back_with_its_uncommitted_files() {
+    let (dir, root) = slot_setup("reuse-same-branch");
+    let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
+    std::fs::write(slot.join("loose.txt"), "x").unwrap();
+    assert_eq!(reuse(&dir, &root, &slot, "one", NONE_HELD), (Some(Take::Got(slot.clone())), true));
+    assert!(slot.join("loose.txt").exists());
+}
+
+#[test]
+fn a_held_slot_with_uncommitted_files_is_left_as_it_was() {
+    let (dir, root) = slot_setup("reuse-dirty");
+    let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
+    std::fs::write(slot.join("a.txt"), "changed\n").unwrap();
+    std::fs::write(slot.join("loose.txt"), "x").unwrap();
+    let before = git(&slot, &["status", "--porcelain"]);
+    assert_eq!(reuse(&dir, &root, &slot, "two", NONE_HELD), (None, false));
+    assert_eq!(git(&slot, &["status", "--porcelain"]), before);
+    assert_eq!(git(&slot, &["branch", "--show-current"]), "one");
+    assert_eq!(git(&dir, &["stash", "list"]), "");
+    assert!(!branch_exists(&dir, "two"));
+}
+
+#[test]
+fn a_held_slot_with_commits_on_no_branch_is_left_as_it_was() {
+    let (dir, root) = slot_setup("reuse-lost-commits");
+    let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
+    git(&slot, &["checkout", "-q", "--detach"]);
+    let tip = commit(&slot, "lost.txt", "x\n");
+    assert_eq!(reuse(&dir, &root, &slot, "two", NONE_HELD), (None, false));
+    assert_eq!(git(&slot, &["rev-parse", "HEAD"]), tip);
+    assert!(!branch_exists(&dir, "two"));
+}
+
+#[test]
+fn only_a_slot_of_this_pool_and_repository_that_no_other_item_holds_is_reused() {
+    let (dir, root) = slot_setup("reuse-refused");
+    let slot = take(&dir, &root, Checkout::Branch("one"), NONE_HELD);
+    let (other, _) = sweep_repo_setup("reuse-refused-other");
+    assert_eq!(reuse(&dir, &root, &slot, "two", &|_| Some("T6 calm-lynx".into())), (None, false));
+    assert_eq!(reuse(&other, &root, &slot, "two", NONE_HELD), (None, false));
+    assert_eq!(reuse(&dir, &root.join("elsewhere"), &slot, "two", NONE_HELD), (None, false));
+    assert_eq!(reuse(&dir, &root, &root.join("wt-9"), "two", NONE_HELD), (None, false));
+    assert_eq!(git(&slot, &["branch", "--show-current"]), "one");
+}

@@ -27,6 +27,9 @@ pub enum Take {
 /// How the reason a take waits for disk space starts (`too_full`).
 pub const DISK_TOO_FULL: &str = "the disk is too full";
 
+/// Why nothing can be checked out for a repository whose default branch git does not know.
+const NO_DEFAULT_BRANCH: &str = "The repository has no `origin/HEAD`, so its default branch is unknown.";
+
 /// Why a take waits for disk space, with `free` bytes left.
 pub(super) fn too_full(free: Option<u64>) -> String {
     format!("{DISK_TOO_FULL}: {:.1} GB free, {} GB needed", free.unwrap_or(0) as f64 / 1e9, LOW_DISK / 1_000_000_000)
@@ -46,7 +49,7 @@ pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: 
     }
     let _pool = lock_pool(root)?;
     let (slots, holders) = pool_holders(root, held)?;
-    let default = default_branch(cwd).ok_or("The repository has no `origin/HEAD`, so its default branch is unknown.")?;
+    let default = default_branch(cwd).ok_or(NO_DEFAULT_BRANCH)?;
     let Some(slot) = choose_slot(cwd, root, &slots, &holders, checkout, &default, Need { grow: need.grow && room, ..need })? else {
         return Ok(Take::Wait(explain_wait(need, &holders)));
     };
@@ -55,6 +58,29 @@ pub fn take_slot(cwd: &Path, root: &Path, checkout: Checkout, need: Need, held: 
         caches::link_cargo_target(root, slot);
     }
     Ok(take)
+}
+
+/// Checks `branch` out in `slot`, which the caller already holds, when `slot` is a slot of pool `root` for the
+/// repository at `cwd` and `held` names no other holder; a new branch starts from GitHub's default branch. A slot that
+/// has `branch` checked out stays as it is, and one with uncommitted files or commits on no branch is not reused. A
+/// program running there, such as the caller's own shell, does not matter, so the slot keeps its name. Calls `hold` with
+/// the slot while the pool is locked, as `take_slot` does. None when the slot cannot be reused: `take_slot` is next.
+pub fn reuse_slot(cwd: &Path, root: &Path, slot: &Path, branch: &str, held: &dyn Fn(&Path) -> Option<String>, hold: &dyn Fn(&Path) -> Result<(), String>) -> Result<Option<Take>, String> {
+    let _pool = lock_pool(root)?;
+    let in_pool = slot.is_dir() && is_slot(slot) && slot.parent().is_some_and(|p| real(p) == real(root));
+    if !in_pool || !holds_repository(slot, cwd) || held(slot).is_some() {
+        return Ok(None);
+    }
+    if current_branch(slot).as_deref() == Some(branch) {
+        hold(slot)?;
+        return Ok(Some(Take::Got(slot.to_path_buf())));
+    }
+    if unsaved_work(slot).is_some() {
+        return Ok(None);
+    }
+    let default = default_branch(cwd).ok_or(NO_DEFAULT_BRANCH)?;
+    fetch_default(cwd, &default);
+    check_out_and_hold(slot.to_path_buf(), Checkout::Branch(branch), &format!("origin/{default}"), held, hold).map(Some)
 }
 
 /// Why a take that found no slot waits: the disk is too full for a growing take (`need.grow`), else who or what holds
@@ -146,13 +172,21 @@ pub(super) fn choose_slot(cwd: &Path, root: &Path, slots: &[PathBuf], holders: &
 
 /// The slot of `free` whose repository is the one at `cwd`, the one with `checkout`'s branch checked out first.
 pub(super) fn own_free_slot<'a>(cwd: &Path, free: &[&'a PathBuf], checkout: Checkout) -> Option<&'a PathBuf> {
-    let repo = real(cwd);
     let wanted = match checkout {
         Checkout::Branch(b) => Some(b),
         Checkout::Detached(_) => None,
     };
-    let current = |s: &Path| run("git", s, &["branch", "--show-current"]).ok().map(|b| b.trim().to_string());
-    free.iter().copied().filter(|s| main_checkout(s).is_some_and(|m| real(Path::new(&m)) == repo)).min_by_key(|s| current(s).as_deref() != wanted)
+    free.iter().copied().filter(|s| holds_repository(s, cwd)).min_by_key(|s| current_branch(s).as_deref() != wanted)
+}
+
+/// Whether `slot` is a working tree of the repository whose main checkout is `cwd`.
+fn holds_repository(slot: &Path, cwd: &Path) -> bool {
+    main_checkout(slot).is_some_and(|m| real(Path::new(&m)) == real(cwd))
+}
+
+/// The branch checked out in `slot`: empty when HEAD is detached, None when git cannot tell.
+fn current_branch(slot: &Path) -> Option<String> {
+    run("git", slot, &["branch", "--show-current"]).ok().map(|b| b.trim().to_string())
 }
 
 /// Removes the free slot `slot` from the repository it holds and adds it again to the one at `cwd`, as `path` (its name
