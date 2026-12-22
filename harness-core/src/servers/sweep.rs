@@ -1,9 +1,10 @@
-//! Deleting the server folders no server owns: left by a row deleted while its folder stayed, a start Harness did not
-//! finish, or anything else, so the servers folder does not grow without end.
+//! Ending the processes and deleting the server folders no server owns: left by a row deleted while they stayed, a
+//! start Harness did not finish, or anything else, so neither memory nor the servers folder fills up with them.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use super::leftover_processes::end_leftover_processes;
 use super::{joined, remove_folder, servers_root};
 use crate::db;
 
@@ -11,8 +12,8 @@ use crate::db;
 /// tree takes to copy before its row is written.
 const STARTING_GRACE: Duration = Duration::from_secs(30 * 60);
 
-/// Deletes each `<project>/<name>` folder under `servers_root` that none of `servers` owns and that has not changed for
-/// `STARTING_GRACE`, then each project folder left empty. Files are left alone. Every failure is reported together,
+/// Ends the processes still running from a `<project>/<name>` folder under `servers_root` that none of `servers` owns
+/// and that is gone or has not changed for `STARTING_GRACE`, deletes those folders, then each project folder left empty. Files are left alone. Every failure is reported together,
 /// one per line.
 pub fn sweep_folders(home: &Path, servers: &[db::Server]) -> Result<(), String> {
     sweep(home, servers, STARTING_GRACE)
@@ -21,9 +22,11 @@ pub fn sweep_folders(home: &Path, servers: &[db::Server]) -> Result<(), String> 
 /// `sweep_folders`, leaving alone the folders changed in the last `grace`.
 pub(super) fn sweep(home: &Path, servers: &[db::Server], grace: Duration) -> Result<(), String> {
     let owned = |folder: &Path| servers.iter().any(|s| Path::new(&s.folder) == folder);
+    let abandoned = |folder: &Path| !owned(folder) && (!folder.exists() || unchanged_for(folder, grace));
+    end_leftover_processes(&servers_root(home), abandoned);
     let mut errors = Vec::new();
     for project in subfolders(&servers_root(home)) {
-        for folder in subfolders(&project).into_iter().filter(|f| !owned(f) && unchanged_for(f, grace)) {
+        for folder in subfolders(&project).into_iter().filter(|f| abandoned(f)) {
             errors.extend(remove_folder(home, &folder).err());
         }
         // Only an empty folder goes; one a server is being started in now is not.
