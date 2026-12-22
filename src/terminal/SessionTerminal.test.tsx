@@ -259,14 +259,16 @@ test("several images say how far they are, and the first that fails stops the re
   expect(typed()).toEqual(["/tmp/a.png", " "]);
 });
 
-test("an image whose terminal has closed is typed nowhere", async () => {
-  let save!: (path: string) => void;
-  answers.save_attachment = () => new Promise<string>((resolve) => (save = resolve));
+test("images whose terminal has closed are all saved, but typed nowhere", async () => {
+  const saves: ((path: string) => void)[] = [];
+  answers.save_attachment = () => new Promise<string>((resolve) => saves.push(resolve));
   const t = await openTerminal();
-  fireEvent(t.host, pasteOf(png()));
-  await vi.waitFor(() => expect(save).toBeDefined());
+  fireEvent(t.host, pasteOf(png("a.png"), png("b.png")));
+  await vi.waitFor(() => expect(saves).toHaveLength(1));
   t.unmount();
-  save("/tmp/cat.png");
+  saves[0]("/tmp/a.png");
+  await vi.waitFor(() => expect(saves).toHaveLength(2));
+  saves[1]("/tmp/b.png");
   await settle();
   expect(typed()).toEqual([]);
 });
