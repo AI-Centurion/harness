@@ -84,6 +84,10 @@ pub const GUEST: &[(&str, Scope)] = &[
     ("pull_requests", Cwd),
     ("list_issues", Cwd),
     ("issue_detail", Cwd),
+    ("saved_issue", Cwd),
+    ("ticket_issue", Item("id")),
+    ("saved_ticket_issue", Item("id")),
+    ("issue_errors", Project("project")),
     ("saved_pull_request_diff", Cwd),
     ("swept_pull_requests", Cwd),
     // Name or list folders and files anywhere, or the owner's terminals, panes and own state.

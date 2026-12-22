@@ -18,6 +18,7 @@ pub mod folder_sizes;
 pub mod git;
 pub mod global_metrics;
 pub mod go_cache;
+pub mod jira;
 pub mod kache;
 pub mod names;
 pub mod pr;

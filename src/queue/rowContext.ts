@@ -17,6 +17,9 @@ export function fableReason(item: QueueItem, verdicts: Verdict[]) {
 
 type Verdict = ReturnType<typeof useVerdicts>[number];
 
+// Where the issue linked to an item lives.
+export type IssueTracker = "github" | "jira";
+
 // What every row of the queue needs from the column.
 export type RowContext = {
   items: QueueItem[];
@@ -32,4 +35,5 @@ export type RowContext = {
   onOpen: (id: number, brief?: boolean) => void;
   onDelete: (item: QueueItem) => void;
   onPr: (number: number, cwd: string) => void;
+  onIssue: (item: QueueItem, tracker: IssueTracker) => void;
 };

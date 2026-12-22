@@ -390,6 +390,7 @@ function ArchivedItemView({ item: i, group }: OpenArchived) {
           {i.group_usage_line && <> · {i.group_usage_line}</>}
         </p>
       )}
+      {i.issue_error && <p className="error">Its issue was not marked done: {i.issue_error}</p>}
       <h3>The worker's report</h3>
       {report(i)}
     </div>

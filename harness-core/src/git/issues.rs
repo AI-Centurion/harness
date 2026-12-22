@@ -46,7 +46,26 @@ pub(super) fn issues_disabled(err: &str) -> bool {
 
 /// Issue `number` of the repository at `cwd` (see `shape_issue`).
 pub fn issue_detail(cwd: &Path, number: u32) -> Result<Value, String> {
-    let out = gh_on_origin(cwd, &["issue", "view", &number.to_string(), "--json", "number,title,url,body,labels,comments"])?;
+    read_issue(cwd, &number.to_string())
+}
+
+/// The issue at `url` (see `shape_issue`).
+pub fn issue_at(url: &str) -> Result<Value, String> {
+    read_issue(&std::env::temp_dir(), url)
+}
+
+/// `issue` is a number in the repository at `cwd`, or a URL.
+fn read_issue(cwd: &Path, issue: &str) -> Result<Value, String> {
+    let out = gh_on_origin(
+        cwd,
+        &[
+            "issue",
+            "view",
+            issue,
+            "--json",
+            "number,title,url,body,labels,comments",
+        ],
+    )?;
     let raw: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     Ok(shape_issue(&raw))
 }
