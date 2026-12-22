@@ -30,8 +30,8 @@ pub struct Peer {
 }
 
 /// Who runs a command with Read or Guest access: remote.rs `call` sets it in the command's arguments as `caller`. A
-/// command that takes `caller: Option<Caller>` gets None from the owner (the Mac's window, a paired phone, the
-/// assistant).
+/// command that takes `caller: Option<Caller>` gets None from the owner (the Mac's window, a paired phone, a
+/// conversation's Harness tools).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caller {
     /// The caller's public key.
@@ -167,7 +167,6 @@ pub const LABELS: &[(&str, Label)] = &[
     // Reads.
     ("agent_account_kind", Read),
     ("app_version", Read),
-    ("assistant_state", Read),
     ("branch_changes", Read),
     ("branch_file_diff", Read),
     ("browse_files", Read),
@@ -368,7 +367,6 @@ pub const LABELS: &[(&str, Label)] = &[
     ("set_work_view", Write),
     // Brings a pane to the front of its tmux window: it changes what the owner's terminal shows.
     ("show_pane", Write),
-    ("start_assistant", Write),
     ("start_conversation", Write),
     ("start_queue_item", Write),
     ("start_queue_item_now", Write),

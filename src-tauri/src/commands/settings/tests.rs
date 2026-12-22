@@ -43,7 +43,6 @@ fn temp_dir(label: &str) -> PathBuf {
 #[derive(Clone)]
 struct Form {
     rules: String,
-    model: String,
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
@@ -55,8 +54,6 @@ struct Form {
     sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    permission_mode: String,
-    agent_mode: String,
     personas: Vec<personas::Persona>,
     newer_pending: Vec<String>,
     plugin_allowed: BTreeMap<String, Vec<String>>,
@@ -66,7 +63,6 @@ impl Form {
     fn new() -> Form {
         Form {
             rules: "Keep it short.".into(),
-            model: "sonnet".into(),
             folders_location: "~/code".into(),
             notify_mac: false,
             auto_update: true,
@@ -78,8 +74,6 @@ impl Form {
             sharing: true,
             agents_at_once: 3,
             working_trees_total: 10,
-            permission_mode: "auto".into(),
-            agent_mode: "terminal".into(),
             personas: personas::defaults(),
             newer_pending: vec![],
             plugin_allowed: BTreeMap::from([("writer".to_string(), vec!["p@market".to_string()]), ("empty".to_string(), vec![])]),
@@ -92,7 +86,6 @@ impl Form {
             home,
             db,
             self.rules,
-            self.model,
             self.folders_location,
             self.notify_mac,
             self.auto_update,
@@ -104,8 +97,6 @@ impl Form {
             self.sharing,
             self.agents_at_once,
             self.working_trees_total,
-            self.permission_mode,
-            self.agent_mode,
             self.personas,
             self.newer_pending,
             self.plugin_allowed,

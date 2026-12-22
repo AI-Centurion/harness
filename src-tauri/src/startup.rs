@@ -121,10 +121,18 @@ fn open_database(app: &App, dir: &Path) -> Result<(Connection, Option<RulesTalk>
     Ok((conn, talk_in.zip(rules_talk).map(|(project, text)| RulesTalk { project, text })))
 }
 
+/// Ends the in-app assistant that Harness no longer has, when an earlier version left it running.
+fn end_old_assistant() {
+    if let Err(e) = agent::stop(&format!("{}{}assistant", agent::PREFIX, tmux::PREFIX)) {
+        eprintln!("Could not end the old in-app assistant: {e}");
+    }
+}
+
 /// Starts the watchers and the work done once at each start, and makes the state the commands use.
 fn start_background_work(app: &mut App) {
     let handle = app.handle().clone();
     std::thread::spawn(move || queue::retry_failed(&handle));
+    std::thread::spawn(end_old_assistant);
     // Working trees left from merges while the app was closed; on a thread, as it fetches and asks GitHub.
     // shortcut: its lines go to stderr only, as no notice exists before a window shows; after a merge they join the merge note.
     let folders = all_folders(&app.state::<Db>());
@@ -145,7 +153,7 @@ fn start_background_work(app: &mut App) {
     let handle = app.handle().clone();
     std::thread::spawn(move || attachments::clean(&handle));
     slack::start_polling(app.handle().clone());
-    // Without it the app still runs; `start_assistant` says the tools did not start.
+    // Without it the app still runs; conversations then start without the Harness tools.
     if let Ok(tools) = tools::start(app.handle()) {
         app.manage(tools);
         chat::watch(app.handle().clone());

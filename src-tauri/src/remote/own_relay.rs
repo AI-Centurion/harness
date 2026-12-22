@@ -1,4 +1,4 @@
-//! The relay on the owner's own Cloudflare account. Settings or the Pair phone dialog
+//! The relay on the owner's own Cloudflare account. Settings
 //! signs in to Cloudflare (sign_in.rs) and deploys the relay there (deploy.rs), serving this Mac's room only. Its
 //! address goes in the settings table and the Cloudflare tokens in the Keychain. When an app update carries a
 //! different relay, the app deploys it again as it starts. Moving to another account changes every link to this
@@ -131,7 +131,7 @@ fn redeploy(app: &AppHandle) -> Result<(), String> {
 
 /// The access token, renewed first when it is about to run out; `saved` takes the new expiry.
 fn access_token(saved: &mut Saved) -> Result<String, String> {
-    const SIGN_IN_AGAIN: &str = "Under Sharing in Settings, choose Sign in again.";
+    const SIGN_IN_AGAIN: &str = "In Settings → Remote connection, choose Sign in again.";
     if !needs_renewal(saved.expires_at, now()) {
         return KEYCHAIN.read(ACCESS).ok_or_else(|| format!("The Cloudflare token is not in the Keychain. {SIGN_IN_AGAIN}"));
     }

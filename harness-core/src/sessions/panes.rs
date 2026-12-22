@@ -43,3 +43,11 @@ pub(super) fn is_running(pid: u32) -> bool {
         .status()
         .is_ok_and(|s| s.success())
 }
+
+/// Whether `pane` is an agent's own tmux pane in a team under `claude` (never a team lead's).
+pub fn is_agent_pane(claude: &Path, pane: &str) -> bool {
+    let Ok(teams) = std::fs::read_dir(claude.join("teams")) else { return false };
+    teams.flatten().filter_map(|e| read_json(&e.path().join("config.json"))).any(|c| {
+        c["members"].as_array().is_some_and(|ms| ms.iter().any(|m| m["agentType"] != "team-lead" && m["tmuxPaneId"] == pane))
+    })
+}

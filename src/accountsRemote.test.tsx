@@ -15,7 +15,7 @@ test("the phone lists each account with its kind and pause, and offers no form",
   }) as typeof invoke);
   render(<ClaudeAccounts />);
   expect(await screen.findByText("(DeepSeek)")).toBeTruthy();
-  expect(screen.getByText("(paused: Automatic skips it)")).toBeTruthy();
+  expect(screen.getByText("(paused: skipped when switching)")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add account" })).toBeNull();
   expect(screen.getByRole("checkbox", { name: "Trim prompts" })).toBeTruthy();
 });

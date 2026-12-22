@@ -2,7 +2,6 @@ import { type Persona } from "../util";
 
 export type Settings = {
   rules: string;
-  model: string;
   folders_location: string;
   notify_mac: boolean;
   auto_update: boolean;
@@ -28,20 +27,13 @@ export type Settings = {
   free_disk_gb: number | null;
   recommended_agents: number | null;
   recommended_trees: number | null;
-  // The size of each working tree's build cache (git/caches.rs), by tree name, workers' trees first; null before
-  // get_settings measures them.
-  build_caches: { slot: string; bytes: number }[] | null;
-  // The --permission-mode workers and conversations start with; empty for Claude's default.
-  permission_mode: string;
-  // How new workers and conversations run: "terminal" (in tmux) or "json" (claude -p, without a terminal).
-  agent_mode: string;
-  // Saved at once by set_automatic, not with Save.
+  // Saved by set_automatic, not save_settings.
   automatic: boolean;
-  // Saved at once by set_trim_prompts, not with Save.
+  // Saved by set_trim_prompts, not save_settings.
   trim_prompts: boolean;
-  // Saved at once by set_work_view, not with Save.
+  // Saved by set_work_view, not save_settings.
   work_view: boolean;
-  // The color theme, one of theme.ts THEMES. Saved at once by set_theme, not with Save.
+  // The color theme, one of theme.ts THEMES. Saved by set_theme, not save_settings.
   theme: string;
   default_rules: string;
   production_rules: string;
@@ -56,5 +48,3 @@ export type Plugins = { org: string[]; yours: string[]; allowed: Record<string, 
 // The user's personas as saved. newer: defaults that changed in an update after the user edited their copy,
 // by name, kept until the user chooses.
 export type PersonaStore = { personas: Persona[]; newer: Record<string, Persona> };
-// The modes `claude --permission-mode` accepts (main.rs PERMISSION_MODES).
-export const PERMISSION_MODES = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];

@@ -12,7 +12,7 @@ fn with_harness(tools: &[&str]) -> serde_json::Value {
 #[test]
 fn defaults_parse_and_validate() {
     let all = defaults();
-    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "assistant", "slack-triager", "slack-voice", "issue-reporter"]);
+    assert_eq!(all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["coder", "simple-coder", "chat", "triager", "context-mapper", "judge", "slack-triager", "slack-voice", "issue-reporter"]);
     validate(&all, crate::tmux::MODELS).unwrap();
 }
 
@@ -115,4 +115,13 @@ fn retired_defaults_go_unless_the_user_changed_them() {
     assert_eq!(s.personas, [named("actor", "mine"), named("chat", "1")]);
     assert_eq!(s.bases.keys().collect::<Vec<_>>(), ["chat"]);
     assert!(s.newer.is_empty());
+}
+
+#[test]
+fn the_persona_of_an_agent_harness_no_longer_has_goes_even_when_changed() {
+    let gone = Persona { role: "assistant".into(), ..named("assistant", "1") };
+    let mut s = reconcile(&[gone.clone(), named("chat", "1")], None);
+    s.personas[0].body = "mine".into();
+    s.newer.insert("assistant".into(), gone);
+    assert_eq!(reconcile(&[named("chat", "1")], Some(s)), reconcile(&[named("chat", "1")], None));
 }

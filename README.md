@@ -29,7 +29,6 @@ Every session Harness shows is a Claude Code session. These tables list only wha
 | A research agent's page as a conversation: its question, its answers and your messages, with a message field | ✅ | 🟡 |
 | A Production switch per project that sends code review rules to its running sessions and adds them to new ones | ✅ | 🟡 |
 | Several Claude accounts; on Automatic, a project's session moves to the next account at a usage limit, in the same conversation, and back once the first has usage again | ✅ | 🟡 |
-| A Meta button that creates projects, adds repositories, switches Production and adds a task to a project's queue from one typed instruction | ✅ | 🟡 |
 | When an agent needs a key or password, a paste box for it; the agent gets only the path of a file that holds it, so the key never enters the chat or Claude's history | ✅ | 🟡 |
 
 ### On the phone
@@ -207,9 +206,11 @@ with "Add repository…" are cloned into the project folder.
   project context, files, branches and working trees.
 
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
+- Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
-- Model for Meta, the in-app assistant. Each queue task gets its model when its brief is written.
 - Notifications on this Mac: a checkbox, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
+- Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.
+- Remote connection: sets up the relay your phone and the people you invite connect through. Harness signs in to Cloudflare in your browser and deploys the relay to your own free Cloudflare account. It serves only your Mac. The switch that shares Harness with the people you invite is here too.
 - Multiple Claude accounts: add another Claude account by pasting a token from `claude setup-token`, or remove
   one. Adding and removing work only in the window on the Mac.
 - Project settings…: instructions for one project's agents, and "Move to CLAUDE.md", which adds a
@@ -232,18 +233,7 @@ with "Add repository…" are cloned into the project folder.
 
 ![The paste box over the Harness window: an agent asks for cpln-prod-token to create the Control Plane secret for the billing service, with a password field and Save and Cancel buttons](docs/screenshots/secret.png)
 
-**Meta** (the button at the top of the sidebar: perform workspace actions, report bugs, ask for features)
-- Opens a conversation page: type what you want, and Meta's answers appear above the field. It can list, create,
-  rename, archive and unarchive projects, add or create repositories, create a new folder inside the folders location set
-  in Settings and add it to a project's project contexts, switch Production on or off, add a task to a project's queue, start a
-  conversation, and file a
-  bug report or feature request for Harness. Archiving, creating a GitHub repository and filing a request ask you first, in its
-  terminal, which "Show terminal" opens.
-
-
-**Phone** ("Pair phone" at the bottom of the sidebar)
-- The first time, sets up the relay phones and invited people connect through: Harness signs in to Cloudflare in your
-  browser and deploys the relay to your own free Cloudflare account. It serves only your Mac.
+**Phone** ("Pair phone" at the bottom of the sidebar, once the relay is set up in Settings → Remote connection)
 - Shows a QR code that pairs one phone, with full access. The relay passes on encrypted frames only.
   A phone with full access gets the same projects, terminals, agents and pull requests, with a row of keys under the terminal.
 - Notifications: on the phone, open Settings in Harness and tap "Turn on notifications"; on an iPhone, first add Harness

@@ -1,4 +1,4 @@
-//! A worker's report, launch command and prompt files.
+//! A worker's report, launch command and rules files.
 
 use super::*;
 
@@ -6,10 +6,9 @@ pub(super) fn report_path(app: &AppHandle, id: i64) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("queue-reports").join(format!("{id}.md")))
 }
 
-/// Removes the files a worker's start wrote for item `id`: its message, if `claude` never read it, and its rules.
+/// Removes the files a worker's start wrote for item `id`: its rules and its launch command.
 pub fn remove_worker_files(app: &AppHandle, id: i64) {
     if let Ok(data) = data_dir(app) {
-        let _ = std::fs::remove_file(data.join("queue-prompts").join(format!("{id}.md")));
         let _ = std::fs::remove_file(data.join(format!("worker-rules-{id}.md")));
         let _ = std::fs::remove_file(data.join(format!("launch-{id}.sh")));
     }

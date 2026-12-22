@@ -15,7 +15,7 @@ pub(super) fn conversation_persona(saved: Option<&str>) -> &'static str {
 }
 
 /// Starts a conversation in project `project` whose first message is `text` with `images`: a row in state `talking`
-/// and a `claude` in its own tmux session, outside the queue and its limit, as CONVERSATION_PERSONA; `persona` may
+/// and a `claude` of its own, outside the queue and its limit, as CONVERSATION_PERSONA; `persona` may
 /// name it, or `researcher` or `actor` (the two it replaced), or be empty or None. Returns the row.
 pub fn start_conversation(app: &AppHandle, project: &str, text: &str, images: &[String], model: Option<&str>, persona: Option<&str>) -> Result<QueueItem, String> {
     if !matches!(persona.unwrap_or(""), "" | CONVERSATION_PERSONA | "researcher" | "actor") {
@@ -63,26 +63,15 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
         prompt.push_str("\n\nImages that come with it; Read each one:\n");
         item.images.iter().for_each(|i| prompt.push_str(&format!("- {i}\n")));
     }
-    let prompts = data.join("queue-prompts");
-    std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
-    let prompt_file = prompts.join(format!("{id}.md"));
-    let json = json_agents(app)?;
-    if !json {
-        std::fs::write(&prompt_file, &prompt).map_err(|e| e.to_string())?;
-    }
 
-    let q = |p: &std::path::Path| tmux::shell_quote(&p.to_string_lossy());
     let session_id = uuid::Uuid::new_v4().to_string();
     let mut command = claude_command(app, &session_id, &rules, item.persona.as_deref(), Some(tmux::MODELS[m]), true)?;
     if m + 1 < tmux::MODELS.len() {
         command += &format!(" --fallback-model {}", tmux::MODELS[m + 1..].join(","));
     }
-    if !json {
-        command += &format!(" \"$(cat {f} && rm {f})\"", f = q(&prompt_file));
-    }
 
     save_launch(&data, id, &command)?;
-    let pane = start_session(app, json, &format!("queue-talk-{id}-{}", tmux::MODELS[m]), &folder, &login, &command, &prompt)?;
+    let pane = start_session(app, &format!("queue-talk-{id}-{}", tmux::MODELS[m]), &folder, &login, &command, &prompt)?;
     let old = item.worker_pane;
     if !with_db(&db, |c| db::set_talking(c, id, &pane, &session_id, tmux::MODELS[m]))? {
         // The user ended the conversation while it started.
@@ -92,7 +81,7 @@ pub(super) fn talk(app: &AppHandle, id: i64, m: usize) -> Result<(), String> {
         return Ok(());
     }
     with_db(&db, |c| db::set_agent_session(c, &name, &session_id))?;
-    // A conversation started again on the same model without a terminal keeps its handle.
+    // A conversation started again on the same model keeps its handle.
     if let Some(old) = old.filter(|o| *o != pane) {
         let _ = tmux::kill_pane(&old);
     }

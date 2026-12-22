@@ -111,7 +111,7 @@ test("choosing DeepSeek asks for an API key, says what the account is for, and s
 
 test("Automatic turns on and off from its box", async () => {
   render(<ClaudeAccounts />);
-  const box = (await screen.findByRole("checkbox", { name: "Automatic" })) as HTMLInputElement;
+  const box = (await screen.findByRole("checkbox", { name: "Automatically switch to a free account" })) as HTMLInputElement;
   await waitFor(() => expect(box.disabled).toBe(false));
   fireEvent.click(box);
   await waitFor(() => expect(box.checked).toBe(false));

@@ -35,17 +35,9 @@ pub(super) fn free_branch(folder: &Path, base: &str) -> String {
     std::iter::once(base.to_string()).chain((2..).map(|n| format!("{base}-{n}"))).find(|b| !taken(b)).unwrap_or_default()
 }
 
-/// Whether Settings say new workers and conversations run without a terminal (agent.rs).
-pub(super) fn json_agents(app: &AppHandle) -> Result<bool, String> {
-    Ok(with_db(&app.state::<Db>(), crate::commands::settings::read_settings)?.agent_mode == "json")
-}
-
-/// Starts `command` (`exec claude …`) as session `name`: with `json`, as a `claude -p` agent whose first message is
-/// `prompt`, replacing one of that name still running; otherwise in tmux, where `command` carries the prompt itself.
-pub(super) fn start_session(app: &AppHandle, json: bool, name: &str, folder: &str, login: &accounts::Login, command: &str, prompt: &str) -> Result<String, String> {
-    if !json {
-        return tmux::start_worker(name, folder, login, command);
-    }
+/// Starts `command` (`exec claude …`) as session `name`: a `claude -p` agent (agent.rs) whose first message is `prompt`,
+/// replacing one of that name still running.
+pub(super) fn start_session(app: &AppHandle, name: &str, folder: &str, login: &accounts::Login, command: &str, prompt: &str) -> Result<String, String> {
     let handle = format!("{}{name}", crate::agent::PREFIX);
     crate::agent::stop(&handle)?;
     // Before the start, so the new process's first lines are read.

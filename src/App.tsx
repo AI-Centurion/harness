@@ -114,15 +114,6 @@ export default function App() {
     setShowSystem(s.show_system_project);
   };
   const [view, setView] = useState<View | null>(saved.view);
-  // The assistant's tmux session once opened, kept mounted while hidden; shown until a project is selected.
-  const [assistant, setAssistant] = useState<string | null>(null);
-  const [assistantShown, setAssistantShown] = useState(false);
-  const [assistantError, setAssistantError] = useState<string | null>(null);
-  // Its terminal instead of its conversation, to answer a question there.
-  const [assistantTerminal, setAssistantTerminal] = useState(false);
-  useEffect(() => {
-    if (selectedId) setAssistantShown(false);
-  }, [selectedId]);
   const newFocus = useRefocus();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   // Read by the shortcut's listener, which is set up once.
@@ -457,7 +448,7 @@ export default function App() {
   };
   // The owner's pane keeps to the chat only while it shows; a guest reads only the chat's projects, minimised or not.
   useChatSwitch({ chat: shared.chatsOn && !shared.slack.current && (guest || shared.showing) ? shared.current : null, chats: shared.list.chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject });
-  const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active: live, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setAssistantShown, setArchiveTarget, openQueue, closeQueue });
+  const { terminals, viewRow, viewSession, openTerminalLink } = useNotificationTargets({ projectsLoaded, active: live, selected, selectedId, view, allQueue, projectRows, viewLoading, briefNext, navNow, restoreView, setSelectedId, setView, setBriefId, setShowBrief, setArchiveTarget, openQueue, closeQueue });
   // shortcut: workers already running keep the rules they started with; tell them if a mid-task switch matters.
   const toggleQuality = (p: Project) => void projectCall(p.id, "set_project_production", { production: !p.production }, { production: !p.production });
   const toggleAutomatic = (p: Project) => void projectCall(p.id, "set_project_automatic", { on: !p.automatic }, { automatic: !p.automatic });
@@ -504,20 +495,6 @@ export default function App() {
     };
   }
 
-  async function openAssistant() {
-    setSelectedId(null);
-    setView(null);
-    setAssistantShown(true);
-    setAssistantTerminal(false);
-    setAssistantError(null);
-    closeNav();
-    try {
-      setAssistant(await invoke<string>("start_assistant"));
-    } catch (e) {
-      setAssistantError(String(e));
-    }
-  }
-
   const readOnly = isReadOnly(me);
   return (
     <MeContext.Provider value={me}>
@@ -527,8 +504,8 @@ export default function App() {
       className={["app", readOnly && "read-only", guest && "guest", navOpen && "nav-open", queueOpen && "queue-open", queueWidth < QUEUE_BREAKS.hide && "queue-closed", sidebarWidth < SIDEBAR_BREAKS.hide && "sidebar-closed"].filter(Boolean).join(" ")}
       style={{ "--sidebar-w": `${guest || sidebarWidth < SIDEBAR_BREAKS.hide ? 0 : Math.max(sidebarWidth, SIDEBAR_BREAKS.min)}px`, "--queue-w": `${queueWidth}px` } as CSSProperties}
     >
-      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, openAssistant, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
-      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
+      {!guest && <Sidebar chatFocus={shared.focus} slack={shared.showing ? { threads: shared.slack.threads, current: shared.slack.current, open: shared.openSlack } : undefined} {...{ setupLocked, sidebarRef, closeNav, navOpen, sidebarWidth, setSidebarWidth, creating, setCreating, mutate, stopCreating, newFocus, loadError, projectError, collapsedFailed, seenError, projectList, dragStart, setDrag, dropIndex, endDrag, drag, dragged, dropProject, dragClass, entries, active, archived, busyProjects, toggleAutomatic, context, projectRows, waiting, unread, selectedId, setSelectedId, selectProject, view, setView, briefId, openBrief, beforeMetrics, workerRows, agentCounts, endWorker, renameWorker, onPrs, prHere, setDialog, adds, removePath, load, applySettings, sessionsFetches, sessionsBusy, archivedOpen, setArchivedOpen, pairOpen, setPairOpen, unarchiveError, unarchive, settingsOpen, setSettingsOpen, reportIssue }} />}
+      <MainPane openChat={guest && shared.on ? () => shared.setOpen(true) : undefined} chatButton={phone && shared.on ? <ChatButton unread={shared.unreadConversations} open={shared.open} onOpen={() => shared.setOpen(true)} /> : null} collabUnread={chatEmbedded && shared.on ? shared.unreadConversations : 0} {...{ waitingTotal, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects: visible, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }} />
       {queueShown && <QueuePane {...{ context, queueOpen, closeQueue, queueWidth, setQueueWidth, queueHere, queueError, setQueueError, queueListError, personas, briefId, setBriefId, setShowBrief, queueAhead, queuePaused, queueLimit, queueFull, queueCall, queueBusy, queueAdded, setDeleteItem, setSelectedId, setView, openBrief, unread, archiveTarget, setArchiveTarget, archivedItem, openArchived, openNewItem }} chat={chatEmbedded && shared.on ? <SharedChat shared={shared} projects={chatProjects} selected={context.id} onProject={openChatProject} /> : null} />}
       {!chatEmbedded && shared.on && <ChatDrawer shared={shared} projects={chatProjects} selected={selectedId} onProject={openChatProject} />}
       {context && newItemOpen && (

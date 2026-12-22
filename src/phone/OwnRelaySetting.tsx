@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { invoke } from "../transport";
 import type { RemoteStatus } from "./remote";
+import { HelpTip } from "../HelpTip";
+import { HELP_LINKS } from "../helpLinks";
 
 // Sets up the relay phones and invited people reach this Mac through: Harness deploys it to the owner's own Cloudflare
 // account after a sign-in in the browser (src-tauri/src/remote/own_relay.rs). Shown on the Mac only.
@@ -51,36 +53,34 @@ function SigningIn() {
 
 function NotSetUp({ setUp }: { setUp: () => void }) {
   return (
-    <>
-      <div className="settings-row">
-        <button className="close" onClick={setUp}>
-          Run the relay on my free Cloudflare account
-        </button>
-      </div>
-      <p className="muted">
-        Phones and the people you invite reach this Mac through a relay. Harness signs in to Cloudflare in your browser and deploys the relay
-        to your free Cloudflare account, where it serves only this Mac. No account yet? Sign up for a free one on the sign-in page; it needs no
-        card. Phones you paired and invite links you sent before this stop working: pair and invite again.
-      </p>
-    </>
+    <div className="settings-row">
+      <button className="close" onClick={setUp}>
+        Run the relay on my free Cloudflare account
+      </button>
+      <HelpTip about="Run the relay" links={[HELP_LINKS.cloudflare]}>
+        <p>
+          Harness signs in to Cloudflare in your browser and deploys the relay to your free Cloudflare account, where it serves only this
+          Mac. No account yet? Sign up for a free one on the sign-in page; it needs no card.
+        </p>
+        <p>Phones you paired and invite links you sent before this stop working: pair and invite again.</p>
+      </HelpTip>
+    </div>
   );
 }
 
 function OnAccount({ account, setUp }: { account: string; setUp: () => void }) {
   return (
-    <>
-      <div className="settings-row">
-        <span>
-          The relay runs on your Cloudflare account <strong>{account}</strong>.
-        </span>
-        <button className="close" onClick={setUp}>
-          Sign in again
-        </button>
-      </div>
-      <p className="muted">
+    <div className="settings-row">
+      <span>
+        The relay runs on your Cloudflare account <strong>{account}</strong>.
+      </span>
+      <button className="close" onClick={setUp}>
+        Sign in again
+      </button>
+      <HelpTip about="Sign in to Cloudflare again">
         Sign in again if Harness cannot update the relay, or to move it to another Cloudflare account. Another account changes this Mac's
         address: pair your phones again, and send new invite links.
-      </p>
-    </>
+      </HelpTip>
+    </div>
   );
 }

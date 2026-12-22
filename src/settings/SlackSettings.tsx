@@ -3,6 +3,8 @@ import { invoke, isRemote } from "../transport";
 import { SlackVoiceSection } from "./SlackVoice";
 import { SlackReaction } from "./SlackReaction";
 import { SignInAgain } from "../slack/SignInAgain";
+import { HelpTip } from "../HelpTip";
+import { HELP_LINKS } from "../helpLinks";
 
 // The Slack workspace signed in to (slack/store.rs `Workspace`); never a token.
 type Workspace = { team_id: string; team: string; url: string; user_id: string; user: string; expires_at: number; scopes?: string[] };
@@ -38,7 +40,6 @@ export function SlackSettings() {
   const workspace = status?.workspace;
   return (
     <div className="slack-settings">
-      <h3>Slack</h3>
       <Account status={status} waiting={waiting} signIn={signIn} signOut={() => run(() => invoke<SlackStatus>("slack_sign_out"))} />
       {status?.needs_resign_in && <SignInAgain waiting={waiting} signIn={signIn} />}
       {workspace && (
@@ -88,8 +89,7 @@ function SignIn({ waiting, signIn }: { waiting: boolean; signIn: () => void }) {
   return (
     <>
       <p className="muted">
-        Harness opens Slack in your browser, where you allow it for your workspace. It then reads and sends messages
-        as you. The token stays in this Mac's Keychain.
+        Connect your workspace so Harness can read and send Slack messages as you.
       </p>
       <div className="settings-row">
         {waiting ? (
@@ -104,6 +104,10 @@ function SignIn({ waiting, signIn }: { waiting: boolean; signIn: () => void }) {
             Authorize with Slack
           </button>
         )}
+        <HelpTip about="Authorize with Slack">
+          Harness opens Slack in your browser, where you allow it for your workspace. The token stays in this Mac's
+          Keychain.
+        </HelpTip>
       </div>
     </>
   );
@@ -117,11 +121,11 @@ function MentionsBox({ on, set }: { on: boolean; set: (on: boolean) => void }) {
           <input type="checkbox" aria-describedby="slack-mentions-help" disabled={isRemote} checked={on} onChange={(e) => set(e.target.checked)} />{" "}
           Process new mentions and integrate with Collaborate
         </label>
+        <HelpTip about="Process new mentions" id="slack-mentions-help" links={[HELP_LINKS.slackGroups]}>
+          When someone mentions you or one of your user groups, or sends you a direct message, Harness opens a Collaborate
+          tab for that thread.
+        </HelpTip>
       </div>
-      <p id="slack-mentions-help" className="muted">
-        When someone mentions you or one of your user groups, or sends you a direct message, Harness opens a Collaborate
-        tab for that thread.
-      </p>
     </>
   );
 }

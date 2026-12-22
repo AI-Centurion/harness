@@ -126,12 +126,11 @@ fn worker_prompt_names_the_open_pull_request_only_for_its_kinds_with_a_number() 
 }
 
 #[test]
-fn command_tail_reads_the_prompt_file_then_adds_each_working_tree_once() {
+fn command_tail_adds_each_working_tree_once() {
     let own = |b: &str, w: Option<&str>| db::MergedPr { worktree: w.map(Into::into), ..merged(1, b) };
-    assert_eq!(command_tail(None, "/wt-1", &[]), " --add-dir '/wt-1'");
-    assert_eq!(command_tail(Some(Path::new("/p/it's.md")), "/wt-1", &[]), r#" "$(cat '/p/it'\''s.md' && rm '/p/it'\''s.md')" --add-dir '/wt-1'"#);
+    assert_eq!(command_tail("/wt-1", &[]), " --add-dir '/wt-1'");
     assert_eq!(
-        command_tail(None, "/wt-1", &[own("a", Some("/wt-1")), own("b", None), own("c", Some("/wt-3")), own("d", Some("/wt-4"))]),
+        command_tail("/wt-1", &[own("a", Some("/wt-1")), own("b", None), own("c", Some("/wt-3")), own("d", Some("/wt-4"))]),
         " --add-dir '/wt-1' '/wt-3' '/wt-4'"
     );
 }

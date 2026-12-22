@@ -40,9 +40,10 @@
   height: 144px;
 }
 
-/* General, Accounts, Personas: the selected tab in the accent, like a dialog's main action. */
+/* The selected tab in the accent, like a dialog's main action. */
 .settings-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -68,8 +69,10 @@
   margin-top: 0;
 }
 
-/* The Cancel/Save row stays in view while a tall settings dialog scrolls. */
-.settings > .settings-actions {
+/* A project's Cancel/Save row, and in the app's settings the error of a change that could not be saved, stay in view
+   while the dialog scrolls. */
+.settings > .settings-actions,
+.settings > .error:has(+ .settings-close) {
   position: sticky;
   bottom: 0;
   padding-top: 8px;
@@ -92,11 +95,6 @@
   margin-top: 12px;
 }
 
-/* The build caches' sizes, apart from the working trees' description above them. */
-.build-caches {
-  margin-top: 6px;
-}
-
 /* Each section under the rows above it: a rule, then its heading. */
 .accounts {
   margin-top: 16px;
@@ -107,12 +105,6 @@
 .accounts ol {
   margin: 4px 0 0;
   padding-left: 20px;
-}
-
-.accounts summary {
-  margin-top: 4px;
-  cursor: pointer;
-  color: var(--accent);
 }
 
 /* Three columns shared by every row, so the switch thresholds and the buttons line up: the name, the switch
@@ -235,7 +227,8 @@
   color: var(--muted);
 }
 
-.settings-actions {
+.settings-actions,
+.settings-close {
   justify-content: flex-end;
 }
 

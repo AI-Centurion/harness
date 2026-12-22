@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { invoke, poll, UNREACHABLE } from "../transport";
 import { COMPACTING, confirmCold, onDesktop, useDraft, useSavedScroll } from "../util";
 import { AddImageButton, ImageField, useImages, withImages } from "../images";
@@ -26,15 +26,11 @@ const TIMESTAMPS_KEY = "logTimestamps";
 
 const LOCKED_MESSAGE = "Answer or dismiss the question above before you continue.";
 
-// `assistant`: the Assistant's page (see AssistantView), a conversation with these parts; the field stays while it has no pane.
-type AssistantParts = { intro: ReactNode; notice: ReactNode; bar: ReactNode };
-
 // An agent's transcript as a log, newest at the bottom, refreshed every second.
 export function LogView({
   sessionId,
   transcript,
   agent,
-  assistant,
   conversation,
   onTerminal,
   handoff,
@@ -46,7 +42,6 @@ export function LogView({
   sessionId: string;
   transcript: string;
   agent: LogAgent;
-  assistant?: AssistantParts;
   conversation?: boolean;
   // Shows the terminal of the agent's tmux pane below the bar, in place of the transcript (`terminal` while shown);
   // `onTranscript` hides it again.
@@ -58,14 +53,14 @@ export function LogView({
   onTranscript?: () => void;
   // The queue item the agent works on, for the Raw prompt tab; none for other agents.
   itemId?: number;
-  // Where the unsent text is saved; none for the assistant.
+  // Where the unsent text is saved; none for a run outside a project.
   project?: string | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const readOnly = isReadOnly(useMe());
   const slackReply = useSlackReply(itemId, !readOnly);
-  useShowPane(assistant && !transcript ? null : { kind: assistant ? "assistant" : "log", key: logKey(sessionId, transcript), name: agent.name, pane: agent.pane ?? null });
+  useShowPane({ kind: "log", key: logKey(sessionId, transcript), name: agent.name, pane: agent.pane ?? null });
   const [text, setText] = useDraft(project, `log:${sessionId}`);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -137,11 +132,6 @@ export function LogView({
   const used = agent.tokens != null && agent.contextWindow ? Math.min(1, agent.tokens / agent.contextWindow) : null;
 
   useEffect(() => {
-    // The Assistant before its first message: no transcript yet.
-    if (!transcript) {
-      setLoaded(null);
-      return;
-    }
     const source = logKey(sessionId, transcript);
     let stopped = false;
     // Where the last read ended; null until the log is opened.
@@ -176,7 +166,7 @@ export function LogView({
 
   // A research agent's first row is its question, once the log reaches the transcript's start.
   const atStart = loaded?.start === 0;
-  const research = agent.name.startsWith("research-") || !!assistant || !!conversation;
+  const research = agent.name.startsWith("research-") && !conversation;
   // A conversation is always passed working: derive it from the log: working until the agent's text arrives, or while
   // Claude Code compacts it.
   const last = log?.[log.length - 1]?.kind;
@@ -185,7 +175,6 @@ export function LogView({
     (stopped === null || !!log?.slice(log.findIndex((e) => e.key === stopped) + 1).some((e) => e.kind === "message"));
   // What was sent to the agent, oldest first, for Up/Down and for Escape to put back.
   const sentMessages = () => (log ?? []).flatMap((x) => (x.kind === "task" || x.kind === "message" ? [x.text] : []));
-  const who = assistant ? "Meta" : "the agent";
   // Trailing on: each run of tool calls between other rows is one line of boxes; while the agent works, the newest call
   // of the log's last run is also written out under its boxes.
   const items: (Entry | Extract<Entry, { kind: "tool" }>[])[] = [];
@@ -291,9 +280,9 @@ export function LogView({
       // Just `exit` ends the agent, so a prompt or a cold start does not hold it back.
       const exiting = text.trim() === "exit" && !pictures.images.length;
       // Typed text and Enter would answer the prompt instead.
-      if (!exiting && agent.asked) setSendError(`Not sent: ${who} is waiting for an answer to the question above. Answer it, then send again. Your text is kept.`);
+      if (!exiting && agent.asked) setSendError(`Not sent: the agent is waiting for an answer to the question above. Answer it, then send again. Your text is kept.`);
       else if (!exiting && (await invoke<boolean>("pane_prompting", { pane })))
-        setSendError(`Not sent: ${who} is asking a question or for permission in its terminal. Answer it there, then send again. Your text is kept.`);
+        setSendError(`Not sent: the agent is asking a question or for permission in its terminal. Answer it there, then send again. Your text is kept.`);
       else if (exiting || (await confirmCold(pane))) {
         await invoke("send_to_pane", { pane, text: withImages(text, pictures.images) });
         setText("");
@@ -358,7 +347,6 @@ export function LogView({
             {Math.round(agent.tokens / 1000)}k
           </span>
         )}
-        {assistant?.bar}
         {onTerminal && (
           <>
             <span className="log-tabs" role="tablist" aria-label="Agent view">
@@ -459,12 +447,12 @@ export function LogView({
                   <div key={e.key} className="log-row">
                     {times && e.time && <Time iso={e.time} />}
                     <CopyBox text={copy} sendable={e.kind === "text" && !e.text.includes("```")}>
-                      {research && !assistant && !conversation && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
+                      {research && i === 0 && atStart && e.kind === "task" ? <Question text={e.text} /> : <LogEntry e={e} newest={e.key === newestTool} agentName={agent.agentName} />}
                     </CopyBox>
                   </div>
                 );
               })
-              : (assistant?.intro ?? "No messages yet.")}
+              : "No messages yet."}
             </SlackReplyContext.Provider>
             {agent.asked && (
               <div className="log-row">
@@ -485,10 +473,9 @@ export function LogView({
             )}
           </div>
         </div>
-        {assistant?.notice}
         {readOnly ? (
           <ReadOnlyNote />
-        ) : agent.pane || assistant ? (
+        ) : agent.pane ? (
           <div className="log-send">
             {sendError && (
               <p id="log-send-error" className="error" role="alert">
@@ -510,7 +497,6 @@ export function LogView({
                 aria-label={`Message to ${agent.name}`}
                 aria-describedby={sendError ? "log-send-error" : locked ? "log-send-locked" : undefined}
                 placeholder={locked ? "Answer or dismiss the question above to continue" : undefined}
-                autoFocus={!!assistant && onDesktop()}
                 value={text}
                 readOnly={sending}
                 disabled={locked}

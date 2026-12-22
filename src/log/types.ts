@@ -1,7 +1,7 @@
 import { type Asked } from "../util";
 import { type Hunk } from "./LogDiff";
 
-// The agent a LogView shows: a queue worker, or the assistant.
+// The agent a LogView shows: a queue worker, a conversation or a helper run.
 export type LogAgent = {
   name: string;
   // Its own name, as pesky-lory; none for an agent without one.

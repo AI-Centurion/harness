@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { invoke, isRemote } from "../transport";
 import { emojiFor, useCustomEmoji } from "../slack/emoji";
 import { SlackEmoji } from "../slack/SlackEmoji";
+import { HelpTip } from "../HelpTip";
+import { HELP_LINKS } from "../helpLinks";
 
 // The emoji that pulls a Slack thread into Harness when the user reacts with it to one of the thread's messages.
 // Saved when the field loses focus or on Enter; the back end keeps the name without colons. Below it, how many
@@ -33,12 +35,15 @@ export function SlackReaction({ emoji, save }: { emoji: string; save: (typed: st
           />
           <span aria-hidden="true">{shown}</span>
         </label>
+        <HelpTip about="Reaction emoji" id="slack-reaction-help" links={[HELP_LINKS.slackReactions]}>
+          <p>
+            React to a message with {shown} and Harness opens a Collaborate tab for its thread at its next check, even when
+            no one mentions you.
+          </p>
+          <p>Pick an emoji nobody uses, so only your reactions pull in threads.</p>
+        </HelpTip>
       </div>
       {uses !== null && <p className="muted">{usesText(shown, uses)}</p>}
-      <p id="slack-reaction-help" className="muted">
-        React to a message with {shown} and Harness opens a Collaborate tab for its thread at its next check, even when
-        no one mentions you.
-      </p>
     </>
   );
 }
@@ -55,8 +60,7 @@ function usesText(emoji: ReactNode, uses: number): ReactNode {
   const messages = uses === 1 ? "1 message" : `${uses.toLocaleString("en-US")} messages`;
   return (
     <>
-      {messages} you can see in Slack already have a {emoji} reaction. Pick an emoji nobody uses, so only your reactions
-      pull in threads.
+      {messages} you can see in Slack already have a {emoji} reaction.
     </>
   );
 }

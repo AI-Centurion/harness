@@ -7,7 +7,6 @@ pub(crate) fn save_settings(
     app: AppHandle,
     db: State<Db>,
     rules: String,
-    model: String,
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
@@ -19,8 +18,6 @@ pub(crate) fn save_settings(
     sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    permission_mode: String,
-    agent_mode: String,
     personas: Vec<personas::Persona>,
     newer_pending: Vec<String>,
     plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
@@ -31,7 +28,6 @@ pub(crate) fn save_settings(
         home(&app),
         &db,
         rules,
-        model,
         folders_location,
         notify_mac,
         auto_update,
@@ -43,8 +39,6 @@ pub(crate) fn save_settings(
         sharing,
         agents_at_once,
         working_trees_total,
-        permission_mode,
-        agent_mode,
         personas,
         newer_pending,
         plugin_allowed,
@@ -64,7 +58,6 @@ pub(super) fn save_settings_in(
     home: Result<PathBuf, String>,
     db: &Db,
     rules: String,
-    model: String,
     folders_location: String,
     notify_mac: bool,
     auto_update: bool,
@@ -76,8 +69,6 @@ pub(super) fn save_settings_in(
     sharing: bool,
     agents_at_once: usize,
     working_trees_total: usize,
-    permission_mode: String,
-    agent_mode: String,
     personas: Vec<personas::Persona>,
     // The newer defaults the user has not yet chosen for, by persona name.
     newer_pending: Vec<String>,
@@ -85,16 +76,13 @@ pub(super) fn save_settings_in(
     plugin_allowed: std::collections::BTreeMap<String, Vec<String>>,
     apply_awake: impl FnOnce(bool),
 ) -> Result<(), String> {
-    refuse_unknown_model(&model)?;
     personas::validate(&personas, tmux::MODELS)?;
     refuse_bad_pool_sizes(agents_at_once, working_trees_total)?;
-    refuse_unknown_modes(&permission_mode, &agent_mode)?;
     overnight::refuse_bad_threshold(overnight_threshold)?;
     write_agent_files(&data_dir?, &personas, &rules)?;
     let home = home?;
     let values = [
         ("rules", rules),
-        ("model", model),
         ("folders_location", folders_location),
         (notify::MAC, notify_mac.to_string()),
         (update::AUTO, auto_update.to_string()),
@@ -106,8 +94,6 @@ pub(super) fn save_settings_in(
         (remote::SHARING, sharing.to_string()),
         (queue::AGENTS_AT_ONCE, agents_at_once.to_string()),
         (queue::WORKING_TREES_TOTAL, working_trees_total.to_string()),
-        (PERMISSION_MODE, permission_mode),
-        (AGENT_MODE, agent_mode),
     ];
     with_db(db, |c| store_in_database(c, &home, plugin_allowed, personas, &newer_pending, &values))?;
     apply_awake(keep_awake);

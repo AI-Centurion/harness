@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// Starts a worker for a queued item: `claude` with the item's persona and model, in the project's main folder, in a
-/// tmux session of its own on the project's account. Its fixed instructions go in a file passed as the system prompt;
+/// Starts a worker for a queued item: `claude` with the item's persona and model, in the project's main folder, on
+/// the project's account. Its fixed instructions go in a file passed as the system prompt;
 /// what varies (the working tree, the item and its brief) is its first message.
 /// Starts item `id`'s worker, or leaves it queued, waiting for a working tree (`take_slot`); `now`: "do it now".
 pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, now: bool) -> Result<(), String> {
@@ -59,20 +59,13 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
     let rules = [global.trim(), crate::commands::terminals::worker_rules(app, project)?.trim(), tmux::secrets_rules().trim(), queue_link_rules().trim(), WORKER_RULES, worker_tick_rules().trim(), worker_cleanup_rules(item.model.as_deref()).trim(), crate::names::rule(&name).trim()].iter().filter(|r| !r.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
     let rules = tmux::write_rules(&data, &format!("worker-rules-{id}.md"), &format!("{rules}\n"))?.ok_or("The worker has no rules.")?;
     let prompt = worker_prompt(&item, &branch, resumed, &brief(app, id)) + &bundle_prompt(&branch, &bundle, &|n| brief(app, n));
-    let prompts = data.join("queue-prompts");
-    std::fs::create_dir_all(&prompts).map_err(|e| e.to_string())?;
-    let prompt_file = prompts.join(format!("{id}.md"));
-    let json = json_agents(app)?;
-    if !json {
-        std::fs::write(&prompt_file, &prompt).map_err(|e| e.to_string())?;
-    }
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
-    let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail((!json).then_some(prompt_file.as_path()), &worktree, &prs);
+    let command = claude_command(app, &session_id, &rules, item.persona.as_deref(), model, false)? + &command_tail(&worktree, &prs);
 
     save_launch(&data, id, &command)?;
-    let pane = start_session(app, json, &format!("queue-item-{id}"), &folder, &login, &command, &prompt)?;
+    let pane = start_session(app, &format!("queue-item-{id}"), &folder, &login, &command, &prompt)?;
     if !with_db(&db, |c| db::start_work(c, id, &pane, &session_id, &branch, &worktree))? {
         // The item left the queue (deleted, put on hold) while its worker started.
         let _ = tmux::kill_pane(&pane);

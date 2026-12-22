@@ -67,11 +67,6 @@
   padding: 0;
 }
 
-/* The Assistant's Show terminal, at the right end of the bar. */
-.log-bar > button:first-of-type {
-  margin-left: auto;
-}
-
 /* The page's tab row has no padding below it, so the selected tab's underline sits on the bar's bottom rule. */
 .log-bar:has(> .log-tabs) {
   padding-bottom: 0;

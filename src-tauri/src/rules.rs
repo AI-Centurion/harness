@@ -40,7 +40,7 @@ const PAST: &[&str] = &[
 /// The setting holding the default the last rules conversation was opened for.
 const TALK_FOR: &str = "rules_talk_for";
 
-/// Run at each app start. Replaces saved rules that equal a past default (and `rules.md` in `dir`, as Settings' Save
+/// Run at each app start. Replaces saved rules that equal a past default (and `rules.md` in `dir`, as saving Settings
 /// writes it); for rules the user changed, returns the first message of a conversation about the new default, once
 /// per default. With `talk` false (no project to talk in) it returns None and leaves that for a later start.
 pub fn sync(c: &Connection, dir: &Path, talk: bool) -> Result<Option<String>, String> {

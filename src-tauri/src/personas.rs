@@ -1,10 +1,11 @@
 //! Personas: every kind of agent Harness starts. Most are the agent types queue workers and conversations run as
 //! (queue.rs): each a Claude Code agent definition (name, description, model, a short tool list, and instructions that
 //! replace the default system prompt), so an agent starts with a much smaller context than one with every tool. The
-//! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge, the assistant, the
-//! Slack triager, the Slack voice writer and the issue reporter, whose instructions and model the user can change,
-//! but whose name and tools Harness fixes, since their answers must keep the shape Harness reads. The defaults are the files in `prompts/personas/` in this repository, copied into the
-//! settings table at first start; the table holds the user's edits. The JSON for `claude --agents` is written to the
+//! rest have a `role` (ROLES): Harness's own agents, the triager, the context mapper, the judge, the Slack triager, the
+//! Slack voice writer and the issue reporter, whose instructions and model the user can change, but whose name and tools
+//! Harness fixes, since their answers must keep the shape Harness reads. The defaults are the files in
+//! `prompts/personas/` in this repository, copied into the settings table at first start; the table holds the user's
+//! edits. The JSON for `claude --agents` is written to the
 //! data folder, where each worker's command reads it. No Tauri.
 
 use std::collections::BTreeMap;
@@ -23,7 +24,6 @@ const DEFAULTS: &[&str] = &[
     include_str!("../../prompts/personas/triager.md"),
     include_str!("../../prompts/personas/context-mapper.md"),
     include_str!("../../prompts/personas/judge.md"),
-    include_str!("../../prompts/personas/assistant.md"),
     include_str!("../../prompts/personas/slack-triager.md"),
     include_str!("../../prompts/personas/slack-voice.md"),
     include_str!("../../prompts/personas/issue-reporter.md"),
@@ -33,11 +33,10 @@ const DEFAULTS: &[&str] = &[
 pub const TRIAGER: &str = "triager";
 pub const MAPPER: &str = "context-mapper";
 pub const JUDGE: &str = "judge";
-pub const ASSISTANT: &str = "assistant";
 pub const SLACK_TRIAGER: &str = "slack-triager";
 pub const SLACK_VOICE: &str = "slack-voice";
 pub const ISSUE_REPORTER: &str = "issue-reporter";
-pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, ASSISTANT, SLACK_TRIAGER, SLACK_VOICE, ISSUE_REPORTER];
+pub const ROLES: &[&str] = &[TRIAGER, MAPPER, JUDGE, SLACK_TRIAGER, SLACK_VOICE, ISSUE_REPORTER];
 
 /// Defaults no longer shipped: the conversation personas that `chat` replaced.
 const RETIRED: &[&str] = &["researcher", "actor"];
@@ -103,7 +102,8 @@ pub fn defaults() -> Vec<Persona> {
 /// Brings `stored` up to date with the shipped defaults; None (nothing stored yet) gives the defaults. A default whose
 /// shipped text changed replaces the user's copy while that copy still equals its base, and otherwise waits in
 /// `newer` for the user to choose. A deleted default stays deleted; a default new in this version is added. A retired
-/// default goes while the user's copy still equals its base; a changed copy stays as one of the user's own.
+/// default goes while the user's copy still equals its base; a changed copy stays as one of the user's own. The persona
+/// of an agent Harness no longer has goes either way, as `validate` refuses its role.
 pub fn reconcile(shipped: &[Persona], stored: Option<Store>) -> Store {
     let Some(mut s) = stored else {
         return Store {
@@ -118,6 +118,10 @@ pub fn reconcile(shipped: &[Persona], stored: Option<Store>) -> Store {
         }
         s.newer.remove(*name);
     }
+    let known = |p: &Persona| p.role.is_empty() || ROLES.contains(&p.role.as_str());
+    s.personas.retain(known);
+    s.bases.retain(|_, p| known(p));
+    s.newer.retain(|_, p| known(p));
     update(shipped, |p| &p.name, &mut s.personas, &mut s.bases, &mut s.newer);
     // Harness's own agents cannot go: one missing (from a store saved before it shipped as a persona) comes back.
     for d in shipped.iter().filter(|d| !d.role.is_empty()) {

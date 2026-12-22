@@ -4,6 +4,8 @@ import { BackupKey } from "./BackupKey";
 import { BackupKeyDialog } from "./BackupKeyDialog";
 import { BACKUP_REPO } from "./BackupOffer";
 import { setBackups } from "./setBackups";
+import { HelpTip } from "../HelpTip";
+import { HELP_LINKS } from "../helpLinks";
 
 // backup.rs `Status`: the switch (null while never chosen, which counts as off), the last backup that worked in Unix
 // seconds, the last one's error, and whether one is running now.
@@ -51,23 +53,29 @@ export function BackupSetting() {
     invoke<string>("backup_key").then(setShownKey, (e) => setError(String(e)));
   return (
     <div className="backup-settings">
-      <h3>Backups</h3>
-      <label className="settings-row">
-        <input
-          type="checkbox"
-          disabled={!status}
-          checked={!!status?.enabled}
-          onChange={(e) => toggle(e.target.checked)}
-        />{" "}
-        Back up the database to GitHub every night
-      </label>
-      <p className="muted">
-        At 3 am, while Harness is open, the database goes to the private{" "}
-        <code>{BACKUP_REPO}</code> repository in your GitHub account, in a
-        folder per month: a copy with its secrets blanked, and the whole
-        database encrypted with your backup key. Each new month squashes the
-        repository's history, so it keeps one backup per finished month.
-      </p>
+      <div className="settings-row">
+        <label>
+          <input
+            type="checkbox"
+            disabled={!status}
+            checked={!!status?.enabled}
+            onChange={(e) => toggle(e.target.checked)}
+          />{" "}
+          Back up the database to GitHub every night
+        </label>
+        <HelpTip about="Backups" links={[HELP_LINKS.privateRepos]}>
+          <p>
+            At 3 am, while Harness is open, the database goes to the private{" "}
+            <code>{BACKUP_REPO}</code> repository in your GitHub account, in a
+            folder per month: a copy with its secrets blanked, and the whole
+            database encrypted with your backup key.
+          </p>
+          <p>
+            Each new month squashes the repository's history, so it keeps one
+            backup per finished month.
+          </p>
+        </HelpTip>
+      </div>
       {status && <LastBackup status={status} />}
       {shownKey ? (
         <BackupKey backupKey={shownKey} />

@@ -18,7 +18,7 @@ pub(super) async fn attach(app: &AppHandle, who: &Who, body: Vec<u8>) -> Msg {
 
 /// Runs a command through the main window's own invoke handler, so arguments, state and errors are handled exactly
 /// as for the window. The request names the window's own address, so Tauri treats it as the window's call. Callers
-/// decide which commands may be run: the phone's `call` and the assistant's tools (tools.rs).
+/// decide which commands may be run: the phone's `call` and the Harness tools (tools.rs).
 pub(crate) async fn invoke(app: &AppHandle, cmd: String, args: serde_json::Value) -> Result<InvokeResponse, (StatusCode, String)> {
     let Some(webview) = app.get_webview_window("main") else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "The app's window is closed.".into()));

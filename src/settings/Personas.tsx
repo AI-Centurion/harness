@@ -1,21 +1,23 @@
 import { useState } from "react";
 import { type Persona } from "../util";
 import { type PersonaStore, type Settings } from "./types";
+import { type SaveSettings } from "./useSavedSettings";
 import { PersonaEditor } from "./PersonaEditor";
 import { ConfirmPersonaDelete } from "./ConfirmPersonaDelete";
 import { PersonaSummary } from "./PersonaSummary";
 import { PluginMatrix } from "./PluginMatrix";
+import { HelpTip } from "../HelpTip";
 
-// The Personas section of Settings. An open persona is edited as a draft: its Save puts the draft in the list,
-// Cancel drops it. The list is kept with the other settings and stored by the dialog's Save.
-export function Personas({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+// The Personas section of Settings. An open persona is edited as a draft: its Save stores it, and
+// leaves it open when that fails; Cancel drops it.
+export function Personas({ settings, save }: { settings: Settings | null; save: SaveSettings }) {
   // openAt: the open persona's place in the list, or -1 for one added and not yet saved.
   const [openAt, setOpenAt] = useState<number | null>(null);
   const [draft, setDraft] = useState<Persona | null>(null);
   const [deletingAt, setDeletingAt] = useState<number | null>(null);
   if (!settings) return null;
   const store = settings.personas;
-  const setStore = (change: Partial<PersonaStore>) => setSettings({ ...settings, personas: { ...store, ...change } });
+  const setStore = (change: Partial<PersonaStore>) => void save({ personas: { ...store, ...change } });
   const list = store.personas;
   const setList = (personas: Persona[]) => setStore({ personas });
   const close = () => {
@@ -29,15 +31,21 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
   const missingDefaults = settings.default_personas.filter((d) => !list.some((p) => p.name === d.name));
   return (
     <div className="accounts">
-      <h3 id="personas-title">Personas</h3>
-      <p className="muted">
-        Every kind of agent Harness starts. Most work on a project's queue, and the triager picks one for each new item.
-        Each has its own model, its own instructions and a short list of tools, so it starts with less in its context
-        than an agent with every tool. The ones marked Harness are Harness's own agents: you can change their
-        instructions and model, but not their name or tools, and they cannot be deleted. Changes take effect when an
-        agent next starts.
-      </p>
-      <ul className="list accounts-list" aria-labelledby="personas-title">
+      <div className="settings-heading">
+        <p className="muted">Every kind of agent Harness starts, each with its own model, instructions and tools.</p>
+        <HelpTip about="Personas">
+          <p>
+            Most work on a project's queue, and the triager picks one for each new item. A short list of tools means an
+            agent starts with less in its context than one with every tool.
+          </p>
+          <p>
+            The ones marked Harness are Harness's own agents: you can change their instructions and model, but not their
+            name or tools, and they cannot be deleted.
+          </p>
+          <p>Changes take effect when an agent next starts.</p>
+        </HelpTip>
+      </div>
+      <ul className="list accounts-list" aria-label="Personas">
         {list.map((persona, i) => (
           <li key={i} className="settings-row">
             {deletingAt === i ? (
@@ -67,9 +75,8 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
           }}
           onKeepMine={() => setStore({ newer: dropNewerDefault(store.newer, draft.name) })}
           onCancel={close}
-          onSave={() => {
-            setSettings(applyPersonaDraft(settings, openAt, draft));
-            close();
+          onSave={async () => {
+            if (await save(applyPersonaDraft(settings, openAt, draft))) close();
           }}
         />
       )}
@@ -88,7 +95,7 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
           </button>
         )}
       </div>
-      <PluginMatrix settings={settings} setSettings={setSettings} />
+      <PluginMatrix settings={settings} save={save} />
     </div>
   );
 }
@@ -97,13 +104,13 @@ export function Personas({ settings, setSettings }: { settings: Settings | null;
 // the save records the choice.
 const dropNewerDefault = (newer: Record<string, Persona>, name: string) => Object.fromEntries(Object.entries(newer).filter(([newerName]) => newerName !== name));
 
-// The settings with `draft` saved at place `at` in the persona list, or added at its end when `at` is -1.
-function applyPersonaDraft(settings: Settings, at: number, draft: Persona): Settings {
+// The change that saves `draft` at place `at` in the persona list, or adds it at its end when `at` is -1.
+function applyPersonaDraft(settings: Settings, at: number, draft: Persona): Partial<Settings> {
   const list = settings.personas.personas;
   const personas = at >= 0 ? list.map((q, j) => (j === at ? draft : q)) : [...list, draft];
   // A renamed persona keeps the plugins its agents may load.
   const was = at >= 0 ? list[at].name : null;
   const { [was ?? ""]: kept, ...rest } = settings.plugins.allowed;
   const allowed = was !== null && was !== draft.name && kept ? { ...rest, [draft.name]: kept } : settings.plugins.allowed;
-  return { ...settings, personas: { ...settings.personas, personas }, plugins: { ...settings.plugins, allowed } };
+  return { personas: { ...settings.personas, personas }, plugins: { ...settings.plugins, allowed } };
 }

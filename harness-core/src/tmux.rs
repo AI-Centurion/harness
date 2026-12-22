@@ -1,4 +1,4 @@
-//! Starting queue workers, conversations and the assistant in tmux sessions, reading and typing into
+//! Moving queue workers and conversations into tmux sessions, reading and typing into
 //! their panes, and listing tmux sessions. No Tauri.
 //!
 //! This is the terminal path. An agent started as `claude -p` with stream-json (agent.rs, a `json:` handle) has no
@@ -16,14 +16,14 @@ mod trust;
 mod panes;
 mod rules;
 mod start;
-mod assistant;
+mod prefix;
 pub use typing::*;
 pub use screen::*;
 pub use trust::*;
 pub use panes::*;
 pub use rules::*;
 pub use start::*;
-pub use assistant::*;
+pub use prefix::*;
 
 /// In tests, answers every tmux call in place of a tmux server: `tmux_stdin` passes its commands as a third argument
 /// after `source-file -`.

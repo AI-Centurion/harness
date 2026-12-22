@@ -47,7 +47,6 @@
 /* Every control that would change Harness. The server refuses the change anyway; hiding them says so first. */
 .read-only :is(
     .new,
-    .meta-open,
     .more,
     .remove:not([title="Open in browser"]),
     .add,

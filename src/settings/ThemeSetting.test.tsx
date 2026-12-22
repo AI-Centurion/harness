@@ -9,7 +9,11 @@ import { type Settings } from "./types";
 
 function Picker({ theme }: { theme: string }) {
   const [settings, setSettings] = useState({ theme } as Settings);
-  return <ThemeSetting settings={settings} setSettings={setSettings} />;
+  const save = async (change: Partial<Settings>) => {
+    setSettings((s) => ({ ...s, ...change }));
+    return true;
+  };
+  return <ThemeSetting settings={settings} save={save} />;
 }
 
 const picker = () => screen.getByRole("combobox", { name: "Theme" }) as HTMLSelectElement;

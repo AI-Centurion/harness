@@ -57,7 +57,6 @@ function streamTerminal(output: Channel<ArrayBuffer>) {
 
 const settings = {
   rules: "",
-  model: "opus",
   folders_location: "/Users/me/workspace",
   notify_mac: true,
   auto_update: true,
@@ -73,13 +72,6 @@ const settings = {
   free_disk_gb: 120,
   recommended_agents: 8,
   recommended_trees: 16,
-  build_caches: [
-    { slot: "wt-1", bytes: 3_400_000_000 },
-    { slot: "wt-2", bytes: 2_900_000_000 },
-    { slot: "wt-3", bytes: 1_200_000_000 },
-  ],
-  permission_mode: "",
-  agent_mode: "terminal",
   automatic: true,
   trim_prompts: true,
   // On with `?work`, as in /mock.html?scenario=busy-queue&work.
@@ -189,7 +181,6 @@ function answers(s: Scenario): Record<string, Answer> {
     tickets_closed_today: () => s.closedPerHour,
     global_metrics: (a) => globalMetrics(s, a.project),
     secret_requests: none,
-    assistant_state: nothing,
     // The account kind of the project whose item runs in the pane, as the mock has no accounts per session.
     agent_account_kind: (a) => s.projects.find((p) => p.id === s.items.find((i) => i.worker_pane === a.pane)?.project_id)?.account_kind ?? "claude",
     list_claude_accounts: () => s.accounts,

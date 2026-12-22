@@ -64,21 +64,6 @@ test("with phone access on, Pair phone shows a QR code for a full-access pairing
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["", "New link", "Close"]);
 });
 
-test("with phone access on and no relay, Pair phone offers to set one up in place of the QR code", async () => {
-  let made = false;
-  await pairDialog({
-    remote_access: () => status(made ? {} : { relayOrigin: null, ownRelay: { account: null, signingIn: false, error: null } }),
-    set_up_own_relay: () => ((made = true), status({ relay: { state: "connecting", error: null, retryIn: null } })),
-    pairing_link: () => `${LINK}x`,
-  });
-  expect(calls("pairing_link")).toEqual([]);
-  expect(screen.queryByRole("status")).toBeNull();
-  fireEvent.click(button("Run the relay on my free Cloudflare account"));
-  await settle();
-  expect(calls("pairing_link")).toEqual([{ access: "full" }]);
-  expect(screen.getByRole("status").querySelector(".spinner")).toBeTruthy();
-});
-
 test("New link makes a new full-access pairing link", async () => {
   let n = 0;
   await pairDialog({ remote_access: () => status(), pairing_link: (a: { access: string }) => `${LINK}${a.access}${++n}` });

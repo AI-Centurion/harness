@@ -1,5 +1,5 @@
 // The mock back end's answers about phone access (src/phone/remote.ts) and the owner's devices, reading and changing
-// `s`. The relay counts as connected whenever sharing is on. Each paired phone has relayed a fixed share of the quota.
+// `s`. Once set up, the relay counts as connected whenever sharing is on. Each paired phone has relayed a fixed share of the quota.
 import type { PushPhone } from "../phone/remote";
 import type { Device } from "../sharing";
 import type { Shared } from "./shared";
@@ -24,13 +24,13 @@ export function phoneAnswers(s: Shared): Record<string, (a: Args) => unknown> {
   const remoteAccess = () => ({
     on: s.sharing,
     sharing: s.sharing,
-    relay: { state: s.sharing ? "connected" : "off", error: null, retryIn: null },
-    relayOrigin: RELAY,
-    ownRelay: { account: "Will's Account", signingIn: false, error: null },
+    relay: { state: s.sharing && s.relaySetUp ? "connected" : "off", error: null, retryIn: null },
+    relayOrigin: s.relaySetUp ? RELAY : null,
+    ownRelay: { account: s.relaySetUp ? "Will's Account" : null, signingIn: false, error: null },
   });
   return {
     remote_access: remoteAccess,
-    set_up_own_relay: remoteAccess,
+    set_up_own_relay: () => ((s.relaySetUp = true), remoteAccess()),
     cancel_own_relay_sign_in: () => undefined,
     pairing_link: (a) => `${RELAY}/m/mock-room/#pair=mock-${String(a.access)}.mock-key`,
     list_devices: () => s.devices,

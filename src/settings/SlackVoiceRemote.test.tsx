@@ -12,5 +12,5 @@ test("on the phone the guide is read only, with no Learn or Save", async () => {
   const guide = (await screen.findByRole("textbox", { name: "Your voice" })) as HTMLTextAreaElement;
   expect(guide.readOnly).toBe(true);
   expect(guide.value).toBe("Short.");
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Help: Your voice"]);
 });

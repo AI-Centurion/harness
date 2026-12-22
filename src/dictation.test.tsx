@@ -13,10 +13,14 @@ import { MeContext } from "./sharing";
 import { allSpeech, installSpeech, lastSpeech as last, speech, withSpeech } from "./test/speech";
 import { phoneLayout } from "./util";
 
+// Answers `transcript_log` with a transcript with no lines, and every other command with nothing.
+const answer = async (cmd: string) => (cmd === "transcript_log" ? { entries: [], start: 0, end: 0 } : undefined);
+
 let removeSpeech: () => void;
 beforeEach(() => {
   localStorage.clear();
   removeSpeech = installSpeech();
+  vi.mocked(invoke).mockImplementation(withSpeech(answer));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -26,7 +30,7 @@ afterEach(() => {
 const settle = () => act(async () => {});
 const mic = () => screen.queryByRole("button", { name: /^(Dictate|Stop dictating)$/ }) as HTMLButtonElement | null;
 const sent = () => vi.mocked(invoke).mock.calls.filter(([c]) => c === "send_to_pane" || c === "post_chat");
-const agentPage = (id = "s1") => <LogView sessionId={id} transcript="" agent={{ name: "Fix it", working: false, pane: "%7" }} />;
+const agentPage = (id = "s1") => <LogView sessionId={id} transcript={id} agent={{ name: "Fix it", working: false, pane: "%7" }} />;
 const agentBox = () => screen.getByRole("textbox", { name: "Message to Fix it" }) as HTMLTextAreaElement;
 
 async function agent(id = "s1") {
@@ -255,7 +259,7 @@ test("the button is missing on a Mac without dictation", async () => {
 
 test("the button is off while a message is sending", async () => {
   let release!: () => void;
-  vi.mocked(invoke).mockImplementation(withSpeech(async (cmd) => (cmd === "send_to_pane" ? new Promise<void>((r) => (release = r)) : undefined)));
+  vi.mocked(invoke).mockImplementation(withSpeech(async (cmd) => (cmd === "send_to_pane" ? new Promise<void>((r) => (release = r)) : answer(cmd))));
   await agent();
   fireEvent.change(agentBox(), { target: { value: "go" } });
   fireEvent.keyDown(agentBox(), { key: "Enter" });

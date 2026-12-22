@@ -4,7 +4,7 @@ import { itemTitle, type Persona, phoneLayout, type Project, type Row, type Setu
 import { PlusIcon, SidebarIcon, TalkIcon } from "../../icons";
 import { SessionTerminal } from "../../terminal";
 import { BranchFileDiff, DiffView } from "../../diff";
-import { AssistantView, LogView } from "../../log";
+import { LogView } from "../../log";
 import { BackupOffer, Setup } from "../../settings";
 import { PhoneWelcome } from "../../phone";
 import { ArchivedItemView, MetricsPane } from "../../metrics";
@@ -32,7 +32,7 @@ export type N = ReturnType<typeof useNotificationTargets>;
 type S = ReturnType<typeof useSessions>;
 
 // The middle of the window: its top bar, the project dialogs, and what is open (paneContent) above the terminals.
-export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, assistant, assistantShown, assistantError, openAssistant, assistantTerminal, setAssistantTerminal, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
+export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, navButtonRef, navOpen, openNav, setSidebarWidth, queueOpen, openQueue, setQueueWidth, view, setView, viewRow, viewSession, terminals, openTerminalLink, context, selected, setSelectedId, projects, projectRows, setupLocked, setup, openNewItem, openTalk, toggleQuality, busyProjects, setAccount, setPrVisibility, setDependabotPrs, metricsShown, beforeMetrics, dialog, setDialog, dialogProject, closeDialog, mutate, load, addContexts, deleteProject, adds, paneTerminal, setPaneTerminal, showPane, agentPage, briefId, setBriefId, setShowBrief, briefItem, archivedItem, openWorker, workerAsked, projectWorkers, queueError, setQueueError, queueCall, queueBusy, setDeleteItem, setArchiveItem, personas, startConversation }: {
   // Questions and pull requests waiting for the user across all projects, shown on the buttons that open the sidebar.
   waitingTotal: number;
   // Collaborations with unread messages, on the queue button while they show under the queue.
@@ -80,12 +80,6 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
   addContexts: (p: Project, items: ContextToAdd[], onProgress: ContextProgress) => Promise<void>;
   deleteProject: (id: string) => Promise<string | null>;
   adds: Adds;
-  assistant: string | null;
-  assistantShown: boolean;
-  assistantError: string | null;
-  openAssistant: () => Promise<void>;
-  assistantTerminal: boolean;
-  setAssistantTerminal: Setter<boolean>;
   paneTerminal: string | null;
   setPaneTerminal: Setter<string | null>;
   showPane: (pane: string) => Promise<void>;
@@ -357,8 +351,6 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
           <Setup check={setup.check} />
         ) : selected && !setup ? (
           paneContent()
-        ) : assistantShown && !setup ? (
-          <AssistantView session={assistant} error={assistantError} onRetry={openAssistant} terminal={assistantTerminal} onTerminal={setAssistantTerminal} />
         ) : (
           <div className="empty">
             <p>{setup ? "Setup is finished: Harness has everything it needs." : "No project selected."}</p>
@@ -378,9 +370,6 @@ export function MainPane({ waitingTotal, collabUnread, openChat, chatButton, nav
         )}
         {/* Inert under an open drawer, so a terminal cannot take focus (and open the keyboard) behind it. */}
         <div className="panes" inert={(queueOpen && queueLayout.matches) || (navOpen && phoneLayout.matches)}>
-          {assistant && (
-            <SessionTerminal key={`assistant:${assistant}`} tmuxSession={assistant} shown={assistantShown && assistantTerminal && !setup} onLink={openTerminalLink} />
-          )}
           {terminals.map((t) => (
             <SessionTerminal key={t} tmuxSession={t} shown={!setup && (paneTerminal ? paneTerminal === t : briefId === null && !archivedItem && viewRow?.tmux === t && view?.pr === undefined && view?.file === undefined && view?.artifact === undefined && view?.run === undefined && view?.timer === undefined && !view?.metrics)} onLink={openTerminalLink} />
           ))}

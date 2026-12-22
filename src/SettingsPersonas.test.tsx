@@ -6,20 +6,18 @@ import { playChime, setChimesOn } from "./app/useChimes";
 import type { Persona } from "./util";
 import { dictateInto, installSpeech } from "./test/speech";
 
-// Settings → Personas, driven through the Settings dialog; what Save sends to save_settings is what a caller sees.
+// Settings → Personas, driven through the Settings dialog; what the dialog sends to save_settings is what a caller sees.
 
 const persona = (over: Partial<Persona> = {}): Persona => ({ name: "dev", description: "Writes code", model: "opus", tools: "Bash", body: "Be brief.", role: "", ...over });
 const judge = persona({ name: "judge", description: "Judges pull requests", model: "", tools: "", body: "Judge.", role: "judge" });
 
-type Cache = { slot: string; bytes: number };
-type Loaded = { personas: Persona[]; caches?: Cache[] | null; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
+type Loaded = { personas: Persona[]; newer?: Record<string, Persona>; defaults?: Persona[]; allowed?: Record<string, string[]>; yours?: string[]; org?: string[] };
 
-function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
+function load({ personas, newer = {}, defaults = [], allowed = {}, yours = [], org = [] }: Loaded) {
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "get_settings")
       return {
         rules: "",
-        model: "",
         relevant_prs_only: true,
         folders_location: "",
         notify_mac: true,
@@ -35,9 +33,6 @@ function load({ personas, caches = null, newer = {}, defaults = [], allowed = {}
         free_disk_gb: 120,
         recommended_agents: 4,
         recommended_trees: 30,
-        build_caches: caches,
-        permission_mode: "",
-        agent_mode: "json",
         automatic: false,
         trim_prompts: true,
         default_rules: "",
@@ -75,13 +70,15 @@ const rows = () => within(screen.getByRole("list", { hidden: true, name: "Person
 const inPanel = (name: string | RegExp) => within(panel()).getByRole("button", { hidden: true, name });
 const field = (name: string | RegExp) => within(panel()).getByLabelText(name) as HTMLInputElement;
 
-// Clicks the dialog's own Save and returns what it sent.
+type Sent = { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]>; workingTreesTotal: number };
+
+// Closes the dialog, which stores what was typed just before, and returns the last values sent; undefined when none were.
 async function saved() {
-  const dialogSave = screen.getAllByRole("button", { hidden: true, name: "Save" }).at(-1)!;
-  await act(async () => void fireEvent.click(dialogSave));
-  const call = vi.mocked(invoke).mock.calls.find(([c]) => c === "save_settings");
-  return call?.[1] as { personas: Persona[]; newerPending: string[]; pluginAllowed: Record<string, string[]>; workingTreesTotal: number };
+  await act(async () => void fireEvent.click(screen.getByRole("button", { hidden: true, name: "Close" })));
+  return vi.mocked(invoke).mock.calls.filter(([c]) => c === "save_settings").at(-1)?.[1] as Sent;
 }
+
+const savePersona = () => act(async () => void fireEvent.click(inPanel("Save")));
 
 test("lists each persona with its badge, description and newer note, and no Delete for Harness's own", async () => {
   await open({ personas: [persona(), judge, persona({ name: "" })], newer: { dev: persona({ body: "New." }) } });
@@ -106,7 +103,7 @@ test("Delete asks first; Cancel keeps the persona", async () => {
   expect(rows()[1].textContent).toBe("Delete the persona with no name?DeleteCancel");
   fireEvent.click(within(rows()[1]).getByRole("button", { hidden: true, name: "Cancel" }));
   expect(rows()[1].textContent).toBe("(no name)  Writes codeOpenDelete");
-  expect((await saved()).personas.map((p) => p.name)).toEqual(["dev", ""]);
+  expect(await saved()).toBeUndefined();
 });
 
 test("Delete, confirmed, drops the persona and closes the open one", async () => {
@@ -134,7 +131,7 @@ test("Open edits a draft of the user's persona; Save puts it in the list", async
   fireEvent.change(field(/^Description/), { target: { value: "Codes" } });
   fireEvent.change(field(/^Tools/), { target: { value: "Read" } });
   fireEvent.change(field("Instructions for coder"), { target: { value: "Go." } });
-  fireEvent.click(inPanel("Save"));
+  await savePersona();
   expect(within(panel()).queryByLabelText("Instructions for coder")).toBeNull();
   expect((await saved()).personas).toEqual([
     { name: "coder", description: "Codes", model: "haiku", tools: "Read", body: "Go.", role: "" },
@@ -148,7 +145,7 @@ test("Cancel drops the draft", async () => {
   fireEvent.change(field("Instructions for dev"), { target: { value: "Changed." } });
   fireEvent.click(inPanel("Cancel"));
   expect(within(panel()).queryByLabelText("Instructions for dev")).toBeNull();
-  expect((await saved()).personas).toEqual([persona()]);
+  expect(await saved()).toBeUndefined();
 });
 
 test("Harness's own persona keeps its name and tools", async () => {
@@ -157,21 +154,22 @@ test("Harness's own persona keeps its name and tools", async () => {
   expect(field(/^Name/).readOnly).toBe(true);
   expect(within(panel()).getByText("Harness's own agents keep their names.")).toBeTruthy();
   expect(within(panel()).getByRole("option", { hidden: true, name: "Harness's default" })).toBeTruthy();
-  expect(within(panel()).getByText(/^Tools: the Harness tools only\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).getByText("Tools: the Harness tools only")).toBeTruthy();
+  expect(within(panel()).getByText(/^Harness sets these/)).toBeTruthy();
   expect(within(panel()).queryByLabelText(/^Tools/)).toBeNull();
 });
 
 test("Harness's own persona shows the tools it has", async () => {
   await open({ personas: [{ ...judge, tools: "Read, Grep" }] });
   fireEvent.click(inPanel("Open"));
-  expect(within(panel()).getByText(/^Tools: Read, Grep\. Harness sets these/)).toBeTruthy();
+  expect(within(panel()).getByText("Tools: Read, Grep")).toBeTruthy();
 });
 
 test("a renamed persona takes its plugins with it", async () => {
   await open({ personas: [persona(), persona({ name: "ops" })], allowed: { dev: ["p1"], ops: ["p2"] }, yours: ["p1", "p2"] });
   fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
   fireEvent.change(field(/^Name/), { target: { value: "coder" } });
-  fireEvent.click(inPanel("Save"));
+  await savePersona();
   expect((await saved()).pluginAllowed).toEqual({ coder: ["p1"], ops: ["p2"] });
 });
 
@@ -179,7 +177,7 @@ test("a persona saved under its own name keeps its plugins", async () => {
   await open({ personas: [persona()], allowed: { dev: ["p1"] }, yours: ["p1"] });
   fireEvent.click(inPanel("Open"));
   fireEvent.change(field(/^Description/), { target: { value: "Other" } });
-  fireEvent.click(inPanel("Save"));
+  await savePersona();
   const sent = await saved();
   expect(sent.pluginAllowed).toEqual({ dev: ["p1"] });
   expect(sent.personas[0].description).toBe("Other");
@@ -189,7 +187,7 @@ test("a renamed persona with no plugins gets none, and others keep theirs", asyn
   await open({ personas: [persona(), persona({ name: "ops" })], allowed: { ops: ["p2"] }, yours: ["p2"] });
   fireEvent.click(within(rows()[0]).getByRole("button", { hidden: true, name: "Open" }));
   fireEvent.change(field(/^Name/), { target: { value: "coder" } });
-  fireEvent.click(inPanel("Save"));
+  await savePersona();
   expect((await saved()).pluginAllowed).toEqual({ coder: [], ops: ["p2"] });
 });
 
@@ -199,7 +197,7 @@ test("Add persona opens a blank one, added to the end on Save", async () => {
   expect(field(/^Tools/).value).toBe("Bash, Read, Edit, Write, SendMessage");
   expect((within(panel()).getByRole("combobox", { hidden: true, name: /^Model/ }) as HTMLSelectElement).value).toBe("opus");
   fireEvent.change(field(/^Name/), { target: { value: "new" } });
-  fireEvent.click(inPanel("Save"));
+  await savePersona();
   const sent = await saved();
   expect(sent.personas).toEqual([persona(), { name: "new", description: "", model: "opus", tools: "Bash, Read, Edit, Write, SendMessage", body: "", role: "" }]);
   expect(sent.pluginAllowed).toEqual({ dev: [], new: [] });
@@ -243,8 +241,10 @@ test("Keep mine drops the newer default and keeps the user's copy", async () => 
   expect(sent.newerPending).toEqual([]);
 });
 
-test("General shows the recommendations, and the field and the slider both set the working trees' total", async () => {
+test("Limits shows the recommendations, and the field and the slider both set the working trees' total", async () => {
   await open({ personas: [persona()] });
+  fireEvent.click(screen.getByRole("tab", { hidden: true, name: "Limits" }));
+  expect(screen.getByRole("tabpanel", { hidden: true, name: "Limits" }).contains(screen.getByText("free disk space 120 GB / 4 GB = 30 working trees"))).toBe(true);
   expect(screen.getByText("recommended: RAM 16 GB / 4 = 4")).toBeTruthy();
   expect(screen.getByText("free disk space 120 GB / 4 GB = 30 working trees")).toBeTruthy();
   const total = screen.getByRole("spinbutton", { hidden: true, name: "Working trees" }) as HTMLInputElement;
@@ -267,23 +267,6 @@ test("General shows the recommendations, and the field and the slider both set t
   expect(total.value).toBe("4");
   const sent = await saved();
   expect(sent.workingTreesTotal).toBe(4);
-});
-
-test("General shows the build caches' total and each tree's, and nothing when there are none", async () => {
-  const caches = [
-    { slot: "wt-1", bytes: 2_500_000_000 },
-    { slot: "wt-2-odd-yak", bytes: 1_250_000_000 },
-  ];
-  const text = /^Build caches take/;
-  await open({ personas: [], caches });
-  expect(screen.getByText(text).textContent).toBe(
-    "Build caches take 3.8 GB (wt-1 2.5 GB, wt-2-odd-yak 1.3 GB). The caches of free working trees are cleared when free disk space falls below 10 GB.",
-  );
-  for (const none of [[], null]) {
-    document.body.innerHTML = "";
-    await open({ personas: [], caches: none });
-    expect(screen.queryByText(text)).toBeNull();
-  }
 });
 
 test("Keep this Mac awake is on and disabled while the settings load", async () => {
@@ -317,7 +300,7 @@ test("overnight work is off, at 70%, and disabled while the settings load", asyn
   expect(overnightSlider().closest("label")!.textContent).toBe("Below  70% weekly usage");
 });
 
-test("the overnight slider stays disabled while the switch is off, and Save sends both once it is on", async () => {
+test("the overnight slider stays disabled while the switch is off, and both are sent once it is on", async () => {
   await open({ personas: [persona()] });
   expect([overnightBox().checked, overnightBox().disabled, overnightSlider().disabled]).toEqual([false, false, true]);
   fireEvent.click(overnightBox());
