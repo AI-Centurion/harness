@@ -1,13 +1,15 @@
 //! `harness-command run-on-github`: asks whether a GitHub workflow can run commands in this Mac's place. No workflow
 //! takes any command yet, so the answer is always to run them here.
 
+use crate::shell_text::chained_commands;
+
 /// `harness-command run-on-github "<command>" ...`: says which of the commands to run on this Mac, which is all of
 /// them; an error for no command, or for one that is more than one.
 pub fn run_on_github(commands: &[String]) -> Result<String, String> {
     if commands.is_empty() {
         return Err(crate::usage("run-on-github"));
     }
-    if let Some(command) = commands.iter().find(|c| c.trim().is_empty() || is_chained(c)) {
+    if let Some(command) = commands.iter().find(|c| !is_one_command(c)) {
         return Err(format!(
             "Give each command on its own, in its own quotes, from the folder it runs in: \"{command}\" is not one command."
         ));
@@ -16,28 +18,10 @@ pub fn run_on_github(commands: &[String]) -> Result<String, String> {
     Ok(format!("No GitHub workflow accepts these commands. Run them on this Mac:{list}"))
 }
 
-/// Whether shell text `command` holds more than one command: a `;`, `|`, `&` or line break outside quotes. A `&` next
-/// to a `>`, as in `2>&1`, only redirects output.
-fn is_chained(command: &str) -> bool {
-    let text: Vec<char> = command.trim().chars().collect();
-    let mut quote = None;
-    let mut escaped = false;
-    for (i, &c) in text.iter().enumerate() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        let redirects = c == '&' && (i > 0 && text[i - 1] == '>' || text.get(i + 1) == Some(&'>'));
-        match (c, quote) {
-            ('\\', None | Some('"')) => escaped = true,
-            (_, Some(q)) if c == q => quote = None,
-            (_, Some(_)) => {}
-            ('\'' | '"', None) => quote = Some(c),
-            (';' | '|' | '&' | '\n', None) if !redirects => return true,
-            _ => {}
-        }
-    }
-    false
+fn is_one_command(text: &str) -> bool {
+    let commands = chained_commands(text);
+    // Compared with the text too, as `npm test &` holds one command and a separator.
+    commands.len() == 1 && commands[0] == text.trim()
 }
 
 #[cfg(test)]

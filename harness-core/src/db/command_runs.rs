@@ -1,5 +1,6 @@
 //! What each command an agent ran cost this Mac (command_runs.rs), and the disk space the build folders take each
-//! night (folder_sizes.rs): what says which commands to move to GitHub.
+//! night (folder_sizes.rs): what says which commands to move to GitHub (commands_for_github.rs), and which of those
+//! were proposed.
 
 use super::*;
 use crate::command_runs::FinishedCommand;
@@ -49,4 +50,62 @@ pub fn add_folder_sizes(conn: &Connection, sizes: &[FolderSize]) -> Result<(), S
         conn.execute(&sql, []).map_err(err)?;
     }
     Ok(())
+}
+
+/// A recorded run of a command in a working tree of `repository` (`owner/name`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordedRun {
+    pub repository: String,
+    pub command: String,
+    pub seconds: f64,
+    pub processor_seconds: Option<f64>,
+    pub written_bytes: Option<u64>,
+}
+
+/// What the evaluation of commands reads: the runs, and the folder sizes of the last night they were measured.
+#[derive(Debug, Clone, Default)]
+pub struct CommandRecords {
+    pub runs: Vec<RecordedRun>,
+    pub folders: Vec<FolderSize>,
+}
+
+/// The runs of the last `days` days whose repository is known, and the last night's folder sizes.
+pub fn command_records(conn: &Connection, days: u32) -> Result<CommandRecords, String> {
+    let mut runs = conn
+        .prepare(
+            "SELECT repository, command, seconds, processor_seconds, written_bytes FROM command_runs
+             WHERE repository IS NOT NULL AND started_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?1)",
+        )
+        .map_err(err)?;
+    let runs = runs
+        .query_map([format!("-{days} days")], |r| {
+            Ok(RecordedRun {
+                repository: r.get(0)?,
+                command: r.get(1)?,
+                seconds: r.get(2)?,
+                processor_seconds: r.get(3)?,
+                written_bytes: r.get::<_, Option<i64>>(4)?.map(|b| b as u64),
+            })
+        })
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    let mut folders = conn
+        .prepare("SELECT folder, repository, bytes FROM folder_sizes WHERE date(measured_at) = (SELECT date(MAX(measured_at)) FROM folder_sizes)")
+        .map_err(err)?;
+    let folders = folders
+        .query_map([], |r| {
+            Ok(FolderSize { folder: r.get::<_, String>(0)?.into(), repository: r.get(1)?, bytes: r.get::<_, i64>(2)? as u64 })
+        })
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    Ok(CommandRecords { runs, folders })
+}
+
+/// Records that moving `repository`'s `command_kind` to GitHub is proposed now; false when it was before, so that one
+/// the user discarded does not come back.
+pub fn claim_github_proposal(conn: &Connection, repository: &str, command_kind: &str) -> Result<bool, String> {
+    let sql = format!("INSERT OR IGNORE INTO github_command_proposals (repository, command_kind, proposed_at) VALUES (?1, ?2, {NOW})");
+    conn.execute(&sql, [repository, command_kind]).map(|added| added == 1).map_err(err)
 }

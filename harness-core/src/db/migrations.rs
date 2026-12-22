@@ -517,4 +517,7 @@ pub(super) const MIGRATIONS: &[&str] = &[
         waited_seconds REAL, passed INTEGER, processor_seconds REAL, peak_memory_bytes INTEGER, written_bytes INTEGER);
     CREATE TABLE folder_sizes (id INTEGER PRIMARY KEY, folder TEXT NOT NULL, repository TEXT, bytes INTEGER NOT NULL,
         measured_at TEXT NOT NULL);",
+    // The kinds of command Harness proposed to run on GitHub (commands_for_github.rs), so each is proposed once.
+    "CREATE TABLE github_command_proposals (repository TEXT NOT NULL, command_kind TEXT NOT NULL, proposed_at TEXT NOT NULL,
+        PRIMARY KEY (repository, command_kind));",
 ];

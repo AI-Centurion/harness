@@ -43,3 +43,26 @@ fn the_nights_folder_sizes_are_saved_and_records_older_than_30_days_deleted() {
     let count = |table: &str| conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!((count("command_runs"), count("folder_sizes")), (1, 1));
 }
+
+#[test]
+fn the_records_read_are_the_last_days_runs_with_a_repository_and_the_last_nights_folders() {
+    let conn = open(":memory:").unwrap();
+    let now = crate::usage::now_ms();
+    for (started_ms, repository) in [(now, Some("o/app")), (now, None), (now - 3 * 86_400_000, Some("o/app"))] {
+        add_command_run(&conn, &finished(started_ms, None), repository, None).unwrap();
+    }
+    let folder = FolderSize { folder: "/t/node_modules".into(), repository: Some("o/app".into()), bytes: 7 };
+    add_folder_sizes(&conn, &[folder.clone()]).unwrap();
+    conn.execute("UPDATE folder_sizes SET measured_at = '2020-01-01T03:00:00.000Z'", []).unwrap();
+    add_folder_sizes(&conn, &[folder.clone()]).unwrap();
+    let records = command_records(&conn, 1).unwrap();
+    let run = RecordedRun {
+        repository: "o/app".into(),
+        command: "cargo test".into(),
+        seconds: 61.5,
+        processor_seconds: Some(200.0),
+        written_bytes: Some(4),
+    };
+    assert_eq!((records.runs, records.folders), (vec![run], vec![folder]));
+    assert_eq!(command_records(&conn, 7).unwrap().runs.len(), 2);
+}

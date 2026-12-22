@@ -9,7 +9,7 @@ pub fn triage_copy(home: &Path, main: &Path) -> PathBuf {
 
 /// A folder name for the repository whose main checkout is `main`: its path with `/` as `-`, as
 /// `Users-will-workspace-harness` for `/Users/will/workspace/harness`.
-pub(super) fn folder_key(main: &Path) -> String {
+pub fn folder_key(main: &Path) -> String {
     main.to_string_lossy().trim_start_matches('/').replace('/', "-")
 }
 

@@ -12,6 +12,7 @@ pub mod check;
 pub mod cli;
 pub mod code;
 pub mod command_runs;
+pub mod commands_for_github;
 pub mod db;
 pub mod folder_sizes;
 pub mod git;
@@ -28,6 +29,7 @@ pub mod search_path;
 pub mod secrets;
 pub mod servers;
 pub mod sessions;
+pub mod shell_text;
 pub mod timers;
 pub mod tmux;
 pub mod usage;
@@ -152,6 +154,12 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
         usage: "run-on-github \"<command>\" [\"<command>\" ...]",
         about: "Ask, before running tests, a build or screenshots, whether a GitHub workflow accepts each <command>, so that it need not run on this Mac. Answers at once and names the commands to run here. Give one command per argument, not a chain (`a && b`), from the folder it runs in.",
         run: |a| print(run_on_github::run_on_github(a)),
+    },
+    HarnessCommand {
+        name: "commands-to-move-to-github",
+        usage: "commands-to-move-to-github [<days>]",
+        about: "Print which commands agents ran on this Mac in the last day, or the last <days>, would be better run on GitHub, with what they cost here and the time they would take there.",
+        run: |a| print(commands_for_github::commands_to_move_cli(a)),
     },
     HarnessCommand {
         name: "worktree",
