@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
-use super::lock::lock_checks;
 use super::*;
+
+mod affected;
+mod turn;
 
 const CHECK_YML: &str = include_str!("../../../.github/workflows/check.yml");
 
@@ -127,25 +129,9 @@ fn output_without_an_error_line_gives_its_last_lines() {
 fn steps_run_at_once_and_each_gives_its_output_and_result() {
     let steps = [Step::new("a", "sleep 1; echo one"), Step::new("b", "sleep 1; echo two >&2; exit 3")];
     let start = Instant::now();
-    let mut outcomes = run_parallel(&steps, &std::env::var("PATH").unwrap());
+    let mut outcomes = Vec::new();
+    run_parallel(&steps, &std::env::var("PATH").unwrap(), |o| outcomes.push((o.command.clone(), o.passed, o.output.clone())));
     assert!(start.elapsed() < Duration::from_millis(1900), "{:?}", start.elapsed());
-    outcomes.sort_by(|a, b| a.command.cmp(&b.command));
-    assert_eq!(outcomes.iter().map(|o| (o.passed, o.output.as_str())).collect::<Vec<_>>(), [(true, "one\n"), (false, "two\n")]);
-}
-
-#[test]
-fn a_second_check_says_it_waits_and_starts_when_the_first_ends() {
-    let path = temp_dir("lock").join("Caches/checks.lock");
-    let first = lock_checks(&path, || panic!("nothing else holds it")).unwrap();
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let _second = lock_checks(&path, || sender.send("waiting").unwrap()).unwrap();
-            sender.send("started").unwrap();
-        });
-        assert_eq!(receiver.recv().unwrap(), "waiting");
-        assert!(receiver.recv_timeout(Duration::from_millis(200)).is_err(), "it started while the first held the lock");
-        drop(first);
-        assert_eq!(receiver.recv().unwrap(), "started");
-    });
+    outcomes.sort();
+    assert_eq!(outcomes.iter().map(|(_, passed, output)| (*passed, output.as_str())).collect::<Vec<_>>(), [(true, "one\n"), (false, "two\n")]);
 }

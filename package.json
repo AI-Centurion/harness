@@ -10,7 +10,7 @@
     "coverage": "vitest run --coverage",
     "lint": "oxlint -A all -D react/rules-of-hooks --react-plugin src",
     "mock": "vite --open /mock.html",
-    "e2e": "echo 'Waiting for any other checks on this Mac to finish.' && lockf -k ~/Library/Caches/harness-checks.lock playwright test",
+    "e2e": "echo 'Waiting for any other checks on this Mac to finish.' && mkdir -p ~/harness-harness/caches && lockf -k ~/harness-harness/caches/.check.lock playwright test",
     "e2e:update": "npm run e2e -- --update-snapshots"
   },
   "dependencies": {
