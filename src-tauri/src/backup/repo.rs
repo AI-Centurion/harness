@@ -19,11 +19,15 @@ const GH_CREDENTIALS: [&str; 4] = ["-c", "credential.helper=", "-c", "credential
 
 const README: &str = "# Harness database backups\n\n\
 Written by Harness once a day at 3 am: one folder per month, holding\n\n\
-- `harness.plain.db`: the database with its secrets blanked, an SQLite file;\n\
-- `harness.db.enc`: the whole database, encrypted with the backup key Harness showed when backups were turned on.\n\n\
+- `harness.plain.db.xz`: the database with its secrets blanked, an SQLite file compressed with xz;\n\
+- `harness.db.xz.enc`: the whole database, compressed with xz, then encrypted with the backup key Harness showed when\n\
+  backups were turned on.\n\n\
+Neither holds the pull request pages Harness caches from GitHub. A folder last written by an older Harness holds\n\
+`harness.plain.db` and `harness.db.enc` instead: the same two copies, not compressed.\n\n\
 The encrypted file starts with a 56-byte header: `HARNESS-BACKUP-1`, then Argon2id's iterations, lanes and memory in KiB\n\
 (each 4 bytes, big-endian), its 16-byte salt, and the 12-byte AES-256-GCM nonce. Argon2id turns the backup key into a\n\
-32-byte AES key; the rest of the file is the AES-256-GCM ciphertext with the header as associated data, then the 16-byte tag.\n";
+32-byte AES key; the rest of the file is the AES-256-GCM ciphertext with the header as associated data, then the 16-byte tag.\n\
+Decrypting it gives the .xz file.\n";
 
 /// Creates `REPO` on GitHub when it does not exist yet, and clones it to `clone` when that is not a clone yet.
 pub(super) fn ensure(clone: &Path) -> Result<(), String> {
@@ -40,8 +44,8 @@ pub(super) fn ensure(clone: &Path) -> Result<(), String> {
     git::clone(REPO, clone).map_err(|e| format!("Could not clone {REPO}: {e}"))
 }
 
-/// Writes `files` (each a file and the name it gets) into `month`'s folder (YYYY-MM) of the clone at `clone`, commits
-/// and pushes them. When `month` has no folder yet and an earlier month has, squashes and force-pushes first.
+/// Makes `month`'s folder (YYYY-MM) of the clone at `clone` hold `files` (each a file and the name it gets) and nothing
+/// else, so a copy under a name no longer written does not stay; commits and pushes. When `month` has no folder yet and an earlier month has, squashes and force-pushes first.
 pub(super) fn publish(clone: &Path, month: &str, files: &[(&Path, &str)]) -> Result<(), String> {
     if git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() {
         git(clone, &["symbolic-ref", "HEAD", &format!("refs/heads/{BRANCH}")])?;
@@ -50,6 +54,7 @@ pub(super) fn publish(clone: &Path, month: &str, files: &[(&Path, &str)]) -> Res
     if !folder.exists() && !earlier_months(clone, month)?.is_empty() {
         squash(clone, month)?;
     }
+    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     for (file, name) in files {
         std::fs::copy(file, folder.join(name)).map_err(|e| format!("Could not copy {name} into the backup: {e}"))?;

@@ -39,5 +39,6 @@ ct-codecs = "1"
 claude-codes = { version = "=2.1.346", default-features = false, features = ["types"] }
 # web-push encrypts with OpenSSL (through `ece`): built into the app, as a Mac has no OpenSSL library to link to.
 openssl = { version = "0.10", features = ["vendored"] }
+liblzma = { version = "0.4", features = ["static"] }
 similar = "3.3.0"
 
