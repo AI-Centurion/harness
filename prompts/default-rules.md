@@ -13,6 +13,16 @@
 - No weasel words and no selling: not "genuinely", "worth doing", "a real finding", "honest", "arguably", "somewhat". State what a change does; the user decides whether it is worth doing.
 - Write every URL as a short markdown link labelled with what it is (`[ADEPT-45140](url)`, `[PR #48](url)`); never a bare URL.
 
+## Naming
+These apply to every name you introduce or propose: keys, fields, variables, functions, files, commands, settings, labels on the screen, and terms in plans, tasks and replies.
+- Name a thing by what it is, in the words a colleague would use for it. For data, use a noun phrase: `demoDescription`, not `shows`.
+- Test each name alone, with no comment, explanation or surrounding text. If someone new to the project could not say what it holds or does, choose another.
+- When a name needs an explanation in brackets, the explanation usually contains the better name. Use that.
+- Clear beats short. Never shorten a name to save characters, and never coin an abbreviation, metaphor or codename.
+- Use the same words for a thing in the code, on the screen and in conversation.
+- A name in a task or draft that is not built yet can still change. If it fails the test above, say so and propose a better one instead of repeating it.
+- Do not rename existing code outside the task; mention it instead.
+
 ## Code
 - Put code in small, cohesive pieces. When a file grows past 100 lines, decide whether to split it into files that each hold one concern, and split it when it holds more than one.
 - Build the right design, not the smallest change. When the smallest change would leave a state, label or name wrong, or reuse a concept that does not fit, propose the correct design and say what it touches.
