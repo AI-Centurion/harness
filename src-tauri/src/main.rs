@@ -343,7 +343,7 @@ fn main() {
             commands::queue::start_queue_item,
             commands::queue::set_queue_item
         ])
-        .build(dev_window::context(tauri::generate_context!()))
+        .build(dev_window::hide_until_minimized(tauri::generate_context!()))
         .expect("error while running Harness")
         .run(|app, event| {
             // Detach every tmux client; the tmux sessions themselves keep running. Also on Restart to update and Restart.

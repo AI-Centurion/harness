@@ -4,7 +4,7 @@
 use tauri::utils::config::WindowConfig;
 use tauri::{App, Context, Manager, Wry};
 
-/// Set to anything but nothing, it opens a development build's window normally.
+/// When this environment variable is set and not empty, a development build's window opens normally.
 const OPEN_VARIABLE: &str = "HARNESS_DEV_WINDOW_OPEN";
 
 /// Whether this run starts minimized. Not on Linux, where a window created hidden stays hidden when minimized.
@@ -13,7 +13,7 @@ pub(crate) fn starts_minimized() -> bool {
 }
 
 /// The app's context, its windows created hidden when they start minimized, so none shows before `minimize`.
-pub(crate) fn context(mut context: Context<Wry>) -> Context<Wry> {
+pub(crate) fn hide_until_minimized(mut context: Context<Wry>) -> Context<Wry> {
     if starts_minimized() {
         hide(&mut context.config_mut().app.windows);
     }
