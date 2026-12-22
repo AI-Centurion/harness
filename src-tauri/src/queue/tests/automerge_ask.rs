@@ -31,9 +31,10 @@ fn an_unanswered_item_asks_once_and_an_answered_one_takes_the_answer() {
     // No answer yet: the question is added, and automerge waits for it.
     let (on, clarify) = settle_automerge(&text("Fix it."), true, "", vec![]);
     assert_eq!((on, asked(&clarify)), (false, 1));
-    // The triager asked it already: not twice.
-    let (_, again) = settle_automerge(&text("Fix it."), true, "", clarify.clone());
-    assert_eq!(asked(&again), 1);
+    // The triager asked it too, before another question: Harness's own is asked instead, last.
+    let other = Ask { header: "Archive list".into(), ..automerge_question(true, "") };
+    let (_, again) = settle_automerge(&text("Fix it."), true, "", vec![automerge_question(false, ""), other.clone()]);
+    assert_eq!(again, [other, automerge_question(true, "")]);
     // Answered: the answer stands over the triager's, and the question goes.
     let (on, clarify) = settle_automerge(&text("Fix it.\nAutomerge: yes"), false, "", clarify);
     assert_eq!((on, asked(&clarify)), (true, 0));
