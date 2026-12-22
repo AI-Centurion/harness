@@ -229,12 +229,12 @@ export function Sidebar({ setupLocked, sidebarRef, closeNav, navOpen, sidebarWid
           {entries.map((id, i) => {
             const lineIndex = entries.indexOf(AGENT_LINE);
             if (id === AGENT_LINE) {
-              const below = entries.slice(lineIndex + 1).filter((e) => !chatFocus || chatFocus.projects.includes(e)).length;
+              const below = entries.length - lineIndex - 1;
               return chatFocus ? null : (
                 <AgentLine key={id} dragClass={dragClass(i)} hidden={belowHidden ? below : 0} onToggle={() => toggleCollapsed(AGENT_WORK_LINE_ENTRY)} />
               );
             }
-            if (belowHidden && i > lineIndex) return null;
+            if (!chatFocus && belowHidden && i > lineIndex) return null;
             const p = active.find((p) => p.id === id)!;
             return chatFocus && !chatFocus.projects.includes(p.id) ? null : (
               <ProjectRow

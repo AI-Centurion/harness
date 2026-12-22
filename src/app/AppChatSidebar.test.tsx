@@ -34,6 +34,23 @@ test("while a chat is open the sidebar lists only its projects, and minimising t
   expect(screen.queryByText(/^Projects in Billing launch/)).toBeNull();
 });
 
+test("an open chat also lists its projects hidden below the agent work line, until it is minimised", async () => {
+  select("p1");
+  localStorage.setItem("chatTab", "2");
+  const projects = [project("p1", "Alpha"), project("p2", "Beta", { below_line: true }), project("p3", "Gamma", { below_line: true })];
+  serve({ projects, shared: chatsFor(OWNER_ME) });
+  render(<App />);
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate" }));
+  fireEvent.click(screen.getByText("agent work line"));
+  await waitFor(() => expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, false, false]));
+  fireEvent.click(screen.getByRole("button", { name: /^Collaborate/ }));
+  await screen.findByText("Projects in Billing launch. Minimise the chat to see them all.");
+  expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, true, false]);
+  fireEvent.click(screen.getByRole("button", { name: "Collaborate" }));
+  expect([listed("Alpha"), listed("Beta"), listed("Gamma")]).toEqual([true, false, false]);
+});
+
 test("a saved selection outside the open chat moves to the chat's first project, in the main pane and the queue", async () => {
   select("p3");
   localStorage.setItem("chatTab", "2");
