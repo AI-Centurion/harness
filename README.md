@@ -107,8 +107,10 @@ The first build takes several minutes. To keep a development build running in th
 instead, run `./start.sh`; `./start.sh stop` stops it. It starts `cargo tauri dev` again whenever
 the app quits, and rebuilds after a build that failed once a file in `src-tauri` changes. Only one
 copy runs at a time, and its output goes to `$TMPDIR/harness-dev.log`. For a release bundle run `cargo tauri build` (output in
-`target/release/bundle/`). A development build never updates itself. It keeps its data in
-`dev.harness.desktop.dev` and its tmux sessions under `harness-dev-`, separate from the installed app.
+`target/release/bundle/`). A development build never updates itself. On a Mac it starts minimized to
+the Dock without taking the focus; set `HARNESS_DEV_WINDOW_OPEN=1` to open its window normally. It
+keeps its data in `dev.harness.desktop.dev` and its tmux sessions under `harness-dev-`, separate from
+the installed app.
 
 ### Reporting a bug or asking for a feature, and fixing it
 
