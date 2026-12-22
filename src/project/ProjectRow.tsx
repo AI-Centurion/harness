@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { plural, type Project, type PullRequest, type Row, type View, type Worker } from "../util";
 import { AgentBubbles, Icon } from "../icons";
 import { UsageBars } from "./UsageBars";
@@ -26,6 +26,8 @@ function runningSummary({ workers, conversations }: { workers: number; conversat
 export function ProjectRow({
   project,
   selected,
+  folded,
+  onToggleFolded,
   rows,
   waiting,
   unread,
@@ -74,6 +76,9 @@ export function ProjectRow({
   prHere: SharedRowProps["prHere"];
   project: Project;
   selected: boolean;
+  // The selected project's list is hidden; a click on its name hides or shows it.
+  folded: boolean;
+  onToggleFolded: () => void;
   rows: Row[];
   // Open questions and pull requests ready to merge, and whether an agent of the project is blocked.
   waiting: { questions: number; prs: number; blocked: boolean };
@@ -105,12 +110,7 @@ export function ProjectRow({
   const [error, setError] = useState<string | null>(null);
   // The view whose session panel the user hid; any new view (a later click) shows it again.
   const [hidden, setHidden] = useState<View | null>(null);
-  // A click on the open project's row hides its list; opening another project resets it.
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    if (!selected) setCollapsed(false);
-  }, [selected]);
-  const projectSelected = selected && !collapsed;
+  const projectSelected = selected && !folded;
   const trigger = useRef<HTMLButtonElement>(null);
   const errorId = `row-${project.id}-error`;
 
@@ -144,10 +144,10 @@ export function ProjectRow({
         <ProjectName
           project={project}
           selected={selected}
-          collapsed={collapsed}
+          collapsed={folded}
           expandable={rows.length > 0}
           describedBy={error ? errorId : undefined}
-          onClick={() => (selected ? setCollapsed((c) => !c) : onSelect())}
+          onClick={() => (selected ? onToggleFolded() : onSelect())}
           onRename={onRename}
         >
           {/* A pull request row's dot repeats its queue item's, so it is not counted twice. */}

@@ -1,6 +1,7 @@
-import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useRef } from "react";
-import { type ChatInfo, type ChatShown, type ChatView, chatShownIn, followView, rememberChatShown } from "../chat";
+import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ChatShown, type ChatView, chatShownIn, followView, rememberChatShown, type TabKey } from "../chat";
 import { type Project, type QueueItem, readView, type View } from "../util";
+import { type OpenTab } from "./openTab";
 
 // The project a chat's view is in, when the view names it: a project's page or metrics, or an item in the queue.
 export function chatViewProject(view: ChatView, allQueue: QueueItem[]): string | null {
@@ -9,15 +10,18 @@ export function chatViewProject(view: ChatView, allQueue: QueueItem[]): string |
   return null;
 }
 
-// Keeps the queue and the main pane on the open chat's projects (`chat`: null when no chat shows). A switch to another
-// chat shows what that chat last showed while it was open, else the project of the view its Claude last showed, else
-// its first project; an owner whose new chat has no projects keeps the one shown. At the first chat read, when a
-// minimised chat opens again, and whenever the one shown leaves the chat, a project outside the chat moves to what the
-// chat last showed, else its first project; a project in the chat picked by hand stays. A guest reads only the open
-// chat's projects, and nothing when the chat has none.
-export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject }: {
-  chat: ChatInfo | null;
-  chats: ChatInfo[];
+// Keeps the queue and the main pane on the open Collaborate tab's projects (`tab`: null when none shows or the projects
+// are not read yet), and holds whether the selected project is folded in the sidebar.
+// - A switch to another tab, a chat's or a Slack conversation's, shows what that tab last showed while it was open, the
+//   project folded if it was. A tab that never showed one of its projects, or whose project has left it, opens the
+//   project of the view its chat's Claude last showed, else the first in the sidebar, unfolded.
+// - At the first read, when a minimised tab opens again, and when the project shown leaves the tab, a project in the
+//   tab stays, and one outside it moves as in a switch.
+// - A Slack tab with a Claude leaves the pane to that Claude's conversation, which useSlackClaudePane opens. While a
+//   Slack tab stays open, what a notification or a link opened outside its projects stays too.
+// - In a tab with no projects, an owner keeps the project shown and a guest sees none.
+export function useChatSwitch({ tab, guest, active, allQueue, selectedId, view, briefId, showBrief, briefNext, viewLoading, setSelectedId, setView, setBriefId, setShowBrief, closeArchived, openChatProject }: {
+  tab: OpenTab | null;
   guest: boolean;
   active: Project[];
   allQueue: QueueItem[];
@@ -34,21 +38,25 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
   closeArchived: () => void;
   openChatProject: (id: string) => void;
 }) {
-  const chatId = chat?.id ?? null;
-  const scope = chat?.all ? active.map((p) => p.id) : (chat?.projects ?? []);
-  const canShow = (id: string) => scope.includes(id) && active.some((p) => p.id === id);
-  const first = scope.find(canShow) ?? null;
-  // The chat whose projects show; it differs from `chatId` only between a switch and the effect that follows it. What
-  // shows when the chats first read is the first chat's.
-  const shownChat = useRef<number | null>(null);
-  useEffect(() => {
-    const switching = shownChat.current !== null && shownChat.current !== chatId;
-    // A project outside the chat is about to move into it (keepInChat), so it is not what the chat shows.
-    if (chatId === null || switching || !selectedId || !canShow(selectedId)) return;
-    rememberChatShown(chatId, { project: selectedId, view, brief: briefId, showBrief }, chats);
-  }, [chatId, selectedId, view, briefId, showBrief]);
+  // The selected project while it is folded; selecting another unfolds it.
+  const [foldedId, setFoldedId] = useState<string | null>(null);
+  if (foldedId !== null && foldedId !== selectedId) setFoldedId(null);
+  const folded = foldedId !== null && foldedId === selectedId;
 
-  // Closes what the old chat had open in the main pane.
+  const key = tab?.key ?? null;
+  const scope = tab?.all ? active.map((p) => p.id) : (tab?.projects ?? []);
+  const scopeIds = scope.join("\n");
+  const canShow = (id: string) => scope.includes(id) && active.some((p) => p.id === id);
+  const first = active.find((p) => scope.includes(p.id))?.id ?? null;
+  // The tab the pane was last moved to; it stays while the tab is minimised, and differs from `key` between a switch
+  // and the render that shows the new tab's project.
+  const [shownTab, setShownTab] = useState<TabKey | null>(null);
+  useEffect(() => {
+    if (!tab || shownTab !== tab.key || !selectedId || !canShow(selectedId)) return;
+    rememberChatShown(tab.key, { project: selectedId, view, brief: briefId, showBrief, folded }, tab.sameKind);
+  }, [key, shownTab, scopeIds, selectedId, view, briefId, showBrief, folded]);
+
+  // Closes what the old tab had open in the main pane.
   const closeShown = () => {
     setBriefId(null);
     setShowBrief(false);
@@ -56,7 +64,7 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
   };
   const showAgain = (shown: ChatShown) => {
     closeShown();
-    // A saved view still being read for the old chat's project must not replace the one restored here.
+    // A saved view still being read for the old tab's project must not replace the one restored here.
     viewLoading.current = null;
     const restored = readView(shown.view);
     setSelectedId(shown.project);
@@ -66,40 +74,51 @@ export function useChatSwitch({ chat, chats, guest, active, allQueue, selectedId
     if (shown.project === selectedId && !restored && !view) setBriefId(shown.brief);
     else briefNext.current = shown.brief;
   };
-  const switchTo = (chat: ChatInfo) => {
-    const shown = chatShownIn(chat.id);
-    if (shown && canShow(shown.project)) return showAgain(shown);
-    if (!first && !guest) return;
-    closeShown();
-    const followed = chat.view && chatViewProject(chat.view, allQueue);
-    if (chat.view && followed && canShow(followed)) followView(chat.view);
-    else if (first) openChatProject(first);
-    else showNone();
-  };
   const showNone = () => {
     setSelectedId(null);
     setView(null);
   };
-  // The pane never shows a project outside the open chat: it shows what the chat last showed, else its first project.
-  // A guest whose chat has no projects sees none; an owner keeps the one shown.
-  const keepInChat = (chat: ChatInfo) => {
-    if (scope.includes(selectedId ?? "") || first === selectedId) return;
-    if (guest) {
-      setSelectedId(first);
-      setView(null);
+  const foldAsIn = (shown: ChatShown | null) => setFoldedId(shown?.folded ? shown.project : null);
+  // What an owner's tab with no projects left in the pane, until its projects arrive.
+  const keptPane = useRef<{ project: string | null; view: View | null; brief: number | null } | null>(null);
+  const moveTo = (tab: OpenTab, shown: ChatShown | null) => {
+    if (!first && !guest) {
+      keptPane.current = { project: selectedId, view, brief: briefId };
       return;
     }
-    const shown = chatShownIn(chat.id);
+    foldAsIn(shown);
     if (shown && canShow(shown.project)) return showAgain(shown);
-    if (!first) return;
     closeShown();
-    openChatProject(first);
+    const followed = tab.view && chatViewProject(tab.view, allQueue);
+    if (tab.view && followed && canShow(followed)) followView(tab.view);
+    else if (first) openChatProject(first);
+    else showNone();
   };
-  useEffect(() => {
-    const from = shownChat.current;
-    shownChat.current = chatId;
-    if (!chat) return;
-    if (from !== null && from !== chatId) switchTo(chat);
-    else keepInChat(chat);
-  }, [chatId, scope.join("\n"), first]);
+  // Whether the pane still shows what the open tab put or left there, not what a notification or a link opened.
+  const untouched = (shown: ChatShown | null) => {
+    const kept = keptPane.current;
+    return shown?.project === selectedId || (kept?.project === selectedId && kept.view === view && kept.brief === briefId);
+  };
+
+  // The open tab at the last run: null while minimised, and the same when only the tab's projects changed.
+  const lastKey = useRef<TabKey | null>(null);
+  // A layout effect, so the move is done before the user can click another tab.
+  useLayoutEffect(() => {
+    const opened = lastKey.current !== key;
+    lastKey.current = key;
+    if (opened) keptPane.current = null;
+    if (!tab) return;
+    setShownTab(tab.key);
+    const shown = chatShownIn(tab.key);
+    const switched = shownTab !== null && shownTab !== tab.key;
+    const stays = !switched && scope.includes(selectedId ?? "");
+    if (stays || tab.slackClaude !== null) {
+      if (shownTab !== tab.key) foldAsIn(shown);
+      return;
+    }
+    if (typeof tab.key === "string" && !opened && !untouched(shown)) return;
+    moveTo(tab, shown);
+  }, [key, scopeIds, first]);
+
+  return { folded, toggleFolded: () => setFoldedId(folded ? null : selectedId) };
 }
