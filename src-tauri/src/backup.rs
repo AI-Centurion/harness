@@ -1,6 +1,7 @@
 //! The nightly backup of the app's database to `repo::REPO`, a private repository on the user's GitHub account: once
 //! a day, in the hour from 3 am, while backups are on in Settings, and right away when they are turned on. Each backup
-//! writes the month's folder with two copies of the database: `PLAIN`, with every secret blanked
+//! writes the month's folder with two copies of the database, both without the tables that only cache what GitHub
+//! holds (`snapshot::CACHES`) and both xz-compressed (compress.rs): `PLAIN`, with every secret blanked
 //! (`snapshot::SECRETS`), and `ENCRYPTED`, the whole database encrypted with the backup key (encrypt.rs), which the
 //! Keychain keeps so the backup runs unattended. There is no restore. After each backup the clone is added to the System project's contexts, so
 //! System's agents can read the plain copy.
@@ -12,6 +13,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::{accounts, db, with_db, Db};
 
+mod compress;
 mod encrypt;
 mod job;
 mod repo;
@@ -27,8 +29,8 @@ const LAST_DAY: &str = "backup_last_day";
 const LAST_AT: &str = "backup_last_at";
 const ERROR: &str = "backup_error";
 /// The names of the two copies in a month's folder.
-const PLAIN: &str = "harness.plain.db";
-const ENCRYPTED: &str = "harness.db.enc";
+const PLAIN: &str = "harness.plain.db.xz";
+const ENCRYPTED: &str = "harness.db.xz.enc";
 /// The folders in the app's data folder of the clone and of the files a backup is made from.
 const CLONE: &str = "backup-repo";
 const WORK: &str = "backup-work";

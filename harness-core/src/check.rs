@@ -3,6 +3,7 @@
 //! (workflow.rs), plus cargo clippy where there is a `Cargo.toml`.
 
 mod errors;
+mod lock;
 mod run;
 mod workflow;
 
@@ -28,7 +29,7 @@ const CLIPPY: &str = "cargo clippy --workspace --all-targets";
 const TOOL_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// `harness-command check [--rust | --ui]`, run in a working tree: the steps of the sides the flags name, both with
-/// none. Exit code 1 when a step failed or there is no workflow.
+/// none, once no other checks run on this Mac (lock.rs). Exit code 1 when a step failed or there is no workflow.
 pub fn run_cli(args: &[String]) -> i32 {
     let Some(sides) = sides(args) else {
         eprintln!("{}", crate::usage("check"));
@@ -40,6 +41,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         eprintln!("No {WORKFLOW} in {here}: check runs the steps of that file. Run the checks the brief or CLAUDE.md names.");
         return 1;
     };
+    let _lock = wait_for_other_checks();
     let path = child_path();
     let plan = plan(&text, &sides, dir);
     for command in plan.setup {
@@ -50,6 +52,15 @@ pub fn run_cli(args: &[String]) -> i32 {
     let results = run_parallel(&plan.steps, &path);
     let failed = results.iter().filter(|r| !report(r)).count();
     i32::from(failed > 0)
+}
+
+/// Holds the checks lock, saying so when it has to wait. None when the file cannot be locked: the checks then run anyway.
+fn wait_for_other_checks() -> Option<std::fs::File> {
+    let home = std::env::var("HOME").ok()?;
+    let waiting = || eprintln!("Other checks are running on this Mac; these start when they finish.");
+    lock::lock_checks(&lock::checks_lock_path(&home), waiting)
+        .inspect_err(|e| eprintln!("Could not wait for other checks on this Mac, so these run now: {e}"))
+        .ok()
 }
 
 /// What `check` runs: the setup commands one after another, then the steps at once.
