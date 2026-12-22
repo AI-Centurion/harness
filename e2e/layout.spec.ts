@@ -123,6 +123,13 @@ test("guest has no sidebar, and the chat tabs are only the guest's chats", async
   await expect(page.locator("#chat").getByRole("tab")).toHaveText(["Queue jump", "Billing launch"]);
 });
 
+// The sidebar's Jira group, its heading's + button being the way to it.
+const jiraProjectButton = (page: Page) => page.locator("#nav").getByRole("button", { name: "Add a Jira project" });
+const openJiraSettings = async (page: Page) => {
+  await page.locator("#nav").getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("dialog").getByRole("tab", { name: "Jira" }).click();
+};
+
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "the sidebar and queue are drawers on a phone");
 
@@ -136,6 +143,54 @@ test.describe("desktop", () => {
     await expect(page.locator("#queue .queue-section").first()).toBeInViewport();
     await withinWidth(page, page.locator("#nav .pr-status"));
     await expect(page.locator("#nav .pr-status").first()).toBeInViewport();
+  });
+
+  test("busy-queue's Jira issues list in the sidebar, Show all adds the others with Load more, and one opens beside them", async ({ page }) => {
+    await open(page, "busy-queue");
+    const issues = page.locator("#nav .jira-issues");
+    await issues.getByRole("button", { name: "Show all" }).click();
+    await expect(issues.getByRole("button", { name: "Load more of the other issues in Web" })).toHaveCount(1);
+    await issues.getByRole("button", { name: "Show fewer" }).click();
+    await issues.getByRole("button", { name: /^WEB-91/ }).click();
+    const pane = page.locator("main.main");
+    await expect(pane.getByRole("heading", { name: /^WEB-91/ })).toBeVisible();
+    await expect(pane.getByRole("button", { name: /Bo Chen/ })).toBeVisible();
+    await checkLayout(page);
+    await expect(page).toHaveScreenshot("busy-queue-jira-issue.png");
+  });
+
+  test("busy-queue's tickets open their linked GitHub and Jira issues", async ({ page }) => {
+    await open(page, "busy-queue");
+    const links = page.locator("#queue .queue-links");
+    await links.getByRole("button", { name: "Jira" }).click();
+    await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-12/ })).toBeVisible();
+    await links.getByRole("button", { name: "GitHub" }).click();
+    await expect(page.locator("main.main").getByRole("heading", { name: /^#48/ })).toBeVisible();
+    await checkLayout(page);
+  });
+
+  test("busy-queue's + on Jira lists the Jira projects not added yet", async ({ page }) => {
+    await open(page, "busy-queue");
+    await jiraProjectButton(page).click();
+    const dialog = page.getByRole("dialog", { name: "Add a Jira project" });
+    await expect(dialog.getByRole("button", { name: "Operations (OPS)" })).toBeVisible();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-add-jira-project.png");
+  });
+
+  test("Settings connects Jira and shows who is connected", async ({ page }) => {
+    await open(page, "empty");
+    await openJiraSettings(page);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Site address")).toBeVisible();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("empty-jira-settings.png");
+    await dialog.getByLabel("Site address").fill("acme.atlassian.net");
+    await dialog.getByLabel("Email you sign in to Jira with").fill("sam@acme.example");
+    await dialog.getByLabel("API token").fill("token");
+    await dialog.getByRole("button", { name: "Connect" }).click();
+    await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeVisible();
+    await expect(page).toHaveScreenshot("empty-jira-connected.png");
   });
 
   test("busy-queue's activity graph opens every project's metrics, which a project picked narrows, and Close shuts", async ({ page }) => {
@@ -312,6 +367,24 @@ test.describe("phone", () => {
     await open(page, "busy-queue");
     await page.locator(".nav-open-button").click();
     expect(await prHeadingLines(page)).toHaveLength(1);
+  });
+
+  test("busy-queue's Jira issue opens from the sidebar drawer and fits", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator(".nav-open-button").click();
+    await page.locator("#nav .jira-issues").getByRole("button", { name: /^WEB-91/ }).click();
+    await expect(page.locator("main.main").getByRole("heading", { name: /^WEB-91/ })).toBeInViewport();
+    await checkLayout(page);
+    await expect(page).toHaveScreenshot("busy-queue-jira-issue.png");
+  });
+
+  test("Settings' Jira tab fits", async ({ page }) => {
+    await open(page, "busy-queue");
+    await page.locator(".nav-open-button").click();
+    await openJiraSettings(page);
+    await expect(page.getByRole("dialog").getByText("acme.atlassian.net")).toBeVisible();
+    expect(await clipped(page, ["dialog"])).toEqual([]);
+    await expect(page).toHaveScreenshot("busy-queue-jira-settings.png");
   });
 
   test("busy-queue's queue drawer shows the queue sections in view", async ({ page }) => {

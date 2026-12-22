@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { itemTitle, phoneLayout, type Persona, type Project, QUEUE_BREAKS, type View } from "../util";
 import { QueueColumn } from "../queue";
+import { IssueErrors } from "../queue/IssueErrors";
 import { ResizeHandle } from "./ResizeHandle";
 import type { Setter } from "./types";
 import type { useQueueState } from "./useQueueState";
@@ -74,6 +75,7 @@ export function QueuePane({ context, queueOpen, closeQueue, queueWidth, setQueue
           setView({ session: "project", label: itemTitle(item), ...(tracker === "jira" ? { jiraIssue: item.jira_url! } : { ticketIssue: item.id }) });
           closeQueue();
         }}
+        issueErrors={<IssueErrors project={context.id} />}
         unread={unread(context)}
         target={archiveTarget}
         onTargetShown={() => setArchiveTarget(null)}

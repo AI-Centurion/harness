@@ -10,7 +10,6 @@ import { NonEmptySection } from "./NonEmptySection";
 import { WorkingSection } from "./WorkingSection";
 import { QueueHead } from "./QueueHead";
 import { type Ahead, QueueNotices } from "./QueueNotices";
-import { IssueErrors } from "./IssueErrors";
 import { useScrollToAdded } from "./useScrollToAdded";
 import { useScrollToOpen } from "./useScrollToOpen";
 import { useArchiveOpen } from "./useArchiveOpen";
@@ -45,6 +44,7 @@ export function QueueColumn({
   onDelete,
   onPr,
   onIssue,
+  issueErrors,
   unread,
   target,
   onTargetShown,
@@ -87,6 +87,8 @@ export function QueueColumn({
   onPr: (number: number, cwd: string) => void;
   // Opens the GitHub or Jira issue linked to an item.
   onIssue: (item: QueueItem, tracker: IssueTracker) => void;
+  // Notices of completed tickets whose issue could not be marked done, above the sections.
+  issueErrors?: ReactNode;
   onNewItem: () => void;
   // The dragged desktop width, or null where the queue is an overlay.
   width: number | null;
@@ -118,7 +120,7 @@ export function QueueColumn({
         onNewItem={onNewItem}
       />
       <QueueNotices paused={paused} ahead={ahead} error={error} />
-      <IssueErrors project={project} />
+      {issueErrors}
       <NonEmptySection label="Review" dot="review" section={review} {...sectionProps} />
       <WorkingSection project={project} section={working} limit={limit} drag={drag} {...sectionProps} />
       <DropSection to="next" label="Todo" section={next} drag={drag} full={full} {...sectionProps} />
