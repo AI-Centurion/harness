@@ -15,8 +15,8 @@ export function PairPhoneDialog({ onClose }: { onClose: () => void }) {
     <dialog ref={dialog} className="connect pair" aria-labelledby="pair-title" onClose={onClose}>
       <h2 id="pair-title">Pair phone</h2>
       <p>
-        Use Harness from your phone, on any network. The phone reaches this Mac through Harness's relay, encrypted end to
-        end: the relay passes on what it cannot read.
+        Use Harness from your phone, on any network. The phone reaches this Mac through a relay on your own Cloudflare
+        account, encrypted end to end: the relay passes on what it cannot read.
       </p>
       <PairingMain status={status} run={run} />
       {error && <p className="error">{error}</p>}

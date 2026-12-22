@@ -10,8 +10,8 @@ pub struct Status {
     pub(super) on: bool,
     pub(super) sharing: bool,
     pub(super) relay: LinkStatus,
-    /// The address of the relay in use.
-    pub(super) relay_origin: String,
+    /// The address of the relay; None until one is set up.
+    pub(super) relay_origin: Option<String>,
     pub(super) own_relay: own_relay::Status,
 }
 
@@ -52,10 +52,10 @@ pub fn switched(app: &AppHandle) -> Result<Status, String> {
     status(app)
 }
 
-/// Phone access is switched on but this Mac is not in its room on the relay, so the phone cannot connect (the status
-/// orb).
+/// Phone access is switched on but this Mac is not in its room on the relay, and has not just started connecting, so
+/// the phone cannot connect (the status orb).
 pub fn phone_cut_off(app: &AppHandle) -> bool {
-    with_db(&app.state::<Db>(), read).is_ok_and(|s| s.phone) && link_status(app).state != LinkState::Connected
+    with_db(&app.state::<Db>(), read).is_ok_and(|s| s.phone) && link_status(app).cut_off()
 }
 
 /// With sharing off only the owner's devices with full access get in: the people invited, and the owner's devices

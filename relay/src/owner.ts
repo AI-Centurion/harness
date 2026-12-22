@@ -1,3 +1,3 @@
-// A relay deployed to the owner's own Cloudflare account (src-tauri/src/remote/own_relay) serves only the owner's
-// Mac's room, named in the OWNER_ROOM variable. The shared relay has no OWNER_ROOM and serves every room.
-export const servesRoom = (owner: string | undefined, room: string): boolean => !owner || owner === room;
+// The relay runs on the owner's own Cloudflare account (src-tauri/src/remote/own_relay) and serves only their Mac's room,
+// named in the OWNER_ROOM variable. Without one it serves nobody.
+export const servesRoom = (owner: string | undefined, room: string): boolean => owner === room;

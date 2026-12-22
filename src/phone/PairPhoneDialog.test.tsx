@@ -27,7 +27,7 @@ async function pairDialog(over: Record<string, Handler> = {}) {
   return { ...view, onClose };
 }
 
-const LINK = "https://relay.ai-centurion.io/m/room/#pair=";
+const LINK = "https://harness-relay.x.workers.dev/m/room/#pair=";
 const accessSwitch = () => screen.queryByRole("switch") as HTMLInputElement | null;
 
 test("Pair phone opens as a modal and shows nothing more until the Mac answers", async () => {
@@ -57,11 +57,26 @@ test("with phone access on, Pair phone shows a QR code for a full-access pairing
   expect(svg.getAttribute("viewBox")).toMatch(/^0 0 \d+ \d+$/);
   expect(calls("pairing_link")).toEqual([{ access: "full" }]);
   expect(screen.getByText(`${LINK}full`).tagName).toBe("CODE");
-  expect(screen.getByRole("status").textContent).toBe("Connected to the relay at relay.ai-centurion.io.");
+  expect(screen.getByRole("status").textContent).toBe("Connected to the relay at harness-relay.x.workers.dev.");
   expect(screen.queryByRole("radio")).toBeNull();
   screen.getByText(/^None\. On the phone, in Harness/);
   screen.getByText("Paired devices");
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["", "New link", "Close"]);
+});
+
+test("with phone access on and no relay, Pair phone offers to set one up in place of the QR code", async () => {
+  let made = false;
+  await pairDialog({
+    remote_access: () => status(made ? {} : { relayOrigin: null, ownRelay: { account: null, signingIn: false, error: null } }),
+    set_up_own_relay: () => ((made = true), status({ relay: { state: "connecting", error: null, retryIn: null } })),
+    pairing_link: () => `${LINK}x`,
+  });
+  expect(calls("pairing_link")).toEqual([]);
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.click(button("Run the relay on my free Cloudflare account"));
+  await settle();
+  expect(calls("pairing_link")).toEqual([{ access: "full" }]);
+  expect(screen.getByRole("status").querySelector(".spinner")).toBeTruthy();
 });
 
 test("New link makes a new full-access pairing link", async () => {
