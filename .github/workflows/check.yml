@@ -41,7 +41,8 @@ jobs:
       CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
-      # These two run while the steps below them do, up to wait-all.
+      # These two run while the steps below them do, up to wait-all. Both use actions/cache, which GitHub has downloaded
+      # before the first step because this job names it itself, in its last step.
       - uses: ./.github/actions/linux-packages
         background: true
       - uses: ./.github/actions/rust-cache
