@@ -1,19 +1,20 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../transport";
-import { RelayStatus, type RemoteStatus } from "../phone";
-import { OwnRelaySetting } from "./OwnRelaySetting";
+import { OwnRelaySetting, RelayStatus, type RemoteStatus } from "../phone";
 import type { Settings } from "./types";
 
 // The switch that shares Harness with the people invited to a chat, and this Mac's link to the relay they and the
-// paired phones come in through, checked every 5 seconds, with the choice of relay. Shown on the Mac only.
+// paired phones come in through, checked every 5 seconds, or every second while it connects, with the relay's setup.
+// Shown on the Mac only.
 export function SharingSetting({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
+  const connecting = status?.relay.state === "connecting";
+  const check = useCallback(() => void invoke<RemoteStatus>("remote_access").then(setStatus, () => {}), []);
+  useEffect(check, [check]);
   useEffect(() => {
-    const check = () => invoke<RemoteStatus>("remote_access").then(setStatus, () => {});
-    check();
-    const timer = setInterval(check, 5000);
+    const timer = setInterval(check, connecting ? 1000 : 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [check, connecting]);
   return (
     <>
       <div className="settings-row">
@@ -32,7 +33,7 @@ export function SharingSetting({ settings, setSettings }: { settings: Settings |
         a paired phone gets in.
       </p>
       {status && <RelayStatus relay={status.relay} origin={status.relayOrigin} />}
-      {status?.ownRelay.available && <OwnRelaySetting status={status} setStatus={setStatus} />}
+      {status && <OwnRelaySetting status={status} setStatus={setStatus} />}
     </>
   );
 }

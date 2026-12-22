@@ -1,6 +1,6 @@
 //! This Mac's WebSocket to its room on the relay: it claims the room by signing the relay's challenge with the room's
 //! key, starts a tunnel (session.rs) for each device that joins, and passes frames between them. It reconnects with
-//! backoff while phone access or sharing is on, and connects again at once when the relay in use changes.
+//! backoff while there is a relay and phone access or sharing is on, and connects again at once when the relay changes.
 
 use std::collections::HashMap;
 
@@ -10,37 +10,9 @@ use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Error as WsError, Mes
 use super::*;
 
 mod backoff;
+mod status;
 use backoff::Backoff;
-
-/// How the link to the relay is, as Settings and the Pair phone dialog show it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LinkState {
-    #[default]
-    Off,
-    Connecting,
-    Connected,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LinkStatus {
-    pub state: LinkState,
-    /// Why the last try failed.
-    pub error: Option<String>,
-    /// Seconds until the next try.
-    pub retry_in: Option<u64>,
-}
-
-pub fn link_status(app: &AppHandle) -> LinkStatus {
-    app.state::<Remote>().link.lock().map(|l| l.clone()).unwrap_or_default()
-}
-
-fn set_status(app: &AppHandle, status: LinkStatus) {
-    if let Ok(mut link) = app.state::<Remote>().link.lock() {
-        *link = status;
-    }
-}
+pub use status::*;
 
 /// The relay's id for one device's connection.
 pub(super) type DeviceId = [u8; 8];
@@ -53,6 +25,9 @@ pub(super) enum Out {
     /// Tells the relay the phone key the device got in by, so it counts the device's bytes against that phone.
     Phone(DeviceId, String),
 }
+
+/// How long the relay has to let this Mac into its room.
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
 
 /// Asks the relay for its usage report (usage.rs).
 const ASK_USAGE: &str = r#"{"usage":true}"#;
@@ -67,10 +42,13 @@ pub fn watch(app: AppHandle) {
             if !linked(&app) {
                 set_status(&app, LinkStatus::default());
                 backoff = Backoff::default();
-                wait_for(&mut changed).await;
+                tokio::select! {
+                    _ = wait_for(&mut changed) => {}
+                    _ = wait_for(&mut moved) => {}
+                }
                 continue;
             }
-            set_status(&app, LinkStatus { state: LinkState::Connecting, ..link_status(&app) });
+            set_status(&app, raw_status(&app).connecting(Instant::now()));
             let error = tokio::select! {
                 e = connect(&app, &mut backoff) => e,
                 _ = until_off(&app, &mut changed) => continue,
@@ -79,8 +57,9 @@ pub fn watch(app: AppHandle) {
                     continue;
                 }
             };
-            let wait = backoff.next();
-            set_status(&app, LinkStatus { state: LinkState::Connecting, error: Some(error), retry_in: Some(wait.as_secs()) });
+            let status = raw_status(&app).connecting(Instant::now());
+            let wait = status.wait(backoff.next(), Instant::now());
+            set_status(&app, LinkStatus { error: Some(error), retry_in: Some(wait.as_secs()), ..status });
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = until_off(&app, &mut changed) => {}
@@ -91,7 +70,7 @@ pub fn watch(app: AppHandle) {
 }
 
 fn linked(app: &AppHandle) -> bool {
-    with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked())
+    relay_origin(app).is_some() && with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked())
 }
 
 async fn wait_for(changed: &mut watch::Receiver<()>) {
@@ -100,7 +79,7 @@ async fn wait_for(changed: &mut watch::Receiver<()>) {
     }
 }
 
-/// Returns once both switches are off.
+/// Returns once the link should close: both switches are off.
 async fn until_off(app: &AppHandle, changed: &mut watch::Receiver<()>) {
     loop {
         wait_for(changed).await;
@@ -111,8 +90,7 @@ async fn until_off(app: &AppHandle, changed: &mut watch::Receiver<()>) {
 }
 
 /// The relay's address for WebSockets.
-fn ws_origin(app: &AppHandle) -> String {
-    let origin = relay_origin(app);
+fn ws_origin(origin: &str) -> String {
     match origin.split_once("://") {
         Some(("http", rest)) => format!("ws://{rest}"),
         Some((_, rest)) => format!("wss://{rest}"),
@@ -120,9 +98,9 @@ fn ws_origin(app: &AppHandle) -> String {
     }
 }
 
-/// One connection to the relay, until it fails. Gives why.
 const RELAY_CLOSED: &str = "The relay closed the connection.";
 
+/// One connection to the relay, until it fails. Gives why.
 async fn connect(app: &AppHandle, backoff: &mut Backoff) -> String {
     match link(app, backoff).await {
         Ok(()) => RELAY_CLOSED.into(),
@@ -136,10 +114,15 @@ type Devices = HashMap<DeviceId, mpsc::UnboundedSender<Vec<u8>>>;
 /// Opens the room as its Mac, then carries frames between the relay and each device's session until the link drops.
 async fn link(app: &AppHandle, backoff: &mut Backoff) -> Result<(), String> {
     let keys = keys(app)?;
-    let url = format!("{}/r/{}/mac", ws_origin(app), keys.room);
-    let (socket, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| format!("Cannot reach the relay: {e}"))?;
-    let (mut sink, mut stream) = socket.split();
-    claim(&keys, &mut sink, &mut stream).await?;
+    let origin = relay_origin(app).ok_or("No relay is set up.")?;
+    let url = format!("{}/r/{}/mac", ws_origin(&origin), keys.room);
+    let open = async {
+        let (socket, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| e.to_string())?;
+        let (mut sink, mut stream) = socket.split();
+        claim(&keys, &mut sink, &mut stream).await?;
+        Ok::<_, String>((sink, stream))
+    };
+    let (mut sink, mut stream) = tokio::time::timeout(ANSWER_WAIT, open).await.map_err(|_| "it did not answer")??;
     set_status(app, LinkStatus { state: LinkState::Connected, ..Default::default() });
     *backoff = Backoff::default();
     sink.send(Message::Text(ASK_USAGE.into())).await.map_err(|e| e.to_string())?;

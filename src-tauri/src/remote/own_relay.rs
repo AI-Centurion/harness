@@ -1,8 +1,8 @@
-//! The relay on the owner's own Cloudflare account, in place of the shared one at relay.ai-centurion.io. Settings
+//! The relay on the owner's own Cloudflare account. Settings or the Pair phone dialog
 //! signs in to Cloudflare (sign_in.rs) and deploys the relay there (deploy.rs), serving this Mac's room only. Its
 //! address goes in the settings table and the Cloudflare tokens in the Keychain. When an app update carries a
-//! different relay, the app deploys it again as it starts. Moving to another relay changes every link to this Mac,
-//! so phones pair again.
+//! different relay, the app deploys it again as it starts. Moving to another account changes every link to this
+//! Mac, so phones pair again.
 
 mod api;
 mod deploy;
@@ -13,8 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use super::*;
 use crate::oauth::{callback::Redirect, keychain::Keychain};
 
-/// The Harness OAuth client registered with Cloudflare. Not a secret: every sign-in link carries it. Settings offers
-/// an own relay only once it is set.
+/// The Harness OAuth client registered with Cloudflare. Not a secret: every sign-in link carries it.
 const CLIENT_ID: &str = "59aa90f3988e01fde037d4fc97ba1dac";
 
 /// The localhost ports registered as redirect URLs of the OAuth client, tried in order until one is free.
@@ -31,7 +30,7 @@ const KEYCHAIN: Keychain = Keychain { item: if cfg!(debug_assertions) { "Harness
 const ACCESS: &str = "access";
 const REFRESH: &str = "refresh";
 
-/// Key in the `settings` table: the own relay, as `Saved` in JSON. Absent while the shared relay is used.
+/// Key in the `settings` table: the own relay, as `Saved` in JSON. Absent until it is set up.
 const KEY: &str = "own_relay";
 
 /// Renew the access token this long before it runs out, in seconds.
@@ -53,9 +52,7 @@ struct Saved {
 #[derive(Debug, Default, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// Whether this build can set one up.
-    available: bool,
-    /// The Cloudflare account it is on, while it is used.
+    /// The Cloudflare account it is on, once it is set up.
     account: Option<String>,
     signing_in: bool,
     /// Why the last update of the deployed relay failed.
@@ -73,18 +70,13 @@ fn save(c: &Connection, saved: &Saved) -> Result<(), String> {
     db::set_setting(c, KEY, &serde_json::to_string(saved).map_err(|e| e.to_string())?)
 }
 
-fn forget(c: &Connection) -> Result<(), String> {
-    c.execute("DELETE FROM settings WHERE key = ?1", [KEY]).map(drop).map_err(|e| e.to_string())
-}
-
-/// The own relay's address, while it is used.
+/// The own relay's address, once it is set up.
 pub fn origin(c: &Connection) -> Option<String> {
     read(c).ok().flatten().map(|s| s.origin)
 }
 
 pub fn status(c: &Connection) -> Status {
     Status {
-        available: !CLIENT_ID.is_empty(),
         account: read(c).ok().flatten().map(|s| s.account_name),
         signing_in: sign_in::signing_in(),
         error: UPDATE_ERROR.lock().ok().and_then(|e| e.clone()),
@@ -93,9 +85,6 @@ pub fn status(c: &Connection) -> Status {
 
 /// Signs in to Cloudflare, deploys the relay to the first account the sign-in reaches and moves this Mac's link to it.
 pub fn set_up(app: &AppHandle) -> Result<(), String> {
-    if CLIENT_ID.is_empty() {
-        return Err("This build of Harness has no Cloudflare sign-in.".into());
-    }
     let _running = sign_in::start()?;
     let tokens = sign_in::sign_in(app)?;
     save_tokens(&tokens)?;
@@ -112,16 +101,6 @@ pub fn set_up(app: &AppHandle) -> Result<(), String> {
 /// Stops a sign-in that is waiting for the browser.
 pub fn cancel_sign_in() {
     sign_in::cancel();
-}
-
-/// Goes back to the shared relay and forgets the Cloudflare tokens. The worker stays in the owner's account.
-pub fn use_shared(app: &AppHandle) -> Result<(), String> {
-    with_db(&app.state::<Db>(), forget)?;
-    KEYCHAIN.delete(ACCESS)?;
-    KEYCHAIN.delete(REFRESH)?;
-    set_update_error(None);
-    moved(app);
-    Ok(())
 }
 
 /// Deploys the relay this app carries, in the background, when the own relay runs another one.
@@ -152,7 +131,7 @@ fn redeploy(app: &AppHandle) -> Result<(), String> {
 
 /// The access token, renewed first when it is about to run out; `saved` takes the new expiry.
 fn access_token(saved: &mut Saved) -> Result<String, String> {
-    const SIGN_IN_AGAIN: &str = "Set up your own relay again in Settings to sign in to Cloudflare.";
+    const SIGN_IN_AGAIN: &str = "Under Sharing in Settings, choose Sign in again.";
     if !needs_renewal(saved.expires_at, now()) {
         return KEYCHAIN.read(ACCESS).ok_or_else(|| format!("The Cloudflare token is not in the Keychain. {SIGN_IN_AGAIN}"));
     }
@@ -194,6 +173,7 @@ fn set_update_error(error: Option<String>) {
 fn moved(app: &AppHandle) {
     let remote = app.state::<Remote>();
     remote.cut_off();
+    connecting_anew(app);
     remote.moved.send_replace(());
 }
 

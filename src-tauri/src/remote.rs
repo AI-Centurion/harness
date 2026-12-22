@@ -1,6 +1,6 @@
 //! Lets a phone use the app, and the people the owner invites read it, from anywhere. This Mac keeps one WebSocket
-//! open to its room on the relay (relay/, at relay.ai-centurion.io or on the owner's own Cloudflare account): the room is named by this Mac's public key, and
-//! only this Mac can claim it. A browser opens the room's page, and talks to this Mac over an end-to-end Noise tunnel
+//! open to its room on the relay (relay/), which runs on the owner's own Cloudflare account (own_relay.rs): the room is
+//! named by this Mac's public key, and only this Mac can claim it. A browser opens the room's page, and talks to this Mac over an end-to-end Noise tunnel
 //! carried by the relay, which sees only encrypted frames. Through the tunnel the browser fetches the built UI, runs
 //! the window's own commands by name and streams terminals.
 //!
@@ -53,14 +53,10 @@ use page::*;
 pub use usage::{phone_usage, PhoneUsage};
 use usage::*;
 
-/// The shared relay. HARNESS_RELAY replaces it, for a relay run with `wrangler dev`.
-pub fn shared_relay_origin() -> String {
-    std::env::var("HARNESS_RELAY").unwrap_or_else(|_| "https://relay.ai-centurion.io".into())
-}
-
-/// The relay this Mac's room is on: the owner's own (own_relay.rs) when set up, else the shared one.
-pub fn relay_origin(app: &AppHandle) -> String {
-    with_db(&app.state::<Db>(), |c| Ok(own_relay::origin(c))).ok().flatten().unwrap_or_else(shared_relay_origin)
+/// The relay this Mac's room is on, once the owner has set it up (own_relay.rs). Until then HARNESS_RELAY can name one
+/// run with `wrangler dev`.
+pub fn relay_origin(app: &AppHandle) -> Option<String> {
+    with_db(&app.state::<Db>(), |c| Ok(own_relay::origin(c))).ok().flatten().or_else(|| std::env::var("HARNESS_RELAY").ok())
 }
 
 /// Keys in the `settings` table.
