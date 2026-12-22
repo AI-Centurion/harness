@@ -50,7 +50,7 @@ pub(super) fn head_on_a_branch(path: &Path) -> bool {
 }
 
 /// Who or what keeps the slot at `slot` from being free, or None when it is free: a session `held` names, a process
-/// running in it (`folders`, from `process_folders`), uncommitted files, or commits on no branch.
+/// running in it (`folders`, from `process_folders`), or `unsaved_work`.
 pub(super) fn busy(slot: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Option<String>) -> Option<String> {
     let name = slot.file_name().unwrap_or_default().to_string_lossy();
     if let Some(who) = held(slot) {
@@ -59,6 +59,13 @@ pub(super) fn busy(slot: &Path, folders: &[PathBuf], held: &dyn Fn(&Path) -> Opt
     if runs_in(folders, slot) {
         return Some(format!("a program running in {name}"));
     }
+    unsaved_work(slot)
+}
+
+/// The work in the slot at `slot` that a checkout could lose, or None when there is none: uncommitted files, or commits
+/// on no branch. What git cannot tell counts as work.
+pub(super) fn unsaved_work(slot: &Path) -> Option<String> {
+    let name = slot.file_name().unwrap_or_default().to_string_lossy();
     if dirty(slot) {
         return Some(format!("uncommitted files in {name}"));
     }
