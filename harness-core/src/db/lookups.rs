@@ -4,7 +4,13 @@ use super::*;
 
 /// The live item or conversation running in tmux pane `pane`, if one does.
 pub fn pane_item(conn: &Connection, pane: &str) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT id FROM queue_items WHERE worker_pane = ?1 AND archived_at IS NULL", [pane], |r| r.get(0)).optional().map_err(err)
+    conn.query_row(
+        "SELECT id FROM queue_items WHERE worker_pane = ?1 AND archived_at IS NULL",
+        [pane],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(err)
 }
 
 /// Records what the user did to the live item in tmux pane `pane`, if one runs there.
@@ -30,22 +36,41 @@ pub fn spawn_counts(conn: &Connection, project: &str) -> Result<Vec<(i64, String
     let mut stmt = conn
         .prepare("SELECT group_id, spawn_type, COUNT(*) FROM queue_items WHERE project_id = ?1 AND parent_id IS NOT NULL GROUP BY group_id, spawn_type")
         .map_err(err)?;
-    let rows = stmt.query_map([project], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(err)?.collect::<Result<_, _>>().map_err(err);
+    let rows = stmt
+        .query_map([project], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err);
     rows
 }
 
 /// The first item that opened pull request `number` in `folder`, archived or not.
 pub fn item_for_pr(conn: &Connection, folder: &str, number: i64) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT MIN(id) FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2", params![folder, number], |r| r.get(0)).map_err(err)
+    conn.query_row(
+        "SELECT MIN(id) FROM queue_items WHERE pr_folder = ?1 AND pr_number = ?2",
+        params![folder, number],
+        |r| r.get(0),
+    )
+    .map_err(err)
 }
 
 /// The working trees items other than `id` recorded for pull request `number` in `folder` or its branch `branch`,
 /// archived ones too, newest first.
-pub fn pr_worktrees(conn: &Connection, folder: &str, number: i64, branch: &str, id: i64) -> Result<Vec<String>, String> {
+pub fn pr_worktrees(
+    conn: &Connection,
+    folder: &str,
+    number: i64,
+    branch: &str,
+    id: i64,
+) -> Result<Vec<String>, String> {
     let mut stmt = conn
         .prepare("SELECT worktree FROM queue_items WHERE pr_folder = ?1 AND (pr_number = ?2 OR branch = ?3) AND id <> ?4 AND worktree IS NOT NULL ORDER BY id DESC")
         .map_err(err)?;
-    let trees = stmt.query_map(params![folder, number, branch, id], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err);
+    let trees = stmt
+        .query_map(params![folder, number, branch, id], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err);
     trees
 }
 

@@ -42,22 +42,52 @@ pub(super) fn save_report(app: &AppHandle, report: Report) {
 
 /// Each paired phone's usage, from the relay's last report; nothing before the relay has sent one.
 pub fn phone_usage(app: &AppHandle, paired: &[shared::Device]) -> Vec<PhoneUsage> {
-    let report = app.state::<Remote>().usage.lock().ok().and_then(|r| r.clone());
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let report = app
+        .state::<Remote>()
+        .usage
+        .lock()
+        .ok()
+        .and_then(|r| r.clone());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
     usage_lines(paired, report.as_ref(), now)
 }
 
 /// One line per phone with full or read access, in the paired list's order. A report from an earlier UTC day counts
 /// as none: the relay has started again from zero.
-pub(super) fn usage_lines(paired: &[shared::Device], report: Option<&Report>, now: i64) -> Vec<PhoneUsage> {
+pub(super) fn usage_lines(
+    paired: &[shared::Device],
+    report: Option<&Report>,
+    now: i64,
+) -> Vec<PhoneUsage> {
     let Some(report) = report else { return vec![] };
     let stale = report.resets_at <= now;
-    let resets_at = if stale { now - now.rem_euclid(DAY) + DAY } else { report.resets_at };
-    let bytes = |key: &str| if stale { 0 } else { report.devices.iter().find(|d| d.device == key).map_or(0, |d| d.bytes) };
+    let resets_at = if stale {
+        now - now.rem_euclid(DAY) + DAY
+    } else {
+        report.resets_at
+    };
+    let bytes = |key: &str| {
+        if stale {
+            0
+        } else {
+            report
+                .devices
+                .iter()
+                .find(|d| d.device == key)
+                .map_or(0, |d| d.bytes)
+        }
+    };
     paired
         .iter()
         .filter(|d| d.access == "full" || d.access == "read")
-        .map(|d| PhoneUsage { name: d.name.clone(), bytes: bytes(&d.key), quota: report.quota, resets_at })
+        .map(|d| PhoneUsage {
+            name: d.name.clone(),
+            bytes: bytes(&d.key),
+            quota: report.quota,
+            resets_at,
+        })
         .collect()
 }
 

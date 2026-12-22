@@ -22,29 +22,51 @@ impl LineScan for NewLines {
 /// The tool calls in `lines`, by id, whose results `lines` does not hold.
 pub(super) fn unanswered_calls(lines: &[Value]) -> HashSet<String> {
     let answered: HashSet<String> = lines.iter().flat_map(result_id).collect();
-    lines.iter().flat_map(call_ids).filter(|id| !answered.contains(id)).collect()
+    lines
+        .iter()
+        .flat_map(call_ids)
+        .filter(|id| !answered.contains(id))
+        .collect()
 }
 
 /// The tool results in `lines`, by their calls' ids, whose calls `lines` does not hold.
 pub(super) fn orphan_results(lines: &[Value]) -> HashSet<String> {
     let called: HashSet<String> = lines.iter().flat_map(call_ids).collect();
-    lines.iter().flat_map(result_id).filter(|id| !called.contains(id)).collect()
+    lines
+        .iter()
+        .flat_map(result_id)
+        .filter(|id| !called.contains(id))
+        .collect()
 }
 
 /// The ids of the tool calls in record `v`.
 pub(super) fn call_ids(v: &Value) -> Vec<String> {
-    let blocks = v["message"]["content"].as_array().into_iter().flatten().filter(|b| v["type"] == "assistant" && b["type"] == "tool_use");
-    blocks.filter_map(|b| b["id"].as_str().map(String::from)).collect()
+    let blocks = v["message"]["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| v["type"] == "assistant" && b["type"] == "tool_use");
+    blocks
+        .filter_map(|b| b["id"].as_str().map(String::from))
+        .collect()
 }
 
 /// The id of the call whose result record `v` holds; none for other records.
 pub(super) fn result_id(v: &Value) -> Vec<String> {
-    v["message"]["content"][0]["tool_use_id"].as_str().map(String::from).into_iter().collect()
+    v["message"]["content"][0]["tool_use_id"]
+        .as_str()
+        .map(String::from)
+        .into_iter()
+        .collect()
 }
 
 /// The records among `lines` that hold the calls or results `ids` names, as `holds` reads a record's ids; reading stops
 /// once each id is found, or after `MAX_WINDOW_BYTES`.
-pub(super) fn find_records(lines: impl Iterator<Item = Vec<u8>>, mut ids: HashSet<String>, holds: fn(&Value) -> Vec<String>) -> Vec<Value> {
+pub(super) fn find_records(
+    lines: impl Iterator<Item = Vec<u8>>,
+    mut ids: HashSet<String>,
+    holds: fn(&Value) -> Vec<String>,
+) -> Vec<Value> {
     let mut found = Vec::new();
     let mut read = 0;
     for line in lines {
@@ -57,7 +79,9 @@ pub(super) fn find_records(lines: impl Iterator<Item = Vec<u8>>, mut ids: HashSe
         if !ids.iter().any(|id| text.contains(id.as_str())) {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
         let wanted = ids.len();
         for id in holds(&v) {
             ids.remove(&id);
@@ -70,9 +94,14 @@ pub(super) fn find_records(lines: impl Iterator<Item = Vec<u8>>, mut ids: HashSe
 }
 
 /// The lines of `file` from byte `from` on, read as they are wanted.
-pub(super) fn lines_from(file: &mut std::fs::File, from: u64) -> impl Iterator<Item = Vec<u8>> + '_ {
+pub(super) fn lines_from(
+    file: &mut std::fs::File,
+    from: u64,
+) -> impl Iterator<Item = Vec<u8>> + '_ {
     let at = file.seek(SeekFrom::Start(from)).is_ok();
-    at.then(|| BufReader::new(file).split(b'\n').map_while(Result::ok)).into_iter().flatten()
+    at.then(|| BufReader::new(file).split(b'\n').map_while(Result::ok))
+        .into_iter()
+        .flatten()
 }
 
 /// The bytes `LinesBack` reads at a time.
@@ -91,7 +120,12 @@ pub(super) struct LinesBack<'a> {
 
 impl<'a> LinesBack<'a> {
     pub(super) fn new(file: &'a mut std::fs::File, from: u64) -> Self {
-        LinesBack { file, pos: from, buf: Vec::new(), done: false }
+        LinesBack {
+            file,
+            pos: from,
+            buf: Vec::new(),
+            done: false,
+        }
     }
 }
 
@@ -112,7 +146,12 @@ impl Iterator for LinesBack<'_> {
             let n = self.pos.min(BACK_CHUNK);
             let mut chunk = vec![0; n as usize];
             self.pos -= n;
-            if self.file.seek(SeekFrom::Start(self.pos)).and_then(|_| self.file.read_exact(&mut chunk)).is_err() {
+            if self
+                .file
+                .seek(SeekFrom::Start(self.pos))
+                .and_then(|_| self.file.read_exact(&mut chunk))
+                .is_err()
+            {
                 self.done = true;
                 return None;
             }
@@ -124,7 +163,9 @@ impl Iterator for LinesBack<'_> {
 }
 
 pub(super) fn safe_name(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// What one transcript holds, read a little further at each poll by `scan_new_lines`.
@@ -152,7 +193,8 @@ pub(super) fn scan_new_lines<S: LineScan>(path: &Path, scan: &mut S) {
     loop {
         line.clear();
         // A last line without its newline is still being written: leave it for the next poll.
-        if !matches!(reader.read_until(b'\n', &mut line), Ok(n) if n > 0) || !line.ends_with(b"\n") {
+        if !matches!(reader.read_until(b'\n', &mut line), Ok(n) if n > 0) || !line.ends_with(b"\n")
+        {
             break;
         }
         *scan.offset() += line.len() as u64;

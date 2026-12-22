@@ -12,7 +12,11 @@ mod start;
 
 /// A tmux run that exits with `code` and prints `stdout` and `stderr`.
 fn ran(code: i32, stdout: &str, stderr: &str) -> Result<Output, String> {
-    Ok(Output { status: ExitStatus::from_raw(code << 8), stdout: stdout.into(), stderr: stderr.into() })
+    Ok(Output {
+        status: ExitStatus::from_raw(code << 8),
+        stdout: stdout.into(),
+        stderr: stderr.into(),
+    })
 }
 
 fn printed(stdout: &str) -> Result<Output, String> {
@@ -20,7 +24,9 @@ fn printed(stdout: &str) -> Result<Output, String> {
 }
 
 /// Answers this thread's tmux calls with `answer`, given each call's arguments joined by spaces; returns the calls made.
-fn fake(mut answer: impl FnMut(&str) -> Result<Output, String> + 'static) -> Rc<RefCell<Vec<String>>> {
+fn fake(
+    mut answer: impl FnMut(&str) -> Result<Output, String> + 'static,
+) -> Rc<RefCell<Vec<String>>> {
     let calls = Rc::new(RefCell::new(Vec::new()));
     let log = calls.clone();
     FAKE_TMUX.set(Some(Box::new(move |args: &[&str]| {
@@ -41,6 +47,16 @@ const SHELL: &str = "show-options -gv default-shell";
 
 /// The lines that mark DeepSeek's variables for removal from session `session`'s next pane, as a Claude login sends.
 fn no_deepseek(session: &str) -> String {
-    let vars = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "HARNESS_ACCOUNT_KIND"];
-    vars.map(|v| format!("set-environment -r -t '={session}' {v}\n")).concat()
+    let vars = [
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_DEFAULT_FABLE_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+        "HARNESS_ACCOUNT_KIND",
+    ];
+    vars.map(|v| format!("set-environment -r -t '={session}' {v}\n"))
+        .concat()
 }

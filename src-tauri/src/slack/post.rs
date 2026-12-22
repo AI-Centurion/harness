@@ -22,8 +22,17 @@ pub fn reply(app: &AppHandle, thread: i64, text: &str, images: &[String]) -> Res
     }
     let db = app.state::<Db>();
     let thread = with_db(&db, |c| db::slack_thread(c, thread))?;
-    let place = Place { channel: &thread.channel, thread_ts: (thread.reply_to != REPLY_CHANNEL).then_some(thread.thread_ts.as_str()) };
-    let uploads: Vec<Upload> = images.iter().map(|path| Upload { name: name(path), path }).collect();
+    let place = Place {
+        channel: &thread.channel,
+        thread_ts: (thread.reply_to != REPLY_CHANNEL).then_some(thread.thread_ts.as_str()),
+    };
+    let uploads: Vec<Upload> = images
+        .iter()
+        .map(|path| Upload {
+            name: name(path),
+            path,
+        })
+        .collect();
     let token = token::access(&db)?;
     files::post(&token, &place, &escape(text), &uploads)?;
     if let Err(e) = poll::catch_up_now(&db, &token, &thread) {
@@ -34,11 +43,16 @@ pub fn reply(app: &AppHandle, thread: i64, text: &str, images: &[String]) -> Res
 
 /// The file name Slack shows for a saved image.
 pub(super) fn name(path: &str) -> &str {
-    Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("image")
+    Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("image")
 }
 
 /// `text` with the three characters Slack's markup reserves escaped, so a `<` the user typed is not read as a link or
 /// a mention.
 pub fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }

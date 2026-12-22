@@ -26,7 +26,14 @@ pub const OWNER: &str = "owner";
 pub const CHAT_LIMIT: i64 = 500;
 
 /// Adds a line to chat `chat`. An error when the chat has ended.
-pub fn post(c: &Connection, chat: i64, author: &str, name: &str, text: &str, kind: &str) -> Result<ChatMessage, String> {
+pub fn post(
+    c: &Connection,
+    chat: i64,
+    author: &str,
+    name: &str,
+    text: &str,
+    kind: &str,
+) -> Result<ChatMessage, String> {
     open_chat(c, chat)?;
     c.execute(
         &format!("INSERT INTO chat_messages (chat_id, author, name, text, at, kind) VALUES (?1, ?2, ?3, ?4, {NOW}, ?5)"),
@@ -37,7 +44,8 @@ pub fn post(c: &Connection, chat: i64, author: &str, name: &str, text: &str, kin
 }
 
 /// A chat line's columns, with the result of the vote it shows.
-pub(super) const MESSAGE: &str = "SELECT m.id, m.chat_id, m.author, m.name, m.text, m.at, m.kind, v.result FROM chat_messages m
+pub(super) const MESSAGE: &str =
+    "SELECT m.id, m.chat_id, m.author, m.name, m.text, m.at, m.kind, v.result FROM chat_messages m
     LEFT JOIN chat_votes v ON v.id = m.vote_id";
 
 pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
@@ -48,18 +56,41 @@ pub fn message(c: &Connection, id: i64) -> Result<ChatMessage, String> {
 }
 
 pub(super) fn to_message(r: &rusqlite::Row) -> rusqlite::Result<ChatMessage> {
-    let vote = r.get::<_, Option<String>>(7)?.map(|json| from_json(7, &json)).transpose()?;
-    Ok(ChatMessage { id: r.get(0)?, chat_id: r.get(1)?, author: r.get(2)?, name: r.get(3)?, text: r.get(4)?, at: r.get(5)?, kind: r.get(6)?, vote })
+    let vote = r
+        .get::<_, Option<String>>(7)?
+        .map(|json| from_json(7, &json))
+        .transpose()?;
+    Ok(ChatMessage {
+        id: r.get(0)?,
+        chat_id: r.get(1)?,
+        author: r.get(2)?,
+        name: r.get(3)?,
+        text: r.get(4)?,
+        at: r.get(5)?,
+        kind: r.get(6)?,
+        vote,
+    })
 }
 
 /// Column `index`'s JSON, read as a `T`.
-pub(super) fn from_json<T: serde::de::DeserializeOwned>(index: usize, json: &str) -> rusqlite::Result<T> {
-    serde_json::from_str(json).map_err(|e| rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(e)))
+pub(super) fn from_json<T: serde::de::DeserializeOwned>(
+    index: usize,
+    json: &str,
+) -> rusqlite::Result<T> {
+    serde_json::from_str(json).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(e))
+    })
 }
 
 /// Chat `chat`'s newest `CHAT_LIMIT` messages, oldest first.
 pub fn chat(c: &Connection, chat: i64) -> Result<Vec<ChatMessage>, String> {
-    let mut stmt = c.prepare(&format!("SELECT * FROM ({MESSAGE} WHERE m.chat_id = ?1 ORDER BY m.id DESC LIMIT ?2) ORDER BY 1")).map_err(err)?;
-    let rows = stmt.query_map(params![chat, CHAT_LIMIT], to_message).map_err(err)?;
+    let mut stmt = c
+        .prepare(&format!(
+            "SELECT * FROM ({MESSAGE} WHERE m.chat_id = ?1 ORDER BY m.id DESC LIMIT ?2) ORDER BY 1"
+        ))
+        .map_err(err)?;
+    let rows = stmt
+        .query_map(params![chat, CHAT_LIMIT], to_message)
+        .map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }

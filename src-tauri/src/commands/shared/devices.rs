@@ -27,7 +27,9 @@ pub(crate) fn phone_usage(app: AppHandle) -> Result<Vec<crate::remote::PhoneUsag
 /// Gives a device `full`, `read` or `refused` access. Every tunnel closes, so the device's next one has its new access.
 #[tauri::command(async)]
 pub(crate) fn decide_device(app: AppHandle, key: String, access: String) -> Result<(), String> {
-    with_db(&app.state::<Db>(), |c| shared::set_device_access(c, &key, &access))?;
+    with_db(&app.state::<Db>(), |c| {
+        shared::set_device_access(c, &key, &access)
+    })?;
     app.state::<Remote>().cut_off();
     Ok(())
 }

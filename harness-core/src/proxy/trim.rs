@@ -6,11 +6,21 @@
 use serde_json::{Map, Value};
 
 /// Tools Harness's agents do not use: sub-agents, workflows and wake-ups.
-const UNUSED_TOOLS: [&str; 5] = ["Agent", "Workflow", "ScheduleWakeup", "ListAgents", "ReportFindings"];
+const UNUSED_TOOLS: [&str; 5] = [
+    "Agent",
+    "Workflow",
+    "ScheduleWakeup",
+    "ListAgents",
+    "ReportFindings",
+];
 
 /// Lines that start a section Claude Code puts in a context block. A cut section ends at the next one.
-const SECTION_STARTS: [&str; 4] =
-    ["# Environment", "Available agent types for the Agent tool:", "The following skills are available", "SessionStart:"];
+const SECTION_STARTS: [&str; 4] = [
+    "# Environment",
+    "Available agent types for the Agent tool:",
+    "The following skills are available",
+    "SessionStart:",
+];
 
 /// Cuts `body`, a Messages API request, in place. Anything not shaped as expected is left as it is.
 pub fn trim(body: &mut Value) {
@@ -18,9 +28,18 @@ pub fn trim(body: &mut Value) {
         messages.iter_mut().for_each(trim_message);
     }
     if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
-        tools.retain(|t| !t.get("name").and_then(Value::as_str).is_some_and(|n| UNUSED_TOOLS.contains(&n)));
+        tools.retain(|t| {
+            !t.get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|n| UNUSED_TOOLS.contains(&n))
+        });
     }
-    for block in body.get_mut("system").and_then(Value::as_array_mut).into_iter().flatten() {
+    for block in body
+        .get_mut("system")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
         if let Some(Value::String(text)) = block.get_mut("text") {
             *text = cut_sections(text, |l| l == "# Memory", |l| l.starts_with("# "));
         }
@@ -45,7 +64,10 @@ fn trim_message(message: &mut Value) {
                 kept.push(block);
             }
             if kept.is_empty() {
-                kept.push(Value::Object(Map::from_iter([("type".into(), "text".into()), ("text".into(), ".".into())])));
+                kept.push(Value::Object(Map::from_iter([
+                    ("type".into(), "text".into()),
+                    ("text".into(), ".".into()),
+                ])));
             }
             *blocks = kept;
         }
@@ -61,7 +83,11 @@ fn move_cache_marker(from: &Value, to: Option<&mut Value>) {
 }
 
 fn non_empty(text: String) -> String {
-    if text.trim().is_empty() { ".".into() } else { text }
+    if text.trim().is_empty() {
+        ".".into()
+    } else {
+        text
+    }
 }
 
 /// `text` with the cut parts gone: all of it for a reminder of the email or attribution, else each cut section.
@@ -74,14 +100,18 @@ fn trim_text(text: &str) -> String {
 
 /// Whether `text` is the reminder of the user's email or of the commit attribution.
 fn is_dropped_reminder(text: &str) -> bool {
-    is_reminder_of(text, "As you answer the user's questions, you can use the following context:\n# userEmail\n")
-        || is_reminder_of(text, "Attribution for git commits")
+    is_reminder_of(
+        text,
+        "As you answer the user's questions, you can use the following context:\n# userEmail\n",
+    ) || is_reminder_of(text, "Attribution for git commits")
 }
 
 /// `text` without the auto-memory index, which runs up to the next file's contents or the reminder's end.
 fn cut_memory_index(text: &str) -> String {
     let is_index = |l: &str| l.starts_with("Contents of ") && l.contains("(user's auto-memory");
-    cut_sections(text, is_index, |l| l.starts_with("Contents of ") || l.starts_with("</system-reminder>"))
+    cut_sections(text, is_index, |l| {
+        l.starts_with("Contents of ") || l.starts_with("</system-reminder>")
+    })
 }
 
 /// `text` without SessionStart hook output and the lists of agent types and skills.
@@ -91,17 +121,24 @@ fn cut_context_lists(text: &str) -> String {
             || l.starts_with("Available agent types for the Agent tool:")
             || l.starts_with("The following skills are available for use with the Skill tool:")
     };
-    cut_sections(text, is_cut, |l| SECTION_STARTS.iter().any(|s| l.starts_with(s)))
+    cut_sections(text, is_cut, |l| {
+        SECTION_STARTS.iter().any(|s| l.starts_with(s))
+    })
 }
 
 /// Whether `text` is one system reminder whose body starts with `opening`.
 fn is_reminder_of(text: &str, opening: &str) -> bool {
-    text.strip_prefix("<system-reminder>\n").is_some_and(|body| body.starts_with(opening))
+    text.strip_prefix("<system-reminder>\n")
+        .is_some_and(|body| body.starts_with(opening))
 }
 
 /// `text` without each section that starts at a line `is_start` matches and runs up to the next line `is_end` matches
 /// (or the end). That line is kept, unless it starts a cut section itself.
-fn cut_sections(text: &str, is_start: impl Fn(&str) -> bool, is_end: impl Fn(&str) -> bool) -> String {
+fn cut_sections(
+    text: &str,
+    is_start: impl Fn(&str) -> bool,
+    is_end: impl Fn(&str) -> bool,
+) -> String {
     let mut cutting = false;
     let kept: Vec<&str> = text
         .split('\n')

@@ -36,7 +36,8 @@ pub(crate) fn read_settings(c: &Connection) -> Result<Settings, String> {
 
 /// The installed memory and the free disk space in GB as last cached (`get_settings`); None for one never cached.
 pub(super) fn read_cached_sizes(c: &Connection) -> Result<(Option<u64>, Option<u64>), String> {
-    let cached = |key| Ok::<_, String>(db::get_setting(c, key)?.and_then(|v| v.parse::<u64>().ok()));
+    let cached =
+        |key| Ok::<_, String>(db::get_setting(c, key)?.and_then(|v| v.parse::<u64>().ok()));
     Ok((cached(RAM_GB)?, cached(FREE_DISK_GB)?))
 }
 

@@ -23,7 +23,10 @@ pub(super) fn sweep(home: &Path, servers: &[db::Server], grace: Duration) -> Res
     let owned = |folder: &Path| servers.iter().any(|s| Path::new(&s.folder) == folder);
     let mut errors = Vec::new();
     for project in subfolders(&servers_root(home)) {
-        for folder in subfolders(&project).into_iter().filter(|f| !owned(f) && unchanged_for(f, grace)) {
+        for folder in subfolders(&project)
+            .into_iter()
+            .filter(|f| !owned(f) && unchanged_for(f, grace))
+        {
             errors.extend(remove_folder(home, &folder).err());
         }
         // Only an empty folder goes; one a server is being started in now is not.
@@ -34,12 +37,22 @@ pub(super) fn sweep(home: &Path, servers: &[db::Server], grace: Duration) -> Res
 
 /// The folders right inside `folder`, links left out; none when it cannot be read.
 fn subfolders(folder: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
-    entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect()
 }
 
 /// Whether `folder` has not changed for `grace`; false when its time cannot be read.
 fn unchanged_for(folder: &Path, grace: Duration) -> bool {
     let modified = std::fs::metadata(folder).and_then(|m| m.modified());
-    modified.is_ok_and(|t| SystemTime::now().duration_since(t).is_ok_and(|age| age >= grace))
+    modified.is_ok_and(|t| {
+        SystemTime::now()
+            .duration_since(t)
+            .is_ok_and(|age| age >= grace)
+    })
 }

@@ -37,7 +37,9 @@ pub fn sign_in(app: &AppHandle, db: &Db) -> Result<Status, String> {
     let redirect = listener.redirect_uri();
     let (state, verifier) = (pkce::random_token()?, pkce::random_token()?);
     let url = authorize_url(&redirect, &state, &pkce::challenge(&verifier)?);
-    app.opener().open_url(url, None::<&str>).map_err(|e| format!("Could not open the browser: {e}"))?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Could not open the browser: {e}"))?;
     let query = listener.wait(Instant::now() + WAIT, || CANCEL.load(Ordering::SeqCst))?;
     let tokens = api::exchange(&code(&query, &state)?, &verifier, &redirect)?;
     let who = api::auth_test(&tokens.access)?;

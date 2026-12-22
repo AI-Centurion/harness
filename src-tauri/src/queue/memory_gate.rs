@@ -12,8 +12,20 @@ pub(super) const MEMORY_SHORT: &str = "Memory is short";
 pub(super) fn memory_pressure() -> u32 {
     let mut level: u32 = 0;
     let mut size = std::mem::size_of::<u32>();
-    let read = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&mut level as *mut u32).cast(), &mut size, std::ptr::null_mut(), 0) };
-    if read == 0 { level } else { 1 }
+    let read = unsafe {
+        libc::sysctlbyname(
+            c"kern.memorystatus_vm_pressure_level".as_ptr(),
+            (&mut level as *mut u32).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if read == 0 {
+        level
+    } else {
+        1
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -45,7 +57,16 @@ pub(super) fn memory_gate(starts: &[i64], items: &[QueueItem], short: bool) -> M
     let marked = |i: &&QueueItem| i.waiting.as_deref() == Some(MEMORY_SHORT);
     MemoryGate {
         start: if short { Vec::new() } else { starts.to_vec() },
-        mark: held.iter().copied().filter(|id| !items.iter().filter(marked).any(|i| i.id == *id)).collect(),
-        clear: items.iter().filter(marked).map(|i| i.id).filter(|id| !held.contains(id)).collect(),
+        mark: held
+            .iter()
+            .copied()
+            .filter(|id| !items.iter().filter(marked).any(|i| i.id == *id))
+            .collect(),
+        clear: items
+            .iter()
+            .filter(marked)
+            .map(|i| i.id)
+            .filter(|id| !held.contains(id))
+            .collect(),
     }
 }

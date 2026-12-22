@@ -40,22 +40,37 @@ pub(super) const CACHES: &[&str] = &[
 
 /// Words that make a setting's key, a table's or a column's name look like it holds a secret, taken by `_`-separated
 /// part: a setting whose key has one is blanked even when `SECRETS` does not name it.
-pub(super) const SECRET_WORDS: &[&str] = &["token", "secret", "key", "password", "passphrase", "credential", "credentials", "auth"];
+pub(super) const SECRET_WORDS: &[&str] = &[
+    "token",
+    "secret",
+    "key",
+    "password",
+    "passphrase",
+    "credential",
+    "credentials",
+    "auth",
+];
 
 /// Whether `name` has a part that is one of `SECRET_WORDS`.
 pub(super) fn looks_secret(name: &str) -> bool {
-    name.to_lowercase().split(['_', '-', ':']).any(|part| SECRET_WORDS.contains(&part))
+    name.to_lowercase()
+        .split(['_', '-', ':'])
+        .any(|part| SECRET_WORDS.contains(&part))
 }
 
 /// Copies the database at `live` to `to` with SQLite's online backup API, which reads a consistent state however the
 /// app writes meanwhile, without taking the app's own connection.
 pub(super) fn take(live: &Path, to: &Path) -> Result<(), String> {
     let _ = std::fs::remove_file(to);
-    let source = Connection::open_with_flags(live, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
-    source.backup(MAIN_DB, to, None::<fn(rusqlite::backup::Progress)>).map_err(|e| format!("Could not copy the database: {e}"))?;
+    let source = Connection::open_with_flags(live, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| e.to_string())?;
+    source
+        .backup(MAIN_DB, to, None::<fn(rusqlite::backup::Progress)>)
+        .map_err(|e| format!("Could not copy the database: {e}"))?;
     // A single file: the copy keeps the live database's WAL mode otherwise.
     let copy = Connection::open(to).map_err(|e| e.to_string())?;
-    copy.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(())).map_err(|e| e.to_string())
+    copy.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))
+        .map_err(|e| e.to_string())
 }
 
 /// Empties every table in `CACHES` in the database at `path`, then rewrites the file without the freed pages.
@@ -63,7 +78,8 @@ pub(super) fn empty_caches(path: &Path) -> Result<(), String> {
     let c = Connection::open(path).map_err(|e| e.to_string())?;
     let err = |e: rusqlite::Error| format!("Could not leave the caches out of the backup: {e}");
     for table in CACHES {
-        c.execute(&format!("DELETE FROM \"{table}\""), []).map_err(err)?;
+        c.execute(&format!("DELETE FROM \"{table}\""), [])
+            .map_err(err)?;
     }
     c.execute_batch("VACUUM").map_err(err)
 }
@@ -76,7 +92,9 @@ pub(super) fn blank_secrets(path: &Path) -> Result<(), String> {
     for secret in SECRETS {
         match secret {
             Secret::Table(table) => c.execute(&format!("DELETE FROM \"{table}\""), []).map(drop),
-            Secret::Setting(key) => c.execute("UPDATE settings SET value = '' WHERE key = ?1", [key]).map(drop),
+            Secret::Setting(key) => c
+                .execute("UPDATE settings SET value = '' WHERE key = ?1", [key])
+                .map(drop),
         }
         .map_err(err)?;
     }
@@ -85,7 +103,8 @@ pub(super) fn blank_secrets(path: &Path) -> Result<(), String> {
         .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
         .map_err(err)?;
     for key in keys.iter().filter(|k| looks_secret(k)) {
-        c.execute("UPDATE settings SET value = '' WHERE key = ?1", [key]).map_err(err)?;
+        c.execute("UPDATE settings SET value = '' WHERE key = ?1", [key])
+            .map_err(err)?;
     }
     c.execute_batch("VACUUM").map_err(err)
 }

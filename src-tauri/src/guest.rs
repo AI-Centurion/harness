@@ -115,14 +115,23 @@ pub const GUEST: &[(&str, Scope)] = &[
 
 pub fn scope(cmd: &str) -> Scope {
     match label(cmd) {
-        Some(Label::Read | Label::Chat) => GUEST.iter().find(|(name, _)| *name == cmd).map_or(Refuse, |(_, s)| *s),
+        Some(Label::Read | Label::Chat) => GUEST
+            .iter()
+            .find(|(name, _)| *name == cmd)
+            .map_or(Refuse, |(_, s)| *s),
         _ => Refuse,
     }
 }
 
 /// Whether guest `login` may run `cmd` with `args`, from the database as it is now. `worktrees` gives a list of folders
 /// with their repositories' working trees added (commands/files.rs `with_worktrees`).
-pub fn check(c: &Connection, login: &str, cmd: &str, args: &Value, worktrees: impl Fn(Vec<String>) -> Vec<String>) -> Result<(), String> {
+pub fn check(
+    c: &Connection,
+    login: &str,
+    cmd: &str,
+    args: &Value,
+    worktrees: impl Fn(Vec<String>) -> Vec<String>,
+) -> Result<(), String> {
     let refused = || format!("{cmd} is not open to people invited to a chat.");
     let outside = || "That is not in any of your chats.".to_string();
     let reach = |project: Option<String>| -> Result<(), String> {
@@ -173,7 +182,13 @@ fn str_arg<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
 
 /// The project queue item `id` belongs to.
 pub(crate) fn item_project(c: &Connection, id: i64) -> Result<Option<String>, String> {
-    c.query_row("SELECT project_id FROM queue_items WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(err)
+    c.query_row(
+        "SELECT project_id FROM queue_items WHERE id = ?1",
+        [id],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(err)
 }
 
 /// The project a Claude Code session belongs to: linked to the project, or run for one of its queue items.
@@ -200,7 +215,9 @@ pub(crate) fn project_folders(c: &Connection, projects: &[String]) -> Result<Vec
                  UNION SELECT worktree FROM queue_items WHERE project_id = ?1 AND worktree IS NOT NULL",
             )
             .map_err(err)?;
-        let rows = stmt.query_map(params![p], |r| r.get::<_, String>(0)).map_err(err)?;
+        let rows = stmt
+            .query_map(params![p], |r| r.get::<_, String>(0))
+            .map_err(err)?;
         out.extend(rows.collect::<Result<Vec<_>, _>>().map_err(err)?);
     }
     Ok(out)
@@ -208,7 +225,9 @@ pub(crate) fn project_folders(c: &Connection, projects: &[String]) -> Result<Vec
 
 /// The folders linked to project `project`.
 pub(crate) fn context_folders(c: &Connection, project: &str) -> Result<Vec<String>, String> {
-    let mut stmt = c.prepare("SELECT path FROM project_contexts WHERE project_id = ?1 ORDER BY rowid").map_err(err)?;
+    let mut stmt = c
+        .prepare("SELECT path FROM project_contexts WHERE project_id = ?1 ORDER BY rowid")
+        .map_err(err)?;
     let rows = stmt.query_map([project], |r| r.get(0)).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
@@ -225,17 +244,34 @@ pub(crate) fn inside(path: &str, folders: &[String]) -> bool {
 /// projects' queue items. Any other answer is left as it is.
 pub fn filter(c: &Connection, login: &str, cmd: &str, answer: &mut Value) -> Result<(), String> {
     // list_chats answers its chats with whether sharing is on (commands/shared.rs `ChatList`).
-    let rows = if cmd == "list_chats" { answer.get_mut("chats") } else { Some(answer) };
-    let Some(rows) = rows.and_then(Value::as_array_mut) else { return Ok(()) };
+    let rows = if cmd == "list_chats" {
+        answer.get_mut("chats")
+    } else {
+        Some(answer)
+    };
+    let Some(rows) = rows.and_then(Value::as_array_mut) else {
+        return Ok(());
+    };
     match cmd {
         "list_chats" => {
-            let chats: Vec<i64> = shared::chats_for_login(c, login)?.into_iter().map(|ch| ch.id).collect();
+            let chats: Vec<i64> = shared::chats_for_login(c, login)?
+                .into_iter()
+                .map(|ch| ch.id)
+                .collect();
             rows.retain(|r| r["id"].as_i64().is_some_and(|id| chats.contains(&id)));
         }
         "list_projects" | "list_all_queue" => {
-            let field = if cmd == "list_projects" { "id" } else { "project_id" };
+            let field = if cmd == "list_projects" {
+                "id"
+            } else {
+                "project_id"
+            };
             let projects = shared::guest_projects(c, login)?;
-            rows.retain(|r| r[field].as_str().is_some_and(|p| projects.iter().any(|q| q == p)));
+            rows.retain(|r| {
+                r[field]
+                    .as_str()
+                    .is_some_and(|p| projects.iter().any(|q| q == p))
+            });
         }
         _ => {}
     }

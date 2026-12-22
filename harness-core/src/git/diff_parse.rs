@@ -39,9 +39,15 @@ pub(super) const FILE_LINES: usize = 500;
 pub(super) const TOTAL_LINES: usize = 3000;
 /// A pull request's view draws at most 500 lines of a file and 3000 in all, so a huge pull request cannot freeze the
 /// window; the view loads a file's other lines when asked (`pull_request_file_diff`).
-pub(super) const CAPPED: Caps = Caps { file: FILE_LINES, total: TOTAL_LINES };
+pub(super) const CAPPED: Caps = Caps {
+    file: FILE_LINES,
+    total: TOTAL_LINES,
+};
 /// No caps, for one file's whole diff.
-pub(super) const WHOLE: Caps = Caps { file: usize::MAX, total: usize::MAX };
+pub(super) const WHOLE: Caps = Caps {
+    file: usize::MAX,
+    total: usize::MAX,
+};
 
 /// `parse_diff` of `text` as JSON, for a pull request's view.
 pub fn files_value(text: &str) -> Value {
@@ -67,8 +73,20 @@ pub(super) fn parse_diff_within(text: &str, caps: Caps) -> Vec<DiffFile> {
     let mut drawn = 0;
     for l in text.split('\n') {
         if l.starts_with("diff --git ") {
-            let (from, path) = l.strip_prefix("diff --git a/").and_then(|r| r.rsplit_once(" b/")).unwrap_or((l, l));
-            files.push(DiffFile { path: path.into(), from: from.into(), status: "", binary: false, add: 0, del: 0, lines: Vec::new(), left: 0 });
+            let (from, path) = l
+                .strip_prefix("diff --git a/")
+                .and_then(|r| r.rsplit_once(" b/"))
+                .unwrap_or((l, l));
+            files.push(DiffFile {
+                path: path.into(),
+                from: from.into(),
+                status: "",
+                binary: false,
+                add: 0,
+                del: 0,
+                lines: Vec::new(),
+                left: 0,
+            });
             in_hunk = false;
             continue;
         }
@@ -76,7 +94,12 @@ pub(super) fn parse_diff_within(text: &str, caps: Caps) -> Vec<DiffFile> {
         let line = if l.starts_with("@@") {
             (old_n, new_n) = hunk_start(l).unwrap_or((0, 0));
             in_hunk = true;
-            DiffLine { kind: "hunk", text: l.into(), old: None, new: None }
+            DiffLine {
+                kind: "hunk",
+                text: l.into(),
+                old: None,
+                new: None,
+            }
         } else if !in_hunk {
             header_line(f, l);
             continue;
@@ -97,18 +120,38 @@ pub(super) fn parse_diff_within(text: &str, caps: Caps) -> Vec<DiffFile> {
 
 /// The added, removed or context line `l` of a hunk in `f`, numbered from `old_n` and `new_n`, which it advances, and
 /// counted in `f`'s `add` and `del`.
-pub(super) fn number_hunk_line(f: &mut DiffFile, l: &str, old_n: &mut u32, new_n: &mut u32) -> Option<DiffLine> {
+pub(super) fn number_hunk_line(
+    f: &mut DiffFile,
+    l: &str,
+    old_n: &mut u32,
+    new_n: &mut u32,
+) -> Option<DiffLine> {
     let text = l.to_string();
     match l.chars().next() {
         Some('+') => {
             f.add += 1;
-            Some(DiffLine { kind: "add", text, old: None, new: Some(take_next(new_n)) })
+            Some(DiffLine {
+                kind: "add",
+                text,
+                old: None,
+                new: Some(take_next(new_n)),
+            })
         }
         Some('-') => {
             f.del += 1;
-            Some(DiffLine { kind: "del", text, old: Some(take_next(old_n)), new: None })
+            Some(DiffLine {
+                kind: "del",
+                text,
+                old: Some(take_next(old_n)),
+                new: None,
+            })
         }
-        Some(' ') => Some(DiffLine { kind: "ctx", text, old: Some(take_next(old_n)), new: Some(take_next(new_n)) }),
+        Some(' ') => Some(DiffLine {
+            kind: "ctx",
+            text,
+            old: Some(take_next(old_n)),
+            new: Some(take_next(new_n)),
+        }),
         _ => None, // "\ No newline at end of file", and the empty string after the last newline.
     }
 }

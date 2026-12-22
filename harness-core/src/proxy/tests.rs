@@ -27,8 +27,10 @@ const ATTRIBUTION: &str = "<system-reminder>\nAttribution for git commits you cr
 
 #[test]
 fn the_email_and_attribution_reminders_go_and_the_cache_marker_moves_back() {
-    let cached = json!({"type": "text", "text": ATTRIBUTION, "cache_control": {"type": "ephemeral"}});
-    let body = json!({"messages": [{"role": "user", "content": [text("Hello"), text(EMAIL), cached]}]});
+    let cached =
+        json!({"type": "text", "text": ATTRIBUTION, "cache_control": {"type": "ephemeral"}});
+    let body =
+        json!({"messages": [{"role": "user", "content": [text("Hello"), text(EMAIL), cached]}]});
     let want = json!({"messages": [{"role": "user", "content": [{"type": "text", "text": "Hello", "cache_control": {"type": "ephemeral"}}]}]});
     assert_eq!(trimmed_json(body), want);
 }
@@ -70,7 +72,10 @@ fn the_memory_index_goes_from_a_claude_md_reminder() {
     let reminder = "<system-reminder>\nContents of /a/CLAUDE.md (project instructions):\n\nRule one.\nContents of /m/MEMORY.md (user's auto-memory, persists across conversations):\n\n- [x](x.md) a memory\nContents of /b/CLAUDE.md (project instructions):\n\nRule two.\n</system-reminder>";
     let want = "<system-reminder>\nContents of /a/CLAUDE.md (project instructions):\n\nRule one.\nContents of /b/CLAUDE.md (project instructions):\n\nRule two.\n</system-reminder>";
     let body = json!({"messages": [{"role": "user", "content": [text(reminder)]}]});
-    assert_eq!(trimmed_json(body)["messages"][0]["content"][0]["text"], want);
+    assert_eq!(
+        trimmed_json(body)["messages"][0]["content"][0]["text"],
+        want
+    );
 }
 
 #[test]
@@ -86,13 +91,19 @@ fn hook_output_agent_types_and_skills_go_and_the_environment_stays() {
     let context = "SessionStart:startup hook success: hello\nmore hook\nThe following skills are available for use with the Skill tool:\n- a skill\n# Environment\nPlatform: darwin\nAvailable agent types for the Agent tool:\n- agent\nSessionStart:startup says\nkept";
     let want = "# Environment\nPlatform: darwin\nSessionStart:startup says\nkept";
     let body = json!({"messages": [{"role": "system", "content": [text(context)]}]});
-    assert_eq!(trimmed_json(body)["messages"][0]["content"][0]["text"], want);
+    assert_eq!(
+        trimmed_json(body)["messages"][0]["content"][0]["text"],
+        want
+    );
 }
 
 #[test]
 fn unused_tools_go() {
     let body = json!({"tools": [{"name": "Bash"}, {"name": "Agent"}, {"name": "Workflow"}, {"type": "web_search"}, {"name": "ScheduleWakeup"}, {"name": "ListAgents"}, {"name": "ReportFindings"}]});
-    assert_eq!(trimmed_json(body), json!({"tools": [{"name": "Bash"}, {"type": "web_search"}]}));
+    assert_eq!(
+        trimmed_json(body),
+        json!({"tools": [{"name": "Bash"}, {"type": "web_search"}]})
+    );
 }
 
 #[test]
@@ -105,16 +116,24 @@ fn the_memory_section_goes_from_the_system_prompt() {
 
 #[test]
 fn a_body_of_another_shape_stays() {
-    for body in [json!({"system": "a string", "messages": "x", "tools": 1}), json!([1, 2]), json!(null)] {
+    for body in [
+        json!({"system": "a string", "messages": "x", "tools": 1}),
+        json!([1, 2]),
+        json!(null),
+    ] {
         assert_eq!(trimmed_json(body.clone()), body);
     }
 }
 
 #[test]
 fn keys_keep_the_order_they_came_in() {
-    let mut body: serde_json::Value = serde_json::from_str(r#"{"z":1,"model":"m","a":{"y":1,"b":2}}"#).unwrap();
+    let mut body: serde_json::Value =
+        serde_json::from_str(r#"{"z":1,"model":"m","a":{"y":1,"b":2}}"#).unwrap();
     trim(&mut body);
-    assert_eq!(serde_json::to_string(&body).unwrap(), r#"{"z":1,"model":"m","a":{"y":1,"b":2}}"#);
+    assert_eq!(
+        serde_json::to_string(&body).unwrap(),
+        r#"{"z":1,"model":"m","a":{"y":1,"b":2}}"#
+    );
 }
 
 // http: reading requests
@@ -128,7 +147,14 @@ fn a_request_with_a_length_is_read_whole() {
     let request = read(b"POST /v1/messages?beta=true HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nx-api: k:v\r\n\r\nhello").unwrap();
     assert_eq!(request.method, "POST");
     assert_eq!(request.target, "/v1/messages?beta=true");
-    assert_eq!(request.headers, [("Host".to_string(), "x".to_string()), ("Content-Length".into(), "5".into()), ("x-api".into(), "k:v".into())]);
+    assert_eq!(
+        request.headers,
+        [
+            ("Host".to_string(), "x".to_string()),
+            ("Content-Length".into(), "5".into()),
+            ("x-api".into(), "k:v".into())
+        ]
+    );
     assert_eq!(request.body, b"hello");
 }
 
@@ -151,10 +177,22 @@ fn a_bad_request_is_refused() {
         (&long, "too long"),
         (b"\xff\xfe / HTTP/1.1\r\n\r\n", "utf-8"),
         (b"GET\r\n\r\n", "No request line"),
-        (b"POST / HTTP/1.1\r\ncontent-length: lots\r\n\r\n", "Bad content-length"),
-        (b"POST / HTTP/1.1\r\ncontent-length: 9\r\n\r\nshort", "fill whole buffer"),
-        (b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\nzz\r\n", "Bad chunk size"),
-        (b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n9\r\nshort", "fill whole buffer"),
+        (
+            b"POST / HTTP/1.1\r\ncontent-length: lots\r\n\r\n",
+            "Bad content-length",
+        ),
+        (
+            b"POST / HTTP/1.1\r\ncontent-length: 9\r\n\r\nshort",
+            "fill whole buffer",
+        ),
+        (
+            b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\nzz\r\n",
+            "Bad chunk size",
+        ),
+        (
+            b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n9\r\nshort",
+            "fill whole buffer",
+        ),
     ];
     for (raw, want) in cases {
         let err = read(raw).unwrap_err();
@@ -171,7 +209,9 @@ fn a_request_read_fails_when_the_stream_fails() {
         }
     }
     assert_eq!(read_request(&mut Failing).unwrap_err(), "broken");
-    let mut chunked = Cursor::new(b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n".to_vec()).chain(Failing);
+    let mut chunked =
+        Cursor::new(b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n".to_vec())
+            .chain(Failing);
     assert_eq!(read_request(&mut chunked).unwrap_err(), "broken");
 }
 
@@ -195,17 +235,41 @@ fn fake_upstream(reply: &'static [u8]) -> (Upstream, mpsc::Receiver<Request>) {
         }
         let _ = stream.write_all(reply);
     });
-    (Upstream { host: "127.0.0.1".into(), port, tls: false }, received)
+    (
+        Upstream {
+            host: "127.0.0.1".into(),
+            port,
+            tls: false,
+        },
+        received,
+    )
 }
 
 /// A port nothing listens on.
 fn closed_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 fn request(target: &str, body: &[u8]) -> Request {
-    let headers = [("Host", "localhost"), ("Content-Length", "1"), ("Connection", "keep-alive"), ("Keep-Alive", "5"), ("Transfer-Encoding", "x"), ("Proxy-Connection", "x"), ("x-api-key", "k")];
-    Request { method: "POST".into(), target: target.into(), headers: headers.map(|(n, v)| (n.into(), v.into())).to_vec(), body: body.to_vec() }
+    let headers = [
+        ("Host", "localhost"),
+        ("Content-Length", "1"),
+        ("Connection", "keep-alive"),
+        ("Keep-Alive", "5"),
+        ("Transfer-Encoding", "x"),
+        ("Proxy-Connection", "x"),
+        ("x-api-key", "k"),
+    ];
+    Request {
+        method: "POST".into(),
+        target: target.into(),
+        headers: headers.map(|(n, v)| (n.into(), v.into())).to_vec(),
+        body: body.to_vec(),
+    }
 }
 
 #[test]
@@ -215,14 +279,26 @@ fn a_request_is_relayed_with_its_own_headers_and_the_reply_comes_back_closing() 
     relay(&request("/v1/messages", b"{}"), &upstream, &mut client).unwrap();
     assert_eq!(String::from_utf8(client).unwrap(), "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\ndata: 1\n\ndata: 2\n\n");
     let sent = received.recv().unwrap();
-    let want = [("host", "127.0.0.1"), ("x-api-key", "k"), ("content-length", "2"), ("connection", "close")];
-    assert_eq!(sent.headers, want.map(|(n, v)| (n.to_string(), v.to_string())));
+    let want = [
+        ("host", "127.0.0.1"),
+        ("x-api-key", "k"),
+        ("content-length", "2"),
+        ("connection", "close"),
+    ];
+    assert_eq!(
+        sent.headers,
+        want.map(|(n, v)| (n.to_string(), v.to_string()))
+    );
     assert_eq!(sent.body, b"{}");
 }
 
 #[test]
 fn a_relay_fails_when_the_api_cannot_be_reached_or_answers_badly() {
-    let unreachable = Upstream { host: "127.0.0.1".into(), port: closed_port(), tls: false };
+    let unreachable = Upstream {
+        host: "127.0.0.1".into(),
+        port: closed_port(),
+        tls: false,
+    };
     let (no_head, _) = fake_upstream(b"HTTP/1.1 200 OK\r\n");
     let (bad_head, _) = fake_upstream(b"HTTP/1.1 200 \xff\r\n\r\n");
     for upstream in [unreachable, no_head, bad_head] {
@@ -236,15 +312,28 @@ fn a_relay_fails_when_the_api_cannot_be_reached_or_answers_badly() {
 fn a_relay_over_tls_fails_on_a_server_that_does_not_speak_it() {
     // Answers at once, without waiting for the handshake it cannot read.
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let upstream = Upstream { host: "127.0.0.1".into(), port: listener.local_addr().unwrap().port(), tls: true };
-    std::thread::spawn(move || listener.accept().unwrap().0.write_all(b"HTTP/1.1 200 OK\r\n\r\n"));
+    let upstream = Upstream {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+        tls: true,
+    };
+    std::thread::spawn(move || {
+        listener
+            .accept()
+            .unwrap()
+            .0
+            .write_all(b"HTTP/1.1 200 OK\r\n\r\n")
+    });
     assert!(relay(&request("/", b""), &upstream, &mut Vec::new()).is_err());
 }
 
 #[test]
 fn the_api_is_reached_over_tls_on_443() {
     let api = Upstream::anthropic();
-    assert_eq!((api.host.as_str(), api.port, api.tls), ("api.anthropic.com", 443, true));
+    assert_eq!(
+        (api.host.as_str(), api.port, api.tls),
+        ("api.anthropic.com", 443, true)
+    );
 }
 
 // proxy: the switch
@@ -273,7 +362,13 @@ fn the_proxy_reads_the_switch_from_the_database_and_trims_when_it_cannot() {
 #[test]
 fn the_settings_database_is_the_apps() {
     let path = settings_db();
-    assert!(path.ends_with(format!("Library/Application Support/{}/harness.db", crate::identifier())), "{path:?}");
+    assert!(
+        path.ends_with(format!(
+            "Library/Application Support/{}/harness.db",
+            crate::identifier()
+        )),
+        "{path:?}"
+    );
 }
 
 #[test]
@@ -288,7 +383,10 @@ fn a_build_is_told_by_its_size_and_time() {
     let file = std::env::temp_dir().join(format!("harness-proxy-build-{}", std::process::id()));
     std::fs::write(&file, b"four").unwrap();
     let build = build_of(&file).unwrap();
-    assert!(build.starts_with("4-") && build[2..].parse::<u128>().unwrap() > 0, "{build}");
+    assert!(
+        build.starts_with("4-") && build[2..].parse::<u128>().unwrap() > 0,
+        "{build}"
+    );
     std::fs::remove_file(&file).unwrap();
     assert_eq!(build_of(&file), None);
 }
@@ -318,12 +416,21 @@ fn a_port_is_bound_once_it_is_free_and_not_while_it_is_taken() {
 }
 
 /// A proxy of build `build` serving on a free port, sending requests to `upstream`, trimming when `trims` says so.
-fn running_proxy(build: &str, upstream: Upstream, trims: bool) -> (u16, std::thread::JoinHandle<()>) {
+fn running_proxy(
+    build: &str,
+    upstream: Upstream,
+    trims: bool,
+) -> (u16, std::thread::JoinHandle<()>) {
     running_proxy_sizing(build, upstream, trims, Box::new(|_, _| {}))
 }
 
 /// `running_proxy`, handing each prompt's size to `prompt_size`.
-fn running_proxy_sizing(build: &str, upstream: Upstream, trims: bool, prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>) -> (u16, std::thread::JoinHandle<()>) {
+fn running_proxy_sizing(
+    build: &str,
+    upstream: Upstream,
+    trims: bool,
+    prompt_size: Box<dyn Fn(usize, usize) + Send + Sync>,
+) -> (u16, std::thread::JoinHandle<()>) {
     running_proxy_capturing(build, upstream, trims, prompt_size, Box::new(|_, _, _| {}))
 }
 
@@ -337,12 +444,25 @@ fn running_proxy_capturing(
 ) -> (u16, std::thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let proxy = Proxy { build: build.into(), upstream, trims: Box::new(move || trims), prompt_size, save_prompt };
-    (port, std::thread::spawn(move || serve(listener, Arc::new(proxy))))
+    let proxy = Proxy {
+        build: build.into(),
+        upstream,
+        trims: Box::new(move || trims),
+        prompt_size,
+        save_prompt,
+    };
+    (
+        port,
+        std::thread::spawn(move || serve(listener, Arc::new(proxy))),
+    )
 }
 
 fn nowhere() -> Upstream {
-    Upstream { host: "127.0.0.1".into(), port: closed_port(), tls: false }
+    Upstream {
+        host: "127.0.0.1".into(),
+        port: closed_port(),
+        tls: false,
+    }
 }
 
 /// What `raw`, sent to the proxy on `port`, gets back.
@@ -357,7 +477,10 @@ fn send(port: u16, raw: &[u8]) -> String {
 #[test]
 fn the_proxy_answers_with_its_build_and_stops_when_asked() {
     let (port, served) = running_proxy("b1", nowhere(), true);
-    assert_eq!(local_request(port, "GET", STATUS_PATH).as_deref(), Some("b1"));
+    assert_eq!(
+        local_request(port, "GET", STATUS_PATH).as_deref(),
+        Some("b1")
+    );
     assert_eq!(local_request(port, "POST", QUIT_PATH).as_deref(), Some(""));
     served.join().unwrap();
     assert_eq!(local_request(port, "GET", STATUS_PATH), None);
@@ -367,7 +490,9 @@ fn the_proxy_answers_with_its_build_and_stops_when_asked() {
 fn the_proxy_refuses_a_bad_request_and_says_when_the_api_is_out_of_reach() {
     let (port, served) = running_proxy("b", nowhere(), true);
     assert!(send(port, b"GET\r\n\r\n").starts_with("HTTP/1.1 400 Bad Request\r\n"));
-    assert!(send(port, b"GET /v1/models HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 502 Bad Gateway\r\n"));
+    assert!(
+        send(port, b"GET /v1/models HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 502 Bad Gateway\r\n")
+    );
     local_request(port, "POST", QUIT_PATH);
     served.join().unwrap();
 }
@@ -376,8 +501,14 @@ fn the_proxy_refuses_a_bad_request_and_says_when_the_api_is_out_of_reach() {
 fn relayed_body(target: &str, body: &str, trims: bool) -> String {
     let (upstream, received) = fake_upstream(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
     let (port, served) = running_proxy("b", upstream, trims);
-    let raw = format!("POST {target} HTTP/1.1\r\ncontent-length: {}\r\n\r\n{body}", body.len());
-    assert_eq!(send(port, raw.as_bytes()), "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+    let raw = format!(
+        "POST {target} HTTP/1.1\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    assert_eq!(
+        send(port, raw.as_bytes()),
+        "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok"
+    );
     local_request(port, "POST", QUIT_PATH);
     served.join().unwrap();
     String::from_utf8(received.recv().unwrap().body).unwrap()
@@ -386,16 +517,31 @@ fn relayed_body(target: &str, body: &str, trims: bool) -> String {
 #[test]
 fn the_proxy_trims_a_messages_request_only_while_its_switch_is_on() {
     let body = r#"{"tools":[{"name":"Agent"},{"name":"Bash"}]}"#;
-    assert_eq!(relayed_body("/v1/messages?beta=true", body, true), r#"{"tools":[{"name":"Bash"}]}"#);
+    assert_eq!(
+        relayed_body("/v1/messages?beta=true", body, true),
+        r#"{"tools":[{"name":"Bash"}]}"#
+    );
     assert_eq!(relayed_body("/v1/messages", body, false), body);
 }
 
 #[test]
 fn only_messages_and_token_count_requests_whose_body_is_json_are_trimmed() {
     let tools = r#"{"tools":[{"name":"Agent"}]}"#;
-    let request = |method: &str, target: &str, body: &str| Request { method: method.into(), target: target.into(), headers: vec![], body: body.into() };
-    assert_eq!(trimmed(request("POST", "/v1/messages/count_tokens", tools)).body, br#"{"tools":[]}"#);
-    for untouched in [request("GET", "/v1/messages", tools), request("POST", "/v1/models", tools), request("POST", "/v1/messages", "not json")] {
+    let request = |method: &str, target: &str, body: &str| Request {
+        method: method.into(),
+        target: target.into(),
+        headers: vec![],
+        body: body.into(),
+    };
+    assert_eq!(
+        trimmed(request("POST", "/v1/messages/count_tokens", tools)).body,
+        br#"{"tools":[]}"#
+    );
+    for untouched in [
+        request("GET", "/v1/messages", tools),
+        request("POST", "/v1/models", tools),
+        request("POST", "/v1/messages", "not json"),
+    ] {
         assert_eq!(trimmed(untouched.clone()), untouched);
     }
 }
@@ -418,7 +564,10 @@ fn ensure_leaves_a_port_another_server_holds() {
         let _ = read_request(&mut stream);
         let _ = stream.write_all(&plain_reply(404, "Not Found", "no"));
     });
-    assert_eq!(ensure_with(port, "b", Duration::ZERO, || panic!("started a proxy")), None);
+    assert_eq!(
+        ensure_with(port, "b", Duration::ZERO, || panic!("started a proxy")),
+        None
+    );
 }
 
 #[test]
@@ -428,7 +577,13 @@ fn ensure_replaces_a_proxy_of_another_build() {
     let url = ensure_with(port, "new", Duration::from_secs(5), || {
         old.join().unwrap();
         let listener = bind(port, Duration::from_secs(5))?;
-        let proxy = Proxy { build: "new".into(), upstream: nowhere(), trims: Box::new(|| true), prompt_size: Box::new(|_, _| {}), save_prompt: Box::new(|_, _, _| {}) };
+        let proxy = Proxy {
+            build: "new".into(),
+            upstream: nowhere(),
+            trims: Box::new(|| true),
+            prompt_size: Box::new(|_, _| {}),
+            save_prompt: Box::new(|_, _, _| {}),
+        };
         new = Some(std::thread::spawn(move || serve(listener, Arc::new(proxy))));
         Some(())
     });
@@ -439,8 +594,14 @@ fn ensure_replaces_a_proxy_of_another_build() {
 
 #[test]
 fn ensure_gives_up_when_the_proxy_does_not_start_or_never_answers() {
-    assert_eq!(ensure_with(closed_port(), "b", Duration::from_secs(5), || None), None);
-    assert_eq!(ensure_with(closed_port(), "b", Duration::from_millis(120), || Some(())), None);
+    assert_eq!(
+        ensure_with(closed_port(), "b", Duration::from_secs(5), || None),
+        None
+    );
+    assert_eq!(
+        ensure_with(closed_port(), "b", Duration::from_millis(120), || Some(())),
+        None
+    );
 }
 
 #[test]
@@ -448,12 +609,23 @@ fn ensure_starts_the_harness_command_beside_the_app() {
     let dir = std::env::temp_dir().join(format!("harness-proxy-beside-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let app = dir.join("harness");
-    assert_eq!(ensure_beside(app.clone(), closed_port(), Duration::ZERO), None, "no harness-command");
+    assert_eq!(
+        ensure_beside(app.clone(), closed_port(), Duration::ZERO),
+        None,
+        "no harness-command"
+    );
     // A stand-in that starts but never serves.
     let command = dir.join("harness-command");
     std::fs::write(&command, "#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(&command, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    assert_eq!(ensure_beside(app, closed_port(), Duration::from_millis(120)), None);
+    std::fs::set_permissions(
+        &command,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    assert_eq!(
+        ensure_beside(app, closed_port(), Duration::from_millis(120)),
+        None
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -466,7 +638,10 @@ fn the_proxy_command_serves_as_its_own_build_until_asked_to_stop() {
         move || serve_as(Some(exe), port, Duration::from_secs(5))
     });
     let build = build_of(&exe).unwrap();
-    assert_eq!(ensure_with(port, &build, Duration::from_secs(5), || Some(())), Some(format!("http://127.0.0.1:{port}")));
+    assert_eq!(
+        ensure_with(port, &build, Duration::from_secs(5), || Some(())),
+        Some(format!("http://127.0.0.1:{port}"))
+    );
     local_request(port, "POST", QUIT_PATH);
     assert_eq!(served.join().unwrap(), 0);
 }
@@ -475,13 +650,24 @@ fn the_proxy_command_serves_as_its_own_build_until_asked_to_stop() {
 fn the_proxy_command_fails_without_its_binary_or_its_port() {
     assert_eq!(serve_as(None, closed_port(), Duration::ZERO), 1);
     let taken = TcpListener::bind("127.0.0.1:0").unwrap();
-    assert_eq!(serve_as(Some(std::env::current_exe().unwrap()), taken.local_addr().unwrap().port(), Duration::ZERO), 1);
+    assert_eq!(
+        serve_as(
+            Some(std::env::current_exe().unwrap()),
+            taken.local_addr().unwrap().port(),
+            Duration::ZERO
+        ),
+        1
+    );
 }
 
 #[test]
 fn a_stopped_proxy_finishes_the_requests_it_is_relaying() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let upstream = Upstream { host: "127.0.0.1".into(), port: listener.local_addr().unwrap().port(), tls: false };
+    let upstream = Upstream {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+        tls: false,
+    };
     let (asked, wait_for_ask) = mpsc::channel();
     let (go, wait_for_go) = mpsc::channel::<()>();
     std::thread::spawn(move || {
@@ -489,7 +675,9 @@ fn a_stopped_proxy_finishes_the_requests_it_is_relaying() {
         read_request(&mut stream).unwrap();
         asked.send(()).unwrap();
         wait_for_go.recv().unwrap();
-        stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nslow").unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nslow")
+            .unwrap();
     });
     let (port, served) = running_proxy("b", upstream, false);
     let slow = std::thread::spawn(move || send(port, b"GET /v1/models HTTP/1.1\r\n\r\n"));

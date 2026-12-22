@@ -20,13 +20,29 @@ pub struct Timer {
 
 /// The columns `to_timer` reads, last the count of unread runs.
 fn timer_columns() -> String {
-    format!("id, project, cron, prompt, paused, created, last_fired, ({})", super::timer_runs::unread_sql("timers.id"))
+    format!(
+        "id, project, cron, prompt, paused, created, last_fired, ({})",
+        super::timer_runs::unread_sql("timers.id")
+    )
 }
 
 fn to_timer(r: &Row) -> rusqlite::Result<Timer> {
     let (cron, paused): (String, bool) = (r.get(2)?, r.get(4)?);
-    let next_fire = (!paused).then(|| crate::timers::next_after(&cron, chrono::Utc::now())).flatten().map(crate::timers::format_time);
-    Ok(Timer { id: r.get(0)?, project: r.get(1)?, cron, prompt: r.get(3)?, paused, created: r.get(5)?, last_fired: r.get(6)?, next_fire, unread: r.get(7)? })
+    let next_fire = (!paused)
+        .then(|| crate::timers::next_after(&cron, chrono::Utc::now()))
+        .flatten()
+        .map(crate::timers::format_time);
+    Ok(Timer {
+        id: r.get(0)?,
+        project: r.get(1)?,
+        cron,
+        prompt: r.get(3)?,
+        paused,
+        created: r.get(5)?,
+        last_fired: r.get(6)?,
+        next_fire,
+        unread: r.get(7)?,
+    })
 }
 
 /// The cron string and prompt a timer may be saved with, trimmed; an error when the cron string does not parse or the
@@ -41,7 +57,12 @@ fn checked<'a>(cron: &'a str, prompt: &'a str) -> Result<(&'a str, &'a str), Str
 }
 
 /// Adds a timer to `project` that fires on `cron` with `prompt`.
-pub fn add_timer(conn: &Connection, project: &str, cron: &str, prompt: &str) -> Result<Timer, String> {
+pub fn add_timer(
+    conn: &Connection,
+    project: &str,
+    cron: &str,
+    prompt: &str,
+) -> Result<Timer, String> {
     let (cron, prompt) = checked(cron, prompt)?;
     let id: i64 = conn
         .query_row(&format!("INSERT INTO timers (project, cron, prompt, created) VALUES (?1, ?2, ?3, {NOW}) RETURNING id"), params![project, cron, prompt], |r| r.get(0))
@@ -51,7 +72,14 @@ pub fn add_timer(conn: &Connection, project: &str, cron: &str, prompt: &str) -> 
 
 /// Timer `id`; an error when there is none.
 pub fn timer(conn: &Connection, id: i64) -> Result<Timer, String> {
-    conn.query_row(&format!("SELECT {} FROM timers WHERE id = ?1", timer_columns()), [id], to_timer).optional().map_err(err)?.ok_or_else(|| format!("There is no timer {id}."))
+    conn.query_row(
+        &format!("SELECT {} FROM timers WHERE id = ?1", timer_columns()),
+        [id],
+        to_timer,
+    )
+    .optional()
+    .map_err(err)?
+    .ok_or_else(|| format!("There is no timer {id}."))
 }
 
 /// Removes timer `id` with its runs and their findings; an error when there is none.
@@ -67,7 +95,12 @@ pub fn remove_timer(conn: &Connection, id: i64) -> Result<(), String> {
 
 /// The timers of `project`, or of every project for None, oldest first.
 pub fn list_timers(conn: &Connection, project: Option<&str>) -> Result<Vec<Timer>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {} FROM timers WHERE ?1 IS NULL OR project = ?1 ORDER BY id", timer_columns())).map_err(err)?;
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {} FROM timers WHERE ?1 IS NULL OR project = ?1 ORDER BY id",
+            timer_columns()
+        ))
+        .map_err(err)?;
     let rows = stmt.query_map([project], to_timer).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
@@ -75,13 +108,25 @@ pub fn list_timers(conn: &Connection, project: Option<&str>) -> Result<Vec<Timer
 /// Gives timer `id` a new cron string and prompt.
 pub fn update_timer(conn: &Connection, id: i64, cron: &str, prompt: &str) -> Result<Timer, String> {
     let (cron, prompt) = checked(cron, prompt)?;
-    conn.execute("UPDATE timers SET cron = ?2, prompt = ?3 WHERE id = ?1", params![id, cron, prompt]).map_err(err)?;
+    conn.execute(
+        "UPDATE timers SET cron = ?2, prompt = ?3 WHERE id = ?1",
+        params![id, cron, prompt],
+    )
+    .map_err(err)?;
     timer(conn, id)
 }
 
 /// Pauses or resumes timer `id`. Resuming moves its last fire to now, so the times it missed while paused do not fire it.
 pub fn set_timer_paused(conn: &Connection, id: i64, paused: bool) -> Result<Timer, String> {
-    let resumed = if paused { "" } else { &format!(", last_fired = {NOW}") };
-    conn.execute(&format!("UPDATE timers SET paused = ?2{resumed} WHERE id = ?1"), params![id, paused]).map_err(err)?;
+    let resumed = if paused {
+        ""
+    } else {
+        &format!(", last_fired = {NOW}")
+    };
+    conn.execute(
+        &format!("UPDATE timers SET paused = ?2{resumed} WHERE id = ?1"),
+        params![id, paused],
+    )
+    .map_err(err)?;
     timer(conn, id)
 }

@@ -40,10 +40,21 @@ pub const MAX_VOTE_MINUTES: i64 = 24 * 60;
 
 /// Puts chat `chat`'s line `message_id`'s question to a vote among `choices` for `minutes`, started by `login` `name`;
 /// `owner_name` names the owner among those who did not vote. A line is put to one vote at a time.
-pub fn start_vote(c: &Connection, chat: i64, message_id: i64, choices: &[String], minutes: i64, login: &str, name: &str, owner_name: &str) -> Result<OpenVote, String> {
+pub fn start_vote(
+    c: &Connection,
+    chat: i64,
+    message_id: i64,
+    choices: &[String],
+    minutes: i64,
+    login: &str,
+    name: &str,
+    owner_name: &str,
+) -> Result<OpenVote, String> {
     let choices = vote_choices(choices)?;
     if !(1..=MAX_VOTE_MINUTES).contains(&minutes) {
-        return Err(format!("Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."));
+        return Err(format!(
+            "Give a time limit of 1 to {MAX_VOTE_MINUTES} minutes."
+        ));
     }
     open_chat(c, chat)?;
     let question = message(c, message_id)?;
@@ -53,7 +64,10 @@ pub fn start_vote(c: &Connection, chat: i64, message_id: i64, choices: &[String]
     if !matches!(question.kind.as_str(), "message" | "claude") {
         return Err("Only a message can be put to a vote.".into());
     }
-    if open_votes(c, chat)?.iter().any(|v| v.message_id == message_id) {
+    if open_votes(c, chat)?
+        .iter()
+        .any(|v| v.message_id == message_id)
+    {
         return Err("That question is being voted on already.".into());
     }
     c.execute(
@@ -74,7 +88,11 @@ pub(super) fn vote_choices(choices: &[String]) -> Result<Vec<String>, String> {
     if choices.iter().any(String::is_empty) {
         return Err("A choice is empty: fill it in or remove it.".into());
     }
-    if choices.iter().enumerate().any(|(i, choice)| choices[..i].contains(choice)) {
+    if choices
+        .iter()
+        .enumerate()
+        .any(|(i, choice)| choices[..i].contains(choice))
+    {
         return Err("Two choices are the same.".into());
     }
     Ok(choices)
@@ -106,11 +124,21 @@ pub fn open_votes(c: &Connection, chat: i64) -> Result<Vec<OpenVote>, String> {
 }
 
 pub(super) fn open_vote(c: &Connection, chat: i64, id: i64) -> Result<OpenVote, String> {
-    open_votes(c, chat)?.into_iter().find(|v| v.id == id).ok_or_else(|| "That vote has ended.".into())
+    open_votes(c, chat)?
+        .into_iter()
+        .find(|v| v.id == id)
+        .ok_or_else(|| "That vote has ended.".into())
 }
 
 /// Records `login` `name`'s `choice` in chat `chat`'s vote `id`. One ballot each, while the vote is open.
-pub fn cast_ballot(c: &Connection, chat: i64, id: i64, login: &str, name: &str, choice: &str) -> Result<(), String> {
+pub fn cast_ballot(
+    c: &Connection,
+    chat: i64,
+    id: i64,
+    login: &str,
+    name: &str,
+    choice: &str,
+) -> Result<(), String> {
     let vote = open_vote(c, chat, id)?;
     if !vote.choices.iter().any(|ch| ch == choice) {
         return Err(format!("{choice} is not one of the choices."));
@@ -118,35 +146,82 @@ pub fn cast_ballot(c: &Connection, chat: i64, id: i64, login: &str, name: &str, 
     if vote.voted.iter().any(|l| l == login) {
         return Err("You have voted on this already.".into());
     }
-    c.execute("INSERT INTO chat_ballots (vote_id, login, name, choice) VALUES (?1, ?2, ?3, ?4)", params![id, login, name, choice])
-        .map(drop)
-        .map_err(err)
+    c.execute(
+        "INSERT INTO chat_ballots (vote_id, login, name, choice) VALUES (?1, ?2, ?3, ?4)",
+        params![id, login, name, choice],
+    )
+    .map(drop)
+    .map_err(err)
 }
 
 /// Everyone in chat `chat` but its Claude, as (login, name): the owner, named `owner_name`, then the people invited.
-pub(super) fn participants(c: &Connection, chat: i64, owner_name: &str) -> Result<Vec<(String, String)>, String> {
+pub(super) fn participants(
+    c: &Connection,
+    chat: i64,
+    owner_name: &str,
+) -> Result<Vec<(String, String)>, String> {
     let guests = invites(c, chat)?.into_iter().map(|i| (i.login, i.name));
-    Ok(std::iter::once((OWNER.to_string(), owner_name.to_string())).chain(guests).collect())
+    Ok(std::iter::once((OWNER.to_string(), owner_name.to_string()))
+        .chain(guests)
+        .collect())
 }
 
 /// Whether everyone in chat `chat` has voted in its open vote `id`.
 pub fn everyone_voted(c: &Connection, chat: i64, id: i64) -> Result<bool, String> {
     let vote = open_vote(c, chat, id)?;
-    let owner_name: String = c.query_row("SELECT owner_name FROM chat_votes WHERE id = ?1", [id], |r| r.get(0)).map_err(err)?;
-    Ok(participants(c, chat, &owner_name)?.iter().all(|(login, _)| vote.voted.contains(login)))
+    let owner_name: String = c
+        .query_row(
+            "SELECT owner_name FROM chat_votes WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    Ok(participants(c, chat, &owner_name)?
+        .iter()
+        .all(|(login, _)| vote.voted.contains(login)))
 }
 
 /// Closes chat `chat`'s vote `id` and posts its result to the chat, as a `vote` line from who started it. `timed_out`:
 /// the time limit ended it, so the result names those in the chat who did not vote.
-pub fn close_vote(c: &Connection, chat: i64, id: i64, timed_out: bool) -> Result<ChatMessage, String> {
+pub fn close_vote(
+    c: &Connection,
+    chat: i64,
+    id: i64,
+    timed_out: bool,
+) -> Result<ChatMessage, String> {
     let vote = open_vote(c, chat, id)?;
-    let (login, owner_name): (String, String) = c.query_row("SELECT started_by, owner_name FROM chat_votes WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
-    let missed = if timed_out { participants(c, chat, &owner_name)?.into_iter().filter(|(l, _)| !vote.voted.contains(l)).map(|(_, name)| name).collect() } else { Vec::new() };
-    let tallies = tallies(&vote.choices, &ballots(c, id)?);
-    let result = VoteResult { question: vote.question, timed_out, tallies, missed };
-    let tx = c.unchecked_transaction().map_err(err)?;
-    tx.execute(&format!("UPDATE chat_votes SET closed_at = {NOW}, result = ?2 WHERE id = ?1"), params![id, serde_json::to_string(&result).map_err(|e| e.to_string())?])
+    let (login, owner_name): (String, String) = c
+        .query_row(
+            "SELECT started_by, owner_name FROM chat_votes WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .map_err(err)?;
+    let missed = if timed_out {
+        participants(c, chat, &owner_name)?
+            .into_iter()
+            .filter(|(l, _)| !vote.voted.contains(l))
+            .map(|(_, name)| name)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let tallies = tallies(&vote.choices, &ballots(c, id)?);
+    let result = VoteResult {
+        question: vote.question,
+        timed_out,
+        tallies,
+        missed,
+    };
+    let tx = c.unchecked_transaction().map_err(err)?;
+    tx.execute(
+        &format!("UPDATE chat_votes SET closed_at = {NOW}, result = ?2 WHERE id = ?1"),
+        params![
+            id,
+            serde_json::to_string(&result).map_err(|e| e.to_string())?
+        ],
+    )
+    .map_err(err)?;
     tx.execute(
         &format!("INSERT INTO chat_messages (chat_id, author, name, text, at, kind, vote_id) VALUES (?1, ?2, ?3, '', {NOW}, 'vote', ?4)"),
         params![chat, login, vote.name, id],
@@ -159,8 +234,12 @@ pub fn close_vote(c: &Connection, chat: i64, id: i64, timed_out: bool) -> Result
 
 /// Vote `id`'s ballots in the order they were cast, as (voter's name, choice).
 pub(super) fn ballots(c: &Connection, id: i64) -> Result<Vec<(String, String)>, String> {
-    let mut stmt = c.prepare("SELECT name, choice FROM chat_ballots WHERE vote_id = ?1 ORDER BY rowid").map_err(err)?;
-    let rows = stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(err)?;
+    let mut stmt = c
+        .prepare("SELECT name, choice FROM chat_ballots WHERE vote_id = ?1 ORDER BY rowid")
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
 
@@ -168,13 +247,25 @@ pub(super) fn ballots(c: &Connection, id: i64) -> Result<Vec<(String, String)>, 
 pub(super) fn tallies(choices: &[String], ballots: &[(String, String)]) -> Vec<Tally> {
     choices
         .iter()
-        .map(|choice| Tally { choice: choice.clone(), voters: ballots.iter().filter(|(_, chose)| chose == choice).map(|(name, _)| name.clone()).collect() })
+        .map(|choice| Tally {
+            choice: choice.clone(),
+            voters: ballots
+                .iter()
+                .filter(|(_, chose)| chose == choice)
+                .map(|(name, _)| name.clone())
+                .collect(),
+        })
         .collect()
 }
 
 /// Closes chat `chat`'s open votes whose time limit has passed, posting each result.
 pub fn close_due_votes(c: &Connection, chat: i64) -> Result<(), String> {
     let mut stmt = c.prepare(&format!("SELECT id FROM chat_votes WHERE chat_id = ?1 AND closed_at IS NULL AND ends_at <= {NOW} ORDER BY id")).map_err(err)?;
-    let due: Vec<i64> = stmt.query_map([chat], |r| r.get(0)).map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
-    due.into_iter().try_for_each(|id| close_vote(c, chat, id, true).map(drop))
+    let due: Vec<i64> = stmt
+        .query_map([chat], |r| r.get(0))
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    due.into_iter()
+        .try_for_each(|id| close_vote(c, chat, id, true).map(drop))
 }

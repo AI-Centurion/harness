@@ -10,5 +10,8 @@ fn an_issue_holds_the_ticket_description_and_brief_then_a_link_to_the_ticket() {
 
 #[test]
 fn a_ticket_without_a_description_starts_with_its_brief() {
-    assert_eq!(ticket_text(3, "", "Plan"), "Plan\n\n---\nHarness ticket [T3](https://harness.invalid/queue/3)\n");
+    assert_eq!(
+        ticket_text(3, "", "Plan"),
+        "Plan\n\n---\nHarness ticket [T3](https://harness.invalid/queue/3)\n"
+    );
 }

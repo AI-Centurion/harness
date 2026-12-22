@@ -26,7 +26,10 @@ fn with_kache_on_the_path_cargo_gets_it_as_its_compiler_wrapper() {
     let path = format!("/nowhere:{}", kache.parent().unwrap().display());
     wire(&home, &path);
     let text = std::fs::read_to_string(config_file(&home)).unwrap();
-    assert_eq!(text, format!("{MARK}\n[build]\nrustc-wrapper = \"{}\"\n", kache.display()));
+    assert_eq!(
+        text,
+        format!("{MARK}\n[build]\nrustc-wrapper = \"{}\"\n", kache.display())
+    );
 }
 
 #[test]
@@ -47,12 +50,27 @@ fn a_config_the_user_wrote_stays_as_it_is() {
     std::fs::write(&file, "[build]\njobs = 4\n").unwrap();
     wire(&home, &kache.parent().unwrap().to_string_lossy());
     wire(&home, "/nowhere");
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "[build]\njobs = 4\n");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "[build]\njobs = 4\n"
+    );
 }
 
 #[test]
 fn sandboxed_builds_reach_the_store_and_the_sockets_of_kache() {
     let home = Path::new("/Users/u");
-    assert_eq!(writable_paths(home), [PathBuf::from("/Users/u/Library/Caches/kache"), PathBuf::from("/Users/u/Library/Logs/kache")]);
-    assert_eq!(socket_paths(home), [PathBuf::from("/Users/u/Library/Caches/kache/ipc/d.sock"), PathBuf::from("/Users/u/Library/Caches/kache/ipc/d.ctl")]);
+    assert_eq!(
+        writable_paths(home),
+        [
+            PathBuf::from("/Users/u/Library/Caches/kache"),
+            PathBuf::from("/Users/u/Library/Logs/kache")
+        ]
+    );
+    assert_eq!(
+        socket_paths(home),
+        [
+            PathBuf::from("/Users/u/Library/Caches/kache/ipc/d.sock"),
+            PathBuf::from("/Users/u/Library/Caches/kache/ipc/d.ctl")
+        ]
+    );
 }

@@ -15,7 +15,13 @@ pub(super) fn should_open(user_facing: bool, old_running: bool) -> bool {
 /// Opens `url` in the user's browser once it answers (`WAIT_THEN_OPEN`), in a process of its own that `harness
 /// server` does not wait for, so the user does not land on a page that cannot connect while the server boots.
 pub fn open_in_browser(url: &str) {
-    let opener = Command::new("/bin/sh").args(["-c", WAIT_THEN_OPEN, "sh", url]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
+    let opener = Command::new("/bin/sh")
+        .args(["-c", WAIT_THEN_OPEN, "sh", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
     // The server runs either way; the user can open its address from the project's row.
     drop(opener);
 }

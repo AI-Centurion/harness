@@ -38,18 +38,27 @@ pub fn start(app: AppHandle) {
 fn once(app: &AppHandle) -> Result<(), String> {
     let db = app.state::<Db>();
     let status = with_db(&db, store::status)?;
-    let (Some(workspace), true) = (status.workspace, status.mentions) else { return Ok(()) };
+    let (Some(workspace), true) = (status.workspace, status.mentions) else {
+        return Ok(());
+    };
     let token = token::access(&db)?;
     let me = me(&token, workspace.user_id)?;
     let Some(seen) = with_db(&db, |c| db::get_setting(c, SEEN_KEY))? else {
         // The first poll: only what comes from now on.
-        return with_db(&db, |c| db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now())));
+        return with_db(&db, |c| {
+            db::set_setting(c, SEEN_KEY, &format!("{}.000000", token::now()))
+        });
     };
     let hits = new_hits(&token, &me, &seen)?;
     for hit in &hits {
         take(&db, &token, &me, hit)?;
     }
-    if let Some(newest) = hits.iter().map(|h| h.ts.as_str()).max().filter(|ts| *ts > seen.as_str()) {
+    if let Some(newest) = hits
+        .iter()
+        .map(|h| h.ts.as_str())
+        .max()
+        .filter(|ts| *ts > seen.as_str())
+    {
         with_db(&db, |c| db::set_setting(c, SEEN_KEY, newest))?;
     }
     take_reacted(&db, &token, &me, &status.reaction)?;
@@ -61,13 +70,18 @@ fn once(app: &AppHandle) -> Result<(), String> {
 
 /// The signed-in user `id` with the user groups they are in.
 fn me(token: &str, id: String) -> Result<Me, String> {
-    Ok(Me { groups: people::groups(token, &id)?, id })
+    Ok(Me {
+        groups: people::groups(token, &id)?,
+        id,
+    })
 }
 
 /// Saves what `thread` gained since its newest saved message now rather than at the next poll, so a reply the user just
 /// posted shows at once. Messages are saved once per (thread, ts), so the next poll does not add the reply again.
 pub fn catch_up_now(db: &Db, token: &str, thread: &SlackThread) -> Result<(), String> {
-    let Some(workspace) = with_db(db, store::status)?.workspace else { return Ok(()) };
+    let Some(workspace) = with_db(db, store::status)?.workspace else {
+        return Ok(());
+    };
     catch_up(db, token, &me(token, workspace.user_id)?, thread)
 }
 
@@ -100,12 +114,19 @@ fn take(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 /// Puts each message the user reacted to with `emoji` and that is not handled yet in its tab, as `take` does, even
 /// when a tab already holds it, and notes it handled. One that fails is tried again at the next check.
 fn take_reacted(db: &Db, token: &str, me: &Me, emoji: &str) -> Result<(), String> {
-    let mut is_new = |r: &Reacted| with_db(db, |c| db::slack_reaction_handled(c, &r.channel, &r.ts)).map(|handled| !handled);
+    let mut is_new = |r: &Reacted| {
+        with_db(db, |c| db::slack_reaction_handled(c, &r.channel, &r.ts)).map(|handled| !handled)
+    };
     for reacted in reactions::list(token, &me.id, emoji, &mut is_new)? {
         let routed = reactions::hit(token, &reacted).and_then(|hit| route(db, token, me, &hit));
         match routed {
-            Ok(()) => with_db(db, |c| db::mark_slack_reaction_handled(c, &reacted.channel, &reacted.ts))?,
-            Err(e) => eprintln!("Slack: the message reacted to at {} in {}: {e}", reacted.ts, reacted.channel),
+            Ok(()) => with_db(db, |c| {
+                db::mark_slack_reaction_handled(c, &reacted.channel, &reacted.ts)
+            })?,
+            Err(e) => eprintln!(
+                "Slack: the message reacted to at {} in {}: {e}",
+                reacted.ts, reacted.channel
+            ),
         }
     }
     Ok(())
@@ -136,8 +157,16 @@ pub(super) fn find_tab(c: &Connection, hit: &Hit) -> Result<Option<SlackThread>,
 fn add_to(db: &Db, token: &str, me: &Me, thread: &SlackThread, hit: &Hit) -> Result<(), String> {
     with_db(db, |c| db::reopen_slack_thread(c, thread.id))?;
     catch_up(db, token, me, thread)?;
-    let found = message::kept(&hit.raw, &mut |user| people::name(token, user), me, hit.direct);
-    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, found.as_slice())).map(|_| ())
+    let found = message::kept(
+        &hit.raw,
+        &mut |user| people::name(token, user),
+        me,
+        hit.direct,
+    );
+    with_db(db, |c| {
+        db::add_slack_messages(c, thread.id, &me.id, found.as_slice())
+    })
+    .map(|_| ())
 }
 
 fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
@@ -158,10 +187,14 @@ fn open(db: &Db, token: &str, me: &Me, hit: &Hit) -> Result<(), String> {
 
 /// Saves the messages `thread` gained since its newest saved one.
 fn catch_up(db: &Db, token: &str, me: &Me, thread: &SlackThread) -> Result<(), String> {
-    let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?.unwrap_or_else(|| thread.thread_ts.clone());
+    let after = with_db(db, |c| db::latest_slack_ts(c, thread.id))?
+        .unwrap_or_else(|| thread.thread_ts.clone());
     let follows = with_db(db, |c| follows_conversation(c, thread))?;
     let messages = read::newer(token, me, thread, &after, follows)?;
-    with_db(db, |c| db::add_slack_messages(c, thread.id, &me.id, &messages)).map(|_| ())
+    with_db(db, |c| {
+        db::add_slack_messages(c, thread.id, &me.id, &messages)
+    })
+    .map(|_| ())
 }
 
 /// Whether `thread` follows its whole conversation: it is its direct message's one tab, or its replies go to the

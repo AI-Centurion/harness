@@ -21,16 +21,33 @@ pub fn usage(dir: &Path, id: &str) -> Usage {
     let mut seen = HashSet::new();
     // `subagents` is Claude Code's folder for the agents a session starts with its Agent tool. Harness no longer shows
     // them, but older transcripts and sessions started outside Harness still have one, and their tokens count here.
-    let agents = std::fs::read_dir(dir.join(id).join("subagents")).into_iter().flatten().flatten().map(|e| e.path());
-    let logs = std::iter::once(dir.join(format!("{id}.jsonl"))).chain(agents.filter(|p| p.extension().is_some_and(|e| e == "jsonl")));
+    let agents = std::fs::read_dir(dir.join(id).join("subagents"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path());
+    let logs = std::iter::once(dir.join(format!("{id}.jsonl")))
+        .chain(agents.filter(|p| p.extension().is_some_and(|e| e == "jsonl")));
     for (n, log) in logs.enumerate() {
-        let Ok(text) = std::fs::read_to_string(&log) else { continue };
-        add_usage(&mut u, text.lines().filter_map(|l| serde_json::from_str(l).ok()), n == 0, &mut seen);
+        let Ok(text) = std::fs::read_to_string(&log) else {
+            continue;
+        };
+        add_usage(
+            &mut u,
+            text.lines().filter_map(|l| serde_json::from_str(l).ok()),
+            n == 0,
+            &mut seen,
+        );
     }
     u
 }
 
-pub(super) fn add_usage(u: &mut Usage, lines: impl Iterator<Item = Value>, main: bool, seen: &mut HashSet<String>) {
+pub(super) fn add_usage(
+    u: &mut Usage,
+    lines: impl Iterator<Item = Value>,
+    main: bool,
+    seen: &mut HashSet<String>,
+) {
     let (mut start, mut last) = (None::<f64>, None::<f64>);
     for v in lines {
         let at = v["timestamp"].as_str().and_then(unix_secs);
@@ -48,14 +65,23 @@ pub(super) fn add_usage(u: &mut Usage, lines: impl Iterator<Item = Value>, main:
 
 /// Whether record `v` is an answer from a real model, not a notice Claude Code writes as model `<synthetic>`.
 pub(super) fn is_answer(v: &Value) -> bool {
-    v["type"] == "assistant" && !v["message"]["model"].as_str().is_some_and(|m| m.starts_with('<'))
+    v["type"] == "assistant"
+        && !v["message"]["model"]
+            .as_str()
+            .is_some_and(|m| m.starts_with('<'))
 }
 
 /// Adds answer `v`'s tokens, model (for the `main` transcript) and tool calls to `u`, counting what `seen` holds once.
 pub(super) fn add_answer(u: &mut Usage, v: &Value, main: bool, seen: &mut HashSet<String>) {
     let m = &v["message"];
     // Claude Code writes each content block of one answer as its own record, each with the answer's usage.
-    if m["usage"].is_object() && seen.insert(format!("{}/{}", m["id"].as_str().unwrap_or_default(), v["requestId"].as_str().unwrap_or_default())) {
+    if m["usage"].is_object()
+        && seen.insert(format!(
+            "{}/{}",
+            m["id"].as_str().unwrap_or_default(),
+            v["requestId"].as_str().unwrap_or_default()
+        ))
+    {
         add_tokens(&mut u.tokens, &m["usage"]);
     }
     if main && v["isSidechain"] != true {
@@ -66,18 +92,37 @@ pub(super) fn add_answer(u: &mut Usage, v: &Value, main: bool, seen: &mut HashSe
 
 /// Adds an answer's `usage` to the input, output, cache-read and cache-write `tokens`.
 pub(super) fn add_tokens(tokens: &mut [u64; 4], usage: &Value) {
-    for (t, k) in tokens.iter_mut().zip(["input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]) {
+    for (t, k) in tokens.iter_mut().zip([
+        "input_tokens",
+        "output_tokens",
+        "cache_read_input_tokens",
+        "cache_creation_input_tokens",
+    ]) {
         *t += usage[k].as_u64().unwrap_or(0);
     }
 }
 
 /// Adds the tool calls in an answer's `content` to `tools`, by tool and program, counting each call `seen` holds once.
-pub(super) fn add_tool_calls(tools: &mut BTreeMap<(String, String), i64>, content: &Value, seen: &mut HashSet<String>) {
-    for b in content.as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use") {
+pub(super) fn add_tool_calls(
+    tools: &mut BTreeMap<(String, String), i64>,
+    content: &Value,
+    seen: &mut HashSet<String>,
+) {
+    for b in content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == "tool_use")
+    {
         if !seen.insert(b["id"].as_str().unwrap_or_default().to_string()) {
             continue;
         }
-        *tools.entry((b["name"].as_str().unwrap_or_default().to_string(), name_bash_program(b).to_string())).or_default() += 1;
+        *tools
+            .entry((
+                b["name"].as_str().unwrap_or_default().to_string(),
+                name_bash_program(b).to_string(),
+            ))
+            .or_default() += 1;
     }
 }
 
@@ -86,7 +131,10 @@ pub(super) fn name_bash_program(b: &Value) -> &str {
     if b["name"] != "Bash" {
         return "";
     }
-    b["input"]["command"].as_str().and_then(|c| c.split_whitespace().find(|w| !w.contains('='))).unwrap_or_default()
+    b["input"]["command"]
+        .as_str()
+        .and_then(|c| c.split_whitespace().find(|w| !w.contains('=')))
+        .unwrap_or_default()
 }
 
 /// Whether record `v` is a prompt typed in the main conversation, not a tool result or Claude Code's own text.
@@ -95,7 +143,10 @@ pub(super) fn is_prompt(v: &Value) -> bool {
     v["type"] == "user"
         && v["isMeta"] != true
         && v["isSidechain"] != true
-        && (content.as_str().is_some_and(|c| !c.starts_with('<')) || content.as_array().is_some_and(|b| b.iter().any(|b| b["type"] == "text")))
+        && (content.as_str().is_some_and(|c| !c.starts_with('<'))
+            || content
+                .as_array()
+                .is_some_and(|b| b.iter().any(|b| b["type"] == "text")))
 }
 
 /// The seconds of a turn from its prompt at `start` to its last answer at `last`; none before the first prompt or with no answer.
@@ -112,5 +163,8 @@ pub fn unix_secs(t: &str) -> Option<f64> {
     let yoe = y - era * 400;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
     let secs: f64 = t.get(17..)?.trim_end_matches('Z').parse().ok()?;
-    Some(((era * 146_097 + doe - 719_468) * 86_400 + num(11..13)? * 3600 + num(14..16)? * 60) as f64 + secs)
+    Some(
+        ((era * 146_097 + doe - 719_468) * 86_400 + num(11..13)? * 3600 + num(14..16)? * 60) as f64
+            + secs,
+    )
 }

@@ -21,7 +21,11 @@ impl Login {
 
     /// The login of `account`, of `kind`, with its token or key `secret` (None for the main login).
     pub fn new(account: &str, kind: Kind, secret: Option<&str>) -> Login {
-        Login { account: account.into(), kind, env: env(kind, secret) }
+        Login {
+            account: account.into(),
+            kind,
+            env: env(kind, secret),
+        }
     }
 
     /// This login with its API requests sent to the prompt-trimming proxy at the URL `proxy` gives (proxy.rs): a
@@ -29,7 +33,10 @@ impl Login {
     pub fn through_proxy(mut self, proxy: impl FnOnce() -> Option<String>) -> Login {
         if self.kind == Kind::Claude {
             if let Some(url) = proxy() {
-                self.env.iter_mut().filter(|(name, _)| *name == "ANTHROPIC_BASE_URL").for_each(|(_, value)| *value = Some(url.clone()));
+                self.env
+                    .iter_mut()
+                    .filter(|(name, _)| *name == "ANTHROPIC_BASE_URL")
+                    .for_each(|(_, value)| *value = Some(url.clone()));
             }
         }
         self
@@ -85,7 +92,9 @@ pub(super) fn env(kind: Kind, secret: Option<&str>) -> Env {
             ("ANTHROPIC_API_KEY", None),
             ("ANTHROPIC_MODEL", None),
         ],
-        (_, token) => std::iter::once(("CLAUDE_CODE_OAUTH_TOKEN", token.map(String::from))).chain(DEEPSEEK_VARS.map(|v| (v, None))).collect(),
+        (_, token) => std::iter::once(("CLAUDE_CODE_OAUTH_TOKEN", token.map(String::from)))
+            .chain(DEEPSEEK_VARS.map(|v| (v, None)))
+            .collect(),
     }
 }
 
@@ -93,7 +102,11 @@ pub(super) fn env(kind: Kind, secret: Option<&str>) -> Env {
 /// on (proxy.rs).
 pub fn login(db: &crate::Db, account: &str) -> Result<Login, String> {
     let login = direct_login(db, account)?;
-    Ok(if crate::with_db(db, crate::proxy::enabled)? { login.through_proxy(crate::proxy::ensure) } else { login })
+    Ok(if crate::with_db(db, crate::proxy::enabled)? {
+        login.through_proxy(crate::proxy::ensure)
+    } else {
+        login
+    })
 }
 
 /// The login of `account`, straight to the API: the main login's for `MAIN`, else the saved account's, its kind read

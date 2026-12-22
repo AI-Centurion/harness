@@ -27,7 +27,10 @@ pub(super) fn delete_secret(name: &str, kind: Kind) -> Result<(), String> {
         .map_err(|e| format!("Could not run {}: {e}", security()))?;
     // 44: no such item, which is the state wanted.
     if !out.status.success() && out.status.code() != Some(44) {
-        return Err(format!("The Keychain did not delete the {}.", kind.secret_name()));
+        return Err(format!(
+            "The Keychain did not delete the {}.",
+            kind.secret_name()
+        ));
     }
     Ok(())
 }
@@ -43,7 +46,14 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
         )
     };
     let out = Command::new(security())
-        .args(["find-generic-password", "-s", kind.service(), "-a", name, "-w"])
+        .args([
+            "find-generic-password",
+            "-s",
+            kind.service(),
+            "-a",
+            name,
+            "-w",
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -53,7 +63,9 @@ pub(super) fn secret(name: &str, kind: Kind) -> Result<String, String> {
     if !out.status.success() {
         return Err(missing());
     }
-    validate_secret(kind, &token).map(String::from).map_err(|_| missing())
+    validate_secret(kind, &token)
+        .map(String::from)
+        .map_err(|_| missing())
 }
 
 /// The Keychain service the backup key is saved under (the app's `backup` module), with the app's identifier as the
@@ -74,7 +86,10 @@ pub fn save_backup_key(key: &str) -> Result<(), String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Could not run {}: {e}", security()))?;
-    let line = format!("add-generic-password -U -s \"{BACKUP_SERVICE}\" -a \"{}\" -w \"{key}\"\n", crate::identifier());
+    let line = format!(
+        "add-generic-password -U -s \"{BACKUP_SERVICE}\" -a \"{}\" -w \"{key}\"\n",
+        crate::identifier()
+    );
     let written = child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
     let ok = child.wait().map(|s| s.success()).unwrap_or(false);
     if !ok || !matches!(written, Some(Ok(()))) {
@@ -86,7 +101,14 @@ pub fn save_backup_key(key: &str) -> Result<(), String> {
 /// The backup key saved in the Keychain; None when there is none.
 pub fn backup_key() -> Result<Option<String>, String> {
     let out = Command::new(security())
-        .args(["find-generic-password", "-s", BACKUP_SERVICE, "-a", crate::identifier(), "-w"])
+        .args([
+            "find-generic-password",
+            "-s",
+            BACKUP_SERVICE,
+            "-a",
+            crate::identifier(),
+            "-w",
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -98,6 +120,7 @@ pub fn backup_key() -> Result<Option<String>, String> {
     if !out.status.success() {
         return Err("The Keychain did not give the backup key.".into());
     }
-    let key = String::from_utf8(out.stdout).map_err(|_| "The backup key in the Keychain is not text.")?;
+    let key =
+        String::from_utf8(out.stdout).map_err(|_| "The backup key in the Keychain is not text.")?;
     Ok(Some(key.trim_end_matches('\n').to_string()).filter(|k| !k.is_empty()))
 }

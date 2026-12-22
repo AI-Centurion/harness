@@ -4,7 +4,9 @@ use super::*;
 fn a_queue_row_maps_every_column_to_its_field() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap().id;
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false)
+        .unwrap()
+        .id;
     conn.execute(
         "UPDATE queue_items SET position = 3, state = 'working', text = 'Do it', images = '[\"a.png\",\"b.png\"]', description = 'Desc',
             persona = 'Pat', model = 'opus', model_reason = 'Hard', size = 'large', overlaps = '[5]', note = 'Note',
@@ -64,7 +66,15 @@ fn a_queue_row_maps_every_column_to_its_field() {
         automerge: true,
         automerge_reason: Some("Tests cover it".into()),
         brief_edited: true,
-        merged_prs: vec![MergedPr { number: 9, title: "T".into(), branch: "b9".into(), note: "main".into(), into_branch: None, worktree: Some("/w9".into()), waits_for_user: false }],
+        merged_prs: vec![MergedPr {
+            number: 9,
+            title: "T".into(),
+            branch: "b9".into(),
+            note: "main".into(),
+            into_branch: None,
+            worktree: Some("/w9".into()),
+            waits_for_user: false,
+        }],
         archived_at: Some("a-at".into()),
         deleted: true,
         mode: Some("production".into()),
@@ -92,8 +102,21 @@ fn a_queue_row_maps_every_column_to_its_field() {
         deklonk: None,
         production: Some(true),
         clarify: vec![
-            crate::sessions::Ask { question: "Which?".into(), header: String::new(), options: vec![], multi_select: false },
-            crate::sessions::Ask { question: "How?".into(), header: "H".into(), options: vec![crate::sessions::Choice { label: "A".into(), description: "D".into() }], multi_select: true },
+            crate::sessions::Ask {
+                question: "Which?".into(),
+                header: String::new(),
+                options: vec![],
+                multi_select: false,
+            },
+            crate::sessions::Ask {
+                question: "How?".into(),
+                header: "H".into(),
+                options: vec![crate::sessions::Choice {
+                    label: "A".into(),
+                    description: "D".into(),
+                }],
+                multi_select: true,
+            },
         ],
     };
     assert_eq!(read_item(&conn, id).unwrap(), want);
@@ -103,26 +126,58 @@ fn a_queue_row_maps_every_column_to_its_field() {
 fn a_queue_row_with_unreadable_json_maps_to_empty_lists() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap().id;
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false)
+        .unwrap()
+        .id;
     let lists = |i: QueueItem| (i.images, i.merged_prs, i.clarify);
-    conn.execute("UPDATE queue_items SET images = 'x', merged_prs = NULL, clarify = NULL WHERE id = ?1", [id]).unwrap();
-    assert_eq!(lists(read_item(&conn, id).unwrap()), (vec![], vec![], vec![]));
-    conn.execute("UPDATE queue_items SET merged_prs = 'x', clarify = 'x' WHERE id = ?1", [id]).unwrap();
-    assert_eq!(lists(read_item(&conn, id).unwrap()), (vec![], vec![], vec![]));
+    conn.execute(
+        "UPDATE queue_items SET images = 'x', merged_prs = NULL, clarify = NULL WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+    assert_eq!(
+        lists(read_item(&conn, id).unwrap()),
+        (vec![], vec![], vec![])
+    );
+    conn.execute(
+        "UPDATE queue_items SET merged_prs = 'x', clarify = 'x' WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+    assert_eq!(
+        lists(read_item(&conn, id).unwrap()),
+        (vec![], vec![], vec![])
+    );
     let fresh = read_item(&conn, id).unwrap();
-    assert_eq!((fresh.description, fresh.pr_number, fresh.overnight, fresh.paused, fresh.deleted, fresh.agent_written), (None, None, false, false, false, false));
+    assert_eq!(
+        (
+            fresh.description,
+            fresh.pr_number,
+            fresh.overnight,
+            fresh.paused,
+            fresh.deleted,
+            fresh.agent_written
+        ),
+        (None, None, false, false, false, false)
+    );
 }
 
 #[test]
 fn a_queue_row_with_a_column_of_the_wrong_type_is_an_error() {
     let conn = open(":memory:").unwrap();
     let p = create_project(&conn, "p").unwrap();
-    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap().id;
+    let id = add_queue_item(&conn, &p.id, "t", &[], "s", false)
+        .unwrap()
+        .id;
     let columns: Vec<&str> = QUEUE_COLUMNS.split(", ").collect();
     for n in 0..columns.len() {
         let mut cols = columns.clone();
         cols[n] = "X'00'";
-        let got = conn.query_row(&format!("SELECT {} FROM queue_items WHERE id = ?1", cols.join(", ")), [id], to_queue_item);
+        let got = conn.query_row(
+            &format!("SELECT {} FROM queue_items WHERE id = ?1", cols.join(", ")),
+            [id],
+            to_queue_item,
+        );
         // `overlaps` (column 11) is worked out when the list is read, so its column is never read.
         match got {
             Err(rusqlite::Error::InvalidColumnType(i, ..)) => assert_eq!(i, n, "{}", columns[n]),

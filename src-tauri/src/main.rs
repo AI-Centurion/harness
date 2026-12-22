@@ -4,6 +4,7 @@ compile_error!("Harness does not support Windows.");
 mod access;
 mod attachments;
 mod awake;
+mod backup;
 mod chat;
 mod command_costs;
 mod commands;
@@ -16,7 +17,6 @@ mod log_file;
 mod merged_sync;
 mod notify;
 mod oauth;
-mod backup;
 mod overnight;
 mod personas;
 mod plugins;
@@ -39,7 +39,9 @@ mod workspace;
 
 use std::path::PathBuf;
 
-pub(crate) use harness_core::{accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage};
+pub(crate) use harness_core::{
+    accounts, agent, db, git, names, prompts, servers, sessions, tmux, usage,
+};
 pub(crate) use harness_core::{with_db, Db, HarnessCommand, HARNESS_COMMANDS};
 
 use tauri::{AppHandle, Manager, RunEvent};

@@ -9,9 +9,9 @@ use crate::access::Caller;
 use crate::db::shared::{self, ChatMessage};
 use crate::{with_db, Db};
 
-mod whoami;
-mod invites;
 mod devices;
+mod invites;
+mod whoami;
 pub(crate) use devices::*;
 pub(crate) use invites::*;
 pub(crate) use whoami::*;
@@ -30,24 +30,41 @@ pub(crate) fn list_chats(db: State<Db>) -> Result<ChatList, String> {
 }
 
 fn chat_list(c: &Connection) -> Result<ChatList, String> {
-    Ok(ChatList { chats: shared::chats(c)?, sharing: crate::remote::sharing_on(c)? })
+    Ok(ChatList {
+        chats: shared::chats(c)?,
+        sharing: crate::remote::sharing_on(c)?,
+    })
 }
 
 /// Starts a chat about every project when `all`, or about `projects`, titled `title` (or, when blank, named for its context, else "Chat <id>"). The
 /// owner's only (access.rs: Write).
 #[tauri::command(async)]
-pub(crate) fn new_chat(db: State<Db>, title: String, all: bool, projects: Vec<String>) -> Result<shared::Chat, String> {
+pub(crate) fn new_chat(
+    db: State<Db>,
+    title: String,
+    all: bool,
+    projects: Vec<String>,
+) -> Result<shared::Chat, String> {
     with_db(&db, |c| start_chat(c, &title, all, &projects))
 }
 
-fn start_chat(c: &Connection, title: &str, all: bool, projects: &[String]) -> Result<shared::Chat, String> {
+fn start_chat(
+    c: &Connection,
+    title: &str,
+    all: bool,
+    projects: &[String],
+) -> Result<shared::Chat, String> {
     let projects = known_projects(c, projects)?;
     let chat = shared::new_chat(c, title.trim(), all, &projects)?;
     if !chat.title.is_empty() {
         return Ok(chat);
     }
     let title = context_title(c, all, &projects)?.unwrap_or_else(|| default_title(chat.id));
-    c.execute("UPDATE chats SET title = ?2 WHERE id = ?1", rusqlite::params![chat.id, title]).map_err(|e| e.to_string())?;
+    c.execute(
+        "UPDATE chats SET title = ?2 WHERE id = ?1",
+        rusqlite::params![chat.id, title],
+    )
+    .map_err(|e| e.to_string())?;
     shared::open_chat(c, chat.id)
 }
 
@@ -61,10 +78,19 @@ fn context_title(c: &Connection, all: bool, projects: &[String]) -> Result<Optio
     if all {
         return Ok(Some("All 💬".into()));
     }
-    let Some(first) = projects.first() else { return Ok(None) };
-    let name = crate::db::list_projects(c, true)?.into_iter().find(|p| &p.id == first).map(|p| p.name);
+    let Some(first) = projects.first() else {
+        return Ok(None);
+    };
+    let name = crate::db::list_projects(c, true)?
+        .into_iter()
+        .find(|p| &p.id == first)
+        .map(|p| p.name);
     Ok(name.map(|name| {
-        let short = if name.chars().count() <= 5 { name } else { name.chars().take(4).chain(['…']).collect() };
+        let short = if name.chars().count() <= 5 {
+            name
+        } else {
+            name.chars().take(4).chain(['…']).collect()
+        };
         format!("{short} 💬")
     }))
 }
@@ -72,11 +98,21 @@ fn context_title(c: &Connection, all: bool, projects: &[String]) -> Result<Optio
 /// Makes every project when `all`, or `projects`, chat `chat`'s whole context. Guests lose a project taken out at
 /// their next call, and its Claude at its next tool call. The owner's only (access.rs: Write).
 #[tauri::command(async)]
-pub(crate) fn set_chat_context(db: State<Db>, chat: i64, all: bool, projects: Vec<String>) -> Result<shared::Chat, String> {
+pub(crate) fn set_chat_context(
+    db: State<Db>,
+    chat: i64,
+    all: bool,
+    projects: Vec<String>,
+) -> Result<shared::Chat, String> {
     with_db(&db, |c| change_context(c, chat, all, &projects))
 }
 
-fn change_context(c: &Connection, chat: i64, all: bool, projects: &[String]) -> Result<shared::Chat, String> {
+fn change_context(
+    c: &Connection,
+    chat: i64,
+    all: bool,
+    projects: &[String],
+) -> Result<shared::Chat, String> {
     let before = shared::open_chat(c, chat)?;
     shared::set_chat_context(c, chat, all, &known_projects(c, projects)?)?;
     let had_context = before.all || !before.projects.is_empty();
@@ -140,7 +176,9 @@ const OWNER_NAME: &str = "Owner";
 fn author_for(caller: Option<Caller>, owner: String) -> Caller {
     caller.unwrap_or_else(|| Caller {
         login: shared::OWNER.into(),
-        name: Some(owner).filter(|n| !n.is_empty()).unwrap_or_else(|| OWNER_NAME.into()),
+        name: Some(owner)
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| OWNER_NAME.into()),
     })
 }
 
@@ -156,7 +194,10 @@ fn message_text(text: &str) -> Result<&str, String> {
         return Err("Write a message first.".into());
     }
     if text.len() > crate::tools::MAX_TEXT {
-        return Err(format!("That message is too long: keep it under {} characters.", crate::tools::MAX_TEXT));
+        return Err(format!(
+            "That message is too long: keep it under {} characters.",
+            crate::tools::MAX_TEXT
+        ));
     }
     Ok(text)
 }
@@ -164,17 +205,34 @@ fn message_text(text: &str) -> Result<&str, String> {
 /// Posts `text` to chat `chat` as the caller. A message that mentions @Claude goes to the chat's Claude too, whose
 /// answer is posted when it comes (chat.rs).
 #[tauri::command]
-pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<Caller>, chat: i64, text: String) -> Result<ChatMessage, String> {
+pub(crate) async fn post_chat(
+    app: AppHandle,
+    db: State<'_, Db>,
+    caller: Option<Caller>,
+    chat: i64,
+    text: String,
+) -> Result<ChatMessage, String> {
     let text = message_text(&text)?.to_string();
     let owner = crate::remote::owner_name();
     let by = author_for(caller, owner.clone());
-    let posted = with_db(&db, |c| shared::post(c, chat, &by.login, &by.name, &text, "message"))?;
+    let posted = with_db(&db, |c| {
+        shared::post(c, chat, &by.login, &by.name, &text, "message")
+    })?;
     if crate::chat::mentions_claude(&text) {
         let owner = owner_name(owner);
         std::thread::spawn(move || {
             if let Err(e) = crate::chat::ask(&app, chat, &owner, &by.name, &text) {
                 let why = format!("Claude could not start: {e}");
-                let _ = with_db(&app.state::<Db>(), |c| shared::post(c, chat, shared::CLAUDE, crate::chat::CLAUDE_NAME, &why, "claude"));
+                let _ = with_db(&app.state::<Db>(), |c| {
+                    shared::post(
+                        c,
+                        chat,
+                        shared::CLAUDE,
+                        crate::chat::CLAUDE_NAME,
+                        &why,
+                        "claude",
+                    )
+                });
             }
         });
     }
@@ -184,16 +242,40 @@ pub(crate) async fn post_chat(app: AppHandle, db: State<'_, Db>, caller: Option<
 /// Puts the question on chat `chat`'s line `message_id` to a vote among `choices`, closing after `minutes`; every
 /// person in the chat is asked to vote (chat.tsx `VotePopup`).
 #[tauri::command]
-pub(crate) async fn start_vote(db: State<'_, Db>, caller: Option<Caller>, chat: i64, message_id: i64, choices: Vec<String>, minutes: i64) -> Result<shared::OpenVote, String> {
+pub(crate) async fn start_vote(
+    db: State<'_, Db>,
+    caller: Option<Caller>,
+    chat: i64,
+    message_id: i64,
+    choices: Vec<String>,
+    minutes: i64,
+) -> Result<shared::OpenVote, String> {
     let owner = crate::remote::owner_name();
     let by = author_for(caller, owner.clone());
-    with_db(&db, |c| shared::start_vote(c, chat, message_id, &choices, minutes, &by.login, &by.name, &owner_name(owner)))
+    with_db(&db, |c| {
+        shared::start_vote(
+            c,
+            chat,
+            message_id,
+            &choices,
+            minutes,
+            &by.login,
+            &by.name,
+            &owner_name(owner),
+        )
+    })
 }
 
 /// Casts the caller's vote for `choice` in chat `chat`'s vote `vote_id`, and closes the vote once everyone in the chat
 /// has voted.
 #[tauri::command]
-pub(crate) async fn cast_vote(db: State<'_, Db>, caller: Option<Caller>, chat: i64, vote_id: i64, choice: String) -> Result<(), String> {
+pub(crate) async fn cast_vote(
+    db: State<'_, Db>,
+    caller: Option<Caller>,
+    chat: i64,
+    vote_id: i64,
+    choice: String,
+) -> Result<(), String> {
     let by = author_for(caller, crate::remote::owner_name());
     with_db(&db, |c| vote(c, &by, chat, vote_id, &choice))
 }
@@ -213,7 +295,12 @@ fn forwarded(message: &ChatMessage, owner: &str) -> String {
 
 /// Sends chat line `id` into the conversation in `pane`. The owner's only (access.rs: Write).
 #[tauri::command]
-pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i64, pane: String) -> Result<(), String> {
+pub(crate) async fn send_chat_to_claude(
+    app: AppHandle,
+    db: State<'_, Db>,
+    id: i64,
+    pane: String,
+) -> Result<(), String> {
     let message = with_db(&db, |c| shared::message(c, id))?;
     let text = forwarded(&message, &owner_name(crate::remote::owner_name()));
     super::terminals::send_to_pane(app, pane, text).await
@@ -224,7 +311,9 @@ pub(crate) async fn send_chat_to_claude(app: AppHandle, db: State<'_, Db>, id: i
 /// the ended chat.
 #[tauri::command]
 pub(crate) async fn end_chat(app: AppHandle, db: State<'_, Db>, chat: i64) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::chat::stop(&app, chat)).await.map_err(|e| e.to_string())??;
+    tauri::async_runtime::spawn_blocking(move || crate::chat::stop(&app, chat))
+        .await
+        .map_err(|e| e.to_string())??;
     with_db(&db, |c| shared::end_chat(c, chat))
 }
 

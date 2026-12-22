@@ -8,13 +8,20 @@ use super::*;
 /// (a closed pull request keeps its branch).
 pub fn clean_up_merged(cwd: &Path, number: u32) -> Result<Option<Value>, String> {
     let fields = "state,headRefOid,headRefName,baseRefName,isCrossRepository";
-    let out = run("gh", cwd, &["pr", "view", &number.to_string(), "--json", fields])?;
+    let out = run(
+        "gh",
+        cwd,
+        &["pr", "view", &number.to_string(), "--json", fields],
+    )?;
     let pr: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     if pr["state"] != "MERGED" {
         return Ok(None);
     }
-    let (note, conflicts) = clean_up_pull_request(cwd, number, &pr, pr["headRefOid"].as_str().unwrap_or(""));
-    Ok(Some(serde_json::json!({ "note": note, "conflicts": conflicts })))
+    let (note, conflicts) =
+        clean_up_pull_request(cwd, number, &pr, pr["headRefOid"].as_str().unwrap_or(""));
+    Ok(Some(
+        serde_json::json!({ "note": note, "conflicts": conflicts }),
+    ))
 }
 
 /// Clean-ups run one at a time: the Merge button and the pull request list both start one for the same
@@ -35,18 +42,38 @@ pub fn take_merges() -> Vec<(PathBuf, u32)> {
 
 /// `clean_up` for pull request `number` as `gh pr view` gives headRefName, baseRefName and isCrossRepository, then
 /// `update_open` for its base branch, once per merge. Returns the note and the conflicting pull requests.
-pub(super) fn clean_up_pull_request(cwd: &Path, number: u32, pr: &Value, head: &str) -> (String, Vec<Value>) {
+pub(super) fn clean_up_pull_request(
+    cwd: &Path,
+    number: u32,
+    pr: &Value,
+    head: &str,
+) -> (String, Vec<Value>) {
     let _one_at_a_time = CLEAN_UP.lock().unwrap_or_else(|e| e.into_inner());
     let s = |k: &str| pr[k].as_str().unwrap_or("").to_string();
     // Without origin/HEAD, the branch the pull request went into stands in for the default branch.
     let default = default_branch(cwd).unwrap_or_else(|| s("baseRefName"));
     // A pull request into another pull request's branch merged into that branch, not the default one.
-    let into = Some(s("baseRefName")).filter(|b| !b.is_empty()).unwrap_or_else(|| default.clone());
-    let mut notes = clean_up(cwd, &s("headRefName"), &default, &into, head, pr["isCrossRepository"] == true);
+    let into = Some(s("baseRefName"))
+        .filter(|b| !b.is_empty())
+        .unwrap_or_else(|| default.clone());
+    let mut notes = clean_up(
+        cwd,
+        &s("headRefName"),
+        &default,
+        &into,
+        head,
+        pr["isCrossRepository"] == true,
+    );
     let mut conflicts = Vec::new();
-    let first = UPDATED.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("{}\n{number}", repo_key(cwd)));
+    let first = UPDATED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(format!("{}\n{number}", repo_key(cwd)));
     if first {
-        MERGES.lock().unwrap_or_else(|e| e.into_inner()).push((cwd.to_path_buf(), number));
+        MERGES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((cwd.to_path_buf(), number));
     }
     if first && !s("baseRefName").is_empty() {
         conflicts = update_open(cwd, &s("baseRefName"), &mut notes);
@@ -56,9 +83,15 @@ pub(super) fn clean_up_pull_request(cwd: &Path, number: u32, pr: &Value, head: &
 
 /// The open pull requests `prs` (as `pull_requests` gives them) that the `gh` user wrote on branch `base`, sorted by
 /// GitHub's `mergeable`: (to update, conflicting, not worked out yet). Others are left out.
-pub(super) fn sort_open<'a>(prs: &'a [Value], base: &str) -> (Vec<&'a Value>, Vec<&'a Value>, Vec<&'a Value>) {
+pub(super) fn sort_open<'a>(
+    prs: &'a [Value],
+    base: &str,
+) -> (Vec<&'a Value>, Vec<&'a Value>, Vec<&'a Value>) {
     let mut sorted = (Vec::new(), Vec::new(), Vec::new());
-    for pr in prs.iter().filter(|p| p["mine"] == true && p["baseRefName"] == base) {
+    for pr in prs
+        .iter()
+        .filter(|p| p["mine"] == true && p["baseRefName"] == base)
+    {
         match pr["mergeable"].as_str() {
             Some("MERGEABLE") => sorted.0.push(pr),
             Some("CONFLICTING") => sorted.1.push(pr),
@@ -71,8 +104,13 @@ pub(super) fn sort_open<'a>(prs: &'a [Value], base: &str) -> (Vec<&'a Value>, Ve
 /// The open pull requests the `gh` user wrote that conflict with their base branch, whatever it is, as `pull_requests`
 /// gives them (an answer up to `max_age` old will do); none when `gh` cannot say. Updates nothing.
 pub fn conflicting_open(cwd: &Path, max_age: Duration) -> Vec<Value> {
-    let prs = pull_requests_within(cwd, max_age).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
-    prs.into_iter().filter(|p| p["mine"] == true && p["mergeable"] == "CONFLICTING").collect()
+    let prs = pull_requests_within(cwd, max_age)
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
+    prs.into_iter()
+        .filter(|p| p["mine"] == true && p["mergeable"] == "CONFLICTING")
+        .collect()
 }
 
 /// After a merge into `base`: merges `base` into each other open pull request on it that the `gh` user wrote, on GitHub
@@ -80,11 +118,15 @@ pub fn conflicting_open(cwd: &Path, max_age: Duration) -> Vec<Value> {
 /// GitHub has not worked out yet is read again once after a few seconds, then left for the next merge. Returns the
 /// conflicting ones (`{number, title, headRefName, baseRefName}`), untouched; a failure on one adds to `notes`.
 pub(super) fn update_open(cwd: &Path, base: &str, notes: &mut Vec<String>) -> Vec<Value> {
-    let read = || pull_requests_within(cwd, Duration::ZERO).map(|v| v.as_array().cloned().unwrap_or_default());
+    let read = || {
+        pull_requests_within(cwd, Duration::ZERO).map(|v| v.as_array().cloned().unwrap_or_default())
+    };
     let mut prs = match read() {
         Ok(prs) => prs,
         Err(e) => {
-            notes.push(format!("The other open pull requests were not updated: {e}"));
+            notes.push(format!(
+                "The other open pull requests were not updated: {e}"
+            ));
             return Vec::new();
         }
     };
@@ -92,12 +134,15 @@ pub(super) fn update_open(cwd: &Path, base: &str, notes: &mut Vec<String>) -> Ve
     for again in [false, true] {
         let (update, conflicting, unknown) = sort_open(&prs, base);
         for pr in update {
-            let Some(n) = pr["number"].as_u64().and_then(|n| u32::try_from(n).ok()) else { continue };
+            let Some(n) = pr["number"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
+                continue;
+            };
             if let Err(e) = update_pull_request_branch(cwd, n) {
                 notes.push(format!("Pull request #{n} was not updated: {e}"));
                 continue;
             }
-            if let Some(note) = fast_forward_worktree(cwd, pr["headRefName"].as_str().unwrap_or("")) {
+            if let Some(note) = fast_forward_worktree(cwd, pr["headRefName"].as_str().unwrap_or(""))
+            {
                 notes.push(note);
             }
         }
@@ -110,7 +155,12 @@ pub(super) fn update_open(cwd: &Path, base: &str, notes: &mut Vec<String>) -> Ve
         }
         std::thread::sleep(Duration::from_secs(5));
         match read() {
-            Ok(fresh) => prs = fresh.into_iter().filter(|p| waiting.iter().any(|w| w["number"] == p["number"])).collect(),
+            Ok(fresh) => {
+                prs = fresh
+                    .into_iter()
+                    .filter(|p| waiting.iter().any(|w| w["number"] == p["number"]))
+                    .collect()
+            }
             Err(_) => break,
         }
     }

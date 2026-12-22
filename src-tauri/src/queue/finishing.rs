@@ -1,7 +1,7 @@
 //! Adding the items that finish a pull request, unless another item already covers it.
 
-use super::*;
 use super::repo_copies::{copies_of, owner_in_copies, with_items};
+use super::*;
 
 /// Adds an item at the front of the queue of the project with folder `folder`, for pull request `number` there (a
 /// `change` goes through triage there first, which holds back the items below it: see `to_start`):
@@ -21,18 +21,55 @@ use super::repo_copies::{copies_of, owner_in_copies, with_items};
 /// brief goes to that agent as a message (`hand_to_agent`).
 /// Returns `added`, `started`, `joined` or `skipped`, for pull request `number`.
 #[allow(clippy::too_many_arguments)]
-pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, manual: bool) -> Result<&'static str, String> {
+pub fn add_finishing(
+    app: &AppHandle,
+    folder: &str,
+    kind: &str,
+    number: i64,
+    title: &str,
+    branch: &str,
+    note: &str,
+    manual: bool,
+) -> Result<&'static str, String> {
     // Read before the first add, which wakes the queue, so the rest join before its worker can start. A few seconds old
     // will do: the conflicts a merge finds come in one after another, right after `update_open` read them.
-    let rest = if kind == "conflict" { crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10)) } else { Vec::new() };
+    let rest = if kind == "conflict" {
+        crate::git::conflicting_open(Path::new(folder), Duration::from_secs(10))
+    } else {
+        Vec::new()
+    };
     let s = |pr: &Value, k: &str| pr[k].as_str().unwrap_or_default().to_string();
     // The Resolve conflicts button sends no base branch; the list has it.
-    let base = rest.iter().find(|pr| pr["number"].as_i64() == Some(number)).map(|pr| s(pr, "baseRefName")).filter(|b| note.is_empty() && !b.is_empty());
-    let done = add_one(app, folder, kind, number, title, branch, base.as_deref().unwrap_or(note), true, manual)?;
+    let base = rest
+        .iter()
+        .find(|pr| pr["number"].as_i64() == Some(number))
+        .map(|pr| s(pr, "baseRefName"))
+        .filter(|b| note.is_empty() && !b.is_empty());
+    let done = add_one(
+        app,
+        folder,
+        kind,
+        number,
+        title,
+        branch,
+        base.as_deref().unwrap_or(note),
+        true,
+        manual,
+    )?;
     for pr in &rest {
         match pr["number"].as_i64() {
             Some(n) if n != number => {
-                add_one(app, folder, kind, n, &s(pr, "title"), &s(pr, "headRefName"), &s(pr, "baseRefName"), false, false)?;
+                add_one(
+                    app,
+                    folder,
+                    kind,
+                    n,
+                    &s(pr, "title"),
+                    &s(pr, "headRefName"),
+                    &s(pr, "baseRefName"),
+                    false,
+                    false,
+                )?;
             }
             _ => {}
         }
@@ -44,15 +81,46 @@ pub fn add_finishing(app: &AppHandle, folder: &str, kind: &str, number: i64, tit
 /// Every project's copy of `folder`'s repository is checked for an item that owns the pull request; with none, the item
 /// is added to the project of `folder`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, title: &str, branch: &str, note: &str, start: bool, manual: bool) -> Result<&'static str, String> {
+pub(super) fn add_one(
+    app: &AppHandle,
+    folder: &str,
+    kind: &str,
+    number: i64,
+    title: &str,
+    branch: &str,
+    note: &str,
+    start: bool,
+    manual: bool,
+) -> Result<&'static str, String> {
     let db = app.state::<Db>();
     let projects = with_db(&db, |c| db::list_projects(c, false))?;
-    let Some(project) = projects.iter().find(|p| p.project_contexts.iter().any(|f| f.path == folder)) else { return Ok("skipped") };
+    let Some(project) = projects
+        .iter()
+        .find(|p| p.project_contexts.iter().any(|f| f.path == folder))
+    else {
+        return Ok("skipped");
+    };
     // A change is never taken (`taken_by`), so its copies need no `origin` read.
-    let copies = if kind == "change" { Vec::new() } else { copies_of(&projects, folder) };
+    let copies = if kind == "change" {
+        Vec::new()
+    } else {
+        copies_of(&projects, folder)
+    };
     // The working tree is a slot taken when the worker starts (`start_worker`).
-    let pr = db::MergedPr { number, title: title.to_string(), branch: branch.to_string(), note: note.to_string(), into_branch: None, worktree: None, waits_for_user: false };
-    let pr = if kind == "conflict" { conflict_pr(app, &project.id, folder, pr)? } else { pr };
+    let pr = db::MergedPr {
+        number,
+        title: title.to_string(),
+        branch: branch.to_string(),
+        note: note.to_string(),
+        into_branch: None,
+        worktree: None,
+        waits_for_user: false,
+    };
+    let pr = if kind == "conflict" {
+        conflict_pr(app, &project.id, folder, pr)?
+    } else {
+        pr
+    };
     let (text, md, model) = match kind {
         "conflict" => (
             CONFLICT_TITLE.to_string(),
@@ -61,10 +129,16 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
             "opus",
         ),
         // Opus, not sonnet: the cause of a failed check is not known yet.
-        "checks" => (format!("Fix the failed checks of pull request #{number}: {title}"), checks_brief(number, title, branch, note), "opus"),
-        "change" => {
-            (format!("Pull request #{number}: {note}"), change_brief(number, title, branch, note), "opus")
-        }
+        "checks" => (
+            format!("Fix the failed checks of pull request #{number}: {title}"),
+            checks_brief(number, title, branch, note),
+            "opus",
+        ),
+        "change" => (
+            format!("Pull request #{number}: {note}"),
+            change_brief(number, title, branch, note),
+            "opus",
+        ),
         _ => match quality_brief(kind, number, title, branch) {
             Some((text, md)) => (text, md, "opus"),
             None => return Err(format!("No item is added for {kind}.")),
@@ -76,16 +150,23 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
     }
     let quality = is_code_quality(Some(kind));
     // Only a conflict item lists its pull requests apart from its title; the others describe themselves in their text.
-    let description = if kind == "conflict" { prs_description(std::slice::from_ref(&pr)) } else { text.clone() };
+    let description = if kind == "conflict" {
+        prs_description(std::slice::from_ref(&pr))
+    } else {
+        text.clone()
+    };
     // A change is follow-up work in the user's words, and a code-quality item needs a model picked for the code it
     // cleans, so a triager briefs them, starting from Harness's brief; checks and conflict items follow fixed steps and
     // are queued as written. A step the user pressed runs Harness's brief on Opus as written.
-    let triager = (kind == "change" || quality && !manual).then(|| uuid::Uuid::new_v4().to_string());
+    let triager =
+        (kind == "change" || quality && !manual).then(|| uuid::Uuid::new_v4().to_string());
     let added = with_db(&db, |c| {
         let items = db::queue_items(c, &project.id)?;
         let copies = with_items(c, &copies, &project.id, &items)?;
         let taken = owner_in_copies(&copies, kind, number, branch).map(|(_, i)| i);
-        if let Some(i) = taken.filter(|i| start && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()) {
+        if let Some(i) = taken.filter(|i| {
+            start && kind == "conflict" && i.state == "queued" && i.worker_pane.is_none()
+        }) {
             return Ok(Err(i.id));
         }
         if taken.is_some() {
@@ -96,7 +177,12 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
                 return Ok(Ok(Some(joined)));
             }
         }
-        let at = front_position(&items.iter().map(|i| (i.position, i.kind.is_some())).collect::<Vec<_>>());
+        let at = front_position(
+            &items
+                .iter()
+                .map(|i| (i.position, i.kind.is_some()))
+                .collect::<Vec<_>>(),
+        );
         let item = db::NewFinishing {
             project: &project.id,
             position: at,
@@ -127,10 +213,13 @@ pub(super) fn add_one(app: &AppHandle, folder: &str, kind: &str, number: i64, ti
         }
         Ok(added) => added,
     };
-    let Some((id, md)) = added else { return Ok("skipped") };
+    let Some((id, md)) = added else {
+        return Ok("skipped");
+    };
     let dir = brief_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the ticket: {e}"))?;
-    std::fs::write(brief_path(app, id)?, md).map_err(|e| format!("Could not save the ticket: {e}"))?;
+    std::fs::write(brief_path(app, id)?, md)
+        .map_err(|e| format!("Could not save the ticket: {e}"))?;
     match &triager {
         Some(session) => crate::commands::queue::start_triager(app, id, session)?,
         None if manual => {

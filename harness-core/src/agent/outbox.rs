@@ -31,7 +31,11 @@ pub struct Outbox {
 /// Reads `bytes`, the outbox from byte `base` on. A last line without its line break is still being written, and is
 /// left for the next read.
 pub fn read(bytes: &[u8], base: u64, answered: &HashSet<String>) -> Outbox {
-    let mut out = Outbox { messages: vec![], requests: vec![], offset: base };
+    let mut out = Outbox {
+        messages: vec![],
+        requests: vec![],
+        offset: base,
+    };
     let mut open: Vec<(u64, Request)> = vec![];
     let mut at = 0;
     while let Some(n) = bytes[at..].iter().position(|b| *b == b'\n') {
@@ -45,15 +49,29 @@ pub fn read(bytes: &[u8], base: u64, answered: &HashSet<String>) -> Outbox {
         match ClaudeOutput::parse_json(&text) {
             Ok(m) => {
                 match &m {
-                    ClaudeOutput::ControlRequest(ControlRequest { request_id, request: ControlRequestPayload::CanUseTool(r) }) if r.non_blocking != Some(true) => {
-                        open.push((start, Request { id: request_id.clone(), tool: r.tool_name.clone(), input: r.input.clone() }));
+                    ClaudeOutput::ControlRequest(ControlRequest {
+                        request_id,
+                        request: ControlRequestPayload::CanUseTool(r),
+                    }) if r.non_blocking != Some(true) => {
+                        open.push((
+                            start,
+                            Request {
+                                id: request_id.clone(),
+                                tool: r.tool_name.clone(),
+                                input: r.input.clone(),
+                            },
+                        ));
                     }
-                    ClaudeOutput::ControlCancelRequest(c) => open.retain(|(_, r)| r.id != c.request_id),
+                    ClaudeOutput::ControlCancelRequest(c) => {
+                        open.retain(|(_, r)| r.id != c.request_id)
+                    }
                     _ => {}
                 }
                 out.messages.push(Message::Known(Box::new(m)));
             }
-            Err(e) => out.messages.push(Message::Unknown(e.raw_json.unwrap_or(Value::String(text)))),
+            Err(e) => out
+                .messages
+                .push(Message::Unknown(e.raw_json.unwrap_or(Value::String(text)))),
         }
     }
     open.retain(|(_, r)| !answered.contains(&r.id));

@@ -23,7 +23,10 @@ impl Keys {
     /// Signs `text` with the room key, base64url.
     pub(super) fn sign(&self, text: &str) -> Result<String, String> {
         let mut signer = Signer::new_without_digest(&self.room_key).map_err(|e| e.to_string())?;
-        signer.sign_oneshot_to_vec(text.as_bytes()).map(|s| b64url(&s)).map_err(|e| e.to_string())
+        signer
+            .sign_oneshot_to_vec(text.as_bytes())
+            .map(|s| b64url(&s))
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -38,9 +41,21 @@ pub(crate) fn keys(app: &AppHandle) -> Result<Arc<Keys>, String> {
 }
 
 pub(super) fn load_keys(c: &Connection) -> Result<Keys, String> {
-    let room_key = PKey::private_key_from_raw_bytes(&saved_key(c, ROOM_KEY, PKey::generate_ed25519)?, Id::ED25519).map_err(|e| e.to_string())?;
-    let noise_key = PKey::private_key_from_raw_bytes(&saved_key(c, NOISE_KEY, PKey::generate_x25519)?, Id::X25519).map_err(|e| e.to_string())?;
-    let public = |k: &PKey<Private>| k.raw_public_key().map(|p| b64url(&p)).map_err(|e| e.to_string());
+    let room_key = PKey::private_key_from_raw_bytes(
+        &saved_key(c, ROOM_KEY, PKey::generate_ed25519)?,
+        Id::ED25519,
+    )
+    .map_err(|e| e.to_string())?;
+    let noise_key = PKey::private_key_from_raw_bytes(
+        &saved_key(c, NOISE_KEY, PKey::generate_x25519)?,
+        Id::X25519,
+    )
+    .map_err(|e| e.to_string())?;
+    let public = |k: &PKey<Private>| {
+        k.raw_public_key()
+            .map(|p| b64url(&p))
+            .map_err(|e| e.to_string())
+    };
     Ok(Keys {
         room: public(&room_key)?,
         noise_public: public(&noise_key)?,
@@ -49,11 +64,17 @@ pub(super) fn load_keys(c: &Connection) -> Result<Keys, String> {
     })
 }
 
-fn saved_key(c: &Connection, name: &str, generate: fn() -> Result<PKey<Private>, openssl::error::ErrorStack>) -> Result<Vec<u8>, String> {
+fn saved_key(
+    c: &Connection,
+    name: &str,
+    generate: fn() -> Result<PKey<Private>, openssl::error::ErrorStack>,
+) -> Result<Vec<u8>, String> {
     if let Some(saved) = db::get_setting(c, name)? {
         return from_b64url(&saved);
     }
-    let raw = generate().and_then(|k| k.raw_private_key()).map_err(|e| e.to_string())?;
+    let raw = generate()
+        .and_then(|k| k.raw_private_key())
+        .map_err(|e| e.to_string())?;
     db::set_setting(c, name, &b64url(&raw))?;
     Ok(raw)
 }
@@ -76,5 +97,8 @@ pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], String> {
 
 /// What the database keeps of a pairing code or invite link: its SHA-256, so a copy of the database pairs nobody.
 pub(crate) fn code_hash(code: &str) -> String {
-    openssl::sha::sha256(code.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    openssl::sha::sha256(code.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }

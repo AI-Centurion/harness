@@ -23,8 +23,16 @@ pub(crate) fn account_usage(db: State<Db>) -> Result<Vec<AccountUsage>, String> 
             .into_iter()
             .map(|account| {
                 let w = usage::windows(c, &account)?;
-                let pick = |name: &str| w.iter().find(|x| x.2 == name && x.1 > now).map(|x| (x.0, x.1));
-                Ok(AccountUsage { windows: [pick("five-hour"), pick("weekly")], active: account == active, account })
+                let pick = |name: &str| {
+                    w.iter()
+                        .find(|x| x.2 == name && x.1 > now)
+                        .map(|x| (x.0, x.1))
+                };
+                Ok(AccountUsage {
+                    windows: [pick("five-hour"), pick("weekly")],
+                    active: account == active,
+                    account,
+                })
             })
             .collect()
     })
@@ -49,7 +57,10 @@ pub(crate) fn watch_usage(app: AppHandle) {
     });
 }
 
-pub(super) fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashMap<PathBuf, usage::Scan>) -> Result<(), String> {
+pub(super) fn measure_usage(
+    app: &AppHandle,
+    scans: &mut std::collections::HashMap<PathBuf, usage::Scan>,
+) -> Result<(), String> {
     let projects = with_db(&app.state::<Db>(), |c| db::list_projects(c, false))?;
     let home = home(app)?;
     let claude = home.join(".claude");
@@ -57,18 +68,41 @@ pub(super) fn measure_usage(app: &AppHandle, scans: &mut std::collections::HashM
         .iter()
         .map(|p| {
             // The account it is set to, Automatic as the main login.
-            let account = p.choice().filter(|a| *a != accounts::AUTO).map(String::from);
-            let own = workspace::root(&home).join(&p.id).to_string_lossy().into_owned();
+            let account = p
+                .choice()
+                .filter(|a| *a != accounts::AUTO)
+                .map(String::from);
+            let own = workspace::root(&home)
+                .join(&p.id)
+                .to_string_lossy()
+                .into_owned();
             // The project's first folder and its own one.
             // shortcut: all of a folder's conversations count, those started outside Harness and other projects' in a shared first folder included; add the workers' working trees if the bars read low.
             let first = p.project_contexts.first().map(|f| f.path.clone());
             // Triagers run in the first folder's triage copy (queue.rs `triage_folder`).
-            let copy = first.as_ref().map(|f| crate::git::triage_copy(&home, std::path::Path::new(f)).to_string_lossy().into_owned());
-            let folders = first.into_iter().chain(copy).chain([own]).map(|f| sessions::records_dir(&claude, &f)).collect();
-            (p.id.clone(), account.unwrap_or_else(|| accounts::MAIN.into()), folders)
+            let copy = first.as_ref().map(|f| {
+                crate::git::triage_copy(&home, std::path::Path::new(f))
+                    .to_string_lossy()
+                    .into_owned()
+            });
+            let folders = first
+                .into_iter()
+                .chain(copy)
+                .chain([own])
+                .map(|f| sessions::records_dir(&claude, &f))
+                .collect();
+            (
+                p.id.clone(),
+                account.unwrap_or_else(|| accounts::MAIN.into()),
+                folders,
+            )
         })
         .collect();
-    let windows = with_db(&app.state::<Db>(), |c| list.iter().map(|p| Ok((p.1.clone(), usage::windows(c, &p.1)?))).collect())?;
+    let windows = with_db(&app.state::<Db>(), |c| {
+        list.iter()
+            .map(|p| Ok((p.1.clone(), usage::windows(c, &p.1)?)))
+            .collect()
+    })?;
     let shares = usage::shares(&windows, scans, &list);
     *usage::SHARES.lock().map_err(|e| e.to_string())? = shares;
     Ok(())

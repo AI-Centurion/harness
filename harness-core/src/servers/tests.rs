@@ -16,10 +16,18 @@ fn scratch(name: &str) -> PathBuf {
     dir.canonicalize().unwrap()
 }
 
-const NO_ROOTS: Roots = Roots { owned: &[], dropped: &[] };
+const NO_ROOTS: Roots = Roots {
+    owned: &[],
+    dropped: &[],
+};
 
 fn launch<'a>(name: &'a str, url: &'a str, command: &'a str) -> Launch<'a> {
-    Launch { name, url, command, user_facing: true }
+    Launch {
+        name,
+        url,
+        command,
+        user_facing: true,
+    }
 }
 
 /// Waits up to 5 s for process `pid` to end.
@@ -38,39 +46,102 @@ fn strings(a: &[&str]) -> Vec<String> {
 fn repo(dir: &Path) {
     std::fs::create_dir_all(dir.join("web")).unwrap();
     std::fs::write(dir.join("web/index.html"), "hello").unwrap();
-    for args in [&["init", "-q"][..], &["add", "."], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]] {
+    for args in [
+        &["init", "-q"][..],
+        &["add", "."],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "x",
+        ],
+    ] {
         crate::git::run("git", dir, args).unwrap();
     }
 }
 
 #[test]
 fn a_launch_needs_a_plain_name_a_web_address_and_a_command() {
-    assert!(check_launch(&launch("site_1.dev-x", "http://localhost:4321/a?b#c", "npm run dev")).is_ok());
+    assert!(check_launch(&launch(
+        "site_1.dev-x",
+        "http://localhost:4321/a?b#c",
+        "npm run dev"
+    ))
+    .is_ok());
     assert!(check_launch(&launch("s", "https://example.com", "x")).is_ok());
     let long = "a".repeat(MAX_NAME_CHARS + 1);
     for name in ["", ".hidden", "a/b", "a b", "..", long.as_str()] {
         let e = check_launch(&launch(name, "http://localhost", "x")).unwrap_err();
         assert!(e.contains("is no server name"), "{name}: {e}");
     }
-    assert!(check_launch(&launch(&"a".repeat(MAX_NAME_CHARS), "http://localhost", "x")).is_ok());
-    for url in ["localhost:3000", "ftp://x", "http://", "https:///path", "http://a b"] {
-        assert_eq!(check_launch(&launch("s", url, "x")).unwrap_err(), format!("{url} is not an http or https address."));
+    assert!(check_launch(&launch(
+        &"a".repeat(MAX_NAME_CHARS),
+        "http://localhost",
+        "x"
+    ))
+    .is_ok());
+    for url in [
+        "localhost:3000",
+        "ftp://x",
+        "http://",
+        "https:///path",
+        "http://a b",
+    ] {
+        assert_eq!(
+            check_launch(&launch("s", url, "x")).unwrap_err(),
+            format!("{url} is not an http or https address.")
+        );
     }
-    assert_eq!(check_launch(&launch("s", "http://localhost", "  ")).unwrap_err(), "The command is empty.");
+    assert_eq!(
+        check_launch(&launch("s", "http://localhost", "  ")).unwrap_err(),
+        "The command is empty."
+    );
 }
 
 #[test]
 fn the_command_needs_three_arguments() {
-    assert_eq!(server_cli(&strings(&["a", "http://localhost"])).unwrap_err(), crate::usage("server"));
-    assert_eq!(server_cli(&strings(&["--user-facing", "a", "http://localhost"])).unwrap_err(), crate::usage("server"));
-    assert!(server_cli(&strings(&["a/b", "http://localhost", "x"])).unwrap_err().contains("is no server name"));
+    assert_eq!(
+        server_cli(&strings(&["a", "http://localhost"])).unwrap_err(),
+        crate::usage("server")
+    );
+    assert_eq!(
+        server_cli(&strings(&["--user-facing", "a", "http://localhost"])).unwrap_err(),
+        crate::usage("server")
+    );
+    assert!(server_cli(&strings(&["a/b", "http://localhost", "x"]))
+        .unwrap_err()
+        .contains("is no server name"));
 }
 
 #[test]
 fn the_user_facing_flag_may_come_anywhere() {
-    let fields = |a: &[&str]| parse(&strings(a)).map(|l| (l.name.to_string(), l.url.to_string(), l.command.to_string(), l.user_facing)).unwrap();
-    let expect = |user_facing| ("s".to_string(), "http://localhost".to_string(), "npm run dev".to_string(), user_facing);
-    assert_eq!(fields(&["s", "http://localhost", "npm run dev"]), expect(false));
+    let fields = |a: &[&str]| {
+        parse(&strings(a))
+            .map(|l| {
+                (
+                    l.name.to_string(),
+                    l.url.to_string(),
+                    l.command.to_string(),
+                    l.user_facing,
+                )
+            })
+            .unwrap()
+    };
+    let expect = |user_facing| {
+        (
+            "s".to_string(),
+            "http://localhost".to_string(),
+            "npm run dev".to_string(),
+            user_facing,
+        )
+    };
+    assert_eq!(
+        fields(&["s", "http://localhost", "npm run dev"]),
+        expect(false)
+    );
     for at in 0..=3 {
         let mut args = vec!["s", "http://localhost", "npm run dev"];
         args.insert(at, "--user-facing");
@@ -82,13 +153,41 @@ fn the_user_facing_flag_may_come_anywhere() {
 fn the_reply_names_the_process_and_says_how_long_the_server_lasts() {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let mut new = db::NewServer { project: &p.id, item: 1, name: "s", url: "http://localhost:1", user_facing: true, pid: 42, folder: "/f/s", branch: None };
-    let shown = started_reply(&Started { server: db::add_server(&conn, &new).unwrap(), opens_browser: true });
-    assert!(shown.contains("as process 42") && shown.contains("until the user deletes it") && shown.ends_with("/f/s/server.log."), "{shown}");
-    assert!(shown.contains("Harness opens it in the user's browser"), "{shown}");
+    let mut new = db::NewServer {
+        project: &p.id,
+        item: 1,
+        name: "s",
+        url: "http://localhost:1",
+        user_facing: true,
+        pid: 42,
+        folder: "/f/s",
+        branch: None,
+    };
+    let shown = started_reply(&Started {
+        server: db::add_server(&conn, &new).unwrap(),
+        opens_browser: true,
+    });
+    assert!(
+        shown.contains("as process 42")
+            && shown.contains("until the user deletes it")
+            && shown.ends_with("/f/s/server.log."),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("Harness opens it in the user's browser"),
+        "{shown}"
+    );
     (new.name, new.user_facing) = ("t", false);
-    let own = started_reply(&Started { server: db::add_server(&conn, &new).unwrap(), opens_browser: false });
-    assert!(own.contains("as process 42") && own.contains("it stops when you end") && own.contains("`kill -TERM -42`"), "{own}");
+    let own = started_reply(&Started {
+        server: db::add_server(&conn, &new).unwrap(),
+        opens_browser: false,
+    });
+    assert!(
+        own.contains("as process 42")
+            && own.contains("it stops when you end")
+            && own.contains("`kill -TERM -42`"),
+        "{own}"
+    );
     assert!(!own.contains("browser"), "{own}");
 }
 
@@ -105,10 +204,18 @@ fn the_caller_is_found_by_its_pane() {
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let item = db::add_queue_item(&conn, &p.id, "t", &[], "s", false).unwrap();
-    conn.execute("UPDATE queue_items SET worker_pane = '%7' WHERE id = ?1", [item.id]).unwrap();
+    conn.execute(
+        "UPDATE queue_items SET worker_pane = '%7' WHERE id = ?1",
+        [item.id],
+    )
+    .unwrap();
     assert_eq!(caller(&conn, Some("%7".into())).unwrap(), (p.id, item.id));
-    assert!(caller(&conn, Some("%8".into())).unwrap_err().starts_with("This pane is not a Harness worker"));
-    assert!(caller(&conn, None).unwrap_err().starts_with("Not run by Harness"));
+    assert!(caller(&conn, Some("%8".into()))
+        .unwrap_err()
+        .starts_with("This pane is not a Harness worker"));
+    assert!(caller(&conn, None)
+        .unwrap_err()
+        .starts_with("Not run by Harness"));
 }
 
 #[test]
@@ -116,7 +223,10 @@ fn the_tree_is_the_git_working_tree_with_the_folder_inside_it() {
     let home = scratch("tree-of");
     let top = home.join("repo");
     repo(&top);
-    assert_eq!(tree_of(&top.join("web")), (top.clone(), PathBuf::from("web")));
+    assert_eq!(
+        tree_of(&top.join("web")),
+        (top.clone(), PathBuf::from("web"))
+    );
     assert_eq!(tree_of(&top), (top.clone(), PathBuf::new()));
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
@@ -127,9 +237,14 @@ fn the_tree_is_the_git_working_tree_with_the_folder_inside_it() {
 }
 
 #[test]
-fn a_copy_drops_git_owns_what_its_links_into_the_tree_lead_to_and_drops_its_links_into_the_caches() {
+fn a_copy_drops_git_owns_what_its_links_into_the_tree_lead_to_and_drops_its_links_into_the_caches()
+{
     let home = scratch("copy");
-    let (source, cache, elsewhere) = (home.join("src"), home.join("caches/wt-1/target"), home.join("elsewhere"));
+    let (source, cache, elsewhere) = (
+        home.join("src"),
+        home.join("caches/wt-1/target"),
+        home.join("elsewhere"),
+    );
     for d in [&source.join("deep"), &cache.join("debug"), &elsewhere] {
         std::fs::create_dir_all(d).unwrap();
     }
@@ -147,17 +262,38 @@ fn a_copy_drops_git_owns_what_its_links_into_the_tree_lead_to_and_drops_its_link
     let dest = home.join("server/tree");
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
 
-    copy_tree(&source, &dest, &Roots { owned: &[source.clone()], dropped: &[home.join("caches")] }).unwrap();
+    copy_tree(
+        &source,
+        &dest,
+        &Roots {
+            owned: &[source.clone()],
+            dropped: &[home.join("caches")],
+        },
+    )
+    .unwrap();
 
     assert!(!dest.join(".git").exists());
-    let is_link = |p: &str| std::fs::symlink_metadata(dest.join(p)).unwrap().is_symlink();
+    let is_link = |p: &str| {
+        std::fs::symlink_metadata(dest.join(p))
+            .unwrap()
+            .is_symlink()
+    };
     assert!(std::fs::symlink_metadata(dest.join("target")).is_err());
     assert!(!is_link("deep/abs.txt"));
-    assert_eq!(std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(), "a");
+    assert_eq!(
+        std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(),
+        "a"
+    );
     assert!(is_link("deep/rel.txt") && is_link("outside") && is_link("broken"));
     std::fs::remove_dir_all(&source).unwrap();
-    assert_eq!(std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(), "a");
-    assert_eq!(std::fs::read_to_string(cache.join("debug/app")).unwrap(), "binary");
+    assert_eq!(
+        std::fs::read_to_string(dest.join("deep/abs.txt")).unwrap(),
+        "a"
+    );
+    assert_eq!(
+        std::fs::read_to_string(cache.join("debug/app")).unwrap(),
+        "binary"
+    );
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -167,14 +303,21 @@ fn a_copy_of_a_main_checkout_drops_its_git_folder() {
     repo(&home.join("repo"));
     copy_tree(&home.join("repo"), &home.join("copy"), &NO_ROOTS).unwrap();
     assert!(!home.join("copy/.git").exists());
-    assert_eq!(std::fs::read_to_string(home.join("copy/web/index.html")).unwrap(), "hello");
+    assert_eq!(
+        std::fs::read_to_string(home.join("copy/web/index.html")).unwrap(),
+        "hello"
+    );
     std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
 fn a_copy_of_a_folder_that_is_not_there_fails() {
     let home = scratch("copy-missing");
-    assert!(copy_tree(&home.join("nothing"), &home.join("copy"), &NO_ROOTS).unwrap_err().starts_with("Could not copy"));
+    assert!(
+        copy_tree(&home.join("nothing"), &home.join("copy"), &NO_ROOTS)
+            .unwrap_err()
+            .starts_with("Could not copy")
+    );
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -200,9 +343,29 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     let top = home.join("repo");
     repo(&top);
 
-    let first = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:1", "pwd; cat index.html; exec sleep 30"), &top.join("web")).unwrap().server;
+    let first = start(
+        &conn,
+        &home,
+        &p.id,
+        1,
+        &launch(
+            "site",
+            "http://localhost:1",
+            "pwd; cat index.html; exec sleep 30",
+        ),
+        &top.join("web"),
+    )
+    .unwrap()
+    .server;
     let folder = servers_root(&home).join(&p.id).join("site");
-    assert_eq!((first.name.as_str(), first.url.as_str(), first.folder.as_str()), ("site", "http://localhost:1", folder.to_str().unwrap()));
+    assert_eq!(
+        (
+            first.name.as_str(),
+            first.url.as_str(),
+            first.folder.as_str()
+        ),
+        ("site", "http://localhost:1", folder.to_str().unwrap())
+    );
     assert!(is_running(first.pid));
     assert!(first.branch.is_some());
     assert!(!folder.join("tree/.git").exists());
@@ -213,16 +376,42 @@ fn a_server_runs_from_its_copy_until_stopped_and_a_second_under_its_name_replace
     while !std::fs::read_to_string(&log).unwrap().contains("hello") && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), format!("{}\nhello", folder.join("tree/web").display()));
-    assert_eq!(listed(&conn).unwrap().iter().map(|s| (s.id, s.running)).collect::<Vec<_>>(), [(first.id, true)]);
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        format!("{}\nhello", folder.join("tree/web").display())
+    );
+    assert_eq!(
+        listed(&conn)
+            .unwrap()
+            .iter()
+            .map(|s| (s.id, s.running))
+            .collect::<Vec<_>>(),
+        [(first.id, true)]
+    );
 
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let second = start(&conn, &home, &p.id, 1, &launch("site", "http://localhost:2", "exec sleep 30"), &plain).unwrap().server;
+    let second = start(
+        &conn,
+        &home,
+        &p.id,
+        1,
+        &launch("site", "http://localhost:2", "exec sleep 30"),
+        &plain,
+    )
+    .unwrap()
+    .server;
     assert!(!is_running(first.pid));
     assert!(is_running(second.pid));
     assert_eq!(second.branch, None);
-    assert_eq!(db::all_servers(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [second.id]);
+    assert_eq!(
+        db::all_servers(&conn)
+            .unwrap()
+            .iter()
+            .map(|s| s.id)
+            .collect::<Vec<_>>(),
+        [second.id]
+    );
 
     stop(&conn, &home, &second).unwrap();
     assert!(!is_running(second.pid));
@@ -238,7 +427,16 @@ fn a_server_that_ended_is_listed_as_stopped_and_deleting_it_removes_its_folder()
     let p = db::create_project(&conn, "p").unwrap();
     let tree = home.join("tree");
     std::fs::create_dir_all(&tree).unwrap();
-    let server = start(&conn, &home, &p.id, 1, &launch("quick", "http://localhost:3", "true"), &tree).unwrap().server;
+    let server = start(
+        &conn,
+        &home,
+        &p.id,
+        1,
+        &launch("quick", "http://localhost:3", "true"),
+        &tree,
+    )
+    .unwrap()
+    .server;
     wait_to_end(server.pid);
     assert!(!listed(&conn).unwrap()[0].running);
     stop(&conn, &home, &server).unwrap();
@@ -252,7 +450,15 @@ fn a_server_that_cannot_start_leaves_no_folder_and_no_row() {
     let home = scratch("no-start");
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
-    let e = start(&conn, &home, &p.id, 1, &launch("s", "http://localhost", "true"), &home.join("missing")).unwrap_err();
+    let e = start(
+        &conn,
+        &home,
+        &p.id,
+        1,
+        &launch("s", "http://localhost", "true"),
+        &home.join("missing"),
+    )
+    .unwrap_err();
     assert!(e.starts_with("Could not copy"), "{e}");
     assert!(!servers_root(&home).join(&p.id).join("s").exists());
     assert!(db::all_servers(&conn).unwrap().is_empty());
@@ -268,7 +474,16 @@ fn a_folder_left_without_a_row_is_replaced() {
     std::fs::create_dir_all(folder.join("tree/old")).unwrap();
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let server = start(&conn, &home, &p.id, 1, &launch("s", "http://localhost", "true"), &plain).unwrap().server;
+    let server = start(
+        &conn,
+        &home,
+        &p.id,
+        1,
+        &launch("s", "http://localhost", "true"),
+        &plain,
+    )
+    .unwrap()
+    .server;
     assert!(!folder.join("tree/old").exists());
     stop(&conn, &home, &server).unwrap();
     std::fs::remove_dir_all(&home).unwrap();
@@ -280,7 +495,9 @@ fn only_a_folder_under_the_servers_root_is_deleted() {
     let outside = home.join("keep");
     std::fs::create_dir_all(&outside).unwrap();
     for folder in [outside.clone(), servers_root(&home)] {
-        assert!(remove_folder(&home, &folder).unwrap_err().contains("is not a server's folder"));
+        assert!(remove_folder(&home, &folder)
+            .unwrap_err()
+            .contains("is not a server's folder"));
     }
     assert!(outside.exists());
     assert!(remove_folder(&home, &servers_root(&home).join("p/none")).is_ok());
@@ -304,7 +521,12 @@ fn checking_a_process_that_is_no_server_leaves_it_for_its_own_wait() {
     // SAFETY: WNOWAIT leaves the ended child to be reaped by `child.wait`.
     unsafe {
         let mut info: libc::siginfo_t = std::mem::zeroed();
-        libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT);
+        libc::waitid(
+            libc::P_PID,
+            pid as libc::id_t,
+            &mut info,
+            libc::WEXITED | libc::WNOWAIT,
+        );
     }
     assert!(!is_running(child.id()));
     assert!(child.wait().unwrap().success());
@@ -315,15 +537,34 @@ fn only_user_facing_servers_are_listed_and_an_agents_own_stop_once_it_has_none()
     let conn = db::open(":memory:").unwrap();
     let p = db::create_project(&conn, "p").unwrap();
     let add = |name, item, user_facing| {
-        let new = db::NewServer { project: &p.id, item, name, url: "http://localhost", user_facing, pid: 0, folder: "/f", branch: None };
+        let new = db::NewServer {
+            project: &p.id,
+            item,
+            name,
+            url: "http://localhost",
+            user_facing,
+            pid: 0,
+            folder: "/f",
+            branch: None,
+        };
         db::add_server(&conn, &new).unwrap().id
     };
     let shown = add("shown", 1, true);
     let (live, ended) = (add("live", 1, false), add("ended", 2, false));
     conn.execute("INSERT INTO servers (project_id, name, url, pid, folder, started_at, user_facing) VALUES (?1, 'old', 'http://x', 0, '/f', '', 0)", [&p.id]).unwrap();
     let unowned = conn.last_insert_rowid();
-    assert_eq!(listed(&conn).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), [shown]);
+    assert_eq!(
+        listed(&conn)
+            .unwrap()
+            .iter()
+            .map(|s| s.id)
+            .collect::<Vec<_>>(),
+        [shown]
+    );
     let to_stop = servers_to_stop(&conn, |item| item == 1).unwrap();
-    assert_eq!(to_stop.iter().map(|s| s.id).collect::<Vec<_>>(), [ended, unowned]);
+    assert_eq!(
+        to_stop.iter().map(|s| s.id).collect::<Vec<_>>(),
+        [ended, unowned]
+    );
     assert!(!to_stop.iter().any(|s| s.id == live));
 }

@@ -14,13 +14,33 @@ fn db_with_agent_servers(folder: &Path) -> (Db, i64, i64) {
 }
 
 /// Adds server `name` of `project` for `item`, with process id 0, which never runs, and gives its id.
-fn add(conn: &rusqlite::Connection, project: &str, name: &str, item: i64, user_facing: bool, folder: &Path) -> i64 {
-    let new = db::NewServer { project, item, name, url: "http://localhost", user_facing, pid: 0, folder: folder.to_str().unwrap(), branch: None };
+fn add(
+    conn: &rusqlite::Connection,
+    project: &str,
+    name: &str,
+    item: i64,
+    user_facing: bool,
+    folder: &Path,
+) -> i64 {
+    let new = db::NewServer {
+        project,
+        item,
+        name,
+        url: "http://localhost",
+        user_facing,
+        pid: 0,
+        folder: folder.to_str().unwrap(),
+        branch: None,
+    };
     db::add_server(conn, &new).unwrap().id
 }
 
 fn server_ids(db: &Db) -> Vec<i64> {
-    db::all_servers(&db.lock().unwrap()).unwrap().iter().map(|s| s.id).collect()
+    db::all_servers(&db.lock().unwrap())
+        .unwrap()
+        .iter()
+        .map(|s| s.id)
+        .collect()
 }
 
 #[test]
@@ -45,7 +65,10 @@ fn a_server_whose_agent_ended_loses_its_folder_and_row() {
 #[test]
 fn without_a_home_folder_nothing_stops() {
     let (db, live, ended) = db_with_agent_servers(Path::new("/f"));
-    assert_eq!(stop_ended_servers(&db, || Err("no home".into()), |item| item == 1).unwrap_err(), "no home");
+    assert_eq!(
+        stop_ended_servers(&db, || Err("no home".into()), |item| item == 1).unwrap_err(),
+        "no home"
+    );
     assert_eq!(server_ids(&db), [live, ended]);
 }
 
@@ -55,7 +78,9 @@ fn a_folder_outside_the_servers_root_keeps_its_row_and_the_other_servers_still_s
     let (db, live, ended) = db_with_agent_servers(&home);
     let other = servers_root(&home).join("p/other");
     std::fs::create_dir_all(&other).unwrap();
-    let project = db::list_projects(&db.lock().unwrap(), true).unwrap()[0].id.clone();
+    let project = db::list_projects(&db.lock().unwrap(), true).unwrap()[0]
+        .id
+        .clone();
     add(&db.lock().unwrap(), &project, "other", 3, false, &other);
     let e = stop_ended_servers(&db, || Ok(home.clone()), |item| item == 1).unwrap_err();
     assert!(e.contains("is not a server's folder"), "{e}");
@@ -94,14 +119,34 @@ fn ending_a_server_whose_shell_has_exited_still_ends_what_it_left_running() {
     let p = db::create_project(&conn, "p").unwrap();
     let plain = home.join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    let server = start(&conn, &home, &p.id, 1, &launch("daemon", "http://localhost:3", "sleep 30 > /dev/null 2>&1 & echo $! > ../child"), &plain).unwrap().server;
+    let server = start(
+        &conn,
+        &home,
+        &p.id,
+        1,
+        &launch(
+            "daemon",
+            "http://localhost:3",
+            "sleep 30 > /dev/null 2>&1 & echo $! > ../child",
+        ),
+        &plain,
+    )
+    .unwrap()
+    .server;
     let child_file = servers_root(&home).join(&p.id).join("daemon/child");
     let until = Instant::now() + Duration::from_secs(5);
-    while (is_running(server.pid) || !std::fs::read_to_string(&child_file).is_ok_and(|s| s.ends_with('\n'))) && Instant::now() < until {
+    while (is_running(server.pid)
+        || !std::fs::read_to_string(&child_file).is_ok_and(|s| s.ends_with('\n')))
+        && Instant::now() < until
+    {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(!is_running(server.pid), "the shell should have exited");
-    let child: libc::pid_t = std::fs::read_to_string(&child_file).unwrap().trim().parse().unwrap();
+    let child: libc::pid_t = std::fs::read_to_string(&child_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     let group = server.pid as libc::pid_t;
     assert_eq!(unsafe { libc::getpgid(child) }, group);
 

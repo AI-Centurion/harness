@@ -21,7 +21,10 @@ const MAX_LOGIN: usize = 39;
 pub(super) fn item(line: &str) -> Option<Item> {
     let (line, contributor) = credited(line);
     let text = unlink(line);
-    let number = |n: &str| n.strip_suffix(')').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let number = |n: &str| {
+        n.strip_suffix(')')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
     let text = match text.rsplit_once(" (#") {
         Some((title, n)) if number(n) => title,
         _ => text.as_str(),
@@ -38,12 +41,20 @@ pub(super) fn item(line: &str) -> Option<Item> {
 /// `line` without release.yml's credit, and the login it names when that is a GitHub login. The app makes the
 /// profile link from the login itself, never from the release's text.
 fn credited(line: &str) -> (&str, Option<String>) {
-    let Some((rest, thanks)) = line.rsplit_once(THANKS) else { return (line, None) };
+    let Some((rest, thanks)) = line.rsplit_once(THANKS) else {
+        return (line, None);
+    };
     let login = thanks.split(' ').next().unwrap_or_default();
     let valid = (1..=MAX_LOGIN).contains(&login.len())
-        && login.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && login
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         && !login.starts_with('-');
-    if valid { (rest, Some(login.to_string())) } else { (line, None) }
+    if valid {
+        (rest, Some(login.to_string()))
+    } else {
+        (line, None)
+    }
 }
 
 #[cfg(test)]

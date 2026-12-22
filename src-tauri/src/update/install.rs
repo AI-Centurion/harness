@@ -16,7 +16,11 @@ pub fn install(app: &AppHandle) -> Result<(), String> {
             };
         };
         let shown = (version.clone(), notes.clone());
-        *state = State::Updating { version: version.clone(), downloaded: 0, size: None };
+        *state = State::Updating {
+            version: version.clone(),
+            downloaded: 0,
+            size: None,
+        };
         shown
     };
     match update(app, &version) {
@@ -61,15 +65,28 @@ impl From<String> for Stop {
 /// not try that version again; a download not uploaded yet is shown as waiting, and tried again.
 pub(super) fn stopped(version: String, notes: Vec<Notes>, stop: Stop) -> State {
     match stop {
-        Stop::Later(reason) => State::Available { version, notes, failed: None, waiting: Some(reason) },
-        Stop::Failed(reason) => State::Available { version, notes, failed: Some(reason), waiting: None },
+        Stop::Later(reason) => State::Available {
+            version,
+            notes,
+            failed: None,
+            waiting: Some(reason),
+        },
+        Stop::Failed(reason) => State::Available {
+            version,
+            notes,
+            failed: Some(reason),
+            waiting: None,
+        },
     }
 }
 
 /// Quits and opens Harness again, through the same exit as an update, so the tmux sessions keep running. Not while an
 /// update is under way: that one restarts by itself.
 pub fn restart(app: &AppHandle) -> Result<(), String> {
-    if matches!(*lock(app), State::Updating { .. } | State::Restarting { .. }) {
+    if matches!(
+        *lock(app),
+        State::Updating { .. } | State::Restarting { .. }
+    ) {
         return Err("Harness is updating and restarts by itself when it is done.".into());
     }
     app.request_restart();

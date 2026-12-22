@@ -23,7 +23,12 @@ pub(super) struct Input {
 pub(super) fn allowed(input: Input, access: Access) -> Input {
     match access {
         Access::Full => input,
-        _ => Input { data: None, rows: None, cols: None, ..input },
+        _ => Input {
+            data: None,
+            rows: None,
+            cols: None,
+            ..input
+        },
     }
 }
 
@@ -37,14 +42,26 @@ pub(super) fn may_watch_terminals(access: Access) -> Result<(), &'static str> {
 }
 
 /// Opens a terminal on `stream`. Gives the sender for what the browser sends on it next.
-pub(super) fn terminal(app: AppHandle, who: Who, stream: u32, msg: Msg, replies: mpsc::UnboundedSender<Reply>) -> Option<mpsc::UnboundedSender<Msg>> {
+pub(super) fn terminal(
+    app: AppHandle,
+    who: Who,
+    stream: u32,
+    msg: Msg,
+    replies: mpsc::UnboundedSender<Reply>,
+) -> Option<mpsc::UnboundedSender<Msg>> {
     let send = move |msg: Msg, end: bool| replies.send(Reply { stream, msg, end }).is_ok();
     if let Err(e) = may_watch_terminals(who.access) {
         send(Msg::new(serde_json::json!({ "error": e }), []), true);
         return None;
     }
     let Ok(open) = serde_json::from_value::<Open>(msg.header) else {
-        send(Msg::new(serde_json::json!({ "error": "The terminal was not named." }), []), true);
+        send(
+            Msg::new(
+                serde_json::json!({ "error": "The terminal was not named." }),
+                [],
+            ),
+            true,
+        );
         return None;
     };
     let (input, inputs) = mpsc::unbounded_channel();
@@ -58,12 +75,20 @@ pub(super) fn terminal(app: AppHandle, who: Who, stream: u32, msg: Msg, replies:
 /// browser sends `{"op":"close"}`. With Read access typed text and new sizes are dropped: the terminal is shown, not
 /// used.
 // shortcut: write and resize errors after opening are dropped, where the window shows them; send them back if missed.
-pub(super) async fn run_terminal(app: AppHandle, access: Access, open: Open, mut inputs: mpsc::UnboundedReceiver<Msg>, send: impl Fn(Msg, bool) -> bool) {
+pub(super) async fn run_terminal(
+    app: AppHandle,
+    access: Access,
+    open: Open,
+    mut inputs: mpsc::UnboundedReceiver<Msg>,
+    send: impl Fn(Msg, bool) -> bool,
+) {
     // An id of its own, so a browser can never reach a terminal the window opened.
     let id = format!("remote-{}", uuid::Uuid::new_v4());
     let terms = app.state::<Terminals>();
     let (tx, mut output) = mpsc::unbounded_channel::<Vec<u8>>();
-    if let Err(e) = terms.open(&id, &open.session, open.rows, open.cols, move |bytes| drop(tx.send(bytes))) {
+    if let Err(e) = terms.open(&id, &open.session, open.rows, open.cols, move |bytes| {
+        drop(tx.send(bytes))
+    }) {
         send(Msg::new(serde_json::json!({ "error": e }), []), true);
         return;
     }

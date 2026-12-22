@@ -20,7 +20,10 @@ impl StepRecords {
         let id = uuid::Uuid::new_v4().to_string();
         let start = StartedCommand {
             command: command.to_string(),
-            folder: std::env::current_dir().unwrap_or_else(|_| Path::new("").into()).to_string_lossy().into_owned(),
+            folder: std::env::current_dir()
+                .unwrap_or_else(|_| Path::new("").into())
+                .to_string_lossy()
+                .into_owned(),
             session: std::env::var("CLAUDE_CODE_SESSION_ID").ok(),
             started_ms: now_ms(),
             root: RootProcess::Id(process as i32),
@@ -31,6 +34,14 @@ impl StepRecords {
     }
 
     pub(super) fn end(&self, id: &str, outcome: &Outcome) {
-        write_end(&self.files, id, &EndedCommand { ended_ms: now_ms(), seconds: Some(outcome.seconds), passed: Some(outcome.passed) });
+        write_end(
+            &self.files,
+            id,
+            &EndedCommand {
+                ended_ms: now_ms(),
+                seconds: Some(outcome.seconds),
+                passed: Some(outcome.passed),
+            },
+        );
     }
 }

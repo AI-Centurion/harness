@@ -6,11 +6,13 @@ use super::*;
 pub const MODELS: &[&str] = &["fable", "opus", "sonnet", "haiku"];
 
 /// Added after the rules (and any project instructions) when a project's toggle is on Production.
-pub const PRODUCTION_RULES: &str = crate::prompts::text(include_str!("../../../prompts/production.md"));
+pub const PRODUCTION_RULES: &str =
+    crate::prompts::text(include_str!("../../../prompts/production.md"));
 
 /// The rules a fresh install gives every queue worker and conversation, until the user saves their own. queue.rs adds
 /// its own rules for each (branch, pull request, report), so these hold only what the user may want to change.
-pub const DEFAULT_RULES: &str = crate::prompts::text(include_str!("../../../prompts/default-rules.md"));
+pub const DEFAULT_RULES: &str =
+    crate::prompts::text(include_str!("../../../prompts/default-rules.md"));
 
 /// How to get a secret from the user (see secrets.rs). Added to every queue worker's and conversation's rules, also
 /// when the user saved rules of their own.
@@ -63,6 +65,9 @@ pub const IDLE_COMPACT_MIN_TOKENS: &str = "100000";
 /// know lives in the prompts and rules Harness manages rather than in notes Claude Code writes for itself.
 pub const AGENT_ENV: [(&str, &str); 3] = [
     ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", AUTO_COMPACT_WINDOW),
-    ("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", IDLE_COMPACT_MIN_TOKENS),
+    (
+        "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS",
+        IDLE_COMPACT_MIN_TOKENS,
+    ),
     ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
 ];

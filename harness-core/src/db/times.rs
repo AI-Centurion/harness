@@ -42,7 +42,9 @@ pub(super) fn add_span(t: &mut Times, state: Option<&str>, span: f64) {
     match state {
         Some("queued") => t.queued += span,
         Some("working") => t.working += span,
-        Some("proposed" | "hold" | "failed" | "work_failed" | "stopped" | "review") => t.waiting += span,
+        Some("proposed" | "hold" | "failed" | "work_failed" | "stopped" | "review") => {
+            t.waiting += span
+        }
         _ => {}
     }
 }
@@ -50,7 +52,10 @@ pub(super) fn add_span(t: &mut Times, state: Option<&str>, span: f64) {
 /// Works out an item's `Times` from its events in time order; spans still open end at `now`.
 pub fn times(events: &[Event], now: f64) -> Times {
     let mut t = Times::default();
-    let end = events.iter().find(|e| e.kind == "archived").map_or(now, |e| e.at);
+    let end = events
+        .iter()
+        .find(|e| e.kind == "archived")
+        .map_or(now, |e| e.at);
     t.total = end - events.first().map_or(end, |e| e.at);
     let (mut state, mut since) = (None::<&str>, 0.0);
     let (mut asked, mut conflict, mut failed_at) = (None, None, None::<f64>);
@@ -66,17 +71,27 @@ pub fn times(events: &[Event], now: f64) -> Times {
             "conflict" => conflict = conflict.or(Some(e.at)),
             "conflict_cleared" => t.conflict += conflict.take().map_or(0.0, |c| e.at - c),
             "checks_run" => {
-                let (Some(a), Some(b)) = (e.started, e.finished) else { continue };
+                let (Some(a), Some(b)) = (e.started, e.finished) else {
+                    continue;
+                };
                 t.checks += b - a;
                 t.checks_runs += 1;
                 t.fixing += failed_at.take().map_or(0.0, |f| (a - f).max(0.0));
-                let passed = e.detail.as_deref().and_then(|d| serde_json::from_str::<serde_json::Value>(d).ok()).is_some_and(|d| d["passed"] == true);
+                let passed = e
+                    .detail
+                    .as_deref()
+                    .and_then(|d| serde_json::from_str::<serde_json::Value>(d).ok())
+                    .is_some_and(|d| d["passed"] == true);
                 if !passed {
                     t.checks_failed += 1;
                     failed_at = Some(b);
                 }
             }
-            "action" => *t.touches.entry(e.detail.clone().unwrap_or_default()).or_default() += 1,
+            "action" => {
+                *t.touches
+                    .entry(e.detail.clone().unwrap_or_default())
+                    .or_default() += 1
+            }
             // A state entered, or the item archived: the state it leaves gets its span.
             kind if e.at <= end => {
                 add_span(&mut t, state, e.at - since);

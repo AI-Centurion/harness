@@ -10,13 +10,18 @@ pub(super) const THEMES: &[&str] = &["dark", "light", "solarized", "ember", "con
 
 /// The saved theme; the default when never saved or saved as a theme this version does not have.
 pub(super) fn read_theme(c: &Connection) -> Result<String, String> {
-    Ok(db::get_setting(c, THEME)?.filter(|t| THEMES.contains(&t.as_str())).unwrap_or_else(|| THEMES[0].into()))
+    Ok(db::get_setting(c, THEME)?
+        .filter(|t| THEMES.contains(&t.as_str()))
+        .unwrap_or_else(|| THEMES[0].into()))
 }
 
 /// Saves `theme`, refusing one the styles do not define.
 pub(super) fn save_theme(c: &Connection, theme: &str) -> Result<(), String> {
     if !THEMES.contains(&theme) {
-        return Err(format!("Unknown theme \"{theme}\"; it must be one of {}.", THEMES.join(", ")));
+        return Err(format!(
+            "Unknown theme \"{theme}\"; it must be one of {}.",
+            THEMES.join(", ")
+        ));
     }
     db::set_setting(c, THEME, theme)
 }

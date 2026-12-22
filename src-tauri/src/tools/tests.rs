@@ -3,25 +3,55 @@ use super::*;
 #[test]
 fn task_number_takes_a_positive_integer_only() {
     assert_eq!(task_number(&json!({ "task": 12 })), Ok(12));
-    for bad in [json!({}), json!({ "task": "12" }), json!({ "task": 0 }), json!({ "task": -3 }), json!({ "task": 1.5 })] {
+    for bad in [
+        json!({}),
+        json!({ "task": "12" }),
+        json!({ "task": 0 }),
+        json!({ "task": -3 }),
+        json!({ "task": 1.5 }),
+    ] {
         assert!(task_number(&bad).is_err(), "{bad}");
     }
 }
 
 #[test]
 fn status_takes_a_known_state_and_the_states_it_comes_from() {
-    assert_eq!(status(&json!({ "status": "hold" })), Ok(("hold", &["queued"][..])));
-    assert_eq!(status(&json!({ "status": "queued" })), Ok(("queued", &["hold", "checks"][..])));
-    assert_eq!(status(&json!({ "status": "done" })), Ok(("done", &["checks"][..])));
-    assert_eq!(status(&json!({ "status": "failed" })), Ok(("failed", &["checks"][..])));
-    for bad in [json!({}), json!({ "status": "working" }), json!({ "status": "Hold" }), json!({ "status": true })] {
-        assert_eq!(status(&bad), Err("status must be one of hold, queued, done, failed.".into()), "{bad}");
+    assert_eq!(
+        status(&json!({ "status": "hold" })),
+        Ok(("hold", &["queued"][..]))
+    );
+    assert_eq!(
+        status(&json!({ "status": "queued" })),
+        Ok(("queued", &["hold", "checks"][..]))
+    );
+    assert_eq!(
+        status(&json!({ "status": "done" })),
+        Ok(("done", &["checks"][..]))
+    );
+    assert_eq!(
+        status(&json!({ "status": "failed" })),
+        Ok(("failed", &["checks"][..]))
+    );
+    for bad in [
+        json!({}),
+        json!({ "status": "working" }),
+        json!({ "status": "Hold" }),
+        json!({ "status": true }),
+    ] {
+        assert_eq!(
+            status(&bad),
+            Err("status must be one of hold, queued, done, failed.".into()),
+            "{bad}"
+        );
     }
 }
 
 #[test]
 fn an_unknown_tool_is_named_in_the_error() {
-    assert_eq!(no_such_tool("delete_everything"), "There is no tool named delete_everything.");
+    assert_eq!(
+        no_such_tool("delete_everything"),
+        "There is no tool named delete_everything."
+    );
 }
 
 #[test]
@@ -43,19 +73,43 @@ fn refuse_edit_lets_through_only_a_task_no_worker_has_taken() {
 #[test]
 fn edited_reply_says_whether_the_task_is_triaged_again_and_where_it_goes() {
     assert_eq!(edited_reply(12, "proposed"), "Task 12 has its new text.");
-    assert_eq!(edited_reply(12, "hold"), "Task 12 has its new text and is being triaged again; it goes back on hold after.");
-    assert_eq!(edited_reply(12, "queued"), "Task 12 has its new text and is being triaged again.");
-    assert_eq!(edited_reply(12, "clarify"), "Task 12 has its new text and is being triaged again.");
+    assert_eq!(
+        edited_reply(12, "hold"),
+        "Task 12 has its new text and is being triaged again; it goes back on hold after."
+    );
+    assert_eq!(
+        edited_reply(12, "queued"),
+        "Task 12 has its new text and is being triaged again."
+    );
+    assert_eq!(
+        edited_reply(12, "clarify"),
+        "Task 12 has its new text and is being triaged again."
+    );
 }
 
 #[test]
 fn status_command_holds_unholds_moves_out_of_checks_or_does_nothing() {
     let (queued, held, checks) = (&["queued"][..], &["hold", "checks"][..], &["checks"][..]);
-    assert_eq!(status_command(3, "queued", "hold", queued), Ok(Some("hold_queue_item")));
-    assert_eq!(status_command(3, "hold", "queued", held), Ok(Some("unhold_queue_item")));
-    assert_eq!(status_command(3, "checks", "queued", held), Ok(Some("leave_checks")));
-    assert_eq!(status_command(3, "checks", "done", checks), Ok(Some("leave_checks")));
-    assert_eq!(status_command(3, "checks", "failed", checks), Ok(Some("leave_checks")));
+    assert_eq!(
+        status_command(3, "queued", "hold", queued),
+        Ok(Some("hold_queue_item"))
+    );
+    assert_eq!(
+        status_command(3, "hold", "queued", held),
+        Ok(Some("unhold_queue_item"))
+    );
+    assert_eq!(
+        status_command(3, "checks", "queued", held),
+        Ok(Some("leave_checks"))
+    );
+    assert_eq!(
+        status_command(3, "checks", "done", checks),
+        Ok(Some("leave_checks"))
+    );
+    assert_eq!(
+        status_command(3, "checks", "failed", checks),
+        Ok(Some("leave_checks"))
+    );
     assert_eq!(status_command(3, "hold", "hold", queued), Ok(None));
     assert_eq!(status_command(3, "queued", "queued", held), Ok(None));
     assert_eq!(
@@ -69,7 +123,9 @@ fn status_command_holds_unholds_moves_out_of_checks_or_does_nothing() {
     for to in ["done", "failed"] {
         assert_eq!(
             status_command(3, "working", to, checks),
-            Err(format!("Task 3 is working: only a checks task can be set to {to}.")),
+            Err(format!(
+                "Task 3 is working: only a checks task can be set to {to}."
+            )),
         );
     }
 }
@@ -90,8 +146,14 @@ fn replies_say_what_was_done() {
     assert_eq!(paused_reply(false), "Resumed the queue.");
     assert_eq!(production_reply(true), "Set to production quality.");
     assert_eq!(production_reply(false), "Set to prototype.");
-    assert_eq!(send_text_command("add_task"), ("add_queue_item", "Added to the queue."));
-    assert_eq!(send_text_command("start_conversation"), ("start_conversation", "Started the conversation."));
+    assert_eq!(
+        send_text_command("add_task"),
+        ("add_queue_item", "Added to the queue.")
+    );
+    assert_eq!(
+        send_text_command("start_conversation"),
+        ("start_conversation", "Started the conversation.")
+    );
 }
 
 #[test]
@@ -113,11 +175,21 @@ fn the_chat_route_serves_only_the_chat_tools() {
         (name, names),
         (
             "harness_chat",
-            vec!["list_chat_projects", "search_tickets", "read_transcript", "list_pull_requests", "read_pull_request", "summarise_pane", "search_pane", "set_view"]
+            vec![
+                "list_chat_projects",
+                "search_tickets",
+                "read_transcript",
+                "list_pull_requests",
+                "read_pull_request",
+                "summarise_pane",
+                "search_pane",
+                "set_view"
+            ]
         )
     );
     assert_eq!(served(Scope::Owner).0, "harness");
-    assert!(chat_allowed().starts_with("mcp__harness_chat__list_chat_projects,mcp__harness_chat__search_tickets,"));
+    assert!(chat_allowed()
+        .starts_with("mcp__harness_chat__list_chat_projects,mcp__harness_chat__search_tickets,"));
     assert!(!chat_allowed().contains("add_task"));
 }
 
@@ -134,23 +206,44 @@ fn a_chat_token_stands_for_its_own_chat_only() {
 #[test]
 fn a_config_names_its_route_and_token() {
     let c: Value = serde_json::from_str(&config(5, "harness_chat", "chat", "t")).unwrap();
-    assert_eq!(c["mcpServers"]["harness_chat"]["url"], "http://127.0.0.1:5/chat");
-    assert_eq!(c["mcpServers"]["harness_chat"]["headers"]["Authorization"], "Bearer t");
+    assert_eq!(
+        c["mcpServers"]["harness_chat"]["url"],
+        "http://127.0.0.1:5/chat"
+    );
+    assert_eq!(
+        c["mcpServers"]["harness_chat"]["headers"]["Authorization"],
+        "Bearer t"
+    );
 }
 
 #[test]
 fn a_label_is_ready_when_made_or_already_there_and_any_other_failure_stops_the_filing() {
     assert_eq!(label_ready("triage", Ok(String::new())), Ok(()));
     assert_eq!(label_ready("triage", Err("label with name \"triage\" already exists; use `--force` to update its color and description".into())), Ok(()));
-    assert_eq!(label_ready("bug", Err("HTTP 403: Resource not accessible".into())), Err("Could not make the bug label: HTTP 403: Resource not accessible".into()));
+    assert_eq!(
+        label_ready("bug", Err("HTTP 403: Resource not accessible".into())),
+        Err("Could not make the bug label: HTTP 403: Resource not accessible".into())
+    );
 }
 
 #[test]
 fn an_issue_kind_sets_the_bug_or_feature_request_label_and_nothing_else_passes() {
     assert_eq!(kind_label(&json!({ "kind": "bug" })), Ok("bug"));
-    assert_eq!(kind_label(&json!({ "kind": "feature" })), Ok("feature-request"));
-    for bad in [json!({}), json!({ "kind": "Bug" }), json!({ "kind": "feature-request" }), json!({ "kind": 1 })] {
-        assert_eq!(kind_label(&bad), Err("kind must be bug or feature.".into()), "{bad}");
+    assert_eq!(
+        kind_label(&json!({ "kind": "feature" })),
+        Ok("feature-request")
+    );
+    for bad in [
+        json!({}),
+        json!({ "kind": "Bug" }),
+        json!({ "kind": "feature-request" }),
+        json!({ "kind": 1 }),
+    ] {
+        assert_eq!(
+            kind_label(&bad),
+            Err("kind must be bug or feature.".into()),
+            "{bad}"
+        );
     }
 }
 
@@ -158,8 +251,19 @@ fn an_issue_kind_sets_the_bug_or_feature_request_label_and_nothing_else_passes()
 fn the_file_issue_schema_lists_the_kinds_it_takes_and_images_as_an_optional_list_of_paths() {
     let t = TOOLS.iter().find(|t| t.name == "file_issue").unwrap();
     let s = schema(t);
-    assert_eq!(s["inputSchema"]["properties"]["kind"]["enum"], json!(["feature", "bug"]));
-    assert_eq!(s["inputSchema"]["required"], json!(["kind", "title", "body"]));
-    assert!(s["inputSchema"]["properties"]["title"].get("enum").is_none());
-    assert_eq!(s["inputSchema"]["properties"]["images"]["items"], json!({ "type": "string" }));
+    assert_eq!(
+        s["inputSchema"]["properties"]["kind"]["enum"],
+        json!(["feature", "bug"])
+    );
+    assert_eq!(
+        s["inputSchema"]["required"],
+        json!(["kind", "title", "body"])
+    );
+    assert!(s["inputSchema"]["properties"]["title"]
+        .get("enum")
+        .is_none());
+    assert_eq!(
+        s["inputSchema"]["properties"]["images"]["items"],
+        json!({ "type": "string" })
+    );
 }
