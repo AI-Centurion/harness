@@ -3,8 +3,10 @@ import { flushSync } from "react-dom";
 
 // Panel groups whose contents are hidden, as `<project id>/<group name>`, shared by every session panel of
 // the project. `<project id>/` marks a project whose groups were set up (see seedCollapsed), and "/" that
-// the plain names an older version kept for every project were copied to each project.
+// the plain names an older version kept for every project were copied to each project. AGENT_WORK_LINE_ENTRY
+// hides the projects below the agent work line.
 // Kept only in the database's settings table, so the Mac's window and the phone show the same groups shut.
+export const AGENT_WORK_LINE_ENTRY = "/Agent work line";
 export let collapsed: string[] = [];
 const collapsedListeners = new Set<() => void>();
 // The last failed load or save, shown above the project list until the next save works.
