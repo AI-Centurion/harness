@@ -14,8 +14,8 @@ pub struct Outcome {
     pub output: String,
 }
 
-/// Runs every step at once, one thread each, and gives their outcomes in the order they finished.
-pub fn run_parallel(steps: &[Step], path: &str) -> Vec<Outcome> {
+/// Runs every step at once, one thread each, and hands each outcome to `finished` as soon as its step ends.
+pub fn run_parallel(steps: &[Step], path: &str, mut finished: impl FnMut(&Outcome)) {
     let (sender, receiver) = mpsc::channel();
     std::thread::scope(|scope| {
         for step in steps {
@@ -23,8 +23,8 @@ pub fn run_parallel(steps: &[Step], path: &str) -> Vec<Outcome> {
             scope.spawn(move || sender.send(run_step(&step.command, path)));
         }
         drop(sender);
-        receiver.iter().collect()
-    })
+        receiver.iter().for_each(|outcome| finished(&outcome));
+    });
 }
 
 /// Runs `command` with `sh -c` in the current folder with `path` as its PATH, its stdout and stderr together.

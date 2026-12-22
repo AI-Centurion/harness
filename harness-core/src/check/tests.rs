@@ -3,6 +3,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::*;
 
+mod affected;
+mod turn;
+
 const CHECK_YML: &str = include_str!("../../../.github/workflows/check.yml");
 
 fn strings(a: &[&str]) -> Vec<String> {
@@ -126,8 +129,9 @@ fn output_without_an_error_line_gives_its_last_lines() {
 fn steps_run_at_once_and_each_gives_its_output_and_result() {
     let steps = [Step::new("a", "sleep 1; echo one"), Step::new("b", "sleep 1; echo two >&2; exit 3")];
     let start = Instant::now();
-    let mut outcomes = run_parallel(&steps, &std::env::var("PATH").unwrap());
+    let mut outcomes = Vec::new();
+    run_parallel(&steps, &std::env::var("PATH").unwrap(), |o| outcomes.push((o.command.clone(), o.passed, o.output.clone())));
     assert!(start.elapsed() < Duration::from_millis(1900), "{:?}", start.elapsed());
-    outcomes.sort_by(|a, b| a.command.cmp(&b.command));
-    assert_eq!(outcomes.iter().map(|o| (o.passed, o.output.as_str())).collect::<Vec<_>>(), [(true, "one\n"), (false, "two\n")]);
+    outcomes.sort();
+    assert_eq!(outcomes.iter().map(|(_, passed, output)| (*passed, output.as_str())).collect::<Vec<_>>(), [(true, "one\n"), (false, "two\n")]);
 }

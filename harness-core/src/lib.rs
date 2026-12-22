@@ -140,8 +140,8 @@ pub const HARNESS_COMMANDS: &[HarnessCommand] = &[
     },
     HarnessCommand {
         name: "check",
-        usage: "check [--rust | --ui]",
-        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only.",
+        usage: "check [--rust | --ui] [--all]",
+        about: "Run this working tree's checks from .github/workflows/check.yml at once, plus cargo clippy, after npm ci when node_modules is out of date. Prints one line per step and the error lines of each failed one; --rust or --ui runs one side only. Where `npm test` is `vitest run`, only the tests that import a file changed since the default branch run; --all runs every test. One check runs at a time on this Mac: another waits up to 5 minutes for its turn, then runs anyway.",
         run: check::run_cli,
     },
     HarnessCommand {
