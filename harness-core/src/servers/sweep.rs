@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use super::leftover_processes::end_leftover_processes;
 use super::{joined, remove_folder, servers_root};
+use crate::command_runs::SystemProcesses;
 use crate::db;
 
 /// How long a folder without a row is left alone: a server being started has its folder for as long as its working
@@ -23,7 +24,7 @@ pub fn sweep_folders(home: &Path, servers: &[db::Server]) -> Result<(), String> 
 pub(super) fn sweep(home: &Path, servers: &[db::Server], grace: Duration) -> Result<(), String> {
     let owned = |folder: &Path| servers.iter().any(|s| Path::new(&s.folder) == folder);
     let abandoned = |folder: &Path| !owned(folder) && (!folder.exists() || unchanged_for(folder, grace));
-    end_leftover_processes(&servers_root(home), abandoned);
+    end_leftover_processes(&SystemProcesses, &servers_root(home), abandoned);
     let mut errors = Vec::new();
     for project in subfolders(&servers_root(home)) {
         for folder in subfolders(&project).into_iter().filter(|f| abandoned(f)) {
