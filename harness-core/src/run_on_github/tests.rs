@@ -32,19 +32,19 @@ fn pushed_repository(name: &str) -> PathBuf {
 /// Runs the command from `folder` as item 1, with a database file kept beside the folder and GitHub answering `start`.
 fn run_as_item(folder: &Path, commands: &[&str], start: StartRun) -> Result<String, String> {
     let commands: Vec<String> = commands.iter().map(|c| c.to_string()).collect();
-    run_from(folder, &commands, &|| Ok((database(folder), 1)), start)
+    run_from(folder, &commands, None, &|| Ok((database(folder), 1)), start)
 }
 
 fn database(folder: &Path) -> Connection {
     db::open(folder.with_file_name("harness.db").to_str().unwrap()).unwrap()
 }
 
-fn starts(_: &Path, workflow: &str, branch: &str, command: &str) -> Result<StartedGithubRun, StartFailure> {
+fn starts(_: &Path, workflow: &str, branch: &str, WorkflowInputs { command, .. }: WorkflowInputs) -> Result<StartedGithubRun, StartFailure> {
     assert_eq!((workflow, branch), ("tests.yml", "fix"));
     Ok(StartedGithubRun { run_id: command.len() as i64, command: command.into(), url: format!("https://run/{}", command.len()) })
 }
 
-fn never_starts(_: &Path, _: &str, _: &str, _: &str) -> Result<StartedGithubRun, StartFailure> {
+fn never_starts(_: &Path, _: &str, _: &str, _: WorkflowInputs) -> Result<StartedGithubRun, StartFailure> {
     panic!("nothing should start")
 }
 
@@ -90,20 +90,37 @@ fn a_command_github_fails_to_start_is_an_error_and_one_it_cannot_run_goes_to_thi
 #[test]
 fn a_caller_that_is_no_agent_starts_nothing() {
     let folder = pushed_repository("no-agent");
-    let refusal = run_from(&folder, &["cargo test".into()], &|| Err("nobody would get the results".into()), &never_starts).unwrap_err();
+    let refusal = run_from(&folder, &["cargo test".into()], None, &|| Err("nobody would get the results".into()), &never_starts).unwrap_err();
     assert!(refusal.contains("cargo test: nobody would get the results"), "{refusal}");
     std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn commands_no_workflow_accepts_need_no_agent_and_no_repository() {
-    let answer = run_from(&std::env::temp_dir(), &["cargo test".into(), "npm test".into()], &|| panic!("not asked"), &never_starts);
+    let answer = run_from(&std::env::temp_dir(), &["cargo test".into(), "npm test".into()], None, &|| panic!("not asked"), &never_starts);
     assert_eq!(answer.as_deref(), Ok("No GitHub workflow accepts these commands. Run them on this Mac:\n  cargo test\n  npm test"));
 }
 
 #[test]
 fn no_command_gives_the_usage() {
     assert_eq!(run_on_github(&[]), Err(crate::usage("run-on-github")));
+}
+
+#[test]
+fn the_pull_request_comes_before_the_commands_and_reaches_the_workflow() {
+    let args = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    let given = args(&["--pull-request", "12", "cargo test"]);
+    let (pull_request, commands) = take_pull_request(&given).unwrap();
+    let folder = pushed_repository("pull-request");
+    let start = |_: &Path, _: &str, _: &str, inputs: WorkflowInputs| {
+        assert_eq!(inputs, WorkflowInputs { command: "cargo test", pull_request: Some(12) });
+        Ok(StartedGithubRun { run_id: 1, command: inputs.command.into(), url: "https://run/1".into() })
+    };
+    assert!(run_from(&folder, commands, pull_request, &|| Ok((database(&folder), 1)), &start).is_ok());
+    std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
+    for wrong in [args(&["--pull-request"]), args(&["--pull-request", "cargo test"])] {
+        assert_eq!(run_on_github(&wrong), Err(crate::usage("run-on-github")));
+    }
 }
 
 #[test]

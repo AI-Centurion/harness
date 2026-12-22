@@ -30,7 +30,7 @@ pub struct GithubRunResult {
     pub finished_at: Option<String>,
     /// The error lines of a run that did not succeed.
     pub errors: Option<String>,
-    /// What a run that succeeded left for its agent, such as a coverage table.
+    /// What a run that succeeded left for its agent, such as a coverage table, or that a skipped one is to run here.
     pub message: Option<String>,
 }
 

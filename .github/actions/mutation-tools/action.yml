@@ -1,0 +1,31 @@
+name: Mutation tools
+description: Installs mutator (github.com/unclebob/mutator) and crapper (github.com/unclebob/crapper) as commands. Runs after checkout.
+
+runs:
+  using: composite
+  steps:
+    - name: Install mutator and crapper
+      shell: bash
+      env:
+        # Both run on the runner, so each is pinned to a commit, never a branch. mutator reads function names from
+        # crapper, which it expects cloned next to it.
+        MUTATOR_SHA: 264dc965fa79b60942018143e7e323b517635a69
+        CRAPPER_SHA: fdd0c01387e4211c74b23c2cdd11c06d90883838
+      run: |
+        tools="$RUNNER_TEMP/mutation-tools"
+        mkdir -p "$HOME/.local/bin"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        for tool in crapper:"$CRAPPER_SHA" mutator:"$MUTATOR_SHA"; do
+          name="${tool%%:*}" sha="${tool#*:}"
+          git init -q "$tools/$name"
+          git -C "$tools/$name" fetch -q --depth 1 "https://github.com/unclebob/$name" "$sha"
+          git -C "$tools/$name" checkout -q FETCH_HEAD
+          # The first run of either would install the newest tree-sitter packages, and a newer language pack dropped the
+          # download() crapper calls. These are the versions mutator runs with on the machine.
+          python3 -m venv "$tools/$name/.venv"
+          "$tools/$name/.venv/bin/pip" install -q tree-sitter==0.27.0 tree-sitter-language-pack==1.25.2 -e "$tools/$name"
+          printf '#!/bin/sh\nexec "%s/%s/%s" "$@"\n' "$tools" "$name" "$name" > "$HOME/.local/bin/$name"
+          chmod +x "$HOME/.local/bin/$name"
+        done
+        "$HOME/.local/bin/crapper" --help > /dev/null
+        "$HOME/.local/bin/mutator" --help > /dev/null

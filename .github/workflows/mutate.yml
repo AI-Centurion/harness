@@ -40,12 +40,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  # mutator runs on the runner, so it is pinned to a commit, never a branch. It reads function names from crapper,
-  # which it expects cloned next to it.
-  MUTATOR_SHA: 264dc965fa79b60942018143e7e323b517635a69
-  CRAPPER_SHA: fdd0c01387e4211c74b23c2cdd11c06d90883838
-
 jobs:
   mutate:
     name: Mutate ${{ inputs.files }}
@@ -71,24 +65,7 @@ jobs:
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-llvm-cov
-      - name: Install mutator
-        run: |
-          tools="$RUNNER_TEMP/mutation-tools"
-          for tool in mutator:"$MUTATOR_SHA" crapper:"$CRAPPER_SHA"; do
-            name="${tool%%:*}" sha="${tool#*:}"
-            git init -q "$tools/$name"
-            git -C "$tools/$name" fetch -q --depth 1 "https://github.com/unclebob/$name" "$sha"
-            git -C "$tools/$name" checkout -q FETCH_HEAD
-          done
-          mkdir -p "$HOME/.local/bin"
-          printf '#!/bin/sh\nexec "%s/mutator/mutator" "$@"\n' "$tools" > "$HOME/.local/bin/mutator"
-          chmod +x "$HOME/.local/bin/mutator"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          # mutator's own first run would install the newest tree-sitter packages, and a newer language pack dropped
-          # the download() crapper calls. These are the versions mutator runs with on the machine.
-          python3 -m venv "$tools/mutator/.venv"
-          "$tools/mutator/.venv/bin/pip" install -q tree-sitter==0.27.0 tree-sitter-language-pack==1.25.2 -e "$tools/mutator"
-          "$HOME/.local/bin/mutator" --help > /dev/null
+      - uses: ./.github/actions/mutation-tools
       # mutator's record of killed mutants, from earlier runs on this branch. With it, a run without mutate-all tests
       # only the survivors and the functions whose text changed. A cache entry cannot be overwritten, so each run saves
       # a new one and the next run restores the newest.

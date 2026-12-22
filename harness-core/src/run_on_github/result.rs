@@ -13,6 +13,9 @@ use crate::{cli, git, prompts};
 /// The conclusion saved for a run whose end Harness never learned.
 const UNKNOWN: &str = "unknown";
 
+/// What the agent is told of a run whose jobs a condition in the workflow skipped, as in a fork.
+const SKIPPED: &str = "Its workflow does not run in this repository, so nothing ran. Run this command on this Mac.";
+
 const RESULTS: &str = prompts::text(include_str!("../../../prompts/messages/github-results.md"));
 
 /// How `run` ended, read from GitHub in `folder`; None while it goes on or GitHub does not answer. A run that was
@@ -32,13 +35,20 @@ fn read_result_with(run: &GithubRun, gh: &dyn Fn(&[&str]) -> Result<String, Stri
         return (deleted || run.overdue).then(|| GithubRunResult { conclusion: UNKNOWN.into(), finished_at: None, errors: None, message: None });
     };
     let conclusion = finished["conclusion"].as_str().unwrap_or(UNKNOWN).to_string();
-    let passed = conclusion == "success";
-    let errors = (!passed).then(|| match gh(&[&view[..], &["--log-failed"]].concat()) {
+    let (errors, message) = match conclusion.as_str() {
+        "success" => (None, agent_message(run, gh)),
+        "skipped" => (None, Some(SKIPPED.to_string())),
+        _ => (Some(failed_log(&view, gh)), None),
+    };
+    Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors, message })
+}
+
+/// The error lines in the log of the run `view` shows, or why there are none.
+fn failed_log(view: &[&str], gh: &dyn Fn(&[&str]) -> Result<String, String>) -> String {
+    match gh(&[view, &["--log-failed"]].concat()) {
         Ok(log) => error_lines(&failing_lines(&log, usize::MAX)),
         Err(e) => format!("The log could not be read: {e}"),
-    });
-    let message = if passed { agent_message(run, gh) } else { None };
-    Some(GithubRunResult { conclusion, finished_at: finished["updatedAt"].as_str().map(String::from), errors, message })
+    }
 }
 
 /// The message with the results of `runs`, all of one request, cut to the longest text an agent is sent.
@@ -53,7 +63,7 @@ pub fn results_message(runs: &[GithubRun]) -> String {
     message.chars().take(cli::MAX_TEXT).collect()
 }
 
-/// The error lines of a run that did not succeed, or what one that did left for its agent.
+/// The error lines of a run that failed, or the message for its agent of one that passed or was skipped.
 fn details(result: &GithubRunResult) -> Option<&str> {
     result.errors.as_deref().or(result.message.as_deref()).map(str::trim).filter(|text| !text.is_empty())
 }
@@ -65,6 +75,7 @@ fn summary_line(run: &GithubRun) -> String {
         "success" => "passed",
         "failure" => "failed",
         "cancelled" => "was cancelled",
+        "skipped" => "was skipped",
         "timed_out" => "ran out of time",
         UNKNOWN => "has no result: GitHub no longer says how it ended",
         other => other,
@@ -137,6 +148,18 @@ mod tests {
         let log = "run\tcargo\t2026-12-22T05:00:00.0000000Z test a ... ok\nrun\tcargo\t2026-12-22T05:00:00.0000000Z test b ... FAILED\n";
         assert_eq!(with_log(Ok(log.into())), Some(result("failure", Some("test b ... FAILED"))));
         assert_eq!(with_log(Err("gone".into())), Some(result("failure", Some("The log could not be read: gone"))));
+    }
+
+    #[test]
+    fn a_skipped_run_sends_its_command_back_to_this_mac() {
+        let gh = |args: &[&str]| {
+            assert!(!args.contains(&"--log-failed"), "a skipped run has no log");
+            Ok(r#"{"status":"completed","conclusion":"skipped"}"#.to_string())
+        };
+        let skipped = read_result_with(&run(false), &gh);
+        assert_eq!(skipped, Some(GithubRunResult { message: Some(SKIPPED.into()), ..result("skipped", None) }));
+        let message = results_message(&[GithubRun { result: skipped, ..run(false) }]);
+        assert!(message.contains("- `cargo test` was skipped: ") && message.contains("Run this command on this Mac"), "{message}");
     }
 
     #[test]

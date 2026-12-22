@@ -1,6 +1,6 @@
 ---
 name: deklonk
-description: Take a pull request and, for every function it changed or added, pin it with tests, prove the tests with mutation testing, refactor it under CRAP 10 where it scores 10 or more, clean the names, and open one PR for review. Usage - /deklonk <pull request number or URL>.
+description: Take a pull request and, for every function it changed or added, pin it with tests, prove the tests with mutation testing, refactor it under CRAP 10 where it scores 10 or more, clean the names, and open one PR for review. Usage - /deklonk <pull request number or URL>, or /deklonk worst function for the project's worst code.
 ---
 
 # deklonk
@@ -45,6 +45,28 @@ These are all the `crapper` and `mutator` commands. Do not run `--help` or read 
 minutes. Otherwise use `run_in_background`, end your turn and read the report when the
 completion notice arrives. Never wait with `pgrep`, `sleep` or a loop.
 
+## On a GitHub runner
+
+When the environment variable `GITHUB_ACTIONS` is `true`, the workflow
+`.github/workflows/deklonk.yml` started this run and nobody answers questions. Follow the
+steps below with these changes:
+
+- **Tools:** all are installed; skip step 0. There is no GitHub login: read the pull
+  request's diff from the file the request names.
+- **Branch:** stay on the checked-out branch and commit there. Skip step 2.
+- **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
+  with `--max-workers 2`.
+- **Waiting:** run everything in the foreground, with a Bash `timeout` of up to 18000000
+  (5 hours). The run ends with your turn, and is cut off after 5 hours.
+- **Committing:** commit only when a step says so, once its gate passed: the workflow
+  pushes every commit you leave, also after a stop. Do not push.
+- **Pull request:** open and edit none. Answer with an `outcome` and a `message` for the
+  agent that does:
+  - `changed`: what changed in two sentences, the before/after table of step 7, targets
+    skipped or dropped, and bugs left alone.
+  - `nothing to change`: there was no target, or no `worst function` scores 10 or more.
+  - `stopped`: a gate did not pass. Say which one, why, and what is committed.
+
 ## 0. Prerequisites
 
 Check that `crapper`, `mutator` and the `clean-code` skill are installed. When the
@@ -62,8 +84,13 @@ and ask before installing:
 ## 1. Target
 
 The targets are the functions in the pull request's diff (`gh pr diff <n>`); never pick
-one outside it except by the rule below. In each module that holds a target, score the
+one outside it except by the rules below. In each module that holds a target, score the
 files holding the targets with the `crapper` and `grep` from Commands.
+
+For `worst function` there is no pull request: run `crapper` over the project's code, in
+each module with a build file, and take the function with the highest CRAP score. When
+several of the worst functions sit in one file, take that file. If no function scores 10
+or more, change nothing and say so.
 
 Tell the user the list and carry on without approval.
 
