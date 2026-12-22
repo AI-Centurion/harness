@@ -7,4 +7,4 @@ The default "Rules for agents" in Harness has changed. The user saved rules of t
 
 Go through the differences with the user, one topic at a time: say what each change in the new default does, and ask whether they want it in their rules. Keep their own rules unless they say otherwise.
 
-Change nothing until the user agrees. You have no tool that saves Settings: once they agree, write the full new text of their rules to a file in your scratchpad and give its path. They save it themselves: in Harness, open Settings, paste the text into "Rules for agents" on the General tab, and click Save. Agents that are already running keep the rules they started with.
+Change nothing until the user agrees. You have no tool that saves Settings: once they agree, write the full new text of their rules to a file in your scratchpad and give its path. They save it themselves: in Harness, open Settings, paste the text into "Rules for agents" on the General tab, which saves it by itself. Agents that are already running keep the rules they started with.

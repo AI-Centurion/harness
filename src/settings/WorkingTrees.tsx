@@ -1,5 +1,6 @@
 import { type CSSProperties } from "react";
 import { type Settings } from "./types";
+import { type SaveSettings, type SaveSettingsWhenIdle } from "./useSavedSettings";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
 
@@ -10,9 +11,9 @@ export const clampTrees = (n: number) => Math.min(TREES_MAX, Math.max(TREES_MIN,
 // The working trees queue workers and conversations share: a field to type the total in and a slider that sets it.
 // Typing passes through numbers below 4 ("12" starts with "1"), so the total is clamped when the field loses focus, and
 // the slider shows the clamped total meanwhile.
-export function WorkingTrees({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+export function WorkingTrees({ settings, save, saveWhenIdle }: { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle }) {
   const total = settings?.working_trees_total ?? 8;
-  const setTotal = (n: number) => settings && setSettings({ ...settings, working_trees_total: n });
+  const setTotal = (n: number) => saveWhenIdle({ working_trees_total: n });
   const shown = clampTrees(total);
   return (
     <div className="settings-row count-row working-trees">
@@ -26,7 +27,7 @@ export function WorkingTrees({ settings, setSettings }: { settings: Settings | n
           disabled={!settings}
           value={total}
           onChange={(e) => setTotal(Math.min(TREES_MAX, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
-          onBlur={() => setTotal(shown)}
+          onBlur={() => save({ working_trees_total: shown })}
         />
       </label>
       <HelpTip about="Working trees" id="working-trees-help" links={[HELP_LINKS.worktrees]}>

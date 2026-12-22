@@ -27,13 +27,13 @@ export type Settings = {
   free_disk_gb: number | null;
   recommended_agents: number | null;
   recommended_trees: number | null;
-  // Saved at once by set_automatic, not with Save.
+  // Saved by set_automatic, not save_settings.
   automatic: boolean;
-  // Saved at once by set_trim_prompts, not with Save.
+  // Saved by set_trim_prompts, not save_settings.
   trim_prompts: boolean;
-  // Saved at once by set_work_view, not with Save.
+  // Saved by set_work_view, not save_settings.
   work_view: boolean;
-  // The color theme, one of theme.ts THEMES. Saved at once by set_theme, not with Save.
+  // The color theme, one of theme.ts THEMES. Saved by set_theme, not save_settings.
   theme: string;
   default_rules: string;
   production_rules: string;

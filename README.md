@@ -206,6 +206,7 @@ with "Add repository…" are cloned into the project folder.
   project context, files, branches and working trees.
 
 **Settings** (Cmd+, or Ctrl+, from anywhere, or the button at the bottom of the sidebar)
+- Each change is saved as you make it; text is saved when you pause typing. A persona you edit has its own Save.
 - Rules for agents: instructions given to every queue worker and conversation the app starts.
 - Notifications on this Mac: a checkbox, on by default, for the Mac's own notifications when a worker or conversation asks a question or a pull request is ready to merge. Phones get theirs either way.
 - Limits: how many agents run in parallel and how many working trees they share, each next to the number this Mac's memory or free disk space allows for.

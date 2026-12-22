@@ -69,8 +69,10 @@
   margin-top: 0;
 }
 
-/* The Cancel/Save row stays in view while a tall settings dialog scrolls. */
-.settings > .settings-actions {
+/* A project's Cancel/Save row, and in the app's settings the error of a change that could not be saved, stay in view
+   while the dialog scrolls. */
+.settings > .settings-actions,
+.settings > .error:has(+ .settings-close) {
   position: sticky;
   bottom: 0;
   padding-top: 8px;
@@ -225,7 +227,8 @@
   color: var(--muted);
 }
 
-.settings-actions {
+.settings-actions,
+.settings-close {
   justify-content: flex-end;
 }
 

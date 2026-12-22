@@ -2,19 +2,20 @@ import { useState } from "react";
 import { invoke } from "../transport";
 import { applyTheme, THEMES } from "./theme";
 import { type Settings } from "./types";
+import { type SaveSettings } from "./useSavedSettings";
 
-// The Theme picker. It recolors the app and saves at once, not with Save, so the choice shows while Settings is open.
-export function ThemeSetting({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+// The Theme picker. set_theme stores the choice; `save` only shows it, as save_settings leaves the theme out.
+export function ThemeSetting({ settings, save }: { settings: Settings | null; save: SaveSettings }) {
   const [error, setError] = useState<string | null>(null);
   const choose = (theme: string) => {
     if (!settings) return;
     const before = settings.theme;
     setError(null);
     applyTheme(theme);
-    setSettings({ ...settings, theme });
+    void save({ theme });
     invoke("set_theme", { theme }).catch((e) => {
       applyTheme(before);
-      setSettings({ ...settings, theme: before });
+      void save({ theme: before });
       setError(String(e));
     });
   };

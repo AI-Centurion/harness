@@ -1,10 +1,11 @@
 import { type Settings } from "./types";
+import { type SaveSettings, type SaveSettingsWhenIdle } from "./useSavedSettings";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
 
 // The switch for improvement work on idle projects at 3 am, and the weekly usage from which a project's account is
 // too busy for it; the slider waits while the switch is off.
-export function OvernightSetting({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+export function OvernightSetting({ settings, save, saveWhenIdle }: { settings: Settings | null; save: SaveSettings; saveWhenIdle: SaveSettingsWhenIdle }) {
   const on = settings?.overnight_enabled ?? false;
   const threshold = settings?.overnight_threshold ?? 70;
   return (
@@ -15,7 +16,7 @@ export function OvernightSetting({ settings, setSettings }: { settings: Settings
             type="checkbox"
             disabled={!settings}
             checked={on}
-            onChange={(e) => settings && setSettings({ ...settings, overnight_enabled: e.target.checked })}
+            onChange={(e) => save({ overnight_enabled: e.target.checked })}
           />{" "}
           Improve idle projects overnight
         </label>
@@ -40,7 +41,7 @@ export function OvernightSetting({ settings, setSettings }: { settings: Settings
             aria-valuetext={`${threshold}% of the weekly limit`}
             disabled={!settings || !on}
             value={threshold}
-            onChange={(e) => settings && setSettings({ ...settings, overnight_threshold: Number(e.target.value) })}
+            onChange={(e) => saveWhenIdle({ overnight_threshold: Number(e.target.value) })}
           />{" "}
           {threshold}% weekly usage
         </label>

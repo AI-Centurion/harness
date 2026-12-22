@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../transport";
 import { OwnRelaySetting, RelayStatus, type RemoteStatus } from "../phone";
 import type { Settings } from "./types";
+import { type SaveSettings } from "./useSavedSettings";
 import { HelpTip } from "../HelpTip";
 
 // The Remote connection tab: the setup of the relay that paired phones and invited people come in through, this Mac's
 // link to it, checked every 5 seconds, or every second while it connects, and the switch that shares Harness with the
 // people invited to a chat. Shown on the Mac only.
-export function RemoteConnection({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+export function RemoteConnection({ settings, save }: { settings: Settings | null; save: SaveSettings }) {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const connecting = status?.relay.state === "connecting";
   const check = useCallback(() => void invoke<RemoteStatus>("remote_access").then(setStatus, () => {}), []);
@@ -30,7 +31,7 @@ export function RemoteConnection({ settings, setSettings }: { settings: Settings
             type="checkbox"
             disabled={!settings}
             checked={settings?.sharing ?? true}
-            onChange={(e) => settings && setSettings({ ...settings, sharing: e.target.checked })}
+            onChange={(e) => save({ sharing: e.target.checked })}
           />{" "}
           Share Harness with the people you invite
         </label>

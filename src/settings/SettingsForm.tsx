@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-// A settings screen: loads its values, lets `children` edit them, and saves them on Save or
+// A dialog of values: loads its values, lets `children` edit them, and saves them on Save or
 // Cmd/Ctrl+Enter. `children` gets null while loading.
 export function SettingsForm<T>({
   title,

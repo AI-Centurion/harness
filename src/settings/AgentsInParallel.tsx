@@ -1,8 +1,9 @@
 import { type Settings } from "./types";
+import { type SaveSettingsWhenIdle } from "./useSavedSettings";
 import { HelpTip } from "../HelpTip";
 
 // How many queue items are worked on at once, next to the number this Mac's memory allows for.
-export function AgentsInParallel({ settings, setSettings }: { settings: Settings | null; setSettings: (s: Settings) => void }) {
+export function AgentsInParallel({ settings, saveWhenIdle }: { settings: Settings | null; saveWhenIdle: SaveSettingsWhenIdle }) {
   return (
     <div className="settings-row count-row">
       <label>
@@ -13,7 +14,7 @@ export function AgentsInParallel({ settings, setSettings }: { settings: Settings
           aria-describedby="agents-at-once-help"
           disabled={!settings}
           value={settings?.agents_at_once ?? 1}
-          onChange={(e) => settings && setSettings({ ...settings, agents_at_once: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
+          onChange={(e) => saveWhenIdle({ agents_at_once: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
         />
       </label>
       <HelpTip about="Agents in parallel" id="agents-at-once-help">

@@ -1,15 +1,16 @@
 import { type Settings } from "./types";
+import { type SaveSettings } from "./useSavedSettings";
 import { HelpTip } from "../HelpTip";
 import { HELP_LINKS } from "../helpLinks";
 
 // Which Claude Code plugins each persona's agents load: a row per plugin, a column per persona. The organization's
 // load for every agent and cannot be changed here; the user's are off for an agent unless ticked under its persona.
-export function PluginMatrix({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
+export function PluginMatrix({ settings, save }: { settings: Settings; save: SaveSettings }) {
   const { org, yours, allowed } = settings.plugins;
   const personas = settings.personas.personas;
   const toggle = (persona: string, id: string, on: boolean) => {
     const list = (allowed[persona] ?? []).filter((x) => x !== id);
-    setSettings({ ...settings, plugins: { ...settings.plugins, allowed: { ...allowed, [persona]: on ? [...list, id] : list } } });
+    void save({ plugins: { ...settings.plugins, allowed: { ...allowed, [persona]: on ? [...list, id] : list } } });
   };
   return (
     <>

@@ -264,7 +264,7 @@ const HOW_TO_ADD = (
   </>
 );
 
-// Saved at once, not with Settings' Save. Only names and kinds come back from the back end, never a token or API key.
+// Only names and kinds come back from the back end, never a token or API key.
 function ClaudeAccounts() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [confirming, setConfirming] = useState<string | null>(null);
