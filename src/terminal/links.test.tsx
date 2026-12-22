@@ -23,7 +23,7 @@ test("a row with no address has no links", async () => {
   await t.show("ftp://a.example is no web address");
   expect(t.linksOn(1)).toBeUndefined();
   expect(t.linksOn(9)).toBeUndefined();
-  expect(t.linksOn(99)).toBeUndefined(); // below the last row
+  expect(t.linksOn(0)).toBeUndefined(); // above the first row
 });
 
 test("an address that wraps is one link from every row it is on", async () => {
