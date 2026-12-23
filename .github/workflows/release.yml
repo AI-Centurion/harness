@@ -9,7 +9,7 @@ name: Release
 on:
   push:
     tags: ['v*.*.*']
-    branches: [main, release-build-on-linux]
+    branches: [main]
     # No path filter: a change only in src/ is released too.
 
 permissions: {}
@@ -141,7 +141,7 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: false
+    if: needs.build.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

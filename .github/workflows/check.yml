@@ -94,8 +94,11 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npm run build
-      - run: scripts/mac-release/build-on-linux.sh
+      # One named step, so `harness-command check` leaves it out: a Mac lacks the Linux linker it needs.
+      - name: Build the app
+        run: |
+          npm run build
+          scripts/mac-release/build-on-linux.sh
       - name: Drop Harness's own code from the Rust cache
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true'
         working-directory: target
