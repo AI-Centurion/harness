@@ -28,7 +28,7 @@
 .chat-vote {
   padding: 6px 10px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--quiet);
 }
 
 .chat-vote .vote-question {
@@ -140,16 +140,56 @@
   margin-bottom: 12px;
 }
 
+/* One box to write in: the text on a line of its own, the buttons under it, Send at their right end. */
 .chat-send {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
+  gap: 2px;
+  margin: 4px 8px 8px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--quiet);
 }
 
-.chat-send input {
-  flex: 1;
+.chat-send:focus-within {
+  border-color: var(--accent);
+}
+
+.chat-send > input {
+  order: -1;
+  flex: 1 0 100%;
   min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  outline: 0;
+  background: none;
+  text-overflow: ellipsis;
+}
+
+.chat-send button {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+}
+
+.chat-send button:hover:enabled {
+  background: var(--quiet);
+}
+
+.chat-send > button:last-child {
+  margin-left: auto;
+  padding: 3px 12px;
+  background: var(--unread);
+  color: var(--on-fill);
+}
+
+.chat-send > button:last-child:hover:enabled {
+  background: var(--unread-hover);
+}
+
+.chat-send > button:last-child:disabled {
+  background: none;
+  color: var(--muted);
 }

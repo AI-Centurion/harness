@@ -8,7 +8,7 @@ export function NonEmptySection({ label, dot, section, archive, onClose, env }: 
   if (!section.length) return null;
   return (
     <section className="queue-section">
-      <SectionHeading label={label} dot={dot} archive={archive} onClose={onClose} />
+      <SectionHeading count={section.length} label={label} dot={dot} archive={archive} onClose={onClose} />
       <ItemList section={section} archive={archive} env={env} />
     </section>
   );

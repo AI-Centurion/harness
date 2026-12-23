@@ -8,8 +8,7 @@ export const asksUser = (item: QueueItem) => item.agent_asking || item.state ===
 // Whether the item shows its blue dot: `unread` holds the `unreadKey` of each item the user has not opened.
 export const isUnreadItem = (item: QueueItem, unread: Set<string>) => unread.has(unreadKey.item(item.id));
 
-// The orbs left of a card's border: red where it waits on the user, blue where it is unread. A card with neither has no
-// gutter, so it sits further left.
+// The dots at the front of a ticket: red where it waits on the user, blue where it is unread.
 export function ItemOrbs({ item, unread }: { item: QueueItem; unread: Set<string> }) {
   if (!hasOrb(item, unread)) return null;
   return (

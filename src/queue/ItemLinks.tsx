@@ -38,9 +38,9 @@ const LINK_ICONS: Record<LinkKey, ReactNode> = {
   ),
 };
 
-// An item's brief, agent and pull request, stacked in this order down the right edge of its card. One it has none of is disabled; the one a click on
-// the card opens carries a green orb. The GitHub and Jira issue it was made from come under the brief, and only when it
-// has one. Jira is left out for someone who may only read, who cannot see its issues.
+// An item's brief, agent and pull request, in this order along the foot of its card. One it has none of is disabled; the
+// one a click on the card opens carries a green orb. The GitHub and Jira issue it was made from come after the brief, and
+// only when it has one. Jira is left out for someone who may only read, who cannot see its issues.
 export function ItemLinks({ item, env }: { item: QueueItem; env: RowContext }) {
   const target = cardTarget(item, env.unread);
   const showsJira = !isReadOnly(useMe()) && !!item.jira_url;

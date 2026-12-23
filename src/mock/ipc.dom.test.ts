@@ -134,7 +134,10 @@ test("answers an item's brief and history, and the archive", async () => {
   expect(await send("queue_brief", { id: first.id })).toBe(first.text);
   expect(await send("queue_brief", { id: -1 })).toBe("");
   expect(await send("queue_history", { id: first.id })).toEqual([]);
-  expect(await send("list_archived_queue", { project: "harness" })).toEqual([]);
+  const archivedIds = async (args: object) => ((await send("list_archived_queue", { project: "harness", ...args })) as QueueItem[]).map((i) => i.id);
+  expect(await archivedIds({})).toEqual([98, 97, 94, 95, 93, 90]);
+  expect(await archivedIds({ deleted: true })).toContain(91);
+  expect(await archivedIds({ search: "JIRA" })).toEqual([94]);
 });
 
 test("turns an item's automerge on and off", async () => {

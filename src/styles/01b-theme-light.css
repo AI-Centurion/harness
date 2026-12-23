@@ -1,7 +1,7 @@
 /* Light: white and warm grays with GitHub-like blues; every color 01-base.css sets, again.
-   On --bg: --fg 17.5:1, --muted 7.6:1, --error 6.5:1, --warn 4.9:1, --ok 5:1, --ok-dark 7.7:1, --accent 5.2:1.
+   On --bg: --fg 17.5:1, --muted 7.6:1, --error 6.5:1, --warn 4.9:1, --ok 5:1, --accent 5.2:1.
    Queue items: failed red, held or paused amber, working green and review teal-green, each on its own hue.
-   White on --badge 4.8:1, --unread 5.2:1, --collab 5.2:1, --chore 5.5:1, --warn 4.9:1. Code tokens 4.9:1 or better on
+   White on --badge 4.8:1, --unread 5.2:1, --collab 5.2:1. Code tokens 4.9:1 or better on
    --bg and both diff tints, comments 4.4:1; the row colors 4.6:1 or better on --sidebar-panel-bg. */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -19,7 +19,6 @@
   --menu-bg: #ffffff;
   --ok: #15803d;
   --ok-light: #bbf7d0;
-  --ok-dark: #065f46;
   --error-light: #fca5a5;
   --badge: #dc2626;
   --unread: #2563eb;
@@ -63,9 +62,7 @@
   --sidebar-menu-bg: #ffffff;
   --on-fill: #fff;
   --on-accent: #fff;
-  --on-warn: #fff;
   --unread-hover: #1d4ed8;
-  --chore: #0f766e;
   --ring: #a8a29e;
   --closed-bar: #93c5fd;
   --read-only: #c2410c;

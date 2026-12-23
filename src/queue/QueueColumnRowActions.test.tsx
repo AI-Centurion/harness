@@ -91,8 +91,3 @@ test("failed and stopped work retries or deletes; only failed work shows its err
   expect(p.call).toHaveBeenLastCalledWith("retry_work", { id: 15 });
   expect(li(14).className).toBe("queue-item work_failed");
 });
-
-test("a desktop row has no move buttons", () => {
-  show({ items: [item({ id: 33 })] });
-  expect(screen.queryByRole("button", { name: "Move to top" })).toBeNull();
-});

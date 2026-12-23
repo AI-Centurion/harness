@@ -15,10 +15,10 @@ export function WorkingSection({ project, section, limit, drag, archive, onClose
   return (
     <section className={drag?.to === "working" ? "queue-section drop" : "queue-section"} data-to="working">
       <div className="queue-section-head queue-heading-working" ref={head}>
-        <SectionHeading label="In progress" dot="working" archive={archive} onClose={onClose} />
+        <SectionHeading count={section.length} label="In progress" dot="working" archive={archive} onClose={onClose} />
         {limit && !archive && <Limit project={project} limit={limit} call={env.call} busy={env.busy.project} />}
       </div>
-      {section.length > 0 && <ItemList section={section} archive={archive} env={env} />}
+      <ItemList section={section} empty="Nothing running" archive={archive} env={env} />
     </section>
   );
 }

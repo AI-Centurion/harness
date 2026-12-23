@@ -41,7 +41,7 @@ export function ProjectContextGroup({
           return [
             <li key={f} className="item tree" title={f}>
               {trees.expandLabel(f, name)}
-              <button className="remove" aria-label={label} title={label} onClick={() => onRemove?.(f)}>
+              <button className="remove trash" aria-label={label} title={label} onClick={() => onRemove?.(f)}>
                 <TrashIcon />
               </button>
             </li>,

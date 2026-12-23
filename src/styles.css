@@ -40,8 +40,9 @@
 @import "./styles/08b-limit.css";
 @import "./styles/08c-cards.css";
 @import "./styles/08d-metrics.css";
-@import "./styles/08e-spawned.css";
+@import "./styles/08e-compact.css";
 @import "./styles/08f-menus.css";
+@import "./styles/08g-ticket-lines.css";
 @import "./styles/09a-layout.css";
 @import "./styles/09b-narrow.css";
 @import "./styles/09c-phone.css";

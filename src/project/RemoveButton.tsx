@@ -8,7 +8,7 @@ const shown = location.pathname.endsWith("/mock.html");
 export function RemoveButton({ label }: { label: string }) {
   if (!shown) return null;
   return (
-    <button className="remove" aria-label={label} title={label}>
+    <button className="remove trash" aria-label={label} title={label}>
       <TrashIcon />
     </button>
   );

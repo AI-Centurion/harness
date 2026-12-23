@@ -257,26 +257,27 @@ test.describe("desktop", () => {
     expect(await prHeadingLines(page)).toHaveLength(1);
   });
 
-  test("busy-queue's folded chat is as tall as a queue section heading", async ({ page }) => {
+  test("busy-queue's folded chat is as tall as the queue's Archive bar", async ({ page }) => {
     await open(page, "busy-queue");
     await page.locator("#chat .chat-head h2 button").click();
     await expect(page.locator("#chat")).toHaveAttribute("data-open", "false");
-    const heading = (await page.locator("#queue .queue-section h3").first().boundingBox())!;
+    const heading = (await page.locator("#queue .queue-archive h3").boundingBox())!;
     // Polled while the body finishes folding; the chat's top border is one more pixel.
     await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBeCloseTo(heading.height, 0);
   });
 
-  test("busy-queue's section bars, In progress's with its limit select, are all one height", async ({ page }) => {
+  test("busy-queue's section bars, In progress's with its limit select, are all one height, and Archive's is the folded chat's", async ({ page }) => {
     await open(page, "busy-queue");
     await page.locator("#chat .chat-head h2 button").click();
     await expect(page.locator("#chat")).toHaveAttribute("data-open", "false");
     await expect(page.locator("#queue .queue-heading-working select")).toBeVisible();
-    const bars = page.locator("#queue .queue-section > h3, #queue .queue-section-head");
+    const bars = page.locator("#queue .queue-section:not(.queue-archive) > h3, #queue .queue-section:not(.queue-archive) > .queue-section-head");
+    const archiveBar = (await page.locator("#queue .queue-archive h3").boundingBox())!.height;
     expect(await bars.count()).toBeGreaterThan(3);
     const heights = await bars.evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height));
     expect(new Set(heights)).toEqual(new Set([heights[0]]));
     // Polled while the chat's body finishes folding; its top border is one more pixel.
-    await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBe(heights[0]);
+    await expect.poll(async () => (await page.locator("#chat").boundingBox())!.height - 1).toBe(archiveBar);
   });
 
   test("busy-queue's closed Archive bar sits on Collaborate, with the chat open or folded", async ({ page }) => {
@@ -338,7 +339,7 @@ test.describe("desktop", () => {
     await expect(page).toHaveScreenshot("busy-queue-end-chat.png");
     await dialog.getByRole("button", { name: "End chat" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(chat.getByRole("tab")).toHaveText(["billing", "ann", "Billing launch", "Site copy", "Weekly review"]);
+    await expect(chat.getByRole("tab")).toHaveText(["billing", "ann", "launch", "Billing launch", "Site copy", "Weekly review"]);
     await checkLayout(page);
     await expect(page).toHaveScreenshot("busy-queue-chat-ended.png");
   });

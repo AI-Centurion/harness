@@ -1,23 +1,54 @@
-/* An unread or asking card sits right of its orbs; reading it removes the class and the card slides left. */
+.queue-ahead {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.queue-section.drop {
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+
+.queue-empty {
+  margin: 0;
+  padding: 2px 12px 6px;
+  font-size: 12px;
+}
+
+/* A ticket. --state is the colour of the state it is in: its number's in a compact ticket, and the state's words in a
+   wide one where they ask for attention. */
 .queue-item {
+  --state: var(--accent);
+  position: relative;
+  margin: 6px 8px 0;
+  padding: 9px 10px 5px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg) 86%, var(--fg));
   cursor: pointer;
 }
 
+/* The red and blue dots, before the first line: the title in a wide ticket, the number in a compact one. --dots is
+   the room that line leaves for them. */
 .queue-item.has-orb {
-  margin-left: 26px;
+  --dots: 14px;
+}
+
+.queue-item.has-orb:has(> .gutter > :nth-child(2)) {
+  --dots: 26px;
 }
 
 .queue-item > .gutter {
-  right: 100%;
-  left: auto;
-  flex-direction: column; /* red above blue */
-  align-items: center;
+  inset: 14px auto auto 10px;
   gap: 4px;
-  margin-right: 8px; /* the 4px border and a 4px gap */
+  transform: none;
+}
+
+.queue-item.has-orb .queue-title {
+  text-indent: var(--dots);
 }
 
 .queue-item.fable {
-  background: color-mix(in srgb, var(--menu-bg), white 6%);
+  background: color-mix(in srgb, var(--bg) 81%, var(--fg));
 }
 
 .queue-item.movable {
@@ -49,9 +80,9 @@
   outline: 2px dashed var(--accent);
 }
 
-/* A ticket nested under the one above it, its lead, indented under it as the archive indents spawned items. */
-.queue:not(.grid) .queue-item.nested {
-  margin-left: 24px;
+/* A ticket nested under the one above it, its lead, and one in the archive under the ticket that spawned it. */
+.queue:not(.grid) :is(.queue-item.nested, .queue-archive-spawned .queue-item) {
+  margin-left: 26px;
 }
 
 .queue-item.open {
@@ -63,51 +94,35 @@
   background: var(--hover);
 }
 
-.queue-item.triaging {
-  border-left-color: var(--muted);
-  opacity: 0.7;
-}
-
-.queue-item.hold {
-  border-left-color: var(--warn);
-}
-
-/* Proposed by a conversation: waits for Add or Discard. */
-.queue-item.proposed {
-  border-left-style: dashed;
-  border-left-color: var(--muted);
-}
-
-/* Paused by the user: no worker takes it until it is resumed. */
-.queue-item.paused {
-  border-left-color: var(--warn);
-  outline: 1px dashed var(--warn);
-}
-
-.queue-item.paused .queue-state {
-  color: var(--warn);
-}
-
-.queue-item.failed,
-.queue-item.work_failed {
-  border-left-color: var(--error);
-}
-
-.queue-item.stopped {
-  border-left-color: var(--warn);
-}
-
-.queue-item.clarify {
-  border-left-color: var(--muted);
-}
-
-.queue-item.working,
-.queue-item.checks {
-  border-left-color: var(--ok);
+.queue-item:is(.working, .checks) {
+  --state: var(--ok);
 }
 
 .queue-item.review {
-  border-left-color: var(--ok-dark);
+  --state: var(--pr);
+}
+
+.queue-item:is(.triaging, .proposed, .archived) {
+  --state: var(--muted);
+}
+
+/* .paused: by the user, so no worker takes it until it is resumed. */
+.queue-item:is(.hold, .paused, .stopped, .clarify) {
+  --state: var(--warn);
+}
+
+.queue-item:is(.failed, .work_failed) {
+  --state: var(--error);
+}
+
+.queue-item.triaging {
+  opacity: 0.7;
+}
+
+/* Proposed by a conversation: waits for Add or Discard. */
+.queue-item.proposed:not(.open) {
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
 }
 
 .queue-pr {
@@ -115,7 +130,7 @@
   font-size: 12px;
 }
 
-/* Archive: one row per archived item, its title only; a click opens it in the middle pane. */
+/* The archive's heading, with Show discarded at its right end. */
 .queue-archive h3 {
   display: flex;
   flex-wrap: nowrap;
@@ -165,11 +180,6 @@
 .queue-archive-item details > :not(summary) {
   padding: 0 12px;
   font-size: 12px;
-}
-
-/* In the queue's Archive, a row is a card like a live item's, gray whatever state it ended in. */
-.queue-item.archived {
-  border-left-color: var(--border);
 }
 
 .queue-archive-tag {

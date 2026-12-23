@@ -1,24 +1,24 @@
-/* The In progress row's band spans the whole row, its select included. */
-.queue-section-head.queue-heading-working {
-  color: var(--ok);
-  background: color-mix(in srgb, currentColor 20%, transparent);
-}
-
-.queue-section-head.queue-heading-working h3 {
-  background: none;
-}
-
+/* In progress's Work in Progress Limit, at the right end of its heading's line. */
 .queue-section-head label {
-  color: var(--ok);
+  color: var(--muted);
   font-size: 12px;
 }
 
-/* Sized to fit inside the bar, so the In progress bar is no taller than the others. */
+/* Sized to fit inside the heading's line, so In progress is no taller than the others. */
 .queue-section-head select {
   box-sizing: border-box;
-  height: calc(var(--queue-bar-h) - 4px);
+  height: calc(var(--queue-heading-h) - 8px);
+  margin-left: 4px;
   padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--quiet);
+  color: var(--fg);
   line-height: 1;
+}
+
+.queue-section-head select:hover {
+  border-color: var(--border);
 }
 
 /* Below the width where the label no longer fits, the limit sits in a menu under a hamburger button. */
@@ -31,7 +31,7 @@
   align-items: center;
   padding: 2px 4px;
   border: 0;
-  color: var(--ok);
+  color: var(--muted);
   background: none;
 }
 
@@ -45,23 +45,4 @@
   border-radius: 4px;
   background: var(--menu-bg);
   white-space: nowrap;
-}
-
-.queue-section.drop {
-  background: var(--hover);
-}
-
-.queue-empty {
-  margin: 0;
-  padding: 0 12px;
-}
-
-.queue-item {
-  position: relative;
-  margin: 4px 8px;
-  padding: 6px 8px;
-  transition: margin-left 200ms ease;
-  border-left: 4px solid var(--accent);
-  border-radius: 4px;
-  background: var(--menu-bg);
 }

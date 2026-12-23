@@ -10,20 +10,20 @@ test("opening the archive folds the other sections under headings that close it"
   const archive = btn("Archive");
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   const folds = () => [...aside.querySelectorAll<HTMLElement>(".slide.queue-fold")].map((f) => [f.dataset.open, f.hasAttribute("inert")]);
-  expect(folds()).toEqual([["true", false], ["false", true]]);
+  expect(folds()).toEqual([["true", false], ["true", false], ["true", false], ["false", true]]);
   expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("list_archived_queue", expect.anything());
   expect(within(heading("Todo")).queryByRole("button")).toBeNull();
   fireEvent.click(archive);
   await settle();
   expect(archive.getAttribute("aria-expanded")).toBe("true");
   expect(aside.className).toBe("queue archive-open");
-  expect(folds()).toEqual([["false", true], ["true", false]]);
+  expect(folds()).toEqual([["false", true], ["false", true], ["false", true], ["true", false]]);
   expect(screen.queryByRole("combobox", { name: /^Work in Progress Limit/ })).toBeNull();
   expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_archived_queue", { project: "proj", deleted: false, search: null, offset: 0, limit: 100, untilId: null });
   fireEvent.click(btn("Todo", heading("Todo")));
   expect(archive.getAttribute("aria-expanded")).toBe("false");
   expect(aside.className).toBe("queue");
-  expect(folds()).toEqual([["true", false], ["false", true]]);
+  expect(folds()).toEqual([["true", false], ["true", false], ["true", false], ["false", true]]);
   // Reopening keeps the archive it fetched.
   fireEvent.click(archive);
   fireEvent.click(archive);
@@ -31,11 +31,11 @@ test("opening the archive folds the other sections under headings that close it"
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "list_archived_queue")).toHaveLength(1);
 });
 
-test("the archive is a list even in the grid", () => {
+test("the archive keeps a narrow queue's grid", () => {
   const { aside } = show({ items: [item({ id: 5, state: "review" })], width: 300 });
   expect(aside.className).toBe("queue grid fit");
   fireEvent.click(btn("Archive"));
-  expect(aside.className).toBe("queue archive-open");
+  expect(aside.className).toBe("queue archive-open grid fit");
   fireEvent.click(btn("Review", heading("Review")));
   expect(aside.className).toBe("queue grid fit");
 });

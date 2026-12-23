@@ -4,16 +4,14 @@ import { item, show, li, section, heading } from "./QueueColumn.helpers";
 
 // --- sections ---
 
-test("an empty queue has Working, Next, Overnight and Archive, with only their headings", () => {
+test("an empty queue has Working, Next, Overnight and Archive, each with its line for no items", () => {
   show();
   expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["In progress", "Todo", "Overnight", "Archive"]);
   expect(heading("In progress").className).toBe("queue-heading-working");
   expect(heading("Todo").className).toBe("queue-heading-unread");
   expect(heading("Overnight").className).toBe("queue-heading-unread");
-  for (const to of ["working", "next", "overnight"]) {
-    expect(section(to).querySelector("ol")).toBeNull();
-    expect(section(to).querySelector(".queue-fold")).toBeNull();
-  }
+  expect(["working", "next", "overnight"].map((to) => section(to).querySelector(".queue-empty")!.textContent)).toEqual(["Nothing running", "Nothing waiting", "Starts after 3 am when the queue is empty"]);
+  expect(document.querySelector("#queue .list")).toBeNull();
   expect(section("working").className).toBe("queue-section");
 });
 
@@ -32,6 +30,8 @@ test("puts each item in its section", () => {
   expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Review", "In progress", "Todo", "Clarify", "Overnight", "Archive"]);
   expect(heading("Review").className).toBe("queue-heading-review");
   expect(heading("Clarify").className).toBe("queue-heading-clarify");
+  expect(["Review", "In progress", "Todo", "Clarify", "Overnight"].map((label) => heading(label).dataset.count)).toEqual(["1", "3", "2", "1", "1"]);
+  expect(document.querySelector(".queue-empty")).toBeNull();
   const ids = (el: Element) => [...el.querySelectorAll("li")].map((l) => Number(l.dataset.id));
   expect(ids(heading("Review").closest("section")!)).toEqual([101]);
   expect(ids(section("working"))).toEqual([102, 103, 107]);

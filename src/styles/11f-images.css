@@ -1,5 +1,6 @@
 /* Images added to a message: a row of their own above the field. */
 .chat-send > .images {
+  order: -2;
   flex-basis: 100%;
   margin: 0;
 }
@@ -80,7 +81,8 @@
     font-size: 16px;
   }
 
-  .chat-send button {
+  .chat-send button,
+  .slack-claude button {
     min-height: 44px;
   }
 

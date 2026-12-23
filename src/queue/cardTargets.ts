@@ -5,10 +5,11 @@ import { type RowContext } from "./rowContext";
 
 export type CardTarget = "brief" | "agent" | "pr";
 
-// What a click on the card opens: an item whose agent asks the user or works opens that agent, or the conversation
+// What a click on the card opens: an archived item opens its brief; an item whose agent asks the user or works opens that agent, or the conversation
 // that asks the triager's questions; an item whose work is done opens its pull request, unless it is unread: opening the
 // pull request does not mark the item read, so an unread one opens what does; any other item opens its brief.
 export function cardTarget(item: QueueItem, unread: Set<string>): CardTarget {
+  if (item.archived_at) return "brief";
   if (item.state === "clarify" || item.state === "working") return "agent";
   if (item.state !== "checks" && item.state !== "review") return "brief";
   if (item.pr_number && !isUnreadItem(item, unread)) return "pr";
