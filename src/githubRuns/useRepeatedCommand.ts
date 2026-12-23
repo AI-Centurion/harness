@@ -10,20 +10,20 @@ export function useRepeatedCommand<T>(cmd: string, args: Record<string, unknown>
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
-    const again = () => void (timer = setTimeout(load, ms));
+    const loadLater = () => void (timer = setTimeout(load, ms));
     function load() {
       poll<T>(cmd, JSON.parse(key)).then(
-        (a) => {
+        (newAnswer) => {
           if (stopped) return;
-          setAnswer(a);
+          setAnswer(newAnswer);
           setError(null);
-          if (!isFinal(a)) again();
+          if (!isFinal(newAnswer)) loadLater();
         },
         (e) => {
           if (stopped) return;
           // The phone lost the Mac: the bar at the top says so.
           if (e !== UNREACHABLE) setError(String(e));
-          again();
+          loadLater();
         },
       );
     }

@@ -110,7 +110,7 @@ test("the About dialog links a fork contributor's GitHub profile on their change
 test("busy-queue's agent lists its runs on GitHub beside the toggles, and a failed run opens on its log", async ({ page }) => {
   await open(page, "busy-queue");
   if (await page.locator(".nav-open-button").isVisible()) await page.locator(".nav-open-button").click();
-  await page.locator("#nav").getByRole("button", { name: /^dark-mode-toggle/ }).filter({ visible: true }).first().click();
+  await page.locator("#nav").getByRole("button", { name: /dark-mode-toggle/ }).filter({ visible: true }).first().click();
   const button = page.getByRole("button", { name: "1 running on GitHub" });
   const middle = async (item: Locator) => ((b) => Math.round(b.y + b.height / 2))((await item.boundingBox())!);
   for (const toggle of await page.locator(".log-toggles label").all()) {
@@ -118,7 +118,7 @@ test("busy-queue's agent lists its runs on GitHub beside the toggles, and a fail
   }
   await button.click();
   const panel = page.getByRole("dialog", { name: "Runs on GitHub" });
-  await panel.getByRole("button", { name: /npm test/ }).click();
+  await panel.getByRole("button", { name: "failed npm test" }).click();
   await expect(panel.getByText("Process completed with exit code 1.")).toBeVisible();
   await withinWidth(page, panel);
   await checkLayout(page);

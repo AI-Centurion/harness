@@ -34,12 +34,12 @@ export function RunSteps({ itemId, runId }: { itemId: number; runId: number }) {
 
 // One step: its state, name and time. A click opens its log; a failed step's is open from the start.
 function StepEntry({ step, log }: { step: JobStep; log: { itemId: number; runId: number; jobId: number; step: number } }) {
-  const [picked, setPicked] = useState<boolean | null>(null);
-  const open = picked ?? step.conclusion === "failure";
+  const [openedByUser, setOpenedByUser] = useState<boolean | null>(null);
+  const open = openedByUser ?? step.conclusion === "failure";
   const ended = step.status === "completed";
   return (
     <>
-      <button className="github-row" aria-expanded={open} onClick={() => setPicked(!open)}>
+      <button className="github-row" aria-expanded={open} onClick={() => setOpenedByUser(!open)}>
         <StateMark conclusion={ended ? step.conclusion : null} />
         <span className="github-step-name">{step.name}</span>
         <TimeTaken start={step.started_at!} end={ended ? step.completed_at : null} />
