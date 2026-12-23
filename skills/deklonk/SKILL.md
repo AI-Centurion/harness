@@ -98,6 +98,10 @@ When a target is too big and tangled to take on in one PR, do not ask: skip it a
 instead the 2 or 3 functions in its file scoring 10 or more with the fewest branches
 that step 3 can cover to 100%. Tell the user which and why.
 
+For `worst function`, when that leaves no target in the file, or step 3 drops them all,
+go on to the next-worst function in another file. Repeat until a target passes step 3 or
+no function scoring 10 or more is left. List every function passed over, and why.
+
 **Gate:** named targets, each with before numbers: branches, coverage, CRAP.
 
 ## 2. Branch

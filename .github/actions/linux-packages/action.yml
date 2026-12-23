@@ -1,5 +1,5 @@
 name: Linux packages
-description: Installs the Linux packages Tauri and the tmux tests need, from a cache of the files they install. Runs after checkout.
+description: Installs the Linux packages Tauri, the tmux tests and Claude Code's sandbox need, from a cache of the files they install. Runs after checkout.
 
 runs:
   using: composite
@@ -11,7 +11,7 @@ runs:
       id: packages
       shell: bash
       run: |
-        packages="libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux"
+        packages="libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev tmux bubblewrap socat"
         echo "names=$packages" >> "$GITHUB_OUTPUT"
         echo "key=linux-packages-${{ runner.arch }}-$ImageOS-$ImageVersion-$(echo "$packages" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
     - name: Restore the installed files
