@@ -8,9 +8,10 @@ pub(super) static CHECKED: LazyLock<Mutex<HashMap<i64, Instant>>> = LazyLock::ne
 
 /// `check_pr` reads a kept worker's pull request. The pure helpers below decide from `gh pr view`'s JSON and the item
 /// (`conflict_event`, `changed_head_branch`, `merges_itself`, `pr_outcome`); `check_pr` and the
-/// functions after it only fetch and act. Merged closes the worker and archives the item; closed closes the worker and
+/// functions after it only fetch and act. Merged closes the worker and archives the item, except one run on GitHub, which waits in
+/// review until the user archives it (`waits_for_archive`); closed closes the worker and
 /// stops the item, noting it in the brief; checks passed (or none), not a draft and no conflict close the worker and put the
-/// item in review until the merge (a conflict or checks item is archived instead: the pull request's own item waits for the merge). Harness merges the
+/// item in review until the merge (a conflict or checks item run on the Mac is archived instead: the pull request's own item waits for the merge). Harness merges the
 /// pull request of a code-quality item, or of an item with automerge on, once its checks pass and its worker has finished
 /// (`merge_when_ready`; a conflict gets a conflict item instead). Failed checks on a head not yet seen go to the worker
 /// as a message, or, if its pane is gone, back to the queue for a new worker. Still running: wait, and an item in
@@ -43,6 +44,8 @@ pub(super) enum PrOutcome {
     /// Merged, or ready (as `Review`) for a conflict or checks item, whose pull request's own item waits for the merge: close
     /// the worker and archive the item.
     Archive,
+    /// Merged, for an item that `waits_for_archive`: close the worker; it stays in review and is not read again.
+    KeepInReview,
     /// Closed without a merge: close the worker; the item is stopped until the user starts it again.
     Stop,
     /// Open, checks passed (or none), not a draft and no conflict: close the worker; the item waits in review for the merge.
@@ -55,13 +58,18 @@ pub(super) enum PrOutcome {
 
 /// Conflict and checks items fix a pull request that has its own item, so they skip review once the work is done.
 pub(super) fn archives_when_ready(item: &QueueItem) -> bool {
-    matches!(item.kind.as_deref(), Some("conflict" | "checks"))
+    matches!(item.kind.as_deref(), Some("conflict" | "checks")) && !waits_for_archive(item)
+}
+
+/// An item run on GitHub has no pane on this Mac to watch, so only the user archives it, once they have looked.
+fn waits_for_archive(item: &QueueItem) -> bool {
+    runs_on_github(&item.text)
 }
 
 /// The outcome for `item` of pull request `pr` with checks `checks` (`pr_checks`).
 pub(super) fn pr_outcome(pr: &Value, checks: &Value, item: &QueueItem) -> PrOutcome {
     match pr["state"].as_str() {
-        Some("MERGED") => PrOutcome::Archive,
+        Some("MERGED") => if waits_for_archive(item) { PrOutcome::KeepInReview } else { PrOutcome::Archive },
         Some("CLOSED") => PrOutcome::Stop,
         _ if matches!(checks["state"].as_str(), Some("passed" | "none")) && pr["isDraft"] != true && pr["mergeable"] != "CONFLICTING" => {
             if archives_when_ready(item) { PrOutcome::Archive } else { PrOutcome::Review }

@@ -76,3 +76,9 @@ test("an item with a pull request archives with it kept open or closed", async (
 });
 
 // --- Chat button, through BriefView ---
+
+test("archiving an item whose pull request has merged does not offer to close it", () => {
+  const { dialog } = archiveDialog({ item: item({ state: "review", pr_number: 9, pr_merged: true }) });
+  expect(text(dialog)).toBe("It leaves the queue and its working tree goes back to the pool.");
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Archive item"]);
+});

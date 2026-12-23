@@ -150,4 +150,6 @@ pub struct QueueItem {
     /// Whether a worker has ever started on it, also one that has stopped since; its branch does not say, as an item for
     /// a pull request is added with one.
     pub worker_started: bool,
+    /// Whether `pr_number` has merged and the item waits in review for the user to archive it.
+    pub pr_merged: bool,
 }

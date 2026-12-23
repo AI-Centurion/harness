@@ -38,6 +38,8 @@ pub(super) fn check_items(app: &AppHandle, live: &HashSet<String>) -> Result<(),
                     eprintln!("queue: conversation {}: could not end its timer run: {e}", item.id);
                 }
             }
+            // Merged and waiting for the user to archive it: its pull request has no more to say.
+            "review" if item.pr_merged => {}
             "checks" | "review" => {
                 if let Err(e) = check_pr(app, &projects, &item, live) {
                     eprintln!("queue: item {}: {e}", item.id);

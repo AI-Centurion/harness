@@ -59,6 +59,8 @@ export type QueueItem = {
   agent_name?: string | null;
   // Whether its agent runs on a GitHub runner, shown as GitHub's mark in place of its robot.
   agent_on_github?: boolean;
+  // Whether its pull request has merged and it waits in review for the user to archive it.
+  pr_merged?: boolean;
   // How its agent runs now, `json` (without a terminal) or `terminal`, and its JSON agent's folder, kept while it
   // runs in a terminal; null when nothing runs.
   agent_kind: string | null;

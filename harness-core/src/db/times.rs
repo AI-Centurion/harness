@@ -56,7 +56,7 @@ pub fn times(events: &[Event], now: f64) -> Times {
     let (mut asked, mut conflict, mut failed_at) = (None, None, None::<f64>);
     for e in events {
         match e.kind.as_str() {
-            "created" | "report" | "note" | "renamed" => {}
+            "created" | "report" | "note" | "renamed" | "pr_merged" => {}
             "asked" => asked = asked.or(Some(e.at)),
             "answered" => {
                 if let Some(a) = asked.take() {

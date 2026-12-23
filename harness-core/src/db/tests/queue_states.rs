@@ -168,3 +168,16 @@ fn a_working_pane_is_a_cleanup_caller_and_not_a_conversation() {
         assert_eq!(cleanup_caller(&conn, "%9").unwrap(), None, "{state}");
     }
 }
+
+#[test]
+fn a_merged_item_kept_in_review_is_marked_merged_for_that_pull_request_only() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_proposed_queue_item(&conn, &p.id, "One").unwrap();
+    conn.execute("UPDATE queue_items SET state = 'checks', pr_number = 7 WHERE id = ?1", [id]).unwrap();
+    keep_merged_in_review(&conn, id, 7).unwrap();
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.state.as_str(), item.pr_merged), ("review", true));
+    conn.execute("UPDATE queue_items SET pr_number = 8 WHERE id = ?1", [id]).unwrap();
+    assert!(!queue_item(&conn, id).unwrap().pr_merged);
+}
