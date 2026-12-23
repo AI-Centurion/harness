@@ -2,8 +2,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { inBase64Chunks } from "./frames.mjs";
+import { sendTranscriptAsItGrows } from "./transcript.mjs";
 
 const flags = "-p --verbose --input-format stream-json --output-format stream-json --permission-prompt-tool stdio";
 
@@ -19,12 +20,15 @@ export function startClaude(launch, send) {
   claude.stdout.on("data", (bytes) => inBase64Chunks(bytes, (output) => send({ output })));
   claude.on("exit", () => setTimeout(() => process.exit(0), 2000));
   sendReportWhenWritten(reportFile, send);
+  sendTranscriptAsItGrows(launch.sessionId, send);
   return claude;
 }
 
 function claudeArguments({ sessionId, model, persona, agents }, rulesFile) {
   const args = [...flags.split(" "), "--session-id", sessionId, "--agents", agents, "--append-system-prompt-file", rulesFile];
   args.push("--permission-mode", "auto", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep,Skill");
+  // The report file is outside the checkout, where claude's sandbox would otherwise not let it write.
+  args.push("--add-dir", dirname(rulesFile));
   if (model) args.push("--model", model);
   if (persona) args.push("--agent", persona);
   return args;
