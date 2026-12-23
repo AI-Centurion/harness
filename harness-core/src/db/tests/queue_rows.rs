@@ -90,6 +90,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         agent_working: false,
         agent_asking: false,
         agent_compacting: false,
+        agent_on_github: false,
         agent_blocked: None,
         agent_asked: None,
         agent_tokens: None,

@@ -10,7 +10,7 @@ export function PrStatusLine({ status, depth, onOpenAgent }: { status: PrStatus;
   const body = (
     <>
       <span className="spinner" aria-hidden="true" />
-      {agent && <AgentIcon label="Worker" number={agent.number} name={agent.agentName} />}
+      {agent && <AgentIcon label="Worker" number={agent.number} name={agent.agentName} onGitHub={agent.onGitHub} />}
       <span className="pr-status-text" title={text}>{text}</span>
     </>
   );

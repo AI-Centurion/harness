@@ -43,6 +43,7 @@ pub fn list_all(app: &AppHandle) -> Result<Vec<QueueItem>, String> {
     for item in items.iter_mut().filter(|i| matches!(i.state.as_str(), "working" | "checks" | "talking")) {
         // Workers and conversations start in the project's main folder (`start_worker`), so their transcript is there,
         // unless the project's folders changed since; `session_dir` then finds it where it is.
+        item.agent_on_github = item.worker_pane.as_deref().is_some_and(|p| crate::agent::remote_run(p).is_some());
         let (Some(s), Some(p)) = (&item.worker_session_id, projects.iter().find(|p| p.id == item.project_id)) else { continue };
         let dir = sessions::session_dir(&claude, &main_folder(app, p)?, s);
         let path = dir.join(format!("{s}.jsonl"));

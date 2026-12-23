@@ -6,6 +6,8 @@ export type LogAgent = {
   name: string;
   // Its own name, as pesky-lory; none for an agent without one.
   agentName?: string | null;
+  // Whether it runs on a GitHub runner.
+  onGitHub?: boolean;
   working: boolean;
   // Whether Claude Code is compacting its conversation, which the working row then says.
   compacting?: boolean;

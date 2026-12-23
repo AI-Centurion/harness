@@ -57,17 +57,18 @@ const CommentIcon = () => (
   </Icon>
 );
 
-// Always green (styles.css .agent-icon). With a running agent's `number`, the digit sits to the left of the head, and the
+// Always green (styles.css .agent-icon): a robot, or GitHub's mark for an agent `onGitHub`. With a running agent's `number`, the digit sits to the left of the head, and the
 // label is "Agent N", followed by the agent's `name` when it has one.
-function AgentIcon({ label, number, name: agent }: { label?: string; number?: number; name?: string | null }) {
+function AgentIcon({ label, number, name: agent, onGitHub }: { label?: string; number?: number; name?: string | null; onGitHub?: boolean }) {
+  const place = onGitHub ? " on GitHub" : "";
   if (number === undefined) {
     return (
-      <Icon label={label} className="agent-icon">
-        <AgentHeadShapes />
+      <Icon label={label && `${label}${place}`} className="agent-icon">
+        <AgentShapes onGitHub={onGitHub} />
       </Icon>
     );
   }
-  const name = agent ? `Agent ${number}, ${agent}` : `Agent ${number}`;
+  const name = `${agent ? `Agent ${number}, ${agent}` : `Agent ${number}`}${place}`;
   return (
     <span className="icon agent-icon-numbered" role="img" aria-label={name} title={name}>
       <span className="agent-number" aria-hidden="true">
@@ -85,10 +86,14 @@ function AgentIcon({ label, number, name: agent }: { label?: string; number?: nu
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <AgentHeadShapes />
+        <AgentShapes onGitHub={onGitHub} />
       </svg>
     </span>
   );
+}
+
+function AgentShapes({ onGitHub }: { onGitHub?: boolean }) {
+  return onGitHub ? <GitHubShapes /> : <AgentHeadShapes />;
 }
 
 function AgentHeadShapes() {
@@ -106,9 +111,9 @@ function BubbleShape() {
   return <path d="M1.5 2.5h9v5.5H6l-2.5 2v-2h-2z" />;
 }
 
-// One green robot head per running worker, then one amber speech bubble per conversation, in a row, under one label
+// One green robot head per running worker (GitHub's mark for each of the `githubWorkers` among them), then one amber speech bubble per conversation, in a row, under one label
 // (`summary`) that says how many there are.
-function AgentBubbles({ workers, conversations, summary }: { workers: number; conversations: number; summary: string }) {
+function AgentBubbles({ workers, githubWorkers = 0, conversations, summary }: { workers: number; githubWorkers?: number; conversations: number; summary: string }) {
   const svg = {
     viewBox: "0 0 12 12",
     width: "12",
@@ -124,7 +129,7 @@ function AgentBubbles({ workers, conversations, summary }: { workers: number; co
     <span className="icon agent-bubbles" role="img" aria-label={summary} title={summary}>
       {Array.from({ length: workers }, (_, i) => (
         <svg key={`w${i}`} className="icon agent-icon" {...svg}>
-          <AgentHeadShapes />
+          <AgentShapes onGitHub={i < githubWorkers} />
         </svg>
       ))}
       {Array.from({ length: conversations }, (_, i) => (
@@ -222,14 +227,13 @@ export const GITHUB_MARK =
   "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
 
 // The GitHub mark is a filled shape drawn on a 16px grid, so it overrides the line style and scales down.
+function GitHubShapes() {
+  return <path transform="scale(.75)" fill="currentColor" stroke="none" d={GITHUB_MARK} />;
+}
+
 const GitHubIcon = () => (
   <Icon>
-    <path
-      transform="scale(.75)"
-      fill="currentColor"
-      stroke="none"
-      d={GITHUB_MARK}
-    />
+    <GitHubShapes />
   </Icon>
 );
 
