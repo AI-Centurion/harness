@@ -34,6 +34,9 @@ The first try found two faults, both fixed:
 Seen but not fixed:
 - The runner's Claude falls back from `auto` to the default permission mode while its environment is scrubbed, so a
   tool outside the allowed list would ask.
+- When the stand-in died, Harness restarted the worker on the Mac with `--resume`. The session had only run on the
+  runner, so `claude` exited at once, and its `tail` kept the process group alive. The item stayed "being worked on",
+  holding a working tree, until deleted. A real remote worker must be restarted remotely.
 - Cancelling a run counts as a failed check on the pull request, and Harness queued a task to fix it.
 
 Not tried: a long session, a dropped connection, a task that pushes or opens a pull request.
