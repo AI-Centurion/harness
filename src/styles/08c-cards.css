@@ -15,14 +15,15 @@
   font-size: 12px;
 }
 
-/* A ticket. --state is the colour of the state it is in, which the state's words take where they ask for attention. */
+/* A ticket, with a grey ribbon down its left edge. --state is the colour of the state it is in, which the state's words take where they ask for attention. */
 .queue-item {
   --state: var(--accent);
+  --ribbon: color-mix(in srgb, var(--bg) 40%, var(--muted));
   position: relative;
   margin: 6px 8px 0;
-  padding: 9px 10px 5px;
+  padding: 9px 10px 5px 14px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--bg) 86%, var(--fg));
+  background: linear-gradient(var(--ribbon), var(--ribbon)) left / 4px 100% no-repeat var(--ticket-bg);
   cursor: pointer;
 }
 
@@ -36,7 +37,7 @@
 }
 
 .queue-item > .gutter {
-  inset: 14px auto auto 10px;
+  inset: 14px auto auto 14px;
   gap: 4px;
   transform: none;
 }
@@ -53,7 +54,7 @@
 }
 
 .queue-item.fable {
-  background: color-mix(in srgb, var(--bg) 81%, var(--fg));
+  background-color: color-mix(in srgb, var(--ticket-bg) 95%, var(--fg));
 }
 
 .queue-item.movable {
@@ -96,7 +97,7 @@
 
 /* The whole card opens the item, so the whole card lights up; after `.fable` so it wins there too. */
 .queue-item:hover {
-  background: var(--hover);
+  background-color: color-mix(in srgb, var(--ticket-bg) 90%, var(--fg));
 }
 
 .queue-item:is(.working, .checks) {

@@ -6,6 +6,7 @@
 :root[data-theme="solarized"] {
   color-scheme: light;
   --bg: #fdf6e3;
+  --ticket-bg: #eee6cf;
   --sidebar-bg: #eee8d5;
   --version-bg: #e4dcc4;
   --fg: #073642;

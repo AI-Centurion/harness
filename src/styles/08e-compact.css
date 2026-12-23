@@ -17,7 +17,7 @@
 
 .queue.grid .queue-item {
   margin: 0;
-  padding: 6px 8px;
+  padding: 6px 8px 6px 12px;
   border-radius: 6px;
   font-size: 11px;
   line-height: 1.35;
@@ -25,7 +25,7 @@
 }
 
 .queue.grid .queue-item > .gutter {
-  inset: 9px auto auto 8px;
+  inset: 9px auto auto 12px;
 }
 
 /* The archive's tickets, and the ones they spawned, share the columns. */
