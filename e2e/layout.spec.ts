@@ -298,6 +298,19 @@ test.describe("desktop", () => {
     await expect.poll(() => page.locator("#queue .queue-tickets").evaluate((t) => t.scrollHeight - t.clientHeight)).toBe(0);
   });
 
+  test("busy-queue's tickets all show Ticket, Agent and PR, in Archive too", async ({ page }) => {
+    await open(page, "busy-queue");
+    const expectLinksOn = async (tickets: Locator) => {
+      await expect(tickets.first()).toBeVisible();
+      const count = await tickets.count();
+      for (const label of [/^Ticket$/, /^Agent$/, /^PR/])
+        await expect(tickets.locator(".queue-links .queue-brief").filter({ hasText: label, visible: true })).toHaveCount(count);
+    };
+    await expectLinksOn(page.locator("#queue .queue-tickets .queue-item"));
+    await page.locator("#queue .queue-archive h3 button").click();
+    await expectLinksOn(page.locator("#queue .queue-archive .queue-item"));
+  });
+
   test("busy-queue's open Archive leaves only the Queue row above it, which brings the tickets back", async ({ page }) => {
     await open(page, "busy-queue");
     await page.locator("#queue .queue-archive h3 button").click();

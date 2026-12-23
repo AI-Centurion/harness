@@ -136,17 +136,13 @@ select.queue-badge:hover {
   font-size: 11px;
 }
 
-/* A ticket's links: its brief, issue, agent and pull request, the ones it has none of left out. */
+/* A ticket's links: its brief, issue, agent and pull request. One it has none of yet is dimmed. */
 .queue-links {
   align-self: stretch;
   gap: 2px 4px;
   margin: 0 -4px 0 -7px; /* a link's green dot under the title's first letter */
   padding-top: 4px;
   border-top: 1px solid var(--line);
-}
-
-.queue-links:not(:has(:enabled)) {
-  display: none;
 }
 
 .queue-brief {
@@ -157,7 +153,12 @@ select.queue-badge:hover {
   font-size: 11px;
 }
 
-.queue-brief:disabled,
+.queue-links .queue-brief:disabled {
+  background: none;
+  opacity: 0.4;
+  cursor: default;
+}
+
 .link-orb.spare {
   display: none;
 }
