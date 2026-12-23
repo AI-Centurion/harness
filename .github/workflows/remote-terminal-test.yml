@@ -10,16 +10,16 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: true
-
 jobs:
   terminal:
     name: Claude terminal
     if: github.repository == 'AI-Centurion/harness' && contains(github.event.head_commit.message, '[start-terminal]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # On the job, so that a push which skips it does not cancel a running one.
+    concurrency:
+      group: ${{ github.workflow }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
         with:
