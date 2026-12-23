@@ -122,3 +122,17 @@ fn pr_checks_reads_the_rollup_on_the_head() {
     assert_eq!(pr_checks(&pr(json!([{"name": "a", "status": "IN_PROGRESS"}])))["state"], "pending");
     assert_eq!(pr_checks(&json!({"headRefOid": "pr-checks-new-head"}))["state"], "pending", "no checks yet on a new head");
 }
+
+#[test]
+fn an_item_run_on_github_stays_in_review_until_the_user_archives_it() {
+    use super::{pr_outcome, PrOutcome::*};
+    let on_github = QueueItem { text: "Fix it.\nWorker location: GitHub".into(), ..item(1, "p", "checks") };
+    let pr = |state: &str| json!({"state": state, "headRefOid": "h2"});
+    let passed = json!({"state": "passed"});
+    assert_eq!(pr_outcome(&pr("MERGED"), &passed, &on_github), KeepInReview);
+    assert_eq!(pr_outcome(&pr("CLOSED"), &passed, &on_github), Stop);
+    for kind in ["conflict", "checks"] {
+        let fix = QueueItem { kind: Some(kind.into()), ..on_github.clone() };
+        assert_eq!(pr_outcome(&pr("OPEN"), &passed, &fix), Review, "{kind}");
+    }
+}

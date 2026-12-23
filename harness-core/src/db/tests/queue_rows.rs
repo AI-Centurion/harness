@@ -79,6 +79,7 @@ fn a_queue_row_maps_every_column_to_its_field() {
         jira_url: Some("https://jira".into()),
         issue_error: Some("Refused".into()),
         worker_started: true,
+        pr_merged: false,
         agent_kind: Some("json".into()),
         agent_folder: Some("af".into()),
         name: Some("do the thing".into()),
