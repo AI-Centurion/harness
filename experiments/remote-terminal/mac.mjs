@@ -43,7 +43,11 @@ function onRunnerFrame(frame) {
   if (output) process.stdout.write(Buffer.from(output, "base64"));
 }
 
-socket.onmessage = ({ data }) => (typeof data === "string" ? onRelayNotice(JSON.parse(data)) : onRunnerFrame(Buffer.from(data)));
+socket.onmessage = ({ data }) => {
+  if (typeof data !== "string") return onRunnerFrame(Buffer.from(data));
+  // The relay's answer to the keep-alive ping is the one notice that is not JSON.
+  if (data !== "pong") onRelayNotice(JSON.parse(data));
+};
 socket.onclose = ({ reason }) => quit(reason || "The relay closed the connection.");
 
 process.stdin.setRawMode?.(true);
