@@ -1,11 +1,11 @@
 // Runs one task's claude on a GitHub runner for the Harness on a Mac: connects to it through the relay, gets what to
 // start, and carries claude's messages both ways until the Mac says to stop. Prints nothing claude says.
 import { readFileSync, unlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startClaude, transcriptPath } from "./claude.js";
 import { runFiles, readFrom, sizeOf } from "./files.js";
-import { checkOut, githubEnvironment, saveToken } from "./github.js";
+import { checkOut, saveToken, setUpGit } from "./github.js";
 import { keyPair } from "./key.js";
 import { openTunnel, Refused } from "./tunnel.js";
 
@@ -18,7 +18,6 @@ const device = await keyPair(readFileSync(RUN_KEY_FILE));
 unlinkSync(RUN_KEY_FILE);
 
 const folder = join(process.env.RUNNER_TEMP ?? tmpdir(), `harness-run-${RUN_ID}`);
-const githubConfig = join(folder, "github");
 const url = `${RELAY_ORIGIN.replace(/^http/, "ws")}/r/${ROOM}/runner`;
 
 let launch;
@@ -38,7 +37,7 @@ function receive({ header, body }) {
     files ??= runFiles(folder, transcriptPath(process.cwd(), launch.session));
   }
   if (header.op === "token") {
-    saveToken(githubConfig, new TextDecoder().decode(body));
+    saveToken(homedir(), new TextDecoder().decode(body));
     hasToken = true;
   }
   if (header.op === "append") files.append(header, body);
@@ -48,9 +47,10 @@ function receive({ header, body }) {
 function startWhenReady() {
   if (claude || !launch || !hasToken || sizeOf(files.paths.transcript) < (launch.transcriptStart ?? 0)) return;
   checkOut(launch.branch);
+  setUpGit(homedir(), launch.author);
   const env = process.env;
   const PATH = `${join(import.meta.dirname, "bin")}:${env.PATH}`;
-  claude = startClaude(launch, files.paths, { ...env, ...githubEnvironment(githubConfig, launch.author), PATH, WORKER_REPORT_FILE: files.paths.report });
+  claude = startClaude(launch, files.paths, { ...env, PATH, WORKER_REPORT_FILE: files.paths.report });
 }
 
 function feed() {
