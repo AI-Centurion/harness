@@ -54,12 +54,18 @@ steps below with these changes:
 - **Tools:** all are installed; skip step 0. There is no GitHub login: read the pull
   request's diff from the file the request names.
 - **Branch:** stay on the checked-out branch and commit there. Skip step 2.
+- **Continuing:** when `git log` shows an earlier run's commits by `github-actions[bot]`
+  that pin a target and no refactor commit after them, that target is this run's: score
+  its file only, take the before numbers from the pinning commit's message, and carry on
+  with step 4.
 - **Mutate:** run every `mutator` command on this machine, never through `mutate.yml`,
   with `--max-workers 2`.
 - **Waiting:** run everything in the foreground, with a Bash `timeout` of up to 18000000
   (5 hours). The run ends with your turn, and is cut off after 5 hours.
 - **Committing:** commit only when a step says so, once its gate passed: the workflow
-  pushes every commit you leave, also after a stop. Do not push.
+  pushes every commit you leave, also after a stop. Do not push. The runner is deleted
+  after the run, so on a stop also commit the new tests that pass. Put each target's
+  before numbers in the message of the commit that pins it.
 - **Pull request:** open and edit none. Answer with an `outcome` and a `message` for the
   agent that does:
   - `changed`: what changed in two sentences, the before/after table of step 7, targets
@@ -98,6 +104,10 @@ When a target is too big and tangled to take on in one PR, do not ask: skip it a
 instead the 2 or 3 functions in its file scoring 10 or more with the fewest branches
 that step 3 can cover to 100%. Tell the user which and why.
 
+For `worst function`, when that leaves no target in the file, or step 3 drops them all,
+go on to the next-worst function in another file. Repeat until a target passes step 3 or
+no function scoring 10 or more is left. List every function passed over, and why.
+
 **Gate:** named targets, each with before numbers: branches, coverage, CRAP.
 
 ## 2. Branch
@@ -123,7 +133,7 @@ user which line blocked it.
 
 **Gate:** 100% coverage for each target. Commit.
 
-## 4. Mutate (test files only)
+## 4. Mutate (test files, plus the removal of redundant operators)
 
 **Where mutator runs.** When the repository has `.github/workflows/mutate.yml`, every
 `mutator` command in steps 4 and 5 is a **remote run** on GitHub Actions; otherwise run it
@@ -192,12 +202,20 @@ Repeat survivors and rerun until none is left in a target. `--mutate-all` belong
 the first run only: it tests again every mutant earlier runs already killed. Without it,
 `mutator` reruns only the survivors and the sites in functions whose text changed.
 
+**A mutant no test can kill** behaves exactly like the original for every input the code
+can receive, so the operator it changes does nothing there: a `?.` on a value that is
+always set, a `??` whose left side is never empty text. Show that from the code, naming
+the line that guarantees it. Then remove the redundancy in the production code, a few
+lines that change no behaviour, in a commit of its own before the refactor, and rerun.
+Never count such a mutant as killed. If the redundancy cannot be removed, stop.
+
 One worker, not the default of one per core: each worker builds the project in its own
 directory, so one per core ran out of memory
 ([#493](https://github.com/AI-Centurion/harness/pull/493)), and on a Rust
 crate two workers took twice as long as one. This applies to local runs only.
 
-Afterwards `git status` shows no modified production file.
+Afterwards `git status` shows no modified production file, and the only production
+commits are the ones above that remove a redundancy.
 
 **Gate:** every mutant in each target killed. Commit.
 
@@ -238,7 +256,7 @@ in the file differ by only a letter or a plural. Tests change only for renames.
 
 Push one PR, commits in step order, keeping `.metrics/` and `target/` out. The body, for
 a reviewer who has seen none of this: what changed in two sentences; the commits, each
-marked tests-only or production-only (a seam says what and why); a before/after table
+marked tests-only or production-only (a seam or a removed redundancy says what and why); a before/after table
 with a row per target and per new function, columns function, branches, coverage, CRAP
 and mutants caught/total, noting any target skipped or dropped; bugs left alone; what
 was and was not checked.
