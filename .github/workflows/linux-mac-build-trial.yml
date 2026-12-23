@@ -27,8 +27,9 @@ jobs:
       - run: |
           rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
           rustup default stable
-          pipx install cargo-zigbuild==0.25.1
-          pipx inject cargo-zigbuild ziglang==0.15.2
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet cargo-zigbuild==0.25.1 ziglang==0.15.2
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - name: harness-command
         run: cargo zigbuild --locked --release --target aarch64-apple-darwin -p harness-command
       - name: The app, without dictation
