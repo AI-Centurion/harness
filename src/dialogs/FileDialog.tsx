@@ -13,13 +13,13 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
   const [adding, setAdding] = useState(false);
   // Adding's error; cleared on moving to another folder, like the folder's own.
   const [addError, setAddError] = useState<string | null>(null);
-  const error = addError ?? (typeof loaded === "string" ? loaded : null);
-  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  const error = addError || (typeof loaded === "string" ? loaded : null);
+  const [before] = useState(() => document.activeElement as HTMLElement);
 
   useEffect(() => {
-    dialog.current?.showModal();
-    dialog.current?.focus();
-    return () => void (before?.isConnected && before.focus());
+    dialog.current!.showModal();
+    dialog.current!.focus();
+    return () => void (before.isConnected && before.focus());
   }, [before]);
 
   useEffect(() => setAddError(null), [dir]);
@@ -37,7 +37,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
 
   // Up past a context goes back to the list of contexts.
   function up() {
-    const parent = dir?.replace(/\/[^/]*$/, "") || "/";
+    const parent = dir!.replace(/\/[^/]*$/, "") || "/";
     setDir(project.project_contexts.some((f) => parent === f.path || parent.startsWith(`${f.path}/`)) ? parent : null);
   }
 
@@ -75,7 +75,7 @@ export function FileDialog({ project, onAdd, onClose }: { project: Project; onAd
       {!entries && !error && <p className="muted">Loading…</p>}
       {error && <p className="error">{error}</p>}
       <div className="settings-row settings-actions">
-        <button type="button" className="close" disabled={adding} onClick={() => dialog.current?.close()}>
+        <button type="button" className="close" disabled={adding} onClick={() => dialog.current!.close()}>
           Cancel
         </button>
       </div>
