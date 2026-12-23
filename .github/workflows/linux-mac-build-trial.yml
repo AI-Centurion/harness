@@ -1,0 +1,82 @@
+name: Linux Mac build trial
+
+# Throwaway, never merged: can a Linux runner build Harness for the Mac and sign it with the release certificate?
+on:
+  push:
+    branches: [linux-mac-build-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for the Mac on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
+          rustup default stable
+          pipx install cargo-zigbuild==0.25.1
+          pipx inject cargo-zigbuild ziglang==0.15.2
+      - name: harness-command
+        run: cargo zigbuild --locked --release --target aarch64-apple-darwin -p harness-command
+      - name: The app, without dictation
+        if: "!cancelled()"
+        run: |
+          sed -i 's/        build_dictation();/        let _ = build_dictation;/' src-tauri/build.rs
+          cargo zigbuild --locked --release --target aarch64-apple-darwin -p harness
+
+  sign:
+    name: Sign the released app on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: rcodesign
+        run: |
+          name=apple-codesign-0.29.0-x86_64-unknown-linux-musl
+          curl -sSfLO "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$name.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  $name.tar.gz" | sha256sum -c
+          tar -xzf "$name.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Take the app out of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern '*.dmg' --output harness.dmg
+          7z x harness.dmg -odmg > /dev/null
+          app=$(find dmg -type d -name Harness.app | head -1)
+          mkdir signed && cp -a "$app" signed/
+          chmod 755 signed/Harness.app/Contents/MacOS/*
+      - name: Sign it
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/signing.p12"
+          printf %s "$CERTIFICATE_PASSWORD" > "$RUNNER_TEMP/signing.password"
+          rcodesign sign --p12-file "$RUNNER_TEMP/signing.p12" --p12-password-file "$RUNNER_TEMP/signing.password" \
+            --code-signature-flags runtime --code-signature-flags Contents/MacOS/harness-command:runtime \
+            --entitlements-xml-file src-tauri/Entitlements.plist \
+            --entitlements-xml-file Contents/MacOS/harness-command:src-tauri/Entitlements.plist \
+            signed/Harness.app
+          rm "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/signing.password"
+          tar -czf signed-app.tar.gz -C signed Harness.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-app
+          path: signed-app.tar.gz
+          retention-days: 3
