@@ -7,8 +7,9 @@ import json
 import pathlib
 import plistlib
 import shutil
-import struct
 import sys
+
+from mach_o import check_each_library_is_linked_once, set_sdk_version
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TAURI = ROOT / "src-tauri"
@@ -16,7 +17,6 @@ BUILT = ROOT / "target/aarch64-apple-darwin/release"
 # The SDK the app says it was built with. macOS gives an app the current look of its windows only from 26 up, and zig
 # records the older SDK it ships headers from.
 MACOS_SDK = (26, 0)
-LC_BUILD_VERSION = 0x32
 
 
 def info_plist(config, version):
@@ -41,22 +41,6 @@ def info_plist(config, version):
     }
 
 
-def set_sdk_version(binary, major, minor):
-    """Rewrites the SDK version in a 64-bit Mach-O file's LC_BUILD_VERSION; signing comes after, so it covers this."""
-    data = bytearray(binary.read_bytes())
-    magic, _, _, _, command_count = struct.unpack_from("<5I", data)
-    assert magic == 0xFEEDFACF, f"{binary} is not a 64-bit Mach-O file"
-    offset = 32
-    for _ in range(command_count):
-        command, size = struct.unpack_from("<2I", data, offset)
-        if command == LC_BUILD_VERSION:
-            struct.pack_into("<I", data, offset + 16, major << 16 | minor << 8)
-            binary.write_bytes(data)
-            return
-        offset += size
-    sys.exit(f"{binary} has no LC_BUILD_VERSION")
-
-
 def main(version, folder):
     config = json.loads((TAURI / "tauri.conf.json").read_text())
     contents = folder / "Harness.app/Contents"
@@ -66,6 +50,7 @@ def main(version, folder):
         binary = contents / "MacOS" / name
         shutil.copy(BUILT / name if name == "harness" else ROOT / "target/harness-command/aarch64-apple-darwin/release" / name, binary)
         binary.chmod(0o755)
+        check_each_library_is_linked_once(binary)
         set_sdk_version(binary, *MACOS_SDK)
     (contents / "Info.plist").write_bytes(plistlib.dumps(info_plist(config, version)))
     shutil.copy(TAURI / "icons/icon.icns", contents / "Resources/icon.icns")

@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 
+# Zig and cargo-zigbuild bring stubs for these; a second one would link the library twice.
+SHIPPED_BY_THE_LINUX_LINKER = {"libSystem", "libiconv.2", "libcharset.1"}
 OBJC_CLASS = re.compile(r"_OBJC_(?:CLASS|METACLASS)_\$_(.+)")
 
 
@@ -52,8 +54,8 @@ def main(folder, binaries):
             symbols[library].add(symbol)
     shutil.rmtree(folder, ignore_errors=True)
     for library, install_name in sorted(install_names.items()):
-        if library == "libSystem":
-            continue  # Zig ships its own.
+        if library in SHIPPED_BY_THE_LINUX_LINKER:
+            continue
         if ".framework/" in install_name:
             file = folder / "frameworks" / f"{library}.framework" / f"{library}.tbd"
         else:
