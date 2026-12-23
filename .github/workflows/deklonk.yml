@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Enough history for the skill to find an earlier run's commits on this branch.
+          fetch-depth: 20
       - name: Save the pull request's diff
         if: inputs.command == '/harness:deklonk changed functions'
         env:
