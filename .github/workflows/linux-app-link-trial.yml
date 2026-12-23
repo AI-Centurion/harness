@@ -1,0 +1,44 @@
+name: Linux app link trial
+
+# Throwaway, never merged: can a Linux runner link the whole app for the Mac, against name lists and a Swift library
+# made on a Mac?
+on:
+  push:
+    branches: [linux-app-link-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Link the app on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CFLAGS_aarch64_apple_darwin: -DOPENSSL_NO_APPLE_CRYPTO_RANDOM
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
+          rustup default stable
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet cargo-zigbuild==0.25.1 ziglang==0.15.2
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS=-L framework=$PWD/trial/frameworks -L native=$PWD/trial/lib -C link-arg=-lswiftCore -C link-arg=-lswift_Concurrency -C link-arg=-Wl,-rpath,/usr/lib/swift" >> "$GITHUB_ENV"
+          echo "HARNESS_DICTATION_FOLDER=$PWD/trial" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=13.0" >> "$GITHUB_ENV"
+      - run: cargo zigbuild --release --target aarch64-apple-darwin -p harness --features tauri/custom-protocol
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-binary
+          path: target/aarch64-apple-darwin/release/harness
+          retention-days: 3

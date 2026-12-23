@@ -11,7 +11,6 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::{db, git, with_db, Db};
 
@@ -31,7 +30,7 @@ fn mac(app: &AppHandle, title: &str, body: &str) {
     let on = with_db(&app.state::<Db>(), |c| db::get_setting(c, MAC)).ok().flatten().as_deref() != Some("false");
     let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
     if on && !focused {
-        let _ = app.notification().builder().title(title).body(body).show();
+        let _ = (title, body); // Trial: no notification plugin.
     }
 }
 

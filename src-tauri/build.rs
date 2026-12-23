@@ -16,6 +16,12 @@ const SWIFT_MACOS: &str = "13.0";
 /// Compiles swift/Dictation.swift into a library that is linked into the app (dictation.rs calls it). The Swift
 /// libraries it needs are part of macOS; the linker finds their names in the SDK and beside the compiler.
 fn build_dictation() {
+    // Trial: a library built on a Mac beforehand, where there is no swiftc to build it.
+    if let Ok(folder) = std::env::var("HARNESS_DICTATION_FOLDER") {
+        println!("cargo:rustc-link-search=native={folder}");
+        println!("cargo:rustc-link-lib=static=harness_dictation");
+        return;
+    }
     let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
     let out = PathBuf::from(env("OUT_DIR"));
     let arch = match env("CARGO_CFG_TARGET_ARCH").as_str() {
