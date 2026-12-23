@@ -69,8 +69,10 @@ pub fn watch(app: AppHandle) {
     });
 }
 
+/// Whether there is a relay and something to reach this Mac through it: a phone, an invited person, or a task's run on
+/// GitHub.
 fn linked(app: &AppHandle) -> bool {
-    relay_origin(app).is_some() && with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked())
+    relay_origin(app).is_some() && (with_db(&app.state::<Db>(), switches::read).is_ok_and(|s| s.linked()) || crate::agent::remote_agents().iter().any(|(_, _, run)| !run.ended))
 }
 
 async fn wait_for(changed: &mut watch::Receiver<()>) {
@@ -79,7 +81,7 @@ async fn wait_for(changed: &mut watch::Receiver<()>) {
     }
 }
 
-/// Returns once the link should close: both switches are off.
+/// Returns once the link should close: both switches are off and no task runs on GitHub.
 async fn until_off(app: &AppHandle, changed: &mut watch::Receiver<()>) {
     loop {
         wait_for(changed).await;
@@ -175,7 +177,12 @@ fn relay_said(app: &AppHandle, text: &str, devices: &mut Devices, out: &mpsc::Se
     if let Some(id) = msg["open"].as_str().and_then(device_id) {
         let (tx, inbound) = mpsc::unbounded_channel();
         devices.insert(id, tx);
-        tauri::async_runtime::spawn(session::run(app.clone(), Device { id, inbound, link: out.clone() }));
+        let device = Device { id, inbound, link: out.clone() };
+        if msg["runner"] == true {
+            tauri::async_runtime::spawn(runner::run(app.clone(), device));
+        } else {
+            tauri::async_runtime::spawn(session::run(app.clone(), device));
+        }
     } else if let Some(id) = msg["closed"].as_str().and_then(device_id) {
         devices.remove(&id);
     }

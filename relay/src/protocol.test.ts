@@ -181,6 +181,38 @@ describe("relay room", () => {
   });
 });
 
+describe("a GitHub runner's connection", () => {
+  function openRunner(r: Awaited<ReturnType<typeof claimed>>) {
+    const runner = r.join();
+    r.room.deviceArrived(runner, true);
+    const notice = JSON.parse(r.mac.sent.at(-1) as string);
+    return { runner, notice, id: notice.open as string };
+  }
+
+  it("is announced to the Mac as a runner", async () => {
+    const r = await claimed();
+    const { notice, id } = openRunner(r);
+    expect(notice).toEqual({ open: id, runner: true });
+  });
+
+  it("cannot be turned into a phone", async () => {
+    const r = await claimed();
+    const { runner, id } = openRunner(r);
+    await r.room.message(r.mac, JSON.stringify({ phone: id, key: "pixel-key" }));
+    expect(runner.role()).toEqual({ role: "device", id, runner: true });
+  });
+
+  it("has its text messages, such as a claim or a command to the relay, ignored", async () => {
+    const r = await claimed();
+    const { runner } = openRunner(r);
+    const before = r.mac.sent.length;
+    await r.room.message(runner, JSON.stringify({ usage: true }));
+    await r.room.message(runner, JSON.stringify({ close: "0000000000000000" }));
+    expect(r.mac.sent.length).toBe(before);
+    expect(runner.sent).toEqual([]);
+  });
+});
+
 describe("daily quota per phone", () => {
   const admit = (r: Awaited<ReturnType<typeof claimed>>, id: string, key: string) => r.room.message(r.mac, JSON.stringify({ phone: id, key }));
   const usage = async (r: Awaited<ReturnType<typeof claimed>>) => {

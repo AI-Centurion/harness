@@ -21,6 +21,10 @@ pub fn move_off_limits(app: &AppHandle) -> Result<(), String> {
         if !on_auto || starting || !matches!(item.state.as_str(), "working" | "checks" | "talking") {
             continue;
         }
+        // A run on GitHub uses the repository's own Claude token.
+        if crate::agent::remote_run(pane).is_some() {
+            continue;
+        }
         let Some(current) = pane_account(pane) else { continue };
         let Some(next) = with_db(&db, |c| move_to(c, &current, now))? else { continue };
         match resume(app, &projects, &item, pane, session_id, &next, None) {
@@ -63,10 +67,13 @@ fn move_to(c: &rusqlite::Connection, current: &str, now: u64) -> Result<Option<S
 /// Starts `item`'s session `session_id` again with `--resume` on `account`, in its tmux pane `pane` or as its `json:`
 /// agent. A worker cut off mid-work is told to go on; `note`, given only for an agent without a terminal, is said instead.
 pub(super) fn resume(app: &AppHandle, projects: &[db::Project], item: &QueueItem, pane: &str, session_id: &str, account: &str, note: Option<Option<&str>>) -> Result<(), String> {
+    let go_on = item.state == "working" && !report_path(app, item.id)?.exists();
+    if crate::agent::remote_run(pane).is_some() {
+        return resume_on_github(app, pane, note.unwrap_or(go_on.then_some(CONTINUE)));
+    }
     let login = accounts::login(&app.state::<Db>(), account)?;
     let mut command = resume_command(app, item, session_id)?;
     // Only a worker cut off mid-work is told to go on; one waiting for its checks or for the user waits on.
-    let go_on = item.state == "working" && !report_path(app, item.id)?.exists();
     let json = crate::agent::is_json(pane);
     if go_on && !json {
         command = add_first_message(&command, CONTINUE);

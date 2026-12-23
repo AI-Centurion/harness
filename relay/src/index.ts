@@ -1,4 +1,4 @@
-// The relay on the owner's Cloudflare account, for the owner's room only (owner.ts). `/r/<room>/mac` and `/r/<room>/device` are WebSockets into the room's Durable
+// The relay on the owner's Cloudflare account, for the owner's room only (owner.ts). `/r/<room>/mac`, `/r/<room>/device` and `/r/<room>/runner` are WebSockets into the room's Durable
 // Object (room.ts); everything else is the fixed loader (relay/loader), served as static assets. A phone opens
 // `/m/<room>/`, which is the loader too: it reads the room from its own address. `/m/<room>/manifest.json` makes
 // the page added to a home screen open that room.
@@ -18,7 +18,7 @@ interface Env {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const socket = url.pathname.match(/^\/r\/([^/]+)\/(mac|device)$/);
+    const socket = url.pathname.match(/^\/r\/([^/]+)\/(mac|device|runner)$/);
     if (socket) {
       if (!ROOM_NAME.test(socket[1]) || !servesRoom(env.OWNER_ROOM, socket[1])) return new Response("No such room.", { status: 404 });
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket.", { status: 426 });

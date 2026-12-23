@@ -27,17 +27,19 @@ pub(super) fn group(handle: &str) -> Option<i32> {
 }
 
 pub fn alive(handle: &str) -> bool {
-    group(handle).is_some()
+    group(handle).is_some() || remote_run(handle).is_some_and(|run| !run.ended)
 }
 
-/// Ends agent `handle`: its shell, `tail` and `claude`.
+/// Ends agent `handle`: its shell, `tail` and `claude`, or its run on GitHub, whose runner ends once it is told
+/// (remote/runner.rs).
 pub fn stop(handle: &str) -> Result<(), String> {
+    end_remote_run(handle);
     if let Some(pgid) = group(handle) {
         // SAFETY: plain kill(2) on a group checked to be this agent's.
         unsafe { libc::killpg(pgid, libc::SIGTERM) };
         // Waits up to 3 s, so a restart right after does not find the agent still running.
         for _ in 0..30 {
-            if !alive(handle) {
+            if group(handle).is_none() {
                 return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_millis(100));

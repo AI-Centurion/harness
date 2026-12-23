@@ -11,6 +11,7 @@ mod context_map;
 mod dev_window;
 mod dictation;
 mod files;
+mod github_actions;
 mod guest;
 mod jira;
 mod log_file;
@@ -207,6 +208,9 @@ fn main() {
             commands::settings::save_seen,
             commands::settings::remote_access,
             commands::settings::set_remote_access,
+            commands::settings::github_app_id,
+            commands::settings::save_github_app,
+            commands::settings::remove_github_app,
             commands::settings::set_up_own_relay,
             commands::settings::cancel_own_relay_sign_in,
             commands::settings::push_status,

@@ -77,7 +77,8 @@ pub(super) fn restart_if_disk_stopped(app: &AppHandle, projects: &[db::Project],
 /// first seconds, or a worker that wrote its report.
 pub(super) fn left_alone(app: &AppHandle, item: &QueueItem) -> bool {
     let starting = STARTING_TALKS.lock().unwrap_or_else(|e| e.into_inner()).contains(&item.id);
-    switching(item.id) || starting || item.state == "working" && report_path(app, item.id).is_ok_and(|p| p.exists())
+    let on_github = item.worker_pane.as_deref().is_some_and(|p| crate::agent::remote_run(p).is_some());
+    on_github || switching(item.id) || starting || item.state == "working" && report_path(app, item.id).is_ok_and(|p| p.exists())
 }
 
 /// Whether item `id` may be restarted at `now`: not restarted within `RESTART_AGAIN` (`restarted`). When it may, records

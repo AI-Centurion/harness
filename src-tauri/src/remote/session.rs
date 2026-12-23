@@ -62,7 +62,11 @@ async fn handshake(app: &AppHandle, device: &mut Device) -> Option<(Who, Cipher)
 /// The handshake's answer, and who the tunnel is for when they get in.
 async fn admit(app: &AppHandle, key: &str, hello: &access::Hello) -> (serde_json::Value, Option<Who>) {
     let db = app.state::<Db>();
-    let sharing = with_db(&db, switches::read).map(|s| s.sharing).unwrap_or(false);
+    let Ok(switches) = with_db(&db, switches::read) else { return (json!({ "refused": REFUSED }), None) };
+    // With both switches off the link is up only for runners, so no browser gets in.
+    if !switches.linked() {
+        return (json!({ "refused": OFF }), None);
+    }
     let admitted = match with_db(&db, |c| access::admit(c, key, hello, code_hash)) {
         Ok(a) => a,
         Err(e) => return (json!({ "refused": e }), None),
@@ -71,7 +75,7 @@ async fn admit(app: &AppHandle, key: &str, hello: &access::Hello) -> (serde_json
         let body = format!("{} wants to read your Harness. Allow or refuse it in Harness.", admitted.peer.name);
         crate::notify::send(app, "A new device wants read access", &body, json!({}));
     }
-    match unshared(admitted.decision, sharing) {
+    match unshared(admitted.decision, switches.sharing) {
         Decision::Grant(_) if !setup_done(app).await => (json!({ "refused": SETTING_UP }), None),
         Decision::Grant(access) => (json!({ "access": access }), Some(Who { access, peer: admitted.peer })),
         Decision::Ask => (json!({ "asking": true, "message": ASKING }), None),
@@ -81,4 +85,5 @@ async fn admit(app: &AppHandle, key: &str, hello: &access::Hello) -> (serde_json
 
 pub(super) const ASKING: &str =
     "Harness on the Mac is asking whether this device may read. Once it is allowed there, open this page again.";
+pub(super) const OFF: &str = "Phone access and sharing are off in Harness on the Mac.";
 pub(super) const REFUSED: &str = "This Harness has not let this browser in. Ask its owner for a new pairing code or invite link.";

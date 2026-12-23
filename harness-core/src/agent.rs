@@ -26,6 +26,8 @@ mod tail;
 mod requests;
 mod sent_messages;
 mod session;
+mod remote;
+pub use remote::*;
 pub use start::*;
 pub use process::*;
 pub use input::*;

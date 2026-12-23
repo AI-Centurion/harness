@@ -22,9 +22,9 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: "node", environment: "node", include: ["src/**/*.test.ts", "relay/src/**/*.test.ts", "relay/loader/**/*.test.js", "scripts/**/*.test.js"], exclude: [...configDefaults.exclude, DOM_TESTS] },
+        test: { name: "node", environment: "node", include: ["src/**/*.test.ts", "relay/src/**/*.test.ts", "relay/loader/**/*.test.js", "scripts/**/*.test.js", "github-runner/**/*.test.js"], exclude: [...configDefaults.exclude, DOM_TESTS] },
       },
     ],
-    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.{ts,tsx}", "relay/src/**/*.ts", "relay/loader/**/*.js", "scripts/**/*.js"] },
+    coverage: { provider: "v8", reporter: ["lcov", "text-summary"], include: ["src/**/*.{ts,tsx}", "relay/src/**/*.ts", "relay/loader/**/*.js", "scripts/**/*.js", "github-runner/**/*.js"] },
   },
 });

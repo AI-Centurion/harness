@@ -1,0 +1,124 @@
+//! A worker whose `claude` runs on a GitHub Actions runner: starting it, and moving it to a new run.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::*;
+use crate::agent::{self, RemoteRun};
+use crate::github_actions::{self, Dispatch};
+use crate::remote::RunnerAccess;
+
+const WORKER_ON_GITHUB: &str = prompts::text(include_str!("../../../prompts/worker-on-github.md"));
+
+/// An item ready to start on GitHub, its branch and first message settled.
+pub(super) struct GithubStart<'a> {
+    pub(super) item: &'a QueueItem,
+    pub(super) project: &'a db::Project,
+    pub(super) agent_name: &'a str,
+    pub(super) branch: &'a str,
+    /// The project's main folder on this Mac.
+    pub(super) folder: &'a str,
+    pub(super) prompt: &'a str,
+}
+
+/// Starts the item's worker on a runner. It takes no working tree: its branch is checked out on the runner.
+pub(super) fn start_github_worker(app: &AppHandle, start: &GithubStart) -> Result<(), String> {
+    let GithubStart { item, project, agent_name, branch, folder, prompt } = *start;
+    check_ready(app, item, Path::new(folder))?;
+    let db = app.state::<Db>();
+    // Tickets nested under it run on their own: a worker on a runner does one.
+    with_db(&db, |c| db::nested_items(c, item.id)?.iter().try_for_each(|n| db::unnest_item(c, n.id)))?;
+    let data = data_dir(app)?;
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let rules = github_rules(app, project, agent_name)?;
+    let rules_file = tmux::write_rules(&data, &format!("worker-rules-{}.md", item.id), &rules)?.ok_or("The worker has no rules.")?;
+    let model = item.model.as_deref().filter(|m| tmux::MODELS.contains(m));
+    save_launch(&data, item.id, &claude_command(app, &session_id, &rules_file, item.persona.as_deref(), model, false)?)?;
+    let persona = item.persona.as_deref().filter(|p| !p.is_empty() && with_db(&db, personas::load).is_ok_and(|s| s.personas.iter().any(|x| x.name == *p)));
+    let agents = std::fs::read_to_string(data.join(crate::commands::settings::AGENTS_FILE)).map_err(|e| e.to_string())?;
+    let setting = |key| crate::git::run("git", Path::new(folder), &["config", key]).map(|v| v.trim().to_string());
+    let launch = serde_json::json!({
+        "session": session_id, "model": model, "persona": persona, "agents": agents, "rules": rules, "branch": branch,
+        "author": { "name": setting("user.name")?, "email": setting("user.email")? },
+    });
+    let run = RemoteRun {
+        repository_folder: folder.into(),
+        transcript: sessions::records_dir(&home(app)?.join(".claude"), folder).join(format!("{session_id}.jsonl")),
+        report: report_path(app, item.id)?,
+        launch,
+        ..RemoteRun::default()
+    };
+    let name = format!("queue-item-{}", item.id);
+    let pane = start_run(app, &name, run, Some(prompt))?;
+    if !with_db(&db, |c| db::start_work(c, item.id, &pane, &session_id, branch, ""))? {
+        // The item left the queue while its worker started.
+        let _ = agent::stop(&pane);
+        remove_worker_files(app, item.id);
+        return Ok(());
+    }
+    with_db(&db, |c| db::set_agent_session(c, agent_name, &session_id))
+}
+
+/// Carries `item`'s session on in a new run, ending the one `pane` is on; `message` is what it is told first.
+pub(super) fn resume_on_github(app: &AppHandle, pane: &str, message: Option<&str>) -> Result<(), String> {
+    let run = agent::remote_run(pane).ok_or("This agent is not on GitHub.")?;
+    agent::stop(pane)?;
+    start_run(app, pane.strip_prefix(agent::PREFIX).unwrap_or(pane), run, message).map(drop)
+}
+
+/// Whether `item`'s worker could run on GitHub: its repository has the workflow and the GitHub App is set up.
+pub(super) fn can_run_on_github(app: &AppHandle, project: &db::Project, item: &QueueItem) -> Result<bool, String> {
+    let folder = match &item.pr_folder {
+        Some(f) => f.clone(),
+        None => main_folder(app, project)?,
+    };
+    Ok(github_actions::has_workflow(Path::new(&folder)) && with_db(&app.state::<Db>(), github_actions::app_id)?.is_some())
+}
+
+/// What must be in place before an item's first run, so a start that cannot work says why.
+fn check_ready(app: &AppHandle, item: &QueueItem, folder: &Path) -> Result<(), String> {
+    if !github_actions::has_workflow(folder) {
+        return Err("This project's repository cannot run tasks on GitHub. Change the task to `Worker location: Mac`.".into());
+    }
+    if !item.merged_prs.is_empty() {
+        return Err("A task on several pull requests runs on the Mac. Change it to `Worker location: Mac`.".into());
+    }
+    with_db(&app.state::<Db>(), github_actions::app_id)?.ok_or("Set up the GitHub App in Settings first.")?;
+    Ok(())
+}
+
+/// The rules from Settings, then the project's, then those of a worker on a runner, which is told nothing of secrets.
+fn github_rules(app: &AppHandle, project: &db::Project, agent_name: &str) -> Result<String, String> {
+    let global = with_db(&app.state::<Db>(), crate::commands::settings::read_settings)?.rules;
+    let project = crate::commands::terminals::worker_rules(app, project)?;
+    let rules = [global.trim(), project.trim(), queue_link_rules().trim(), WORKER_ON_GITHUB.trim(), crate::names::rule(agent_name).trim()]
+        .into_iter()
+        .filter(|r| !r.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    Ok(format!("{rules}\n"))
+}
+
+/// Puts agent `name` on a new run like `run` and asks GitHub for it; returns the agent's handle.
+fn start_run(app: &AppHandle, name: &str, run: RemoteRun, first: Option<&str>) -> Result<String, String> {
+    let RunnerAccess { relay_origin, room, mac_key, runner_secret } = crate::remote::runner_access(app)?;
+    let handle = format!("{}{name}", agent::PREFIX);
+    agent::stop(&handle)?;
+    // Before the start, so the new run's first lines are read.
+    with_db(&app.state::<Db>(), |c| agent::reset(c, &handle))?;
+    let folder = run.repository_folder.clone();
+    let run = RemoteRun { id: uuid::Uuid::new_v4().to_string(), asked_at: now(), ended: false, ..run };
+    let run_id = run.id.clone();
+    let handle = agent::start_remote(name, &accounts::Login::main(), run, first)?;
+    crate::remote::link_for_runs(app);
+    let dispatch = Dispatch { run_id: &run_id, relay_origin: &relay_origin, room: &room, mac_key: &mac_key };
+    let asked = github_actions::set_runner_secret(&folder, &runner_secret).and_then(|()| github_actions::start_run(&folder, &dispatch));
+    if let Err(e) = asked {
+        agent::end_remote_run(&handle);
+        return Err(e);
+    }
+    Ok(handle)
+}
+
+pub(super) fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}

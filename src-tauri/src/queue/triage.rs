@@ -24,9 +24,9 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
 
     // From the database at each triage, so the list cannot drift from the project's contexts.
     let contexts = crate::context_map::section(app, &project)?;
-    let rules = triage_rules(&me.body, &personas, &contexts, project.production);
+    let mut rules = triage_rules(&me.body, &personas, &contexts, project.production);
     let names: Vec<&str> = personas.iter().map(|p| p.name.as_str()).chain([""]).collect();
-    let schema = json!({
+    let mut schema = json!({
         "type": "object",
         "properties": {
             "name": { "type": "string" },
@@ -68,6 +68,9 @@ pub fn start(app: &AppHandle, id: i64, triager_session_id: &str) -> Result<(), S
         "required": ["name", "description", "files", "approach", "persona", "model", "model_reason", "size", "category", "automerge", "automerge_reason"],
         "additionalProperties": false,
     });
+
+    let github_is_set_up = can_run_on_github(app, &project, &item)?;
+    ask_triager_for_location(&item, github_is_set_up, &mut rules, &mut schema);
 
     let message = message(app, &item);
     let transcript = sessions::records_dir(&home(app)?.join(".claude"), &folder).join(format!("{triager_session_id}.jsonl"));

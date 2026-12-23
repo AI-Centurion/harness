@@ -21,6 +21,7 @@ mod thresholds;
 mod add_remove;
 use keychain::*;
 pub use keychain::{backup_key, delete_jira_token, jira_token, save_backup_key, save_jira_token};
+pub use keychain::{delete_github_app_key, github_app_key, save_github_app_key};
 pub use kind::*;
 pub use order::*;
 pub use login::*;

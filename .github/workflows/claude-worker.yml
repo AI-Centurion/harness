@@ -1,0 +1,68 @@
+name: Claude worker
+run-name: Claude worker ${{ inputs.run_id }}
+
+# One run of a task's claude, started by the Harness app and watched from it (github-runner/). The inputs are no
+# secrets: only a run holding the repository's runner secret is let in by the Mac.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+      relay_origin:
+        required: true
+      room:
+        required: true
+      mac_key:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  claude:
+    name: Claude worker
+    runs-on: ubuntu-latest
+    # GitHub's limit for a job; Harness then starts another run that carries on the session.
+    timeout-minutes: 360
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      # git is signed in with the token the Mac sends, so the checkout keeps none.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # What the checks need, so the worker can run them here.
+      - uses: ./.github/actions/linux-packages
+      - uses: ./.github/actions/rust-cache
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB makes Claude sandbox its commands, which needs these and user namespaces.
+      - name: Install Claude's sandbox tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.352
+      # A copy, as the worker's branch may hold another version of the runner program, or none.
+      - name: Copy the runner program
+        run: |
+          mkdir "$RUNNER_TEMP/runner-program"
+          cp -R --parents github-runner relay/loader package.json "$RUNNER_TEMP/runner-program"
+      # In a step of its own: the secret could make any run's key, and Claude's process never holds it.
+      - name: Make this run's key
+        env:
+          RUNNER_SECRET: ${{ secrets.HARNESS_RUNNER_SECRET }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: node "$RUNNER_TEMP/runner-program/github-runner/key.js" "$RUNNER_TEMP/run-key"
+      - name: Run the task's Claude until Harness stops it
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
+          RUN_ID: ${{ inputs.run_id }}
+          RELAY_ORIGIN: ${{ inputs.relay_origin }}
+          ROOM: ${{ inputs.room }}
+          MAC_KEY: ${{ inputs.mac_key }}
+        run: RUN_KEY_FILE="$RUNNER_TEMP/run-key" node "$RUNNER_TEMP/runner-program/github-runner/main.js"

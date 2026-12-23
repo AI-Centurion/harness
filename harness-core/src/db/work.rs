@@ -15,7 +15,7 @@ pub fn start_work(conn: &Connection, id: i64, pane: &str, session_id: &str, bran
     let n = conn
         .execute(
             &format!(
-                "UPDATE queue_items SET state = 'working', worker_pane = ?2, worker_session_id = ?3, branch = ?4, worktree = ?5,
+                "UPDATE queue_items SET state = 'working', worker_pane = ?2, worker_session_id = ?3, branch = ?4, worktree = NULLIF(?5, ''),
                     agent_number = (WITH RECURSIVE n(v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n WHERE v <= (SELECT COUNT(*) FROM queue_items WHERE agent_number IS NOT NULL))
                         SELECT MIN(v) FROM n WHERE v NOT IN (SELECT agent_number FROM queue_items WHERE worker_pane IS NOT NULL
                             AND archived_at IS NULL AND agent_number IS NOT NULL AND id != ?1)),

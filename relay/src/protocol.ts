@@ -6,6 +6,9 @@
 // with the id of the device they go to, which gets the rest. The frames are end-to-end encrypted between the page and
 // the Mac (relay/loader/noise.js): the relay only counts and forwards them.
 //
+// A GitHub runner doing one task joins apart from the devices, and the Mac is told so ({"open":id,"runner":true}): it
+// gives such a connection only that task's messages, never what a phone may do.
+//
 // Text messages from the relay to the Mac: {"challenge"}, {"claimed":true}, {"open":id}, {"closed":id}, and
 // {"usage":Usage} (daily.ts) answering {"usage":true}. From the Mac: {"signature"} answering the challenge, {"close":id} to drop a
 // device, and {"phone":id,"key"} once a device has got in, naming the phone key it proved it holds. From then on the
@@ -36,7 +39,7 @@ export const CLOSE = {
 const OVER_QUOTA = "This phone has used the relay's daily allowance. It resets at midnight UTC.";
 
 // `phone`: the key the Mac admitted the device by, once it has.
-export type Role = { role: "claiming"; challenge: string } | { role: "mac" } | { role: "device"; id: string; phone?: string };
+export type Role = { role: "claiming"; challenge: string } | { role: "mac" } | { role: "device"; id: string; phone?: string; runner?: boolean };
 type DeviceRole = Extract<Role, { role: "device" }>;
 
 
@@ -102,12 +105,12 @@ export class Room {
     peer.send(JSON.stringify({ challenge }));
   }
 
-  deviceArrived(peer: Peer) {
+  deviceArrived(peer: Peer, runner = false) {
     if (!this.mac()) return peer.close(CLOSE.macGone, "The Mac is not connected to the relay.");
     if (this.with("device").length >= MAX_DEVICES) return peer.close(CLOSE.full, "Too many devices are connected.");
     const id = hex(this.host.random(ID_BYTES));
-    peer.setRole({ role: "device", id });
-    this.mac()?.send(JSON.stringify({ open: id }));
+    peer.setRole(runner ? { role: "device", id, runner } : { role: "device", id });
+    this.mac()?.send(JSON.stringify(runner ? { open: id, runner } : { open: id }));
   }
 
   async message(peer: Peer, data: string | Uint8Array) {
@@ -143,7 +146,8 @@ export class Room {
   // The Mac let the device in by its phone key: its bytes count against that phone's quota from now on.
   private async admitted(id: string, phone: string) {
     const device = this.device(id);
-    if (!device) return;
+    // A runner is no phone, whatever key it holds.
+    if (!device || (device.role() as DeviceRole).runner) return;
     if (await this.daily.over(phone, this.host.now())) return device.close(CLOSE.overQuota, OVER_QUOTA);
     device.setRole({ role: "device", id, phone });
   }

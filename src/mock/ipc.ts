@@ -12,6 +12,7 @@ import { qualityAnswers } from "./codeQuality";
 import { slackAnswers } from "./slack";
 import { issueAnswers } from "./issues";
 import { jiraAnswers } from "./jira";
+import { githubAppAnswers } from "./githubApp";
 import { systemAnswers } from "./system";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
@@ -246,6 +247,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
     ...githubRunAnswers(s.name === "busy-queue"),
+    ...githubAppAnswers(),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

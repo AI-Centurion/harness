@@ -35,6 +35,14 @@ pub(super) fn start_worker(app: &AppHandle, projects: &[db::Project], id: i64, n
         Some(b) => b,
         None => free_branch(Path::new(item.pr_folder.as_deref().unwrap_or(&folder)), &branch_base(&item)),
     };
+    if runs_on_github(&item.text) {
+        let report = report_path(app, id)?;
+        std::fs::create_dir_all(report.parent().unwrap_or(&data)).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&report);
+        let prompt = worker_prompt(&item, &branch, false, &brief(app, id));
+        let start = GithubStart { item: &item, project, agent_name: &name, branch: &branch, folder: item.pr_folder.as_deref().unwrap_or(&folder), prompt: &prompt };
+        return start_github_worker(app, &start);
+    }
     let repo = item.pr_folder.as_deref().unwrap_or(&folder);
     // A conflict is resolved in the working tree its pull request was built in; a slot is taken only for those with none.
     let prs = if item.kind.as_deref() == Some("conflict") && !item.merged_prs.is_empty() { own_trees(app, &item, repo)? } else { Vec::new() };
