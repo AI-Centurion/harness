@@ -128,7 +128,10 @@ fn an_item_command_reaches_only_items_of_projects_in_the_guests_chats() {
     let mine = db::add_queue_item(&w.c, &w.a, "work", &[], "t", false).unwrap().id;
     let theirs = db::add_queue_item(&w.c, &w.b, "work", &[], "t", false).unwrap().id;
     assert_eq!(go(&w, "queue_brief", json!({ "id": mine })), Ok(()));
-    assert_eq!(go(&w, "raw_prompt", json!({ "item_id": mine })), Ok(()));
+    for command in ["raw_prompt", "item_github_runs", "github_run_jobs", "github_step_log"] {
+        assert_eq!(go(&w, command, json!({ "item_id": mine })), Ok(()), "{command}");
+        assert_eq!(go(&w, command, json!({ "item_id": theirs })).unwrap_err(), OUTSIDE, "{command}");
+    }
     assert_eq!(go(&w, "queue_brief", json!({ "id": theirs })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "queue_brief", json!({ "id": 999 })).unwrap_err(), OUTSIDE);
     assert_eq!(go(&w, "queue_brief", json!({ "id": "1" })).unwrap_err(), OUTSIDE);

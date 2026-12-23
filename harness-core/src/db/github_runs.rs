@@ -43,6 +43,7 @@ pub struct GithubRun {
     pub repository: String,
     pub branch: String,
     pub commit: String,
+    pub started_at: String,
     /// Whether it started over a day ago: GitHub ends every run of these workflows well before.
     pub overdue: bool,
     pub result: Option<GithubRunResult>,
@@ -76,11 +77,22 @@ pub fn github_runs_to_report(conn: &Connection) -> Result<Vec<GithubRun>, String
     github_runs(conn, "reported_at IS NULL AND request_id NOT IN (SELECT request_id FROM github_runs WHERE conclusion IS NULL)")
 }
 
+/// Item `item_id`'s runs that go on or ended in the last 10 minutes, in the order they started.
+pub fn recent_github_runs(conn: &Connection, item_id: i64) -> Result<Vec<GithubRun>, String> {
+    github_runs(conn, &format!("item_id = {item_id} AND (conclusion IS NULL OR (julianday('now') - julianday(finished_at)) * 1440 < 10)"))
+}
+
+/// Item `item_id`'s run `run_id`; an error when that run is not the item's.
+pub fn item_github_run(conn: &Connection, item_id: i64, run_id: i64) -> Result<GithubRun, String> {
+    let run = github_runs(conn, &format!("item_id = {item_id} AND run_id = {run_id}"))?.pop();
+    run.ok_or_else(|| "This item has no such run on GitHub.".to_string())
+}
+
 /// The runs for which `condition` holds.
 fn github_runs(conn: &Connection, condition: &str) -> Result<Vec<GithubRun>, String> {
     let sql = format!(
         "SELECT run_id, command, url, request_id, item_id, repository, branch, commit_hash, julianday('now') - julianday(started_at) > 1,
-             conclusion, finished_at, errors, message, (julianday(finished_at) - julianday(started_at)) * 86400
+             conclusion, finished_at, errors, message, (julianday(finished_at) - julianday(started_at)) * 86400, started_at
          FROM github_runs WHERE {condition} ORDER BY request_id, run_id"
     );
     let mut stmt = conn.prepare(&sql).map_err(err)?;
@@ -100,6 +112,7 @@ fn github_run(r: &Row) -> rusqlite::Result<GithubRun> {
         overdue: r.get(8)?,
         result: r.get::<_, Option<String>>(9)?.map(|conclusion| GithubRunResult { conclusion, finished_at, errors, message }),
         seconds: r.get(13)?,
+        started_at: r.get(14)?,
     })
 }
 

@@ -12,6 +12,7 @@ import { logKey, useShowPane } from "../chat";
 import { appendPage, type LoadedLog, type LogPage, openLog, prependPage, shownEntries } from "../logPage";
 import { type Entry, type LogAgent } from "./types";
 import { TOOL_FAMILY, toolMark, toolName } from "./toolFamily";
+import { GithubRunsMenu } from "../githubRuns/GithubRunsMenu";
 import { LogEntry } from "./LogEntry";
 import { Question } from "./Question";
 import { Time } from "./Time";
@@ -374,6 +375,7 @@ export function LogView({
       )}
       {shown === "transcript" && (
         <div className="log-toggles">
+          {itemId !== undefined && <GithubRunsMenu itemId={itemId} />}
           <label>
             Timestamps
             <input

@@ -217,6 +217,9 @@ pub const LABELS: &[(&str, Label)] = &[
     ("queue_working_limit", Read),
     ("queue_full_limits", Read),
     ("raw_prompt", Read),
+    ("item_github_runs", Read),
+    ("github_run_jobs", Read),
+    ("github_step_log", Read),
     ("read_attachment", Read),
     // Saves an image someone adds to a message, chat messages included, so guests may too; remote.rs `attach` runs it
     // for the raw body and keeps it under attachments::MAX.
