@@ -30,7 +30,7 @@ pub(super) fn finish(app: &AppHandle, id: i64, triager_session_id: &str, stdout:
     let item = with_db(&app.state::<Db>(), |c| db::queue_item(c, id))?;
     let recommend = b["automerge"].as_bool().unwrap_or(false);
     let (automerge, clarify) = settle_automerge(&item, recommend, &text("automerge_reason"), sessions::Ask::list(&b["clarify"]));
-    let clarify = settle_worker_location(b, clarify);
+    let clarify = settle_worker_location(&item.text, b, clarify);
     let brief = db::Brief {
         name: &text("name"),
         description: &text("description"),

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, poll, shown, UNREACHABLE } from "../transport";
-import { type ArchiveTarget, type Asked, type FullLimits, hasWorker, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, type Worker } from "../util";
+import { type ArchiveTarget, type Asked, type FullLimits, hasWorker, itemTitle, QUEUE_ERROR_EVENT, type QueueBusy, type QueueCall, type QueueItem, type View, withWorkerLocation, type Worker, type WorkerLocation } from "../util";
 import { queueLayout } from "./usePhoneDrawers";
 import { useOptimisticCall } from "./useOptimisticCall";
 import type { OpenArchived } from "../metrics";
@@ -65,6 +65,7 @@ const EXPECT: Record<string, (args: Args) => Change> = {
   set_queue_item_overnight: (a) => setItem(a.id, { overnight: a.on as boolean }),
   set_queue_item_paused: (a) => setItem(a.id, { paused: a.on as boolean }),
   set_automerge: (a) => setItem(a.id, { automerge: a.on as boolean }),
+  set_worker_location: (a) => (data) => inBoth(data, (items) => items.map((i) => (i.id === a.id ? { ...i, text: withWorkerLocation(i.text, a.location as WorkerLocation) } : i))),
   set_queue_item: (a) => setItem(a.id, { [a.field as string]: a.value }),
   rename_queue_item: (a) => setItem(a.id, { description: a.name as string }),
   nest_item: (a) => setItem(a.id, { lead_id: a.lead as number }),

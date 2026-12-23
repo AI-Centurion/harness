@@ -214,3 +214,39 @@ fn a_saved_brief_clears_the_edited_mark() {
     let item = queue_item(&conn, id).unwrap();
     assert_eq!((item.state.as_str(), item.brief_edited), ("queued", false));
 }
+
+#[test]
+fn the_text_changes_in_place_until_a_worker_starts() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_queue_item(&conn, &p.id, "Old", &[], "s1", false).unwrap().id;
+    // An item for a pull request has a branch before any worker starts.
+    conn.execute("UPDATE queue_items SET state = 'queued', branch = 'b1' WHERE id = ?1", [id]).unwrap();
+    assert!(set_text_before_start(&conn, id, "New").unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.state.as_str(), item.text.as_str(), item.worker_started), ("queued", "New", false));
+    // A start that failed gave it no worker.
+    fail_work(&conn, id, "queued", "No runner").unwrap();
+    fail_work(&conn, id, "queued", "No runner").unwrap();
+    assert_eq!(queue_item(&conn, id).unwrap().state, "work_failed");
+    assert!(set_text_before_start(&conn, id, "Newer").unwrap());
+    retry_work(&conn, id).unwrap();
+    start_work(&conn, id, "%1", "s2", "branch", "").unwrap();
+    assert!(!set_text_before_start(&conn, id, "Late").unwrap());
+    // Stopped, then queued again: a worker has started on it all the same.
+    stop_work(&conn, id).unwrap();
+    assert!(!set_text_before_start(&conn, id, "Late").unwrap());
+    retry_work(&conn, id).unwrap();
+    assert!(!set_text_before_start(&conn, id, "Late").unwrap());
+    let item = queue_item(&conn, id).unwrap();
+    assert_eq!((item.text.as_str(), item.worker_started), ("Newer", true));
+}
+
+#[test]
+fn an_archived_item_keeps_its_text() {
+    let conn = open(":memory:").unwrap();
+    let p = create_project(&conn, "p").unwrap();
+    let id = add_proposed_queue_item(&conn, &p.id, "Old").unwrap();
+    archive_queue_item(&conn, id, true).unwrap();
+    assert!(!set_text_before_start(&conn, id, "New").unwrap());
+}

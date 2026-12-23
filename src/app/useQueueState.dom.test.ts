@@ -37,6 +37,13 @@ test("Overnight, Pause and the menus set the item's field, in both lists, and le
   expect(after("set_queue_item", { id: 2, field: "model", value: "opus" }).queue[1].model).toBe("opus");
 });
 
+test("choosing a worker location writes it into the item's text, in both lists", () => {
+  const d = after("set_worker_location", { id: 1, location: "GitHub" });
+  expect(d.queue[0].text).toMatch(/\n\nWorker location: GitHub$/);
+  expect(d.allQueue[0].text).toBe(d.queue[0].text);
+  expect(d.queue[1].text).toBe(data().queue[1].text);
+});
+
 test("renaming a conversation sets the title it shows, in both lists", () => {
   const d = after("rename_queue_item", { id: 1, name: "Daily check" });
   expect(d.queue.map((i) => i.description)).toEqual(["Daily check", null, null]);

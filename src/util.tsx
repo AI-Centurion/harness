@@ -30,3 +30,4 @@ export { SadPanda } from "./util/SadPanda";
 export type { PandaMark } from "./util/SadPanda";
 export { useDialogButton } from "./util/useDialogButton";
 export { noAutocomplete } from "./util/noAutocomplete";
+export { type WorkerLocation, withWorkerLocation, workerLocation } from "./util/workerLocation";

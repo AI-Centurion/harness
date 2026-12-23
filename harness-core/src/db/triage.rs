@@ -74,6 +74,21 @@ pub fn edit_queue_text(conn: &Connection, id: i64, text: &str, triager_session_i
     Ok(n > 0)
 }
 
+/// Replaces the text of a live item no worker has ever started on (`worker_started`), leaving its state and
+/// brief alone. False when a worker has.
+pub fn set_text_before_start(conn: &Connection, id: i64, text: &str) -> Result<bool, String> {
+    let n = conn
+        .execute(
+            &format!(
+                "UPDATE queue_items SET text = ?2, updated_at = {NOW} WHERE id = ?1 AND archived_at IS NULL AND state <> 'talking'
+                    AND NOT EXISTS (SELECT 1 FROM queue_events WHERE item_id = ?1 AND kind = 'working')"
+            ),
+            params![id, text],
+        )
+        .map_err(err)?;
+    Ok(n > 0)
+}
+
 /// Marks the brief of an item no worker has taken (queued, hold, triaging, failed, work_failed or stopped) as edited
 /// by the user, and sends the item back to triage under session `triager_session_id`, so its triager keeps their
 /// text; a held one goes back on hold once triaged (`finish_triage`). The caller saves the text in the brief file.

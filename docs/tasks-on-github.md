@@ -3,7 +3,7 @@
 A task whose text says `Worker location: GitHub` runs its Claude on a GitHub Actions runner
 (`.github/workflows/claude-worker.yml`, `github-runner/`). Harness watches it and talks to it through the Mac's
 Cloudflare relay, so it looks like any other worker. For each new task the triager recommends GitHub or the Mac, and
-Harness asks.
+Harness asks. Until a worker has started on a task, the Worker location menu on its page changes that line.
 
 ## Setting up
 1. Set up the relay: Settings → Remote connection.

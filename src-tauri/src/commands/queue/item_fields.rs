@@ -57,6 +57,13 @@ pub(crate) async fn set_automerge(db: State<'_, Db>, id: i64, on: bool) -> Resul
     with_db(&db, |c| db::set_automerge(c, id, on))
 }
 
+/// Sets where an item's worker will run, `GitHub` or `Mac`, while no worker has started on it.
+#[tauri::command]
+pub(crate) async fn set_worker_location(app: AppHandle, id: i64, location: String) -> Result<(), String> {
+    // It can wait seconds for a worker that is starting.
+    tauri::async_runtime::spawn_blocking(move || queue::set_worker_location(&app, id, &location)).await.map_err(|e| e.to_string())?
+}
+
 /// Changes an item's `model` (one of tmux::MODELS), `size` (one of queue::SIZES) or `persona` (a persona's name, or empty for none).
 #[tauri::command(async)]
 pub(crate) fn set_queue_item(db: State<Db>, id: i64, field: String, value: String) -> Result<(), String> {
