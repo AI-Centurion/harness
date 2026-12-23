@@ -24,6 +24,7 @@ export function GithubRunsMenu({ itemId }: { itemId: number }) {
   if (runs.length === 0) return null;
   const running = runs.filter((r) => r.conclusion === null).length;
   const failed = runs.find((r) => r.conclusion !== null && r.conclusion !== "success");
+  const [count, state] = running > 0 ? [`${running}`, "running"] : [plural(runs.length, "run", "runs"), "finished"];
   return (
     <div
       ref={box}
@@ -34,9 +35,16 @@ export function GithubRunsMenu({ itemId }: { itemId: number }) {
         trigger.current?.focus();
       }}
     >
-      <button ref={trigger} className="github-runs-button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={trigger}
+        className="github-runs-button"
+        aria-label={`${count} ${state} on GitHub`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
         <StateMark conclusion={running > 0 ? null : (failed?.conclusion ?? "success")} />
-        {running > 0 ? `${running} running on GitHub` : `${plural(runs.length, "run", "runs")} finished on GitHub`} ▾
+        {count} <span className="github-runs-state">{state}</span> on GitHub ▾
       </button>
       {open && (
         <div ref={panel} className="github-runs-panel" role="dialog" aria-label="Runs on GitHub" tabIndex={-1}>

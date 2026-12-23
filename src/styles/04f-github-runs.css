@@ -128,8 +128,12 @@
   border-radius: 4px;
 }
 
-/* The phone's narrower side padding (09c-phone.css). */
+/* The phone's narrower side padding (09c-phone.css), and a button short enough to leave both toggles on its row. */
 @media (max-width: 700px) {
+  .github-runs-state {
+    display: none;
+  }
+
   .github-runs-panel {
     left: 12px;
     max-width: calc(100% - 24px);
