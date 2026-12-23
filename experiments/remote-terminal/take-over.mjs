@@ -9,12 +9,13 @@ import { join } from "node:path";
 const [settingsFile, item] = process.argv.slice(2);
 const data = join(homedir(), "Library/Application Support/dev.harness.desktop");
 const query = (sql) => execFileSync("sqlite3", ["-readonly", join(data, "harness.db"), sql], { encoding: "utf8" }).trim();
+const itemColumn = (column) => query(`select ${column} from queue_items where id=${Number(item)}`);
 const workerHandle = () => query(`select worker_pane from queue_items where id=${Number(item)} and state='working'`);
 
 // Where Harness looks for the worker's session file: Claude Code's folder for the project's first folder.
 function transcriptFile() {
-  const session = query(`select worker_session_id from queue_items where id=${Number(item)}`);
-  const folder = query(`select path from project_contexts where project_id=(select project_id from queue_items where id=${Number(item)}) order by rowid limit 1`);
+  const session = itemColumn("worker_session_id");
+  const folder = query(`select path from project_contexts where project_id='${itemColumn("project_id")}' order by rowid limit 1`);
   return join(homedir(), ".claude/projects", folder.replace(/[^a-zA-Z0-9]/g, "-"), `${session}.jsonl`);
 }
 

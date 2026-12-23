@@ -22,11 +22,21 @@ An interactive Claude on the runner was shown in a tmux session on the Mac and c
 crashed after 30 seconds, as the relay answers the keep-alive ping with plain `pong`. A fresh runner stops at
 Claude's first-run screens. This assumed Harness runs workers in tmux, which it no longer does.
 
-### 2. Standing in for a worker: works on this Mac, not yet run on a runner
-`take-over.mjs` waits for Harness to start an item's worker, then puts the proxy in its place. With the runner side
-also on this Mac: Claude's replies arrived, follow-up messages got through, a 240 KB message arrived whole, and the
-report file came back. Not tried: a real runner, `take-over.mjs` against the app, a long session, a dropped
-connection.
+### 2. Standing in for a worker: works (2026-12-22)
+`take-over.mjs` waits for Harness to start an item's worker, then puts the proxy in its place. From a real runner,
+with the installed app: the question reached Harness, the answer reached Claude, the report came back as `done` and
+Harness closed the worker, which ended the run.
+
+The first try found two faults, both fixed:
+- The Transcript tab stayed empty, as Harness reads Claude's session file. The runner now sends it to the Mac.
+- No command ran, as Claude's sandbox needs `bubblewrap`, `socat` and user namespaces on the runner.
+
+Seen but not fixed:
+- The runner's Claude falls back from `auto` to the default permission mode while its environment is scrubbed, so a
+  tool outside the allowed list would ask.
+- Cancelling a run counts as a failed check on the pull request, and Harness queued a task to fix it.
+
+Not tried: a long session, a dropped connection, a task that pushes or opens a pull request.
 
 ## Beyond the test
 | Harness uses | What the proxy or runner must do |
