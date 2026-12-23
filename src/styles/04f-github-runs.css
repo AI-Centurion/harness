@@ -1,0 +1,141 @@
+/* The commands an agent started on GitHub (githubRuns/GithubRunsMenu.tsx): a button at the left of Timestamps and
+   Trail, and the list that drops from it across the row, over the log. */
+.log-toggles {
+  position: relative;
+}
+
+.github-runs {
+  margin-right: auto;
+}
+
+.github-runs-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.github-runs-panel {
+  position: absolute;
+  top: 100%;
+  left: 32px;
+  z-index: 20;
+  box-sizing: border-box;
+  width: 720px;
+  max-width: calc(100% - 64px);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 4px;
+  color: var(--fg);
+  background: var(--menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+.github-runs-panel:focus {
+  outline: none;
+}
+
+.github-runs-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.github-run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.github-run-link {
+  flex: none;
+  color: var(--muted);
+}
+
+/* A run or a step: its mark, its name cut to the row, its time at the right. */
+.github-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.github-row > code,
+.github-step-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.github-row > .spinner {
+  flex: none;
+  margin: 0 2px;
+}
+
+.github-time {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.github-mark {
+  flex: none;
+  width: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.github-mark.passed {
+  color: var(--ok);
+}
+
+.github-mark.failed {
+  color: var(--error);
+}
+
+.github-steps {
+  margin: 0 0 4px 20px;
+}
+
+.github-steps h4 {
+  margin: 8px 8px 2px;
+  font-size: 12px;
+}
+
+.github-steps p {
+  margin: 4px 8px;
+}
+
+.github-log {
+  max-height: 40vh;
+  overflow: auto;
+  margin: 2px 8px 6px;
+  padding: 8px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--code-bg);
+  border-radius: 4px;
+}
+
+/* The phone's narrower side padding (09c-phone.css), and a button short enough to leave both toggles on its row. */
+@media (max-width: 700px) {
+  .github-runs-state {
+    display: none;
+  }
+
+  .github-runs-panel {
+    left: 12px;
+    max-width: calc(100% - 24px);
+  }
+}

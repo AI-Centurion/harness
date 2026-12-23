@@ -15,6 +15,7 @@ import { jiraAnswers } from "./jira";
 import { systemAnswers } from "./system";
 import { RELEASE_HISTORY } from "./releases";
 import { timerAnswers } from "./timers";
+import { githubRunAnswers } from "./githubRuns";
 import { fileAnswers } from "./files";
 import { backupAnswers } from "./backup";
 
@@ -244,6 +245,7 @@ function answers(s: Scenario): Record<string, Answer> {
     ...issueAnswers(s.name === "busy-queue", HARNESS),
     ...jiraAnswers(s.name === "busy-queue"),
     ...timerAnswers(s.name === "busy-queue"),
+    ...githubRunAnswers(s.name === "busy-queue"),
     ...systemAnswers(() => s.items, (items) => (s.items = items)),
     ...sharedAnswers(s.shared),
   };

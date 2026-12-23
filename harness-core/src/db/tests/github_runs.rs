@@ -61,3 +61,26 @@ fn a_run_has_its_time_once_finished_and_is_overdue_after_a_day() {
     finish_github_run(&conn, 11, &result("success")).unwrap();
     assert_eq!(github_runs_to_report(&conn).unwrap()[0].seconds.map(f64::round), Some(155.0));
 }
+
+#[test]
+fn an_items_recent_runs_are_those_going_on_and_those_that_ended_in_the_last_ten_minutes() {
+    let conn = open(":memory:").unwrap();
+    add_github_runs(&conn, &request(1), &[started(10, "cargo test"), started(11, "npm test"), started(12, "npm run lint")]).unwrap();
+    add_github_runs(&conn, &request(2), &[started(13, "cargo test")]).unwrap();
+    let minutes_ago = |minutes: i64| -> String {
+        conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)", [format!("-{minutes} minutes")], |r| r.get(0)).unwrap()
+    };
+    for (run_id, minutes) in [(10, 11), (11, 9)] {
+        finish_github_run(&conn, run_id, &GithubRunResult { finished_at: Some(minutes_ago(minutes)), ..result("success") }).unwrap();
+    }
+    assert_eq!(ids(recent_github_runs(&conn, 1).unwrap()), [11, 12]);
+    assert_eq!(ids(recent_github_runs(&conn, 2).unwrap()), [13]);
+}
+
+#[test]
+fn a_run_is_found_only_for_the_item_that_started_it() {
+    let conn = open(":memory:").unwrap();
+    add_github_runs(&conn, &request(1), &[started(10, "cargo test")]).unwrap();
+    assert_eq!(item_github_run(&conn, 1, 10).unwrap().started.run_id, 10);
+    assert_eq!(item_github_run(&conn, 2, 10).unwrap_err(), "This item has no such run on GitHub.");
+}
