@@ -17,22 +17,40 @@ pub use workflows::accepting_workflow;
 use crate::db::{self, StartedGithubRun};
 use crate::shell_text::chained_commands;
 use crate::{cli, git};
-use start::{start_run, PushedCommit, StartFailure};
+use start::{start_run, PushedCommit, StartFailure, WorkflowInputs};
 use workflows::AcceptedCommand;
 
-/// `harness-command run-on-github "<command>" ...`: starts the commands GitHub workflows accept and says which of the
-/// others to run on this Mac. Returns without waiting for a run. An error when nothing was started and something
-/// should have been, for no command, and for one that is more than one.
-pub fn run_on_github(commands: &[String]) -> Result<String, String> {
+/// `harness-command run-on-github [--pull-request <number>] "<command>" ...`: starts the commands GitHub workflows
+/// accept and says which of the others to run on this Mac. Returns without waiting for a run. An error when nothing was
+/// started and something should have been, for no command, and for one that is more than one.
+pub fn run_on_github(args: &[String]) -> Result<String, String> {
+    let (pull_request, commands) = take_pull_request(args)?;
     let folder = std::env::current_dir().map_err(|e| e.to_string())?;
-    run_from(&folder, commands, &cli::calling_item, &start_run)
+    run_from(&folder, commands, pull_request, &cli::calling_item, &start_run)
 }
 
-/// Starts one command: the folder it is run from, the workflow file that accepts it, the branch, and the command.
-type StartRun<'a> = &'a dyn Fn(&Path, &str, &str, &str) -> Result<StartedGithubRun, StartFailure>;
+/// The number after a leading `--pull-request` in `args`, and the commands that follow.
+fn take_pull_request(args: &[String]) -> Result<(Option<i64>, &[String]), String> {
+    match args {
+        [flag, rest @ ..] if flag == "--pull-request" => {
+            let (number, commands) = rest.split_first().ok_or_else(|| crate::usage("run-on-github"))?;
+            Ok((Some(number.parse().map_err(|_| crate::usage("run-on-github"))?), commands))
+        }
+        _ => Ok((None, args)),
+    }
+}
+
+/// Starts one command: the folder it is run from, the workflow file that accepts it, the branch, and its inputs.
+type StartRun<'a> = &'a dyn Fn(&Path, &str, &str, WorkflowInputs) -> Result<StartedGithubRun, StartFailure>;
 
 /// `run_on_github` from `folder`, for the item `calling_item` gives with the app's database.
-fn run_from(folder: &Path, commands: &[String], calling_item: &dyn Fn() -> Result<(Connection, i64), String>, start: StartRun) -> Result<String, String> {
+fn run_from(
+    folder: &Path,
+    commands: &[String],
+    pull_request: Option<i64>,
+    calling_item: &dyn Fn() -> Result<(Connection, i64), String>,
+    start: StartRun,
+) -> Result<String, String> {
     if commands.is_empty() {
         return Err(crate::usage("run-on-github"));
     }
@@ -50,7 +68,7 @@ fn run_from(folder: &Path, commands: &[String], calling_item: &dyn Fn() -> Resul
         }
     }
     if !accepted.is_empty() {
-        if let Err(reason) = start_all(folder, &accepted, calling_item, start, &mut answer) {
+        if let Err(reason) = start_all(folder, &accepted, pull_request, calling_item, start, &mut answer) {
             answer.not_started.extend(accepted.iter().map(|a| format!("{}: {reason}", a.command)));
         }
     }
@@ -62,6 +80,7 @@ fn run_from(folder: &Path, commands: &[String], calling_item: &dyn Fn() -> Resul
 fn start_all(
     folder: &Path,
     accepted: &[AcceptedCommand],
+    pull_request: Option<i64>,
     calling_item: &dyn Fn() -> Result<(Connection, i64), String>,
     start: StartRun,
     answer: &mut Answer,
@@ -75,7 +94,7 @@ fn start_all(
             answer.started.push(format!("{command}  (started before, on the same commit)"));
             continue;
         }
-        match start(folder, workflow, &commit.branch, command) {
+        match start(folder, workflow, &commit.branch, WorkflowInputs { command, pull_request }) {
             Ok(run) => {
                 answer.started.push(format!("{command}  {}", run.url));
                 runs.push(run);

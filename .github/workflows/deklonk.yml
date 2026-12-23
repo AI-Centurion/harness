@@ -1,0 +1,145 @@
+name: Deklonk
+
+# Runs the deklonk skill (skills/deklonk) with Claude Code on a branch and pushes its commits there, in place of the Mac.
+# `harness-command run-on-github` finds the command among the options below, starts this workflow on the caller's branch,
+# and Harness sends the caller the message the run leaves. The caller opens or updates the pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Which functions to work on
+        required: true
+        type: choice
+        options:
+          - /harness:deklonk changed functions
+          - /harness:deklonk worst function
+      pull-request:
+        description: Number of the pull request whose changed functions to work on; empty means the branch's own
+        required: false
+        type: string
+        default: ""
+
+run-name: ${{ inputs.command }}
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deklonk:
+    name: Deklonk
+    # Never in a fork, which has no token.
+    if: github.repository == 'AI-Centurion/harness'
+    runs-on: ubuntu-latest
+    # GitHub ends a job after 6 hours. Claude's own step ends earlier, so what it committed is still pushed.
+    timeout-minutes: 350
+    env:
+      RESULT: /tmp/claude-result.json
+      DIFF: /tmp/pull-request.diff
+    steps:
+      # Claude and the tests it runs get no GitHub token: only the steps that need one do.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Save the pull request's diff
+        if: inputs.command == '/harness:deklonk changed functions'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ inputs.pull-request }}
+        run: |
+          number="${PULL_REQUEST:-$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[0].number // empty')}"
+          if [ -z "$number" ]; then
+            echo "::error::Branch $GITHUB_REF_NAME has no open pull request, and no pull request number was given."
+            exit 1
+          fi
+          gh pr diff "$number" > "$DIFF"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/linux-packages
+      - run: npm ci
+      # Tauri reads ../dist while the Rust code compiles.
+      - run: npm run build
+      - uses: ./.github/actions/rust-cache
+      # crapper and mutator measure Rust coverage with cargo llvm-cov.
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-llvm-cov
+      - uses: ./.github/actions/mutation-tools
+      - name: Install Claude Code and the skills
+        env:
+          CLAUDE_CODE_VERSION: 2.1.352
+          # Instructions Claude follows, so pinned to a commit, never a branch.
+          CLEAN_CODE_SHA: c0e36876e87bf399b51a19adbfd9fb903f864b9d
+        run: |
+          npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          skills="$RUNNER_TEMP/agentic-awesome-skills"
+          git init -q "$skills"
+          git -C "$skills" fetch -q --depth 1 --filter=blob:none https://github.com/sickn33/agentic-awesome-skills "$CLEAN_CODE_SHA"
+          git -C "$skills" checkout -q FETCH_HEAD -- skills/clean-code
+          mkdir -p ~/.claude/skills
+          cp -R "$skills/skills/clean-code" skills/deklonk ~/.claude/skills/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Run deklonk
+        id: deklonk
+        timeout-minutes: 300
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Keeps the token out of the environment of the commands Claude runs. It also turns off every permission mode,
+          # so the tools are allowed by name below.
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: 1
+          # A headless session ends with its turn, so a mutation run of hours stays in the foreground.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 1
+          BASH_MAX_TIMEOUT_MS: 18000000
+          COMMAND: ${{ inputs.command }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::error::The Actions secret CLAUDE_CODE_OAUTH_TOKEN is missing. Create the token with: claude setup-token"
+            exit 1
+          fi
+          target="worst function"
+          [ "$COMMAND" = "/harness:deklonk changed functions" ] && target="the functions changed in the diff $DIFF"
+          schema='{"type":"object","required":["outcome","message"],"properties":{
+            "outcome":{"enum":["changed","nothing to change","stopped"]},"message":{"type":"string"}}}'
+          # The answer and Claude's errors go to files: the log of a public repository is public.
+          code=0
+          claude -p "/deklonk $target" --model opus --add-dir /tmp --allowedTools "Bash,Read,Edit,Write,Glob,Grep,Skill" \
+            --output-format json --json-schema "$schema" > "$RESULT" 2> "$RUNNER_TEMP/claude-errors.txt" || code=$?
+          outcome=$(jq -r '.structured_output.outcome // empty' "$RESULT" || true)
+          message=$(jq -r '.structured_output.message // .result // .subtype // empty' "$RESULT" || true)
+          message="${message:-no answer}"
+          if [ "$code" != 0 ] || [ -z "$outcome" ] || [ "$outcome" = stopped ]; then
+            # On one line, as only that line of the log reaches the agent.
+            echo "::error::deklonk stopped (Claude Code exited $code): $(tr '\r\n' '  ' <<< "${message:0:3000}")"
+            exit 1
+          fi
+          if [ "$outcome" = changed ] && [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
+            echo "::error::deklonk says it changed functions but committed nothing."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/message"
+          printf '%s\n' "$message" | tee "$RUNNER_TEMP/message/message.md" >> "$GITHUB_STEP_SUMMARY"
+      # Also after a failure: the skill commits a step only once its gate passed.
+      - name: Push the commits
+        if: ${{ !cancelled() && steps.deklonk.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+      # Harness puts this artifact's message.md in the message it sends the agent (harness-core run_on_github/result.rs).
+      - name: Leave the message for the agent
+        uses: actions/upload-artifact@v7
+        with:
+          name: message-for-agent
+          path: ${{ runner.temp }}/message/message.md
+          retention-days: 7
+          if-no-files-found: error

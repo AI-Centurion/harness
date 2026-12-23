@@ -202,6 +202,10 @@ with "Add repository…" are cloned into the project folder.
   The skill ships with Harness as the `harness` plugin, which every session Harness starts loads; a
   `deklonk` skill of your own in `~/.claude/skills` is turned off in those sessions, and left as it is. The
   skill needs two command-line tools, `crapper` and `mutator`, and asks before installing them.
+  In a repository with a `.github/workflows/deklonk.yml`, as Harness's own has, the skill runs on a GitHub runner
+  instead and pushes its commits to the branch; the worker waits for it. This goes for a Production worker's last
+  step, Run all in the Code quality menu and the overnight clean-up. In every other repository it runs on this Mac.
+  The workflow starts Claude with the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`, a token from `claude setup-token`.
 - Selecting a project opens its queue. The panel under the project lists its workers, pull requests,
   project context, files, branches and working trees.
 

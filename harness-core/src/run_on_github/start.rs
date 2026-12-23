@@ -44,13 +44,30 @@ pub enum StartFailure {
     Failed(String),
 }
 
-/// Starts `workflow` on `branch` of the repository in `folder` to run `command`.
-pub fn start_run(folder: &Path, workflow: &str, branch: &str, command: &str) -> Result<StartedGithubRun, StartFailure> {
+/// What a workflow is started with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WorkflowInputs<'a> {
+    pub command: &'a str,
+    /// The pull request the command is about, for a workflow with a `pull-request` input; GitHub refuses it for others.
+    pub pull_request: Option<i64>,
+}
+
+impl WorkflowInputs<'_> {
+    /// The fields of GitHub's API request that hold them.
+    fn request_fields(&self) -> Vec<String> {
+        let pull_request = self.pull_request.map(|number| format!("inputs[pull-request]={number}"));
+        [format!("inputs[command]={}", self.command)].into_iter().chain(pull_request).collect()
+    }
+}
+
+/// Starts `workflow` on `branch` of the repository in `folder` with `inputs`.
+pub fn start_run(folder: &Path, workflow: &str, branch: &str, inputs: WorkflowInputs) -> Result<StartedGithubRun, StartFailure> {
     let path = format!("repos/{{owner}}/{{repo}}/actions/workflows/{workflow}/dispatches");
-    let (branch, input) = (format!("ref={branch}"), format!("inputs[command]={command}"));
-    let args = ["api", "-X", "POST", &path, "-f", &branch, "-f", &input, "-F", "return_run_details=true"];
+    let (branch, fields) = (format!("ref={branch}"), inputs.request_fields());
+    let mut args = vec!["api", "-X", "POST", &path, "-f", &branch, "-F", "return_run_details=true"];
+    args.extend(fields.iter().flat_map(|field| ["-f", field.as_str()]));
     let answer = git::run("gh", folder, &args).map_err(start_failure)?;
-    started_run(command, &answer).ok_or_else(|| StartFailure::Failed(format!("GitHub's answer names no run: {answer}")))
+    started_run(inputs.command, &answer).ok_or_else(|| StartFailure::Failed(format!("GitHub's answer names no run: {answer}")))
 }
 
 /// What `gh`'s error `e` for a refused start means.
@@ -68,6 +85,13 @@ fn started_run(command: &str, answer: &str) -> Option<StartedGithubRun> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pull_request_is_sent_only_when_given() {
+        let fields = |pull_request| WorkflowInputs { command: "cargo test", pull_request }.request_fields();
+        assert_eq!(fields(None), ["inputs[command]=cargo test"]);
+        assert_eq!(fields(Some(12)), ["inputs[command]=cargo test", "inputs[pull-request]=12"]);
+    }
 
     #[test]
     fn a_start_gives_the_run_github_names() {
